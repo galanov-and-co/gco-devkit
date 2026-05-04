@@ -1,0 +1,16 @@
+{
+  "name": "@galanov-and-co/config-playwright",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Shared Playwright configuration for monorepo E2E and VRT test suites",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.0.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "configs/typescript": "0.0.0",
+  "configs/eslint": "0.0.0",
+  "configs/prettier": "0.0.0",
+  "configs/playwright": "0.0.0"
+}
