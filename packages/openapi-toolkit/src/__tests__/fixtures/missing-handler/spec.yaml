@@ -1,0 +1,47 @@
+openapi: "3.0.3"
+info:
+  title: Fixture API
+  version: 0.0.1
+paths:
+  /alpha:
+    get:
+      operationId: getAlpha
+      parameters:
+        - name: verbose
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                type: object
+  /beta:
+    get:
+      operationId: getBeta
+      parameters:
+        - name: verbose
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                type: object

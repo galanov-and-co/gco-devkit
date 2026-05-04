@@ -1,0 +1,55 @@
+{
+  "name": "@galanov-and-co/openapi-toolkit",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./src/*": "./src/*"
+  },
+  "bin": {
+    "openapi-build": "./bin/openapi-build.ts",
+    "openapi-codegen": "./bin/openapi-codegen.ts",
+    "openapi-manifest-check": "./bin/openapi-manifest-check.ts",
+    "openapi-workers-strict-gen": "./bin/openapi-workers-strict-gen.ts"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:all": "pnpm test:unit && pnpm test:integration",
+    "quality:local": "pnpm run type-check && pnpm run lint && pnpm run format:check && pnpm run test:all",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-istanbul": "^3.0.0",
+    "eslint": "^10.0.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-promise": "^7.3.0",
+    "globals": "^17.0.0",
+    "js-yaml": "^4.1.1",
+    "openapi-typescript": "^7.13.0",
+    "orval": "^8.9.1",
+    "prettier": "^3.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.59.1",
+    "vitest": "^3.0.0"
+  }
+}

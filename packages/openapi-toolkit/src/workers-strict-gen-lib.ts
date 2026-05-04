@@ -1,0 +1,435 @@
+/**
+ * Shared library for workers-strict-gen.ts — exported for unit testing.
+ *
+ * Reads an OpenAPI YAML spec, validates each operation for v2 scope constraints,
+ * and emits a TypeScript strict contract file (`edge.strict.gen.ts`).
+ *
+ * v2 additions over v1:
+ * - Path parameters (derives {Pascal}Params symbol from Orval)
+ * - Request body (derives {Pascal}Body symbol from Orval)
+ * - Discriminated union response type { status, body } for all response codes
+ * - Supports `default` and non-2xx/422 response codes (maps to ErrorResponse)
+ */
+
+import jsYaml from "js-yaml";
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+export type ResponseCode = number | "default";
+
+export interface OperationEntry {
+  operationId: string;
+  path: string;
+  method: string;
+  hasQueryParams: boolean;
+  queryParamsSymbol: string;
+  hasPathParams: boolean;
+  pathParamsSymbol: string;
+  hasBody: boolean;
+  bodySymbol: string;
+  responseCodes: ResponseCode[];
+  responseSymbol: string;
+  successStatus: number;
+}
+
+export interface GeneratorOptions {
+  /** e.g. './edge.zod.js' */
+  zodImportPath: string;
+  /** e.g. '../../env.js' */
+  envImportPath: string;
+}
+
+export interface ManualOperationEntry {
+  operationId: string;
+  path: string;
+  method: string;
+}
+
+export interface ParseResult {
+  strict: OperationEntry[];
+  manual: ManualOperationEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Internal OpenAPI shape types
+// ---------------------------------------------------------------------------
+
+interface OpenApiSpec {
+  paths?: Record<string, PathItem>;
+}
+
+interface PathItem {
+  get?: Operation;
+  post?: Operation;
+  put?: Operation;
+  patch?: Operation;
+  delete?: Operation;
+  head?: Operation;
+  options?: Operation;
+  trace?: Operation;
+}
+
+interface Operation {
+  operationId?: string;
+  parameters?: Parameter[];
+  requestBody?: unknown;
+  responses?: Record<string, ResponseObject | null>;
+  "x-workers-handler-mode"?: string;
+}
+
+interface Parameter {
+  in: string;
+  name: string;
+}
+
+interface ResponseObject {
+  content?: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const HTTP_METHODS = [
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+  "head",
+  "options",
+  "trace",
+] as const;
+
+// v2 assumption: operationIds in edge.yaml are camelCase (enforced by the upstream
+// operationId lint in packages/openapi). Capitalizing the first character is sufficient
+// to match Orval's symbol-naming convention for camelCase identifiers.
+function capitalizeFirst(operationId: string): string {
+  return operationId.charAt(0).toUpperCase() + operationId.slice(1);
+}
+
+function is2xx(code: string): boolean {
+  const n = parseInt(code, 10);
+  return n >= 200 && n <= 299;
+}
+
+function parseResponseCode(code: string): ResponseCode {
+  if (code === "default") return "default";
+  return parseInt(code, 10);
+}
+
+// ---------------------------------------------------------------------------
+// parseOperations
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse an OpenAPI YAML string into operation entries.
+ * Throws a descriptive error for any unsupported shape.
+ */
+export function parseOperations(specContent: string): ParseResult {
+  const spec = jsYaml.load(specContent) as OpenApiSpec;
+  const paths = spec?.paths ?? {};
+  const entries: OperationEntry[] = [];
+  const manualEntries: ManualOperationEntry[] = [];
+
+  for (const [path, pathItem] of Object.entries(paths)) {
+    for (const method of HTTP_METHODS) {
+      const operation = pathItem[method];
+      if (!operation) continue;
+
+      const handlerMode = operation["x-workers-handler-mode"];
+      if (handlerMode !== undefined) {
+        if (handlerMode !== "manual") {
+          throw new Error(
+            `Operation "${operation.operationId ?? `${method.toUpperCase()} ${path}`}": invalid x-workers-handler-mode value "${handlerMode}" (only "manual" is supported)`,
+          );
+        }
+        // manual mode: still require operationId
+        if (!operation.operationId) {
+          throw new Error(
+            `Operation at ${method.toUpperCase()} ${path}: missing operationId`,
+          );
+        }
+        manualEntries.push({
+          operationId: operation.operationId,
+          path,
+          method,
+        });
+        continue;
+      }
+
+      // (a) missing operationId
+      if (!operation.operationId) {
+        throw new Error(
+          `Operation at ${method.toUpperCase()} ${path}: missing operationId`,
+        );
+      }
+      const operationId = operation.operationId;
+      const pascal = capitalizeFirst(operationId);
+
+      // Gather parameters
+      const params = operation.parameters ?? [];
+      const hasQueryParams = params.some((p) => p.in === "query");
+      const hasPathParams = params.some((p) => p.in === "path");
+
+      // Detect request body
+      const hasBody =
+        operation.requestBody !== undefined && operation.requestBody !== null;
+
+      // Gather response codes
+      const responses = operation.responses ?? {};
+      const codes = Object.keys(responses);
+
+      const twxxCodes = codes.filter(is2xx);
+
+      // (c) zero 2xx response codes
+      if (twxxCodes.length === 0) {
+        throw new Error(
+          `Operation "${operationId}": no 2xx response code defined`,
+        );
+      }
+
+      // (b) more than one 2xx response code
+      if (twxxCodes.length > 1) {
+        throw new Error(
+          `Operation "${operationId}": more than one 2xx response code (${twxxCodes.join(", ")})`,
+        );
+      }
+
+      const successCode = twxxCodes[0]!;
+      const successStatus = parseInt(successCode, 10);
+
+      // (e) non-application/json content type on 2xx response
+      const successResponse = responses[successCode];
+      const content = successResponse?.content;
+      if (!content || !("application/json" in content)) {
+        throw new Error(
+          `Operation "${operationId}": 2xx response must have application/json content`,
+        );
+      }
+
+      // Collect all response codes
+      const responseCodes: ResponseCode[] = codes.map(parseResponseCode);
+
+      entries.push({
+        operationId,
+        path,
+        method,
+        hasQueryParams,
+        queryParamsSymbol: `${pascal}QueryParams`,
+        hasPathParams,
+        pathParamsSymbol: `${pascal}Params`,
+        hasBody,
+        bodySymbol: `${pascal}Body`,
+        responseCodes,
+        responseSymbol: `${pascal}Response`,
+        successStatus,
+      });
+    }
+  }
+
+  return { strict: entries, manual: manualEntries };
+}
+
+// ---------------------------------------------------------------------------
+// generateStrictContract
+// ---------------------------------------------------------------------------
+
+/**
+ * Emit the TypeScript strict contract source from a list of operation entries.
+ */
+export function generateStrictContract(
+  operations: OperationEntry[],
+  options: GeneratorOptions,
+  manual: ManualOperationEntry[] = [],
+): string {
+  const { zodImportPath, envImportPath } = options;
+
+  // Determine if any operation uses error types
+  const usesRequestValidationError = operations.some((op) =>
+    op.responseCodes.some((c) => c === 422),
+  );
+  // ErrorResponse is only needed for "default" response codes (named numeric codes use the success schema)
+  const usesErrorResponse = operations.some((op) =>
+    op.responseCodes.some((c) => c === "default"),
+  );
+  const usesErrorTypes = usesRequestValidationError || usesErrorResponse;
+
+  // Collect all symbols to import from the Zod module
+  const zodSymbols: string[] = [];
+  for (const op of operations) {
+    if (op.hasQueryParams) {
+      zodSymbols.push(op.queryParamsSymbol);
+    }
+    if (op.hasPathParams) {
+      zodSymbols.push(op.pathParamsSymbol);
+    }
+    if (op.hasBody) {
+      zodSymbols.push(op.bodySymbol);
+    }
+    zodSymbols.push(op.responseSymbol);
+  }
+
+  const zodImportLines = zodSymbols.map((s) => `  ${s},`).join("\n");
+
+  // Build error type import line if needed
+  const errorTypeNames: string[] = [];
+  if (usesRequestValidationError) errorTypeNames.push("RequestValidationError");
+  if (usesErrorResponse) errorTypeNames.push("ErrorResponse");
+  const errorsImportLine =
+    usesErrorTypes && errorTypeNames.length > 0
+      ? `import type { ${errorTypeNames.join(", ")} } from './edge.errors.js';\n`
+      : "";
+
+  // Result type aliases (discriminated union per operation)
+  const resultTypeAliases = operations
+    .map((op) => {
+      const pascal = capitalizeFirst(op.operationId);
+      const resultTypeName = `${pascal}Result`;
+
+      const arms: string[] = [];
+
+      // 2xx arm
+      arms.push(
+        `  | { status: ${op.successStatus}; body: z.infer<typeof ${op.responseSymbol}> }`,
+      );
+
+      // 422 arm (if present)
+      if (op.responseCodes.includes(422)) {
+        arms.push(`  | { status: 422; body: RequestValidationError }`);
+      }
+
+      // default/other non-2xx arms (excluding 422, which is handled above)
+      const otherCodes = op.responseCodes.filter(
+        (c) => c !== op.successStatus && c !== 422,
+      );
+      for (const code of otherCodes) {
+        if (code === "default") {
+          // Generic fallback: ErrorResponse (no schema-specific type available)
+          arms.push(`  | { status: number; body: ErrorResponse }`);
+        } else {
+          // Named numeric non-2xx code: reuse the success response schema type
+          arms.push(
+            `  | { status: ${code}; body: z.infer<typeof ${op.responseSymbol}> }`,
+          );
+        }
+      }
+
+      return `export type ${resultTypeName} =\n${arms.join("\n")};`;
+    })
+    .join("\n\n");
+
+  // Handler type members
+  const handlerMembers = operations
+    .map((op) => {
+      const pascal = capitalizeFirst(op.operationId);
+      const resultTypeName = `${pascal}Result`;
+      const reqProps: string[] = [];
+      if (op.hasQueryParams) {
+        reqProps.push(`    query: z.infer<typeof ${op.queryParamsSymbol}>;`);
+      }
+      if (op.hasPathParams) {
+        reqProps.push(`    params: z.infer<typeof ${op.pathParamsSymbol}>;`);
+      }
+      if (op.hasBody) {
+        reqProps.push(`    body: z.infer<typeof ${op.bodySymbol}>;`);
+      }
+      if (reqProps.length > 0) {
+        return (
+          `  ${op.operationId}: (req: {\n` +
+          `${reqProps.join("\n")}\n` +
+          `  }) => Promise<${resultTypeName}>;`
+        );
+      }
+      return `  ${op.operationId}: () => Promise<${resultTypeName}>;`;
+    })
+    .join("\n");
+
+  // Route registrations
+  const routeRegistrations = operations
+    .map((op) => {
+      const validators: string[] = [];
+      if (op.hasPathParams) {
+        validators.push(`zValidator('param', ${op.pathParamsSymbol})`);
+      }
+      if (op.hasQueryParams) {
+        validators.push(`zValidator('query', ${op.queryParamsSymbol})`);
+      }
+      if (op.hasBody) {
+        validators.push(`zValidator('json', ${op.bodySymbol})`);
+      }
+
+      const validatorArgs =
+        validators.length > 0 ? `, ${validators.join(", ")}` : "";
+      const methodCall = `app.${op.method}('${op.path}'${validatorArgs}, async (c) => {`;
+
+      const reqArgProps: string[] = [];
+      if (op.hasPathParams) {
+        reqArgProps.push(`      params: c.req.valid('param'),`);
+      }
+      if (op.hasQueryParams) {
+        reqArgProps.push(`      query: c.req.valid('query'),`);
+      }
+      if (op.hasBody) {
+        reqArgProps.push(`      body: c.req.valid('json'),`);
+      }
+
+      let handlerCall: string;
+      if (reqArgProps.length > 0) {
+        handlerCall =
+          `    const result = await h.${op.operationId}({\n` +
+          `${reqArgProps.join("\n")}\n` +
+          `    });`;
+      } else {
+        handlerCall = `    const result = await h.${op.operationId}();`;
+      }
+
+      return (
+        `  ${methodCall}\n` +
+        `${handlerCall}\n` +
+        `    return c.json(result.body, result.status as ContentfulStatusCode);\n` +
+        `  });`
+      );
+    })
+    .join("\n");
+
+  const manualConst =
+    manual.length > 0
+      ? `\nexport const MANUAL_OPERATIONS = [\n` +
+        manual
+          .map(
+            (op) =>
+              `  { operationId: '${op.operationId}', path: '${op.path}', method: '${op.method}' },`,
+          )
+          .join("\n") +
+        `\n] as const;\n`
+      : "";
+
+  return (
+    `// GENERATED — DO NOT EDIT — run \`pnpm openapi:codegen\`\n` +
+    `import type { z } from 'zod';\n` +
+    `import type { Hono } from 'hono';\n` +
+    `import type { ContentfulStatusCode } from 'hono/utils/http-status';\n` +
+    `import type { AppBindings } from '${envImportPath}';\n` +
+    // The generated file lives in src/generated/orval/ within a Workers service
+    // whose openapi-validator lives at middleware/ (two levels up).
+    `import { zValidator } from '../../middleware/openapi-validator.js';\n` +
+    errorsImportLine +
+    `import {\n` +
+    `${zodImportLines}\n` +
+    `} from '${zodImportPath}';\n` +
+    `\n` +
+    `${resultTypeAliases}\n` +
+    `\n` +
+    `export type EdgeStrictHandlers = {\n` +
+    `${handlerMembers}\n` +
+    `};\n` +
+    `\n` +
+    `export function registerEdgeRoutes(app: Hono<AppBindings>, h: EdgeStrictHandlers): void {\n` +
+    `${routeRegistrations}\n` +
+    `}\n` +
+    manualConst
+  );
+}

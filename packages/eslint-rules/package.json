@@ -1,0 +1,32 @@
+{
+  "name": "@galanov-and-co/eslint-rules",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Custom ESLint plugin for project-specific rules",
+  "main": "dist/plugin/index.js",
+  "types": "dist/plugin/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "test": "vitest run --config vitest.config.ts",
+    "quality:local": "pnpm build && pnpm test"
+  },
+  "peerDependencies": {
+    "eslint": "^9.39.0 || ^10.0.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/eslint": "^9.6.1",
+    "typescript": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

@@ -1,0 +1,60 @@
+# @packages/openapi-toolkit
+
+CLI tools for the OpenAPI code generation pipeline. Runs manifest-driven codegen across all consumers, enforces manifest coverage, and generates strict contract layers for Cloudflare Workers.
+
+## Bins
+
+| Command | Description |
+|---|---|
+| `openapi-codegen` | Runs (or checks) codegen for all components declared in `packages/openapi/config.yaml` |
+| `openapi-manifest-check` | Verifies every component with a codegen target in `packages/openapi/config.yaml` is covered |
+| `openapi-workers-strict-gen` | Generates the strict contract layer (`strict-contract.ts`) for a Cloudflare Workers service |
+
+## Usage
+
+These commands are invoked via root-level scripts defined in the monorepo's `package.json`:
+
+```bash
+# Run codegen for all consumers
+pnpm openapi:codegen
+
+# Check that generated files are up to date (CI mode)
+pnpm openapi:codegen:check
+
+# Verify manifest coverage (runs directly in CI via the bin entry point)
+pnpm tsx packages/openapi-toolkit/bin/openapi-manifest-check.ts
+```
+
+For Workers strict contract generation, the command is run per-service via the `orval-codegen.mjs` script in the Workers service directory.
+
+## Source
+
+Bin entry points in `bin/` are thin wrappers that invoke the corresponding `src/` module:
+
+| File | Purpose |
+|---|---|
+| `bin/openapi-build.ts` | Entry point for `openapi-build` (lint → bundle → merge) |
+| `bin/openapi-codegen.ts` | Entry point for `openapi-codegen` |
+| `bin/openapi-manifest-check.ts` | Entry point for `openapi-manifest-check` |
+| `bin/openapi-workers-strict-gen.ts` | Entry point for `openapi-workers-strict-gen` |
+| `src/run-codegen.ts` | Config-driven runner logic |
+| `src/run-codegen-lib.ts` | Component resolution, compliance validation |
+| `src/generate-client-codegen.ts` | Calls-driven client codegen orchestration |
+| `src/generate-client-codegen-lib.ts` | Client Orval config and client.ts template |
+| `src/config-parser.ts` | Parser and validator for config.yaml |
+| `src/config-types.ts` | TypeScript types for config.yaml |
+| `src/client.ts` | `createClient` runtime (Orval mutator factory) |
+| `src/check-manifest-coverage.ts` | CI divergence check logic |
+| `src/check-manifest-coverage-lib.ts` | Service discovery and coverage helpers |
+| `src/workers-strict-gen.ts` | Strict contract CLI |
+| `src/workers-strict-gen-lib.ts` | Strict contract generation logic |
+
+## Development
+
+```bash
+# Run all quality gates
+pnpm quality:local
+
+# Run tests only
+pnpm test:all
+```

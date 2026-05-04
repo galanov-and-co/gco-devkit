@@ -1,0 +1,26 @@
+{
+  "name": "@galanov-and-co/workers-logging",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Shared structured logging helper for Cloudflare Workers",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "README.md"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "test": "vitest run --config vitest.config.ts",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "typescript": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

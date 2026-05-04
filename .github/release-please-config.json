@@ -22,6 +22,46 @@
       "release-type": "node",
       "component": "config-playwright",
       "changelog-path": "CHANGELOG.md"
+    },
+    "packages/workers-logging": {
+      "release-type": "node",
+      "component": "workers-logging",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/license-check": {
+      "release-type": "node",
+      "component": "license-check",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/eslint-rules": {
+      "release-type": "node",
+      "component": "eslint-rules",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/openapi-toolkit": {
+      "release-type": "node",
+      "component": "openapi-toolkit",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/project-guide-mcp": {
+      "release-type": "node",
+      "component": "project-guide-mcp",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/start-stack": {
+      "release-type": "node",
+      "component": "start-stack",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/check-stale-overrides": {
+      "release-type": "node",
+      "component": "check-stale-overrides",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/capture-animation": {
+      "release-type": "node",
+      "component": "capture-animation",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

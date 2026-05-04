@@ -2,5 +2,13 @@
   "configs/typescript": "0.0.0",
   "configs/eslint": "0.0.0",
   "configs/prettier": "0.0.0",
-  "configs/playwright": "0.0.0"
+  "configs/playwright": "0.0.0",
+  "packages/workers-logging": "0.0.0",
+  "packages/license-check": "0.0.0",
+  "packages/eslint-rules": "0.0.0",
+  "packages/openapi-toolkit": "0.0.0",
+  "packages/project-guide-mcp": "0.0.0",
+  "packages/start-stack": "0.0.0",
+  "packages/check-stale-overrides": "0.0.0",
+  "packages/capture-animation": "0.0.0"
 }

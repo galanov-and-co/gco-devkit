@@ -1,0 +1,29 @@
+{
+  "name": "@galanov-and-co/license-check",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "License compliance checker for commercial-use safety",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "license-check": "./bin/license-check.js"
+  },
+  "files": ["dist/", "bin/", "README.md"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "prebuild": "rm -rf dist",
+    "build": "tsc",
+    "prepare": "pnpm build"
+  },
+  "peerDependencies": {
+    "license-checker-rseidelsohn": "^4.0.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.0"
+  }
+}

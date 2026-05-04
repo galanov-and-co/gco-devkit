@@ -1,0 +1,31 @@
+{
+  "name": "@galanov-and-co/check-stale-overrides",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Check and clean up stale pnpm override entries",
+  "main": "dist/index.js",
+  "bin": {
+    "check-stale-overrides": "./dist/index.js"
+  },
+  "files": ["dist", "README.md"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build"
+  },
+  "dependencies": {
+    "semver": "^7.7.4"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "^22.0.0",
+    "@types/semver": "^7.7.1",
+    "typescript": "^6.0.0"
+  }
+}

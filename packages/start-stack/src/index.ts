@@ -1,0 +1,519 @@
+#!/usr/bin/env node
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import semver from 'semver';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** Dynamic map of HOST_*_PORT env var names to their default port numbers. */
+export type PortMap = Record<string, number>;
+
+const PRIMARY_HOST_PORT_KEY = 'HOST_PORT';
+const COMPOSE_PROJECT_NAME_KEY = 'COMPOSE_PROJECT_NAME';
+const ALLOW_EXTERNAL_PROJECT_NAME_KEY = 'STACK_ALLOW_EXTERNAL_COMPOSE_PROJECT_NAME';
+
+// ---------------------------------------------------------------------------
+// Port auto-discovery from compose YAML
+// ---------------------------------------------------------------------------
+
+/**
+ * Regex matching `${HOST_PORT:-<default>}` or `${HOST_<NAME>_PORT:-<default>}`
+ * inside compose ports entries. Extracts the env var name and the default port value.
+ */
+const HOST_PORT_PATTERN = /\$\{(HOST_(?:\w+_)?PORT):-(\d+)}/g;
+
+/**
+ * Parses raw compose YAML text for `${HOST_*_PORT:-<default>}` patterns.
+ * Returns a map of env var names to their default port values.
+ */
+export function discoverPorts(yamlText: string): PortMap {
+  const ports: PortMap = {};
+  for (const match of yamlText.matchAll(HOST_PORT_PATTERN)) {
+    const key = match[1];
+    const rawDefault = match[2];
+    if (!key || !rawDefault) continue;
+    const defaultPort = parseInt(rawDefault, 10);
+    if (!isNaN(defaultPort)) {
+      ports[key] = defaultPort;
+    }
+  }
+  return ports;
+}
+
+// ---------------------------------------------------------------------------
+// Port naming validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Regex matching bare host:container port mappings that do NOT use HOST_*_PORT.
+ * Matches lines like `- "8080:80"` or `- "6379:6379"` but not commented lines.
+ * Skips lines that contain `${HOST_` (those use the pattern correctly).
+ */
+const BARE_PORT_PATTERN = /^[ \t]*-\s*"?((?:\d+\.\d+\.\d+\.\d+:)?\d+:\d+)"?\s*$/gm;
+
+/**
+ * Validates that all host port mappings in compose YAML use the `${HOST_*_PORT:-...}` pattern.
+ * Throws an error with an actionable message if bare port mappings are found.
+ * Ignores commented-out lines and container-only port entries (no host mapping).
+ */
+export function validatePortNaming(yamlText: string): void {
+  // Strip commented lines before checking
+  const uncommented = yamlText
+    .split('\n')
+    .filter((line) => !/^\s*#/.exec(line))
+    .join('\n');
+
+  const violations: string[] = [];
+  for (const match of uncommented.matchAll(BARE_PORT_PATTERN)) {
+    const portMapping = match[1];
+    if (portMapping) {
+      violations.push(portMapping);
+    }
+  }
+
+  if (violations.length > 0) {
+    const details = violations
+      .map((v) => {
+        const parts = v.split(':');
+        const hostPort = parts[parts.length - 2];
+        const containerPort = parts[parts.length - 1];
+        return (
+          `  Port "${v}" does not use HOST_*_PORT pattern.\n` +
+          `  Use "\${HOST_<NAME>_PORT:-${hostPort}}:${containerPort}" instead.`
+        );
+      })
+      .join('\n');
+
+    throw new Error(
+      `Port naming convention violation in compose.yaml:\n${details}\n\n` +
+        'All host port mappings must use the ${HOST_*_PORT:-<default>} pattern\n' +
+        'to enable automatic port conflict resolution.',
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Docker Compose version check
+// ---------------------------------------------------------------------------
+
+const MIN_COMPOSE_VERSION = '2.22.0';
+
+/**
+ * Parses the `docker compose version` output and validates v2.22+ is installed.
+ * Throws an error with upgrade instructions if the version is too old or unparseable.
+ */
+export function parseComposeVersion(versionOutput: string): void {
+  const versionMatch = /v?(\d+\.\d+\.\d+)/.exec(versionOutput);
+  if (!versionMatch?.[1]) {
+    throw new Error(
+      `Could not parse Docker Compose version from: ${versionOutput}\n` +
+        'Run "docker compose version" to check your installation.',
+    );
+  }
+
+  const version = versionMatch[1];
+  if (!semver.gte(version, MIN_COMPOSE_VERSION)) {
+    throw new Error(
+      `Docker Compose v2.22+ is required for file watching (--watch).\n` +
+        `Current version: v${version}\n` +
+        'Update: https://docs.docker.com/compose/install/',
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Compose args builder
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds the final args array for `docker compose up`.
+ * Adds `--watch` unless `-d` or `--detach` is present in extra args.
+ */
+export function buildComposeArgs(extraArgs: string[]): string[] {
+  const hasDetach = extraArgs.includes('-d') || extraArgs.includes('--detach');
+  if (hasDetach) {
+    return [...extraArgs];
+  }
+  return [...extraArgs, '--watch'];
+}
+
+// ---------------------------------------------------------------------------
+// Startup output formatting
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns a clickable localhost URL for the primary stack entrypoint.
+ */
+export function formatPrimaryUrl(ports: PortMap): string | null {
+  const hostPort = ports[PRIMARY_HOST_PORT_KEY];
+  if (typeof hostPort !== 'number' || isNaN(hostPort)) {
+    return null;
+  }
+  return `http://localhost:${hostPort}`;
+}
+
+/**
+ * Formats stack startup lines shown before `docker compose up`.
+ */
+export function formatPortSummaryLines(ports: PortMap): string[] {
+  const lines: string[] = [];
+  const primaryUrl = formatPrimaryUrl(ports);
+  if (primaryUrl) {
+    lines.push(`Local URL: ${primaryUrl}`);
+  }
+  lines.push('Ports:');
+  for (const [key, port] of Object.entries(ports)) {
+    lines.push(`  ${key}=${port}`);
+  }
+  return lines;
+}
+
+/**
+ * Formats startup lines for the already-running flow using local config values.
+ */
+export function formatConfigPortSummaryLines(ports: PortMap): string[] {
+  return [
+    ...formatPortSummaryLines(ports),
+    'Note: displayed ports are based on local config (.env + compose defaults).',
+  ];
+}
+
+/**
+ * Returns a warning when COMPOSE_PROJECT_NAME is set externally without explicit acknowledgement.
+ */
+export function getComposeProjectNamePreflightWarning(
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const composeProjectName = env[COMPOSE_PROJECT_NAME_KEY]?.trim();
+  if (!composeProjectName) {
+    return null;
+  }
+
+  if (env[ALLOW_EXTERNAL_PROJECT_NAME_KEY]?.trim() === '1') {
+    return null;
+  }
+
+  return (
+    `Warning: ${COMPOSE_PROJECT_NAME_KEY} is set to "${composeProjectName}".\n` +
+    'This can break local stack isolation when multiple projects/worktrees run in parallel.\n' +
+    `If this is intentional, set ${ALLOW_EXTERNAL_PROJECT_NAME_KEY}=1 to suppress this warning.`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Port availability check
+// ---------------------------------------------------------------------------
+
+/**
+ * Checks whether a TCP port is free by attempting to bind a server to it.
+ * Returns true if the port is available, false if it is already in use.
+ */
+export function checkPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '0.0.0.0', () => {
+      server.close(() => resolve(true));
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// .env upsert
+// ---------------------------------------------------------------------------
+
+/**
+ * Upserts HOST_*_PORT values in a .env file.
+ * Existing HOST_*_PORT lines are removed; new values are appended.
+ * All other lines are preserved unchanged.
+ * Creates the file if it does not exist.
+ */
+export function upsertEnvPorts(envPath: string, ports: PortMap): void {
+  const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+  const portKeySet = new Set<string>(Object.keys(ports));
+
+  const preserved = existing
+    .split('\n')
+    .filter((line) => {
+      const key = line.split('=')[0]?.trim();
+      return key === undefined || !portKeySet.has(key);
+    })
+    .join('\n');
+
+  const newEntries = Object.entries(ports)
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n');
+
+  // Ensure there is a newline separator between preserved content and new entries
+  const separator = preserved.length > 0 && !preserved.endsWith('\n') ? '\n' : '';
+  fs.writeFileSync(envPath, `${preserved}${separator}${newEntries}\n`);
+}
+
+// ---------------------------------------------------------------------------
+// Read .env
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads HOST_*_PORT values from a .env file, falling back to discovered defaults.
+ */
+function readPortsFromEnv(envPath: string, defaults: PortMap): PortMap {
+  const ports: PortMap = { ...defaults };
+
+  if (!fs.existsSync(envPath)) {
+    return ports;
+  }
+
+  const validKeys = new Set(Object.keys(defaults));
+  const content = fs.readFileSync(envPath, 'utf8');
+  for (const line of content.split('\n')) {
+    const eqIndex = line.indexOf('=');
+    if (eqIndex === -1) continue;
+    const key = line.slice(0, eqIndex).trim();
+    const value = line.slice(eqIndex + 1).trim();
+    if (validKeys.has(key)) {
+      const parsed = parseInt(value, 10);
+      if (!isNaN(parsed)) {
+        ports[key] = parsed;
+      }
+    }
+  }
+
+  return ports;
+}
+
+// ---------------------------------------------------------------------------
+// Offset finder
+// ---------------------------------------------------------------------------
+
+const MAX_OFFSET_ATTEMPTS = 200;
+
+/**
+ * Finds a port offset (1-200) such that all service ports at
+ * `defaults[key] + offset` are simultaneously free.
+ *
+ * Accepts an injectable `checkFn` for testing.
+ * Offset 0 is tried first (use existing ports if all are free).
+ */
+export async function findFreeOffset(
+  defaults: PortMap,
+  checkFn: (port: number) => Promise<boolean> = checkPortFree,
+): Promise<number> {
+  const entries = Object.entries(defaults);
+
+  // Try offset 0 first (current configured ports are all free)
+  const allFreeAtZero = await Promise.all(entries.map(([, port]) => checkFn(port))).then(
+    (results) => results.every(Boolean),
+  );
+
+  if (allFreeAtZero) {
+    return 0;
+  }
+
+  // Try random offsets between 1 and 200
+  for (let attempt = 0; attempt < MAX_OFFSET_ATTEMPTS; attempt++) {
+    const offset = Math.floor(Math.random() * 200) + 1;
+    const checks = await Promise.all(entries.map(([, port]) => checkFn(port + offset)));
+    if (checks.every(Boolean)) {
+      return offset;
+    }
+  }
+
+  throw new Error(
+    `Could not find a free port offset after ${MAX_OFFSET_ATTEMPTS} attempts. ` +
+      'Free up some ports and retry.',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Compose include parsing
+// ---------------------------------------------------------------------------
+
+/**
+ * Regex matching compose `include` entries.
+ * Handles both simple string form (`- compose.server.yaml`) and
+ * object form (`- path: compose.server.yaml`).
+ */
+const INCLUDE_SIMPLE_PATTERN = /^include:\s*\n((?:\s+-\s+.+\n?)*)/m;
+const INCLUDE_ENTRY_PATTERN = /^\s+-\s+(?:path:\s*)?(.+)$/gm;
+
+/**
+ * Parses `include` entries from raw compose YAML text.
+ * Returns an array of file paths referenced by the include directive.
+ */
+export function parseIncludes(yamlText: string): string[] {
+  const blockMatch = INCLUDE_SIMPLE_PATTERN.exec(yamlText);
+  if (!blockMatch?.[1]) return [];
+
+  const block = blockMatch[1];
+  const paths: string[] = [];
+  for (const match of block.matchAll(INCLUDE_ENTRY_PATTERN)) {
+    const entry = match[1]?.trim();
+    if (entry) {
+      paths.push(entry);
+    }
+  }
+  return paths;
+}
+
+// ---------------------------------------------------------------------------
+// Compose file resolution
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads compose YAML content from COMPOSE_FILE env var (colon-separated paths)
+ * or defaults to `compose.yaml` in the repo root (following `include` directives).
+ */
+function readComposeYaml(repoRoot: string): string {
+  const composeFile = process.env['COMPOSE_FILE'];
+
+  if (composeFile) {
+    const files = composeFile.split(':');
+    return files
+      .map((f) => {
+        const resolved = path.isAbsolute(f) ? f : path.join(repoRoot, f);
+        return fs.readFileSync(resolved, 'utf8');
+      })
+      .join('\n');
+  }
+
+  const mainPath = path.join(repoRoot, 'compose.yaml');
+  const mainContent = fs.readFileSync(mainPath, 'utf8');
+
+  const includes = parseIncludes(mainContent);
+  const includedContents = includes.map((f) => {
+    const resolved = path.isAbsolute(f) ? f : path.join(repoRoot, f);
+    return fs.readFileSync(resolved, 'utf8');
+  });
+
+  return [mainContent, ...includedContents].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Compose helpers
+// ---------------------------------------------------------------------------
+
+function getRepoRoot(): string {
+  return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    encoding: 'utf8',
+  }).trim();
+}
+
+/**
+ * Returns true if any Docker Compose service is currently running.
+ */
+function isComposeRunning(repoRoot: string): boolean {
+  const result = spawnSync('docker', ['compose', 'ps', '--status', 'running', '--quiet'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  const stdout = result.stdout ?? '';
+  return stdout.trim().length > 0;
+}
+
+/**
+ * Checks Docker Compose version by running `docker compose version`.
+ */
+function checkComposeVersion(): void {
+  const result = spawnSync('docker', ['compose', 'version'], {
+    encoding: 'utf8',
+  });
+  const stdout = result.stdout ?? '';
+  parseComposeVersion(stdout);
+}
+
+function execComposeUp(repoRoot: string, args: string[]): void {
+  const result = spawnSync('docker', ['compose', 'up', ...args], {
+    cwd: repoRoot,
+    stdio: 'inherit',
+  });
+  if (result.status !== null && result.status !== 0) {
+    process.exit(result.status);
+  }
+  if (result.signal) {
+    process.kill(process.pid, result.signal);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+async function main(): Promise<void> {
+  // Strip pnpm's '--' separator (pnpm stack:up -- -d passes ['--', '-d'])
+  const extraArgs = process.argv.slice(2).filter((arg) => arg !== '--');
+  const repoRoot = getRepoRoot();
+  const envPath = path.join(repoRoot, '.env');
+  const composeProjectWarning = getComposeProjectNamePreflightWarning();
+
+  if (composeProjectWarning) {
+    console.warn(composeProjectWarning);
+  }
+
+  // Check Docker Compose version (v2.22+ required for --watch)
+  checkComposeVersion();
+
+  // Auto-discover ports from compose YAML
+  const yamlContent = readComposeYaml(repoRoot);
+  validatePortNaming(yamlContent);
+  const defaults = discoverPorts(yamlContent);
+  const currentPorts = readPortsFromEnv(envPath, defaults);
+
+  // If the stack is already running, ports belong to our own containers — skip check.
+  if (isComposeRunning(repoRoot)) {
+    console.log('Stack is already running. Starting compose (ports owned by our containers)...');
+    for (const line of formatConfigPortSummaryLines(currentPorts)) {
+      console.log(line);
+    }
+    console.log('\n');
+    execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+    return;
+  }
+
+  const offset = await findFreeOffset(currentPorts);
+
+  if (offset === 0) {
+    // All ports are free — start directly
+    for (const line of formatPortSummaryLines(currentPorts)) {
+      console.log(line);
+    }
+    console.log('\n');
+
+    execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+    return;
+  }
+
+  // Ports are busy — shift and update .env
+  const newPorts: PortMap = {};
+  for (const [key, defaultPort] of Object.entries(defaults)) {
+    newPorts[key] = defaultPort + offset;
+  }
+
+  upsertEnvPorts(envPath, newPorts);
+
+  console.log(`Port conflict — applied offset +${offset}:`);
+  for (const line of formatPortSummaryLines(newPorts)) {
+    console.log(line);
+  }
+  console.log(`Written to ${envPath}`);
+
+  execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+}
+
+// Only run when executed directly (not when imported by tests).
+// tsx sets process.argv[1] to the script path; vitest sets it to its own runner path.
+const argv1 = process.argv[1] ?? '';
+if (
+  argv1.endsWith('start-stack.ts') ||
+  argv1.endsWith('start-stack.js') ||
+  argv1.endsWith('index.ts') ||
+  argv1.endsWith('index.js')
+) {
+  main().catch((error: unknown) => {
+    console.error(`Failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  });
+}

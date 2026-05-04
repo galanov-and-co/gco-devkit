@@ -1,0 +1,398 @@
+/**
+ * Unit tests for generate-client-codegen-lib.ts
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { Config, ComponentConfig } from "../config-types.js";
+import {
+  buildClientTs,
+  buildClientOrvalConfig,
+  resolveCallsEdges,
+  clientOutputDir,
+  clientIndexPath,
+  clientTsPath,
+  clientsRootDir,
+  expectedClientDirNames,
+  findOrphanClientDirs,
+} from "../generate-client-codegen-lib.js";
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const BACKEND_API: ComponentConfig = {
+  name: "backend-api",
+  path: "backend/api",
+  api: { openapi: "server.yaml", prefix: "/api" },
+};
+
+const WORKERS_API: ComponentConfig = {
+  name: "workers-api",
+  path: "cloudflare/workers/api",
+  api: { openapi: "edge.yaml", prefix: "/edge" },
+  calls: ["backend-api"],
+};
+
+const FRONTEND: ComponentConfig = {
+  name: "frontend",
+  path: "frontend",
+  calls: ["backend-api", "workers-api"],
+};
+
+const FULL_CONFIG: Config = {
+  components: [BACKEND_API, WORKERS_API, FRONTEND],
+};
+
+// ---------------------------------------------------------------------------
+// resolveCallsEdges
+// ---------------------------------------------------------------------------
+
+describe("resolveCallsEdges", () => {
+  it("returns empty array when no component has calls", () => {
+    const config: Config = { components: [BACKEND_API] };
+    expect(resolveCallsEdges(config)).toStrictEqual([]);
+  });
+
+  it("returns one edge for workers-api → backend-api", () => {
+    const config: Config = { components: [BACKEND_API, WORKERS_API] };
+    const edges = resolveCallsEdges(config);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.caller.name).toBe("workers-api");
+    expect(edges[0]?.called.name).toBe("backend-api");
+  });
+
+  it("returns two edges for frontend → [backend-api, workers-api]", () => {
+    const edges = resolveCallsEdges(FULL_CONFIG);
+    // workers-api → backend-api + frontend → backend-api + frontend → workers-api
+    expect(edges).toHaveLength(3);
+    const fromFrontend = edges.filter((e) => e.caller.name === "frontend");
+    expect(fromFrontend).toHaveLength(2);
+    const calledNames = fromFrontend.map((e) => e.called.name).sort();
+    expect(calledNames).toStrictEqual(["backend-api", "workers-api"]);
+  });
+
+  it("throws when a calls reference is unknown", () => {
+    const config: Config = {
+      components: [{ name: "a", path: "a", calls: ["missing"] }],
+    };
+    expect(() => resolveCallsEdges(config)).toThrow(
+      'calls unknown component "missing"',
+    );
+  });
+
+  it("filters out edges where the called component has no api block", () => {
+    const noApi: ComponentConfig = { name: "no-api", path: "no-api" };
+    const withApi: ComponentConfig = {
+      name: "with-api",
+      path: "with-api",
+      api: { openapi: "spec.yaml", prefix: "/api" },
+    };
+    const caller: ComponentConfig = {
+      name: "caller",
+      path: "caller",
+      calls: ["no-api", "with-api"],
+    };
+    const config: Config = { components: [noApi, withApi, caller] };
+    const edges = resolveCallsEdges(config);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.called.name).toBe("with-api");
+  });
+
+  it("preserves the full ComponentConfig objects on each edge", () => {
+    const config: Config = { components: [BACKEND_API, WORKERS_API] };
+    const [edge] = resolveCallsEdges(config);
+    expect(edge?.caller).toStrictEqual(WORKERS_API);
+    expect(edge?.called).toStrictEqual(BACKEND_API);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildClientTs
+// ---------------------------------------------------------------------------
+
+describe("buildClientTs", () => {
+  it("imports createClient from the toolkit subpath", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).toContain(
+      `import { createClient } from "@galanov-and-co/openapi-toolkit/client"`,
+    );
+  });
+
+  it("calls createClient with the api.prefix", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).toContain(`createClient("/api")`);
+  });
+
+  it("exports customInstance with Orval fetch signature (url, options?)", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).toContain(`export async function customInstance`);
+    expect(content).toContain(`url: string`);
+    expect(content).toContain(`options?: RequestInit`);
+  });
+
+  it("exports configure", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).toContain(`export const configure`);
+  });
+
+  it("includes auto-generated header comment", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).toContain("auto-generated by openapi-toolkit");
+  });
+
+  it("does not import RequestConfig (removed from client.ts)", () => {
+    const content = buildClientTs({ apiPrefix: "/api" });
+    expect(content).not.toContain("RequestConfig");
+  });
+
+  it("uses the correct prefix for /edge", () => {
+    const content = buildClientTs({ apiPrefix: "/edge" });
+    expect(content).toContain(`createClient("/edge")`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildClientOrvalConfig
+// ---------------------------------------------------------------------------
+
+describe("buildClientOrvalConfig", () => {
+  const CALLER_ABS = "/repo/cloudflare/workers/api";
+  const DIST_DIR = "/repo/packages/openapi/dist";
+
+  it("throws when called component has no api block", () => {
+    expect(() =>
+      buildClientOrvalConfig({
+        callerAbsPath: CALLER_ABS,
+        openapiDistDir: DIST_DIR,
+        called: FRONTEND,
+      }),
+    ).toThrow("no api block");
+  });
+
+  it("uses the called component name as the config key", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    expect(Object.keys(config)).toStrictEqual(["backend-api"]);
+  });
+
+  it("sets input to the bundled spec path", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    const entry = config["backend-api"];
+    expect(entry?.input).toMatchObject({
+      target: path.join(DIST_DIR, "server.yaml"),
+    });
+  });
+
+  it("sets output to src/generated/clients/{called-name}/ directory", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    const entry = config["backend-api"];
+    expect(entry?.output).toMatchObject({
+      target: path.join(
+        CALLER_ABS,
+        "src",
+        "generated",
+        "clients",
+        "backend-api",
+      ),
+    });
+  });
+
+  it("uses client: fetch and mode: tags-split", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    const entry = config["backend-api"];
+    expect(entry?.output).toMatchObject({
+      client: "fetch",
+      mode: "tags-split",
+    });
+  });
+
+  it("sets mutator to client.ts with name customInstance", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    const entry = config["backend-api"];
+    expect(entry?.output).toMatchObject({
+      override: {
+        mutator: {
+          path: path.join(
+            CALLER_ABS,
+            "src",
+            "generated",
+            "clients",
+            "backend-api",
+            "client.ts",
+          ),
+          name: "customInstance",
+        },
+      },
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Path helpers
+// ---------------------------------------------------------------------------
+
+describe("clientOutputDir / clientIndexPath / clientTsPath", () => {
+  const CALLER = "/repo/cloudflare/workers/api";
+
+  it("clientOutputDir returns the generated clients subdirectory", () => {
+    expect(clientOutputDir(CALLER, "backend-api")).toBe(
+      path.join(CALLER, "src", "generated", "clients", "backend-api"),
+    );
+  });
+
+  it("clientIndexPath returns .../index.ts", () => {
+    expect(clientIndexPath(CALLER, "backend-api")).toBe(
+      path.join(
+        CALLER,
+        "src",
+        "generated",
+        "clients",
+        "backend-api",
+        "index.ts",
+      ),
+    );
+  });
+
+  it("clientTsPath returns .../client.ts", () => {
+    expect(clientTsPath(CALLER, "backend-api")).toBe(
+      path.join(
+        CALLER,
+        "src",
+        "generated",
+        "clients",
+        "backend-api",
+        "client.ts",
+      ),
+    );
+  });
+
+  it("clientsRootDir returns src/generated/clients/", () => {
+    expect(clientsRootDir(CALLER)).toBe(
+      path.join(CALLER, "src", "generated", "clients"),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// expectedClientDirNames
+// ---------------------------------------------------------------------------
+
+describe("expectedClientDirNames", () => {
+  it("returns empty set when caller has no calls", () => {
+    // WORKERS_API.calls = ["backend-api"] in the fixture above, but we use a
+    // config where workers-api has no calls
+    const noCallsConfig: Config = {
+      components: [BACKEND_API, { ...WORKERS_API, calls: [] }],
+    };
+    expect(expectedClientDirNames(noCallsConfig, "workers-api").size).toBe(0);
+  });
+
+  it("returns the called component name when caller has one call", () => {
+    const config: Config = { components: [BACKEND_API, WORKERS_API] };
+    const names = expectedClientDirNames(config, "workers-api");
+    expect(names).toEqual(new Set(["backend-api"]));
+  });
+
+  it("returns all called component names when caller has multiple calls", () => {
+    const names = expectedClientDirNames(FULL_CONFIG, "frontend");
+    expect(names).toEqual(new Set(["backend-api", "workers-api"]));
+  });
+
+  it("returns empty set for a component name not in the config", () => {
+    const names = expectedClientDirNames(FULL_CONFIG, "nonexistent");
+    expect(names.size).toBe(0);
+  });
+
+  it("does not include edges where the called component has no api block", () => {
+    const noApiComponent: ComponentConfig = { name: "no-api", path: "no-api" };
+    const callerWithNoApiTarget: ComponentConfig = {
+      name: "caller",
+      path: "caller",
+      calls: ["no-api"],
+    };
+    const config: Config = {
+      components: [noApiComponent, callerWithNoApiTarget],
+    };
+    const names = expectedClientDirNames(config, "caller");
+    expect(names.size).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// findOrphanClientDirs
+// ---------------------------------------------------------------------------
+
+describe("findOrphanClientDirs", () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openapi-orphan-test-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("returns empty array when src/generated/clients does not exist", () => {
+    const orphans = findOrphanClientDirs(tmpDir, new Set(["backend-api"]));
+    expect(orphans).toEqual([]);
+  });
+
+  it("returns empty array when all directories are expected", () => {
+    const clientsRoot = path.join(tmpDir, "src", "generated", "clients");
+    fs.mkdirSync(path.join(clientsRoot, "backend-api"), { recursive: true });
+    const orphans = findOrphanClientDirs(tmpDir, new Set(["backend-api"]));
+    expect(orphans).toEqual([]);
+  });
+
+  it("returns the orphan path when a directory is not in the expected set", () => {
+    const clientsRoot = path.join(tmpDir, "src", "generated", "clients");
+    fs.mkdirSync(path.join(clientsRoot, "backend-api"), { recursive: true });
+    // expected set is empty — backend-api is an orphan
+    const orphans = findOrphanClientDirs(tmpDir, new Set());
+    expect(orphans).toEqual([path.join(clientsRoot, "backend-api")]);
+  });
+
+  it("returns multiple orphan paths when several are not expected", () => {
+    const clientsRoot = path.join(tmpDir, "src", "generated", "clients");
+    fs.mkdirSync(path.join(clientsRoot, "backend-api"), { recursive: true });
+    fs.mkdirSync(path.join(clientsRoot, "workers-api"), { recursive: true });
+    fs.mkdirSync(path.join(clientsRoot, "kept-api"), { recursive: true });
+    const orphans = findOrphanClientDirs(tmpDir, new Set(["kept-api"]));
+    expect(orphans).toHaveLength(2);
+    expect(orphans).toContain(path.join(clientsRoot, "backend-api"));
+    expect(orphans).toContain(path.join(clientsRoot, "workers-api"));
+  });
+
+  it("ignores non-directory entries under clients root", () => {
+    const clientsRoot = path.join(tmpDir, "src", "generated", "clients");
+    fs.mkdirSync(clientsRoot, { recursive: true });
+    // Write a file (not a directory) — should not be treated as an orphan dir
+    fs.writeFileSync(path.join(clientsRoot, "README.md"), "docs", "utf8");
+    const orphans = findOrphanClientDirs(tmpDir, new Set());
+    expect(orphans).toEqual([]);
+  });
+});

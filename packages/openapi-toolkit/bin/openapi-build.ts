@@ -1,0 +1,160 @@
+#!/usr/bin/env tsx
+/**
+ * Entry point for the openapi-build binary.
+ *
+ * Usage:
+ *   openapi-build --package-dir <path>          — lint → clean → bundle
+ *   openapi-build --package-dir <path> --check  — snapshot → rebuild → diff (non-destructive on success; dist/ retains the freshly-built state on failure)
+ *
+ * --package-dir is resolved against process.cwd().
+ */
+
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { bundleSpecs } from "../src/bundle-specs.js";
+import { cleanDist } from "../src/clean-dist.js";
+import { lintSpecs } from "../src/lint-specs.js";
+
+// ---------------------------------------------------------------------------
+// Argument parsing
+// ---------------------------------------------------------------------------
+
+function parseArgs(argv: string[]): { packageDir: string; check: boolean } {
+  const args = argv.slice(2);
+  let packageDirRaw = "";
+  let check = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const next = args[i + 1];
+    if (arg === "--package-dir" && next !== undefined) {
+      packageDirRaw = next;
+      i++;
+    } else if (arg === "--check") {
+      check = true;
+    }
+  }
+
+  if (!packageDirRaw) {
+    throw new Error("Missing required argument: --package-dir");
+  }
+
+  const packageDir = path.resolve(process.cwd(), packageDirRaw);
+  return { packageDir, check };
+}
+
+// ---------------------------------------------------------------------------
+// Copy helpers (used in --check mode)
+// ---------------------------------------------------------------------------
+
+async function copyDir(source: string, target: string): Promise<void> {
+  await fs.mkdir(target, { recursive: true });
+  const entries = await fs.readdir(source, { withFileTypes: true });
+
+  await Promise.all(
+    entries.map(async (entry) => {
+      const srcPath = path.join(source, entry.name);
+      const dstPath = path.join(target, entry.name);
+
+      if (entry.isDirectory()) {
+        await copyDir(srcPath, dstPath);
+        return;
+      }
+
+      await fs.copyFile(srcPath, dstPath);
+    }),
+  );
+}
+
+async function listFiles(dir: string, base: string = dir): Promise<string[]> {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await listFiles(fullPath, base)));
+      continue;
+    }
+    files.push(path.relative(base, fullPath));
+  }
+
+  files.sort();
+  return files;
+}
+
+async function assertEqualDirs(left: string, right: string): Promise<void> {
+  const [leftFiles, rightFiles] = await Promise.all([
+    listFiles(left),
+    listFiles(right),
+  ]);
+
+  if (JSON.stringify(leftFiles) !== JSON.stringify(rightFiles)) {
+    throw new Error("generated OpenAPI artifacts differ (file set mismatch)");
+  }
+
+  for (const file of leftFiles) {
+    const [leftContent, rightContent] = await Promise.all([
+      fs.readFile(path.join(left, file), "utf8"),
+      fs.readFile(path.join(right, file), "utf8"),
+    ]);
+
+    if (leftContent !== rightContent) {
+      throw new Error(`generated OpenAPI artifacts differ: ${file}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Build pipeline
+// ---------------------------------------------------------------------------
+
+async function runBuild(packageDir: string): Promise<void> {
+  await lintSpecs(packageDir);
+  await cleanDist(packageDir);
+  await bundleSpecs(packageDir);
+}
+
+// ---------------------------------------------------------------------------
+// Check mode (snapshot → rebuild → diff)
+// ---------------------------------------------------------------------------
+
+async function runCheck(packageDir: string): Promise<void> {
+  const distDir = path.join(packageDir, "dist");
+  const tempRoot = await fs.mkdtemp(
+    path.join(os.tmpdir(), "openapi-build-check-"),
+  );
+  const snapshotDir = path.join(tempRoot, "dist-snapshot");
+
+  try {
+    await copyDir(distDir, snapshotDir);
+
+    await runBuild(packageDir);
+
+    await assertEqualDirs(distDir, snapshotDir);
+    console.log("generated OpenAPI artifacts are up to date");
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+async function main(): Promise<void> {
+  const { packageDir, check } = parseArgs(process.argv);
+
+  if (check) {
+    await runCheck(packageDir);
+  } else {
+    await runBuild(packageDir);
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

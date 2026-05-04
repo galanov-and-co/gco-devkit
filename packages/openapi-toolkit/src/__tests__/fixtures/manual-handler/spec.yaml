@@ -1,0 +1,40 @@
+openapi: "3.0.3"
+info:
+  title: Fixture API
+  version: 0.0.1
+paths:
+  /alpha:
+    get:
+      operationId: getAlpha
+      parameters:
+        - name: verbose
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                type: object
+  /alpha/stream:
+    get:
+      operationId: streamAlpha
+      x-workers-handler-mode: manual
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string

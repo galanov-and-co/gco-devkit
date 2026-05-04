@@ -1,0 +1,33 @@
+{
+  "name": "@galanov-and-co/capture-animation",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Capture animation frames from a browser using Playwright and FFmpeg",
+  "main": "dist/index.js",
+  "bin": {
+    "capture-animation": "./dist/index.js"
+  },
+  "files": ["dist", "README.md"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build"
+  },
+  "peerDependencies": {
+    "ffmpeg-static": "^5.0.0",
+    "playwright-core": "^1.0.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "^22.0.0",
+    "ffmpeg-static": "^5.0.0",
+    "playwright-core": "^1.52.0",
+    "typescript": "^6.0.0"
+  }
+}
