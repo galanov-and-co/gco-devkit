@@ -53,7 +53,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build package (if build script exists)
-        run: pnpm --filter "./${{ matrix.path }}" run build --if-present
+        run: pnpm --filter "./${{ matrix.path }}" run --if-present build
 
       - name: Publish package
         run: npm publish
