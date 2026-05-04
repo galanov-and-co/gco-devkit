@@ -16,6 +16,7 @@
     "access": "restricted"
   },
   "scripts": {
+    "prepare": "pnpm build",
     "build": "tsc",
     "prebuild": "rm -rf dist",
     "format:check": "prettier --check .",
