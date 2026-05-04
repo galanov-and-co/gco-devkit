@@ -1,0 +1,81 @@
+name: Deploy Docker Service
+description: SSH to a target VPS and run the pre-provisioned deploy.sh script for blue-green Docker deployment
+
+inputs:
+  project-name:
+    description: 'Project/service name passed to deploy.sh (e.g., backend-api)'
+    required: true
+  version:
+    description: 'Version to deploy (e.g., 1.0.0)'
+    required: true
+  ssh-host:
+    description: 'Target VPS hostname or IP'
+    required: true
+  ssh-key:
+    description: 'SSH private key for authentication'
+    required: true
+  ssh-user:
+    description: 'SSH user for deployment'
+    required: false
+    default: 'deploy'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Deploy via SSH
+      id: deploy
+      shell: bash
+      env:
+        PROJECT_NAME: ${{ inputs.project-name }}
+        VERSION: ${{ inputs.version }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        SSH_USER: ${{ inputs.ssh-user }}
+      run: |
+        set -euo pipefail
+
+        # Validate required inputs
+        if [[ -z "$PROJECT_NAME" || -z "$VERSION" || -z "$SSH_HOST" ]]; then
+          echo "::error::Missing required input — project-name, version, and ssh-host must be non-empty"
+          exit 1
+        fi
+
+        # Validate inputs contain only safe characters (defense-in-depth for remote command)
+        if [[ ! "$PROJECT_NAME" =~ ^[a-zA-Z0-9._/-]+$ ]] || [[ ! "$VERSION" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+          echo "::error::Invalid characters in project-name or version — only alphanumeric, hyphens, dots, slashes allowed"
+          exit 1
+        fi
+
+        # Write SSH key to a temporary file
+        SSH_KEY_FILE="$(mktemp)"
+        trap 'rm -f "$SSH_KEY_FILE"' EXIT
+        echo "$SSH_KEY" > "$SSH_KEY_FILE"
+        chmod 600 "$SSH_KEY_FILE"
+
+        echo "Deploying $PROJECT_NAME v$VERSION to $SSH_HOST"
+
+        ssh -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=30 \
+            -o LogLevel=ERROR \
+            -i "$SSH_KEY_FILE" \
+            "$SSH_USER@${SSH_HOST}" \
+            "deploy.sh '${PROJECT_NAME}' '${VERSION}'"
+
+    - name: Publish summary
+      shell: bash
+      if: always()
+      env:
+        PROJECT_NAME: ${{ inputs.project-name }}
+        VERSION: ${{ inputs.version }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+      run: |
+        {
+          echo "## Docker Service Deployment"
+          echo "| Field | Value |"
+          echo "|-------|-------|"
+          echo "| **Service** | $PROJECT_NAME |"
+          echo "| **Version** | $VERSION |"
+          echo "| **Target** | $SSH_HOST |"
+          echo "| **Status** | $DEPLOY_OUTCOME |"
+        } >> "$GITHUB_STEP_SUMMARY"

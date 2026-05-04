@@ -1,0 +1,165 @@
+name: Shared Workers - Deploy
+
+# Reusable workflow to deploy a specific released version of any Workers service.
+# Downloads the pre-built, checksum-verified artifact from the GitHub Release and deploys
+# via wrangler deploy. Checks out the tag ref so wrangler.toml matches the build version.
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., cloudflare/workers/api, cloudflare/workers/auth)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment (staging or production)'
+        required: true
+        type: string
+      version:
+        description: 'Released version to deploy (e.g., 0.0.2). Must match an existing GitHub Release.'
+        required: true
+        type: string
+      migrations-path:
+        description: 'Path to the D1 migration package with wrangler.toml (e.g., cloudflare/d1/main). Leave empty to skip migrations.'
+        required: false
+        type: string
+        default: ''
+      database-name:
+        description: 'D1 database name as configured in wrangler.toml. Required when migrations-path is set.'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Release (${{ inputs.service-path }} v${{ inputs.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      package-name: ${{ steps.meta.outputs.package-name }}
+      component: ${{ steps.meta.outputs.component }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Read component from release-please config
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found in release-please-config.json for path: $SERVICE_PATH"
+            exit 1
+          fi
+
+          TAG="${COMPONENT}-v${VERSION}"
+          PACKAGE_NAME=$(jq -r '.name' "$SERVICE_PATH/package.json")
+
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+
+          echo "Component: $COMPONENT"
+          echo "Tag: $TAG"
+          echo "Package: $PACKAGE_NAME"
+
+      - name: Verify release exists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
+          VERSION: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "Checking release $TAG exists..."
+
+          if ! gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "::error::Release $TAG not found"
+            echo "Available releases:"
+            gh release list --repo "$GH_REPO" --limit 10
+            exit 1
+          fi
+
+          ARTIFACT_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          if ! gh release view "$TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name' | grep -q "$ARTIFACT_NAME"; then
+            echo "::error::Artifact $ARTIFACT_NAME not found in release $TAG"
+            echo "Available assets:"
+            gh release view "$TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name'
+            exit 1
+          fi
+
+          echo "Release $TAG found with artifact $ARTIFACT_NAME"
+
+  migrate-d1:
+    name: Apply D1 Migrations (${{ inputs.environment }})
+    needs: validate
+    if: inputs.migrations-path != ''
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
+    timeout-minutes: 10
+    steps:
+      - name: Checkout at release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Apply D1 migrations
+        uses: ./.github/actions/apply-d1-migrations
+        with:
+          database-name: ${{ inputs.database-name }}
+          environment: ${{ inputs.environment }}
+          migrations-path: ${{ inputs.migrations-path }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  deploy:
+    name: Deploy Workers (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
+    needs: [validate, migrate-d1]
+    if: always() && needs.validate.result == 'success' && (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
+    timeout-minutes: 15
+    steps:
+      # Checkout at the tag ref so wrangler.toml matches the build version
+      - name: Checkout at release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Download and verify artifact integrity
+        uses: ./.github/actions/verify-artifact-integrity
+        with:
+          release-tag: ${{ needs.validate.outputs.tag }}
+          package-name: ${{ needs.validate.outputs.package-name }}
+          version: ${{ inputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          VERSION: ${{ inputs.version }}
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          mkdir -p "$SERVICE_PATH/dist"
+          tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
+          echo "Extracted $ARCHIVE_NAME to $SERVICE_PATH/dist/"
+          ls -la "$SERVICE_PATH/dist/"
+
+      - name: Deploy
+        uses: ./.github/actions/deploy-workers
+        with:
+          service-path: ${{ inputs.service-path }}
+          environment: ${{ inputs.environment }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}

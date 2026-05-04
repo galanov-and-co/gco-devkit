@@ -1,0 +1,118 @@
+name: Shared Go Service - Deploy
+
+# Reusable workflow to deploy a specific released version of any Go service.
+# Verifies the GHCR Docker image exists, then SSHs to the target VPS and runs
+# the pre-provisioned deploy.sh script for blue-green Docker deployment.
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., backend/api)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment (staging or production)'
+        required: true
+        type: string
+      version:
+        description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'
+        required: true
+        type: string
+      project-name:
+        description: 'Project name used for concurrency grouping'
+        required: true
+        type: string
+      vps-host:
+        description: 'Deploy target VPS hostname or IP (passed explicitly since vars.* do not cross repo boundaries)'
+        required: true
+        type: string
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: true
+
+permissions:
+  contents: read
+  packages: read  # Required to inspect GHCR images
+
+concurrency:
+  group: go-deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate Release (${{ inputs.service-path }} v${{ inputs.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      component: ${{ steps.meta.outputs.component }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Read component from release-please config
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found in release-please-config.json for path: $SERVICE_PATH"
+            exit 1
+          fi
+
+          TAG="${COMPONENT}-v${VERSION}"
+          IMAGE="ghcr.io/${{ github.repository }}/${COMPONENT}:${VERSION}"
+
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+          echo "Component: $COMPONENT"
+          echo "Tag: $TAG"
+          echo "Image: $IMAGE"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify GHCR image exists
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          echo "Checking GHCR image $IMAGE exists..."
+
+          if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "::error::Docker image $IMAGE not found in GHCR"
+            echo "Verify the version has been released and the image was pushed successfully."
+            exit 1
+          fi
+
+          echo "Image $IMAGE found in GHCR"
+
+  deploy:
+    name: Deploy (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout at release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Deploy via SSH
+        uses: ./.github/actions/deploy-docker
+        with:
+          project-name: ${{ needs.validate.outputs.component }}
+          version: ${{ inputs.version }}
+          ssh-host: ${{ inputs.vps-host }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}

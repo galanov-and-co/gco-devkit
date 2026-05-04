@@ -1,0 +1,196 @@
+# Semgrep Static Analysis
+#
+# Performs static code analysis using Semgrep Community Edition to identify security vulnerabilities,
+# bugs, and code quality issues in JavaScript, TypeScript, Astro, and Svelte files.
+#
+# Features:
+# - JSON output with comprehensive reporting (Job Summary, PR Comments, Artifacts)
+# - Compatible with GitHub Free plan for private repositories
+# - Uses Semgrep Community Edition (no token required)
+# - Fails pipeline on high-severity (ERROR-level) findings
+
+name: Shared Multipackage - Static Code Analysis
+
+on:
+  workflow_call:
+    inputs:
+      scan-paths:
+        description: 'Space-separated list of paths to scan (e.g., "frontend/ cloudflare/workers/ packages/ utils/")'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # Required for uploading SARIF results to GitHub Security Dashboard
+  security-events: write
+  # Required for workflows in private repositories
+  actions: read
+  # Required for commenting on pull requests
+  pull-requests: write
+
+jobs:
+  semgrep:
+    name: Semgrep Static Analysis
+    runs-on: ubuntu-latest
+
+    # Skip scans for dependabot PRs to avoid permission issues
+    if: (github.actor != 'dependabot[bot]')
+
+    container:
+      # Official Semgrep Docker image with all tools pre-installed
+      image: semgrep/semgrep
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Run Semgrep scan
+        env:
+          SCAN_PATHS: ${{ inputs.scan-paths }}
+        run: |
+          # Single scan with JSON output; SCAN_PATHS is space-separated paths from caller
+          # shellcheck disable=SC2086
+          semgrep scan \
+            --config auto \
+            --json \
+            --json-output=semgrep.json \
+            $SCAN_PATHS
+
+      - name: Create Job Summary
+        if: always()
+        run: |
+          # Generate GitHub Actions job summary using jq
+          if [ -f "semgrep.json" ]; then
+            # Count findings by severity
+            total_count=$(jq '.results | length' semgrep.json)
+            error_count=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+            warning_count=$(jq '[.results[] | select(.extra.severity == "WARNING")] | length' semgrep.json)
+            info_count=$(jq '[.results[] | select(.extra.severity == "INFO")] | length' semgrep.json)
+
+            # Generate summary markdown
+            {
+              echo "## Semgrep Security Scan Results"
+              echo ""
+              echo "| Metric | Count |"
+              echo "|--------|-------|"
+              echo "| **Total Findings** | $total_count |"
+              echo "| **High Severity (ERROR)** | $error_count |"
+              echo "| **Medium Severity (WARNING)** | $warning_count |"
+              echo "| **Low Severity (INFO)** | $info_count |"
+              echo ""
+
+              if [ "$error_count" -gt 0 ]; then
+                echo "### High Severity Issues"
+                jq -r '.results[] | select(.extra.severity == "ERROR") | "- **" + .check_id + "** in `" + .path + ":" + (.start.line | tostring) + "`"' semgrep.json
+                echo ""
+              fi
+
+              if [ "$total_count" -eq 0 ]; then
+                echo "### No Issues Found"
+                echo "All scanned files passed security checks!"
+              elif [ "$error_count" -eq 0 ]; then
+                echo "### No Blocking Issues"
+                echo "No high severity security issues found."
+              else
+                echo "### Action Required"
+                echo "High severity issues found that should be addressed."
+              fi
+
+              echo ""
+              echo "### Detailed Analysis"
+              echo "- **JSON Report**: Download from workflow artifacts for detailed analysis"
+              echo "- **Raw Data**: Full machine-readable scan results available"
+            } >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## Semgrep Security Scan Results" >> $GITHUB_STEP_SUMMARY
+            echo "Scan failed - no results available" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+
+            // Read JSON results
+            let results = [];
+            let scanSuccess = true;
+
+            try {
+              const data = JSON.parse(fs.readFileSync('semgrep.json', 'utf8'));
+              results = data.results || [];
+            } catch (e) {
+              console.log('Could not read semgrep.json:', e.message);
+              scanSuccess = false;
+            }
+
+            let comment = `## Semgrep Security Scan Results\n\n`;
+
+            if (!scanSuccess) {
+              comment += `**Scan failed** - Please check the workflow logs for details.\n\n`;
+            } else if (results.length === 0) {
+              comment += `**No security issues found!** All scanned files passed security checks.\n\n`;
+            } else {
+              // Count by severity
+              const errorCount = results.filter(r => r.extra?.severity === 'ERROR').length;
+              const warningCount = results.filter(r => r.extra?.severity === 'WARNING').length;
+              const infoCount = results.filter(r => r.extra?.severity === 'INFO').length;
+
+              comment += `Found **${results.length}** potential security issues:\n\n`;
+              comment += `| Severity | Count |\n|----------|-------|\n`;
+              comment += `| High (ERROR) | ${errorCount} |\n`;
+              comment += `| Medium (WARNING) | ${warningCount} |\n`;
+              comment += `| Low (INFO) | ${infoCount} |\n\n`;
+
+              if (errorCount > 0) {
+                comment += `### High Severity Issues (Action Required)\n\n`;
+                for (const result of results) {
+                  if (result.extra?.severity === 'ERROR') {
+                    const ruleId = result.check_id || 'unknown';
+                    const path = result.path || 'unknown';
+                    const line = result.start?.line || 'unknown';
+                    const message = result.extra?.message || result.message || 'No description';
+                    comment += `- **${ruleId}** in \`${path}:${line}\`\n  ${message}\n\n`;
+                  }
+                }
+              }
+            }
+
+            const runUrl = `${context.payload.repository.html_url}/actions/runs/${context.runId}`;
+            comment += `\n**Full JSON report** is available in the [workflow artifacts](${runUrl}).\n`;
+
+            // Post comment
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+      - name: Upload JSON Report as Artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: semgrep-report
+          path: semgrep.json
+          retention-days: 30
+
+      - name: Check for High Severity Issues
+        if: always()
+        run: |
+          # Fail workflow if ERROR-level findings are present
+          if [ -f "semgrep.json" ]; then
+            error_count=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+
+            if [ "$error_count" -gt 0 ]; then
+              echo "Found $error_count high severity security issues!"
+              echo "Please review and fix these issues before merging."
+              exit 1
+            else
+              echo "No high severity security issues found."
+            fi
+          else
+            echo "Semgrep scan failed - no results file found"
+            exit 1
+          fi

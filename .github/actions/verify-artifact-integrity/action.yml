@@ -1,0 +1,102 @@
+name: 'Verify Artifact Integrity'
+description: 'Download and verify release artifact checksums for production deployment'
+
+inputs:
+  release-tag:
+    description: 'GitHub release tag to download artifacts from'
+    required: true
+  package-name:
+    description: 'Package name for artifact file naming'
+    required: true
+  version:
+    description: 'Package version for artifact file naming'
+    required: true
+  github-token:
+    description: 'GitHub token for release download'
+    required: true
+  github-repository:
+    description: 'GitHub repository in owner/repo format'
+    required: true
+
+outputs:
+  verification-success:
+    description: 'Whether integrity verification was successful (true/false)'
+    value: ${{ steps.verify.outputs.verification-success }}
+  artifact-path:
+    description: 'Path to verified artifact file'
+    value: ${{ steps.verify.outputs.artifact-path }}
+  checksum-path:
+    description: 'Path to checksum file'
+    value: ${{ steps.verify.outputs.checksum-path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Download and verify release artifact
+      id: verify
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        PACKAGE_NAME: ${{ inputs.package-name }}
+        VERSION: ${{ inputs.version }}
+        GITHUB_REPO: ${{ inputs.github-repository }}
+      run: |
+        ARTIFACT_FILE="$PACKAGE_NAME-$VERSION.tar.gz"
+        CHECKSUM_FILE="$PACKAGE_NAME-$VERSION.tar.gz.sha256"
+        
+        echo "📦 Downloading verified artifact: $ARTIFACT_FILE"
+        echo "🔐 Downloading checksum: $CHECKSUM_FILE"
+        
+        # Download artifact
+        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
+             -o "$ARTIFACT_FILE" \
+             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$ARTIFACT_FILE"; then
+          echo "✅ Downloaded artifact: $ARTIFACT_FILE"
+        else
+          echo "❌ Failed to download artifact: $ARTIFACT_FILE"
+          echo "verification-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+        
+        # Download checksum
+        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
+             -o "$CHECKSUM_FILE" \
+             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$CHECKSUM_FILE"; then
+          echo "✅ Downloaded checksum: $CHECKSUM_FILE"
+        else
+          echo "❌ Failed to download checksum: $CHECKSUM_FILE"
+          echo "verification-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+        
+        # Verify file sizes
+        if [[ ! -s "$ARTIFACT_FILE" ]]; then
+          echo "❌ Artifact file is empty: $ARTIFACT_FILE"
+          echo "verification-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+        
+        if [[ ! -s "$CHECKSUM_FILE" ]]; then
+          echo "❌ Checksum file is empty: $CHECKSUM_FILE"
+          echo "verification-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+        
+        echo "📊 Downloaded files:"
+        ls -lh "$ARTIFACT_FILE" "$CHECKSUM_FILE"
+        
+        # Verify artifact integrity with SHA256 checksum
+        echo "🔐 Verifying artifact integrity with SHA256 checksum..."
+        
+        if sha256sum -c "$CHECKSUM_FILE"; then
+          echo "✅ Artifact integrity verified successfully"
+          echo "verification-success=true" >> $GITHUB_OUTPUT
+          echo "artifact-path=$ARTIFACT_FILE" >> $GITHUB_OUTPUT
+          echo "checksum-path=$CHECKSUM_FILE" >> $GITHUB_OUTPUT
+        else
+          echo "❌ Artifact integrity check failed"
+          echo "🚨 Security warning: Artifact may have been tampered with"
+          echo "verification-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi

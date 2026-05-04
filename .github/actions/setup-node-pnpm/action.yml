@@ -1,0 +1,33 @@
+name: "Setup Node and pnpm"
+description: "Set up Node.js and pnpm with dependency caching"
+
+inputs:
+  node-version:
+    description: "Node.js version"
+    required: false
+    default: "25"
+
+runs:
+  using: "composite"
+  steps:
+    # pnpm version is auto-detected from package.json's packageManager field
+    # See: https://github.com/pnpm/action-setup#usage
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        run_install: false
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        registry-url: https://npm.pkg.github.com
+        cache: pnpm
+        cache-dependency-path: |
+          **/pnpm-lock.yaml
+
+    - name: Print versions
+      shell: bash
+      run: |
+        node -v
+        pnpm -v

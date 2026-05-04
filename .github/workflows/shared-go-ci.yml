@@ -1,0 +1,78 @@
+name: Reusable Go CI
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Path to the service directory (e.g., backend/api)'
+        required: true
+        type: string
+      service-name:
+        description: 'Human-readable service name for artifact naming'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ inputs.service-path }}/go.mod
+          cache-dependency-path: ${{ inputs.service-path }}/go.sum
+
+      - name: Install goimports
+        run: go install golang.org/x/tools/cmd/goimports@v0.33.0
+
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+
+      - name: Install oapi-codegen
+        run: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0
+
+      - name: Install sqlc
+        run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0
+
+      - name: Run quality gates
+        run: make quality
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-coverage
+          path: ${{ inputs.service-path }}/coverage.out
+          if-no-files-found: warn
+          retention-days: 7
+
+  # docker-build runs in parallel with quality intentionally: it validates that the code builds
+  # into a container image (a build-environment concern) and is independent of lint/test results.
+  # Sequential execution would add latency without increasing confidence.
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.service-path }}
+          push: false

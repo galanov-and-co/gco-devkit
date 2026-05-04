@@ -1,0 +1,161 @@
+name: Shared Frontend - Deploy Staging
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Frontend version to deploy. If omitted, reads from frontend/package.json.'
+        required: false
+        type: string
+      frontend-path:
+        description: 'Path to the frontend directory'
+        required: false
+        type: string
+        default: 'frontend'
+      project-name:
+        description: 'Cloudflare Pages project name (used for static Pages deployments)'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+jobs:
+  validate-inputs:
+    name: Validate Deployment Inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      package-name: ${{ steps.validate.outputs.package-name }}
+      tag-name: ${{ steps.validate.outputs.tag-name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Validate deployment inputs
+        id: validate
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          PACKAGE_NAME=$(jq -r '.name' "$FRONTEND_PATH/package.json")
+          COMPONENT=$(jq -r '.packages["'"$FRONTEND_PATH"'"].component' .github/release-please-config.json)
+
+          # Use provided version or read from package.json
+          if [[ -n "$VERSION_INPUT" ]]; then
+            VERSION="$VERSION_INPUT"
+            echo "Using version from input: $VERSION"
+          else
+            VERSION=$(jq -r '.version' "$FRONTEND_PATH/package.json")
+            echo "Using version from package.json: $VERSION"
+          fi
+
+          TAG_NAME="$COMPONENT-v$VERSION"
+
+          echo "Validating deployment:"
+          echo "  Tag: $TAG_NAME"
+          echo "  Version: $VERSION"
+          echo "  Package: $PACKAGE_NAME"
+
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "package-name=$PACKAGE_NAME" >> $GITHUB_OUTPUT
+          echo "tag-name=$TAG_NAME" >> $GITHUB_OUTPUT
+
+  deploy-frontend-staging:
+    name: Deploy Frontend to Staging
+    needs: validate-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect frontend mode
+        id: mode
+        working-directory: . # Override job-level defaults.run.working-directory — grep path is repo-root relative
+        env:
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          if grep -q 'modes/static' "$FRONTEND_PATH/src/config/frontend-mode.ts"; then
+            echo "mode=static" >> "$GITHUB_OUTPUT"
+          elif grep -q 'modes/ssr-workers' "$FRONTEND_PATH/src/config/frontend-mode.ts"; then
+            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unknown frontend mode in frontend-mode.ts"
+            exit 1
+          fi
+
+      - name: Download release artifacts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.validate-inputs.outputs.tag-name }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ARCHIVE_NAME="$PACKAGE_NAME-$VERSION.tar.gz"
+          CHECKSUM_FILE="$ARCHIVE_NAME.sha256"
+          echo "Downloading $ARCHIVE_NAME from release $TAG_NAME"
+
+          gh release download "$TAG_NAME" --pattern "$ARCHIVE_NAME" --pattern "$CHECKSUM_FILE" --repo "$GH_REPO"
+
+          echo "Verifying artifact integrity..."
+          sha256sum -c "$CHECKSUM_FILE"
+          echo "Artifact integrity verified"
+
+          mkdir -p dist
+          tar -xzf "$ARCHIVE_NAME" -C dist/
+          echo "Extracted $ARCHIVE_NAME to dist/"
+
+      - name: Verify build artifacts
+        run: |
+          if [[ ! -d "dist" || ! "$(ls -A dist)" ]]; then
+            echo "::error::No build artifacts found in dist/"
+            exit 1
+          fi
+
+          echo "Build artifacts verified:"
+          ls -la dist/
+
+      - name: Deploy to staging (SSR Workers mode)
+        if: steps.mode.outputs.mode == 'ssr-workers'
+        uses: ./.github/actions/deploy-workers
+        with:
+          service-path: ${{ inputs.frontend-path }}
+          environment: staging
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Deploy to staging (static Pages mode)
+        if: steps.mode.outputs.mode == 'static'
+        uses: ./.github/actions/deploy-static-pages
+        with:
+          project-name: ${{ inputs.project-name }}
+          directory: ${{ inputs.frontend-path }}/dist
+          environment: staging
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Publish summary
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          TAG_NAME: ${{ needs.validate-inputs.outputs.tag-name }}
+          COMMIT_SHA: ${{ github.sha }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "## Frontend Staging Deployment" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "**Package:** $PACKAGE_NAME" >> $GITHUB_STEP_SUMMARY
+          echo "**Tag:** $TAG_NAME" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** $COMMIT_SHA" >> $GITHUB_STEP_SUMMARY
+          echo "**Source:** GitHub Release (pre-built artifact)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Links" >> $GITHUB_STEP_SUMMARY
+          echo "- [Release Notes](https://github.com/$GH_REPO/releases/tag/$TAG_NAME)" >> $GITHUB_STEP_SUMMARY
+          echo "- [Workflow Run](https://github.com/$GH_REPO/actions/runs/$RUN_ID)" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,38 @@
+name: Apply D1 Migrations
+description: Apply pending D1 migrations to a Cloudflare D1 database before deployment
+
+inputs:
+  database-name:
+    description: 'D1 database name as configured in wrangler.toml (e.g., main-db)'
+    required: true
+  environment:
+    description: 'Target environment (staging or production)'
+    required: true
+  migrations-path:
+    description: 'Path to the d1 migration package with wrangler.toml (e.g., cloudflare/d1/main)'
+    required: true
+  cloudflare-api-token:
+    description: 'Cloudflare API token with D1 write permissions'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Apply D1 migrations (${{ inputs.database-name }} -> ${{ inputs.environment }})
+      uses: cloudflare/wrangler-action@v3
+      with:
+        apiToken: ${{ inputs.cloudflare-api-token }}
+        workingDirectory: ${{ inputs.migrations-path }}
+        command: d1 migrations apply ${{ inputs.database-name }} --remote --env ${{ inputs.environment }}
+
+    - name: Publish migration summary
+      shell: bash
+      env:
+        DATABASE_NAME: ${{ inputs.database-name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+      run: |
+        echo "## D1 Migration Applied" >> $GITHUB_STEP_SUMMARY
+        echo "**Database:** $DATABASE_NAME" >> $GITHUB_STEP_SUMMARY
+        echo "**Environment:** $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
+        echo "**Migrations:** $MIGRATIONS_PATH" >> $GITHUB_STEP_SUMMARY

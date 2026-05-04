@@ -1,0 +1,44 @@
+name: Deploy Cloudflare Service
+description: Deploy a pre-built Cloudflare service to a target environment via wrangler deploy
+
+inputs:
+  service-path:
+    description: 'Path to service directory containing wrangler.toml and dist/'
+    required: true
+  environment:
+    description: 'Target environment (staging or production)'
+    required: true
+  cloudflare-api-token:
+    description: 'Cloudflare API token'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Verify build artifacts exist
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      run: |
+        if [[ ! -d "dist" ]] || [[ -z "$(ls -A dist)" ]]; then
+          echo "::error::dist/ is missing or empty — deploy expects pre-built artifacts"
+          exit 1
+        fi
+        echo "Build artifacts found in dist/:"
+        ls -la dist/ | head -20
+
+    - name: Deploy to ${{ inputs.environment }}
+      uses: cloudflare/wrangler-action@v3
+      with:
+        apiToken: ${{ inputs.cloudflare-api-token }}
+        workingDirectory: ${{ inputs.service-path }}
+        command: deploy --env ${{ inputs.environment }}
+
+    - name: Publish summary
+      shell: bash
+      env:
+        SERVICE_PATH: ${{ inputs.service-path }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"

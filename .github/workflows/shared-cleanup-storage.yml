@@ -1,0 +1,203 @@
+# GitHub Actions Storage Cleanup
+#
+# Prevents "Artifact storage quota has been hit" errors by proactively cleaning up
+# expired artifacts and stale branch caches. Artifacts and caches share the same
+# storage quota (500 MB free / 2 GB Pro).
+#
+# Features:
+# - Per-category artifact age thresholds (7/14/30 days based on artifact type)
+# - Emergency purge mode: override all thresholds with a single max-age input
+# - Stale cache cleanup: removes caches from branches that no longer exist
+# - Job summary with cleanup statistics and space reclaimed
+
+name: Shared Multipackage - Storage Cleanup
+
+on:
+  workflow_call:
+    inputs:
+      artifact-max-age-days:
+        description: 'Override: delete ALL artifacts older than N days (0 = use per-category defaults)'
+        required: false
+        type: string
+        default: '0'
+
+permissions:
+  actions: write    # Required for artifact and cache deletion
+  contents: read    # Required for branch listing
+
+jobs:
+  cleanup-artifacts:
+    name: Cleanup Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete expired artifacts
+        uses: actions/github-script@v8
+        env:
+          MAX_AGE_OVERRIDE: ${{ inputs.artifact-max-age-days }}
+        with:
+          script: |
+            const maxAgeOverride = parseInt(process.env.MAX_AGE_OVERRIDE, 10);
+            const now = Date.now();
+            const msPerDay = 24 * 60 * 60 * 1000;
+
+            // Per-category age thresholds (days)
+            // Patterns are matched against artifact names (case-insensitive)
+            const categories = [
+              { patterns: ['-test-artifacts'],                                     maxDays: 7  },
+              { patterns: ['-coverage', '-test-reports'],                          maxDays: 7  },
+              { patterns: ['-dist', '-astro-types'],                               maxDays: 7  },
+              { patterns: ['-report', '-results', 'compliance-', 'accessibility-', 'lighthouse-', 'performance-'], maxDays: 30 },
+              { patterns: ['semgrep-'],                                            maxDays: 30 },
+            ];
+            const defaultMaxDays = 14;
+
+            function getMaxAgeDays(name) {
+              if (maxAgeOverride > 0) return maxAgeOverride;
+              const lower = name.toLowerCase();
+              for (const cat of categories) {
+                if (cat.patterns.some(p => lower.includes(p))) return cat.maxDays;
+              }
+              return defaultMaxDays;
+            }
+
+            let totalScanned = 0;
+            let totalDeleted = 0;
+            let totalSizeReclaimed = 0;
+            const deletedArtifacts = [];
+
+            // Paginate through all artifacts
+            for await (const response of github.paginate.iterator(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            )) {
+              for (const artifact of response.data) {
+                // Skip artifacts already marked for deletion (expired)
+                if (artifact.expired) continue;
+
+                totalScanned++;
+                const maxDays = getMaxAgeDays(artifact.name);
+                const createdAt = new Date(artifact.created_at).getTime();
+                const ageDays = (now - createdAt) / msPerDay;
+
+                if (ageDays > maxDays) {
+                  try {
+                    await github.rest.actions.deleteArtifact({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      artifact_id: artifact.id,
+                    });
+                    totalDeleted++;
+                    totalSizeReclaimed += artifact.size_in_bytes || 0;
+                    deletedArtifacts.push({
+                      name: artifact.name,
+                      age: Math.round(ageDays),
+                      threshold: maxDays,
+                      size: artifact.size_in_bytes || 0,
+                    });
+                  } catch (err) {
+                    core.warning(`Failed to delete artifact "${artifact.name}" (ID: ${artifact.id}): ${err.message}`);
+                  }
+                }
+              }
+            }
+
+            // Format size for display
+            function formatBytes(bytes) {
+              if (bytes === 0) return '0 B';
+              const units = ['B', 'KB', 'MB', 'GB'];
+              const i = Math.floor(Math.log(bytes) / Math.log(1024));
+              return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+            }
+
+            // Generate job summary
+            const mode = maxAgeOverride > 0 ? `Emergency purge (>${maxAgeOverride} days)` : 'Per-category thresholds';
+            let summary = `## Artifact Cleanup Results\n\n`;
+            summary += `| Metric | Value |\n|--------|-------|\n`;
+            summary += `| **Mode** | ${mode} |\n`;
+            summary += `| **Artifacts scanned** | ${totalScanned} |\n`;
+            summary += `| **Artifacts deleted** | ${totalDeleted} |\n`;
+            summary += `| **Space reclaimed** | ${formatBytes(totalSizeReclaimed)} |\n\n`;
+
+            if (deletedArtifacts.length > 0) {
+              summary += `### Deleted Artifacts\n\n`;
+              summary += `| Name | Age (days) | Threshold | Size |\n|------|-----------|-----------|------|\n`;
+              for (const a of deletedArtifacts.slice(0, 50)) {
+                summary += `| ${a.name} | ${a.age} | ${a.threshold}d | ${formatBytes(a.size)} |\n`;
+              }
+              if (deletedArtifacts.length > 50) {
+                summary += `\n_...and ${deletedArtifacts.length - 50} more_\n`;
+              }
+            } else {
+              summary += `No expired artifacts found.\n`;
+            }
+
+            core.summary.addRaw(summary);
+            await core.summary.write();
+
+            core.info(`Cleanup complete: ${totalDeleted}/${totalScanned} artifacts deleted, ${formatBytes(totalSizeReclaimed)} reclaimed`);
+
+  cleanup-caches:
+    name: Cleanup Stale Caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete caches from deleted branches
+        run: |
+          echo "Fetching list of active branches..."
+          active_branches=$(gh api repos/${GH_REPO}/branches --paginate --jq '.[].name' | sort)
+
+          echo "Fetching list of caches..."
+          all_caches=$(gh cache list --limit 100 --json id,ref,key,sizeInBytes 2>/dev/null || echo '[]')
+
+          total_caches=$(echo "$all_caches" | jq 'length')
+          deleted_count=0
+
+          echo "Found ${total_caches} caches to evaluate"
+
+          # Use process substitution to avoid subshell variable scoping issue
+          while IFS= read -r cache; do
+            [ -z "$cache" ] && continue
+
+            cache_id=$(echo "$cache" | jq -r '.id')
+            cache_ref=$(echo "$cache" | jq -r '.ref')
+            cache_key=$(echo "$cache" | jq -r '.key')
+
+            # Extract branch name from ref (refs/heads/branch-name -> branch-name)
+            branch_name="${cache_ref#refs/heads/}"
+            branch_name="${branch_name#refs/pull/}"
+
+            # Skip caches for the default branch
+            if [ "$branch_name" = "main" ] || [ "$branch_name" = "master" ]; then
+              continue
+            fi
+
+            # Check if branch still exists
+            if ! echo "$active_branches" | grep -qxF "$branch_name"; then
+              echo "Deleting cache: ${cache_key} (branch '${branch_name}' no longer exists)"
+              if gh cache delete "$cache_id" 2>/dev/null; then
+                deleted_count=$((deleted_count + 1))
+              else
+                echo "  Warning: Failed to delete cache ${cache_id}"
+              fi
+            fi
+          done < <(echo "$all_caches" | jq -c '.[]')
+
+          # Generate job summary
+          {
+            echo "## Cache Cleanup Results"
+            echo ""
+            echo "| Metric | Value |"
+            echo "|--------|-------|"
+            echo "| **Total caches** | ${total_caches} |"
+            echo "| **Stale caches deleted** | ${deleted_count} |"
+            echo ""
+            if [ "$deleted_count" -eq 0 ]; then
+              echo "No stale branch caches found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Cache cleanup complete: ${deleted_count} stale caches deleted"

@@ -1,0 +1,50 @@
+name: Shared Multipackage - Release
+
+# Reusable workflow that runs Release Please and exposes release outputs.
+# Callers handle post-release jobs (artifact upload, migrations, staging deploy)
+# so they can enforce the correct dependency order.
+
+on:
+  workflow_call:
+    inputs:
+      config-file:
+        description: 'Path to release-please config file'
+        required: false
+        type: string
+        default: '.github/release-please-config.json'
+      manifest-file:
+        description: 'Path to release-please manifest file'
+        required: false
+        type: string
+        default: '.release-please-manifest.json'
+    secrets:
+      RELEASE_PLEASE_TOKEN:
+        required: true
+    outputs:
+      releases_created:
+        description: 'Whether any releases were created'
+        value: ${{ jobs.release-please.outputs.releases_created }}
+      paths_released:
+        description: 'JSON array of released paths'
+        value: ${{ jobs.release-please.outputs.paths_released }}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
+    steps:
+      - name: Run Release Please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: ${{ inputs.config-file }}
+          manifest-file: ${{ inputs.manifest-file }}
