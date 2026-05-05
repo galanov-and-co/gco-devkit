@@ -23,6 +23,7 @@ import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
 import { addComponent } from './add.js';
 import type { ComponentType } from './add.js';
+import packageJson from '../package.json' with { type: 'json' };
 
 const execFileAsync = promisify(execFile);
 
@@ -156,7 +157,7 @@ async function writeRootManifest(
     version: '0.0.1',
     private: true,
     'gco-scaffold': {
-      version: '0.0.1',
+      version: packageJson.version,
       org: options.org,
       domain: options.domain,
       components: [],

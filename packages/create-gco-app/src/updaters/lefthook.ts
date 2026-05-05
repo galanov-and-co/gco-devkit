@@ -14,34 +14,34 @@ function buildFrontendHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/**/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/**/*.{js,ts,jsx,tsx,astro}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-lint-css`]: {
       root: p,
-      glob: `${p}/src/**/*.{css,astro,html,mdx}`,
+      glob: `${p}/src/*.{css,astro,html,mdx}`,
       run: 'pnpm stylelint {staged_files} --cache --max-warnings 0',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/src/**/*.{js,ts,jsx,tsx,astro}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro}`,
       run: 'pnpm test:unit',
     },
     [`${n}-lint-tsc`]: {
       root: p,
-      glob: `${p}/src/**/*.{ts,tsx}`,
+      glob: `${p}/src/*.{ts,tsx}`,
       run: 'pnpm lint:tsc',
     },
     [`${n}-lint-astro`]: {
       root: p,
-      glob: `${p}/src/**/*.astro`,
+      glob: `${p}/src/*.astro`,
       run: 'pnpm lint:astro',
     },
   };
@@ -57,24 +57,24 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/**/*.{ts}`,
+      glob: `${p}/src/*.{ts}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/**/*.{ts}`,
+      glob: `${p}/src/*.{ts}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/src/**/*.{ts}`,
+      glob: `${p}/src/*.{ts}`,
       run: 'pnpm test:unit',
     },
     [`${n}-lint-tsc`]: {
       root: p,
-      glob: `${p}/src/**/*.{ts}`,
+      glob: `${p}/src/*.{ts}`,
       run: 'pnpm lint:tsc',
     },
   };

@@ -141,6 +141,7 @@ The following variables are available in `.eta` template files:
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
 | `hasComponentType.backend` | `boolean` | Whether any backend component exists |
 | `hasComponentType.d1` | `boolean` | Whether any D1 component exists |
+| `hasComponentType.e2e` | `boolean` | Whether an e2e directory exists |
 
 ---
 
@@ -163,7 +164,7 @@ The following variables are available in `.eta` template files:
 **Frontend** (`frontend/<name>/`)
 - Astro + React application with Tailwind/DaisyUI
 - Vitest (unit + integration), Playwright (VRT)
-- Docker setup, CI workflow (`frontend-ci.yml`)
+- Docker setup, CI workflow (`fe-ci.yml`)
 
 **Worker** (`cloudflare/workers/<name>/`)
 - Hono application with Drizzle ORM

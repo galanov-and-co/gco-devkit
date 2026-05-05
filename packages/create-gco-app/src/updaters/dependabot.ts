@@ -31,7 +31,7 @@ function buildDependabotUpdate(component: Component): DependabotUpdate {
   return {
     'package-ecosystem': ecosystem,
     directory: `/${component.path}`,
-    schedule: { interval: 'weekly' },
+    schedule: { interval: 'monthly' },
     'rebase-strategy': 'disabled',
     groups: {
       'all-minor-patch': {

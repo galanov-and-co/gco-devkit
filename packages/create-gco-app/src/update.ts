@@ -16,6 +16,7 @@
  */
 
 import { access, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -247,6 +248,9 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
     // 7 & 8. Regenerate managed files
     const { components } = manifest.gcoScaffold;
 
+    // Detect whether e2e/ exists in the project root
+    const hasE2e = existsSync(path.join(projectRoot, 'e2e'));
+
     // Build context for root-level files (no specific component)
     const rootContext: TemplateContext = {
       projectName: manifest.name,
@@ -259,6 +263,7 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
         worker: components.some((c) => c.type === 'worker'),
         backend: components.some((c) => c.type === 'backend'),
         d1: components.some((c) => c.type === 'd1'),
+        e2e: hasE2e,
       },
     };
 

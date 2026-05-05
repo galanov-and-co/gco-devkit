@@ -1,7 +1,7 @@
 # Dependabot keeps dependencies and GitHub Actions up to date.
 version: 2
 updates:
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'd1')) { -%>
   # Node ecosystem (<%= comp.name %> facet)
   - package-ecosystem: "npm"
     directory: "/<%= comp.path %>"
