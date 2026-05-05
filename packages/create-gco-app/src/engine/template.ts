@@ -48,11 +48,17 @@ export type RenderContext = RootContext | ComponentContext;
 /**
  * Eta instance configured with `<%` / `%>` delimiters and `it.` variable prefix.
  * Using these delimiters avoids conflicts with `{{ }}` syntax used in config files.
+ *
+ * `autoTrim: false` preserves newlines after `<%= %>` interpolation tags, which is
+ * required for YAML files where each value must be on its own line.
+ * Code-only `<% %>` blocks use `-%>` explicitly when they need to eat their trailing
+ * newline (e.g. loop openers/closers in YAML templates).
  */
 const eta = new Eta({
   tags: ['<%', '%>'],
   varName: 'it',
   autoEscape: false,
+  autoTrim: false,
 });
 
 /**

@@ -5,18 +5,18 @@ on:
     branches: [main]
     paths:
       - 'e2e/**'
-<% for (const comp of it.components) { %>
+<% for (const comp of it.components) { -%>
       - '<%= comp.path %>/**'
-<% } %>
+<% } -%>
       - 'packages/**'
       - '.github/workflows/e2e-ci.yml'
       - '.github/actions/setup-browser-cache/**'
   pull_request:
     paths:
       - 'e2e/**'
-<% for (const comp of it.components) { %>
+<% for (const comp of it.components) { -%>
       - '<%= comp.path %>/**'
-<% } %>
+<% } -%>
       - 'packages/**'
       - '.github/workflows/e2e-ci.yml'
       - '.github/actions/setup-browser-cache/**'
@@ -48,13 +48,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-<% if (it.hasComponentType.frontend) { %>
-<% const feComp = it.components.find(c => c.type === 'frontend'); %>
+<% if (it.hasComponentType.frontend) { -%>
+<% const feComp = it.components.find(c => c.type === 'frontend'); -%>
       - name: Build frontend
         working-directory: <%= feComp.path %>
         run: pnpm build
 
-<% } %>
+<% } -%>
       - name: Start full stack
         run: pnpm stack:up -- -d
 

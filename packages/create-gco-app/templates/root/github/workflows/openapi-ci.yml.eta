@@ -5,22 +5,22 @@ on:
     branches: [main]
     paths:
       - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
       - '<%= comp.path %>/**/package.json'
-<% } %>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { %>
+<% } -%>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
       - '<%= comp.path %>/**/Makefile'
-<% } %>
+<% } -%>
       - '.github/workflows/openapi-ci.yml'
   pull_request:
     paths:
       - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
       - '<%= comp.path %>/**/package.json'
-<% } %>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { %>
+<% } -%>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
       - '<%= comp.path %>/**/Makefile'
-<% } %>
+<% } -%>
       - '.github/workflows/openapi-ci.yml'
   workflow_dispatch: {}
 
@@ -66,8 +66,8 @@ jobs:
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
 
-<% if (it.hasComponentType.backend) { %>
-<% const backendComp = it.components.find(c => c.type === 'backend'); %>
+<% if (it.hasComponentType.backend) { -%>
+<% const backendComp = it.components.find(c => c.type === 'backend'); -%>
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
@@ -77,7 +77,7 @@ jobs:
       - name: Install oapi-codegen
         run: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0
 
-<% } %>
+<% } -%>
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

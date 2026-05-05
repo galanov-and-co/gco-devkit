@@ -1,23 +1,23 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "packages": {
-<% const pkgs = []; %>
-<% for (const comp of it.components) { %>
-<%   if (comp.type === 'frontend') { %>
-<%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); %>
-<%   } else if (comp.type === 'worker') { %>
-<%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); %>
-<%   } else if (comp.type === 'backend') { %>
-<%     pkgs.push({ path: comp.path, type: 'go', component: comp.name }); %>
-<%   } %>
-<% } %>
-<% for (let i = 0; i < pkgs.length; i++) { %>
-<% const pkg = pkgs[i]; %>
+<% const pkgs = []; -%>
+<% for (const comp of it.components) { -%>
+<%   if (comp.type === 'frontend') { -%>
+<%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); -%>
+<%   } else if (comp.type === 'worker') { -%>
+<%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); -%>
+<%   } else if (comp.type === 'backend') { -%>
+<%     pkgs.push({ path: comp.path, type: 'go', component: comp.name }); -%>
+<%   } -%>
+<% } -%>
+<% for (let i = 0; i < pkgs.length; i++) { -%>
+<% const pkg = pkgs[i]; -%>
     "<%= pkg.path %>": {
       "release-type": "<%= pkg.type %>",
       "component": "<%= pkg.component %>"
     }<%= i < pkgs.length - 1 ? ',' : '' %>
-<% } %>
+<% } -%>
   },
   "changelog-sections": [
     {"type": "feat", "section": "Features"},

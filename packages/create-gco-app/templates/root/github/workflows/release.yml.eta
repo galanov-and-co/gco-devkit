@@ -210,7 +210,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); %>
+<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@actions/v1
         with:

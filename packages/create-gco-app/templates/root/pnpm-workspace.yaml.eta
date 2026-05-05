@@ -1,12 +1,12 @@
 packages:
-<% for (const comp of it.components) { %>
+<% for (const comp of it.components) { -%>
   - <%= comp.path %>
-<% } %>
+<% } -%>
   - packages/*
   - utils
-<% if (it.hasComponentType.e2e) { %>
+<% if (it.hasComponentType.e2e) { -%>
   - e2e
-<% } %>
+<% } -%>
 
 catalog:
   '@astrojs/cloudflare': ^13.3.0

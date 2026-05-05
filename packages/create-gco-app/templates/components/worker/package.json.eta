@@ -30,7 +30,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); %>
+<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
     "@cloudflare/vitest-pool-workers": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@d1/<%= d1 ? d1.name : 'main' %>": "workspace:*",

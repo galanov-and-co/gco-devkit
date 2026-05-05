@@ -10,9 +10,9 @@ on:
     branches: [ "main" ]
     paths:
       - 'pnpm-lock.yaml'
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
       - '<%= comp.path %>/package.json'
-<% } %>
+<% } -%>
       - 'packages/*/package.json'
       - 'utils/package.json'
       - 'package.json'
@@ -22,9 +22,9 @@ on:
     branches: [ "main" ]
     paths:
       - 'pnpm-lock.yaml'
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
       - '<%= comp.path %>/package.json'
-<% } %>
+<% } -%>
       - 'packages/*/package.json'
       - 'utils/package.json'
       - 'package.json'

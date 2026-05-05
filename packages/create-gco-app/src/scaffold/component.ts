@@ -5,7 +5,15 @@ import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext, Component } from '../engine/template.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
+// When run as source (vitest): __dirname = src/scaffold/ → ../../templates = <pkg-root>/templates ✓
+// When bundled (tsup → dist/index.js): __dirname = dist/ → ../../templates = <wrong> so fall
+// back to ../templates = <pkg-root>/templates ✓
+// We detect the environment by checking which path exists.
+import { existsSync } from 'node:fs';
+const _candidateDeep = path.resolve(__dirname, '../../templates');
+const TEMPLATES_DIR = existsSync(_candidateDeep)
+  ? _candidateDeep
+  : path.resolve(__dirname, '../templates');
 
 /**
  * Recursively collect all file paths inside a directory.

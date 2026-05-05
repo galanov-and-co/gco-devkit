@@ -17,7 +17,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
 
   <%= comp.name %>:
     build:
@@ -52,7 +52,7 @@ services:
             - "**/*_test.go"
         - action: rebuild
           path: ./<%= comp.path %>/go.mod
-<% } %>
+<% } -%>
 
 volumes:
   pgdata-dev:

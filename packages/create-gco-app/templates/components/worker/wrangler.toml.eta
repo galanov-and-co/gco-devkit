@@ -41,7 +41,7 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); %>
+<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "<%= d1 ? d1.name : 'main' %>-db-staging"

@@ -7,29 +7,29 @@
 # D1 migrations run once via the d1-migrate init service before workers start.
 
 services:
-<% if (it.hasComponentType.d1) { %>
-<% for (const comp of it.components.filter(c => c.type === 'd1')) { %>
+<% if (it.hasComponentType.d1) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'd1')) { -%>
   d1-migrate-<%= comp.name %>:
     build:
       context: .
       dockerfile: cloudflare/d1/Dockerfile
     volumes:
       - wrangler-state:/app/cloudflare/.wrangler
-<% } %>
-<% } %>
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+<% } -%>
+<% } -%>
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
   <%= comp.name %>:
     build:
       context: .
       dockerfile: <%= comp.path %>/Dockerfile
       target: dev
-<% if (it.hasComponentType.d1) { %>
+<% if (it.hasComponentType.d1) { -%>
     depends_on:
-<% for (const d1 of it.components.filter(c => c.type === 'd1')) { %>
+<% for (const d1 of it.components.filter(c => c.type === 'd1')) { -%>
       d1-migrate-<%= d1.name %>:
         condition: service_completed_successfully
-<% } %>
-<% } %>
+<% } -%>
+<% } -%>
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.<%= comp.name %>.rule=PathPrefix(`/edge`)"
@@ -43,7 +43,7 @@ services:
           target: /app/<%= comp.path %>/src
         - action: rebuild
           path: ./<%= comp.path %>/package.json
-<% } %>
+<% } -%>
 
 volumes:
   wrangler-state:

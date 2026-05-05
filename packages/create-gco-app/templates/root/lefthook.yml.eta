@@ -5,8 +5,8 @@ glob_matcher: gobwas
 pre-commit:
   parallel: true
   commands:
-<% if (it.hasComponentType.frontend) { %>
-<% for (const comp of it.components.filter(c => c.type === 'frontend')) { %>
+<% if (it.hasComponentType.frontend) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
     <%= comp.name %>-format:
       root: '<%= comp.path %>'
       glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}'
@@ -39,10 +39,10 @@ pre-commit:
       glob: '<%= comp.path %>/src/*.astro'
       run: pnpm lint:astro
 
-<% } %>
-<% } %>
-<% if (it.hasComponentType.worker) { %>
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+<% } -%>
+<% } -%>
+<% if (it.hasComponentType.worker) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
     # Workers pre-commit hooks
     <%= comp.name %>-format:
       root: '<%= comp.path %>'
@@ -66,15 +66,15 @@ pre-commit:
       glob: '<%= comp.path %>/src/*.{ts}'
       run: pnpm lint:tsc
 
-<% } %>
-<% } %>
-<% if (it.hasComponentType.worker || it.hasComponentType.backend) { %>
+<% } -%>
+<% } -%>
+<% if (it.hasComponentType.worker || it.hasComponentType.backend) { -%>
     # OpenAPI codegen drift check — scoped to spec/config changes only.
     openapi-codegen-check:
       glob: 'packages/openapi/{config,server,edge,common}.yaml'
       run: pnpm openapi:codegen:check
 
-<% } %>
+<% } -%>
     # Utils pre-commit hooks
     utils-format:
       root: 'utils'
@@ -97,16 +97,16 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
-<% if (it.hasComponentType.frontend) { %>
-<% for (const comp of it.components.filter(c => c.type === 'frontend')) { %>
+<% if (it.hasComponentType.frontend) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
     # Frontend build performance budgets assertion
     <%= comp.name %>-performance-budgets:
       root: '<%= comp.path %>'
       glob: '<%= comp.path %>/src/*'
       run: pnpm run build && pnpm performance:build:budgets
 
-<% } %>
-<% } %>
+<% } -%>
+<% } -%>
 
 commit-msg:
   commands:

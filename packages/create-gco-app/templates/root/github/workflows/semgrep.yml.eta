@@ -9,9 +9,9 @@ on:
   # Scan changed files in PRs (diff-aware scanning)
   pull_request:
     paths:
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
       - '<%= comp.path %>/**'
-<% } %>
+<% } -%>
       - 'packages/**'
       - 'utils/**'
       - '.github/workflows/semgrep.yml'
@@ -23,9 +23,9 @@ on:
   push:
     branches: ["main", "master"]
     paths:
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { %>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
       - '<%= comp.path %>/**'
-<% } %>
+<% } -%>
       - 'packages/**'
       - 'utils/**'
       - '.github/workflows/semgrep.yml'
