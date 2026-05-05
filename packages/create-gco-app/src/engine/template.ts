@@ -2,6 +2,16 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Eta } from 'eta';
 
+/** A single project component (frontend, worker, backend, d1). */
+export interface Component {
+  /** Short identifier, e.g. "api", "main", "notifications" */
+  name: string;
+  /** Component type */
+  type: 'frontend' | 'worker' | 'backend' | 'd1';
+  /** Workspace-relative path, e.g. "cloudflare/workers/api" */
+  path: string;
+}
+
 /** Context passed to every template render. */
 export interface TemplateContext {
   projectName: string;
@@ -10,9 +20,30 @@ export interface TemplateContext {
   domain: string;
   componentName?: string;
   componentPath?: string;
-  components?: string[];
-  hasComponentType?: Record<string, boolean>;
+  components?: Component[];
+  hasComponentType?: Partial<{
+    frontend: boolean;
+    worker: boolean;
+    backend: boolean;
+    d1: boolean;
+    e2e: boolean;
+  }>;
 }
+
+/**
+ * Discriminated union types for root vs. component render contexts.
+ * These are available for Phase 3+ callers — `renderTemplate` still accepts
+ * the base `TemplateContext` for backward compatibility.
+ */
+export type RootContext = Omit<TemplateContext, 'componentName' | 'componentPath'> & {
+  type: 'root';
+};
+export type ComponentContext = TemplateContext & {
+  type: 'component';
+  componentName: string;
+  componentPath: string;
+};
+export type RenderContext = RootContext | ComponentContext;
 
 /**
  * Eta instance configured with `<%` / `%>` delimiters and `it.` variable prefix.

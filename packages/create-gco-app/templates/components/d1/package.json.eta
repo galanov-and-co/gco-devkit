@@ -1,0 +1,48 @@
+{
+  "name": "@d1/<%= it.componentName %>",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "D1 migration management and schema definitions for the <%= it.componentName %> database",
+  "exports": {
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "import": "./dist/schema/index.js"
+    },
+    "./schema/<%= it.componentName %>": {
+      "types": "./dist/schema/<%= it.componentName %>/index.d.ts",
+      "import": "./dist/schema/<%= it.componentName %>/index.js"
+    }
+  },
+  "//exports-domain-pattern": [
+    "Add one entry per domain module below when you create domain schema files.",
+    "Example:",
+    "  \"./schema/<%= it.componentName %>/users\": { \"types\": \"./dist/schema/<%= it.componentName %>/users.schema.d.ts\", \"import\": \"./dist/schema/<%= it.componentName %>/users.schema.js\" }"
+  ],
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "pregenerate": "pnpm build",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
+    "db:up": "drizzle-kit up",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler",
+    "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
+    "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
+    "quality:local": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "latest",
+    "drizzle-kit": "^0.31.10",
+    "drizzle-orm": "catalog:",
+    "typescript": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

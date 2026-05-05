@@ -1,0 +1,53 @@
+# compose.yaml — local development stack
+#
+# Base services (traefik + frontend) are defined here. Backend services are loaded
+# via the `include` directive below. Swap the included file to switch backends:
+#   - compose.server.yaml     — Go API + Postgres (default)
+#   - compose.cloudflare.yaml — Cloudflare Workers API
+#
+# Host ports MUST use the pattern: "${HOST_<NAME>_PORT:-<default>}:<container_port>"
+# This enables automatic port conflict resolution. See start-stack.ts.
+
+include:
+<% if (it.hasComponentType.backend) { %>
+  - compose.server.yaml
+<% } %>
+<% if (it.hasComponentType.worker || it.hasComponentType.d1) { %>
+  - compose.cloudflare.yaml
+<% } %>
+
+services:
+  traefik:
+    image: traefik:v3
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedByDefault=false"
+      - "--providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME}`)"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "${HOST_PORT:-3000}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+<% for (const comp of it.components.filter(c => c.type === 'frontend')) { %>
+
+  <%= comp.name %>:
+    build:
+      context: .
+      dockerfile: <%= comp.path %>/Dockerfile
+      target: dev
+    # No host port — routed through Traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.<%= comp.name %>.rule=Host(`localhost`)"
+      - "traefik.http.routers.<%= comp.name %>.priority=1"
+      - "traefik.http.services.<%= comp.name %>.loadbalancer.server.port=4321"
+    develop:
+      watch:
+        - action: sync
+          path: ./<%= comp.path %>/src
+          target: /app/<%= comp.path %>/src
+          ignore:
+            - node_modules/
+        - action: rebuild
+          path: ./<%= comp.path %>/package.json
+<% } %>

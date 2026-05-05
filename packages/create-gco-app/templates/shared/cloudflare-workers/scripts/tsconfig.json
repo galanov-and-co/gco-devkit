@@ -1,0 +1,10 @@
+{
+  "extends": "@galanov-and-co/config-typescript/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "verbatimModuleSyntax": false
+  },
+  "include": ["**/*.ts"]
+}

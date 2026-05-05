@@ -1,0 +1,53 @@
+{
+  "name": "<%= it.projectName %>",
+  "version": "0.0.1",
+  "scripts": {
+    "setup:apply": "tsx utils/setup/coordinator.ts",
+    "setup:check": "tsx utils/setup/readiness-coordinator.ts",
+    "openapi:codegen": "npx openapi-codegen",
+    "openapi:codegen:check": "npx openapi-codegen --check",
+    "quality:local": "pnpm -r --workspace-concurrency=2 run --if-present quality:local",
+    "compliance:licenses": "pnpm -r --workspace-concurrency=2 run --if-present compliance:licenses",
+    "format:write": "pnpm -r --workspace-concurrency=2 run --if-present format:write",
+    "format:check": "pnpm -r --workspace-concurrency=2 run --if-present format:check",
+    "lint:all": "pnpm -r --workspace-concurrency=2 run --if-present lint:all",
+    "db:generate": "pnpm --filter '@d1/*' run db:generate",
+<% for (const comp of (it.components || []).filter(c => c.type === 'backend')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
+<% } %>
+    "deps:overrides:check": "npx check-stale-overrides",
+    "worktree": "tsx utils/worktree/create-worktree.ts",
+    "stack:up": "npx start-stack",
+    "stack:down": "docker compose down",
+    "stack:logs": "docker compose logs -f",
+    "capture:animation": "npx capture-animation",
+    "template:merge": "tsx utils/merge-template.ts"
+  },
+  "pnpm": {
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "eslint": "10"
+      }
+    },
+    "onlyBuiltDependencies": [
+      "core-js",
+      "esbuild",
+      "ffmpeg-static",
+      "lefthook",
+      "msw",
+      "protobufjs",
+      "sharp",
+      "workerd"
+    ]
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
+    "@galanov-and-co/config-typescript": "latest",
+    "@playwright/cli": "^0.1.11",
+    "@types/node": "catalog:",
+    "lefthook": "^2.1.6",
+    "tsx": "^4.21.0",
+    "vitest": "catalog:"
+  },
+  "packageManager": "pnpm@10.33.0+sha512.10568bb4a6afb58c9eb3630da90cc9516417abebd3fabbe6739f0ae795728da1491e9db5a544c76ad8eb7570f5c4bb3d6c637b2cb41bfdcdb47fa823c8649319"
+}

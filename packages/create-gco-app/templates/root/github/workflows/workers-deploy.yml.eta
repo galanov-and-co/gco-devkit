@@ -1,0 +1,39 @@
+name: Workers - Deploy
+
+# Manual workflow to deploy a specific released version of any Workers service.
+# Thin caller of the shared workers-deploy workflow in gco-devkit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., cloudflare/workers/api)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      version:
+        description: 'Released version to deploy (e.g., 0.0.2). Must match an existing GitHub Release.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+<% const d1 = it.components && it.components.find(c => c.type === 'd1'); %>
+jobs:
+  deploy:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-workers-deploy.yml@actions/v1
+    with:
+      service-path: ${{ inputs.service-path }}
+      environment: ${{ inputs.environment }}
+      version: ${{ inputs.version }}
+      migrations-path: <%= d1 ? d1.path : 'cloudflare/d1/main' %>
+      database-name: <%= d1 ? d1.name : 'main' %>-db
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,0 +1,30 @@
+# macOS metadata
+.DS_Store
+**/.DS_Store
+
+# IntelliJ project files
+.idea
+*.iml
+out
+gen
+
+.env
+
+# Node.js
+node_modules/
+*.log
+.pnpm-debug.log*
+
+# Lefthook
+.lefthook/
+
+dist/
+
+# Cloudflare Workers
+.wrangler/
+
+# Secrets
+*.secrets.json
+
+# Build artifacts and reports
+.compliance-reports

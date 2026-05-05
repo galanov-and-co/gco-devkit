@@ -1,0 +1,106 @@
+name: Full-Stack E2E - CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'e2e/**'
+<% for (const comp of it.components) { %>
+      - '<%= comp.path %>/**'
+<% } %>
+      - 'packages/**'
+      - '.github/workflows/e2e-ci.yml'
+      - '.github/actions/setup-browser-cache/**'
+  pull_request:
+    paths:
+      - 'e2e/**'
+<% for (const comp of it.components) { %>
+      - '<%= comp.path %>/**'
+<% } %>
+      - 'packages/**'
+      - '.github/workflows/e2e-ci.yml'
+      - '.github/actions/setup-browser-cache/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e_tests:
+    name: Full-Stack E2E Tests
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: '25'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+<% if (it.hasComponentType.frontend) { %>
+<% const feComp = it.components.find(c => c.type === 'frontend'); %>
+      - name: Build frontend
+        working-directory: <%= feComp.path %>
+        run: pnpm build
+
+<% } %>
+      - name: Start full stack
+        run: pnpm stack:up -- -d
+
+      - name: Wait for stack health
+        run: |
+          HOST_PORT=${HOST_PORT:-3000}
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1; then
+              echo "Stack is healthy"
+              break
+            fi
+            echo "Waiting for stack... ($i/30)"
+            sleep 5
+          done
+          # Final check — fail if still not healthy
+          curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1 || (echo "Stack failed to become healthy" && exit 1)
+
+      - name: Setup Browser Cache
+        uses: ./.github/actions/setup-browser-cache
+        with:
+          working-directory: e2e
+
+      - name: Run E2E Tests
+        working-directory: e2e
+        run: pnpm test:e2e
+
+      - name: Upload E2E HTML Report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-html-report
+          path: e2e/.e2e/html-report/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: Upload E2E Test Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-test-artifacts
+          path: e2e/.e2e/test-artifacts/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
+
+      - name: Tear down stack
+        if: always()
+        run: pnpm stack:down

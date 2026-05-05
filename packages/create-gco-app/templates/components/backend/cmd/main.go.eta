@@ -1,0 +1,214 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/health"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/config"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
+)
+
+// version is set by the build system via ldflags.
+var version = "dev"
+
+// preDrainDelay is the time to wait after marking health as shutting down
+// before starting to drain in-flight requests. This allows the load balancer
+// (e.g. Traefik) to detect the unhealthy status via health checks.
+const preDrainDelay = 5 * time.Second
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("fatal", slog.Any("error", err))
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	// Load configuration.
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	// Set up structured logger.
+	logger := newLogger(cfg.Log)
+	slog.SetDefault(logger)
+
+	// Connect to database.
+	ctx := context.Background()
+
+	db, err := database.Connect(ctx, database.ConnectConfig{
+		ReplicaURL: cfg.Database.ReplicaURL,
+		PrimaryURL: cfg.Database.PrimaryURL,
+		MaxConns:   cfg.Database.MaxConns,
+		MinConns:   cfg.Database.MinConns,
+	})
+	if err != nil {
+		return fmt.Errorf("connect db: %w", err)
+	}
+	defer db.Close()
+
+	// Initialize modules.
+	dbChecker := health.NewDatabaseChecker(db.Replica)
+	healthMod := health.New(health.Deps{
+		Checkers: []health.Checker{dbChecker},
+		Version:  version,
+	})
+
+	// Load embedded OpenAPI spec for request and response validation.
+	doc, err := openapi3.NewLoader().LoadFromData(api.OpenAPISpec)
+	if err != nil {
+		return fmt.Errorf("load openapi spec: %w", err)
+	}
+
+	if err := doc.Validate(ctx); err != nil {
+		return fmt.Errorf("validate openapi spec: %w", err)
+	}
+
+	openAPIValidation, err := httputil.OpenAPIValidation(doc)
+	if err != nil {
+		return fmt.Errorf("init openapi validation: %w", err)
+	}
+
+	// Wire StrictServerInterface: compose all module facade methods into one struct.
+	strictServer := &strictAPIServer{health: healthMod}
+
+	mux := http.NewServeMux()
+	api.HandlerFromMux(api.NewStrictHandler(strictServer, nil), mux)
+
+	inner := httputil.Chain(mux, openAPIValidation)
+	apiMux := http.StripPrefix("/api", inner)
+
+	handler := httputil.Chain(apiMux,
+		middleware.Recovery,
+		middleware.RequestID,
+		middleware.SecureHeaders,
+		middleware.Tracing,
+		middleware.Logger(logger),
+	)
+
+	// Create HTTP server.
+	srv := &http.Server{
+		Addr:         cfg.Server.Addr(),
+		Handler:      handler,
+		ReadTimeout:  cfg.Server.ReadTimeout,
+		WriteTimeout: cfg.Server.WriteTimeout,
+	}
+
+	// Start server in a goroutine.
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server starting",
+			slog.String("addr", srv.Addr),
+			slog.String("version", version),
+		)
+
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("listen: %w", err)
+		}
+	}()
+
+	// Wait for interrupt signal or server error.
+	return gracefulShutdown(shutdownConfig{
+		srv:       srv,
+		healthMod: healthMod,
+		timeout:   cfg.Server.ShutdownTimeout,
+		errCh:     errCh,
+		logger:    logger,
+	})
+}
+
+// strictAPIServer aggregates module facade methods to satisfy api.StrictServerInterface.
+type strictAPIServer struct {
+	health *health.Module
+}
+
+// GetHealth delegates to the health module facade.
+func (s *strictAPIServer) GetHealth(ctx context.Context, req api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
+	resp, err := s.health.GetHealth(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("health: %w", err)
+	}
+
+	return resp, nil
+}
+
+type shutdownConfig struct {
+	srv       *http.Server
+	healthMod *health.Module
+	timeout   time.Duration
+	errCh     <-chan error
+	logger    *slog.Logger
+}
+
+func gracefulShutdown(cfg shutdownConfig) error {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+
+	select {
+	case err := <-cfg.errCh:
+		return err
+	case sig := <-sigCh:
+		cfg.logger.Info("shutdown signal received", slog.String("signal", sig.String()))
+	}
+
+	cfg.healthMod.SetShuttingDown()
+	cfg.logger.Info("pre-drain delay", slog.Duration("delay", preDrainDelay))
+	time.Sleep(preDrainDelay)
+
+	remaining := cfg.timeout - preDrainDelay
+	if remaining <= 0 {
+		remaining = time.Second
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), remaining)
+	defer cancel()
+
+	cfg.logger.Info("draining connections", slog.Duration("timeout", remaining))
+
+	if err := cfg.srv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+
+	cfg.logger.Info("server stopped")
+
+	return nil
+}
+
+func newLogger(cfg config.LogConfig) *slog.Logger {
+	var level slog.Level
+	switch cfg.Level {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	default:
+		level = slog.LevelInfo
+	}
+
+	opts := &slog.HandlerOptions{Level: level}
+
+	var inner slog.Handler
+	if cfg.Format == "text" {
+		inner = slog.NewTextHandler(os.Stdout, opts)
+	} else {
+		inner = slog.NewJSONHandler(os.Stdout, opts)
+	}
+
+	return slog.New(httputil.NewTraceHandler(inner))
+}

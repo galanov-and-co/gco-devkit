@@ -1,0 +1,28 @@
+# GitHub Actions Storage Cleanup
+#
+# Thin caller of the shared cleanup-storage workflow in gco-devkit.
+# Prevents storage quota exhaustion via scheduled daily cleanup.
+
+name: Multipackage - Storage Cleanup
+
+on:
+  schedule:
+    # Daily at 11:30 Asia/Bangkok (04:30 UTC), offset from other scheduled workflows
+    - cron: '30 4 * * *'
+
+  workflow_dispatch:
+    inputs:
+      artifact-max-age-days:
+        description: 'Override: delete ALL artifacts older than N days (0 = use per-category defaults)'
+        default: '0'
+        type: string
+
+permissions:
+  actions: write    # Required for artifact and cache deletion
+  contents: read    # Required for branch listing
+
+jobs:
+  cleanup:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-cleanup-storage.yml@actions/v1
+    with:
+      artifact-max-age-days: ${{ inputs.artifact-max-age-days || '0' }}

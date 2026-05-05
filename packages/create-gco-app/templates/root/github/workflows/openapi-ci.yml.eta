@@ -1,0 +1,88 @@
+name: 'CI: packages/openapi'
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/openapi/**'
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+      - '<%= comp.path %>/**/package.json'
+<% } %>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { %>
+      - '<%= comp.path %>/**/Makefile'
+<% } %>
+      - '.github/workflows/openapi-ci.yml'
+  pull_request:
+    paths:
+      - 'packages/openapi/**'
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { %>
+      - '<%= comp.path %>/**/package.json'
+<% } %>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { %>
+      - '<%= comp.path %>/**/Makefile'
+<% } %>
+      - '.github/workflows/openapi-ci.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openapi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/openapi
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: Build check
+        run: pnpm run build:check
+
+  manifest-gate:
+    name: Manifest Coverage Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+
+<% if (it.hasComponentType.backend) { %>
+<% const backendComp = it.components.find(c => c.type === 'backend'); %>
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: <%= backendComp.path %>/go.mod
+          cache-dependency-path: <%= backendComp.path %>/go.sum
+
+      - name: Install oapi-codegen
+        run: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0
+
+<% } %>
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check manifest coverage
+        run: npx openapi-manifest-check
+
+      - name: Codegen check (all consumers)
+        run: pnpm openapi:codegen:check

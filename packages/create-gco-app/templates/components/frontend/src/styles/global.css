@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* Explicitly scan these files for Tailwind utility usage (enables tree-shaking) */
+@source './src/**/*.{astro,tsx,ts,jsx,js,mdx}';
+
+/* Design tokens - single source of truth for colors, spacing, typography, etc.
+   Available as: Tailwind utilities (bg-primary), CSS variables (var(--color-primary)), and via theme() function */
+/* Project aesthetics direction lives in docs/product/rules/frontend-aesthetics.md; map that contract to tokens here. */
+@theme {
+  --color-primary: #0049d6;
+  --color-primary-content: #fff;
+  --color-secondary: #7d24ff;
+  --color-secondary-content: #fff;
+}
+
+/* DaisyUI component library configuration */
+@plugin 'daisyui' {
+  themes: light --default;
+  logs: false;
+
+  /* Only add components you'll need in this project */
+  include: badge, button, card, avatar;
+
+  /* Only exclude components you'll NEVER use across the ENTIRE site */
+  /* Avoids LightningCSS @property warning; radialprogress fallback noted in daisyui#3882 until lightningcss#1090 lands */
+  exclude: properties;
+}
+
+/* DaisyUI theme - uses theme() function to reference @theme variables */
+@plugin "daisyui/theme" {
+  --color-primary: theme(--color-primary);
+  --color-primary-content: theme(--color-primary-content);
+  --color-secondary: theme(--color-secondary);
+  --color-secondary-content: theme(--color-secondary-content);
+
+  --radius-selector: 2rem; /* badge, checkbox, toggle -> rounded-full effect */
+  --radius-field: 0.75rem; /* btn, input, select, tab -> rounded-xl */
+  --radius-box: 1rem; /* card, modal, alert -> rounded-2xl */
+
+  name: 'light';
+  default: true;
+}

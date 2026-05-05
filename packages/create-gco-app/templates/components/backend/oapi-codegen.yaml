@@ -1,0 +1,11 @@
+# oapi-codegen configuration
+# Generates Go types and strict server interface from the shared OpenAPI spec.
+# Run: make generate
+package: api
+generate:
+  models: true
+  strict-server: true
+  std-http-server: true
+output: pkg/api/api.gen.go
+output-options:
+  skip-prune: true

@@ -1,0 +1,313 @@
+name: Multipackage - Release
+
+# Trigger on every push to main. Release-please only creates/updates PRs and GitHub releases —
+# it does not deploy. Staging deploy jobs gate on releases_created. Using push (instead of
+# workflow_run) means new services don't require changes to this file's trigger list.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write  # Required to create releases and tags
+  pull-requests: write  # Required to create/update Release PRs
+  packages: write  # Required to push Docker images to GHCR
+
+jobs:
+  # Run Release Please. Outputs releases_created and paths_released for downstream jobs.
+  release:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-release.yml@actions/v1
+    secrets:
+      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+
+  # Build and upload artifacts to the GitHub Release for ALL released packages.
+  # Uses a matrix over paths_released — no per-package configuration needed.
+  # Adding a new service requires zero changes to this job.
+  # Service type is auto-detected: go.mod → go, package.json → node, neither → error.
+  upload-release-artifacts:
+    name: Upload Release Artifacts (${{ matrix.path }})
+    needs: release
+    if: needs.release.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write  # Required to upload release assets
+      packages: write  # Required to push Docker images to GHCR
+    strategy:
+      matrix:
+        path: ${{ fromJSON(needs.release.outputs.paths_released) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect service type
+        id: type
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ matrix.path }}
+        run: |
+          if [[ -f "$SERVICE_PATH/go.mod" ]]; then
+            echo "type=go" >> "$GITHUB_OUTPUT"
+            echo "Service type: go (go.mod found at $SERVICE_PATH/go.mod)"
+          elif [[ -f "$SERVICE_PATH/package.json" ]]; then
+            echo "type=node" >> "$GITHUB_OUTPUT"
+            echo "Service type: node (package.json found at $SERVICE_PATH/package.json)"
+          else
+            echo "::error::Cannot determine service type for $SERVICE_PATH: no go.mod or package.json found"
+            exit 1
+          fi
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ matrix.path }}
+          SERVICE_TYPE: ${{ steps.type.outputs.type }}
+        run: |
+          # Read component from release-please config
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found in release-please-config.json for path: $SERVICE_PATH"
+            exit 1
+          fi
+
+          if [[ "$SERVICE_TYPE" == "go" ]]; then
+            # Go: read version from manifest (single source of truth), use component as package-name
+            VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
+            if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
+              echo "::error::No version found in .release-please-manifest.json for path: $SERVICE_PATH"
+              exit 1
+            fi
+            PACKAGE_NAME="$COMPONENT"
+          else
+            # Node: read name and version from package.json (already bumped by release-please)
+            PACKAGE_NAME=$(jq -r '.name' "$SERVICE_PATH/package.json")
+            VERSION=$(jq -r '.version' "$SERVICE_PATH/package.json")
+            if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
+              echo "::error::No version found in $SERVICE_PATH/package.json"
+              exit 1
+            fi
+            if [[ -z "$PACKAGE_NAME" || "$PACKAGE_NAME" == "null" ]]; then
+              echo "::error::No name found in $SERVICE_PATH/package.json"
+              exit 1
+            fi
+          fi
+
+          # Derive tag: {component}-v{version}
+          TAG="${COMPONENT}-v${VERSION}"
+
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          echo "Component: $COMPONENT"
+          echo "Package: $PACKAGE_NAME"
+          echo "Version: $VERSION"
+          echo "Tag: $TAG"
+
+      # --- Node-specific steps ---
+
+      - name: Setup Node & pnpm
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: '25'
+
+      - name: Install dependencies
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ matrix.path }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (Node)
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ matrix.path }}
+        run: pnpm run build
+
+      - name: Verify build artifacts
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ matrix.path }}
+        run: |
+          if [[ ! -d "dist" || ! "$(ls -A dist)" ]]; then
+            echo "::error::No build artifacts found in dist/"
+            exit 1
+          fi
+
+          echo "Build artifacts verified:"
+          ls -la dist/
+
+      - name: Create distribution archive
+        if: steps.type.outputs.type == 'node'
+        uses: ./.github/actions/create-release-archives
+        with:
+          source-directory: ${{ matrix.path }}/dist
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+
+      - name: Generate release manifest
+        if: steps.type.outputs.type == 'node'
+        uses: ./.github/actions/generate-release-manifest
+        with:
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+          git-sha: ${{ github.sha }}
+          git-ref: ${{ github.ref }}
+          workflow-run: ${{ github.run_number }}
+          output-file: ${{ matrix.path }}/release-manifest.json
+
+      - name: Upload build artifacts to release
+        if: steps.type.outputs.type == 'node'
+        uses: ./.github/actions/upload-release-assets
+        with:
+          release-tag: ${{ steps.meta.outputs.tag }}
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: ${{ matrix.path }}
+
+      # --- Go-specific steps ---
+
+      - name: Setup Go
+        if: steps.type.outputs.type == 'go'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ matrix.path }}/go.mod
+          cache-dependency-path: ${{ matrix.path }}/go.sum
+
+      - name: Log in to GHCR
+        if: steps.type.outputs.type == 'go'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.type.outputs.type == 'go'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push Docker image
+        if: steps.type.outputs.type == 'go'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.path }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:${{ steps.meta.outputs.version }}
+            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:latest
+
+  # Apply D1 migrations to staging before any Cloudflare service is deployed.
+  migrate-d1-staging:
+    name: Apply D1 Migrations (staging)
+    needs: [release]
+    if: >-
+      needs.release.outputs.releases_created == 'true' &&
+      needs.release.outputs.paths_released != null &&
+      contains(needs.release.outputs.paths_released, 'cloudflare/')
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+<% const d1 = it.components && it.components.find(c => c.type === 'd1'); %>
+      - name: Apply D1 migrations
+        uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@actions/v1
+        with:
+          database-name: <%= d1 ? d1.name : 'main' %>-db
+          environment: staging
+          migrations-path: <%= d1 ? d1.path : 'cloudflare/d1/main' %>
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Deploy all released services to staging.
+  deploy-staging:
+    name: Deploy to Staging (${{ matrix.path }})
+    needs: [release, upload-release-artifacts, migrate-d1-staging]
+    if: >-
+      always() &&
+      needs.release.outputs.releases_created == 'true' &&
+      needs.upload-release-artifacts.result == 'success' &&
+      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJSON(needs.release.outputs.paths_released) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect service type
+        id: type
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ matrix.path }}
+        run: |
+          if [[ -f "$SERVICE_PATH/go.mod" ]]; then
+            echo "type=go" >> "$GITHUB_OUTPUT"
+          elif [[ -f "$SERVICE_PATH/package.json" ]]; then
+            echo "type=node" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot determine service type for $SERVICE_PATH"
+            exit 1
+          fi
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ matrix.path }}
+          SERVICE_TYPE: ${{ steps.type.outputs.type }}
+        run: |
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found for path: $SERVICE_PATH"
+            exit 1
+          fi
+          if [[ "$SERVICE_TYPE" == "go" ]]; then
+            VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
+            PACKAGE_NAME="$COMPONENT"
+          else
+            VERSION=$(jq -r '.version' "$SERVICE_PATH/package.json")
+            PACKAGE_NAME=$(jq -r '.name' "$SERVICE_PATH/package.json")
+          fi
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=${COMPONENT}-v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to staging (Go)
+        if: steps.type.outputs.type == 'go'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-docker@actions/v1
+        with:
+          project-name: ${{ steps.meta.outputs.component }}
+          version: ${{ steps.meta.outputs.version }}
+          ssh-host: ${{ vars.STAGING_VPS_HOST }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Download artifact from GitHub Release (Node)
+        if: steps.type.outputs.type == 'node'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SERVICE_PATH: ${{ matrix.path }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          CHECKSUM_FILE="${ARCHIVE_NAME}.sha256"
+          gh release download "$TAG" --pattern "$ARCHIVE_NAME" --pattern "$CHECKSUM_FILE" --repo "$GH_REPO"
+          sha256sum -c "$CHECKSUM_FILE"
+          mkdir -p "$SERVICE_PATH/dist"
+          tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
+
+      - name: Deploy to staging (Node)
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@actions/v1
+        with:
+          service-path: ${{ matrix.path }}
+          environment: staging
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}

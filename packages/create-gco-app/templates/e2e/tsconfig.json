@@ -1,0 +1,10 @@
+{
+  "extends": "@galanov-and-co/config-typescript/base.json",
+  "compilerOptions": {
+    "lib": ["es2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true
+  },
+  "include": ["**/*.ts"]
+}

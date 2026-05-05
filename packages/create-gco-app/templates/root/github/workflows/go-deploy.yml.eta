@@ -1,0 +1,39 @@
+name: Go Service - Deploy
+
+# Manual workflow to deploy a specific released version of any Go service.
+# Thin caller of the shared go-deploy workflow in gco-devkit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., backend/api)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      version:
+        description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read  # Required to inspect GHCR images
+
+jobs:
+  deploy:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-go-deploy.yml@actions/v1
+    with:
+      service-path: ${{ inputs.service-path }}
+      environment: ${{ inputs.environment }}
+      version: ${{ inputs.version }}
+      project-name: ${{ vars.PROJECT_NAME || '<%= it.projectName %>' }}
+      vps-host: ${{ vars.VPS_HOST }}
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
