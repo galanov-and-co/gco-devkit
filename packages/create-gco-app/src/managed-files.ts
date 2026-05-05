@@ -21,7 +21,6 @@ export const managedFiles: ManagedFilesSpec = {
     'lefthook.yml',
     'commitlint.config.js',
     '.gitignore',
-    '.release-please-manifest.json',
     '.github/release-please-config.json',
     '.github/dependabot.yml',
     '.github/workflows/release.yml',
@@ -44,12 +43,6 @@ export const managedFiles: ManagedFilesSpec = {
     '.github/workflows/go-deploy.yml',
     '.github/workflows/openapi-ci.yml',
     '.github/workflows/e2e-ci.yml',
-    // OpenAPI package (conditional — when worker or backend exists)
-    'packages/openapi/package.json',
-    'packages/openapi/redocly.yaml',
-    'packages/openapi/config.yaml',
-    'packages/openapi/.prettierignore',
-    'packages/openapi/.gitignore',
   ],
 
   components: {
