@@ -9,7 +9,7 @@ import globals from "globals";
 
 export default defineConfig([
   {
-    ignores: ["node_modules", "dist", "coverage"],
+    ignores: ["node_modules", "dist", "coverage", "templates/**"],
   },
 
   // ============================================================================
@@ -19,6 +19,11 @@ export default defineConfig([
     ...createTsConfig(globals.node, import.meta.dirname),
     files: ["**/*.ts"],
     ignores: ["src/__tests__/**"],
+    rules: {
+      // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API
+      // (getTokenOrCommentBefore removed). Disable until plugin is upgraded.
+      "import/order": "off",
+    },
   },
 
   // ============================================================================

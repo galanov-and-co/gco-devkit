@@ -247,7 +247,7 @@ describe('e2e templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'e2e/package.json');
-    expect(() => JSON.parse(output)).not.toThrow();
+    expect(() => JSON.parse(output) as unknown).not.toThrow();
   });
 });
 
@@ -257,7 +257,7 @@ describe('shared templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'shared/cloudflare-workers/package.json');
-    expect(() => JSON.parse(output)).not.toThrow();
+    expect(() => JSON.parse(output) as unknown).not.toThrow();
   });
 });
 
