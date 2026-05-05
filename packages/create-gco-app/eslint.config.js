@@ -7,6 +7,21 @@ import local from "@galanov-and-co/eslint-rules";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 
+/** Use explicit tsconfig.eslint.json so vitest/tsup configs are included without rootDir errors. */
+function withEslintTsConfig(base) {
+  return {
+    ...base,
+    languageOptions: {
+      ...base.languageOptions,
+      parserOptions: {
+        projectService: false,
+        project: "./tsconfig.eslint.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  };
+}
+
 export default defineConfig([
   {
     ignores: ["node_modules", "dist", "coverage", "templates/**"],
@@ -16,7 +31,7 @@ export default defineConfig([
   // Source Files (CLI — run via Node.js)
   // ============================================================================
   {
-    ...createTsConfig(globals.node, import.meta.dirname),
+    ...withEslintTsConfig(createTsConfig(globals.node, import.meta.dirname)),
     files: ["**/*.ts"],
     ignores: ["src/__tests__/**"],
     rules: {
@@ -30,7 +45,9 @@ export default defineConfig([
   // Test Files
   // ============================================================================
   {
-    ...createTestConfig(local, globals.node, import.meta.dirname),
+    ...withEslintTsConfig(
+      createTestConfig(local, globals.node, import.meta.dirname)
+    ),
     files: ["src/__tests__/**/*.ts"],
   },
 
