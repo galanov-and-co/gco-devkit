@@ -1,0 +1,29 @@
+version: "2"
+# sqlc configuration for type-safe SQL queries.
+#
+# Each module with database access adds two blocks:
+# one for replica (reads) and one for primary (writes).
+#
+# Example for a "users" module:
+#
+# sql:
+#   - name: users_replica
+#     engine: postgresql
+#     schema: modules/users/data/migrations
+#     queries: modules/users/data/queries/replica
+#     gen:
+#       go:
+#         package: db
+#         out: modules/users/data/internal/db
+#         sql_package: pgx/v5
+#
+#   - name: users_primary
+#     engine: postgresql
+#     schema: modules/users/data/migrations
+#     queries: modules/users/data/queries/primary
+#     gen:
+#       go:
+#         package: db
+#         out: modules/users/data/internal/db
+#         sql_package: pgx/v5
+sql: []

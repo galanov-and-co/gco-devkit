@@ -1,0 +1,22 @@
+# Build output
+dist/
+
+# Dependencies
+node_modules/
+
+# Coverage
+.unit-tests/
+.integration-tests/
+
+# Local secrets
+.dev.vars
+.dev.vars.*
+
+# Logs
+*.log
+
+# Cache
+.eslintcache
+
+
+.compliance-reports/

@@ -10,5 +10,6 @@
   "packages/project-guide-mcp": "0.0.0",
   "packages/start-stack": "0.0.0",
   "packages/check-stale-overrides": "0.0.0",
-  "packages/capture-animation": "0.0.0"
+  "packages/capture-animation": "0.0.0",
+  "packages/create-gco-app": "0.0.0"
 }

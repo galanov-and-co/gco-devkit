@@ -1,0 +1,48 @@
+# Semgrep Static Analysis
+#
+# Thin caller of the shared semgrep workflow in gco-devkit.
+# Diff-aware scanning on PRs, full scans on main pushes and schedule.
+
+name: Multipackage - Static Code Analysis
+
+on:
+  # Scan changed files in PRs (diff-aware scanning)
+  pull_request:
+    paths:
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
+      - '<%= comp.path %>/**'
+<% } -%>
+      - 'packages/**'
+      - 'utils/**'
+      - '.github/workflows/semgrep.yml'
+
+  # Scan on-demand through the GitHub Actions interface
+  workflow_dispatch: {}
+
+  # Scan mainline branches and report all findings
+  push:
+    branches: ["main", "master"]
+    paths:
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
+      - '<%= comp.path %>/**'
+<% } -%>
+      - 'packages/**'
+      - 'utils/**'
+      - '.github/workflows/semgrep.yml'
+
+  # Schedule weekly scans - Tuesdays at 10:00 Asia/Bangkok (03:00 UTC)
+  schedule:
+    - cron: '0 3 * * 2'
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+  pull-requests: write
+
+jobs:
+  semgrep:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-semgrep.yml@actions/v1
+    with:
+      scan-paths: "<% const scanPaths = it.components.filter(c => c.type === 'frontend' || c.type === 'worker').map(c => c.path + '/').join(' ') %><%= scanPaths %>packages/ utils/"
+    secrets: inherit

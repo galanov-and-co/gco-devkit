@@ -1,0 +1,1 @@
+export * as <%= it.componentName %> from './<%= it.componentName %>/index.js';

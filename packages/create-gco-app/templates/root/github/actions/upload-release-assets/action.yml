@@ -1,0 +1,86 @@
+name: 'Upload Release Assets'
+description: 'Upload archives, checksums, and manifest to GitHub release'
+
+inputs:
+  release-tag:
+    description: 'GitHub release tag to upload assets to'
+    required: true
+  package-name:
+    description: 'Package name for asset file naming'
+    required: true
+  version:
+    description: 'Package version for asset file naming'
+    required: true
+  github-token:
+    description: 'GitHub token for release upload'
+    required: true
+  working-directory:
+    description: 'Working directory containing assets to upload'
+    required: false
+    default: '.'
+
+outputs:
+  upload-success:
+    description: 'Whether upload was successful (true/false)'
+    value: ${{ steps.upload.outputs.upload-success }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Upload build artifacts to release
+      id: upload
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        PACKAGE_NAME: ${{ inputs.package-name }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        echo "📤 Uploading build artifacts to release $RELEASE_TAG"
+        
+        # Define expected asset files
+        VERSIONED_ARCHIVE="$PACKAGE_NAME-$VERSION.tar.gz"
+        VERSIONED_CHECKSUM="$PACKAGE_NAME-$VERSION.tar.gz.sha256"
+        LATEST_ARCHIVE="$PACKAGE_NAME-latest.tar.gz"
+        LATEST_CHECKSUM="$PACKAGE_NAME-latest.tar.gz.sha256"
+        RELEASE_MANIFEST="release-manifest.json"
+        
+        # Verify all expected files exist
+        MISSING_FILES=""
+        for file in "$VERSIONED_ARCHIVE" "$VERSIONED_CHECKSUM" "$LATEST_ARCHIVE" "$LATEST_CHECKSUM" "$RELEASE_MANIFEST"; do
+          if [[ ! -f "$file" ]]; then
+            MISSING_FILES="$MISSING_FILES $file"
+          fi
+        done
+        
+        if [[ -n "$MISSING_FILES" ]]; then
+          echo "❌ Missing required files for upload:$MISSING_FILES"
+          echo "📁 Available files:"
+          ls -la
+          echo "upload-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
+        
+        # Upload all assets to the GitHub Release
+        echo "🚀 Uploading assets..."
+        if gh release upload "$RELEASE_TAG" \
+          "$VERSIONED_ARCHIVE" \
+          "$VERSIONED_CHECKSUM" \
+          "$LATEST_ARCHIVE" \
+          "$LATEST_CHECKSUM" \
+          "$RELEASE_MANIFEST" \
+          --clobber; then
+          
+          echo "✅ Successfully uploaded all release assets:"
+          echo "  - $VERSIONED_ARCHIVE"
+          echo "  - $VERSIONED_CHECKSUM"
+          echo "  - $LATEST_ARCHIVE"
+          echo "  - $LATEST_CHECKSUM"
+          echo "  - $RELEASE_MANIFEST"
+          echo "upload-success=true" >> $GITHUB_OUTPUT
+        else
+          echo "❌ Failed to upload release assets"
+          echo "upload-success=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi

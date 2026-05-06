@@ -1,0 +1,26 @@
+name: <%= it.componentName %> - Deploy Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Frontend package version to deploy (e.g., 1.2.3)'
+        required: true
+        type: string
+
+  workflow_call:
+    inputs:
+      version:
+        description: 'Frontend version to deploy. If omitted, reads from <%= it.componentPath %>/package.json.'
+        required: false
+        type: string
+
+jobs:
+  deploy:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-fe-deploy-staging.yml@actions/v1
+    with:
+      version: ${{ inputs.version }}
+      frontend-path: <%= it.componentPath %>
+      project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

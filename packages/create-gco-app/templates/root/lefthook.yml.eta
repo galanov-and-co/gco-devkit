@@ -1,0 +1,115 @@
+# glob matcher has unique behavior: to match 0 or more depth directories we use /*.{} e.g.,
+# to match .ts files in frontend/src we should use frontend/src/*.{ts}
+glob_matcher: gobwas
+
+pre-commit:
+  parallel: true
+  commands:
+<% if (it.hasComponentType.frontend) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
+    <%= comp.name %>-format:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}'
+      stage_fixed: true
+      run: pnpm prettier --write {staged_files}
+
+    <%= comp.name %>-lint-code:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro}'
+      stage_fixed: true
+      run: pnpm eslint --fix --no-warn-ignored {staged_files}
+
+    <%= comp.name %>-lint-css:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{css,astro,html,mdx}'
+      run: pnpm stylelint {staged_files} --cache --max-warnings 0
+
+    <%= comp.name %>-test-unit:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro}'
+      run: pnpm test:unit
+
+    <%= comp.name %>-lint-tsc:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{ts,tsx}'
+      run: pnpm lint:tsc
+
+    <%= comp.name %>-lint-astro:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.astro'
+      run: pnpm lint:astro
+
+<% } -%>
+<% } -%>
+<% if (it.hasComponentType.worker) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
+    # Workers pre-commit hooks
+    <%= comp.name %>-format:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{ts}'
+      stage_fixed: true
+      run: pnpm prettier --write {staged_files}
+
+    <%= comp.name %>-lint-code:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{ts}'
+      stage_fixed: true
+      run: pnpm eslint --fix --no-warn-ignored {staged_files}
+
+    <%= comp.name %>-test-unit:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{ts}'
+      run: pnpm test:unit
+
+    <%= comp.name %>-lint-tsc:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*.{ts}'
+      run: pnpm lint:tsc
+
+<% } -%>
+<% } -%>
+<% if (it.hasComponentType.worker || it.hasComponentType.backend) { -%>
+    # OpenAPI codegen drift check — scoped to spec/config changes only.
+    openapi-codegen-check:
+      glob: 'packages/openapi/{config,server,edge,common}.yaml'
+      run: pnpm openapi:codegen:check
+
+<% } -%>
+    # Utils pre-commit hooks
+    utils-format:
+      root: 'utils'
+      glob: 'utils/*.{ts,js,json}'
+      stage_fixed: true
+      run: pnpm prettier --write {staged_files}
+
+    utils-lint-code:
+      root: 'utils'
+      glob: 'utils/*.{ts}'
+      stage_fixed: true
+      run: pnpm eslint --fix {staged_files}
+
+    utils-lint-tsc:
+      root: 'utils'
+      glob: 'utils/*.{ts}'
+      run: pnpm lint:tsc
+
+
+pre-push:
+  parallel: true
+  commands:
+<% if (it.hasComponentType.frontend) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
+    # Frontend build performance budgets assertion
+    <%= comp.name %>-performance-budgets:
+      root: '<%= comp.path %>'
+      glob: '<%= comp.path %>/src/*'
+      run: pnpm run build && pnpm performance:build:budgets
+
+<% } -%>
+<% } -%>
+
+commit-msg:
+  commands:
+    # Conventional commit format validation
+    commitlint:
+      run: npx commitlint --edit $1

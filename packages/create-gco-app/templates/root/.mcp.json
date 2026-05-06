@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "project-guide": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@galanov-and-co/project-guide-mcp"
+      ]
+    },
+    "cloudflare-documentation": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "https://docs.mcp.cloudflare.com/mcp"
+      ]
+    }
+  }
+}

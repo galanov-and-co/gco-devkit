@@ -1,0 +1,261 @@
+import * as p from '@clack/prompts';
+import path from 'node:path';
+import type { Command } from 'commander';
+import { createProject } from '../create.js';
+
+export function registerCreate(program: Command): void {
+  program
+    .command('create [project-name]')
+    .description('Scaffold a new gco project')
+    .option('--org <org>', 'GitHub org (e.g. galanov-and-co)')
+    .option('--domain <domain>', 'Root domain (e.g. my-product.dev)')
+    .option('--frontend <name>', 'Add frontend component (repeatable)', collect, [])
+    .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
+    .option('--backend <name>', 'Add backend component (repeatable)', collect, [])
+    .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
+    .option('--no-e2e', 'Skip e2e scaffold')
+    .option('--no-install', 'Skip pnpm install')
+    .option('--no-git', 'Skip git init')
+    .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
+      p.intro('create-gco-app — new project');
+
+      const isNonInteractive = Boolean(
+        opts.org && opts.domain && hasAnyComponent(opts),
+      );
+
+      let projectName: string;
+      let org: string;
+      let domain: string;
+      let frontendNames: string[];
+      let workerNames: string[];
+      let backendNames: string[];
+      let d1Names: string[];
+      let includeE2e: boolean;
+
+      if (isNonInteractive && !projectNameArg) {
+        p.log.error(
+          'Project name is required in non-interactive mode. Usage: create-gco-app create <project-name> --org ... --domain ... --frontend ...',
+        );
+        process.exit(1);
+      }
+
+      if (isNonInteractive && projectNameArg) {
+        // Non-interactive mode: all values from CLI flags
+        projectName = projectNameArg;
+        org = opts.org!;
+        domain = opts.domain!;
+        frontendNames = opts.frontend ?? [];
+        workerNames = opts.worker ?? [];
+        backendNames = opts.backend ?? [];
+        d1Names = opts.d1 ?? [];
+        includeE2e = opts.e2e ?? true;
+      } else {
+        // Interactive mode: prompt for missing values
+        const nameResult =
+          projectNameArg ??
+          (await p.text({
+            message: 'Project name:',
+            placeholder: 'my-product',
+            validate: (v) =>
+              (v ?? '').trim().length === 0
+                ? 'Project name is required'
+                : undefined,
+          }));
+
+        if (p.isCancel(nameResult)) {
+          p.cancel('Cancelled.');
+          process.exit(0);
+        }
+        projectName = String(nameResult);
+
+        const orgResult =
+          opts.org ??
+          (await p.text({
+            message: 'GitHub org:',
+            placeholder: 'galanov-and-co',
+            validate: (v) =>
+              (v ?? '').trim().length === 0 ? 'Org is required' : undefined,
+          }));
+
+        if (p.isCancel(orgResult)) {
+          p.cancel('Cancelled.');
+          process.exit(0);
+        }
+        org = String(orgResult);
+
+        const domainResult =
+          opts.domain ??
+          (await p.text({
+            message: 'Root domain:',
+            placeholder: 'my-product.dev',
+            validate: (v) =>
+              (v ?? '').trim().length === 0 ? 'Domain is required' : undefined,
+          }));
+
+        if (p.isCancel(domainResult)) {
+          p.cancel('Cancelled.');
+          process.exit(0);
+        }
+        domain = String(domainResult);
+
+        // Component selection
+        const componentTypes = await p.multiselect<string>({
+          message: 'Select components to add:',
+          options: [
+            { value: 'frontend', label: 'Frontend (Astro/React)' },
+            { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
+            { value: 'backend', label: 'Backend (Go)' },
+            { value: 'd1', label: 'D1 (Cloudflare D1 database)' },
+          ],
+          required: false,
+        });
+
+        if (p.isCancel(componentTypes)) {
+          p.cancel('Cancelled.');
+          process.exit(0);
+        }
+
+        const selectedTypes = componentTypes;
+
+        // Prompt for component names
+        frontendNames = selectedTypes.includes('frontend')
+          ? await promptComponentNames('frontend', opts.frontend)
+          : (opts.frontend ?? []);
+
+        workerNames = selectedTypes.includes('worker')
+          ? await promptComponentNames('worker', opts.worker)
+          : (opts.worker ?? []);
+
+        backendNames = selectedTypes.includes('backend')
+          ? await promptComponentNames('backend', opts.backend)
+          : (opts.backend ?? []);
+
+        d1Names = selectedTypes.includes('d1')
+          ? await promptComponentNames('d1', opts.d1)
+          : (opts.d1 ?? []);
+
+        const e2eResult = await p.confirm({
+          message: 'Include e2e test scaffold?',
+          initialValue: true,
+        });
+
+        if (p.isCancel(e2eResult)) {
+          p.cancel('Cancelled.');
+          process.exit(0);
+        }
+        includeE2e = Boolean(e2eResult);
+      }
+
+      const targetDir = path.resolve(process.cwd(), projectName);
+
+      const spinner = p.spinner();
+      spinner.start(`Creating project "${projectName}"…`);
+
+      try {
+        await createProject({
+          projectName,
+          org,
+          domain,
+          targetDir,
+          components: {
+            frontend: frontendNames.length > 0 ? frontendNames : undefined,
+            worker: workerNames.length > 0 ? workerNames : undefined,
+            backend: backendNames.length > 0 ? backendNames : undefined,
+            d1: d1Names.length > 0 ? d1Names : undefined,
+          },
+          includeE2e,
+          install: opts.install ?? true,
+          git: opts.git ?? true,
+        });
+
+        spinner.stop(`Project "${projectName}" created at ${targetDir}`);
+        p.outro(`Done! Run: cd ${projectName}`);
+      } catch (err) {
+        spinner.stop('Failed');
+        p.cancel(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
+    });
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface CliOptions {
+  org?: string;
+  domain?: string;
+  frontend?: string[];
+  worker?: string[];
+  backend?: string[];
+  d1?: string[];
+  e2e?: boolean;
+  install?: boolean;
+  git?: boolean;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Collector for repeatable options (commander calls this once per flag). */
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
+function hasAnyComponent(opts: CliOptions): boolean {
+  return (
+    (opts.frontend?.length ?? 0) > 0 ||
+    (opts.worker?.length ?? 0) > 0 ||
+    (opts.backend?.length ?? 0) > 0 ||
+    (opts.d1?.length ?? 0) > 0
+  );
+}
+
+/**
+ * Prompt for component names when the user selected a type interactively.
+ * Falls back to the CLI-provided list if non-empty.
+ */
+async function promptComponentNames(
+  type: string,
+  existing: string[] | undefined,
+): Promise<string[]> {
+  if (existing && existing.length > 0) return existing;
+
+  const result = await p.text({
+    message: `${capitalize(type)} component name(s) (comma-separated):`,
+    placeholder: defaultNameFor(type),
+    validate: (v) => {
+      const trimmed = (v ?? '').trim();
+      if (trimmed.length === 0) return `At least one ${type} name is required`;
+      const names = trimmed.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+      if (names.length === 0) return 'Enter at least one valid component name';
+      return undefined;
+    },
+  });
+
+  if (p.isCancel(result)) {
+    p.cancel('Cancelled.');
+    process.exit(0);
+  }
+
+  return String(result)
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function defaultNameFor(type: string): string {
+  switch (type) {
+    case 'frontend':
+      return 'main';
+    case 'worker':
+      return 'api';
+    case 'backend':
+      return 'api';
+    case 'd1':
+      return 'main';
+    default:
+      return type;
+  }
+}

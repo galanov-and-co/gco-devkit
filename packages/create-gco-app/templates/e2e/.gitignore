@@ -1,0 +1,8 @@
+# Playwright E2E artifacts
+.e2e/
+test-results/
+playwright-report/
+
+# Node.js
+node_modules/
+*.log

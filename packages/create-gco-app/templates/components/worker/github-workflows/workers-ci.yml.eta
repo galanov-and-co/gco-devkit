@@ -1,0 +1,31 @@
+name: <%= it.componentName %> - CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '<%= it.componentPath %>/**'
+      - 'packages/**'
+      - 'cloudflare/d1/**'
+      - '.github/workflows/<%= it.componentName %>-ci.yml'
+  pull_request:
+    paths:
+      - '<%= it.componentPath %>/**'
+      - 'packages/**'
+      - 'cloudflare/d1/**'
+      - '.github/workflows/<%= it.componentName %>-ci.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: <%= it.componentName %>-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: galanov-and-co/gco-devkit/.github/workflows/shared-workers-ci.yml@actions/v1
+    with:
+      service-path: <%= it.componentPath %>
+      service-name: <%= it.componentName %>

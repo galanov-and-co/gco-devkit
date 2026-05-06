@@ -1,0 +1,37 @@
+{
+  "name": "e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test --config=playwright.config.ts",
+    "test:e2e:headed": "playwright test --config=playwright.config.ts --headed",
+    "test:e2e:smoke": "playwright test --config=playwright.config.ts --grep @smoke",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "lint:all": "pnpm lint:code && pnpm lint:tsc",
+    "lint:code": "eslint .",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm format:check && pnpm lint:all"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@faker-js/faker": "^10.4.0",
+    "@galanov-and-co/config-eslint": "latest",
+    "@galanov-and-co/config-playwright": "latest",
+    "@galanov-and-co/config-prettier": "latest",
+    "@galanov-and-co/config-typescript": "latest",
+    "@galanov-and-co/eslint-rules": "latest",
+    "@playwright/test": "^1.59.1",
+    "@types/node": "catalog:",
+    "dotenv": "^17.4.2",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-import": "catalog:",
+    "eslint-plugin-promise": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
+  }
+}

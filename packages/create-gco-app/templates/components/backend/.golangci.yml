@@ -1,0 +1,93 @@
+run:
+  timeout: 5m
+  go: "1.25"
+
+linters:
+  disable-all: true
+  enable:
+    # -- Correctness (14) --
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - bodyclose
+    - nilerr
+    - sqlclosecheck
+    - forcetypeassert
+    - noctx
+    - makezero
+    - exhaustive
+    - unconvert
+    - unparam
+
+    # -- Style & consistency (9) --
+    - gofmt
+    - goimports
+    - revive
+    - misspell
+    - whitespace
+    - dupword
+    - usestdlibvars
+    - goconst
+    - intrange
+
+    # -- Complexity (3) --
+    - cyclop
+    - gocognit
+    - nestif
+
+    # -- Security (1) --
+    - gosec
+
+    # -- Error handling (2) --
+    - errorlint
+    - wrapcheck
+
+    # -- Tool-specific: slog, testify, OTel (3) --
+    - sloglint
+    - testifylint
+    - spancheck
+
+    # -- Test hygiene (1) --
+    - usetesting
+
+    # -- Code quality: broad (1) --
+    - gocritic
+
+linters-settings:
+  cyclop:
+    max-complexity: 15
+  gocognit:
+    min-complexity: 20
+  nestif:
+    min-complexity: 5
+  goconst:
+    min-len: 3
+    min-occurrences: 3
+  exhaustive:
+    default-signifies-exhaustive: true
+  sloglint:
+    attr-only: true
+  revive:
+    rules:
+      - name: exported
+        disabled: true # sqlc generates unexported-looking code
+  wrapcheck:
+    ignoreSigs:
+      - "apperr.NotFound("
+      - "apperr.Conflict("
+      - "apperr.Validation("
+      - "apperr.Forbidden("
+      - "fmt.Errorf("
+  gocritic:
+    enabled-tags:
+      - diagnostic
+      - style
+      - performance
+    disabled-checks:
+      - hugeParam # too noisy for request/response types
+
+issues:
+  exclude-dirs:
+    - modules/*/data/internal/db # sqlc-generated code

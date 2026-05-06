@@ -1,0 +1,130 @@
+---
+import { SEO } from 'astro-seo';
+import { formatTitle, createWebPageSchema, getOGImagePath } from '../utils/seo.ts';
+import '../styles/global.css';
+import pkg from '#pkg';
+
+export interface Props {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+  structuredData?: 'WebPage' | 'Article';
+}
+
+const {
+  title = pkg.config.PROJECT_NAME || '<%= it.componentName %>',
+  description = 'A modern Astro frontend application.',
+  ogImage,
+  ogType = 'website',
+  noindex = false,
+  structuredData = 'WebPage',
+} = Astro.props;
+
+// Generate OG image path automatically if not provided
+const resolvedOGImage = ogImage || getOGImagePath({ url: Astro.url, site: Astro.site });
+
+// Format title with site name
+const formattedTitle = formatTitle(title, pkg.config.PROJECT_NAME || '<%= it.componentName %>');
+
+// Generate canonical URL
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+
+// Site URL configuration from package.json
+const siteUrl = pkg.config.PROD_SITE_URL || 'https://<%= it.domain %>';
+
+// Create structured data if requested
+let structuredDataJSON;
+if (structuredData === 'WebPage') {
+  structuredDataJSON = createWebPageSchema({
+    name: formattedTitle,
+    description: description,
+    url: canonicalURL.href,
+    publisher: {
+      name: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
+      url: siteUrl,
+      logo: `${siteUrl}/logo.svg`,
+    },
+  });
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <!--suppress HtmlRequiredTitleElement -->
+  <head>
+    <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="<%= it.componentName %>" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <SEO
+      charset="utf-8"
+      title={formattedTitle}
+      description={description}
+      canonical={canonicalURL.href}
+      noindex={noindex}
+      openGraph={{
+        basic: {
+          title: title,
+          type: ogType,
+          image: resolvedOGImage,
+          url: canonicalURL.href,
+        },
+        optional: {
+          description: description,
+          locale: 'en_US',
+          siteName: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
+        },
+        image: {
+          alt: `${title} - Preview Image`,
+          width: 1200,
+          height: 630,
+        },
+      }}
+      twitter={{
+        card: 'summary_large_image',
+        ...(process.env['TWITTER_SITE'] && { site: process.env['TWITTER_SITE'] }),
+        ...(process.env['TWITTER_CREATOR'] && { creator: process.env['TWITTER_CREATOR'] }),
+        title: title,
+        description: description,
+        image: resolvedOGImage,
+        imageAlt: `${title} - Preview Image`,
+      }}
+      extend={{
+        meta: [
+          { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+          { name: 'generator', content: Astro.generator },
+          { name: 'robots', content: noindex ? 'noindex,nofollow' : 'index,follow' },
+          ...(process.env['AUTHOR_NAME']
+            ? [{ name: 'author', content: process.env['AUTHOR_NAME'] }]
+            : []),
+          ...(process.env['THEME_COLOR']
+            ? [{ name: 'theme-color', content: process.env['THEME_COLOR'] }]
+            : []),
+        ],
+        link: [
+          { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+          { rel: 'sitemap', href: '/sitemap-index.xml' },
+        ],
+      }}
+    />
+
+    <!-- Structured Data -->
+    {
+      structuredDataJSON && (
+        <script
+          type="application/ld+json"
+          is:inline
+          set:html={JSON.stringify(structuredDataJSON)}
+        />
+      )
+    }
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
