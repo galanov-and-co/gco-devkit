@@ -1,0 +1,42 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Galanov & Co default Renovate preset",
+  "extends": [
+    "config:recommended",
+    ":disableDependencyDashboard"
+  ],
+  "schedule": ["before 9am on Monday"],
+  "timezone": "UTC",
+  "prConcurrentLimit": 3,
+  "rebaseWhen": "conflicted",
+  "automerge": false,
+  "labels": ["dependencies"],
+  "commitMessagePrefix": "chore(deps):",
+  "packageRules": [
+    {
+      "description": "Group all minor and patch npm updates",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm minor & patch"
+    },
+    {
+      "description": "Group all minor and patch Go module updates",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "gomod minor & patch"
+    },
+    {
+      "description": "Group all minor and patch GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "github-actions minor & patch",
+      "addLabels": ["ci"]
+    },
+    {
+      "description": "Label GitHub Actions major updates",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["ci"]
+    }
+  ]
+}
