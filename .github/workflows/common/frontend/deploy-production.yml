@@ -1,0 +1,182 @@
+name: Frontend - Deploy Production
+
+on:
+  workflow_call:
+    inputs:
+      frontend-path:
+        description: 'Path to the frontend workspace'
+        required: false
+        type: string
+        default: 'frontend'
+      release_tag:
+        description: 'Frontend release tag to deploy (e.g., frontend-template-v1.3.0)'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      frontend-path:
+        description: 'Path to the frontend workspace'
+        required: false
+        default: 'frontend'
+        type: string
+      release_tag:
+        description: 'Frontend release tag to deploy (e.g., frontend-template-v1.3.0). Find available releases in the GitHub Releases page'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-inputs:
+    name: Validate Frontend Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      is-valid: ${{ steps.validate.outputs.is-valid }}
+      package-name: ${{ steps.validate.outputs.package-name }}
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read package name
+        id: package-info
+        shell: bash
+        env:
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: echo "package-name=$(jq -r .name ${FRONTEND_PATH}/package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate frontend release tag
+        id: validate
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          FRONTEND_NAME: ${{ steps.package-info.outputs.package-name }}
+        run: |
+          echo "Release tag: $RELEASE_TAG"
+          echo "Frontend package: $FRONTEND_NAME"
+
+          if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9._-]+-v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "Invalid tag format. Expected: package-name-v1.0.0"
+            echo "is-valid=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+          PACKAGE_NAME=${RELEASE_TAG%-v*}
+          VERSION=${RELEASE_TAG#*-v}
+
+          if [[ "$PACKAGE_NAME" != "$FRONTEND_NAME" ]]; then
+            echo "Release tag does not match frontend package name"
+            echo "is-valid=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+          echo "is-valid=true" >> $GITHUB_OUTPUT
+          echo "package-name=$PACKAGE_NAME" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+  check-release-exists:
+    name: Check Release Exists
+    needs: validate-inputs
+    if: needs.validate-inputs.outputs.is-valid == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release-exists: ${{ steps.check.outputs.release-exists }}
+    steps:
+      - name: Check if release and artifacts exist
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            ARTIFACT_NAME="$PACKAGE_NAME-$VERSION.tar.gz"
+            if gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name' | grep -q "$ARTIFACT_NAME"; then
+              echo "release-exists=true" >> $GITHUB_OUTPUT
+            else
+              echo "Artifact $ARTIFACT_NAME not found in release $RELEASE_TAG"
+              echo "release-exists=false" >> $GITHUB_OUTPUT
+              exit 1
+            fi
+          else
+            echo "Release $RELEASE_TAG not found"
+            echo "release-exists=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+  deploy-frontend-production:
+    name: Frontend Deploy Production
+    needs: [validate-inputs, check-release-exists]
+    if: needs.check-release-exists.outputs.release-exists == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect frontend mode
+        id: mode
+        env:
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          if grep -q 'modes/static' ${FRONTEND_PATH}/src/config/frontend-mode.ts; then
+            echo "mode=static" >> "$GITHUB_OUTPUT"
+          elif grep -q 'modes/ssr-workers' ${FRONTEND_PATH}/src/config/frontend-mode.ts; then
+            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unknown frontend mode in frontend-mode.ts"
+            exit 1
+          fi
+
+      - name: Download and verify release artifact
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@actions/v1
+        with:
+          release-tag: ${{ inputs.release_tag }}
+          package-name: ${{ needs.validate-inputs.outputs.package-name }}
+          version: ${{ needs.validate-inputs.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          mkdir -p ${FRONTEND_PATH}/dist
+          tar -xzf "$PACKAGE_NAME-$VERSION.tar.gz" -C ${FRONTEND_PATH}/dist/
+
+      - name: Deploy to production (SSR Workers mode)
+        if: steps.mode.outputs.mode == 'ssr-workers'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@actions/v1
+        with:
+          service-path: ${{ inputs.frontend-path }}
+          environment: production
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Deploy to production (static Pages mode)
+        if: steps.mode.outputs.mode == 'static'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@actions/v1
+        with:
+          project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME }}
+          directory: ${{ inputs.frontend-path }}/dist
+          environment: production
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Production deployment summary
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "## Frontend Production Deployment" >> $GITHUB_STEP_SUMMARY
+          echo "**Package:** $PACKAGE_NAME" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "**Release Tag:** $RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
+          echo "**Deployed At:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
+          echo "- [Release Notes](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)" >> $GITHUB_STEP_SUMMARY
