@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/shared-*.yml'
+      - '.github/workflows/common/**'
       - '.github/actions/**'
 jobs:
   tag:
