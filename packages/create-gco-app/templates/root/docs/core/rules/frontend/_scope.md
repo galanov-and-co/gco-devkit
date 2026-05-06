@@ -1,0 +1,1 @@
+Astro pages, React islands, DaisyUI/Tailwind styling, and frontend tooling.

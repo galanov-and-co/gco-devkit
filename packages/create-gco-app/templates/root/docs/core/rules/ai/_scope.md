@@ -1,0 +1,1 @@
+Rules for AI assistant behavior, workflows, and project interactions.

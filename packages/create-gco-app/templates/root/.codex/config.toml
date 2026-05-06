@@ -1,0 +1,14 @@
+[features]
+codex_hooks = true
+
+[mcp_servers.project-guide]
+command = "npx"
+args = ["-y", "@galanov-and-co/project-guide-mcp"]
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+
+[mcp_servers.cloudflare-documentation]
+command = "npx"
+args = ["mcp-remote", "https://docs.mcp.cloudflare.com/mcp"]

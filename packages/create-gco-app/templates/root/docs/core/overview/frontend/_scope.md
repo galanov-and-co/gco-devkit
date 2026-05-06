@@ -1,0 +1,1 @@
+Frontend architecture, performance patterns, styling system, and testing strategy.

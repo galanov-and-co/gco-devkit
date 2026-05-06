@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'REQUIRED: Call projectGuide() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling projectGuide() first.'",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'REQUIRED: Context was compacted. Call projectGuide() NOW to reload project rules and workflows. Do NOT continue without re-orienting first.'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if tr -d \"[:space:]\" | grep -q \"\\\"stop_hook_active\\\":true\"; then exit 0; fi; echo \"Reminder: if you updated project ensure the change is aligned with the internal rules system and relevant how-tos. If alignment is already verified, proceed. If not, call docsIndex() to discover relevant rules, how-tos, and overviews for affected areas, then load them via docs() and verify compliance before finishing.\" >&2; exit 2'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
