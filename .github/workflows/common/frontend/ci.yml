@@ -1,0 +1,406 @@
+name: Frontend - CI
+
+on:
+  workflow_call:
+    inputs:
+      frontend-path:
+        required: false
+        type: string
+        default: 'frontend'
+      node-version:
+        required: false
+        type: string
+        default: '25'
+      enable-performance:
+        required: false
+        type: boolean
+        default: true
+      enable-a11y:
+        required: false
+        type: boolean
+        default: true
+      enable-vrt:
+        required: false
+        type: boolean
+        default: true
+      enable-seo:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      LHCI_GITHUB_APP_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build Frontend
+        id: build
+        uses: galanov-and-co/gco-devkit/.github/actions/build-frontend@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+          frontend-path: ${{ inputs.frontend-path }}
+
+  unit_tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests with coverage
+        run: pnpm run test:unit
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-test-coverage
+          path: ${{ inputs.frontend-path }}/.unit-tests/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
+
+  integration_tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run integration tests
+        run: pnpm run test:integration
+
+      - name: Upload integration test reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integration-test-reports
+          path: ${{ inputs.frontend-path }}/.integration-tests/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
+
+  lint_checks:
+    name: Lint
+    needs: build_frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download Astro types artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-astro-types
+          path: ${{ inputs.frontend-path }}/.astro
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: TypeScript check
+        run: pnpm run lint:tsc
+
+      - name: CSS lint
+        run: pnpm run lint:css
+
+      - name: Code lint
+        run: pnpm run lint:code
+
+      - name: React lint
+        run: pnpm run lint:react
+
+      - name: Astro lint
+        run: pnpm run lint:astro
+
+  license_scan:
+    name: License Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run license scan
+        run: pnpm run compliance:licenses
+
+      - name: Upload license scan results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compliance-reports
+          path: ${{ inputs.frontend-path }}/.compliance-reports/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
+
+  performance_checks:
+    name: Performance Tests
+    needs: build_frontend
+    runs-on: ubuntu-latest
+    if: >-
+      inputs.enable-performance &&
+      (github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: ${{ inputs.frontend-path }}/dist
+
+      - name: Run performance budgets check
+        run: pnpm run performance:build:budgets
+
+      - name: Upload performance budgets report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: performance-budgets-assertion-results
+          path: ${{ inputs.frontend-path }}/.performance
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
+
+      - name: Run Lighthouse CI
+        env:
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+        run: pnpm run performance:lighthouse
+
+      - name: Upload Lighthouse results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse-results
+          path: ${{ inputs.frontend-path }}/.lighthouseci
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
+
+  accessibility_tests:
+    name: Accessibility Tests
+    needs: build_frontend
+    runs-on: ubuntu-latest
+    if: >-
+      inputs.enable-a11y &&
+      (github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: ${{ inputs.frontend-path }}/dist
+
+      - name: Setup Browser Cache
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@actions/v1
+        with:
+          working-directory: ${{ inputs.frontend-path }}
+
+      - name: Run accessibility tests
+        run: pnpm run a11y
+
+      - name: Upload accessibility reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: accessibility-reports
+          path: ${{ inputs.frontend-path }}/.a11y/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
+
+  visual_regression_tests:
+    name: Visual Regression Tests
+    needs: build_frontend
+    runs-on: ubuntu-latest
+    if: >-
+      inputs.enable-vrt &&
+      (github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: ${{ inputs.frontend-path }}/dist
+
+      - name: Setup Browser Cache
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@actions/v1
+        with:
+          working-directory: ${{ inputs.frontend-path }}
+
+      - name: Run Visual Regression Tests
+        env:
+          PREVIEW_URL: ${{ vars.PREVIEW_URL || '' }}
+        run: pnpm run vrt:check
+
+      - name: Upload VRT HTML Report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vrt-html-report
+          path: ${{ inputs.frontend-path }}/.vrt/html-report/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: Upload VRT Test Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vrt-test-artifacts
+          path: ${{ inputs.frontend-path }}/.vrt/test-artifacts/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
+
+  seo_validation:
+    name: SEO Validation
+    needs: build_frontend
+    runs-on: ubuntu-latest
+    if: >-
+      inputs.enable-seo &&
+      (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
+      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: ${{ inputs.frontend-path }}/dist
+
+      - name: Run SEO validation
+        run: pnpm run seo:check
+
+      - name: Upload SEO validation results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: seo-validation-results
+          path: ${{ inputs.frontend-path }}/.seo/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 30
