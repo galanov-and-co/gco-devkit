@@ -23,7 +23,7 @@ runs:
   using: 'composite'
   steps:
     - name: Setup Node & pnpm
-      uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+      uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
       with:
         node-version: ${{ inputs.node-version }}
 

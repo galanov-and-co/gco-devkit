@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
         with:
           node-version: ${{ inputs.node-version }}
 
@@ -69,7 +69,7 @@ jobs:
           curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1 || (echo "Stack failed to become healthy" && exit 1)
 
       - name: Setup Browser Cache
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
           working-directory: ${{ inputs.e2e-path }}
 

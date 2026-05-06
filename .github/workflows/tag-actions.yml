@@ -18,20 +18,20 @@ jobs:
       - name: Create version tags
         run: |
           # Read current version from tag-state file or default to 1.0.0
-          LATEST=$(git tag -l 'actions/v*.*.*' | sort -V | tail -1)
+          LATEST=$(git tag -l 'v*.*.*' | sort -V | tail -1)
           if [ -z "$LATEST" ]; then
-            NEW_TAG="actions/v1.0.0"
-            MAJOR="actions/v1"
+            NEW_TAG="v1.0.0"
+            MAJOR="v1"
           else
             # Bump patch
-            VERSION=${LATEST#actions/v}
+            VERSION=${LATEST#v}
             MAJOR_VER=${VERSION%%.*}
             REST=${VERSION#*.}
             MINOR_VER=${REST%%.*}
             PATCH_VER=${REST#*.}
             NEW_PATCH=$((PATCH_VER + 1))
-            NEW_TAG="actions/v${MAJOR_VER}.${MINOR_VER}.${NEW_PATCH}"
-            MAJOR="actions/v${MAJOR_VER}"
+            NEW_TAG="v${MAJOR_VER}.${MINOR_VER}.${NEW_PATCH}"
+            MAJOR="v${MAJOR_VER}"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

@@ -133,7 +133,7 @@ jobs:
           fi
 
       - name: Download and verify release artifact
-        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
         with:
           release-tag: ${{ inputs.release_tag }}
           package-name: ${{ needs.validate-inputs.outputs.package-name }}
@@ -152,7 +152,7 @@ jobs:
 
       - name: Deploy to production (SSR Workers mode)
         if: steps.mode.outputs.mode == 'ssr-workers'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.frontend-path }}
           environment: production
@@ -160,7 +160,7 @@ jobs:
 
       - name: Deploy to production (static Pages mode)
         if: steps.mode.outputs.mode == 'static'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
         with:
           project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME }}
           directory: ${{ inputs.frontend-path }}/dist

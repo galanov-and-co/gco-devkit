@@ -31,13 +31,13 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Build Frontend
-        uses: galanov-and-co/gco-devkit/.github/actions/build-frontend@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/build-frontend@v1
         with:
           node-version: ${{ inputs.node-version }}
           frontend-path: ${{ inputs.frontend-path }}
 
       - name: Setup Browser Cache
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
           working-directory: ${{ inputs.frontend-path }}
 
