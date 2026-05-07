@@ -43,7 +43,7 @@ jobs:
           version: 10
 
       - name: Setup Node.js with GitHub Packages registry
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           registry-url: https://npm.pkg.github.com
