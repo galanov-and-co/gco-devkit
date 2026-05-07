@@ -40,7 +40,7 @@ same type. Use `--no-install` to skip `pnpm install`, `--no-git` to skip `git in
   `CLAUDE.md`, `.claude/`, `.codex/`, `docs/`
 - One directory per selected component (e.g. `frontend/main/`, `cloudflare/workers/api/`)
 - Per-component GitHub Actions workflows in `.github/workflows/`
-- Root CI workflows, Release Please config, Dependabot config
+- Root CI workflows, Release Please config, Renovate config
 - e2e scaffold in `e2e/` (if selected)
 
 ## After Scaffolding

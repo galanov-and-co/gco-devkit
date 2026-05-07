@@ -194,7 +194,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
     timeout-minutes: 15
     defaults:
       run:
@@ -251,7 +251,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
     timeout-minutes: 15
     defaults:
       run:
@@ -297,7 +297,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
     timeout-minutes: 20
     defaults:
       run:
@@ -355,7 +355,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
-      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
+      (github.event_name != 'pull_request' || (github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'))
     timeout-minutes: 5
     defaults:
       run:

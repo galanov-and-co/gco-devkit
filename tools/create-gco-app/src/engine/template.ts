@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Eta } from 'eta';
+import { getDependencySources } from '../dependencies/sources.js';
+import type { TemplateDependencies } from '../dependencies/sources.js';
 
 /** A single project component (frontend, worker, backend, d1). */
 export interface Component {
@@ -21,6 +23,7 @@ export interface TemplateContext {
   componentName?: string;
   componentPath?: string;
   components?: Component[];
+  dependencies?: TemplateDependencies;
   hasComponentType?: Partial<{
     frontend: boolean;
     worker: boolean;
@@ -74,7 +77,8 @@ export async function renderTemplate(
   const source = await readFile(templatePath, 'utf-8');
 
   if (path.extname(templatePath) === '.eta') {
-    const rendered = eta.renderString(source, context);
+    const dependencies = context.dependencies ?? (await getDependencySources());
+    const rendered = eta.renderString(source, { ...context, dependencies });
     return rendered;
   }
 

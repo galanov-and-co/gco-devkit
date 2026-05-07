@@ -242,11 +242,11 @@ describe('backend component templates', () => {
 });
 
 describe('e2e templates', () => {
-  it('copies package.json verbatim and is valid JSON', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'e2e/package.json');
+  it('renders package.json.eta and is valid JSON', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'e2e/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'e2e/package.json');
+    assertNoUnprocessedTags(output, 'e2e/package.json.eta');
     expect(() => JSON.parse(output) as unknown).not.toThrow();
   });
 });

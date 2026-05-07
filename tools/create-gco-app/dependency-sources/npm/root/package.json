@@ -1,0 +1,11 @@
+{
+  "name": "create-gco-app-source-root",
+  "private": true,
+  "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
+    "@playwright/cli": "^0.1.11",
+    "lefthook": "^2.1.6",
+    "tsx": "^4.21.0"
+  }
+}

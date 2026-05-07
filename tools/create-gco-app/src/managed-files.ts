@@ -36,9 +36,10 @@ export const managedFiles: ManagedFilesSpec = {
     'GEMINI.md',
 
     // GitHub
+    'renovate.json',
     '.github/release-please-config.json',
-    '.github/dependabot.yml',
     '.github/workflows/release.yml',
+    '.github/workflows/renovate.yml',
     '.github/workflows/cleanup-storage.yml',
     '.github/workflows/semgrep.yml',
     '.github/workflows/osv-scan.yml',

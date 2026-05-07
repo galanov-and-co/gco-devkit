@@ -2,7 +2,7 @@
 
 Scaffold generator CLI for [gco](https://github.com/galanov-and-co) projects.
 
-Creates, extends, and upgrades full-stack monorepo projects with a frontend (Astro/React), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, dependabot, release-please, and lefthook.
+Creates, extends, and upgrades full-stack monorepo projects with a frontend (Astro/React), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, Renovate, release-please, and lefthook.
 
 ## Requirements
 
@@ -97,7 +97,7 @@ The `add` command:
 - Updates `pnpm-workspace.yaml` with the new package glob
 - Updates `compose.yaml`, `compose.cloudflare.yaml`, or `compose.server.yaml` with the new service
 - Adds the CI workflow (`workers-ci.yml`, `backend-ci.yml`, etc.) to `.github/workflows/`
-- Adds a release-please entry and dependabot entry for the component
+- Adds a release-please entry for the component
 - Appends the component to the `gco-scaffold.components` list in `package.json`
 
 ---
@@ -155,7 +155,8 @@ The following variables are available in `.eta` template files:
 - `commitlint.config.js`
 - `.gitignore`
 - `.github/workflows/` with release, security scan, and utility workflows
-- `.github/dependabot.yml`
+- `renovate.json`
+- `.github/workflows/renovate.yml`
 - `.github/release-please-config.json`
 - `compose.yaml` with Traefik reverse proxy
 

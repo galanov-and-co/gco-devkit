@@ -113,11 +113,18 @@ describe('createProject — full create (all component types)', () => {
       'lefthook.yml',
       'pnpm-workspace.yaml',
       'compose.yaml',
+      'renovate.json',
     ];
 
     for (const f of rootFiles) {
       expect(await fileExists(path.join(targetDir, f)), `missing: ${f}`).toBe(true);
     }
+
+    const renovateConfig = await readJson(path.join(targetDir, 'renovate.json')) as Record<string, unknown>;
+    expect(renovateConfig['extends']).toEqual([
+      'local>galanov-and-co/gco-devkit//configs/renovate/default',
+    ]);
+    expect(await fileExists(path.join(targetDir, '.github', 'dependabot.yml'))).toBe(false);
   });
 
   it('creates .github/workflows/ with root workflow files', async () => {
@@ -141,6 +148,9 @@ describe('createProject — full create (all component types)', () => {
     // check-overrides.yml is a non-parameterized workflow that must exist
     expect(
       await fileExists(path.join(workflowsDir, 'check-overrides.yml')),
+    ).toBe(true);
+    expect(
+      await fileExists(path.join(workflowsDir, 'renovate.yml')),
     ).toBe(true);
   });
 

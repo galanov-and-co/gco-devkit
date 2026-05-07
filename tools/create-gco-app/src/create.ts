@@ -96,7 +96,6 @@ const ROOT_SKIP_ALWAYS = new Set([
   'release-please-manifest.json.eta',
   'pnpm-workspace.yaml.eta',
   'lefthook.yml.eta',
-  'dependabot.yml.eta',
   'compose.yaml.eta',
   'compose.server.yaml.eta',
   'compose.cloudflare.yaml.eta',
@@ -229,16 +228,21 @@ async function scaffoldE2e(targetDir: string): Promise<void> {
   const allFiles = await collectFiles(e2eTemplateDir);
   const e2eDestDir = path.join(targetDir, 'e2e');
 
+  const context: TemplateContext = {
+    projectName: '',
+    org: '',
+    orgRepo: '',
+    domain: '',
+  };
+
   for (const relPath of allFiles) {
     const baseName = path.basename(relPath);
     if (baseName === '.gitkeep') continue;
 
     const srcPath = path.join(e2eTemplateDir, relPath);
-    // e2e files have no .eta — copy verbatim
-    const { readFile } = await import('node:fs/promises');
-    const content = await readFile(srcPath, 'utf-8');
+    const content = await renderTemplate(srcPath, context);
 
-    const destPath = path.join(e2eDestDir, relPath);
+    const destPath = path.join(e2eDestDir, stripEta(relPath));
     await mkdir(path.dirname(destPath), { recursive: true });
     await writeFile(destPath, content, 'utf-8');
   }
@@ -338,49 +342,8 @@ async function writeInitialConfigs(
     'utf-8',
   );
 
-  // .github/dependabot.yml — minimal structure
   const githubDir = path.join(targetDir, '.github');
   await mkdir(githubDir, { recursive: true });
-
-  const dependabotContent = [
-    '# Dependabot keeps dependencies and GitHub Actions up to date.',
-    'version: 2',
-    'updates:',
-    '  # Node ecosystem (shared tooling)',
-    '  - package-ecosystem: "npm"',
-    '    directory: "/"',
-    '    schedule:',
-    '      interval: "monthly"',
-    '    rebase-strategy: "disabled"',
-    '    groups:',
-    '      all-minor-patch:',
-    '        applies-to: version-updates',
-    '        patterns:',
-    '          - "*"',
-    '        update-types: ["minor", "patch"]',
-    '    open-pull-requests-limit: 3',
-    '    labels: ["dependencies"]',
-    '',
-    '  # Keep GitHub Actions up to date as well',
-    '  - package-ecosystem: "github-actions"',
-    '    directory: "/"',
-    '    schedule:',
-    '      interval: "monthly"',
-    '    rebase-strategy: "disabled"',
-    '    groups:',
-    '      all-actions:',
-    '        applies-to: version-updates',
-    '        patterns:',
-    '          - "*"',
-    '    open-pull-requests-limit: 3',
-    '    labels: ["dependencies", "ci"]',
-    '',
-  ].join('\n');
-  await writeFile(
-    path.join(githubDir, 'dependabot.yml'),
-    dependabotContent,
-    'utf-8',
-  );
 
   // .github/release-please-config.json — initial structure with separator/tag settings
   const releasePleaseConfig = {

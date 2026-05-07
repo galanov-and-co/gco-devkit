@@ -135,16 +135,10 @@ describe('add frontend main', () => {
     expect(manifest['frontend/main']).toBe('0.0.0');
   });
 
-  it('updates dependabot.yml with npm entry', async () => {
+  it('does not create dependency-update config for the component', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
-    const depbotPath = path.join(tmpDir, '.github', 'dependabot.yml');
-    expect(await fileExists(depbotPath)).toBe(true);
-
-    const content = await readText(depbotPath);
-    expect(content).toContain('package-ecosystem');
-    expect(content).toContain('npm');
-    expect(content).toContain('/frontend/main');
+    expect(await fileExists(path.join(tmpDir, '.github', 'dependabot.yml'))).toBe(false);
   });
 
   it('updates lefthook.yml with frontend hooks', async () => {
@@ -318,14 +312,6 @@ describe('add backend payments', () => {
     ).toBe('go');
   });
 
-  it('updates dependabot with gomod ecosystem', async () => {
-    await addComponent('backend', 'payments', { projectRoot: tmpDir });
-
-    const content = await readText(path.join(tmpDir, '.github', 'dependabot.yml'));
-    expect(content).toContain('gomod');
-    expect(content).toContain('/backend/payments');
-  });
-
   it('does NOT add lefthook hooks for backend', async () => {
     await addComponent('backend', 'payments', { projectRoot: tmpDir });
 
@@ -394,14 +380,6 @@ describe('add d1 analytics', () => {
       const packages = config['packages'] as Record<string, unknown>;
       expect(packages['cloudflare/d1/analytics']).toBeUndefined();
     }
-  });
-
-  it('updates dependabot with npm ecosystem for d1', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
-
-    const content = await readText(path.join(tmpDir, '.github', 'dependabot.yml'));
-    expect(content).toContain('npm');
-    expect(content).toContain('/cloudflare/d1/analytics');
   });
 
   it('does NOT add lefthook hooks for d1', async () => {

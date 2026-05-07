@@ -1,0 +1,10 @@
+{
+  "name": "create-gco-app-source-d1",
+  "private": true,
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.10"
+  }
+}

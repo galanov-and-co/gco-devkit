@@ -5,7 +5,6 @@ import { scaffoldComponent } from './scaffold/component.js';
 import { updateWorkspace } from './updaters/workspace.js';
 import { updateCompose } from './updaters/compose.js';
 import { updateReleasePlease, updateReleasePleaseManifest } from './updaters/release-please.js';
-import { updateDependabot } from './updaters/dependabot.js';
 import { updateLefthook } from './updaters/lefthook.js';
 import type { Component, TemplateContext } from './engine/template.js';
 
@@ -55,7 +54,7 @@ export interface AddComponentResult {
  * 3. Validate (no duplicate type+name)
  * 4. Resolve component path
  * 5. Scaffold component directory from templates
- * 6. Update config files (workspace, compose, release-please, dependabot, lefthook)
+ * 6. Update config files (workspace, compose, release-please, lefthook)
  * 7. Append component to manifest
  */
 export async function addComponent(
@@ -117,7 +116,6 @@ export async function addComponent(
   // CI workflows are already written by scaffoldComponent (from github-workflows/ dir)
   await updateReleasePlease(projectRoot, component);
   await updateReleasePleaseManifest(projectRoot, component);
-  await updateDependabot(projectRoot, component);
   await updateLefthook(projectRoot, component);
 
   // 7. Append component to manifest

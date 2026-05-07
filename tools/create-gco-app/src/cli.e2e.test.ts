@@ -351,8 +351,9 @@ describe('6.6 add — worker to existing project', () => {
     const packages = releasePleaseConfig['packages'] as Record<string, unknown>;
     expect(packages['cloudflare/workers/notifications'], 'notifications worker in release-please-config').toBeDefined();
 
-    // dependabot.yml exists
-    expect(await fileExists(path.join(projectDir, '.github', 'dependabot.yml')), 'dependabot.yml').toBe(true);
+    // Renovate root config exists; component additions do not need path-specific dependency config.
+    expect(await fileExists(path.join(projectDir, 'renovate.json')), 'renovate.json').toBe(true);
+    expect(await fileExists(path.join(projectDir, '.github', 'dependabot.yml')), 'dependabot.yml').toBe(false);
 
     // lefthook.yml exists and contains worker hooks
     expect(await fileExists(path.join(projectDir, 'lefthook.yml')), 'lefthook.yml').toBe(true);
@@ -608,8 +609,8 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
       'compose.yaml',
       'compose.server.yaml',
       'compose.cloudflare.yaml',
-      '.github/dependabot.yml',
       'lefthook.yml',
+      '.github/workflows/renovate.yml',
       // Root workflow files
       '.github/workflows/release.yml',
       '.github/workflows/go-deploy.yml',
@@ -633,6 +634,7 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
     // JSON files — must parse without throwing
     const jsonFiles = [
       'package.json',
+      'renovate.json',
       '.github/release-please-config.json',
       '.release-please-manifest.json',
     ];
