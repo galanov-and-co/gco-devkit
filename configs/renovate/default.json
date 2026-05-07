@@ -3,7 +3,7 @@
   "description": "Galanov & Co default Renovate preset",
   "extends": [
     "config:recommended",
-    ":disableDependencyDashboard"
+    ":dependencyDashboard"
   ],
   "schedule": ["before 9am on Monday"],
   "timezone": "UTC",

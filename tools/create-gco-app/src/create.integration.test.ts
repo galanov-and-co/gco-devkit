@@ -157,6 +157,7 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain('${{ github.repository }}');
     expect(renovateWorkflow).toContain("if: github.event_name == 'workflow_dispatch'");
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
+    expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
   });
 
   it('creates e2e/ directory when includeE2e is true', async () => {
