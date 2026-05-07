@@ -1,4 +1,4 @@
-# @packages/license-check
+# @galanov-and-co/license-check
 
 License compliance checker for commercial-use safety. Scans project dependencies and warns about licenses that may restrict commercial use.
 
@@ -27,7 +27,7 @@ This command:
 For advanced use cases, you can import and use the function directly:
 
 ```typescript
-import { runLicenseCheck, DEFAULT_CONFIG } from '@packages/license-check';
+import { runLicenseCheck, DEFAULT_CONFIG } from '@galanov-and-co/license-check';
 
 // Use with defaults
 await runLicenseCheck();
@@ -79,7 +79,7 @@ LICENSE_CHECK_ALLOW_PACKAGES=ffmpeg-static pnpm run compliance:licenses
     "compliance:licenses": "license-check"
   },
   "devDependencies": {
-    "@packages/license-check": "workspace:*",
+    "@galanov-and-co/license-check": "workspace:*",
     "license-checker-rseidelsohn": "^4.4.2"
   }
 }
@@ -166,7 +166,7 @@ The generated JSON report includes:
 After modifying source files in `src/`, rebuild the package:
 
 ```bash
-cd packages/license-check
+cd tools/license-check
 pnpm run build
 ```
 

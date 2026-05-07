@@ -1,38 +1,49 @@
 # gco-devkit
 
-Shared developer tooling packages for Galanov & Co projects. Published to GitHub Packages under the `@galanov-and-co` namespace.
+Shared developer tooling packages, presets, and automation for Galanov & Co projects. Published npm packages use the
+`@galanov-and-co` namespace.
 
-## Packages
+## Structure
 
-| Package | Path | Description |
-|---------|------|-------------|
-| `@galanov-and-co/config-typescript` | `configs/typescript/` | Shared TypeScript base configuration |
-| `@galanov-and-co/config-eslint` | `configs/eslint/` | Shared ESLint configuration for strict TypeScript projects |
-| `@galanov-and-co/config-prettier` | `configs/prettier/` | Shared Prettier configuration |
-| `@galanov-and-co/config-playwright` | `configs/playwright/` | Shared Playwright configuration for E2E and VRT suites |
+See [Repository Structure](docs/overview/repository-structure.md) for where configs, reusable packages, tools, GitHub
+automation, and devkit docs belong.
+
+## Published Packages
+
+| Package                                  | Path                             | Description                                                |
+|------------------------------------------|----------------------------------|------------------------------------------------------------|
+| `@galanov-and-co/config-typescript`      | `configs/typescript/`            | Shared TypeScript base configuration                       |
+| `@galanov-and-co/config-eslint`          | `configs/eslint/`                | Shared ESLint configuration for strict TypeScript projects |
+| `@galanov-and-co/config-prettier`        | `configs/prettier/`              | Shared Prettier configuration                              |
+| `@galanov-and-co/config-playwright`      | `configs/playwright/`            | Shared Playwright configuration for E2E and VRT suites     |
+| `@galanov-and-co/eslint-rules`           | `packages/eslint-rules/`         | Custom ESLint plugin for project-specific rules            |
+| `@galanov-and-co/openapi-toolkit`        | `packages/openapi-toolkit/`      | OpenAPI codegen and client helpers                         |
+| `@galanov-and-co/workers-logging`        | `packages/workers-logging/`      | Structured logging helper for Cloudflare Workers           |
+| `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |
+| `@galanov-and-co/license-check`          | `tools/license-check/`           | License compliance checker                                 |
+| `@galanov-and-co/start-stack`            | `tools/start-stack/`             | Docker Compose stack orchestration                         |
+| `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |
+| `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
+| `@galanov-and-co/project-guide-mcp`      | `tools/project-guide-mcp/`       | Local MCP server for project documentation                 |
 
 ## Publishing Initial Versions
 
-The release workflow (Release Please) handles subsequent releases automatically. For the **initial publish** of each package, run from the repo root:
+The release workflow (Release Please) handles subsequent releases automatically. For the **initial publish** of each
+package, run from the repo root:
 
 ```bash
 # Authenticate with GitHub Packages first (requires NODE_AUTH_TOKEN or gh auth)
 export NODE_AUTH_TOKEN=$(gh auth token)
 
-# Publish each config package
+# Examples
 pnpm --filter "@galanov-and-co/config-typescript" publish --no-git-checks
-pnpm --filter "@galanov-and-co/config-eslint" publish --no-git-checks
-pnpm --filter "@galanov-and-co/config-prettier" publish --no-git-checks
-pnpm --filter "@galanov-and-co/config-playwright" publish --no-git-checks
+pnpm --filter "@galanov-and-co/create-gco-app" publish --no-git-checks
 ```
 
 Or from each individual package directory:
 
 ```bash
-cd configs/typescript && pnpm publish --no-git-checks
-cd configs/eslint && pnpm publish --no-git-checks
-cd configs/prettier && pnpm publish --no-git-checks
-cd configs/playwright && pnpm publish --no-git-checks
+cd tools/create-gco-app && pnpm publish --no-git-checks
 ```
 
 ## Development
@@ -43,4 +54,5 @@ pnpm install
 
 ## Release Process
 
-Releases are automated via Release Please. Merge conventional commits to `main` to trigger release PRs. Each package releases independently (`separate-pull-requests: true`).
+Releases are automated via Release Please. Merge conventional commits to `main` to trigger release PRs. Each package
+releases independently (`separate-pull-requests: true`).

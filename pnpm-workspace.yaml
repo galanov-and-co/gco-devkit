@@ -1,6 +1,7 @@
 packages:
   - "configs/*"
   - "packages/*"
+  - "tools/*"
 
 catalog:
   typescript: "^6.0.0"

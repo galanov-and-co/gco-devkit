@@ -28,7 +28,7 @@
       "component": "workers-logging",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/license-check": {
+    "tools/license-check": {
       "release-type": "node",
       "component": "license-check",
       "changelog-path": "CHANGELOG.md"
@@ -43,27 +43,27 @@
       "component": "openapi-toolkit",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/project-guide-mcp": {
+    "tools/project-guide-mcp": {
       "release-type": "node",
       "component": "project-guide-mcp",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/start-stack": {
+    "tools/start-stack": {
       "release-type": "node",
       "component": "start-stack",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/check-stale-overrides": {
+    "tools/check-stale-overrides": {
       "release-type": "node",
       "component": "check-stale-overrides",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/capture-animation": {
+    "tools/capture-animation": {
       "release-type": "node",
       "component": "capture-animation",
       "changelog-path": "CHANGELOG.md"
     },
-    "packages/create-gco-app": {
+    "tools/create-gco-app": {
       "release-type": "node",
       "component": "create-gco-app",
       "changelog-path": "CHANGELOG.md"
