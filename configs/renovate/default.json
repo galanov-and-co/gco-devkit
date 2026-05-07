@@ -3,39 +3,63 @@
   "description": "Galanov & Co default Renovate preset",
   "extends": [
     "config:recommended",
-    ":dependencyDashboard"
+    ":dependencyDashboard",
+    ":disableRateLimiting",
+    "group:monorepos"
   ],
   "schedule": ["before 9am on Monday"],
   "timezone": "UTC",
-  "prConcurrentLimit": 3,
   "rebaseWhen": "conflicted",
   "automerge": false,
   "labels": ["dependencies"],
   "commitMessagePrefix": "chore(deps):",
   "packageRules": [
     {
-      "description": "Group all minor and patch npm updates",
+      "description": "Group routine npm updates",
       "matchManagers": ["npm"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "npm minor & patch"
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "npm non-major dependencies",
+      "groupSlug": "npm-non-major"
     },
     {
-      "description": "Group all minor and patch Go module updates",
+      "description": "Group routine Go module updates",
       "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "gomod minor & patch"
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "gomod non-major dependencies",
+      "groupSlug": "gomod-non-major"
     },
     {
-      "description": "Group all minor and patch GitHub Actions updates",
+      "description": "Group routine GitHub Actions updates",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "github-actions minor & patch",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "github-actions non-major dependencies",
+      "groupSlug": "github-actions-non-major",
       "addLabels": ["ci"]
     },
     {
-      "description": "Label GitHub Actions major updates",
+      "description": "Group routine Dockerfile updates",
+      "matchManagers": ["dockerfile"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "dockerfile non-major dependencies",
+      "groupSlug": "dockerfile-non-major"
+    },
+    {
+      "description": "Group routine Docker Compose updates",
+      "matchManagers": ["docker-compose"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "docker-compose non-major dependencies",
+      "groupSlug": "docker-compose-non-major"
+    },
+    {
+      "description": "Group routine Terraform updates",
+      "matchManagers": ["terraform"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "terraform non-major dependencies",
+      "groupSlug": "terraform-non-major"
+    },
+    {
+      "description": "Label GitHub Actions updates",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["major"],
       "addLabels": ["ci"]
     }
   ]
