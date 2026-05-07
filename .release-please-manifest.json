@@ -2,7 +2,7 @@
   "configs/typescript": "1.0.0",
   "configs/eslint": "1.0.0",
   "configs/prettier": "1.0.0",
-  "configs/playwright": "0.0.0",
+  "configs/playwright": "1.0.0",
   "packages/workers-logging": "0.0.0",
   "tools/license-check": "0.0.0",
   "packages/eslint-rules": "0.0.0",
