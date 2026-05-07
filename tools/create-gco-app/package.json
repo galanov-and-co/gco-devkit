@@ -30,7 +30,7 @@
   "dependencies": {
     "@clack/prompts": "^1.3.0",
     "commander": "^14.0.3",
-    "eta": "^3.4.8",
+    "eta": "^4.0.0",
     "yaml": "^2.8.4"
   },
   "devDependencies": {
