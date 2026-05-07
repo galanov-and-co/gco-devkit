@@ -155,6 +155,8 @@ describe('createProject — full create (all component types)', () => {
     const renovateWorkflow = await readText(path.join(workflowsDir, 'renovate.yml'));
     expect(renovateWorkflow).toContain('RENOVATE_REPOSITORIES');
     expect(renovateWorkflow).toContain('${{ github.repository }}');
+    expect(renovateWorkflow).toContain("if: github.event_name == 'workflow_dispatch'");
+    expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
   });
 
   it('creates e2e/ directory when includeE2e is true', async () => {
