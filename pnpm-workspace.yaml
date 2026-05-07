@@ -8,4 +8,4 @@ catalog:
   prettier: "^3.0.0"
   "@playwright/test": "^1.0.0"
   vitest: "^3.0.0"
-  "@types/node": "^22.0.0"
+  "@types/node": "^24.0.0"
