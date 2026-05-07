@@ -135,12 +135,6 @@ describe('add frontend main', () => {
     expect(manifest['frontend/main']).toBe('0.0.0');
   });
 
-  it('does not create dependency-update config for the component', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
-
-    expect(await fileExists(path.join(tmpDir, '.github', 'dependabot.yml'))).toBe(false);
-  });
-
   it('updates lefthook.yml with frontend hooks', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
 

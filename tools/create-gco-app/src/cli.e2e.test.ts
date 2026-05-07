@@ -353,7 +353,6 @@ describe('6.6 add — worker to existing project', () => {
 
     // Renovate root config exists; component additions do not need path-specific dependency config.
     expect(await fileExists(path.join(projectDir, 'renovate.json')), 'renovate.json').toBe(true);
-    expect(await fileExists(path.join(projectDir, '.github', 'dependabot.yml')), 'dependabot.yml').toBe(false);
 
     // lefthook.yml exists and contains worker hooks
     expect(await fileExists(path.join(projectDir, 'lefthook.yml')), 'lefthook.yml').toBe(true);

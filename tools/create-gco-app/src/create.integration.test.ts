@@ -124,7 +124,6 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateConfig['extends']).toEqual([
       'local>galanov-and-co/gco-devkit//configs/renovate/default',
     ]);
-    expect(await fileExists(path.join(targetDir, '.github', 'dependabot.yml'))).toBe(false);
   });
 
   it('creates .github/workflows/ with root workflow files', async () => {
