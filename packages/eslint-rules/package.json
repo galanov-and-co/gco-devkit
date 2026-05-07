@@ -27,6 +27,6 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@types/eslint": "^9.6.1",
     "typescript": "^6.0.0",
-    "vitest": "^3.0.0"
+    "vitest": "^4.0.0"
   }
 }
