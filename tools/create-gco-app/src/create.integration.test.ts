@@ -151,6 +151,10 @@ describe('createProject — full create (all component types)', () => {
     expect(
       await fileExists(path.join(workflowsDir, 'renovate.yml')),
     ).toBe(true);
+
+    const renovateWorkflow = await readText(path.join(workflowsDir, 'renovate.yml'));
+    expect(renovateWorkflow).toContain('RENOVATE_REPOSITORIES');
+    expect(renovateWorkflow).toContain('${{ github.repository }}');
   });
 
   it('creates e2e/ directory when includeE2e is true', async () => {
