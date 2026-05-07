@@ -1,13 +1,16 @@
 {
   "name": "@galanov-and-co/check-stale-overrides",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Check and clean up stale pnpm override entries",
   "main": "dist/index.js",
   "bin": {
     "check-stale-overrides": "./dist/index.js"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
