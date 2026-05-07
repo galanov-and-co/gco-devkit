@@ -1,8 +1,13 @@
 {
   "name": "@galanov-and-co/openapi-toolkit",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
-  "files": ["bin", "src", "redocly.base.yaml", "README.md"],
+  "files": [
+    "bin",
+    "src",
+    "redocly.base.yaml",
+    "README.md"
+  ],
   "exports": {
     "./client": "./src/client.ts",
     "./src/*": "./src/*"
