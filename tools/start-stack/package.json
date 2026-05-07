@@ -1,13 +1,16 @@
 {
   "name": "@galanov-and-co/start-stack",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Docker Compose stack orchestration with automatic port conflict resolution",
   "main": "dist/index.js",
   "bin": {
     "start-stack": "./dist/index.js"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
