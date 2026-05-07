@@ -1,11 +1,14 @@
 {
   "name": "@galanov-and-co/workers-logging",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Shared structured logging helper for Cloudflare Workers",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
