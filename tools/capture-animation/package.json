@@ -1,13 +1,16 @@
 {
   "name": "@galanov-and-co/capture-animation",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Capture animation frames from a browser using Playwright and FFmpeg",
   "main": "dist/index.js",
   "bin": {
     "capture-animation": "./dist/index.js"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
