@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/license-check",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "License compliance checker for commercial-use safety",
   "main": "dist/index.js",
@@ -8,7 +8,11 @@
   "bin": {
     "license-check": "./bin/license-check.js"
   },
-  "files": ["dist/", "bin/", "README.md"],
+  "files": [
+    "dist/",
+    "bin/",
+    "README.md"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
