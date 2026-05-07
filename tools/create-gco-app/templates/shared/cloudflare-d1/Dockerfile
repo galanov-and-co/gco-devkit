@@ -2,7 +2,7 @@
 # Build context: project root (required for pnpm workspace package resolution)
 # Lightweight image for running D1 migrations via wrangler.
 
-FROM node:22-slim
+FROM node:24-slim
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"

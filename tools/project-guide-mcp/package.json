@@ -39,7 +39,7 @@
     "@galanov-and-co/config-prettier": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "@vitest/coverage-istanbul": "^3.0.0",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.1.8",
