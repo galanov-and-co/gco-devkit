@@ -1,6 +1,6 @@
 catalog:
   '@astrojs/cloudflare': ^13.3.0
-  '@cloudflare/vitest-pool-workers': ^0.15.2
+  '@cloudflare/vitest-pool-workers': ^0.16.0
   '@cloudflare/workers-types': ^4.20260504.1
   '@eslint/js': ^10.0.1
   '@hono/zod-validator': ^0.7.6
@@ -15,7 +15,7 @@ catalog:
   eslint-plugin-import: ^2.32.0
   eslint-plugin-promise: ^7.3.0
   globals: ^17.6.0
-  hono: 4.12.16
+  hono: 4.12.18
   license-checker-rseidelsohn: ^4.4.2
   orval: ^8.9.1
   prettier: ^3.8.3
