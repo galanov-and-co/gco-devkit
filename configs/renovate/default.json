@@ -9,6 +9,7 @@
   ],
   "schedule": ["before 9am on Monday"],
   "timezone": "UTC",
+  "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
   "automerge": false,
   "labels": ["dependencies"],
