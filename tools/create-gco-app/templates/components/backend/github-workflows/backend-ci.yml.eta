@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: galanov-and-co/gco-devkit/.github/workflows/shared-go-ci.yml@actions/v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1
     with:
       service-path: <%= it.componentPath %>
       service-name: <%= it.componentName %>

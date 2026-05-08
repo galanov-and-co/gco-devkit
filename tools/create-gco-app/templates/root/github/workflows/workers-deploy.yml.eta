@@ -28,7 +28,7 @@ permissions:
 <% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
 jobs:
   deploy:
-    uses: galanov-and-co/gco-devkit/.github/workflows/shared-workers-deploy.yml@actions/v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/workers/deploy.yml@v1
     with:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}

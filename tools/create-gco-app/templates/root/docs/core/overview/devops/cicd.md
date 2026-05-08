@@ -13,15 +13,15 @@ description: "CI/CD pipeline architecture, job structure, and deployment flow"
 - Frontend CI: `.github/workflows/fe-ci.yml`
 - Frontend deployment: `.github/workflows/fe-deploy-staging.yml`, `.github/workflows/fe-deploy-production.yml`
 - Workers API CI: `.github/workflows/workers-api-ci.yml` (thin trigger calling reusable workflow)
-- Reusable Workers CI: `galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@actions/v1`
+- Reusable Workers CI: `galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@v1`
 - Workers manual deploy: `.github/workflows/workers-deploy.yml` (generic manual deploy for any Workers service)
 - Go backend CI: `.github/workflows/backend-api-ci.yml` (thin trigger calling reusable workflow)
-- Reusable Go CI: `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@actions/v1`
+- Reusable Go CI: `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1`
 - Go manual deploy: `.github/workflows/go-deploy.yml` (generic manual deploy for any Go service)
 - Storage cleanup: `.github/workflows/cleanup-storage.yml`
 - Composite actions: live in `galanov-and-co/gco-devkit/.github/actions/` (deploy-workers, deploy-docker,
   deploy-static-pages, apply-d1-migrations, setup-node-pnpm, verify-artifact-integrity), referenced via
-  `@actions/v1` tag. Frontend-specific actions remain in `.github/actions/` (see `docs/core/rules/frontend/cicd.md`).
+  `@v1` tag. Frontend-specific actions remain in `.github/actions/` (see `docs/core/rules/frontend/cicd.md`).
 
 **Naming conventions:**
 
@@ -36,8 +36,8 @@ description: "CI/CD pipeline architecture, job structure, and deployment flow"
 
 ## Code Reuse Patterns
 
-Workers services call `common/workers/ci.yml@actions/v1` (in gco-devkit) via thin trigger workflows.
-Go services call `common/go/ci.yml@actions/v1` (in gco-devkit) similarly.
+Workers services call `common/workers/ci.yml@v1` (in gco-devkit) via thin trigger workflows.
+Go services call `common/go/ci.yml@v1` (in gco-devkit) similarly.
 Frontend keeps its own explicit CI workflow (frontend-specific jobs like a11y, VRT, Lighthouse).
 
 Workers deployment uses the `deploy-workers` composite action (in gco-devkit), shared by automatic staging deploys
@@ -106,7 +106,7 @@ See [releases.md](releases.md) for release workflow details.
 2. Add entry to `.github/release-please-config.json` (~4 lines)
 3. Add version to `.release-please-manifest.json` (~1 line)
 4. Create thin CI trigger workflow (e.g., `.github/workflows/workers-auth-ci.yml`, ~25 lines, calls
-   `galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@actions/v1`)
+   `galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@v1`)
 5. No dependency management config needed — Renovate auto-discovers package managers
 6. Add Lefthook hooks to `lefthook.yml`
 
@@ -116,6 +116,6 @@ See [releases.md](releases.md) for release workflow details.
 2. Add entry to `.github/release-please-config.json`: `"backend/worker": { "release-type": "go", "component": "backend-worker" }`
 3. Add version to `.release-please-manifest.json`: `"backend/worker": "0.0.1"`
 4. Create thin CI trigger workflow (e.g., `.github/workflows/backend-worker-ci.yml`, calls
-   `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@actions/v1`)
+   `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1`)
 
 No changes needed to `release.yml`, staging deploy, production deploy, or artifact upload workflows for either type.

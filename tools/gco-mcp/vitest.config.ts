@@ -13,7 +13,7 @@ function findTestProjectRoot(): string {
   }
   // Use the config file's own directory to derive the gco-devkit parent
   const configDir = fileURLToPath(new URL('.', import.meta.url));
-  // configDir: .../gco-devkit/tools/project-guide-mcp/
+  // configDir: .../gco-devkit/tools/gco-mcp/
   // gco-devkit root: configDir/../..
   // parent of gco-devkit: configDir/../../..
   const parentOfGcoDevkit = resolve(configDir, '..', '..', '..');

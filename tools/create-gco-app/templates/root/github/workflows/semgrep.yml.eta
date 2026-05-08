@@ -42,7 +42,7 @@ permissions:
 
 jobs:
   semgrep:
-    uses: galanov-and-co/gco-devkit/.github/workflows/shared-semgrep.yml@actions/v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/semgrep.yml@v1
     with:
       scan-paths: "<% const scanPaths = it.components.filter(c => c.type === 'frontend' || c.type === 'worker').map(c => c.path + '/').join(' ') %><%= scanPaths %>packages/ utils/"
     secrets: inherit

@@ -12,7 +12,7 @@ description: "How vendor adapter files work: thin config files that bootstrap MC
 
 Each AI assistant vendor needs two things to work with this project:
 
-1. **MCP server registration**: tell the vendor about the `project-guide` MCP server
+1. **MCP server registration**: tell the vendor about the `gco-mcp` MCP server
 2. **Boot instruction**: tell the AI to call `projectGuide()` on session start
 
 All project knowledge lives in MCP (docs/). Vendor-specific files are minimal bootstrap configs
@@ -47,7 +47,7 @@ that rarely change.
 
 To support a new AI tool:
 
-1. Create a config file that registers the `project-guide` MCP server (stdio transport, `npx tsx utils/mcp/server.ts`)
+1. Create a config file that registers the `gco-mcp` MCP server (stdio transport, `npx tsx utils/mcp/server.ts`)
 2. Create a boot instruction file with: "call `projectGuide()` to orient yourself"
 3. Optional: add session-start hooks if the vendor supports them
 

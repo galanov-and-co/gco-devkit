@@ -7,7 +7,7 @@
   "tools/license-check": "1.0.0",
   "packages/eslint-rules": "1.0.0",
   "packages/openapi-toolkit": "1.0.0",
-  "tools/project-guide-mcp": "1.0.0",
+  "tools/gco-mcp": "1.0.0",
   "tools/start-stack": "1.0.0",
   "tools/check-stale-overrides": "1.0.0",
   "tools/capture-animation": "1.0.0",

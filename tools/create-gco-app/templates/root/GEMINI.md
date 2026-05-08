@@ -1,4 +1,4 @@
-This project uses a local MCP server (`project-guide`) as the primary resource for
+This project uses a local MCP server (`gco-mcp`) as the primary resource for
 guiding all development work. Always use MCP tools before relying on your own knowledge
 or reading files directly — the MCP server is the source of truth for this project.
 

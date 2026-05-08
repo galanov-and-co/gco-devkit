@@ -43,9 +43,9 @@
       "component": "openapi-toolkit",
       "changelog-path": "CHANGELOG.md"
     },
-    "tools/project-guide-mcp": {
+    "tools/gco-mcp": {
       "release-type": "node",
-      "component": "project-guide-mcp",
+      "component": "gco-mcp",
       "changelog-path": "CHANGELOG.md"
     },
     "tools/start-stack": {

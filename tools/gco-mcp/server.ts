@@ -8,7 +8,7 @@ import { buildDocs } from './tools/docs.js';
 import { buildProjectGuide } from './tools/project-guide.js';
 
 const server = new McpServer({
-  name: 'project-guide',
+  name: 'gco-mcp',
   version: '1.0.0',
 });
 

@@ -24,7 +24,7 @@ automation, and devkit docs belong.
 | `@galanov-and-co/start-stack`            | `tools/start-stack/`             | Docker Compose stack orchestration                         |
 | `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |
 | `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
-| `@galanov-and-co/project-guide-mcp`      | `tools/project-guide-mcp/`       | Local MCP server for project documentation                 |
+| `@galanov-and-co/gco-mcp`                | `tools/gco-mcp/`                 | Local MCP server for project documentation                 |
 
 ## Publishing Initial Versions
 

@@ -1,11 +1,11 @@
 {
-  "name": "@galanov-and-co/project-guide-mcp",
+  "name": "@galanov-and-co/gco-mcp",
   "version": "1.0.0",
   "type": "module",
   "description": "Local MCP server that serves project documentation as an AI knowledge base",
   "main": "dist/server.js",
   "bin": {
-    "project-guide-mcp": "./dist/server.js"
+    "gco-mcp": "./dist/server.js"
   },
   "files": [
     "dist",

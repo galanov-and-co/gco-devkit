@@ -21,7 +21,7 @@
   },
   "enableAllProjectMcpServers": false,
   "enabledMcpjsonServers": [
-    "project-guide",
+    "gco-mcp",
     "context7",
     "cloudflare-documentation"
   ],

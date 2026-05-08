@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@actions/v1
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
 
 <% if (it.hasComponentType.backend) { -%>
 <% const backendComp = it.components.find(c => c.type === 'backend'); -%>

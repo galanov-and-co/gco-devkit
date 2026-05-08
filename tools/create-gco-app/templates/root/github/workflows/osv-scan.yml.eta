@@ -38,6 +38,6 @@ permissions:
 
 jobs:
   osv-scan:
-    uses: galanov-and-co/gco-devkit/.github/workflows/shared-osv-scan.yml@actions/v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/osv-scan.yml@v1
     with:
       config-path: osv-scanner.toml
