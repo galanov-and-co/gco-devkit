@@ -16,7 +16,7 @@ file updates (root configs, CI workflows, component boilerplate) into an existin
 ### 1. Pre-flight checks
 
 1. Verify clean working tree: `git status --porcelain` — abort if dirty (stash or commit first)
-2. Confirm the project has a scaffold manifest: root `package.json` must have a `gco-scaffold` field
+2. Confirm the project has a scaffold manifest: a `.gco.spec.json` file must exist at the project root
 
 ### 2. Run the updater
 
@@ -27,13 +27,13 @@ npx @galanov-and-co/create-gco-app update
 ```
 
 The command:
-1. Reads the current scaffold version from `package.json#gco-scaffold.version`
+1. Reads the current scaffold version from `.gco.spec.json#version`
 2. Compares it against the installed create-gco-app version
 3. If already current, exits with an informational message — no changes made
 4. Creates branch `gco-update/<new-version>`
 5. Regenerates all **managed files** (root configs, CI workflows, component scaffolds) from the new templates
 6. Preserves all **developer-owned files** (your source code, product-specific configs)
-7. Bumps `gco-scaffold.version` in `package.json`
+7. Bumps `version` in `.gco.spec.json`
 8. Creates a commit with a summary of changed files
 
 ### 3. Review and merge
@@ -49,4 +49,4 @@ Open a PR from `gco-update/<version>` into `main`. Review diffs — especially C
 
 - Working tree must be clean before running
 - Only managed files are touched; developer-owned files are never modified
-- Run from the project root (same directory as the root `package.json`)
+- Run from the project root (same directory as `.gco.spec.json`)

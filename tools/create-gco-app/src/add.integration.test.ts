@@ -10,16 +10,18 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { addComponent } from './add.js';
 
-/** Minimal package.json with gco-scaffold field */
+/** Minimal fixture package.json (project name + npm metadata only) */
 const FIXTURE_PACKAGE_JSON = {
   name: 'test-project',
   version: '0.0.1',
-  'gco-scaffold': {
-    version: '0.0.1',
-    org: 'test-org',
-    domain: 'test.example.com',
-    components: [],
-  },
+};
+
+/** Minimal fixture .gco.spec.json */
+const FIXTURE_SPEC = {
+  version: '0.0.1',
+  org: 'test-org',
+  domain: 'test.example.com',
+  components: [],
 };
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -46,10 +48,15 @@ beforeEach(async () => {
   tmpDir = path.join(tmpdir(), `create-gco-app-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   await mkdir(tmpDir, { recursive: true });
 
-  // Write minimal fixture package.json
+  // Write minimal fixture package.json + spec
   await writeFile(
     path.join(tmpDir, 'package.json'),
     JSON.stringify(FIXTURE_PACKAGE_JSON, null, 2),
+    'utf-8',
+  );
+  await writeFile(
+    path.join(tmpDir, '.gco.spec.json'),
+    JSON.stringify(FIXTURE_SPEC, null, 2),
     'utf-8',
   );
 });
@@ -150,15 +157,18 @@ describe('add frontend main', () => {
     expect(content).toContain('main-lint-astro');
   });
 
-  it('appends component to gco-scaffold.components in package.json', async () => {
+  it('appends component to components list in .gco.spec.json', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
-    const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    const components = scaffold['components'] as { type: string; name: string; path: string }[];
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const components = spec['components'] as { type: string; name: string; path: string }[];
 
     expect(components).toHaveLength(1);
     expect(components[0]).toEqual({ type: 'frontend', name: 'main', path: 'frontend/main' });
+
+    // package.json should not gain a gco-scaffold field
+    const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
+    expect(pkg['gco-scaffold']).toBeUndefined();
   });
 });
 
@@ -236,9 +246,8 @@ describe('add worker notifications', () => {
   it('appends worker component to manifest', async () => {
     await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
-    const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    const components = scaffold['components'] as Record<string, string>[];
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const components = spec['components'] as Record<string, string>[];
 
     expect(components).toHaveLength(1);
     expect(components[0]).toEqual({
@@ -390,9 +399,8 @@ describe('add d1 analytics', () => {
   it('appends d1 component to manifest', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
-    const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    const components = scaffold['components'] as Record<string, string>[];
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const components = spec['components'] as Record<string, string>[];
 
     expect(components).toHaveLength(1);
     expect(components[0]).toEqual({
@@ -422,9 +430,8 @@ describe('duplicate detection', () => {
 
     expect(result.component.name).toBe('notifications');
 
-    const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    const components = scaffold['components'] as Record<string, string>[];
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const components = spec['components'] as Record<string, string>[];
     expect(components).toHaveLength(2);
   });
 
@@ -441,13 +448,13 @@ describe('duplicate detection', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('error handling', () => {
-  it('throws when no gco-scaffold manifest is found', async () => {
-    // Create a temp dir without gco-scaffold
+  it('throws when no .gco.spec.json is found', async () => {
+    // Create a temp dir with package.json but no spec
     const emptyDir = path.join(tmpdir(), `empty-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     await mkdir(emptyDir, { recursive: true });
     await writeFile(
       path.join(emptyDir, 'package.json'),
-      JSON.stringify({ name: 'no-scaffold' }),
+      JSON.stringify({ name: 'no-spec' }),
       'utf-8',
     );
 

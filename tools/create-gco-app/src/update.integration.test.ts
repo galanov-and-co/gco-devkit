@@ -76,24 +76,26 @@ async function listBranches(dir: string): Promise<string[]> {
     .filter((line) => line.length > 0);
 }
 
-/** Minimal fixture package.json with an older scaffold version */
-function makeFixturePackageJson(scaffoldVersion: string): Record<string, unknown> {
+/** Minimal fixture package.json (project name + npm metadata) */
+const FIXTURE_PACKAGE_JSON = {
+  name: 'test-project',
+  version: '0.0.1',
+  private: true,
+};
+
+/** Build the .gco.spec.json fixture for a given scaffold version. */
+function makeFixtureSpec(scaffoldVersion: string): Record<string, unknown> {
   return {
-    name: 'test-project',
-    version: '0.0.1',
-    private: true,
-    'gco-scaffold': {
-      version: scaffoldVersion,
-      org: 'test-org',
-      domain: 'test.example.com',
-      components: [
-        {
-          type: 'frontend',
-          name: 'main',
-          path: 'frontend/main',
-        },
-      ],
-    },
+    version: scaffoldVersion,
+    org: 'test-org',
+    domain: 'test.example.com',
+    components: [
+      {
+        type: 'frontend',
+        name: 'main',
+        path: 'frontend/main',
+      },
+    ],
   };
 }
 
@@ -104,10 +106,17 @@ function makeFixturePackageJson(scaffoldVersion: string): Record<string, unknown
 async function writeFixtureProject(tmpDir: string, scaffoldVersion: string): Promise<void> {
   await mkdir(tmpDir, { recursive: true });
 
-  // Write root package.json with gco-scaffold manifest
+  // Write root package.json (no scaffold field anymore)
   await writeFile(
     path.join(tmpDir, 'package.json'),
-    JSON.stringify(makeFixturePackageJson(scaffoldVersion), null, 2) + '\n',
+    JSON.stringify(FIXTURE_PACKAGE_JSON, null, 2) + '\n',
+    'utf-8',
+  );
+
+  // Write the spec file at the project root
+  await writeFile(
+    path.join(tmpDir, '.gco.spec.json'),
+    JSON.stringify(makeFixtureSpec(scaffoldVersion), null, 2) + '\n',
     'utf-8',
   );
 
@@ -151,7 +160,7 @@ describe('updateScaffold — update with older version', () => {
     expect(result.branch).toBe(`gco-update/${packageJson.version}`);
   });
 
-  it('updates gco-scaffold.version in package.json to generator version', async () => {
+  it('updates version in .gco.spec.json to generator version', async () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
 
@@ -161,9 +170,12 @@ describe('updateScaffold — update with older version', () => {
 
     await updateScaffold({ cwd: tmpDir });
 
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    expect(spec['version']).toBe(packageJson.version);
+
+    // package.json should not gain a gco-scaffold field
     const pkg = await readJson(path.join(tmpDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    expect(scaffold['version']).toBe(packageJson.version);
+    expect(pkg['gco-scaffold']).toBeUndefined();
   });
 
   it('regenerates at least one managed file', async () => {
@@ -412,14 +424,14 @@ describe('updateScaffold — e2e managed files', () => {
 // ─── 6. Error: no manifest ────────────────────────────────────────────────────
 
 describe('updateScaffold — error handling', () => {
-  it('throws when no gco-scaffold manifest is found', async () => {
+  it('throws when no .gco.spec.json is found', async () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
 
     await mkdir(tmpDir, { recursive: true });
     await writeFile(
       path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'no-scaffold' }),
+      JSON.stringify({ name: 'no-spec' }),
       'utf-8',
     );
 

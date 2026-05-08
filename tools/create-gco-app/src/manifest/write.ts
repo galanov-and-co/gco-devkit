@@ -1,29 +1,26 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
+import { SPEC_FILENAME } from './find.js';
 import type { ProjectManifest } from './read.js';
 
 /**
- * Write the updated manifest back to `<projectRoot>/package.json`,
- * preserving all non-scaffold fields.
+ * Write the spec to `<projectRoot>/.gco.spec.json`.
  */
 export async function writeManifest(
   projectRoot: string,
   manifest: ProjectManifest,
 ): Promise<void> {
-  const pkgPath = path.join(projectRoot, 'package.json');
+  const specPath = path.join(projectRoot, SPEC_FILENAME);
 
-  const updated: Record<string, unknown> = {
-    ...manifest.raw,
-    'gco-scaffold': {
-      version: manifest.gcoScaffold.version,
-      org: manifest.gcoScaffold.org,
-      domain: manifest.gcoScaffold.domain,
-      components: manifest.gcoScaffold.components,
-    },
+  const spec = {
+    version: manifest.spec.version,
+    org: manifest.spec.org,
+    domain: manifest.spec.domain,
+    components: manifest.spec.components,
   };
 
-  await writeFile(pkgPath, JSON.stringify(updated, null, 2) + '\n', 'utf-8');
+  await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 }
 
 /**
@@ -36,9 +33,9 @@ export async function appendComponent(
 ): Promise<ProjectManifest> {
   const updated: ProjectManifest = {
     ...manifest,
-    gcoScaffold: {
-      ...manifest.gcoScaffold,
-      components: [...manifest.gcoScaffold.components, component],
+    spec: {
+      ...manifest.spec,
+      components: [...manifest.spec.components, component],
     },
   };
 

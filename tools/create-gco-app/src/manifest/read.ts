@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
+import { SPEC_FILENAME } from './find.js';
 
-export interface GcoScaffoldManifest {
+export interface GcoSpec {
   version: string;
   org: string;
   domain: string;
@@ -11,41 +12,37 @@ export interface GcoScaffoldManifest {
 
 export interface ProjectManifest {
   name: string;
-  gcoScaffold: GcoScaffoldManifest;
-  /** Raw parsed package.json (to preserve all other fields on write) */
-  raw: Record<string, unknown>;
+  spec: GcoSpec;
 }
 
 /**
- * Read and parse the `gco-scaffold` manifest from `<projectRoot>/package.json`.
+ * Read the project manifest: `.gco.spec.json` for scaffold state and
+ * `package.json` for the project name.
  */
 export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
-  const pkgPath = path.join(projectRoot, 'package.json');
-  const content = await readFile(pkgPath, 'utf-8');
-  const pkg = JSON.parse(content) as Record<string, unknown>;
+  const specPath = path.join(projectRoot, SPEC_FILENAME);
+  const specContent = await readFile(specPath, 'utf-8');
+  const spec = JSON.parse(specContent) as Record<string, unknown>;
 
-  const scaffold = pkg['gco-scaffold'] as Record<string, unknown> | undefined;
-
-  if (!scaffold) {
-    throw new Error(`No "gco-scaffold" field found in ${pkgPath}`);
-  }
-
-  const components = (scaffold['components'] as Component[] | undefined) ?? [];
-  const version = (scaffold['version'] as string | undefined) ?? '0.0.1';
-
-  const org = (scaffold['org'] as string | undefined) ?? '';
+  const org = spec['org'] as string | undefined;
   if (!org) {
-    throw new Error(`gco-scaffold.org is required in ${pkgPath}`);
+    throw new Error(`"org" is required in ${specPath}`);
   }
 
-  const domain = (scaffold['domain'] as string | undefined) ?? '';
+  const domain = spec['domain'] as string | undefined;
   if (!domain) {
-    throw new Error(`gco-scaffold.domain is required in ${pkgPath}`);
+    throw new Error(`"domain" is required in ${specPath}`);
   }
+
+  const version = (spec['version'] as string | undefined) ?? '0.0.1';
+  const components = (spec['components'] as Component[] | undefined) ?? [];
+
+  const pkgPath = path.join(projectRoot, 'package.json');
+  const pkgContent = await readFile(pkgPath, 'utf-8');
+  const pkg = JSON.parse(pkgContent) as Record<string, unknown>;
 
   return {
     name: (pkg['name'] as string | undefined) ?? '',
-    gcoScaffold: { version, org, domain, components },
-    raw: pkg,
+    spec: { version, org, domain, components },
   };
 }

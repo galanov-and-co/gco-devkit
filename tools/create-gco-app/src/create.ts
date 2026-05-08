@@ -4,7 +4,7 @@
  * Step-by-step flow:
  * 1. Pre-flight: target dir must not exist or be empty
  * 2. Create target dir
- * 3. Write root manifest (package.json with gco-scaffold field)
+ * 3. Write root manifest (package.json + .gco.spec.json)
  * 4. Scaffold root files from templates/root/
  * 5. Scaffold e2e/ from templates/e2e/
  * 6. Write initial assembled config files
@@ -23,6 +23,7 @@ import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
 import { addComponent } from './add.js';
 import type { ComponentType } from './add.js';
+import { SPEC_FILENAME } from './manifest/find.js';
 import packageJson from '../package.json' with { type: 'json' };
 
 const execFileAsync = promisify(execFile);
@@ -155,17 +156,24 @@ async function writeRootManifest(
     name: options.projectName,
     version: '0.0.1',
     private: true,
-    'gco-scaffold': {
-      version: packageJson.version,
-      org: options.org,
-      domain: options.domain,
-      components: [],
-    },
   };
 
   await writeFile(
     path.join(targetDir, 'package.json'),
     JSON.stringify(pkg, null, 2) + '\n',
+    'utf-8',
+  );
+
+  const spec = {
+    version: packageJson.version,
+    org: options.org,
+    domain: options.domain,
+    components: [],
+  };
+
+  await writeFile(
+    path.join(targetDir, SPEC_FILENAME),
+    JSON.stringify(spec, null, 2) + '\n',
     'utf-8',
   );
 }

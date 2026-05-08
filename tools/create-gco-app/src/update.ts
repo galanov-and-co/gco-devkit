@@ -10,7 +10,7 @@
  * 6. Create update branch: gco-update/<generatorVersion>
  * 7. Regenerate managed files for each component
  * 8. Regenerate root managed files
- * 9. Bump gco-scaffold.version in manifest
+ * 9. Bump version in .gco.spec.json
  * 10. Commit changes
  * 11. Print summary
  */
@@ -27,6 +27,7 @@ import { writeManifest } from './manifest/write.js';
 import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
 import { managedFiles } from './managed-files.js';
+import { SPEC_FILENAME } from './manifest/find.js';
 import packageJson from '../package.json' with { type: 'json' };
 
 const execFileAsync = promisify(execFile);
@@ -155,11 +156,6 @@ async function regenerateComponentFiles(opts: {
 
 /**
  * Map from the managed-files root list entry to the template source path.
- *
- * Root managed files use the following mapping:
- * - `package.json`             → templates/root/package.json.eta  (skip — manifest owns this)
- * - `.github/workflows/foo.yml` → templates/root/.github/workflows/foo.yml(.eta)
- * - `other`                    → templates/root/other(.eta)
  */
 function rootTemplateBase(managedFile: string): string {
   return path.join(TEMPLATES_DIR, 'root', managedFile);
@@ -177,8 +173,6 @@ async function regenerateRootFiles(opts: {
   const written: string[] = [];
 
   for (const managedFile of managedFiles.root) {
-    // Skip package.json — the manifest updater handles this separately
-    if (managedFile === 'package.json') continue;
     // Skip directory entries
     if (managedFile.endsWith('/')) continue;
 
@@ -213,7 +207,7 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
 
   // 3. Get generator version
   const generatorVersion = packageJson.version;
-  const previousVersion = manifest.gcoScaffold.version;
+  const previousVersion = manifest.spec.version;
 
   // 4. No-op when versions match
   // Version comparison runs before dirty-tree check: a no-op (versions already equal)
@@ -241,7 +235,7 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
 
   try {
     // 7 & 8. Regenerate managed files
-    const { components } = manifest.gcoScaffold;
+    const { components } = manifest.spec;
 
     // Detect whether e2e/ exists in the project root
     const hasE2e = existsSync(path.join(projectRoot, 'e2e'));
@@ -249,9 +243,9 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
     // Build context for root-level files (no specific component)
     const rootContext: TemplateContext = {
       projectName: manifest.name,
-      org: manifest.gcoScaffold.org,
-      orgRepo: `${manifest.gcoScaffold.org}/${manifest.name}`,
-      domain: manifest.gcoScaffold.domain,
+      org: manifest.spec.org,
+      orgRepo: `${manifest.spec.org}/${manifest.name}`,
+      domain: manifest.spec.domain,
       components,
       hasComponentType: {
         frontend: components.some((c) => c.type === 'frontend'),
@@ -303,13 +297,13 @@ export async function updateScaffold(opts: UpdateOptions = {}): Promise<UpdateRe
     // 9. Bump version in manifest
     const updatedManifest = {
       ...manifest,
-      gcoScaffold: {
-        ...manifest.gcoScaffold,
+      spec: {
+        ...manifest.spec,
         version: generatorVersion,
       },
     };
     await writeManifest(projectRoot, updatedManifest);
-    filesRegenerated.push('package.json');
+    filesRegenerated.push(SPEC_FILENAME);
 
     // 10. Commit — use --no-verify to bypass project hooks on scaffold-generated files
     await git(['add', '-A'], projectRoot);

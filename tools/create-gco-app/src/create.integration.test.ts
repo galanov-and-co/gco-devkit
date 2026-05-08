@@ -58,7 +58,7 @@ afterEach(async () => {
 // ─── 1. Full create test (all component types) ───────────────────────────────
 
 describe('createProject — full create (all component types)', () => {
-  it('creates the target directory and package.json with gco-scaffold field', async () => {
+  it('creates the target directory, package.json, and .gco.spec.json', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -84,11 +84,13 @@ describe('createProject — full create (all component types)', () => {
     expect(pkg['name']).toBe('my-product');
     expect(pkg['version']).toBe('0.0.1');
     expect(pkg['private']).toBe(true);
+    expect(pkg['gco-scaffold']).toBeUndefined();
 
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    expect(scaffold).toBeDefined();
-    expect(scaffold['org']).toBe('test-org');
-    expect(scaffold['domain']).toBe('my-product.dev');
+    const spec = await readJson(path.join(targetDir, '.gco.spec.json')) as Record<string, unknown>;
+    expect(spec['org']).toBe('test-org');
+    expect(spec['domain']).toBe('my-product.dev');
+    expect(spec['version']).toBeDefined();
+    expect(Array.isArray(spec['components'])).toBe(true);
   });
 
   it('creates root config files', async () => {

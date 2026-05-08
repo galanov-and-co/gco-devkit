@@ -181,12 +181,14 @@ describe('6.2 create — all component types smoke test', () => {
     expect(await fileExists(path.join(projectDir, 'cloudflare', 'd1', 'main', 'package.json')), 'cloudflare/d1/main/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'e2e', 'package.json')), 'e2e/package.json').toBe(true);
 
-    // package.json has gco-scaffold field
+    // .gco.spec.json holds the manifest; package.json should be clean
     const pkg = await readJson(path.join(projectDir, 'package.json')) as Record<string, unknown>;
-    expect(pkg['gco-scaffold']).toBeDefined();
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    expect(scaffold['org']).toBe('test-org');
-    expect(scaffold['domain']).toBe('test.dev');
+    expect(pkg['gco-scaffold']).toBeUndefined();
+
+    expect(await fileExists(path.join(projectDir, '.gco.spec.json')), '.gco.spec.json').toBe(true);
+    const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
+    expect(spec['org']).toBe('test-org');
+    expect(spec['domain']).toBe('test.dev');
   });
 });
 
@@ -425,9 +427,8 @@ describe('6.8 add — multiple components accumulate in config', () => {
     expect(wsContent).toContain('frontend/*');
 
     // Manifest has all three frontend components + backend
-    const pkg = await readJson(path.join(projectDir, 'package.json')) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    const components = scaffold['components'] as { type: string; name: string }[];
+    const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
+    const components = spec['components'] as { type: string; name: string }[];
 
     const frontendNames = components.filter((c) => c.type === 'frontend').map((c) => c.name);
     const backendNames = components.filter((c) => c.type === 'backend').map((c) => c.name);
@@ -455,12 +456,11 @@ describe('6.9 update — regenerates managed files on version bump', () => {
 
     const projectDir = path.join(tmpDir, 'update-project');
 
-    // Step 2: patch gco-scaffold.version to 0.0.0
-    const pkgPath = path.join(projectDir, 'package.json');
-    const pkg = await readJson(pkgPath) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    scaffold['version'] = '0.0.0';
-    await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
+    // Step 2: patch .gco.spec.json version to 0.0.0
+    const specPath = path.join(projectDir, '.gco.spec.json');
+    const spec = await readJson(specPath) as Record<string, unknown>;
+    spec['version'] = '0.0.0';
+    await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 
     // Step 3: initialize git and commit
     await initGitRepo(projectDir);
@@ -483,9 +483,8 @@ describe('6.9 update — regenerates managed files on version bump', () => {
     expect(updateBranch, `expected gco-update/* branch, got: ${branches.join(', ')}`).toBeDefined();
 
     // Step 6: assert manifest version was updated
-    const updatedPkg = await readJson(pkgPath) as Record<string, unknown>;
-    const updatedScaffold = updatedPkg['gco-scaffold'] as Record<string, unknown>;
-    expect(updatedScaffold['version']).not.toBe('0.0.0');
+    const updatedSpec = await readJson(specPath) as Record<string, unknown>;
+    expect(updatedSpec['version']).not.toBe('0.0.0');
 
     // Step 7: assert developer file was preserved and not overwritten
     expect(await fileExists(customHandlerPath), 'developer-owned custom-handler.ts should survive update').toBe(true);
@@ -555,11 +554,10 @@ describe('6.11 update — aborts on dirty working tree', () => {
     const projectDir = path.join(tmpDir, 'dirty-project');
 
     // Patch version to 0.0.0 so update wants to run
-    const pkgPath = path.join(projectDir, 'package.json');
-    const pkg = await readJson(pkgPath) as Record<string, unknown>;
-    const scaffold = pkg['gco-scaffold'] as Record<string, unknown>;
-    scaffold['version'] = '0.0.0';
-    await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
+    const specPath = path.join(projectDir, '.gco.spec.json');
+    const spec = await readJson(specPath) as Record<string, unknown>;
+    spec['version'] = '0.0.0';
+    await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 
     // Initialize git and commit
     await initGitRepo(projectDir);

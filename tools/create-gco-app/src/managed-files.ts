@@ -15,7 +15,6 @@ export interface ManagedFilesSpec {
 export const managedFiles: ManagedFilesSpec = {
   root: [
     // Package & workspace
-    'package.json',
     'pnpm-workspace.yaml',
     '.npmrc',
     'lefthook.yml',

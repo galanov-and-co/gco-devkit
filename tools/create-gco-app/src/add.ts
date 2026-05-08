@@ -70,7 +70,7 @@ export async function addComponent(
   const manifest = await readManifest(projectRoot);
 
   // 3. Validate — no duplicate type+name
-  const duplicate = manifest.gcoScaffold.components.find(
+  const duplicate = manifest.spec.components.find(
     (c) => c.type === type && c.name === name,
   );
   if (duplicate) {
@@ -85,13 +85,13 @@ export async function addComponent(
   const component: Component = { type, name, path: componentPath };
 
   // Build template context
-  const allComponentsAfterAdd = [...manifest.gcoScaffold.components, component];
+  const allComponentsAfterAdd = [...manifest.spec.components, component];
 
   const context: TemplateContext = {
     projectName: manifest.name,
-    org: manifest.gcoScaffold.org,
-    orgRepo: `${manifest.gcoScaffold.org}/${manifest.name}`,
-    domain: manifest.gcoScaffold.domain,
+    org: manifest.spec.org,
+    orgRepo: `${manifest.spec.org}/${manifest.name}`,
+    domain: manifest.spec.domain,
     componentName: name,
     componentPath,
     components: allComponentsAfterAdd,

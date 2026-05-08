@@ -98,7 +98,7 @@ The `add` command:
 - Updates `compose.yaml`, `compose.cloudflare.yaml`, or `compose.server.yaml` with the new service
 - Adds the CI workflow (`workers-ci.yml`, `backend-ci.yml`, etc.) to `.github/workflows/`
 - Adds a release-please entry for the component
-- Appends the component to the `gco-scaffold.components` list in `package.json`
+- Appends the component to the `components` list in `.gco.spec.json`
 
 ---
 
@@ -111,7 +111,7 @@ npx @galanov-and-co/create-gco-app update
 ```
 
 The `update` command:
-1. Reads the `gco-scaffold.version` from `package.json`
+1. Reads the `version` from `.gco.spec.json`
 2. Compares it with the generator version
 3. If versions match, exits with an informational message — no changes made
 4. If the working tree is dirty, aborts with an error
@@ -148,7 +148,8 @@ The following variables are available in `.eta` template files:
 ## What Gets Scaffolded
 
 ### Root files (always)
-- `package.json` with `gco-scaffold` manifest
+- `package.json` (project name + npm metadata)
+- `.gco.spec.json` (scaffold manifest: version, org, domain, components)
 - `.npmrc` with org registry configuration
 - `pnpm-workspace.yaml`
 - `lefthook.yml` for git hooks
