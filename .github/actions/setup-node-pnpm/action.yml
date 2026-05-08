@@ -13,12 +13,12 @@ runs:
     # pnpm version is auto-detected from package.json's packageManager field
     # See: https://github.com/pnpm/action-setup#usage
     - name: Setup pnpm
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
       with:
         run_install: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v6
       with:
         node-version: ${{ inputs.node-version }}
         registry-url: https://npm.pkg.github.com

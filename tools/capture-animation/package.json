@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "ffmpeg-static": "^5.0.0",
     "playwright-core": "^1.52.0",
     "typescript": "^6.0.0"
