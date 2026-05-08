@@ -138,7 +138,7 @@ jobs:
 
       - name: Create distribution archive
         if: steps.type.outputs.type == 'node'
-        uses: ./.github/actions/create-release-archives
+        uses: galanov-and-co/gco-devkit/.github/actions/create-release-archives@v1
         with:
           source-directory: ${{ matrix.path }}/dist
           package-name: ${{ steps.meta.outputs.package-name }}
@@ -146,7 +146,7 @@ jobs:
 
       - name: Generate release manifest
         if: steps.type.outputs.type == 'node'
-        uses: ./.github/actions/generate-release-manifest
+        uses: galanov-and-co/gco-devkit/.github/actions/generate-release-manifest@v1
         with:
           package-name: ${{ steps.meta.outputs.package-name }}
           version: ${{ steps.meta.outputs.version }}
@@ -157,7 +157,7 @@ jobs:
 
       - name: Upload build artifacts to release
         if: steps.type.outputs.type == 'node'
-        uses: ./.github/actions/upload-release-assets
+        uses: galanov-and-co/gco-devkit/.github/actions/upload-release-assets@v1
         with:
           release-tag: ${{ steps.meta.outputs.tag }}
           package-name: ${{ steps.meta.outputs.package-name }}

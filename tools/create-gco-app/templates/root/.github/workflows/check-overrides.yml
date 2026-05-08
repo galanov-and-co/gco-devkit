@@ -1,0 +1,14 @@
+name: Multipackage - Overridden Dependencies Staleness Check
+
+on:
+  schedule:
+    - cron: "30 3 * * 2" # Tuesdays 10:30 Bangkok
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-overrides:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/check-overrides.yml@v1

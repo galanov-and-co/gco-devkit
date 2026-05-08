@@ -158,15 +158,10 @@ async function regenerateComponentFiles(opts: {
  *
  * Root managed files use the following mapping:
  * - `package.json`             → templates/root/package.json.eta  (skip — manifest owns this)
- * - `.github/workflows/foo.yml` → templates/root/github/workflows/foo.yml(.eta)
+ * - `.github/workflows/foo.yml` → templates/root/.github/workflows/foo.yml(.eta)
  * - `other`                    → templates/root/other(.eta)
  */
 function rootTemplateBase(managedFile: string): string {
-  if (managedFile.startsWith('.github/')) {
-    // .github/foo/bar → templates/root/github/foo/bar
-    const relative = managedFile.slice('.github/'.length);
-    return path.join(TEMPLATES_DIR, 'root', 'github', relative);
-  }
   return path.join(TEMPLATES_DIR, 'root', managedFile);
 }
 

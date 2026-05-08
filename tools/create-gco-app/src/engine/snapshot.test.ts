@@ -90,10 +90,10 @@ describe('root templates', () => {
   });
 
   it('renders release.yml.eta with devkit action refs', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'root/github/workflows/release.yml.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'root/.github/workflows/release.yml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'root/github/workflows/release.yml.eta');
+    assertNoUnprocessedTags(output, 'root/.github/workflows/release.yml.eta');
     // gco-devkit action refs are always hardcoded (devkit owner, not user org)
     expect(output).toContain('galanov-and-co/gco-devkit');
     expect(output).toContain('Release');
@@ -102,11 +102,11 @@ describe('root templates', () => {
   it('renders release-please-config.json.eta', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      'root/github/release-please-config.json.eta',
+      'root/.github/release-please-config.json.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'root/github/release-please-config.json.eta');
+    assertNoUnprocessedTags(output, 'root/.github/release-please-config.json.eta');
     expect(output).toContain('"packages"');
     expect(output).toContain('changelog-sections');
   });

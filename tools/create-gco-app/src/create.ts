@@ -186,16 +186,7 @@ async function scaffoldRoot(
 
     if (ROOT_SKIP_ALWAYS.has(baseName)) continue;
 
-    // Map templates/root/github/ → targetDir/.github/
-    let destRelPath: string;
-    if (relPath.startsWith('github/')) {
-      // 'github/workflows/foo.yml.eta' → '.github/workflows/foo.yml.eta'
-      destRelPath = '.github/' + relPath.slice('github/'.length);
-    } else {
-      destRelPath = relPath;
-    }
-
-    destRelPath = stripEta(destRelPath);
+    const destRelPath = stripEta(relPath);
 
     // Skip component-type-specific workflow files when those types aren't requested
     const workflowBase = path.basename(destRelPath);

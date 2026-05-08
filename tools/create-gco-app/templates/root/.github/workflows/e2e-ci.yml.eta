@@ -10,7 +10,6 @@ on:
 <% } -%>
       - 'packages/**'
       - '.github/workflows/e2e-ci.yml'
-      - '.github/actions/setup-browser-cache/**'
   pull_request:
     paths:
       - 'e2e/**'
@@ -19,7 +18,6 @@ on:
 <% } -%>
       - 'packages/**'
       - '.github/workflows/e2e-ci.yml'
-      - '.github/actions/setup-browser-cache/**'
 
 permissions:
   contents: read
@@ -73,7 +71,7 @@ jobs:
           curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1 || (echo "Stack failed to become healthy" && exit 1)
 
       - name: Setup Browser Cache
-        uses: ./.github/actions/setup-browser-cache
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
           working-directory: e2e
 

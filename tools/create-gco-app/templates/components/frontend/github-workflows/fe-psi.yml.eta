@@ -12,43 +12,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  psi_analysis:
-    name: PageSpeed Insights
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: <%= it.componentPath %>
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
-        with:
-          node-version: '25'
-
-      - name: Cache node_modules
-        uses: actions/cache@v5
-        with:
-          path: <%= it.componentPath %>/node_modules
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run PSI for configured URLs
-        env:
-          GOOGLE_PSI_API_KEY: ${{ secrets.GOOGLE_PSI_API_KEY }}
-        run: pnpm run performance:psi
-
-      - name: Upload PSI reports
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: psi-reports
-          path: <%= it.componentPath %>/.psi-reports
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 14
+  psi:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/frontend/psi.yml@v1
+    with:
+      frontend-path: <%= it.componentPath %>
+    secrets: inherit

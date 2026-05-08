@@ -48,12 +48,6 @@ export const managedFiles: ManagedFilesSpec = {
     '.github/workflows/go-deploy.yml',
     '.github/workflows/openapi-ci.yml',
     '.github/workflows/e2e-ci.yml',
-    '.github/actions/build-frontend/action.yml',
-    '.github/actions/setup-browser-cache/action.yml',
-    '.github/actions/create-release-archives/action.yml',
-    '.github/actions/generate-release-manifest/action.yml',
-    '.github/actions/upload-release-assets/action.yml',
-
     // Documentation
     'docs/INDEX.md',
     'docs/core/how-to/add-api-endpoint.md',
