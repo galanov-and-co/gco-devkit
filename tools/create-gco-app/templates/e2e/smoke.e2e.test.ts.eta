@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+<% const components = it.components ?? []; -%>
+<% const frontend = components.find((c) => c.type === 'frontend'); -%>
+<% const backend = components.find((c) => c.type === 'backend'); -%>
+<% const worker = components.find((c) => c.type === 'worker'); -%>
+<% if (frontend) { -%>
+test('frontend home page responds', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '<%= frontend.name %>' })).toBeVisible();
+});
+
+<% } -%>
+<% if (backend) { -%>
+test('backend health endpoint responds', async ({ request }) => {
+  const response = await request.get('/api/health');
+  expect(response.ok()).toBe(true);
+
+  const body = await response.json() as { status?: unknown };
+  expect(body.status).toBeDefined();
+});
+
+<% } -%>
+<% if (worker) { -%>
+test('worker health endpoint responds', async ({ request }) => {
+  const response = await request.get('/edge/health');
+  expect(response.ok()).toBe(true);
+
+  const body = await response.json() as { status?: unknown };
+  expect(body.status).toBe('healthy');
+});
+<% } -%>
+<% if (!frontend && !backend && !worker) { -%>
+test.skip('no HTTP components selected for smoke coverage', () => {});
+<% } -%>

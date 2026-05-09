@@ -20,8 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { renderTemplate } from './engine/template.js';
-import type { TemplateContext } from './engine/template.js';
-import { addComponent } from './add.js';
+import type { Component, TemplateContext } from './engine/template.js';
+import { addComponent, resolveComponentPath } from './add.js';
 import type { ComponentType } from './add.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import packageJson from '../package.json' with { type: 'json' };
@@ -222,17 +222,13 @@ async function scaffoldRoot(
 
 // ─── E2e scaffold ─────────────────────────────────────────────────────────────
 
-async function scaffoldE2e(targetDir: string): Promise<void> {
+async function scaffoldE2e(
+  targetDir: string,
+  context: TemplateContext,
+): Promise<void> {
   const e2eTemplateDir = path.join(TEMPLATES_DIR, 'e2e');
   const allFiles = await collectFiles(e2eTemplateDir);
   const e2eDestDir = path.join(targetDir, 'e2e');
-
-  const context: TemplateContext = {
-    projectName: '',
-    org: '',
-    orgRepo: '',
-    domain: '',
-  };
 
   for (const relPath of allFiles) {
     const baseName = path.basename(relPath);
@@ -441,6 +437,19 @@ export async function createProject(options: CreateOptions): Promise<void> {
   const hasBackend = (components.backend?.length ?? 0) > 0;
   const hasWorker = (components.worker?.length ?? 0) > 0;
 
+  const componentEntries: [ComponentType, string][] = [
+    ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
+    ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
+    ...((components.backend ?? []).map((name) => ['backend', name] as [ComponentType, string])),
+    ...((components.d1 ?? []).map((name) => ['d1', name] as [ComponentType, string])),
+  ];
+
+  const requestedComponents: Component[] = componentEntries.map(([type, name]) => ({
+    type,
+    name,
+    path: resolveComponentPath(type, name),
+  }));
+
   // 1. Pre-flight
   await preflight(targetDir);
 
@@ -473,20 +482,23 @@ export async function createProject(options: CreateOptions): Promise<void> {
 
   // 6. Scaffold e2e
   if (includeE2e) {
-    await scaffoldE2e(targetDir);
+    await scaffoldE2e(targetDir, {
+      ...rootContext,
+      components: requestedComponents,
+      hasComponentType: {
+        frontend: requestedComponents.some((c) => c.type === 'frontend'),
+        worker: requestedComponents.some((c) => c.type === 'worker'),
+        backend: requestedComponents.some((c) => c.type === 'backend'),
+        d1: requestedComponents.some((c) => c.type === 'd1'),
+        e2e: true,
+      },
+    });
   }
 
   // 7. Write initial assembled config files
   await writeInitialConfigs(targetDir, rootContext);
 
   // 8. Add components via addComponent()
-  const componentEntries: [ComponentType, string][] = [
-    ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
-    ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
-    ...((components.backend ?? []).map((name) => ['backend', name] as [ComponentType, string])),
-    ...((components.d1 ?? []).map((name) => ['d1', name] as [ComponentType, string])),
-  ];
-
   for (const [type, name] of componentEntries) {
     await addComponent(type, name, {
       projectRoot: targetDir,

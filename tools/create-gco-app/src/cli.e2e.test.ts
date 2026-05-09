@@ -1,10 +1,8 @@
 /**
- * E2E tests for the create-gco-app CLI binary.
+ * E2E tests for the create-gco-app CLI entrypoint.
  *
- * These tests invoke the real dist/index.js binary via child_process and assert
+ * These tests invoke the real TypeScript entrypoint via tsx and assert
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
- *
- * Prerequisites: run `pnpm build` before executing these tests.
  */
 
 import { mkdir, rm, readFile, stat, writeFile, readdir } from 'node:fs/promises';
@@ -19,7 +17,8 @@ const execFileAsync = promisify(execFile);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const DIST_PATH = path.join(import.meta.dirname, '../dist/index.js');
+const ENTRYPOINT_PATH = path.join(import.meta.dirname, 'index.ts');
+const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
 
 // ─── Test harness ─────────────────────────────────────────────────────────────
 
@@ -37,7 +36,7 @@ interface RunCliOptions {
 }
 
 /**
- * Run the create-gco-app CLI binary with the given arguments.
+ * Run the create-gco-app CLI entrypoint with the given arguments.
  * Returns stdout, stderr, and exit code.
  * Never throws on non-zero exit — callers assert on exitCode.
  */
@@ -48,8 +47,8 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
     let resolvedExitCode: number | null = null;
 
     const child = execFile(
-      'node',
-      [DIST_PATH, ...args],
+      TSX_BIN,
+      [ENTRYPOINT_PATH, ...args],
       { cwd, timeout },
       (error, stdout, stderr) => {
         // Prefer the exit code captured from 'close', fall back to error.code
@@ -180,6 +179,7 @@ describe('6.2 create — all component types smoke test', () => {
     expect(await fileExists(path.join(projectDir, 'backend', 'svc', 'go.mod')), 'backend/svc/go.mod').toBe(true);
     expect(await fileExists(path.join(projectDir, 'cloudflare', 'd1', 'main', 'package.json')), 'cloudflare/d1/main/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'e2e', 'package.json')), 'e2e/package.json').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'e2e', 'smoke.e2e.test.ts')), 'e2e/smoke.e2e.test.ts').toBe(true);
 
     // .gco.spec.json holds the manifest; package.json should be clean
     const pkg = await readJson(path.join(projectDir, 'package.json')) as Record<string, unknown>;

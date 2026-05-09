@@ -255,6 +255,7 @@ export const managedFiles: ManagedFilesSpec = {
     'tsconfig.json',
     'playwright.config.ts',
     'playwright.global-setup.ts',
+    'smoke.e2e.test.ts',
     'helpers/e2e-helpers.ts',
     'page-objects/BasePage.ts',
     'page-objects/index.ts',

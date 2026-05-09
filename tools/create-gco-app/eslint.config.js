@@ -7,7 +7,7 @@ import local from "@galanov-and-co/eslint-rules";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 
-/** Use explicit tsconfig.eslint.json so vitest/tsup configs are included without rootDir errors. */
+/** Use explicit tsconfig.eslint.json so scripts and config files are included. */
 function withEslintTsConfig(base) {
   return {
     ...base,
@@ -24,7 +24,7 @@ function withEslintTsConfig(base) {
 
 export default defineConfig([
   {
-    ignores: ["node_modules", "dist", "coverage", "templates/**"],
+    ignores: ["node_modules", "dist", "coverage", ".dev-scaffold", "templates/**"],
   },
 
   // ============================================================================

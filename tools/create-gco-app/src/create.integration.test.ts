@@ -184,6 +184,9 @@ describe('createProject — full create (all component types)', () => {
     expect(
       await fileExists(path.join(targetDir, 'e2e', 'playwright.config.ts')),
     ).toBe(true);
+    expect(
+      await fileExists(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts')),
+    ).toBe(true);
   });
 
   it('does NOT create e2e/ when includeE2e is false', async () => {

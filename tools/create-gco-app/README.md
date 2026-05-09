@@ -59,6 +59,26 @@ npx @galanov-and-co/create-gco-app create
 
 ---
 
+### Dev scaffold preview
+
+```bash
+pnpm scaffold:dev
+pnpm scaffold:dev:watch -- --components worker:api
+pnpm scaffold:dev -- --components none --no-e2e
+```
+
+Generates ignored output in `.dev-scaffold/`. Default components: `frontend:main,worker:api,backend:api,d1:main`.
+
+| Option | Description |
+|---|---|
+| `--components <spec>` | Comma-separated `type:name`; use `none` for root-only |
+| `--project-name <name>` | Default: `dev-app` |
+| `--out-dir <path>` | Must be inside `.dev-scaffold/` |
+| `--no-e2e` | Skip e2e scaffold and smoke test |
+| `--watch` | Regenerate on scaffold source changes |
+
+---
+
 ### `add` — Add a component to an existing project
 
 Run from inside the project directory (or any subdirectory):

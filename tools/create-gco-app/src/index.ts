@@ -1,3 +1,5 @@
+#!/usr/bin/env tsx
+
 import { program } from 'commander';
 import { registerCreate } from './commands/create.js';
 import { registerAdd } from './commands/add.js';

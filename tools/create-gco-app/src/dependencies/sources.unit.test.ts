@@ -68,9 +68,9 @@ describe('dependency sources', () => {
       const lines = content.split('\n');
 
       lines.forEach((line, index) => {
-        const jsonVersionLiteral = line.match(/^\s+"([^"]+)":\s+"(?:\^|~|>=|[0-9]+\.)/);
-        const yamlVersionLiteral = line.match(/^\s+[^<\s][^:]+:\s+(?:\^|~|>=|[0-9]+\.)/);
-        const goVersionLiteral = line.match(/^\s*(?:go\s+[0-9]+\.|[\w./-]+\s+v[0-9]+\.)/);
+        const jsonVersionLiteral = /^\s+"([^"]+)":\s+"(?:\^|~|>=|[0-9]+\.)/.exec(line);
+        const yamlVersionLiteral = /^\s+[^<\s][^:]+:\s+(?:\^|~|>=|[0-9]+\.)/.exec(line);
+        const goVersionLiteral = /^\s*(?:go\s+[0-9]+\.|[\w./-]+\s+v[0-9]+\.)/.exec(line);
 
         if (jsonVersionLiteral?.[1] === 'version') return;
 

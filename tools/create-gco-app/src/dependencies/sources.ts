@@ -9,10 +9,10 @@ const DEPENDENCY_SOURCES_DIR = resolveDependencySourcesDir();
 
 function resolveDependencySourcesDir(): string {
   const candidates = [
-    // tsup bundles this module into dist/index.js.
-    path.resolve(__dirname, '../dependency-sources'),
     // Source/tests run from src/dependencies/sources.ts.
     path.resolve(__dirname, '../../dependency-sources'),
+    // Keep a fallback for any future compiled layout.
+    path.resolve(__dirname, '../dependency-sources'),
   ];
 
   const found = candidates.find((candidate) => existsSync(candidate));
@@ -98,13 +98,13 @@ async function loadCatalog(): Promise<Record<string, string>> {
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
   const goModPath = path.join(DEPENDENCY_SOURCES_DIR, 'backend', 'go.mod');
   const content = await readFile(goModPath, 'utf-8');
-  const goVersion = content.match(/^go\s+(.+)$/m)?.[1];
+  const goVersion = /^go\s+(.+)$/m.exec(content)?.[1];
 
   if (!goVersion) {
     throw new Error(`Missing go version in ${goModPath}`);
   }
 
-  const requireBlock = content.match(/^require\s+\(\n([\s\S]*?)\n\)$/m)?.[1] ?? '';
+  const requireBlock = /^require\s+\(\n([\s\S]*?)\n\)$/m.exec(content)?.[1] ?? '';
   const requires = requireBlock
     .split('\n')
     .map((line) => line.trim())
