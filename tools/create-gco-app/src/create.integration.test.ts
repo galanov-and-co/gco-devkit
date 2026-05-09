@@ -339,7 +339,7 @@ describe('createProject — full create (all component types)', () => {
     expect(content).toContain('cloudflare/d1/*');
   });
 
-  it('.npmrc contains the org registry line', async () => {
+  it('.npmrc contains the devkit package registry line', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -355,7 +355,7 @@ describe('createProject — full create (all component types)', () => {
     });
 
     const content = await readText(path.join(targetDir, '.npmrc'));
-    expect(content).toContain('@test-org:registry=https://npm.pkg.github.com');
+    expect(content).toContain('@galanov-and-co:registry=https://npm.pkg.github.com');
   });
 
   it('release-please-config.json has correct structure', async () => {

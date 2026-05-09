@@ -62,13 +62,12 @@ describe('root templates', () => {
     expect(output).toContain('e2e');
   });
 
-  it('renders .npmrc.eta with org', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'root/.npmrc.eta');
+  it('renders .npmrc with devkit package registry', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'root/.npmrc');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'root/.npmrc.eta');
-    expect(output).toContain('@test-org');
-    expect(output).toContain('npm.pkg.github.com');
+    assertNoUnprocessedTags(output, 'root/.npmrc');
+    expect(output).toContain('@galanov-and-co:registry=https://npm.pkg.github.com');
   });
 
   it('renders lefthook.yml.eta with component hooks', async () => {

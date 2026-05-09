@@ -12,3 +12,5 @@ catalog:
 <% for (const [name, version] of Object.entries(it.dependencies.catalog)) { -%>
   <%= name.startsWith('@') ? `'${name}'` : name %>: <%= version %>
 <% } -%>
+
+minimumReleaseAge: 10080
