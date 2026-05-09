@@ -7,14 +7,13 @@ import type { ProjectManifest } from './read.js';
 /**
  * Write the spec to `<projectRoot>/.gco.spec.json`.
  */
-export async function writeManifest(
+async function writeManifest(
   projectRoot: string,
   manifest: ProjectManifest,
 ): Promise<void> {
   const specPath = path.join(projectRoot, SPEC_FILENAME);
 
   const spec = {
-    version: manifest.spec.version,
     org: manifest.spec.org,
     domain: manifest.spec.domain,
     components: manifest.spec.components,

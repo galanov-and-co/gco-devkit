@@ -5,15 +5,12 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
-import { mkdir, rm, readFile, stat, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, rm, readFile, stat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-
-const execFileAsync = promisify(execFile);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -102,27 +99,6 @@ async function isDirEmpty(dirPath: string): Promise<boolean> {
   } catch {
     return true;
   }
-}
-
-// ─── Git helpers ──────────────────────────────────────────────────────────────
-
-async function initGitRepo(dir: string): Promise<void> {
-  await execFileAsync('git', ['init'], { cwd: dir });
-  await execFileAsync('git', ['config', 'user.email', 'test@test.com'], { cwd: dir });
-  await execFileAsync('git', ['config', 'user.name', 'Test'], { cwd: dir });
-}
-
-async function commitAll(dir: string, message: string): Promise<void> {
-  await execFileAsync('git', ['add', '-A'], { cwd: dir });
-  await execFileAsync('git', ['commit', '--no-verify', '-m', message], { cwd: dir });
-}
-
-async function listBranches(dir: string): Promise<string[]> {
-  const { stdout } = await execFileAsync('git', ['branch', '--list'], { cwd: dir });
-  return stdout
-    .split('\n')
-    .map((line) => line.replace(/^\*?\s+/, '').trim())
-    .filter((line) => line.length > 0);
 }
 
 // ─── Temp dir management ──────────────────────────────────────────────────────
@@ -436,146 +412,6 @@ describe('6.8 add — multiple components accumulate in config', () => {
     expect(frontendNames).toContain('admin');
     expect(backendNames).toContain('payments');
   });
-});
-
-// ─── 6.9 update test ──────────────────────────────────────────────────────────
-
-describe('6.9 update — regenerates managed files on version bump', () => {
-  it('creates gco-update/<version> branch and updates manifest version', async () => {
-    // Step 1: create project
-    await runCLI(
-      [
-        'create', 'update-project',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-install', '--no-git',
-      ],
-      { cwd: tmpDir },
-    );
-
-    const projectDir = path.join(tmpDir, 'update-project');
-
-    // Step 2: patch .gco.spec.json version to 0.0.0
-    const specPath = path.join(projectDir, '.gco.spec.json');
-    const spec = await readJson(specPath) as Record<string, unknown>;
-    spec['version'] = '0.0.0';
-    await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
-
-    // Step 3: initialize git and commit
-    await initGitRepo(projectDir);
-    await commitAll(projectDir, 'initial');
-
-    // Step 3b: write a developer-owned file outside the managed-files spec
-    const customHandlerPath = path.join(projectDir, 'frontend', 'main', 'src', 'custom-handler.ts');
-    const customHandlerContent = '// developer-owned custom handler\nexport function customHandler() {}\n';
-    await writeFile(customHandlerPath, customHandlerContent, 'utf-8');
-    await commitAll(projectDir, 'add custom handler');
-
-    // Step 4: run update
-    const updateResult = await runCLI(['update'], { cwd: projectDir });
-
-    expect(updateResult.exitCode, `update failed:\nstdout: ${updateResult.stdout}\nstderr: ${updateResult.stderr}`).toBe(0);
-
-    // Step 5: assert new branch exists
-    const branches = await listBranches(projectDir);
-    const updateBranch = branches.find((b) => b.startsWith('gco-update/'));
-    expect(updateBranch, `expected gco-update/* branch, got: ${branches.join(', ')}`).toBeDefined();
-
-    // Step 6: assert manifest version was updated
-    const updatedSpec = await readJson(specPath) as Record<string, unknown>;
-    expect(updatedSpec['version']).not.toBe('0.0.0');
-
-    // Step 7: assert developer file was preserved and not overwritten
-    expect(await fileExists(customHandlerPath), 'developer-owned custom-handler.ts should survive update').toBe(true);
-    const preservedContent = await readText(customHandlerPath);
-    expect(preservedContent, 'custom-handler.ts content should be unchanged').toBe(customHandlerContent);
-
-    // Step 8: assert developer file is NOT in the regenerated files list
-    expect(updateResult.stdout).not.toContain('custom-handler.ts');
-  }, 60_000);
-});
-
-// ─── 6.10 update no-op test ──────────────────────────────────────────────────
-
-describe('6.10 update — no-op when version matches', () => {
-  it('prints "Already at version" and creates no branch', async () => {
-    // Create project (version will match current generator version)
-    await runCLI(
-      [
-        'create', 'noop-project',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-install', '--no-git',
-      ],
-      { cwd: tmpDir },
-    );
-
-    const projectDir = path.join(tmpDir, 'noop-project');
-
-    // Initialize git and commit (version already matches)
-    await initGitRepo(projectDir);
-    await commitAll(projectDir, 'initial');
-
-    const branchesBefore = await listBranches(projectDir);
-
-    const updateResult = await runCLI(['update'], { cwd: projectDir });
-
-    // Should exit 0
-    expect(updateResult.exitCode, `stderr: ${updateResult.stderr}`).toBe(0);
-
-    // No new branch created
-    const branchesAfter = await listBranches(projectDir);
-    expect(branchesAfter.filter((b) => b.startsWith('gco-update/'))).toHaveLength(0);
-    expect(branchesAfter.length).toBe(branchesBefore.length);
-
-    // Should mention "Already at version"
-    expect(updateResult.stdout).toMatch(/already at version/i);
-  }, 60_000);
-});
-
-// ─── 6.11 update dirty-tree test ─────────────────────────────────────────────
-
-describe('6.11 update — aborts on dirty working tree', () => {
-  it('exits with non-zero and mentions dirty/working tree', async () => {
-    // Create project with downgraded version so update would run
-    await runCLI(
-      [
-        'create', 'dirty-project',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-install', '--no-git',
-      ],
-      { cwd: tmpDir },
-    );
-
-    const projectDir = path.join(tmpDir, 'dirty-project');
-
-    // Patch version to 0.0.0 so update wants to run
-    const specPath = path.join(projectDir, '.gco.spec.json');
-    const spec = await readJson(specPath) as Record<string, unknown>;
-    spec['version'] = '0.0.0';
-    await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
-
-    // Initialize git and commit
-    await initGitRepo(projectDir);
-    await commitAll(projectDir, 'initial');
-
-    // Write uncommitted file to make tree dirty
-    await writeFile(
-      path.join(projectDir, 'dirty-file.txt'),
-      'uncommitted change',
-      'utf-8',
-    );
-
-    // Run update
-    const updateResult = await runCLI(['update'], { cwd: projectDir });
-
-    expect(updateResult.exitCode).not.toBe(0);
-    expect(updateResult.stderr).toMatch(/dirty|working tree/i);
-  }, 60_000);
 });
 
 // ─── 6.12 config validity test ────────────────────────────────────────────────

@@ -89,7 +89,6 @@ describe('createProject — full create (all component types)', () => {
     const spec = await readJson(path.join(targetDir, '.gco.spec.json')) as Record<string, unknown>;
     expect(spec['org']).toBe('test-org');
     expect(spec['domain']).toBe('my-product.dev');
-    expect(spec['version']).toBeDefined();
     expect(Array.isArray(spec['components'])).toBe(true);
   });
 

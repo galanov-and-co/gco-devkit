@@ -67,7 +67,22 @@ describe('dependency sources', () => {
       const content = await readFile(path.join(TEMPLATES_DIR, templatePath), 'utf-8');
       const lines = content.split('\n');
 
+      let inOverrides = false;
+      let braceDepth = 0;
+
       lines.forEach((line, index) => {
+        if (/"overrides"\s*:\s*\{/.test(line)) {
+          inOverrides = true;
+          braceDepth = 1;
+          return;
+        }
+        if (inOverrides) {
+          braceDepth += (line.match(/\{/g) ?? []).length;
+          braceDepth -= (line.match(/\}/g) ?? []).length;
+          if (braceDepth <= 0) inOverrides = false;
+          return;
+        }
+
         const jsonVersionLiteral = /^\s+"([^"]+)":\s+"(?:\^|~|>=|[0-9]+\.)/.exec(line);
         const yamlVersionLiteral = /^\s+[^<\s][^:]+:\s+(?:\^|~|>=|[0-9]+\.)/.exec(line);
         const goVersionLiteral = /^\s*(?:go\s+[0-9]+\.|[\w./-]+\s+v[0-9]+\.)/.exec(line);

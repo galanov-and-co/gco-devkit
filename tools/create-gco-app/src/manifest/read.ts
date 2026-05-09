@@ -4,7 +4,6 @@ import type { Component } from '../engine/template.js';
 import { SPEC_FILENAME } from './find.js';
 
 export interface GcoSpec {
-  version: string;
   org: string;
   domain: string;
   components: Component[];
@@ -34,7 +33,6 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
     throw new Error(`"domain" is required in ${specPath}`);
   }
 
-  const version = (spec['version'] as string | undefined) ?? '0.0.1';
   const components = (spec['components'] as Component[] | undefined) ?? [];
 
   const pkgPath = path.join(projectRoot, 'package.json');
@@ -43,6 +41,6 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   return {
     name: (pkg['name'] as string | undefined) ?? '',
-    spec: { version, org, domain, components },
+    spec: { org, domain, components },
   };
 }

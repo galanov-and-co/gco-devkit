@@ -24,7 +24,6 @@ import type { Component, TemplateContext } from './engine/template.js';
 import { addComponent, resolveComponentPath } from './add.js';
 import type { ComponentType } from './add.js';
 import { SPEC_FILENAME } from './manifest/find.js';
-import packageJson from '../package.json' with { type: 'json' };
 
 const execFileAsync = promisify(execFile);
 
@@ -158,7 +157,6 @@ async function writeRootManifest(
   await writeFile(path.join(targetDir, 'package.json'), pkgContent, 'utf-8');
 
   const spec = {
-    version: packageJson.version,
     org: options.org,
     domain: options.domain,
     components: [],

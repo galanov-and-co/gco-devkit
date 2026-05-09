@@ -18,7 +18,6 @@ const FIXTURE_PACKAGE_JSON = {
 
 /** Minimal fixture .gco.spec.json */
 const FIXTURE_SPEC = {
-  version: '0.0.1',
   org: 'test-org',
   domain: 'test.example.com',
   components: [],
