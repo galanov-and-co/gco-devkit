@@ -63,8 +63,8 @@ npx @galanov-and-co/create-gco-app create
 
 ```bash
 pnpm scaffold:dev
-pnpm scaffold:dev:watch -- --components worker:api
-pnpm scaffold:dev -- --components none --no-e2e
+pnpm scaffold:dev:watch --components worker:api
+pnpm scaffold:dev --components none --no-e2e
 ```
 
 Generates ignored output in `.dev-scaffold/`. Default components: `frontend:main,worker:api,backend:api,d1:main`.
