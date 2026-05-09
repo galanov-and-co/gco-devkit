@@ -1,0 +1,87 @@
+# Semgrep Ignore Rules
+#
+# This file contains patterns to exclude from Semgrep scanning across all domains.
+# Organized by domain for clarity and maintainability.
+
+# =============================================================================
+# GLOBAL PATTERNS (apply to all domains)
+# =============================================================================
+
+# Common build and dependency directories
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+
+# Minified and bundled files
+**/*.min.js
+**/*.min.css
+**/*.bundle.js
+**/*.bundle.css
+
+# Package manager files (don't need static analysis)
+**/package-lock.json
+**/pnpm-lock.yaml
+**/yarn.lock
+
+# IDE and editor files
+**/.vscode/
+**/.idea/
+**/*.swp
+**/*.swo
+**/*~
+
+# OS files
+**/.DS_Store
+**/Thumbs.db
+
+# =============================================================================
+# FRONTEND DOMAIN PATTERNS
+# =============================================================================
+
+# Frontend build artifacts and generated files
+frontend/.astro/
+frontend/.next/
+frontend/.nuxt/
+frontend/public/assets/
+frontend/static/assets/
+frontend/src/env.d.ts
+
+# Frontend test files and utilities
+frontend/**/*test*
+frontend/**/*spec*
+frontend/**/tests/
+frontend/**/test/
+frontend/**/__tests__/
+frontend/**/*.test.*
+frontend/**/*.spec.*
+frontend/src/test-utils/
+frontend/src/mocks/
+frontend/src/fixtures/
+frontend/scripts/**
+
+# Frontend third-party and vendored code
+frontend/src/vendor/
+frontend/src/lib/external/
+
+# Frontend example and demo files
+frontend/src/examples/
+frontend/src/demo/
+
+# Storybook
+frontend/.storybook/
+frontend/stories/
+
+# =============================================================================
+# FUTURE DOMAINS (add sections as needed)
+# =============================================================================
+
+# Workers patterns (when workers domain is added)
+# workers/vendor/
+# workers/**/*_test.go
+# workers/**/*_test.py
+
+# Mobile patterns (when mobile domain is added)
+# mobile/node_modules/
+# mobile/ios/build/
+# mobile/android/build/

@@ -1,0 +1,32 @@
+# <%= it.projectName %>
+
+<!-- mcp:project-description -->
+A production-ready monorepo for <%= it.org %>.
+<!-- mcp:project-description -->
+
+## Documentation
+
+For all rules, how-tos, overviews, and documentation discovery, see [`docs/INDEX.md`](docs/INDEX.md).
+
+## Project Setup
+
+```bash
+pnpm run setup:apply    # Interactive setup — choose which facets to configure
+pnpm run setup:check    # Verify all configured facets are production-ready
+```
+
+## Dev Stack
+
+```bash
+pnpm run stack:up       # Start the local dev stack (Docker Compose + Traefik)
+pnpm run stack:down     # Stop the dev stack
+pnpm run stack:logs     # Tail compose logs
+```
+
+## Quality
+
+```bash
+pnpm run quality:local  # Run all quality gates across the workspace
+pnpm run format:write   # Auto-format all packages
+pnpm run lint:all       # Lint all packages
+```

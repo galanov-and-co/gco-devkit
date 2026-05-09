@@ -15,11 +15,16 @@ export interface ManagedFilesSpec {
 export const managedFiles: ManagedFilesSpec = {
   root: [
     // Package & workspace
+    'package.json',
     'pnpm-workspace.yaml',
     '.npmrc',
     'lefthook.yml',
     'commitlint.config.js',
     '.gitignore',
+    '.env.example',
+    '.dockerignore',
+    '.semgrepignore',
+    'README.md',
     'compose.yaml',
     'compose.server.yaml',
     'compose.cloudflare.yaml',

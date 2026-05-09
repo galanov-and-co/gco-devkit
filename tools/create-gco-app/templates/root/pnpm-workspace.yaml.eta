@@ -13,4 +13,4 @@ catalog:
   <%= name.startsWith('@') ? `'${name}'` : name %>: <%= version %>
 <% } -%>
 
-minimumReleaseAge: 10080
+# minimumReleaseAge: 10080 todo: remove this line after May 16th

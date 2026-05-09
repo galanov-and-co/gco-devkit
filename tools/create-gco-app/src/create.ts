@@ -151,18 +151,11 @@ async function preflight(targetDir: string): Promise<void> {
 async function writeRootManifest(
   targetDir: string,
   options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'>,
+  context: TemplateContext,
 ): Promise<void> {
-  const pkg = {
-    name: options.projectName,
-    version: '0.0.1',
-    private: true,
-  };
-
-  await writeFile(
-    path.join(targetDir, 'package.json'),
-    JSON.stringify(pkg, null, 2) + '\n',
-    'utf-8',
-  );
+  const pkgTemplatePath = path.join(TEMPLATES_DIR, 'root', 'package.json.eta');
+  const pkgContent = await renderTemplate(pkgTemplatePath, context);
+  await writeFile(path.join(targetDir, 'package.json'), pkgContent, 'utf-8');
 
   const spec = {
     version: packageJson.version,
@@ -456,10 +449,7 @@ export async function createProject(options: CreateOptions): Promise<void> {
   // 2. Create target dir
   await mkdir(targetDir, { recursive: true });
 
-  // 3. Write root manifest
-  await writeRootManifest(targetDir, { projectName, org, domain });
-
-  // 4. Build root template context
+  // 3. Build root template context (needed by writeRootManifest)
   const rootContext: TemplateContext = {
     projectName,
     org,
@@ -476,6 +466,9 @@ export async function createProject(options: CreateOptions): Promise<void> {
       e2e: includeE2e,
     },
   };
+
+  // 4. Write root manifest
+  await writeRootManifest(targetDir, { projectName, org, domain }, rootContext);
 
   // 5. Scaffold root files
   await scaffoldRoot(targetDir, rootContext, { hasBackend, hasWorker, hasE2e: includeE2e });

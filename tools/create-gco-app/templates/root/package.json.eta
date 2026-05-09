@@ -23,6 +23,11 @@
     "template:merge": "tsx utils/merge-template.ts"
   },
   "pnpm": {
+    "overrides": {
+      "esbuild": ">=0.25.0",
+      "uuid": ">=9.0.0",
+      "yaml": ">=2.8.3"
+    },
     "peerDependencyRules": {
       "allowedVersions": {
         "eslint": "10"
@@ -42,7 +47,7 @@
   "devDependencies": {
     "@commitlint/cli": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@commitlint/cli') %>",
     "@commitlint/config-conventional": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@commitlint/config-conventional') %>",
-    "@galanov-and-co/config-typescript": "latest",
+    "@galanov-and-co/config-typescript": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@galanov-and-co/config-typescript') %>",
     "@playwright/cli": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@playwright/cli') %>",
     "@types/node": "catalog:",
     "lefthook": "<%= it.dependencies.npmVersion('root', 'devDependencies', 'lefthook') %>",

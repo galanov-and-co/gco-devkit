@@ -1,0 +1,43 @@
+# Dependencies (installed inside container)
+node_modules/
+
+# Build outputs (built inside container)
+dist/
+
+# Version control
+.git/
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+
+# OS files
+.DS_Store
+
+# Environment and secrets
+.env
+*.secrets.json
+
+# Logs
+*.log
+.pnpm-debug.log*
+
+# Cloudflare local state
+.wrangler/
+
+# CI/CD and tooling artifacts
+.compliance-reports/
+.bootstrap/
+.unit-tests/
+.integration-tests/
+.visual-validation/
+.lefthook/
+
+# Planning and docs (not needed in images)
+docs/
+.claude/
+
+# Test and E2E
+e2e/
+coverage/
