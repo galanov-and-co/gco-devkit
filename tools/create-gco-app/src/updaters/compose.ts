@@ -9,7 +9,7 @@ async function readComposeDoc(filePath: string): Promise<yaml.Document> {
     const content = await readFile(filePath, 'utf-8');
     return yaml.parseDocument(content);
   }
-  return yaml.parseDocument('services: {}\n');
+  return yaml.parseDocument('services:\n');
 }
 
 function ensureServicesMap(doc: yaml.Document): yaml.YAMLMap {
@@ -37,7 +37,7 @@ function getMapKey(pair: yaml.Pair): string {
 
 function serviceKeyExists(services: yaml.YAMLMap, key: string): boolean {
   return services.items.some(
-    (pair) => pair instanceof yaml.Pair && getMapKey(pair) === key,
+    (pair) => getMapKey(pair) === key,
   );
 }
 
