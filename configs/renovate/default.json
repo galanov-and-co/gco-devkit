@@ -52,13 +52,6 @@
       "groupSlug": "docker-compose-non-major"
     },
     {
-      "description": "Group routine Terraform updates",
-      "matchManagers": ["terraform"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "terraform non-major dependencies",
-      "groupSlug": "terraform-non-major"
-    },
-    {
       "description": "Label GitHub Actions updates",
       "matchManagers": ["github-actions"],
       "addLabels": ["ci"]
