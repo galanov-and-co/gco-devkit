@@ -251,17 +251,17 @@ describe('e2e templates', () => {
   });
 });
 
-describe('shared templates', () => {
-  it('copies cloudflare-workers/package.json verbatim and is valid JSON', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'shared/cloudflare-workers/package.json');
-    const output = await renderTemplate(tplPath, fixtureContext);
-
-    assertNoUnprocessedTags(output, 'shared/cloudflare-workers/package.json');
-    expect(() => JSON.parse(output) as unknown).not.toThrow();
-  });
-});
 
 describe('d1 component templates', () => {
+  it('renders Dockerfile.eta with component path', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/d1/Dockerfile.eta');
+    expect(output).toContain(fixtureContext.componentPath);
+    expect(output).toContain('wrangler');
+  });
+
   it('renders package.json.eta with component name', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/d1/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);

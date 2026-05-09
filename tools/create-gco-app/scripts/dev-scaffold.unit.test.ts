@@ -6,7 +6,7 @@ import {
   parseDevScaffoldArgs,
   regenerateDevScaffold,
   resolveDevOutDir,
-} from '../scripts/dev-scaffold.js';
+} from './dev-scaffold.js';
 
 const generatedDirs: string[] = [];
 

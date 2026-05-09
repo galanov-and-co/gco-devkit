@@ -376,6 +376,13 @@ describe('add d1 analytics', () => {
     expect(content).toContain('cloudflare/d1/*');
   });
 
+  it('scaffolds Dockerfile into d1 component directory', async () => {
+    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+
+    const componentDir = path.join(tmpDir, 'cloudflare', 'd1', 'analytics');
+    expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
+  });
+
   it('updates compose.cloudflare.yaml with d1-migrate service', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
@@ -384,6 +391,7 @@ describe('add d1 analytics', () => {
 
     const content = await readText(composePath);
     expect(content).toContain('d1-migrate-analytics');
+    expect(content).toContain('cloudflare/d1/analytics/Dockerfile');
   });
 
   it('does NOT add release-please entry for d1', async () => {

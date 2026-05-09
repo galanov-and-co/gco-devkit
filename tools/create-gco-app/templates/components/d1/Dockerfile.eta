@@ -17,12 +17,12 @@ COPY package.json pnpm-lock.yaml ./
 
 # Copy internal package manifests (workspace:* dependencies)
 COPY packages/ ./packages/
-COPY cloudflare/d1/ ./cloudflare/d1/
+COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
 
-# Install D1 dependencies (wrangler is a devDependency of @d1/main)
-RUN pnpm install --frozen-lockfile --filter ./cloudflare/d1/main...
+# Install D1 dependencies (wrangler is a devDependency of @d1/<%= it.componentName %>)
+RUN pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
-WORKDIR /app/cloudflare/d1/main
+WORKDIR /app/<%= it.componentPath %>
 
 RUN mkdir -p /app/cloudflare/.wrangler && chown node:node /app/cloudflare/.wrangler
 

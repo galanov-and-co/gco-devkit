@@ -18,13 +18,18 @@ node_modules/
 # Lefthook
 .lefthook/
 
-dist/
-
 # Cloudflare Workers
 .wrangler/
+.unit-tests
+.bootstrap/
 
 # Secrets
 *.secrets.json
 
 # Build artifacts and reports
+dist/
 .compliance-reports
+
+# Go
+coverage.out
+bin/

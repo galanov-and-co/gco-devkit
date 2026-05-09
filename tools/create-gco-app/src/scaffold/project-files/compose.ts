@@ -165,11 +165,11 @@ function buildBackendService(component: Component): Record<string, unknown> {
 }
 
 /** Build a d1-migrate service block for compose.cloudflare.yaml */
-function buildD1MigrateService(_component: Component): Record<string, unknown> {  // eslint-disable-line @typescript-eslint/no-unused-vars
+function buildD1MigrateService(component: Component): Record<string, unknown> {
   return {
     build: {
       context: '.',
-      dockerfile: 'cloudflare/d1/Dockerfile',
+      dockerfile: `${component.path}/Dockerfile`,
     },
     volumes: ['wrangler-state:/app/cloudflare/.wrangler'],
   };

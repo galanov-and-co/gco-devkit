@@ -220,10 +220,9 @@ function watchForScaffoldChanges(config: DevScaffoldConfig): void {
   }
 
   const watchers = targets.map((target) => {
-    const watcher = watch(target, { recursive: isDirectory(target) }, () => {
+    return watch(target, { recursive: isDirectory(target) }, () => {
       schedule();
     });
-    return watcher;
   });
 
   console.log('Watching scaffold sources. Press Ctrl+C to stop.');
