@@ -179,7 +179,7 @@ function watchForScaffoldChanges(config: DevScaffoldConfig): void {
   const targets = [
     path.join(PACKAGE_ROOT, 'src'),
     path.join(PACKAGE_ROOT, 'templates'),
-    path.join(PACKAGE_ROOT, 'dependency-sources'),
+    path.join(PACKAGE_ROOT, 'dependencies'),
     path.join(PACKAGE_ROOT, 'package.json'),
     fileURLToPath(import.meta.url),
   ];

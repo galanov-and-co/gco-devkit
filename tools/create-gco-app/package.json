@@ -9,7 +9,7 @@
   "files": [
     "src",
     "scripts",
-    "dependency-sources",
+    "dependencies",
     "templates",
     "README.md"
   ],

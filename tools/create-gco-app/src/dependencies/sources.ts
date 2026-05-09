@@ -5,20 +5,20 @@ import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEPENDENCY_SOURCES_DIR = resolveDependencySourcesDir();
+const DEPENDENCIES_DIR = resolveDependenciesDir();
 
-function resolveDependencySourcesDir(): string {
+function resolveDependenciesDir(): string {
   const candidates = [
     // Source/tests run from src/dependencies/sources.ts.
-    path.resolve(__dirname, '../../dependency-sources'),
+    path.resolve(__dirname, '../../dependencies'),
     // Keep a fallback for any future compiled layout.
-    path.resolve(__dirname, '../dependency-sources'),
+    path.resolve(__dirname, '../dependencies'),
   ];
 
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
     throw new Error(
-      `Unable to locate dependency-sources directory. Checked: ${candidates.join(', ')}`,
+      `Unable to locate dependencies directory. Checked: ${candidates.join(', ')}`,
     );
   }
 
@@ -71,7 +71,7 @@ async function loadNpmSources(): Promise<TemplateDependencies['npm']> {
   const names: NpmSourceName[] = ['root', 'frontend', 'worker', 'd1', 'e2e'];
   const entries = await Promise.all(
     names.map(async (name) => {
-      const pkgPath = path.join(DEPENDENCY_SOURCES_DIR, 'npm', name, 'package.json');
+      const pkgPath = path.join(DEPENDENCIES_DIR, 'pnpm', name, 'package.json');
       const pkg = await readJson(pkgPath);
       return [
         name,
@@ -89,14 +89,14 @@ async function loadNpmSources(): Promise<TemplateDependencies['npm']> {
 }
 
 async function loadCatalog(): Promise<Record<string, string>> {
-  const workspacePath = path.join(DEPENDENCY_SOURCES_DIR, 'pnpm-workspace.yaml');
+  const workspacePath = path.join(DEPENDENCIES_DIR, 'pnpm', 'pnpm-workspace.yaml');
   const content = await readFile(workspacePath, 'utf-8');
   const parsed = yaml.parse(content) as SourceWorkspace;
   return parsed.catalog ?? {};
 }
 
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
-  const goModPath = path.join(DEPENDENCY_SOURCES_DIR, 'backend', 'go.mod');
+  const goModPath = path.join(DEPENDENCIES_DIR, 'go', 'go.mod');
   const content = await readFile(goModPath, 'utf-8');
   const goVersion = /^go\s+(.+)$/m.exec(content)?.[1];
 
