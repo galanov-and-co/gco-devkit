@@ -1,7 +1,7 @@
 name: Go Service - Deploy
 
 # Manual workflow to deploy a specific released version of any Go service.
-# Thin caller of the shared go-deploy workflow in gco-devkit.
+# Thin caller of the shared Go deploy workflow in gco-devkit.
 
 on:
   workflow_dispatch:

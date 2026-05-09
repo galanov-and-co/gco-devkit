@@ -9,8 +9,9 @@
  * 5. Scaffold e2e/ from templates/e2e/
  * 6. Write initial assembled config files
  * 7. Add components via addComponent()
- * 8. pnpm install (if options.install)
- * 9. git init + initial commit (if options.git)
+ * 8. Render GitHub workflows from templates/.github/workflows/
+ * 9. pnpm install (if options.install)
+ * 10. git init + initial commit (if options.git)
  */
 
 import { readdir, mkdir, writeFile } from 'node:fs/promises';
@@ -24,6 +25,7 @@ import type { Component, TemplateContext } from './engine/template.js';
 import { addComponent, resolveComponentPath } from './add.js';
 import type { ComponentType } from './add.js';
 import { SPEC_FILENAME } from './manifest/find.js';
+import { renderWorkflows } from './scaffold/project-files/workflows.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -105,28 +107,6 @@ const ROOT_SKIP_ALWAYS = new Set([
   '.gitkeep',
 ]);
 
-/**
- * Workflow files that only apply when specific component types are present.
- * Each entry maps workflow basename → predicate key.
- * 'backend' = only if backend components exist
- * 'worker'  = only if worker components exist
- * 'api'     = only if backend OR worker components exist
- * 'e2e'     = only if e2e is included
- */
-type WorkflowCondition = 'backend' | 'worker' | 'api' | 'e2e';
-const CONDITIONAL_WORKFLOWS: Record<string, WorkflowCondition> = {
-  'go-deploy.yml': 'backend',
-  'workers-deploy.yml': 'worker',
-  'openapi-ci.yml': 'api',
-  'e2e-ci.yml': 'e2e',
-};
-
-interface RootScaffoldOptions {
-  hasBackend: boolean;
-  hasWorker: boolean;
-  hasE2e: boolean;
-}
-
 // ─── Pre-flight ───────────────────────────────────────────────────────────────
 
 async function preflight(targetDir: string): Promise<void> {
@@ -174,7 +154,6 @@ async function writeRootManifest(
 async function scaffoldRoot(
   targetDir: string,
   context: TemplateContext,
-  scaffoldOpts: RootScaffoldOptions,
 ): Promise<void> {
   const rootTemplateDir = path.join(TEMPLATES_DIR, 'root');
   const allFiles = await collectFiles(rootTemplateDir);
@@ -186,21 +165,6 @@ async function scaffoldRoot(
     if (ROOT_SKIP_ALWAYS.has(baseName)) continue;
 
     const destRelPath = stripEta(relPath);
-
-    // Skip component-type-specific workflow files when those types aren't requested
-    const workflowBase = path.basename(destRelPath);
-    const condition = CONDITIONAL_WORKFLOWS[workflowBase];
-    if (condition !== undefined) {
-      const pass =
-        condition === 'backend'
-          ? scaffoldOpts.hasBackend
-          : condition === 'worker'
-            ? scaffoldOpts.hasWorker
-            : condition === 'e2e'
-              ? scaffoldOpts.hasE2e
-              : scaffoldOpts.hasBackend || scaffoldOpts.hasWorker; // 'api'
-      if (!pass) continue;
-    }
 
     const srcPath = path.join(rootTemplateDir, relPath);
     const rendered = await renderTemplate(srcPath, context);
@@ -425,9 +389,6 @@ export async function createProject(options: CreateOptions): Promise<void> {
     }
   }
 
-  const hasBackend = (components.backend?.length ?? 0) > 0;
-  const hasWorker = (components.worker?.length ?? 0) > 0;
-
   const componentEntries: [ComponentType, string][] = [
     ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
@@ -469,7 +430,7 @@ export async function createProject(options: CreateOptions): Promise<void> {
   await writeRootManifest(targetDir, { projectName, org, domain }, rootContext);
 
   // 5. Scaffold root files
-  await scaffoldRoot(targetDir, rootContext, { hasBackend, hasWorker, hasE2e: includeE2e });
+  await scaffoldRoot(targetDir, rootContext);
 
   // 6. Scaffold e2e
   if (includeE2e) {
@@ -494,8 +455,18 @@ export async function createProject(options: CreateOptions): Promise<void> {
     await addComponent(type, name, {
       projectRoot: targetDir,
       skipInstall: true,
+      skipWorkflowRender: true,
     });
   }
+
+  await renderWorkflows(
+    targetDir,
+    {
+      ...rootContext,
+      components: requestedComponents,
+    },
+    { includeE2e },
+  );
 
   // 9. pnpm install
   if (install) {

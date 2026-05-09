@@ -53,15 +53,12 @@ function stripEtaExtension(filePath: string): string {
 export interface ScaffoldResult {
   /** Files written to the component directory (relative to project root) */
   componentFiles: string[];
-  /** GitHub workflow files written to .github/workflows/ (relative to project root) */
-  workflowFiles: string[];
 }
 
 /**
  * Scaffold a component from its template directory into `projectRoot`.
  *
  * Component files go to `<projectRoot>/<component.path>/`.
- * Files inside `github-workflows/` in the template go to `<projectRoot>/.github/workflows/`.
  */
 export async function scaffoldComponent(
   projectRoot: string,
@@ -70,37 +67,23 @@ export async function scaffoldComponent(
 ): Promise<ScaffoldResult> {
   const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const componentDestDir = path.join(projectRoot, component.path);
-  const workflowsDestDir = path.join(projectRoot, '.github', 'workflows');
 
   const allFiles = await collectFiles(templateDir);
 
   const componentFiles: string[] = [];
-  const workflowFiles: string[] = [];
 
   for (const relPath of allFiles) {
     const srcPath = path.join(templateDir, relPath);
     const rendered = await renderTemplate(srcPath, context);
 
-    if (relPath.startsWith('github-workflows/')) {
-      // Strip the github-workflows/ prefix and render into .github/workflows/
-      const wfRelPath = relPath.slice('github-workflows/'.length);
-      const destRelPath = stripEtaExtension(wfRelPath);
-      const destPath = path.join(workflowsDestDir, destRelPath);
+    const destRelPath = stripEtaExtension(relPath);
+    const destPath = path.join(componentDestDir, destRelPath);
 
-      await mkdir(path.dirname(destPath), { recursive: true });
-      await writeFile(destPath, rendered, 'utf-8');
+    await mkdir(path.dirname(destPath), { recursive: true });
+    await writeFile(destPath, rendered, 'utf-8');
 
-      workflowFiles.push(path.join('.github', 'workflows', destRelPath));
-    } else {
-      const destRelPath = stripEtaExtension(relPath);
-      const destPath = path.join(componentDestDir, destRelPath);
-
-      await mkdir(path.dirname(destPath), { recursive: true });
-      await writeFile(destPath, rendered, 'utf-8');
-
-      componentFiles.push(path.join(component.path, destRelPath));
-    }
+    componentFiles.push(path.join(component.path, destRelPath));
   }
 
-  return { componentFiles, workflowFiles };
+  return { componentFiles };
 }

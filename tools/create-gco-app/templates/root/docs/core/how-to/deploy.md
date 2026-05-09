@@ -18,8 +18,8 @@ Deployments are triggered by the release pipeline — no manual steps required.
 |-------------------------|-------------------------------|--------------------------------------|
 | Staging                 | Automatic on release PR merge | `release.yml` → `deploy-staging` job |
 | Production (frontend)   | Manual `workflow_dispatch`    | `fe-deploy-production.yml`           |
-| Production (workers)    | Manual `workflow_dispatch`    | `workers-deploy.yml`                 |
-| Production (Go backend) | Manual `workflow_dispatch`    | `go-deploy.yml`                      |
+| Production (workers)    | Manual `workflow_dispatch`    | `worker-deploy.yml`                  |
+| Production (Go backend) | Manual `workflow_dispatch`    | `backend-deploy.yml`                 |
 
 Production workflows require a version number — they download the matching artifact from GitHub Releases
 and deploy it.

@@ -22,6 +22,7 @@ const fixtureContext: TemplateContext = {
   domain: 'test.dev',
   componentName: 'api',
   componentPath: 'cloudflare/workers/api',
+  workflowFileName: 'worker-api-ci.yml',
   components: [
     { name: 'frontend', type: 'frontend', path: 'frontend' },
     { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
@@ -89,10 +90,10 @@ describe('root templates', () => {
   });
 
   it('renders release.yml.eta with devkit action refs', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'root/.github/workflows/release.yml.eta');
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/common/release.yml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'root/.github/workflows/release.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/common/release.yml.eta');
     // gco-devkit action refs are always hardcoded (devkit owner, not user org)
     expect(output).toContain('galanov-and-co/gco-devkit');
     expect(output).toContain('Release');
@@ -142,14 +143,14 @@ describe('frontend component templates', () => {
     expect(output).toContain('test.dev');
   });
 
-  it('renders fe-ci.yml.eta with component name and path', async () => {
+  it('renders frontend ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      'components/frontend/github-workflows/fe-ci.yml.eta',
+      '.github/workflows/frontend/ci.yml.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/frontend/github-workflows/fe-ci.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/frontend/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('cloudflare/workers/api');
   });
@@ -193,14 +194,14 @@ describe('worker component templates', () => {
     expect(output).toContain('/edge');
   });
 
-  it('renders workers-ci.yml.eta with component name and path', async () => {
+  it('renders worker ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      'components/worker/github-workflows/workers-ci.yml.eta',
+      '.github/workflows/worker/ci.yml.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/github-workflows/workers-ci.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/worker/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('cloudflare/workers/api');
   });
@@ -227,14 +228,14 @@ describe('backend component templates', () => {
     expect(output).toContain('func main()');
   });
 
-  it('renders backend-ci.yml.eta with component name and path', async () => {
+  it('renders backend ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      'components/backend/github-workflows/backend-ci.yml.eta',
+      '.github/workflows/backend/ci.yml.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/backend/github-workflows/backend-ci.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/backend/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('cloudflare/workers/api');
   });

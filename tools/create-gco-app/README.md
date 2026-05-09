@@ -116,7 +116,7 @@ The `add` command:
 - Scaffolds the component directory from the template
 - Updates `pnpm-workspace.yaml` with the new package glob
 - Updates `compose.yaml`, `compose.cloudflare.yaml`, or `compose.server.yaml` with the new service
-- Adds the CI workflow (`workers-ci.yml`, `backend-ci.yml`, etc.) to `.github/workflows/`
+- Adds type-qualified CI workflows (`worker-api-ci.yml`, `backend-api-ci.yml`, etc.) to `.github/workflows/`
 - Adds a release-please entry for the component
 - Appends the component to the `components` list in `.gco.spec.json`
 
@@ -186,18 +186,18 @@ The following variables are available in `.eta` template files:
 **Frontend** (`frontend/<name>/`)
 - Astro + React application with Tailwind/DaisyUI
 - Vitest (unit + integration), Playwright (VRT)
-- Docker setup, CI workflow (`fe-ci.yml`)
+- Docker setup, CI workflow (`frontend-main-ci.yml`)
 
 **Worker** (`cloudflare/workers/<name>/`)
 - Hono application with Drizzle ORM
 - Wrangler config, Vitest (unit + integration with Cloudflare pool)
-- Docker setup, CI workflow (`workers-ci.yml`)
+- Docker setup, CI workflow (`worker-api-ci.yml`)
 - `compose.cloudflare.yaml` service entry
 
 **Backend** (`backend/<name>/`)
 - Go service (net/http, modular architecture)
 - Makefile, Docker setup, golangci-lint config
-- CI workflow (`backend-ci.yml`)
+- CI workflow (`backend-api-ci.yml`)
 - `compose.server.yaml` service entry + Postgres
 
 **D1** (`cloudflare/d1/<name>/`)

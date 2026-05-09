@@ -124,7 +124,7 @@ jobs:
 
       - name: Deploy to staging (SSR Workers mode)
         if: steps.mode.outputs.mode == 'ssr-workers'
-        uses: ./.github/actions/deploy-workers
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.frontend-path }}
           environment: staging
@@ -132,7 +132,7 @@ jobs:
 
       - name: Deploy to staging (static Pages mode)
         if: steps.mode.outputs.mode == 'static'
-        uses: ./.github/actions/deploy-static-pages
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
         with:
           project-name: ${{ inputs.project-name }}
           directory: ${{ inputs.frontend-path }}/dist

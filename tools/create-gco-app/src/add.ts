@@ -1,11 +1,17 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
 import { appendComponent } from './manifest/write.js';
 import { scaffoldComponent } from './scaffold/component.js';
-import { updateWorkspace } from './updaters/workspace.js';
-import { updateCompose } from './updaters/compose.js';
-import { updateReleasePlease, updateReleasePleaseManifest } from './updaters/release-please.js';
-import { updateLefthook } from './updaters/lefthook.js';
+import { updateWorkspace } from './scaffold/project-files/workspace.js';
+import { updateCompose } from './scaffold/project-files/compose.js';
+import {
+  updateReleasePlease,
+  updateReleasePleaseManifest,
+} from './scaffold/project-files/release-please.js';
+import { updateLefthook } from './scaffold/project-files/lefthook.js';
+import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import type { Component, TemplateContext } from './engine/template.js';
 
 export type ComponentType = Component['type'];
@@ -38,6 +44,8 @@ export interface AddComponentOptions {
   projectRoot?: string;
   /** Skip running pnpm install after scaffolding */
   skipInstall?: boolean;
+  /** Skip workflow rendering (used by createProject(), which renders once at the end) */
+  skipWorkflowRender?: boolean;
 }
 
 export interface AddComponentResult {
@@ -104,7 +112,7 @@ export async function addComponent(
   };
 
   // 5. Scaffold component directory
-  const { componentFiles, workflowFiles } = await scaffoldComponent(
+  const { componentFiles } = await scaffoldComponent(
     projectRoot,
     component,
     context,
@@ -113,10 +121,15 @@ export async function addComponent(
   // 6. Update config files
   await updateWorkspace(projectRoot, component);
   await updateCompose(projectRoot, component, allComponentsAfterAdd);
-  // CI workflows are already written by scaffoldComponent (from github-workflows/ dir)
   await updateReleasePlease(projectRoot, component);
   await updateReleasePleaseManifest(projectRoot, component);
   await updateLefthook(projectRoot, component);
+
+  const workflowFiles = options.skipWorkflowRender
+    ? []
+    : await renderWorkflows(projectRoot, context, {
+        includeE2e: existsSync(path.join(projectRoot, 'e2e')),
+      });
 
   // 7. Append component to manifest
   await appendComponent(projectRoot, manifest, component);

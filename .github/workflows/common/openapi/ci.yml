@@ -1,28 +1,23 @@
-name: 'CI: packages/openapi'
+name: Shared OpenAPI - CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
-      - '<%= comp.path %>/**/package.json'
-<% } -%>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
-      - '<%= comp.path %>/**/Makefile'
-<% } -%>
-      - '.github/workflows/openapi-ci.yml'
-  pull_request:
-    paths:
-      - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
-      - '<%= comp.path %>/**/package.json'
-<% } -%>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
-      - '<%= comp.path %>/**/Makefile'
-<% } -%>
-      - '.github/workflows/openapi-ci.yml'
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      has-backend:
+        description: 'Whether backend consumers need Go OpenAPI codegen tooling'
+        required: false
+        type: boolean
+        default: false
+      go-version-file:
+        description: 'Path to a backend go.mod file'
+        required: false
+        type: string
+        default: ''
+      go-cache-dependency-path:
+        description: 'Path to a backend go.sum file'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -66,18 +61,17 @@ jobs:
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
 
-<% if (it.hasComponentType.backend) { -%>
-<% const backendComp = it.components.find(c => c.type === 'backend'); -%>
       - name: Setup Go
+        if: inputs.has-backend
         uses: actions/setup-go@v6
         with:
-          go-version-file: <%= backendComp.path %>/go.mod
-          cache-dependency-path: <%= backendComp.path %>/go.sum
+          go-version-file: ${{ inputs.go-version-file }}
+          cache-dependency-path: ${{ inputs.go-cache-dependency-path }}
 
       - name: Install oapi-codegen
+        if: inputs.has-backend
         run: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0
 
-<% } -%>
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

@@ -111,8 +111,10 @@ describe('add frontend main', () => {
   it('writes CI workflow files', async () => {
     const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
-    // Should have workflow files from github-workflows/ template dir
     expect(result.workflowFiles.length).toBeGreaterThan(0);
+    expect(result.workflowFiles).toContain(
+      path.join('.github', 'workflows', 'frontend-main-ci.yml'),
+    );
 
     for (const wf of result.workflowFiles) {
       expect(await fileExists(path.join(tmpDir, wf))).toBe(true);
@@ -236,6 +238,12 @@ describe('add worker notifications', () => {
     const result = await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
     expect(result.workflowFiles.length).toBeGreaterThan(0);
+    expect(result.workflowFiles).toContain(
+      path.join('.github', 'workflows', 'worker-notifications-ci.yml'),
+    );
+    expect(result.workflowFiles).toContain(
+      path.join('.github', 'workflows', 'worker-deploy.yml'),
+    );
 
     for (const wf of result.workflowFiles) {
       expect(await fileExists(path.join(tmpDir, wf))).toBe(true);
@@ -329,6 +337,12 @@ describe('add backend payments', () => {
     const result = await addComponent('backend', 'payments', { projectRoot: tmpDir });
 
     expect(result.workflowFiles.length).toBeGreaterThan(0);
+    expect(result.workflowFiles).toContain(
+      path.join('.github', 'workflows', 'backend-payments-ci.yml'),
+    );
+    expect(result.workflowFiles).toContain(
+      path.join('.github', 'workflows', 'backend-deploy.yml'),
+    );
 
     for (const wf of result.workflowFiles) {
       expect(await fileExists(path.join(tmpDir, wf))).toBe(true);

@@ -22,6 +22,7 @@ export interface TemplateContext {
   domain: string;
   componentName?: string;
   componentPath?: string;
+  workflowFileName?: string;
   components?: Component[];
   dependencies?: TemplateDependencies;
   hasComponentType?: Partial<{

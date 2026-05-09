@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import type { Component } from '../engine/template.js';
+import type { Component } from '../../engine/template.js';
 
 interface ReleasePleaseConfig {
   $schema?: string;

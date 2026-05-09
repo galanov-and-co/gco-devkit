@@ -115,7 +115,7 @@ jobs:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Apply D1 migrations
-        uses: ./.github/actions/apply-d1-migrations
+        uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
         with:
           database-name: ${{ inputs.database-name }}
           environment: ${{ inputs.environment }}
@@ -137,7 +137,7 @@ jobs:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Download and verify artifact integrity
-        uses: ./.github/actions/verify-artifact-integrity
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
         with:
           release-tag: ${{ needs.validate.outputs.tag }}
           package-name: ${{ needs.validate.outputs.package-name }}
@@ -158,7 +158,7 @@ jobs:
           ls -la "$SERVICE_PATH/dist/"
 
       - name: Deploy
-        uses: ./.github/actions/deploy-workers
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}

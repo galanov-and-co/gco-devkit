@@ -6,12 +6,12 @@ on:
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/openapi/**'
-      - '.github/workflows/<%= it.componentName %>-ci.yml'
+      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/openapi/**'
-      - '.github/workflows/<%= it.componentName %>-ci.yml'
+      - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
 permissions:

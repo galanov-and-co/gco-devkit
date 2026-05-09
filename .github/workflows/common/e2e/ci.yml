@@ -10,7 +10,7 @@ on:
       frontend-path:
         required: false
         type: string
-        default: 'frontend'
+        default: ''
       node-version:
         required: false
         type: string
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -48,6 +48,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build frontend
+        if: inputs.frontend-path != ''
         working-directory: ${{ inputs.frontend-path }}
         run: pnpm build
 

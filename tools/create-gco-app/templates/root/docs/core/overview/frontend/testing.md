@@ -60,7 +60,7 @@ The accessibility suite uses a project wrapper script rather than ad hoc CLI cal
 |----------------------------------------------------------------------------------|------------------------------------------------|-----------------|
 | A11y suite configuration (URLs, tags, exclusions, reporting)                     | `frontend/.axe.json`                           | `pnpm run a11y` |
 | A11y execution orchestration (config load, server management, report generation) | `frontend/scripts/a11y/check-accessibility.ts` | `pnpm run a11y` |
-| A11y CI execution                                                                | `.github/workflows/fe-ci.yml`                  | `pnpm run a11y` |
+| A11y CI execution                                                                | `.github/workflows/frontend-<name>-ci.yml`     | `pnpm run a11y` |
 
 The `check-accessibility.ts` script loads configuration from `.axe.json`, starts a preview server if needed, runs
 axe-core checks via Playwright against the configured URLs, and generates reports saved to `.a11y/`.

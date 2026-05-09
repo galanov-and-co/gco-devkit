@@ -161,6 +161,48 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
   });
 
+  it('creates type-qualified component workflow files', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: {
+        frontend: ['main'],
+        worker: ['api'],
+        backend: ['svc'],
+      },
+      includeE2e: true,
+      install: false,
+      git: false,
+    });
+
+    const workflowsDir = path.join(targetDir, '.github', 'workflows');
+    const expected = [
+      'frontend-main-ci.yml',
+      'frontend-main-deploy-staging.yml',
+      'frontend-main-deploy-production.yml',
+      'frontend-main-generate-vrt-baselines.yml',
+      'frontend-main-psi.yml',
+      'worker-api-ci.yml',
+      'worker-deploy.yml',
+      'backend-svc-ci.yml',
+      'backend-deploy.yml',
+      'openapi-ci.yml',
+      'e2e-ci.yml',
+    ];
+
+    for (const fileName of expected) {
+      expect(
+        await fileExists(path.join(workflowsDir, fileName)),
+        `missing: ${fileName}`,
+      ).toBe(true);
+    }
+  });
+
   it('creates e2e/ directory when includeE2e is true', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -470,7 +512,7 @@ describe('createProject — frontend-only', () => {
     ).toBe(false);
   });
 
-  it('does not create go-deploy.yml workflow', async () => {
+  it('does not create backend-deploy.yml workflow', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -487,12 +529,12 @@ describe('createProject — frontend-only', () => {
 
     expect(
       await fileExists(
-        path.join(targetDir, '.github', 'workflows', 'go-deploy.yml'),
+        path.join(targetDir, '.github', 'workflows', 'backend-deploy.yml'),
       ),
     ).toBe(false);
   });
 
-  it('does not create workers-deploy.yml workflow for frontend-only', async () => {
+  it('does not create worker-deploy.yml workflow for frontend-only', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -509,7 +551,7 @@ describe('createProject — frontend-only', () => {
 
     expect(
       await fileExists(
-        path.join(targetDir, '.github', 'workflows', 'workers-deploy.yml'),
+        path.join(targetDir, '.github', 'workflows', 'worker-deploy.yml'),
       ),
     ).toBe(false);
   });
@@ -630,19 +672,20 @@ describe('createProject — duplicate component prevention', () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    // 'main' for both frontend and worker is allowed
-    await expect(
-      createProject({
-        projectName: 'cross-type-test',
-        org: 'test-org',
-        domain: 'test.dev',
-        targetDir,
-        components: { frontend: ['main'], worker: ['main'] },
-        includeE2e: false,
-        install: false,
-        git: false,
-      }),
-    ).resolves.not.toThrow();
+    await createProject({
+      projectName: 'cross-type-test',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['main'] },
+      includeE2e: false,
+      install: false,
+      git: false,
+    });
+
+    const workflowsDir = path.join(targetDir, '.github', 'workflows');
+    expect(await fileExists(path.join(workflowsDir, 'frontend-main-ci.yml'))).toBe(true);
+    expect(await fileExists(path.join(workflowsDir, 'worker-main-ci.yml'))).toBe(true);
   });
 });
 

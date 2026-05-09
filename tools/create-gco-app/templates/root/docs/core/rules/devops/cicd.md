@@ -42,7 +42,7 @@ Enable job re-ordering without breaking dependencies.
 
 Package common setup as composite actions (e.g., Node.js setup, pnpm install, deploy-docker).
 
-Use reusable workflows for shared CI patterns. Generic workflows live in `gco-devkit/.github/workflows/common/` (e.g., `go-ci.yml`, `workers-ci.yml`) and are referenced via `galanov-and-co/gco-devkit/.github/workflows/common/*.yml@v1`. Project-specific CI keeps its own workflow files as thin callers.
+Use reusable workflows for shared CI patterns. Generic workflows live in `gco-devkit/.github/workflows/common/` and are referenced via `galanov-and-co/gco-devkit/.github/workflows/common/**/*.yml@v1`. Project-specific CI keeps its own type-qualified workflow files as thin callers.
 
 ---
 

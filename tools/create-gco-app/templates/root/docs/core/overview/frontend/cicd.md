@@ -33,7 +33,7 @@ definitions and built artifacts are available. Conditional execution (non-draft 
 VRT, and E2E; main branch only for SEO validation) reduces CI time for work-in-progress PRs while ensuring full
 validation before merge.
 
-See `.github/workflows/fe-ci.yml` for the current job dependency graph.
+See the generated frontend CI workflow, e.g. `.github/workflows/frontend-main-ci.yml`, for the current job dependency graph.
 
 ---
 
@@ -47,7 +47,7 @@ The CI pipeline uses the following testing tools:
 - **axe-core** via Playwright for accessibility validation against WCAG standards
 - **Lighthouse CI** for performance budget enforcement and Core Web Vitals audits
 
-See `.github/workflows/fe-ci.yml` for current test configurations and commands.
+See the generated frontend CI workflow, e.g. `.github/workflows/frontend-main-ci.yml`, for current test configurations and commands.
 
 ---
 

@@ -10,14 +10,14 @@ description: "CI/CD pipeline architecture, job structure, and deployment flow"
 
 ## Workflow File Map
 
-- Frontend CI: `.github/workflows/fe-ci.yml`
+- Frontend CI: `.github/workflows/frontend-<name>-ci.yml`
 - Frontend deployment: `.github/workflows/fe-deploy-staging.yml`, `.github/workflows/fe-deploy-production.yml`
 - Workers API CI: `.github/workflows/workers-api-ci.yml` (thin trigger calling reusable workflow)
 - Reusable Workers CI: `galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@v1`
-- Workers manual deploy: `.github/workflows/workers-deploy.yml` (generic manual deploy for any Workers service)
+- Workers manual deploy: `.github/workflows/worker-deploy.yml` (generic manual deploy for any Workers service)
 - Go backend CI: `.github/workflows/backend-api-ci.yml` (thin trigger calling reusable workflow)
 - Reusable Go CI: `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1`
-- Go manual deploy: `.github/workflows/go-deploy.yml` (generic manual deploy for any Go service)
+- Go manual deploy: `.github/workflows/backend-deploy.yml` (generic manual deploy for any Go service)
 - Storage cleanup: `.github/workflows/cleanup-storage.yml`
 - Composite actions: live in `galanov-and-co/gco-devkit/.github/actions/` (deploy-workers, deploy-docker,
   deploy-static-pages, apply-d1-migrations, setup-node-pnpm, verify-artifact-integrity), referenced via
@@ -41,11 +41,11 @@ Go services call `common/go/ci.yml@v1` (in gco-devkit) similarly.
 Frontend keeps its own explicit CI workflow (frontend-specific jobs like a11y, VRT, Lighthouse).
 
 Workers deployment uses the `deploy-workers` composite action (in gco-devkit), shared by automatic staging deploys
-and manual deploys via `workers-deploy.yml`.
+and manual deploys via `worker-deploy.yml`.
 
 Go service deployment uses the `deploy-docker` composite action (in gco-devkit), which SSHs to the target VPS and
 runs the pre-provisioned `deploy.sh` script for blue-green Docker deployment. Shared by automatic staging deploys in
-`release.yml` and manual deploys via `go-deploy.yml`.
+`release.yml` and manual deploys via `backend-deploy.yml`.
 
 Frontend deployment uses the same `deploy-workers` composite action (in gco-devkit), shared by both
 `fe-deploy-staging.yml` and `fe-deploy-production.yml`. It deploys to Workers Static Assets via
@@ -79,7 +79,7 @@ in workflows serve as labels only).
 | `STAGING_VPS_HOST` | `release.yml` staging deploy | Staging VPS hostname (repo secret) |
 
 Environment-scoped variables (via `vars.*`): `VPS_HOST` is set per GitHub Environment (staging/production) and used by
-`go-deploy.yml` manual deploys.
+`backend-deploy.yml` manual deploys.
 
 Secrets flow from `release.yml` to deploy workflows via `secrets: inherit`.
 
@@ -91,7 +91,7 @@ Dynamic staging deploy uses the `paths_released` matrix from release-please. Ser
 (`go.mod` -> Go, `package.json` -> Node). Node services deploy via `deploy-workers`; Go services deploy via
 `deploy-docker`. All run in a single `deploy-staging` matrix job.
 
-Manual deploys: Workers use `workers-deploy.yml`, Go services use `go-deploy.yml`, frontend uses
+Manual deploys: Workers use `worker-deploy.yml`, Go services use `backend-deploy.yml`, frontend uses
 `fe-deploy-staging.yml` and `fe-deploy-production.yml`.
 
 See [releases.md](releases.md) for release workflow details.

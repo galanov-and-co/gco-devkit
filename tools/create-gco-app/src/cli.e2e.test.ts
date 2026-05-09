@@ -195,7 +195,10 @@ describe('6.3 create — frontend-only minimal project', () => {
     expect(await dirExists(path.join(projectDir, 'backend')), 'backend should not exist').toBe(false);
     expect(await dirExists(path.join(projectDir, 'cloudflare')), 'cloudflare should not exist').toBe(false);
     expect(await fileExists(path.join(projectDir, 'compose.server.yaml')), 'compose.server.yaml should not exist').toBe(false);
-    expect(await fileExists(path.join(projectDir, '.github', 'workflows', 'go-deploy.yml')), 'go-deploy.yml should not exist').toBe(false);
+    expect(
+      await fileExists(path.join(projectDir, '.github', 'workflows', 'backend-deploy.yml')),
+      'backend-deploy.yml should not exist',
+    ).toBe(false);
   });
 
   it('does not create compose.cloudflare.yaml for frontend-only', async () => {
@@ -321,7 +324,10 @@ describe('6.6 add — worker to existing project', () => {
     expect(wsContent).toContain('cloudflare/workers/*');
 
     expect(await fileExists(path.join(projectDir, 'compose.cloudflare.yaml')), 'compose.cloudflare.yaml').toBe(true);
-    expect(await fileExists(path.join(projectDir, '.github', 'workflows', 'workers-ci.yml')), 'workers-ci.yml').toBe(true);
+    expect(
+      await fileExists(path.join(projectDir, '.github', 'workflows', 'worker-notifications-ci.yml')),
+      'worker-notifications-ci.yml',
+    ).toBe(true);
 
     // release-please-config.json contains the worker component path
     expect(await fileExists(path.join(projectDir, '.github', 'release-please-config.json')), 'release-please-config.json').toBe(true);
@@ -446,12 +452,12 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
       '.github/workflows/renovate.yml',
       // Root workflow files
       '.github/workflows/release.yml',
-      '.github/workflows/go-deploy.yml',
-      '.github/workflows/workers-deploy.yml',
+      '.github/workflows/backend-deploy.yml',
+      '.github/workflows/worker-deploy.yml',
       // Component workflow files (all component types present in 6.12)
-      '.github/workflows/workers-ci.yml',
-      '.github/workflows/backend-ci.yml',
-      '.github/workflows/fe-ci.yml',
+      '.github/workflows/worker-api-ci.yml',
+      '.github/workflows/backend-svc-ci.yml',
+      '.github/workflows/frontend-main-ci.yml',
     ];
 
     for (const yamlFile of yamlFiles) {

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
-import type { Component } from '../engine/template.js';
+import type { Component } from '../../engine/template.js';
 
 /**
  * Return the workspace glob to add for the given component type, or null if none.

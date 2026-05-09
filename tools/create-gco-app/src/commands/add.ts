@@ -27,7 +27,7 @@ export function registerAdd(program: Command): void {
         }
 
         if (result.workflowFiles.length > 0) {
-          console.log(`  Added ${result.workflowFiles.length} CI workflow(s)`);
+          console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

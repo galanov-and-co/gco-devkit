@@ -1,0 +1,33 @@
+name: Full-Stack E2E - CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'e2e/**'
+<% for (const comp of it.components) { -%>
+      - '<%= comp.path %>/**'
+<% } -%>
+      - 'packages/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+  pull_request:
+    paths:
+      - 'e2e/**'
+<% for (const comp of it.components) { -%>
+      - '<%= comp.path %>/**'
+<% } -%>
+      - 'packages/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/e2e/ci.yml@v1
+    with:
+      e2e-path: e2e
+<% if (it.hasComponentType.frontend) { -%>
+<% const feComp = it.components.find(c => c.type === 'frontend'); -%>
+      frontend-path: <%= feComp.path %>
+<% } -%>

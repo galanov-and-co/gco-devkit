@@ -2,18 +2,16 @@ name: <%= it.componentName %> - CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/**'
-      - 'cloudflare/d1/**'
-      - '.github/workflows/<%= it.componentName %>-ci.yml'
+      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/**'
-      - 'cloudflare/d1/**'
-      - '.github/workflows/<%= it.componentName %>-ci.yml'
+      - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
 permissions:
@@ -25,7 +23,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/frontend/ci.yml@v1
     with:
-      service-path: <%= it.componentPath %>
-      service-name: <%= it.componentName %>
+      frontend-path: <%= it.componentPath %>
+    secrets: inherit

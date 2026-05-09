@@ -1,0 +1,39 @@
+name: 'CI: packages/openapi'
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/openapi/**'
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
+      - '<%= comp.path %>/**/package.json'
+<% } -%>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
+      - '<%= comp.path %>/**/Makefile'
+<% } -%>
+      - '.github/workflows/<%= it.workflowFileName %>'
+  pull_request:
+    paths:
+      - 'packages/openapi/**'
+<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
+      - '<%= comp.path %>/**/package.json'
+<% } -%>
+<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
+      - '<%= comp.path %>/**/Makefile'
+<% } -%>
+      - '.github/workflows/<%= it.workflowFileName %>'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
+    with:
+      has-backend: <%= it.hasComponentType.backend ? 'true' : 'false' %>
+<% if (it.hasComponentType.backend) { -%>
+<% const backendComp = it.components.find(c => c.type === 'backend'); -%>
+      go-version-file: <%= backendComp.path %>/go.mod
+      go-cache-dependency-path: <%= backendComp.path %>/go.sum
+<% } -%>

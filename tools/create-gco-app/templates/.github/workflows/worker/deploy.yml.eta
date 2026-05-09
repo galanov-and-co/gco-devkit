@@ -1,7 +1,7 @@
 name: Workers - Deploy
 
 # Manual workflow to deploy a specific released version of any Workers service.
-# Thin caller of the shared workers-deploy workflow in gco-devkit.
+# Thin caller of the shared Workers deploy workflow in gco-devkit.
 
 on:
   workflow_dispatch:
