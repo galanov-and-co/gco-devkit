@@ -1,0 +1,169 @@
+name: Shared Release - Upload Artifacts
+
+# Reusable workflow to build and upload release artifacts for a single service.
+# Auto-detects service type: go.mod → Docker image to GHCR, package.json → archive to GitHub Release.
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., server/api, edge/workers/api, frontend/main)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  upload:
+    name: Build & Upload (${{ inputs.service-path }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect service type
+        id: type
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          if [[ -f "$SERVICE_PATH/go.mod" ]]; then
+            echo "type=go" >> "$GITHUB_OUTPUT"
+          elif [[ -f "$SERVICE_PATH/package.json" ]]; then
+            echo "type=node" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot determine service type for $SERVICE_PATH: no go.mod or package.json found"
+            exit 1
+          fi
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          SERVICE_TYPE: ${{ steps.type.outputs.type }}
+        run: |
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found in release-please-config.json for path: $SERVICE_PATH"
+            exit 1
+          fi
+
+          if [[ "$SERVICE_TYPE" == "go" ]]; then
+            VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
+            if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
+              echo "::error::No version found in .release-please-manifest.json for path: $SERVICE_PATH"
+              exit 1
+            fi
+            PACKAGE_NAME="$COMPONENT"
+          else
+            PACKAGE_NAME=$(jq -r '.name' "$SERVICE_PATH/package.json")
+            VERSION=$(jq -r '.version' "$SERVICE_PATH/package.json")
+            if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
+              echo "::error::No version found in $SERVICE_PATH/package.json"
+              exit 1
+            fi
+            if [[ -z "$PACKAGE_NAME" || "$PACKAGE_NAME" == "null" ]]; then
+              echo "::error::No name found in $SERVICE_PATH/package.json"
+              exit 1
+            fi
+          fi
+
+          TAG="${COMPONENT}-v${VERSION}"
+
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      # --- Node build & upload ---
+
+      - name: Setup Node & pnpm
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '25'
+
+      - name: Install dependencies
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ inputs.service-path }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ inputs.service-path }}
+        run: pnpm run build
+
+      - name: Verify build artifacts
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ inputs.service-path }}
+        run: |
+          if [[ ! -d "dist" || ! "$(ls -A dist)" ]]; then
+            echo "::error::No build artifacts found in dist/"
+            exit 1
+          fi
+          echo "Build artifacts verified:"
+          ls -la dist/
+
+      - name: Create distribution archive
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/create-release-archives@v1
+        with:
+          source-directory: ${{ inputs.service-path }}/dist
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+
+      - name: Generate release manifest
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/generate-release-manifest@v1
+        with:
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+          git-sha: ${{ github.sha }}
+          git-ref: ${{ github.ref }}
+          workflow-run: ${{ github.run_number }}
+          output-file: ${{ inputs.service-path }}/release-manifest.json
+
+      - name: Upload build artifacts to release
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/upload-release-assets@v1
+        with:
+          release-tag: ${{ steps.meta.outputs.tag }}
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: ${{ inputs.service-path }}
+
+      # --- Go build & push ---
+
+      - name: Setup Go
+        if: steps.type.outputs.type == 'go'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ inputs.service-path }}/go.mod
+          cache-dependency-path: ${{ inputs.service-path }}/go.sum
+
+      - name: Log in to GHCR
+        if: steps.type.outputs.type == 'go'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.type.outputs.type == 'go'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push Docker image
+        if: steps.type.outputs.type == 'go'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.service-path }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:${{ steps.meta.outputs.version }}
+            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:latest

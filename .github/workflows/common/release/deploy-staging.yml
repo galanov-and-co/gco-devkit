@@ -1,0 +1,150 @@
+name: Shared Release - Deploy Staging
+
+# Reusable workflow to deploy a single just-released service to staging.
+# Skips artifact/image validation — called immediately after upload-artifacts in the same pipeline.
+# Auto-detects service type and frontend mode to route to the correct deploy action.
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Service directory (e.g., server/api, edge/workers/api, frontend/main)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment (staging or production)'
+        required: true
+        type: string
+      vps-host:
+        description: 'VPS host for Go service deploys. Leave empty if not a Go service.'
+        required: false
+        type: string
+        default: ''
+      pages-project-name:
+        description: 'Cloudflare Pages project name for static frontend deploys. Leave empty for non-static.'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      DEPLOY_SSH_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.service-path }} -> ${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Detect service type
+        id: type
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          if [[ -f "$SERVICE_PATH/go.mod" ]]; then
+            echo "type=go" >> "$GITHUB_OUTPUT"
+          elif [[ -f "$SERVICE_PATH/package.json" ]]; then
+            echo "type=node" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot determine service type for $SERVICE_PATH"
+            exit 1
+          fi
+
+      - name: Derive release metadata
+        id: meta
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          SERVICE_TYPE: ${{ steps.type.outputs.type }}
+        run: |
+          COMPONENT=$(jq -r '.packages["'"$SERVICE_PATH"'"].component' .github/release-please-config.json)
+          if [[ -z "$COMPONENT" || "$COMPONENT" == "null" ]]; then
+            echo "::error::No component found for path: $SERVICE_PATH"
+            exit 1
+          fi
+          if [[ "$SERVICE_TYPE" == "go" ]]; then
+            VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
+            PACKAGE_NAME="$COMPONENT"
+          else
+            VERSION=$(jq -r '.version' "$SERVICE_PATH/package.json")
+            PACKAGE_NAME=$(jq -r '.name' "$SERVICE_PATH/package.json")
+          fi
+          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=${COMPONENT}-v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Detect frontend mode
+        id: frontend-mode
+        if: steps.type.outputs.type == 'node' && startsWith(inputs.service-path, 'frontend/')
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          if grep -q 'modes/static' "$SERVICE_PATH/src/config/frontend-mode.ts"; then
+            echo "mode=static" >> "$GITHUB_OUTPUT"
+          elif grep -q 'modes/ssr-workers' "$SERVICE_PATH/src/config/frontend-mode.ts"; then
+            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
+          fi
+
+      # --- Go deploy ---
+
+      - name: Deploy Go service
+        if: steps.type.outputs.type == 'go'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-docker@v1
+        with:
+          project-name: ${{ steps.meta.outputs.component }}
+          version: ${{ steps.meta.outputs.version }}
+          ssh-host: ${{ inputs.vps-host }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      # --- Node deploy (workers and SSR frontends) ---
+
+      - name: Download and verify artifact
+        if: steps.type.outputs.type == 'node'
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
+        with:
+          release-tag: ${{ steps.meta.outputs.tag }}
+          package-name: ${{ steps.meta.outputs.package-name }}
+          version: ${{ steps.meta.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        if: steps.type.outputs.type == 'node'
+        env:
+          PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          mkdir -p "$SERVICE_PATH/dist"
+          tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
+
+      - name: Deploy Workers service
+        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode != 'static'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
+        with:
+          service-path: ${{ inputs.service-path }}
+          environment: ${{ inputs.environment }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Deploy static Pages
+        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode == 'static'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
+        with:
+          project-name: ${{ inputs.pages-project-name }}
+          directory: ${{ inputs.service-path }}/dist
+          environment: ${{ inputs.environment }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
