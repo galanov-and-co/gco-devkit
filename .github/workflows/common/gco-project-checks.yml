@@ -1,0 +1,30 @@
+name: GCO Project Checks
+
+on:
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gco-project-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Scaffold + Docs Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Scaffold conformance check
+        run: pnpm exec create-gco-app check
+
+      - name: Docs convention check
+        run: pnpm exec gco-docs-check ./docs

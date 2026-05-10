@@ -1,0 +1,20 @@
+# GCO Project Checks
+#
+# Thin caller of the shared workflow in gco-devkit. Runs scaffold conformance
+# (`create-gco-app check`) and the documentation convention validator
+# (`gco-docs-check`) on every PR and main push.
+
+name: Common - GCO Project Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/gco-project-checks.yml@main
