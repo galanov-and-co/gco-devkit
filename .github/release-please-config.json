@@ -67,6 +67,16 @@
       "release-type": "node",
       "component": "create-gco-app",
       "changelog-path": "CHANGELOG.md"
+    },
+    "tools/gco-docs-check": {
+      "release-type": "node",
+      "component": "gco-docs-check",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "gco-docs": {
+      "release-type": "node",
+      "component": "gco-docs",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
