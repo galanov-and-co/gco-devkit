@@ -1,0 +1,35 @@
+{
+  "name": "@galanov-and-co/gco-docs",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Universal GCO documentation corpus consumed by gco-mcp at runtime",
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "rules",
+    "how-to",
+    "overview",
+    "INDEX.md",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "prepare": "pnpm build",
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "test": "gco-docs-check .",
+    "prepublishOnly": "pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/gco-docs-check": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0"
+  }
+}
