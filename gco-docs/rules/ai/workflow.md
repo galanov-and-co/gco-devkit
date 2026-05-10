@@ -28,7 +28,23 @@ Every task follows these steps. No exceptions.
 
 ---
 
-## 2. Project How-Tos Take Precedence
+## 2. Universal Core vs Project-Specific Precedence
+
+Documentation arrives from two corpora:
+
+- **Universal core** — the `@galanov-and-co/gco-docs` package, shared across every GCO project.
+- **Project-specific** — the project's own `docs/` directory, owned by that project's repo.
+
+Where the same path exists in both (e.g., `rules/git.md` is universal, and the project also defines its own
+`rules/git.md`), `docs([...])` returns both versions, each with a `(source: core)` or `(source: project)` header.
+**Project-specific takes precedence over universal core.** When the two contradict, follow the project copy.
+
+The catalog in `projectGuide()` and `docsIndex()` is split into `## Universal core` and `## Project-specific` sections
+so this distinction is visible whenever paths are listed.
+
+---
+
+## 3. Project How-Tos Take Precedence
 
 When a task involves a procedure (creating a PR, running quality gates, executing a plan), always load and follow the
 project's how-to document via `docs("how-to/...")` before relying on default knowledge. Project how-tos may specify
@@ -36,7 +52,7 @@ non-standard tools, custom workflows, or project-specific conventions that overr
 
 ---
 
-## 3. Task Delegation
+## 4. Task Delegation
 
 For complex tasks, spawn subagents with a minimal prompt that includes:
 
@@ -58,7 +74,7 @@ After implementation, spawn a fresh subagent instance for review (separate conte
 
 ---
 
-## 4. Planning Enforcement
+## 5. Planning Enforcement
 
 Non-trivial tasks must have a plan before implementation begins. If a user starts a non-trivial task without
 referencing a plan, prompt them: "This looks like it would benefit from a plan. Want me to create one first?"
@@ -70,7 +86,7 @@ Load `docs(["how-to/ai/execute-plan.md"])` for the plan execution procedure.
 
 ---
 
-## 5. Quality Gate Discovery
+## 6. Quality Gate Discovery
 
 Run quality gates before reporting work complete. Check the affected facet's `package.json` scripts
 (or `Makefile` for Go) to discover available commands. Scale the gate to the change:
@@ -93,21 +109,21 @@ Never lower test coverage thresholds -- write tests to meet them instead.
 
 ---
 
-## 6. Documentation Maintenance
+## 7. Documentation Maintenance
 
 Update documentation with code changes in the same change. When adding, removing, renaming, or moving any doc,
 update `docs/INDEX.md`. Load `docs(["rules/documentation.md"])` for the full documentation rules.
 
 ---
 
-## 7. Visual Validation
+## 8. Visual Validation
 
 Changes affecting user-facing UI must be visually validated. Load `docs(["how-to/ai/validate-ui.md"])` for the
 full procedure. For animation-focused validation, load `docs(["how-to/ai/validate-animation.md"])`.
 
 ---
 
-## 8. Boy Scout Principle
+## 9. Boy Scout Principle
 
 After completing primary work, triage out-of-scope Suggestions from code review. Validate each:
 is it correct, and does it meaningfully improve quality? Implement validated ones in a separate commit.
