@@ -5,7 +5,7 @@ Shared developer tooling packages, presets, and automation for Galanov & Co proj
 
 ## Structure
 
-See [Repository Structure](docs/overview/repository-structure.md) for where configs, reusable packages, tools, GitHub
+See [Repository Structure](devkit-docs/overview/repository-structure.md) for where configs, reusable packages, tools, GitHub
 automation, and devkit docs belong.
 
 ## Published Packages
@@ -25,6 +25,8 @@ automation, and devkit docs belong.
 | `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |
 | `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
 | `@galanov-and-co/gco-mcp`                | `tools/gco-mcp/`                 | Local MCP server for project documentation                 |
+| `@galanov-and-co/gco-docs-check`         | `tools/gco-docs-check/`          | Validator for GCO documentation conventions                |
+| `@galanov-and-co/gco-docs`               | `gco-docs/`                      | Universal GCO documentation corpus                         |
 
 ## Publishing Initial Versions
 
