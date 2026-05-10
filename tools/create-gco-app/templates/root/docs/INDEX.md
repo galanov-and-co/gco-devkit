@@ -1,21 +1,32 @@
-# Project Documentation Index
+# Documentation Index
 
-This directory holds **project-specific** documentation. Universal GCO standards (rules, how-tos, overviews) live in the `@galanov-and-co/gco-docs` package and are surfaced to AI agents through the local MCP server (`gco-mcp`).
+Curated entrypoint for **project-specific** documentation. Universal GCO standards (rules, how-tos, overviews shared across every GCO project) live in the `@galanov-and-co/gco-docs` package and are surfaced to AI agents through `gco-mcp`'s `projectGuide()` and `docsIndex()` calls.
 
-## How to discover docs
+When you add a project-specific document, list it here in the same change.
 
-- **AI agents**: call `projectGuide()` for orientation. The catalog is split into `## Universal core` and `## Project-specific` sections so you can see what comes from where.
-- **Humans**: browse this directory for project-specific content; visit the `gco-docs` package source for universal standards.
+<!--
+Example structure once the project starts adding its own docs:
 
-## Structure
+## Rules
 
-- `rules/` — project-specific constraints (e.g., domain-specific code-quality rules, product-aesthetics conventions).
-- `how-to/` — project-specific procedures.
-- `overview/` — project-specific system descriptions.
-- `planning/` — active and historical planning artifacts (one directory per initiative).
+### Project-Wide
 
-When adding, removing, or moving files, update this index in the same change.
+- [Domain Conventions](./rules/domain-conventions.md)
 
-## Precedence
+### Frontend
 
-If a project document defines a path that also exists in `gco-docs` (e.g., your own `rules/git.md`), `docs([...])` will return both versions and the project copy wins.
+- [Aesthetics](./rules/frontend/aesthetics.md)
+
+## How-To
+
+- [Run Migrations](./how-to/run-migrations.md)
+
+## Overview
+
+- [Domain Model](./overview/domain-model.md)
+
+## Planning
+
+- [Planning root](./planning/)
+- [2026-05-12: Initiative name](./planning/20260512-initiative-name/plan.md)
+-->
