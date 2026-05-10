@@ -16,6 +16,11 @@
   "commitMessagePrefix": "chore(deps):",
   "packageRules": [
     {
+      "description": "Internal @galanov-and-co packages: skip release-age delay (we trust our own scope)",
+      "matchPackageNames": ["@galanov-and-co/**"],
+      "minimumReleaseAge": "0 days"
+    },
+    {
       "description": "Group routine npm updates",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
