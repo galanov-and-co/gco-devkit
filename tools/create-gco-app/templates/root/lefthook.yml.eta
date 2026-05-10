@@ -97,6 +97,12 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
+    scaffold-check:
+      run: pnpm exec create-gco-app check
+
+    docs-check:
+      run: pnpm exec gco-docs-check ./docs
+
 <% if (it.hasComponentType.frontend) { -%>
 <% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
     # Frontend build performance budgets assertion

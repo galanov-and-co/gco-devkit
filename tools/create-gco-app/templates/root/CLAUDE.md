@@ -10,8 +10,8 @@ how-tos, overviews in a single call. Use `docsIndex()` to rediscover available r
 
 ## Workflow
 
-Follow the project workflow defined in `docs/core/rules/ai/workflow.md`.
-Call `docs(["docs/core/rules/ai/workflow.md"])` or `projectGuide()` for the full protocol.
+Follow the project workflow defined in `rules/ai/workflow.md` (universal, surfaced via `gco-mcp` from the
+`@galanov-and-co/gco-docs` corpus). Call `docs(["rules/ai/workflow.md"])` or `projectGuide()` for the full protocol.
 
 ## Guardrails
 
@@ -19,4 +19,5 @@ Call `docs(["docs/core/rules/ai/workflow.md"])` or `projectGuide()` for the full
 - Never commit without running quality gates (discover from package.json/Makefile)
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
-- If MCP tools are unavailable, read docs/core/rules/ai/workflow.md and docs/INDEX.md directly
+- If MCP tools are unavailable, read this project's `docs/INDEX.md` and the `@galanov-and-co/gco-docs` package's
+  `rules/ai/workflow.md` directly

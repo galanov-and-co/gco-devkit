@@ -5,6 +5,7 @@
     "@commitlint/cli": "^21.0.0",
     "@commitlint/config-conventional": "^21.0.0",
     "@galanov-and-co/config-typescript": "^1.0.0",
+    "@galanov-and-co/gco-docs-check": "^1.0.0",
     "@playwright/cli": "^0.1.11",
     "lefthook": "^2.1.6",
     "tsx": "^4.21.0"
