@@ -1,6 +1,6 @@
 packages:
   - "configs/*"
-  - "gco-docs"
+  - "docs/gco"
   - "packages/*"
   - "tools/*"
 

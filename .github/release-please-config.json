@@ -73,7 +73,7 @@
       "component": "gco-docs-check",
       "changelog-path": "CHANGELOG.md"
     },
-    "gco-docs": {
+    "docs/gco": {
       "release-type": "node",
       "component": "gco-docs",
       "changelog-path": "CHANGELOG.md"

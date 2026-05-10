@@ -62,14 +62,14 @@ importers:
         specifier: ^5.0.0 || ^6.0.0
         version: 6.0.3
 
-  gco-docs:
+  docs/gco:
     devDependencies:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
-        version: link:../configs/typescript
+        version: link:../../configs/typescript
       '@galanov-and-co/gco-docs-check':
         specifier: workspace:*
-        version: link:../tools/gco-docs-check
+        version: link:../../tools/gco-docs-check
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.3
@@ -331,7 +331,7 @@ importers:
     dependencies:
       '@galanov-and-co/gco-docs':
         specifier: workspace:*
-        version: link:../../gco-docs
+        version: link:../../docs/gco
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(zod@4.4.3)

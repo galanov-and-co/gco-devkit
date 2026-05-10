@@ -1,6 +1,8 @@
 # Documentation Index
 
-Curated entrypoint for **project-specific** documentation. Universal GCO standards (rules, how-tos, overviews shared across every GCO project) live in the `@galanov-and-co/gco-docs` package and are surfaced to AI agents through `gco-mcp`'s `projectGuide()` and `docsIndex()` calls.
+Curated entrypoint for **project-specific** documentation. Universal GCO standards (rules, how-tos, overviews shared
+across every GCO project) live in the `@galanov-and-co/gco-docs` package and are surfaced to AI agents through
+`gco-mcp`'s `projectGuide()` and `docsIndex()` calls.
 
 When you add a project-specific document, list it here in the same change.
 

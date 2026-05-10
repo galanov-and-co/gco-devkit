@@ -27,4 +27,4 @@ const issues: ValidationIssue[] = validateDocs('./docs', { allowPlanning: true }
 
 ## Conventions enforced
 
-See the validator rules table in the GCO documentation architecture spec (`devkit-docs/tmp/docs-architecture-plan.md`, §5.5). Twenty-two checks across structural layout, frontmatter shape, content shape, cross-references, and token budgets.
+See the validator rules table in the GCO documentation architecture spec (`docs/devkit/tmp/docs-architecture-plan.md`, §5.5). Twenty-two checks across structural layout, frontmatter shape, content shape, cross-references, and token budgets.

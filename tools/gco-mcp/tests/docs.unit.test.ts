@@ -154,6 +154,6 @@ describe('buildDocs: edge cases', () => {
   });
 
   it('reads source from gco-docs package', () => {
-    expect(coreRoot).toContain('gco-docs');
+    expect(coreRoot).toContain('docs/gco');
   });
 });
