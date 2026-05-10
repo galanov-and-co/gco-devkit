@@ -196,7 +196,7 @@ section from the spec. The handlers are created in Phase 3 and replaced with rea
 
 Follows `docs/core/rules/workers/d1.md` and the modulith pattern.
 
-**Schema file location**: `cloudflare/d1/main/src/schema/{domain}.schema.ts`
+**Schema file location**: `edge/d1/main/src/schema/{domain}.schema.ts`
 
 Group related entities into a single domain schema file:
 - `user.schema.ts` — user + session entities
@@ -235,7 +235,7 @@ Regardless of infrastructure state, a working MVP means:
 - `pnpm stack:up` starts without errors (`docker compose up`)
 - All defined API endpoints respond correctly to requests
 - Frontend pages render and interact with the API
-- All quality gates pass: `pnpm quality:local` from both `frontend/` and `cloudflare/workers/api/`
+- All quality gates pass: `pnpm quality:local` from both `frontend/` and `edge/workers/api/`
 - All acceptance criteria in the spec are checkable via manual testing or automated tests
 
 ### When infra is configured: Also deployable
@@ -260,7 +260,7 @@ and agent assignment conventions.
 
 ```
 Phase 1: Database Schema & Shared Types
-  - D1 schema in cloudflare/d1/main/src/schema/
+  - D1 schema in edge/d1/main/src/schema/
   - Drizzle migration files
   - Shared type exports (entity types, Zod schemas) for consumption by frontend and API layers
   - Agent: backend

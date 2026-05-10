@@ -19,7 +19,7 @@ Deployments are triggered by the release pipeline — no manual steps required.
 | Staging                 | Automatic on release PR merge | `release.yml` → `deploy-staging` job |
 | Production (frontend)   | Manual `workflow_dispatch`    | `fe-deploy-production.yml`           |
 | Production (workers)    | Manual `workflow_dispatch`    | `worker-deploy.yml`                  |
-| Production (Go backend) | Manual `workflow_dispatch`    | `backend-deploy.yml`                 |
+| Production (Go backend) | Manual `workflow_dispatch`    | `go-deploy.yml`                 |
 
 Production workflows require a version number — they download the matching artifact from GitHub Releases
 and deploy it.
@@ -38,12 +38,12 @@ Use when CI is unavailable. Runs the same `wrangler` commands as CI.
 | Frontend      | `pnpm deploy:staging`     | `pnpm deploy:production`     |
 | D1 Migrations | `pnpm db:migrate:staging` | `pnpm db:migrate:production` |
 
-Run from each package's directory (`cloudflare/workers/api/`, `frontend/`, `cloudflare/d1/main/`).
+Run from each package's directory (`edge/workers/api/`, `frontend/`, `edge/d1/main/`).
 
 **Typical staging sequence:**
 
 ```bash
-cd cloudflare/d1/main && pnpm db:migrate:staging
-cd cloudflare/workers/api && pnpm build && pnpm deploy:staging
+cd edge/d1/main && pnpm db:migrate:staging
+cd edge/workers/api && pnpm build && pnpm deploy:staging
 cd frontend && pnpm build && pnpm deploy:staging
 ```

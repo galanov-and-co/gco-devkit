@@ -147,8 +147,8 @@ without full rebuilds. `pnpm stack:up` runs `docker compose up --watch` by defau
 
 | Service    | Watch path                | Action         | Ignore          |
 |------------|---------------------------|----------------|-----------------|
-| `api`      | `./backend/api`           | `sync+restart` | `**/*_test.go`  |
-| `api`      | `./backend/api/go.mod`    | `rebuild`      | --              |
+| `api`      | `./server/api`           | `sync+restart` | `**/*_test.go`  |
+| `api`      | `./server/api/go.mod`    | `rebuild`      | --              |
 | `frontend` | `./frontend/src`          | `sync`         | `node_modules/` |
 | `frontend` | `./frontend/package.json` | `rebuild`      | --              |
 
@@ -186,8 +186,8 @@ pnpm test:e2e
 
 For Cloudflare Workers as the primary API (instead of the Go backend):
 
-1. In `compose.yaml`, change the include from `compose.server.yaml` to `compose.cloudflare.yaml`.
+1. In `compose.yaml`, change the include from `compose.server.yaml` to `compose.edge.yaml`.
 2. The Workers API uses `PathPrefix(/edge)` on port 8787. Hono's `basePath('/edge')` handles the prefix in the app.
-3. A Dockerfile at `cloudflare/workers/api/Dockerfile` runs `wrangler dev --local --ip 0.0.0.0`.
+3. A Dockerfile at `edge/workers/api/Dockerfile` runs `wrangler dev --local --ip 0.0.0.0`.
 4. The `.wrangler` directory is bind-mounted for D1 local state persistence.
 5. Compose Watch syncs `src/` changes (Wrangler has its own HMR); `package.json` triggers rebuild.

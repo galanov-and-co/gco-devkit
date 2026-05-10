@@ -25,7 +25,7 @@ description: "CI/CD pipeline architecture, job structure, and deployment flow"
 
 **Naming conventions:**
 
-- `service-path` = filesystem path to service (e.g., `cloudflare/workers/api`)
+- `service-path` = filesystem path to service (e.g., `edge/workers/api`)
 - `service-name` = path with `/` replaced by `-` (e.g., `cloudflare-workers-api`), used for CI artifact naming and workflow filenames
 
 **Configuration:**
@@ -100,9 +100,9 @@ See [releases.md](releases.md) for release workflow details.
 
 ## Adding a New Service
 
-**Workers service** (e.g., `cloudflare/workers/auth/`):
+**Workers service** (e.g., `edge/workers/auth/`):
 
-1. Create service directory under `cloudflare/workers/` (copy from `cloudflare/workers/api/` as template)
+1. Create service directory under `edge/workers/` (copy from `edge/workers/api/` as template)
 2. Add entry to `.github/release-please-config.json` (~4 lines)
 3. Add version to `.release-please-manifest.json` (~1 line)
 4. Create thin CI trigger workflow (e.g., `.github/workflows/workers-auth-ci.yml`, ~25 lines, calls

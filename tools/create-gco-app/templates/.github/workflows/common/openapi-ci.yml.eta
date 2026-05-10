@@ -8,7 +8,7 @@ on:
 <% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
       - '<%= comp.path %>/**/package.json'
 <% } -%>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'go')) { -%>
       - '<%= comp.path %>/**/Makefile'
 <% } -%>
       - '.github/workflows/<%= it.workflowFileName %>'
@@ -18,7 +18,7 @@ on:
 <% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
       - '<%= comp.path %>/**/package.json'
 <% } -%>
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'go')) { -%>
       - '<%= comp.path %>/**/Makefile'
 <% } -%>
       - '.github/workflows/<%= it.workflowFileName %>'
@@ -31,9 +31,9 @@ jobs:
   ci:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
     with:
-      has-backend: <%= it.hasComponentType.backend ? 'true' : 'false' %>
-<% if (it.hasComponentType.backend) { -%>
-<% const backendComp = it.components.find(c => c.type === 'backend'); -%>
-      go-version-file: <%= backendComp.path %>/go.mod
-      go-cache-dependency-path: <%= backendComp.path %>/go.sum
+      has-backend: <%= it.hasComponentType.go ? 'true' : 'false' %>
+<% if (it.hasComponentType.go) { -%>
+<% const goComp = it.components.find(c => c.type === 'go'); -%>
+      go-version-file: <%= goComp.path %>/go.mod
+      go-cache-dependency-path: <%= goComp.path %>/go.sum
 <% } -%>

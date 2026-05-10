@@ -18,11 +18,11 @@ generated client code).
 **Naming Convention:**
 
 - External devkit packages: `@galanov-and-co/config-{tool}` (configs), `@galanov-and-co/{tool}` (tooling)
-- D1 migration packages use namespace `@d1/` in workspace `cloudflare/d1/*` (for example, `@d1/main`)
+- D1 migration packages use namespace `@d1/` in workspace `edge/d1/*` (for example, `@d1/main`)
 
 **Workspace Configuration:**
 
-See `pnpm-workspace.yaml` for all workspace patterns (`packages/*`, `cloudflare/d1/*`, etc.).
+See `pnpm-workspace.yaml` for all workspace patterns (`packages/*`, `edge/d1/*`, etc.).
 
 **Package Contents:**
 

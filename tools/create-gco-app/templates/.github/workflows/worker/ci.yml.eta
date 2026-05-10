@@ -6,13 +6,13 @@ on:
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/**'
-      - 'cloudflare/d1/**'
+      - 'edge/d1/**'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'
       - 'packages/**'
-      - 'cloudflare/d1/**'
+      - 'edge/d1/**'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 

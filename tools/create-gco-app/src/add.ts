@@ -19,23 +19,23 @@ export type ComponentType = Component['type'];
 /**
  * Resolve the filesystem path for a component given its type and name.
  *
- * | Type     | Name          | Path                          |
- * |----------|---------------|-------------------------------|
- * | frontend | main          | frontend/main                 |
- * | worker   | notifications | cloudflare/workers/notifications |
- * | backend  | payments      | backend/payments              |
- * | d1       | analytics     | cloudflare/d1/analytics       |
+ * | Type     | Name          | Path                       |
+ * |----------|---------------|----------------------------|
+ * | frontend | main          | frontend/main              |
+ * | worker   | notifications | edge/workers/notifications |
+ * | go       | payments      | server/payments            |
+ * | d1       | analytics     | edge/d1/analytics          |
  */
 export function resolveComponentPath(type: ComponentType, name: string): string {
   switch (type) {
     case 'frontend':
       return `frontend/${name}`;
     case 'worker':
-      return `cloudflare/workers/${name}`;
-    case 'backend':
-      return `backend/${name}`;
+      return `edge/workers/${name}`;
+    case 'go':
+      return `server/${name}`;
     case 'd1':
-      return `cloudflare/d1/${name}`;
+      return `edge/d1/${name}`;
   }
 }
 
@@ -106,7 +106,7 @@ export async function addComponent(
     hasComponentType: {
       frontend: allComponentsAfterAdd.some((c) => c.type === 'frontend'),
       worker: allComponentsAfterAdd.some((c) => c.type === 'worker'),
-      backend: allComponentsAfterAdd.some((c) => c.type === 'backend'),
+      go: allComponentsAfterAdd.some((c) => c.type === 'go'),
       d1: allComponentsAfterAdd.some((c) => c.type === 'd1'),
     },
   };

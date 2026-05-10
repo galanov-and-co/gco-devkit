@@ -11,7 +11,7 @@
     "format:check": "pnpm -r --workspace-concurrency=2 run --if-present format:check",
     "lint:all": "pnpm -r --workspace-concurrency=2 run --if-present lint:all",
     "db:generate": "pnpm --filter '@d1/*' run db:generate",
-<% for (const comp of (it.components || []).filter(c => c.type === 'backend')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
+<% for (const comp of (it.components || []).filter(c => c.type === 'go')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
 <% } -%>
     "deps:overrides:check": "npx check-stale-overrides",
     "worktree": "tsx utils/worktree/create-worktree.ts",

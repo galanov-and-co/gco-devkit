@@ -4,7 +4,7 @@ description: "Workers modulith rules for multi-service architecture"
 # Modulith Rules
 
 **Last Updated:** 2026-04-05
-**Overview:** [Modulith Overview](../../overview/cloudflare/workers-modulith.md) — architecture rationale, extraction scenarios, trade-offs
+**Overview:** [Modulith Overview](../../overview/edge/workers-modulith.md) — architecture rationale, extraction scenarios, trade-offs
 
 
 ---
@@ -33,7 +33,7 @@ description: "Workers modulith rules for multi-service architecture"
 
 ## 1. Module Directory Layout
 
-Every domain module lives in `cloudflare/workers/api/src/{module}/`.
+Every domain module lives in `edge/workers/api/src/{module}/`.
 
 **Flat module boundaries — no nested sub-modules.** Each module has one barrel (`index.ts`), one
 public surface, one schema namespace. Sub-modules (with their own barrels or public contracts) are
@@ -148,7 +148,7 @@ Define named types for facade inputs/outputs in the module's `types.ts`.
 Every table belongs to one domain module. Table names carry a `domain__` prefix (e.g. `users__profile`).
 Drizzle exports remain unprefixed: `export const profile = sqliteTable("users__profile", ...)`.
 
-Schema separation: one file per domain in `cloudflare/d1/main/src/schema/{domain}.schema.ts`.
+Schema separation: one file per domain in `edge/d1/main/src/schema/{domain}.schema.ts`.
 Cross-domain FK references use explicit imports from the owning domain's schema file.
 
 Modules import tables from their own domain sub-path only:
@@ -163,10 +163,10 @@ import {item, userProfile} from '@d1/main/schema';
 
 **Rules for adding a new module:**
 
-1. Create `cloudflare/d1/main/src/schema/{domain}.schema.ts`.
-2. Re-export from `cloudflare/d1/main/src/schema/main/index.ts`.
-3. Add `"./schema/{domain}"` export to `cloudflare/d1/main/package.json`.
-4. Create `cloudflare/workers/api/src/{domain}/`.
+1. Create `edge/d1/main/src/schema/{domain}.schema.ts`.
+2. Re-export from `edge/d1/main/src/schema/main/index.ts`.
+3. Add `"./schema/{domain}"` export to `edge/d1/main/package.json`.
+4. Create `edge/workers/api/src/{domain}/`.
 5. Import tables from `@d1/main/schema/{domain}`.
 
 ---
@@ -178,9 +178,9 @@ Exceptions require documented justification and review approval.
 
 | Enforcement Layer | Mechanism                                                                | Config                                        |
 |-------------------|--------------------------------------------------------------------------|-----------------------------------------------|
-| Editor + CI       | ESLint `local/schema-ownership` prevents importing other domains' tables | `cloudflare/workers/api/eslint.config.js`                |
-| Architecture test | Fitness test validates import paths                                      | `cloudflare/workers/api/tests/architecture.unit.test.ts` |
-| Database          | `domain__` table name prefix — ownership always visible                  | `cloudflare/d1/main/src/schema/*.schema.ts`              |
+| Editor + CI       | ESLint `local/schema-ownership` prevents importing other domains' tables | `edge/workers/api/eslint.config.js`                |
+| Architecture test | Fitness test validates import paths                                      | `edge/workers/api/tests/architecture.unit.test.ts` |
+| Database          | `domain__` table name prefix — ownership always visible                  | `edge/d1/main/src/schema/*.schema.ts`              |
 | Code review       | No raw SQL referencing other domains' `domain__` prefixed tables         | —                                             |
 
 ---

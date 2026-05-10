@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import { addComponent } from '../add.js';
 import type { ComponentType } from '../add.js';
 
-const VALID_TYPES: ComponentType[] = ['frontend', 'worker', 'backend', 'd1'];
+const VALID_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'd1'];
 
 export function registerAdd(program: Command): void {
   program

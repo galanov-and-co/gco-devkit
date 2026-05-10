@@ -178,36 +178,36 @@ describe('add frontend main', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('add worker notifications', () => {
-  it('creates cloudflare/workers/notifications/ directory', async () => {
+  it('creates edge/workers/notifications/ directory', async () => {
     const result = await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
     expect(result.component).toEqual({
       type: 'worker',
       name: 'notifications',
-      path: 'cloudflare/workers/notifications',
+      path: 'edge/workers/notifications',
     });
 
-    const componentDir = path.join(tmpDir, 'cloudflare', 'workers', 'notifications');
+    const componentDir = path.join(tmpDir, 'edge', 'workers', 'notifications');
     expect(await fileExists(componentDir)).toBe(true);
     expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with cloudflare/workers/*', async () => {
+  it('updates pnpm-workspace.yaml with edge/workers/*', async () => {
     await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
     const content = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('cloudflare/workers/*');
+    expect(content).toContain('edge/workers/*');
   });
 
-  it('updates compose.cloudflare.yaml with worker service', async () => {
+  it('updates compose.edge.yaml with worker service', async () => {
     await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.cloudflare.yaml');
+    const composePath = path.join(tmpDir, 'compose.edge.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
     expect(content).toContain('notifications');
-    expect(content).toContain('cloudflare/workers/notifications');
+    expect(content).toContain('edge/workers/notifications');
   });
 
   it('updates lefthook.yml with worker hooks', async () => {
@@ -228,9 +228,9 @@ describe('add worker notifications', () => {
     ) as Record<string, unknown>;
     const packages = config['packages'] as Record<string, unknown>;
 
-    expect(packages['cloudflare/workers/notifications']).toBeDefined();
+    expect(packages['edge/workers/notifications']).toBeDefined();
     expect(
-      (packages['cloudflare/workers/notifications'] as Record<string, string>)['release-type'],
+      (packages['edge/workers/notifications'] as Record<string, string>)['release-type'],
     ).toBe('node');
   });
 
@@ -260,33 +260,33 @@ describe('add worker notifications', () => {
     expect(components[0]).toEqual({
       type: 'worker',
       name: 'notifications',
-      path: 'cloudflare/workers/notifications',
+      path: 'edge/workers/notifications',
     });
   });
 });
 
 // ──────────────────────────────────────────────────────────────
-// 3. add backend payments
+// 3. add go payments
 // ──────────────────────────────────────────────────────────────
 
-describe('add backend payments', () => {
-  it('creates backend/payments/ directory', async () => {
-    const result = await addComponent('backend', 'payments', { projectRoot: tmpDir });
+describe('add go payments', () => {
+  it('creates server/payments/ directory', async () => {
+    const result = await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     expect(result.component).toEqual({
-      type: 'backend',
+      type: 'go',
       name: 'payments',
-      path: 'backend/payments',
+      path: 'server/payments',
     });
 
-    const componentDir = path.join(tmpDir, 'backend', 'payments');
+    const componentDir = path.join(tmpDir, 'server', 'payments');
     expect(await fileExists(componentDir)).toBe(true);
     expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
     expect(await fileExists(path.join(componentDir, 'Makefile'))).toBe(true);
   });
 
   it('does NOT add a pnpm-workspace entry (backend is Go)', async () => {
-    await addComponent('backend', 'payments', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
 
@@ -298,7 +298,7 @@ describe('add backend payments', () => {
   });
 
   it('updates compose.server.yaml with backend service + postgres', async () => {
-    await addComponent('backend', 'payments', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const composePath = path.join(tmpDir, 'compose.server.yaml');
     expect(await fileExists(composePath)).toBe(true);
@@ -309,21 +309,21 @@ describe('add backend payments', () => {
   });
 
   it('updates release-please with go type', async () => {
-    await addComponent('backend', 'payments', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const config = await readJson(
       path.join(tmpDir, '.github', 'release-please-config.json'),
     ) as Record<string, unknown>;
     const packages = config['packages'] as Record<string, unknown>;
 
-    expect(packages['backend/payments']).toBeDefined();
+    expect(packages['server/payments']).toBeDefined();
     expect(
-      (packages['backend/payments'] as Record<string, string>)['release-type'],
+      (packages['server/payments'] as Record<string, string>)['release-type'],
     ).toBe('go');
   });
 
   it('does NOT add lefthook hooks for backend', async () => {
-    await addComponent('backend', 'payments', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const lefthookPath = path.join(tmpDir, 'lefthook.yml');
 
@@ -334,14 +334,14 @@ describe('add backend payments', () => {
   });
 
   it('adds CI workflow for backend', async () => {
-    const result = await addComponent('backend', 'payments', { projectRoot: tmpDir });
+    const result = await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     expect(result.workflowFiles.length).toBeGreaterThan(0);
     expect(result.workflowFiles).toContain(
-      path.join('.github', 'workflows', 'backend-payments-ci.yml'),
+      path.join('.github', 'workflows', 'go-payments-ci.yml'),
     );
     expect(result.workflowFiles).toContain(
-      path.join('.github', 'workflows', 'backend-deploy.yml'),
+      path.join('.github', 'workflows', 'go-deploy.yml'),
     );
 
     for (const wf of result.workflowFiles) {
@@ -355,43 +355,43 @@ describe('add backend payments', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('add d1 analytics', () => {
-  it('creates cloudflare/d1/analytics/ directory', async () => {
+  it('creates edge/d1/analytics/ directory', async () => {
     const result = await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
     expect(result.component).toEqual({
       type: 'd1',
       name: 'analytics',
-      path: 'cloudflare/d1/analytics',
+      path: 'edge/d1/analytics',
     });
 
-    const componentDir = path.join(tmpDir, 'cloudflare', 'd1', 'analytics');
+    const componentDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
     expect(await fileExists(componentDir)).toBe(true);
     expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with cloudflare/d1/*', async () => {
+  it('updates pnpm-workspace.yaml with edge/d1/*', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
     const content = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('cloudflare/d1/*');
+    expect(content).toContain('edge/d1/*');
   });
 
   it('scaffolds Dockerfile into d1 component directory', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
-    const componentDir = path.join(tmpDir, 'cloudflare', 'd1', 'analytics');
+    const componentDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
     expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
   });
 
-  it('updates compose.cloudflare.yaml with d1-migrate service', async () => {
+  it('updates compose.edge.yaml with d1-migrate service', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.cloudflare.yaml');
+    const composePath = path.join(tmpDir, 'compose.edge.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
     expect(content).toContain('d1-migrate-analytics');
-    expect(content).toContain('cloudflare/d1/analytics/Dockerfile');
+    expect(content).toContain('edge/d1/analytics/Dockerfile');
   });
 
   it('does NOT add release-please entry for d1', async () => {
@@ -402,7 +402,7 @@ describe('add d1 analytics', () => {
     if (await fileExists(configPath)) {
       const config = await readJson(configPath) as Record<string, unknown>;
       const packages = config['packages'] as Record<string, unknown>;
-      expect(packages['cloudflare/d1/analytics']).toBeUndefined();
+      expect(packages['edge/d1/analytics']).toBeUndefined();
     }
   });
 
@@ -427,7 +427,7 @@ describe('add d1 analytics', () => {
     expect(components[0]).toEqual({
       type: 'd1',
       name: 'analytics',
-      path: 'cloudflare/d1/analytics',
+      path: 'edge/d1/analytics',
     });
   });
 });

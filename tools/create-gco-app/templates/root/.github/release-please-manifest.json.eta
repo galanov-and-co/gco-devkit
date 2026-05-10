@@ -1,5 +1,5 @@
 {
-<% const relPkgs = it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'backend'); -%>
+<% const relPkgs = it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'go'); -%>
 <% for (let i = 0; i < relPkgs.length; i++) { -%>
   "<%= relPkgs[i].path %>": "0.0.1"<%= i < relPkgs.length - 1 ? ',' : '' %>
 <% } -%>

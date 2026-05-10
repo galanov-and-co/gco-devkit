@@ -12,11 +12,11 @@ interface ReleasePleaseConfig {
 type ReleasePleaseManifest = Record<string, string>;
 
 function releaseTypeFor(type: Component['type']): string {
-  return type === 'backend' ? 'go' : 'node';
+  return type === 'go' ? 'go' : 'node';
 }
 
 function componentId(component: Component): string {
-  // frontend/main → frontend-main, cloudflare/workers/api → api
+  // frontend/main → frontend-main, edge/workers/api → api
   const parts = component.path.split('/');
   return parts[parts.length - 1] ?? component.name;
 }

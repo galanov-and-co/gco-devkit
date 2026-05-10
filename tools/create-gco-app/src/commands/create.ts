@@ -11,7 +11,7 @@ export function registerCreate(program: Command): void {
     .option('--domain <domain>', 'Root domain (e.g. my-product.dev)')
     .option('--frontend <name>', 'Add frontend component (repeatable)', collect, [])
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
-    .option('--backend <name>', 'Add backend component (repeatable)', collect, [])
+    .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--no-e2e', 'Skip e2e scaffold')
     .option('--no-install', 'Skip pnpm install')
@@ -28,7 +28,7 @@ export function registerCreate(program: Command): void {
       let domain: string;
       let frontendNames: string[];
       let workerNames: string[];
-      let backendNames: string[];
+      let goNames: string[];
       let d1Names: string[];
       let includeE2e: boolean;
 
@@ -46,7 +46,7 @@ export function registerCreate(program: Command): void {
         domain = opts.domain!;
         frontendNames = opts.frontend ?? [];
         workerNames = opts.worker ?? [];
-        backendNames = opts.backend ?? [];
+        goNames = opts.go ?? [];
         d1Names = opts.d1 ?? [];
         includeE2e = opts.e2e ?? true;
       } else {
@@ -104,7 +104,7 @@ export function registerCreate(program: Command): void {
           options: [
             { value: 'frontend', label: 'Frontend (Astro/React)' },
             { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
-            { value: 'backend', label: 'Backend (Go)' },
+            { value: 'go', label: 'Go server' },
             { value: 'd1', label: 'D1 (Cloudflare D1 database)' },
           ],
           required: false,
@@ -126,9 +126,9 @@ export function registerCreate(program: Command): void {
           ? await promptComponentNames('worker', opts.worker)
           : (opts.worker ?? []);
 
-        backendNames = selectedTypes.includes('backend')
-          ? await promptComponentNames('backend', opts.backend)
-          : (opts.backend ?? []);
+        goNames = selectedTypes.includes('go')
+          ? await promptComponentNames('go', opts.go)
+          : (opts.go ?? []);
 
         d1Names = selectedTypes.includes('d1')
           ? await promptComponentNames('d1', opts.d1)
@@ -160,7 +160,7 @@ export function registerCreate(program: Command): void {
           components: {
             frontend: frontendNames.length > 0 ? frontendNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
-            backend: backendNames.length > 0 ? backendNames : undefined,
+            go: goNames.length > 0 ? goNames : undefined,
             d1: d1Names.length > 0 ? d1Names : undefined,
           },
           includeE2e,
@@ -185,7 +185,7 @@ interface CliOptions {
   domain?: string;
   frontend?: string[];
   worker?: string[];
-  backend?: string[];
+  go?: string[];
   d1?: string[];
   e2e?: boolean;
   install?: boolean;
@@ -203,7 +203,7 @@ function hasAnyComponent(opts: CliOptions): boolean {
   return (
     (opts.frontend?.length ?? 0) > 0 ||
     (opts.worker?.length ?? 0) > 0 ||
-    (opts.backend?.length ?? 0) > 0 ||
+    (opts.go?.length ?? 0) > 0 ||
     (opts.d1?.length ?? 0) > 0
   );
 }
@@ -251,7 +251,7 @@ function defaultNameFor(type: string): string {
       return 'main';
     case 'worker':
       return 'api';
-    case 'backend':
+    case 'go':
       return 'api';
     case 'd1':
       return 'main';

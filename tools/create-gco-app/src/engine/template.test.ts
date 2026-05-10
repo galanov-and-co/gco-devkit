@@ -68,7 +68,7 @@ describe('renderTemplate — conditionals', () => {
     const tpl = path.join(tmpDir, 'safe-conditional.eta');
     await writeFile(
       tpl,
-      '<% if (it.hasComponentType && it.hasComponentType.backend) { %>has-backend<% } %>done',
+      '<% if (it.hasComponentType && it.hasComponentType.go) { %>has-go<% } %>done',
     );
 
     const result = await renderTemplate(tpl, baseContext);

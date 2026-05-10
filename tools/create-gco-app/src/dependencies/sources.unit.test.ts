@@ -57,7 +57,7 @@ describe('dependency sources', () => {
       'components/frontend/package.json.eta',
       'components/worker/package.json.eta',
       'components/d1/package.json.eta',
-      'components/backend/go.mod.eta',
+      'components/go/go.mod.eta',
       'e2e/package.json.eta',
     ];
 

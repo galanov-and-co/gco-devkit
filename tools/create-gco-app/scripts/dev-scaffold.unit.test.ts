@@ -35,7 +35,7 @@ describe('dev scaffold argument parsing', () => {
     expect(config.components).toEqual({
       frontend: ['main'],
       worker: ['api'],
-      backend: ['api'],
+      go: ['api'],
       d1: ['main'],
     });
   });
@@ -46,7 +46,7 @@ describe('dev scaffold argument parsing', () => {
     expect(config.components).toEqual({
       frontend: [],
       worker: ['api', 'admin'],
-      backend: [],
+      go: [],
       d1: [],
     });
   });
@@ -57,7 +57,7 @@ describe('dev scaffold argument parsing', () => {
     expect(config.components).toEqual({
       frontend: [],
       worker: [],
-      backend: [],
+      go: [],
       d1: [],
     });
     expect(config.includeE2e).toBe(false);
@@ -87,7 +87,7 @@ describe('dev scaffold regeneration', () => {
       components: {
         frontend: [],
         worker: ['api'],
-        backend: [],
+        go: [],
         d1: [],
       },
       includeE2e: false,
@@ -95,10 +95,10 @@ describe('dev scaffold regeneration', () => {
     });
 
     expect(
-      await exists(path.join(outDir, 'cloudflare', 'workers', 'api', 'package.json')),
+      await exists(path.join(outDir, 'edge', 'workers', 'api', 'package.json')),
     ).toBe(true);
     expect(await exists(path.join(outDir, 'frontend'))).toBe(false);
-    expect(await exists(path.join(outDir, 'backend'))).toBe(false);
+    expect(await exists(path.join(outDir, 'server'))).toBe(false);
     expect(await exists(path.join(outDir, 'e2e'))).toBe(false);
   });
 });

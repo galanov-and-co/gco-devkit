@@ -7,22 +7,22 @@ import type { Component } from '../../engine/template.js';
 /**
  * Return the workspace glob to add for the given component type, or null if none.
  *
- * | Type     | Workspace glob          |
- * |----------|-------------------------|
- * | frontend | frontend/*              |
- * | worker   | cloudflare/workers/*    |
- * | d1       | cloudflare/d1/*         |
- * | backend  | (none — Go, not Node)   |
+ * | Type     | Workspace glob       |
+ * |----------|----------------------|
+ * | frontend | frontend/*           |
+ * | worker   | edge/workers/*       |
+ * | d1       | edge/d1/*            |
+ * | go       | (none — Go, not Node)|
  */
 function workspaceGlobFor(component: Component): string | null {
   switch (component.type) {
     case 'frontend':
       return 'frontend/*';
     case 'worker':
-      return 'cloudflare/workers/*';
+      return 'edge/workers/*';
     case 'd1':
-      return 'cloudflare/d1/*';
-    case 'backend':
+      return 'edge/d1/*';
+    case 'go':
       return null;
   }
 }

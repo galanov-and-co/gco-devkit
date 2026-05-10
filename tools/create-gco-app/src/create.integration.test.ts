@@ -70,7 +70,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
         d1: ['db'],
       },
       includeE2e: true,
@@ -173,7 +173,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
       },
       includeE2e: true,
       install: false,
@@ -189,8 +189,8 @@ describe('createProject — full create (all component types)', () => {
       'frontend-main-psi.yml',
       'worker-api-ci.yml',
       'worker-deploy.yml',
-      'backend-svc-ci.yml',
-      'backend-deploy.yml',
+      'go-svc-ci.yml',
+      'go-deploy.yml',
       'openapi-ci.yml',
       'e2e-ci.yml',
     ];
@@ -260,7 +260,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
         d1: ['db'],
       },
       includeE2e: true,
@@ -274,7 +274,7 @@ describe('createProject — full create (all component types)', () => {
     ).toBe(true);
   });
 
-  it('creates cloudflare/workers/api/ directory', async () => {
+  it('creates edge/workers/api/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -286,7 +286,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
         d1: ['db'],
       },
       includeE2e: true,
@@ -295,16 +295,16 @@ describe('createProject — full create (all component types)', () => {
     });
 
     expect(
-      await dirExists(path.join(targetDir, 'cloudflare', 'workers', 'api')),
+      await dirExists(path.join(targetDir, 'edge', 'workers', 'api')),
     ).toBe(true);
     expect(
       await fileExists(
-        path.join(targetDir, 'cloudflare', 'workers', 'api', 'package.json'),
+        path.join(targetDir, 'edge', 'workers', 'api', 'package.json'),
       ),
     ).toBe(true);
   });
 
-  it('creates backend/svc/ directory', async () => {
+  it('creates server/svc/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -316,7 +316,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
         d1: ['db'],
       },
       includeE2e: true,
@@ -324,13 +324,13 @@ describe('createProject — full create (all component types)', () => {
       git: false,
     });
 
-    expect(await dirExists(path.join(targetDir, 'backend', 'svc'))).toBe(true);
+    expect(await dirExists(path.join(targetDir, 'server', 'svc'))).toBe(true);
     expect(
-      await fileExists(path.join(targetDir, 'backend', 'svc', 'Dockerfile')),
+      await fileExists(path.join(targetDir, 'server', 'svc', 'Dockerfile')),
     ).toBe(true);
   });
 
-  it('creates cloudflare/d1/db/ directory', async () => {
+  it('creates edge/d1/db/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -342,7 +342,7 @@ describe('createProject — full create (all component types)', () => {
       components: {
         frontend: ['main'],
         worker: ['api'],
-        backend: ['svc'],
+        go: ['svc'],
         d1: ['db'],
       },
       includeE2e: true,
@@ -351,7 +351,7 @@ describe('createProject — full create (all component types)', () => {
     });
 
     expect(
-      await dirExists(path.join(targetDir, 'cloudflare', 'd1', 'db')),
+      await dirExists(path.join(targetDir, 'edge', 'd1', 'db')),
     ).toBe(true);
   });
 
@@ -376,8 +376,8 @@ describe('createProject — full create (all component types)', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     expect(content).toContain('frontend/*');
-    expect(content).toContain('cloudflare/workers/*');
-    expect(content).toContain('cloudflare/d1/*');
+    expect(content).toContain('edge/workers/*');
+    expect(content).toContain('edge/d1/*');
   });
 
   it('.npmrc contains the devkit package registry line', async () => {
@@ -452,7 +452,7 @@ describe('createProject — full create (all component types)', () => {
 // ─── 2. Frontend-only create ──────────────────────────────────────────────────
 
 describe('createProject — frontend-only', () => {
-  it('creates frontend directory but no cloudflare/ or backend/ directory', async () => {
+  it('creates frontend directory but no edge/ or server/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -468,8 +468,8 @@ describe('createProject — frontend-only', () => {
     });
 
     expect(await dirExists(path.join(targetDir, 'frontend', 'main'))).toBe(true);
-    expect(await dirExists(path.join(targetDir, 'cloudflare'))).toBe(false);
-    expect(await dirExists(path.join(targetDir, 'backend'))).toBe(false);
+    expect(await dirExists(path.join(targetDir, 'edge'))).toBe(false);
+    expect(await dirExists(path.join(targetDir, 'server'))).toBe(false);
   });
 
   it('does not create compose.server.yaml', async () => {
@@ -492,7 +492,7 @@ describe('createProject — frontend-only', () => {
     ).toBe(false);
   });
 
-  it('does not create compose.cloudflare.yaml', async () => {
+  it('does not create compose.edge.yaml', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -508,11 +508,11 @@ describe('createProject — frontend-only', () => {
     });
 
     expect(
-      await fileExists(path.join(targetDir, 'compose.cloudflare.yaml')),
+      await fileExists(path.join(targetDir, 'compose.edge.yaml')),
     ).toBe(false);
   });
 
-  it('does not create backend-deploy.yml workflow', async () => {
+  it('does not create go-deploy.yml workflow', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -529,7 +529,7 @@ describe('createProject — frontend-only', () => {
 
     expect(
       await fileExists(
-        path.join(targetDir, '.github', 'workflows', 'backend-deploy.yml'),
+        path.join(targetDir, '.github', 'workflows', 'go-deploy.yml'),
       ),
     ).toBe(false);
   });
@@ -623,9 +623,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     expect(content).not.toContain('frontend/*');
-    expect(content).not.toContain('cloudflare/workers/*');
-    expect(content).not.toContain('cloudflare/d1/*');
-    expect(content).not.toContain('backend/*');
+    expect(content).not.toContain('edge/workers/*');
+    expect(content).not.toContain('edge/d1/*');
+    expect(content).not.toContain('server/*');
   });
 });
 

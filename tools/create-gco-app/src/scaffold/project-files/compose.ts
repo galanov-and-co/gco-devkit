@@ -78,7 +78,7 @@ function buildFrontendService(component: Component): Record<string, unknown> {
   };
 }
 
-/** Build a worker service block for compose.cloudflare.yaml */
+/** Build a worker service block for compose.edge.yaml */
 function buildWorkerService(component: Component, d1ComponentName: string | null): Record<string, unknown> {
   const service: Record<string, unknown> = {
     build: {
@@ -91,7 +91,7 @@ function buildWorkerService(component: Component, d1ComponentName: string | null
       `traefik.http.routers.${component.name}.rule=PathPrefix(\`/edge\`)`,
       `traefik.http.services.${component.name}.loadbalancer.server.port=8787`,
     ],
-    volumes: ['wrangler-state:/app/cloudflare/.wrangler'],
+    volumes: ['wrangler-state:/app/edge/.wrangler'],
     develop: {
       watch: [
         {
@@ -116,7 +116,7 @@ function buildWorkerService(component: Component, d1ComponentName: string | null
   return service;
 }
 
-/** Build a backend service block for compose.server.yaml */
+/** Build a Go server service block for compose.server.yaml */
 function buildBackendService(component: Component): Record<string, unknown> {
   return {
     build: {
@@ -164,14 +164,14 @@ function buildBackendService(component: Component): Record<string, unknown> {
   };
 }
 
-/** Build a d1-migrate service block for compose.cloudflare.yaml */
+/** Build a d1-migrate service block for compose.edge.yaml */
 function buildD1MigrateService(component: Component): Record<string, unknown> {
   return {
     build: {
       context: '.',
       dockerfile: `${component.path}/Dockerfile`,
     },
-    volumes: ['wrangler-state:/app/cloudflare/.wrangler'],
+    volumes: ['wrangler-state:/app/edge/.wrangler'],
   };
 }
 
@@ -215,19 +215,19 @@ export async function updateCompose(
       await updateComposeYaml(projectRoot, component);
       break;
 
-    case 'backend':
+    case 'go':
       await updateComposeServer(projectRoot, component);
       await ensureInclude(projectRoot, 'compose.server.yaml');
       break;
 
     case 'worker':
       await updateComposeCloudflare(projectRoot, component, d1Component ? d1Component.name : null);
-      await ensureInclude(projectRoot, 'compose.cloudflare.yaml');
+      await ensureInclude(projectRoot, 'compose.edge.yaml');
       break;
 
     case 'd1':
       await updateComposeCloudflareD1(projectRoot, component);
-      await ensureInclude(projectRoot, 'compose.cloudflare.yaml');
+      await ensureInclude(projectRoot, 'compose.edge.yaml');
       break;
   }
 }
@@ -278,7 +278,7 @@ async function updateComposeCloudflare(
   component: Component,
   d1ComponentName: string | null,
 ): Promise<void> {
-  const filePath = path.join(projectRoot, 'compose.cloudflare.yaml');
+  const filePath = path.join(projectRoot, 'compose.edge.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);
@@ -300,7 +300,7 @@ async function updateComposeCloudflareD1(
   projectRoot: string,
   component: Component,
 ): Promise<void> {
-  const filePath = path.join(projectRoot, 'compose.cloudflare.yaml');
+  const filePath = path.join(projectRoot, 'compose.edge.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);

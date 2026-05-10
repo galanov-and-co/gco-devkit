@@ -1,13 +1,10 @@
-# GitHub Actions Storage Cleanup
-#
-# Thin caller of the shared cleanup-storage workflow in gco-devkit.
 # Prevents storage quota exhaustion via scheduled daily cleanup.
 
 name: Common - Storage Cleanup
 
 on:
   schedule:
-    # Daily at 11:30 Asia/Bangkok (04:30 UTC), offset from other scheduled workflows
+    # Daily at 11:30 Asia/Bangkok (04:30 UTC)
     - cron: '30 4 * * *'
 
   workflow_dispatch:

@@ -41,8 +41,8 @@ path-prefix routing without Docker.
 When `STANDALONE_DEV` is not set (the Docker Compose path), the proxy is disabled -- Traefik
 handles `/api` and `/edge` routing.
 
-You must run the API server separately (e.g., `go run ./cmd/main.go` from `backend/api/`, or
-`pnpm wrangler dev` from `cloudflare/workers/api/`).
+You must run the API server separately (e.g., `go run ./cmd/main.go` from `server/api/`, or
+`pnpm wrangler dev` from `edge/workers/api/`).
 
 ---
 

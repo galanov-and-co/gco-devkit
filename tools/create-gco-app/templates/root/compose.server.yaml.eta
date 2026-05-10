@@ -17,7 +17,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-<% for (const comp of it.components.filter(c => c.type === 'backend')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'go')) { -%>
 
   <%= comp.name %>:
     build:

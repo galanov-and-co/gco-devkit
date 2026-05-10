@@ -645,7 +645,7 @@ phases (Workers API, then frontend integration) followed by a cross-facet review
 
 **Quality Assurance:**
 
-- [ ] Run `pnpm quality:local` from `cloudflare/workers/api/`
+- [ ] Run `pnpm quality:local` from `edge/workers/api/`
 - [ ] Manual test: curl endpoints against local dev server
 
 **Progress:**
@@ -709,7 +709,7 @@ phases (Workers API, then frontend integration) followed by a cross-facet review
 
 **Quality Assurance:**
 
-- [ ] Run `pnpm quality:local` from `cloudflare/workers/api/`
+- [ ] Run `pnpm quality:local` from `edge/workers/api/`
 - [ ] Run `pnpm quality:local` from `frontend/`
 
 **Progress:**

@@ -4,13 +4,13 @@ import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 
-/** A single project component (frontend, worker, backend, d1). */
+/** A single project component (frontend, worker, go, d1). */
 export interface Component {
   /** Short identifier, e.g. "api", "main", "notifications" */
   name: string;
   /** Component type */
-  type: 'frontend' | 'worker' | 'backend' | 'd1';
-  /** Workspace-relative path, e.g. "cloudflare/workers/api" */
+  type: 'frontend' | 'worker' | 'go' | 'd1';
+  /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
 }
 
@@ -28,7 +28,7 @@ export interface TemplateContext {
   hasComponentType?: Partial<{
     frontend: boolean;
     worker: boolean;
-    backend: boolean;
+    go: boolean;
     d1: boolean;
     e2e: boolean;
   }>;

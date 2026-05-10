@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       service-path:
-        description: 'Service directory (e.g., backend/api)'
+        description: 'Service directory (e.g., server/api)'
         required: true
         type: string
       environment:

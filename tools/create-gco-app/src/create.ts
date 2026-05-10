@@ -41,7 +41,7 @@ export interface CreateOptions {
   components: {
     frontend?: string[];
     worker?: string[];
-    backend?: string[];
+    go?: string[];
     d1?: string[];
   };
   includeE2e: boolean;
@@ -100,7 +100,7 @@ const ROOT_SKIP_ALWAYS = new Set([
   'lefthook.yml.eta',
   'compose.yaml.eta',
   'compose.server.yaml.eta',
-  'compose.cloudflare.yaml.eta',
+  'compose.edge.yaml.eta',
   // package.json written manually
   'package.json.eta',
   // .gitkeep is a placeholder — don't copy it
@@ -226,7 +226,7 @@ async function writeInitialConfigs(
     hasComponentType: {
       frontend: false,
       worker: false,
-      backend: false,
+      go: false,
       d1: false,
       e2e: false,
     },
@@ -249,7 +249,7 @@ async function writeInitialConfigs(
     hasComponentType: {
       frontend: false,
       worker: false,
-      backend: false,
+      go: false,
       d1: false,
       e2e: false,
     },
@@ -401,7 +401,7 @@ export async function createProject(options: CreateOptions): Promise<void> {
   const componentEntries: [ComponentType, string][] = [
     ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
-    ...((components.backend ?? []).map((name) => ['backend', name] as [ComponentType, string])),
+    ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
     ...((components.d1 ?? []).map((name) => ['d1', name] as [ComponentType, string])),
   ];
 
@@ -429,7 +429,7 @@ export async function createProject(options: CreateOptions): Promise<void> {
     hasComponentType: {
       frontend: false,
       worker: false,
-      backend: false,
+      go: false,
       d1: false,
       e2e: includeE2e,
     },
@@ -449,7 +449,7 @@ export async function createProject(options: CreateOptions): Promise<void> {
       hasComponentType: {
         frontend: requestedComponents.some((c) => c.type === 'frontend'),
         worker: requestedComponents.some((c) => c.type === 'worker'),
-        backend: requestedComponents.some((c) => c.type === 'backend'),
+        go: requestedComponents.some((c) => c.type === 'go'),
         d1: requestedComponents.some((c) => c.type === 'd1'),
         e2e: true,
       },

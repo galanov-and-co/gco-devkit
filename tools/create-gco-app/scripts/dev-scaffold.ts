@@ -24,12 +24,12 @@ const DEV_SCAFFOLD_ROOT = path.join(PACKAGE_ROOT, '.dev-scaffold');
 const DEFAULT_PROJECT_NAME = 'dev-app';
 const DEFAULT_ORG = 'galanov-and-co';
 const DEFAULT_DOMAIN = 'dev.local';
-const DEFAULT_COMPONENTS = 'frontend:main,worker:api,backend:api,d1:main';
+const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:api,d1:main';
 
 const COMPONENT_TYPES = new Set<ComponentType>([
   'frontend',
   'worker',
-  'backend',
+  'go',
   'd1',
 ]);
 
@@ -91,7 +91,7 @@ export function parseComponents(spec: string): ComponentsByType {
   const components: ComponentsByType = {
     frontend: [],
     worker: [],
-    backend: [],
+    go: [],
     d1: [],
   };
 

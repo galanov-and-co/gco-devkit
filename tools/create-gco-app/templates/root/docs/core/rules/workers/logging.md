@@ -5,7 +5,7 @@ description: "Workers logging rules for application-level structured logs"
 # Workers Logging
 
 **Last Updated:** 2026-04-06
-**Overview:** [Workers Logging Overview](../../overview/cloudflare/logging.md) — native vs application logging layers
+**Overview:** [Workers Logging Overview](../../overview/edge/logging.md) — native vs application logging layers
 
 ---
 

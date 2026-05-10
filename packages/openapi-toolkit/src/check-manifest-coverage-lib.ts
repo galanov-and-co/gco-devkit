@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseConfig } from "./config-parser.js";
 
 /**
- * Walk `cloudflare/workers/*` directories.
+ * Walk `edge/workers/*` directories.
  * Returns relative paths (from REPO_ROOT) for any service whose package.json
  * contains an `openapi:codegen` script.
  */
@@ -41,22 +41,22 @@ export function discoverWorkersServices(
 }
 
 /**
- * Walk `backend/*` directories (one level deep).
+ * Walk `server/*` directories (one level deep).
  * Returns relative paths (from REPO_ROOT) for any service whose Makefile
  * contains an `openapi-codegen` target.
  */
 export function discoverGoServices(
-  backendRoot: string,
+  serverRoot: string,
   repoRoot: string,
 ): string[] {
   const results: string[] = [];
-  if (!fs.existsSync(backendRoot)) {
+  if (!fs.existsSync(serverRoot)) {
     return results;
   }
-  for (const entry of fs.readdirSync(backendRoot, { withFileTypes: true })) {
+  for (const entry of fs.readdirSync(serverRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    // Walk one level deeper (e.g., backend/api/)
-    const serviceDir = path.join(backendRoot, entry.name);
+    // Walk one level deeper (e.g., server/api/)
+    const serviceDir = path.join(serverRoot, entry.name);
     const makefilePath = path.join(serviceDir, "Makefile");
     if (fs.existsSync(makefilePath)) {
       const content = fs.readFileSync(makefilePath, "utf8");
@@ -64,7 +64,7 @@ export function discoverGoServices(
         results.push(path.relative(repoRoot, serviceDir));
       }
     } else {
-      // Try one more level for nested services (e.g., backend/worker/api/)
+      // Try one more level for nested services (e.g., server/group/api/)
       try {
         for (const sub of fs.readdirSync(serviceDir, { withFileTypes: true })) {
           if (!sub.isDirectory()) continue;

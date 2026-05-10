@@ -24,7 +24,7 @@ RUN pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
 WORKDIR /app/<%= it.componentPath %>
 
-RUN mkdir -p /app/cloudflare/.wrangler && chown node:node /app/cloudflare/.wrangler
+RUN mkdir -p /app/edge/.wrangler && chown node:node /app/edge/.wrangler
 
 USER node
 

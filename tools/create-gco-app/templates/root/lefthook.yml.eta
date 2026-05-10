@@ -68,7 +68,7 @@ pre-commit:
 
 <% } -%>
 <% } -%>
-<% if (it.hasComponentType.worker || it.hasComponentType.backend) { -%>
+<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
     # OpenAPI codegen drift check — scoped to spec/config changes only.
     openapi-codegen-check:
       glob: 'packages/openapi/{config,server,edge,common}.yaml'

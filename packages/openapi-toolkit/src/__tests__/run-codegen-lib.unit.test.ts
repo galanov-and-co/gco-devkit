@@ -29,13 +29,13 @@ function makeConfigYaml(openapiDir: string): string {
   return `
 components:
   - name: backend-api
-    path: backend/api
+    path: server/api
     api:
       openapi: server.yaml
       prefix: /api
 
   - name: workers-api
-    path: cloudflare/workers/api
+    path: edge/workers/api
     api:
       openapi: edge.yaml
       prefix: /edge
@@ -94,7 +94,7 @@ describe("loadComponents", () => {
   test("returned components have path and api fields", () => {
     const { configPath, openapiDir } = writeConfig();
     const [first] = loadComponents(configPath, openapiDir);
-    expect(first?.path).toBe("backend/api");
+    expect(first?.path).toBe("server/api");
     expect(first?.api).toBeDefined();
   });
 
@@ -140,7 +140,7 @@ describe("loadComponents", () => {
 
 describe("detectLanguage", () => {
   test("returns go when only Makefile is present", () => {
-    const serviceDir = path.join(tmpDir, "backend/api");
+    const serviceDir = path.join(tmpDir, "server/api");
     fs.mkdirSync(serviceDir, { recursive: true });
     fs.writeFileSync(path.join(serviceDir, "Makefile"), "build:\n\tgo build\n");
     expect(detectLanguage(serviceDir)).toBe("go");
@@ -196,10 +196,10 @@ describe("resolveComponent", () => {
   }
 
   test("resolves Go component with language defaults", () => {
-    makeGoDir("backend/api");
+    makeGoDir("server/api");
     const component = {
       name: "backend-api",
-      path: "backend/api",
+      path: "server/api",
       api: { openapi: "server.yaml", prefix: "/api" },
     };
     const resolved = resolveComponent(component, tmpDir);
@@ -207,14 +207,14 @@ describe("resolveComponent", () => {
     expect(resolved.runner).toBe("make");
     expect(resolved.target).toBe("openapi-codegen");
     expect(resolved.check).toBe("openapi-codegen-check");
-    expect(resolved.path).toBe("backend/api");
+    expect(resolved.path).toBe("server/api");
   });
 
   test("resolves TS component with language defaults", () => {
-    makeTsDir("cloudflare/workers/api");
+    makeTsDir("edge/workers/api");
     const component = {
       name: "workers-api",
-      path: "cloudflare/workers/api",
+      path: "edge/workers/api",
       api: { openapi: "edge.yaml", prefix: "/edge" },
     };
     const resolved = resolveComponent(component, tmpDir);
@@ -237,15 +237,15 @@ describe("resolveComponent", () => {
   });
 
   test("path is used as display identifier (no id field in result)", () => {
-    makeTsDir("cloudflare/workers/api");
+    makeTsDir("edge/workers/api");
     const component = {
       name: "workers-api",
-      path: "cloudflare/workers/api",
+      path: "edge/workers/api",
       api: { openapi: "edge.yaml", prefix: "/edge" },
     };
     const resolved = resolveComponent(component, tmpDir);
     expect(resolved).not.toHaveProperty("id");
-    expect(resolved.path).toBe("cloudflare/workers/api");
+    expect(resolved.path).toBe("edge/workers/api");
   });
 });
 
@@ -294,8 +294,8 @@ describe("validateComponentCompliance", () => {
       "openapi:codegen:check": "node scripts/codegen.mjs --check",
     };
     const consumers = [
-      makeGoConsumer("backend/api", goMakefile),
-      makeTsConsumer("cloudflare/workers/api", tsScripts),
+      makeGoConsumer("server/api", goMakefile),
+      makeTsConsumer("edge/workers/api", tsScripts),
     ];
     expect(validateComponentCompliance(consumers, tmpDir)).toEqual([]);
   });
@@ -303,27 +303,27 @@ describe("validateComponentCompliance", () => {
   test("returns error when Go Makefile is missing the codegen target", () => {
     const makefile =
       ".PHONY: openapi-codegen-check\nopenapi-codegen-check:\n\t...\n";
-    const consumer = makeGoConsumer("backend/api", makefile);
+    const consumer = makeGoConsumer("server/api", makefile);
     const errors = validateComponentCompliance([consumer], tmpDir);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatch(/backend\/api/);
+    expect(errors[0]).toMatch(/server\/api/);
     expect(errors[0]).toMatch(/openapi-codegen/);
     expect(errors[0]).toMatch(/missing target/);
   });
 
   test("returns error when Go Makefile is missing the check target", () => {
     const makefile = ".PHONY: openapi-codegen\nopenapi-codegen:\n\t...\n";
-    const consumer = makeGoConsumer("backend/api", makefile);
+    const consumer = makeGoConsumer("server/api", makefile);
     const errors = validateComponentCompliance([consumer], tmpDir);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/openapi-codegen-check/);
   });
 
   test("returns error when Go Makefile does not exist", () => {
-    const abs = path.join(tmpDir, "backend/no-makefile");
+    const abs = path.join(tmpDir, "server/no-makefile");
     fs.mkdirSync(abs, { recursive: true });
     const consumer: Consumer = {
-      path: "backend/no-makefile",
+      path: "server/no-makefile",
       language: "go",
       runner: "make",
       target: "openapi-codegen",
@@ -346,7 +346,7 @@ describe("validateComponentCompliance", () => {
   });
 
   test("returns error when TS package.json is missing the check script", () => {
-    const consumer = makeTsConsumer("cloudflare/workers/api", {
+    const consumer = makeTsConsumer("edge/workers/api", {
       "openapi:codegen": "node scripts/codegen.mjs",
     });
     const errors = validateComponentCompliance([consumer], tmpDir);
@@ -373,8 +373,8 @@ describe("validateComponentCompliance", () => {
     const brokenMakefile = "build:\n\tgo build\n"; // no openapi targets
     const brokenScripts = { build: "tsc" }; // no openapi scripts
     const consumers = [
-      makeGoConsumer("backend/api", brokenMakefile),
-      makeTsConsumer("cloudflare/workers/api", brokenScripts),
+      makeGoConsumer("server/api", brokenMakefile),
+      makeTsConsumer("edge/workers/api", brokenScripts),
     ];
     const errors = validateComponentCompliance(consumers, tmpDir);
     expect(errors.length).toBeGreaterThanOrEqual(3); // 2 Go + 1 TS minimum

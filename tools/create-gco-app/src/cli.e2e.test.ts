@@ -132,7 +132,7 @@ describe('6.2 create — all component types smoke test', () => {
         '--domain', 'test.dev',
         '--frontend', 'main',
         '--worker', 'api',
-        '--backend', 'svc',
+        '--go', 'svc',
         '--d1', 'main',
         '--no-install', '--no-git',
       ],
@@ -151,9 +151,9 @@ describe('6.2 create — all component types smoke test', () => {
 
     // Component directories
     expect(await fileExists(path.join(projectDir, 'frontend', 'main', 'package.json')), 'frontend/main/package.json').toBe(true);
-    expect(await fileExists(path.join(projectDir, 'cloudflare', 'workers', 'api', 'package.json')), 'cloudflare/workers/api/package.json').toBe(true);
-    expect(await fileExists(path.join(projectDir, 'backend', 'svc', 'go.mod')), 'backend/svc/go.mod').toBe(true);
-    expect(await fileExists(path.join(projectDir, 'cloudflare', 'd1', 'main', 'package.json')), 'cloudflare/d1/main/package.json').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'edge', 'workers', 'api', 'package.json')), 'edge/workers/api/package.json').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'server', 'svc', 'go.mod')), 'server/svc/go.mod').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'edge', 'd1', 'main', 'package.json')), 'edge/d1/main/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'e2e', 'package.json')), 'e2e/package.json').toBe(true);
     expect(await fileExists(path.join(projectDir, 'e2e', 'smoke.e2e.test.ts')), 'e2e/smoke.e2e.test.ts').toBe(true);
 
@@ -171,7 +171,7 @@ describe('6.2 create — all component types smoke test', () => {
 // ─── 6.3 create minimal (frontend only) ──────────────────────────────────────
 
 describe('6.3 create — frontend-only minimal project', () => {
-  it('creates frontend and e2e, omits backend and cloudflare', async () => {
+  it('creates frontend and e2e, omits server and edge', async () => {
     const result = await runCLI(
       [
         'create', 'my-frontend',
@@ -192,16 +192,16 @@ describe('6.3 create — frontend-only minimal project', () => {
     expect(await dirExists(path.join(projectDir, 'e2e')), 'e2e').toBe(true);
 
     // Absent
-    expect(await dirExists(path.join(projectDir, 'backend')), 'backend should not exist').toBe(false);
-    expect(await dirExists(path.join(projectDir, 'cloudflare')), 'cloudflare should not exist').toBe(false);
+    expect(await dirExists(path.join(projectDir, 'server')), 'server should not exist').toBe(false);
+    expect(await dirExists(path.join(projectDir, 'edge')), 'edge should not exist').toBe(false);
     expect(await fileExists(path.join(projectDir, 'compose.server.yaml')), 'compose.server.yaml should not exist').toBe(false);
     expect(
-      await fileExists(path.join(projectDir, '.github', 'workflows', 'backend-deploy.yml')),
-      'backend-deploy.yml should not exist',
+      await fileExists(path.join(projectDir, '.github', 'workflows', 'go-deploy.yml')),
+      'go-deploy.yml should not exist',
     ).toBe(false);
   });
 
-  it('does not create compose.cloudflare.yaml for frontend-only', async () => {
+  it('does not create compose.edge.yaml for frontend-only', async () => {
     const { exitCode, stderr } = await runCLI(
       [
         'create', 'fe-only',
@@ -215,7 +215,7 @@ describe('6.3 create — frontend-only minimal project', () => {
     expect(exitCode, `stderr: ${stderr}`).toBe(0);
 
     const projectDir = path.join(tmpDir, 'fe-only');
-    expect(await fileExists(path.join(projectDir, 'compose.cloudflare.yaml'))).toBe(false);
+    expect(await fileExists(path.join(projectDir, 'compose.edge.yaml'))).toBe(false);
   });
 });
 
@@ -318,12 +318,12 @@ describe('6.6 add — worker to existing project', () => {
     expect(addResult.exitCode, `add failed: ${addResult.stderr}`).toBe(0);
 
     // Assertions
-    expect(await dirExists(path.join(projectDir, 'cloudflare', 'workers', 'notifications')), 'worker dir').toBe(true);
+    expect(await dirExists(path.join(projectDir, 'edge', 'workers', 'notifications')), 'worker dir').toBe(true);
 
     const wsContent = await readText(path.join(projectDir, 'pnpm-workspace.yaml'));
-    expect(wsContent).toContain('cloudflare/workers/*');
+    expect(wsContent).toContain('edge/workers/*');
 
-    expect(await fileExists(path.join(projectDir, 'compose.cloudflare.yaml')), 'compose.cloudflare.yaml').toBe(true);
+    expect(await fileExists(path.join(projectDir, 'compose.edge.yaml')), 'compose.edge.yaml').toBe(true);
     expect(
       await fileExists(path.join(projectDir, '.github', 'workflows', 'worker-notifications-ci.yml')),
       'worker-notifications-ci.yml',
@@ -333,7 +333,7 @@ describe('6.6 add — worker to existing project', () => {
     expect(await fileExists(path.join(projectDir, '.github', 'release-please-config.json')), 'release-please-config.json').toBe(true);
     const releasePleaseConfig = await readJson(path.join(projectDir, '.github', 'release-please-config.json')) as Record<string, unknown>;
     const packages = releasePleaseConfig['packages'] as Record<string, unknown>;
-    expect(packages['cloudflare/workers/notifications'], 'notifications worker in release-please-config').toBeDefined();
+    expect(packages['edge/workers/notifications'], 'notifications worker in release-please-config').toBeDefined();
 
     // Renovate root config exists; component additions do not need path-specific dependency config.
     expect(await fileExists(path.join(projectDir, 'renovate.json')), 'renovate.json').toBe(true);
@@ -377,7 +377,7 @@ describe('6.7 add — duplicate component fails', () => {
 // ─── 6.8 add multi-component test ────────────────────────────────────────────
 
 describe('6.8 add — multiple components accumulate in config', () => {
-  it('adds frontend admin + backend payments, both appear in workspace and manifest', async () => {
+  it('adds frontend admin + go payments, both appear in workspace and manifest', async () => {
     // Create minimal project
     await runCLI(
       [
@@ -396,24 +396,24 @@ describe('6.8 add — multiple components accumulate in config', () => {
     const addFe = await runCLI(['add', 'frontend', 'admin'], { cwd: projectDir });
     expect(addFe.exitCode, `add frontend admin failed: ${addFe.stderr}`).toBe(0);
 
-    // Add backend payments
-    const addBe = await runCLI(['add', 'backend', 'payments'], { cwd: projectDir });
-    expect(addBe.exitCode, `add backend payments failed: ${addBe.stderr}`).toBe(0);
+    // Add go payments
+    const addBe = await runCLI(['add', 'go', 'payments'], { cwd: projectDir });
+    expect(addBe.exitCode, `add go payments failed: ${addBe.stderr}`).toBe(0);
 
     // Both component directories exist
     expect(await dirExists(path.join(projectDir, 'frontend', 'admin')), 'frontend/admin').toBe(true);
-    expect(await dirExists(path.join(projectDir, 'backend', 'payments')), 'backend/payments').toBe(true);
+    expect(await dirExists(path.join(projectDir, 'server', 'payments')), 'server/payments').toBe(true);
 
     // pnpm-workspace.yaml contains frontend glob (already had it from initial project)
     const wsContent = await readText(path.join(projectDir, 'pnpm-workspace.yaml'));
     expect(wsContent).toContain('frontend/*');
 
-    // Manifest has all three frontend components + backend
+    // Manifest has all three frontend components + go
     const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
     const components = spec['components'] as { type: string; name: string }[];
 
     const frontendNames = components.filter((c) => c.type === 'frontend').map((c) => c.name);
-    const backendNames = components.filter((c) => c.type === 'backend').map((c) => c.name);
+    const backendNames = components.filter((c) => c.type === 'go').map((c) => c.name);
     expect(frontendNames).toContain('main');
     expect(frontendNames).toContain('admin');
     expect(backendNames).toContain('payments');
@@ -431,7 +431,7 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
         '--domain', 'test.dev',
         '--frontend', 'main',
         '--worker', 'api',
-        '--backend', 'svc',
+        '--go', 'svc',
         '--d1', 'main',
         '--no-install', '--no-git',
       ],
@@ -447,16 +447,16 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
       'pnpm-workspace.yaml',
       'compose.yaml',
       'compose.server.yaml',
-      'compose.cloudflare.yaml',
+      'compose.edge.yaml',
       'lefthook.yml',
       '.github/workflows/renovate.yml',
       // Root workflow files
       '.github/workflows/release.yml',
-      '.github/workflows/backend-deploy.yml',
+      '.github/workflows/go-deploy.yml',
       '.github/workflows/worker-deploy.yml',
       // Component workflow files (all component types present in 6.12)
       '.github/workflows/worker-api-ci.yml',
-      '.github/workflows/backend-svc-ci.yml',
+      '.github/workflows/go-svc-ci.yml',
       '.github/workflows/frontend-main-ci.yml',
     ];
 

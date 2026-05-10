@@ -7,7 +7,7 @@
 <%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); -%>
 <%   } else if (comp.type === 'worker') { -%>
 <%     pkgs.push({ path: comp.path, type: 'node', component: comp.name }); -%>
-<%   } else if (comp.type === 'backend') { -%>
+<%   } else if (comp.type === 'go') { -%>
 <%     pkgs.push({ path: comp.path, type: 'go', component: comp.name }); -%>
 <%   } -%>
 <% } -%>

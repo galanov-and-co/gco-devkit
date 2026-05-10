@@ -34,7 +34,7 @@ afterEach(async () => {
 
 describe('checkConfigPlaceholders — worker/d1', () => {
   it('reports placeholder database IDs in wrangler.toml', async () => {
-    const workerDir = path.join(tmpDir, 'cloudflare/workers/api');
+    const workerDir = path.join(tmpDir, 'edge/workers/api');
     await mkdir(workerDir, { recursive: true });
     await writeFile(
       path.join(workerDir, 'wrangler.toml'),
@@ -42,14 +42,14 @@ describe('checkConfigPlaceholders — worker/d1', () => {
       'utf-8',
     );
 
-    const results = await checkConfigPlaceholders(workerDir, 'worker', 'cloudflare/workers/api');
+    const results = await checkConfigPlaceholders(workerDir, 'worker', 'edge/workers/api');
     expect(results).toHaveLength(1);
     expect(results[0]!.message).toBe('D1 database ID is a placeholder');
     expect(results[0]!.line).toBe(3);
   });
 
   it('reports multiple placeholder IDs', async () => {
-    const d1Dir = path.join(tmpDir, 'cloudflare/d1/main');
+    const d1Dir = path.join(tmpDir, 'edge/d1/main');
     await mkdir(d1Dir, { recursive: true });
     await writeFile(
       path.join(d1Dir, 'wrangler.toml'),
@@ -57,12 +57,12 @@ describe('checkConfigPlaceholders — worker/d1', () => {
       'utf-8',
     );
 
-    const results = await checkConfigPlaceholders(d1Dir, 'd1', 'cloudflare/d1/main');
+    const results = await checkConfigPlaceholders(d1Dir, 'd1', 'edge/d1/main');
     expect(results).toHaveLength(2);
   });
 
   it('passes when database IDs are set', async () => {
-    const workerDir = path.join(tmpDir, 'cloudflare/workers/api');
+    const workerDir = path.join(tmpDir, 'edge/workers/api');
     await mkdir(workerDir, { recursive: true });
     await writeFile(
       path.join(workerDir, 'wrangler.toml'),
@@ -70,15 +70,15 @@ describe('checkConfigPlaceholders — worker/d1', () => {
       'utf-8',
     );
 
-    const results = await checkConfigPlaceholders(workerDir, 'worker', 'cloudflare/workers/api');
+    const results = await checkConfigPlaceholders(workerDir, 'worker', 'edge/workers/api');
     expect(results).toHaveLength(0);
   });
 
   it('returns empty results when wrangler.toml is missing', async () => {
-    const workerDir = path.join(tmpDir, 'cloudflare/workers/api');
+    const workerDir = path.join(tmpDir, 'edge/workers/api');
     await mkdir(workerDir, { recursive: true });
 
-    const results = await checkConfigPlaceholders(workerDir, 'worker', 'cloudflare/workers/api');
+    const results = await checkConfigPlaceholders(workerDir, 'worker', 'edge/workers/api');
     expect(results).toHaveLength(0);
   });
 
@@ -206,7 +206,7 @@ describe('checkSeoReadiness', () => {
 describe('checkProject', () => {
   it('runs checks for all components in the manifest', async () => {
     // Set up a minimal project with a worker component
-    const workerDir = path.join(tmpDir, 'cloudflare/workers/api');
+    const workerDir = path.join(tmpDir, 'edge/workers/api');
     await mkdir(workerDir, { recursive: true });
     await writeFile(
       path.join(workerDir, 'wrangler.toml'),
@@ -220,13 +220,13 @@ describe('checkProject', () => {
         org: 'test-org',
         domain: 'test.dev',
         components: [
-          { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
+          { name: 'api', type: 'worker', path: 'edge/workers/api' },
         ],
       },
     };
 
     const results = await checkProject(tmpDir, manifest);
-    const workerResults = results.get('cloudflare/workers/api');
+    const workerResults = results.get('edge/workers/api');
     expect(workerResults).toBeDefined();
     expect(workerResults!.length).toBeGreaterThan(0);
   });
@@ -237,7 +237,7 @@ describe('checkProject', () => {
 describe('formatResults', () => {
   it('outputs "All checks passed" when there are no issues', () => {
     const results = new Map([
-      ['cloudflare/workers/api', []],
+      ['edge/workers/api', []],
     ]);
     const { output, hasIssues } = formatResults('my-project', results);
     expect(hasIssues).toBe(false);
@@ -247,9 +247,9 @@ describe('formatResults', () => {
 
   it('outputs issue details with location and action', () => {
     const results = new Map([
-      ['cloudflare/workers/api', [
+      ['edge/workers/api', [
         {
-          component: 'cloudflare/workers/api',
+          component: 'edge/workers/api',
           file: 'wrangler.toml',
           line: 3,
           message: 'D1 database ID is a placeholder',
@@ -266,7 +266,7 @@ describe('formatResults', () => {
 
   it('counts issues across multiple components', () => {
     const results = new Map([
-      ['cloudflare/workers/api', [
+      ['edge/workers/api', [
         { component: 'api', file: 'wrangler.toml', line: 1, message: 'issue 1', action: 'fix 1' },
         { component: 'api', file: 'wrangler.toml', line: 2, message: 'issue 2', action: 'fix 2' },
       ]],

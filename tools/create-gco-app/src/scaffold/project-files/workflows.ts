@@ -16,7 +16,7 @@ type WorkflowType = Exclude<Component['type'], 'd1'>;
 const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = [
   'frontend',
   'worker',
-  'backend',
+  'go',
 ];
 
 async function collectFiles(dir: string): Promise<string[]> {
@@ -64,7 +64,7 @@ function shouldRenderCommonWorkflow(
 ): boolean {
   if (fileName === 'e2e-ci.yml.eta') return includeE2e;
   if (fileName === 'openapi-ci.yml.eta') {
-    return hasComponent(components, 'backend') || hasComponent(components, 'worker');
+    return hasComponent(components, 'go') || hasComponent(components, 'worker');
   }
   return true;
 }
@@ -97,7 +97,7 @@ function buildWorkflowContext(
       ...context.hasComponentType,
       frontend: hasComponent(components, 'frontend'),
       worker: hasComponent(components, 'worker'),
-      backend: hasComponent(components, 'backend'),
+      go: hasComponent(components, 'go'),
       d1: hasComponent(components, 'd1'),
       e2e: includeE2e,
     },
@@ -114,8 +114,8 @@ export interface RenderWorkflowOptions {
  *
  * Layout conventions:
  * - `common/` renders once, with small feature gates for e2e/openapi.
- * - `{frontend,worker,backend}/ci-like.yml.eta` renders once per component.
- * - `{worker,backend}/deploy.yml.eta` renders once per component type.
+ * - `{frontend,worker,go}/ci-like.yml.eta` renders once per component.
+ * - `{worker,go}/deploy.yml.eta` renders once per component type.
  */
 export async function renderWorkflows(
   projectRoot: string,

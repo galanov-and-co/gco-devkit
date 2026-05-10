@@ -16,7 +16,7 @@ Project-level constraints are defined in [Project Tech Stack](../tech-stack.md).
 | Tool       | Role                                                                             |
 |------------|----------------------------------------------------------------------------------|
 | TypeScript | Strict mode, no `any`, all exports typed                                         |
-| pnpm       | Exclusive package manager. All commands run from `cloudflare/workers/{service}/` |
+| pnpm       | Exclusive package manager. All commands run from `edge/workers/{service}/` |
 
 ---
 
@@ -41,8 +41,8 @@ being the sole compute layer.
 | Drizzle ORM | Type-safe ORM for D1 (SQLite). Schema defined in TypeScript   |
 | Drizzle Kit | CLI for generating SQL migrations from Drizzle schema changes |
 
-Schema definitions: `@d1/main/schema` (colocated in `cloudflare/d1/main/src/schema/`).
-Migration SQL: `cloudflare/d1/{database}/migrations/` (applied by Wrangler).
+Schema definitions: `@d1/main/schema` (colocated in `edge/d1/main/src/schema/`).
+Migration SQL: `edge/d1/{database}/migrations/` (applied by Wrangler).
 
 ---
 
@@ -137,7 +137,7 @@ This list highlights the most commonly used services, but it isn’t exhaustive.
 
 ## 8. Architecture Strategy
 
-The `cloudflare/workers/api/` service is structured as a **modulith** — a single Worker composed of domain modules
+The `edge/workers/api/` service is structured as a **modulith** — a single Worker composed of domain modules
 sharing one D1
 database, designed for future extraction into separate Workers via Service Bindings.
 

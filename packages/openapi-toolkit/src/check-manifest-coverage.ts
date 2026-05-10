@@ -1,8 +1,8 @@
 /**
  * CI manifest divergence check.
  *
- * Walks `cloudflare/workers/*` for any package.json with an `openapi:codegen` script
- * and `backend/*` for any Makefile with an `openapi-codegen` target, then asserts
+ * Walks `edge/workers/*` for any package.json with an `openapi:codegen` script
+ * and `server/*` for any Makefile with an `openapi-codegen` target, then asserts
  * each service path is listed in `packages/openapi/config.yaml` components.
  *
  * Exits non-zero if any service is missing from the config.
@@ -24,12 +24,12 @@ const REPO_ROOT = path.resolve(__dirname, "../../..");
 
 const configPath = resolveConfigPath(REPO_ROOT);
 const openapiDir = path.join(REPO_ROOT, "packages/openapi");
-const workersRoot = path.join(REPO_ROOT, "cloudflare/workers");
-const backendRoot = path.join(REPO_ROOT, "backend");
+const workersRoot = path.join(REPO_ROOT, "edge/workers");
+const serverRoot = path.join(REPO_ROOT, "server");
 
 // Discover services
 const workersServices = discoverWorkersServices(workersRoot, REPO_ROOT);
-const goServices = discoverGoServices(backendRoot, REPO_ROOT);
+const goServices = discoverGoServices(serverRoot, REPO_ROOT);
 
 // Load config component paths (api-bearing components only)
 const componentPaths = loadComponentPaths(configPath, openapiDir);

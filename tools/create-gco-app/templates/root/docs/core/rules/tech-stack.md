@@ -15,7 +15,7 @@ pnpm workspaces with the following members:
 | Workspace       | Path           | Purpose                                                      |
 |-----------------|----------------|--------------------------------------------------------------|
 | Frontend        | `frontend/`    | Static-first web application                                 |
-| Backend         | `backend/*`    | Go services (not a pnpm member — uses Go toolchain directly) |
+| Backend         | `server/*`    | Go services (not a pnpm member — uses Go toolchain directly) |
 | Cloudflare      | `cloudflare/*` | Cloudflare resources (Workers, D1, etc.)                     |
 | Shared Packages | `packages/*`   | Shared tooling and configurations                            |
 | Full-Stack E2E  | `e2e/`         | Root-level Playwright E2E tests (full stack)                 |
@@ -34,7 +34,7 @@ Two compute layers (default stack includes both — projects may use either or b
 | **Go backend** | Go (net/http), self-hosted | Default primary compute — business logic, Postgres, API                                   |
 | **Cloudflare** | Workers (Hono), edge       | Cloudflare platform services, D1, KV, R2 (or primary compute in Cloudflare-only projects) |
 
-See [Backend Tech Stack](backend/tech-stack.md) and [Workers Tech Stack](workers/tech-stack.md) for per-facet rules.
+See [Backend Tech Stack](go/tech-stack.md) and [Workers Tech Stack](workers/tech-stack.md) for per-facet rules.
 
 ---
 
@@ -80,6 +80,6 @@ See [Shared Packages](packages/shared-packages.md) for dependency model and cons
 For detailed tooling per facet:
 
 - [Frontend Tech Stack](frontend/tech-stack.md)
-- [Backend Tech Stack](backend/tech-stack.md)
+- [Backend Tech Stack](go/tech-stack.md)
 - [Workers Tech Stack](workers/tech-stack.md)
 - Infrastructure rules: see the standalone infra repository

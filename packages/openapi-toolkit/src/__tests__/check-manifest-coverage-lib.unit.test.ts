@@ -47,13 +47,13 @@ function writeConfig(openapiDir: string, configContent?: string): string {
     `
 components:
   - name: backend-api
-    path: backend/api
+    path: server/api
     api:
       openapi: server.yaml
       prefix: /api
 
   - name: workers-api
-    path: cloudflare/workers/api
+    path: edge/workers/api
     api:
       openapi: edge.yaml
       prefix: /edge
@@ -149,10 +149,10 @@ describe("discoverWorkersServices", () => {
         build: "tsc",
       },
     });
-    writeTmp("cloudflare/workers/api/package.json", pkg);
-    const workersRoot = path.join(tmpDir, "cloudflare/workers");
+    writeTmp("edge/workers/api/package.json", pkg);
+    const workersRoot = path.join(tmpDir, "edge/workers");
     const results = discoverWorkersServices(workersRoot, tmpDir);
-    expect(results).toEqual(["cloudflare/workers/api"]);
+    expect(results).toEqual(["edge/workers/api"]);
   });
 
   test("ignores workers service without openapi:codegen script", () => {
@@ -160,8 +160,8 @@ describe("discoverWorkersServices", () => {
       name: "workers-other",
       scripts: { build: "tsc" },
     });
-    writeTmp("cloudflare/workers/other/package.json", pkg);
-    const workersRoot = path.join(tmpDir, "cloudflare/workers");
+    writeTmp("edge/workers/other/package.json", pkg);
+    const workersRoot = path.join(tmpDir, "edge/workers");
     const results = discoverWorkersServices(workersRoot, tmpDir);
     expect(results).toEqual([]);
   });
@@ -203,16 +203,16 @@ describe("discoverWorkersServices", () => {
 describe("discoverGoServices", () => {
   test("finds Go service with openapi-codegen target", () => {
     const makefile = `.PHONY: openapi-codegen\nopenapi-codegen:\n\toapi-codegen ...\n`;
-    writeTmp("backend/api/Makefile", makefile);
-    const backendRoot = path.join(tmpDir, "backend");
+    writeTmp("server/api/Makefile", makefile);
+    const backendRoot = path.join(tmpDir, "server");
     const results = discoverGoServices(backendRoot, tmpDir);
-    expect(results).toEqual(["backend/api"]);
+    expect(results).toEqual(["server/api"]);
   });
 
   test("ignores Go service without openapi-codegen target", () => {
     const makefile = `.PHONY: build\nbuild:\n\tgo build ./...\n`;
-    writeTmp("backend/worker/Makefile", makefile);
-    const backendRoot = path.join(tmpDir, "backend");
+    writeTmp("server/worker/Makefile", makefile);
+    const backendRoot = path.join(tmpDir, "server");
     const results = discoverGoServices(backendRoot, tmpDir);
     expect(results).toEqual([]);
   });
@@ -225,29 +225,29 @@ describe("discoverGoServices", () => {
   test("discovers multiple Go services", () => {
     const withTarget = `.PHONY: openapi-codegen\nopenapi-codegen:\n\toapi-codegen ...\n`;
     const withoutTarget = `.PHONY: build\nbuild:\n\tgo build\n`;
-    writeTmp("backend/api/Makefile", withTarget);
-    writeTmp("backend/worker/Makefile", withTarget);
-    writeTmp("backend/utils/Makefile", withoutTarget);
-    const backendRoot = path.join(tmpDir, "backend");
+    writeTmp("server/api/Makefile", withTarget);
+    writeTmp("server/worker/Makefile", withTarget);
+    writeTmp("server/utils/Makefile", withoutTarget);
+    const backendRoot = path.join(tmpDir, "server");
     const results = discoverGoServices(backendRoot, tmpDir);
     expect(results).toHaveLength(2);
-    expect(results).toContain("backend/api");
-    expect(results).toContain("backend/worker");
+    expect(results).toContain("server/api");
+    expect(results).toContain("server/worker");
   });
 
   test("discovers nested Go service (backend/group/service/Makefile)", () => {
     // Simulates a group-level directory with no Makefile that contains a sub-service
     const withTarget = `.PHONY: openapi-codegen\nopenapi-codegen:\n\toapi-codegen ...\n`;
-    writeTmp("backend/group/service/Makefile", withTarget);
+    writeTmp("server/group/service/Makefile", withTarget);
     // group/ itself has no Makefile — should look one level deeper
-    const backendRoot = path.join(tmpDir, "backend");
+    const backendRoot = path.join(tmpDir, "server");
     const results = discoverGoServices(backendRoot, tmpDir);
-    expect(results).toContain("backend/group/service");
+    expect(results).toContain("server/group/service");
   });
 
   test("ignores backend directory entries that are not directories", () => {
-    writeTmp("backend/README.md", "# Backend");
-    const backendRoot = path.join(tmpDir, "backend");
+    writeTmp("server/README.md", "# Backend");
+    const backendRoot = path.join(tmpDir, "server");
     const results = discoverGoServices(backendRoot, tmpDir);
     expect(results).toEqual([]);
   });
@@ -264,8 +264,8 @@ describe("loadComponentPaths", () => {
     const paths = loadComponentPaths(configPath, openapiDir);
     // backend-api and workers-api have api blocks; frontend does not
     expect(paths.size).toBe(2);
-    expect(paths.has("backend/api")).toBe(true);
-    expect(paths.has("cloudflare/workers/api")).toBe(true);
+    expect(paths.has("server/api")).toBe(true);
+    expect(paths.has("edge/workers/api")).toBe(true);
     // frontend has no api block — excluded
     expect(paths.has("frontend")).toBe(false);
   });
@@ -301,31 +301,31 @@ describe("loadComponentPaths", () => {
 
 describe("checkCoverage", () => {
   test("returns no missing when all discovered paths are in config", () => {
-    const discovered = ["backend/api", "cloudflare/workers/api"];
-    const componentPaths = new Set(["backend/api", "cloudflare/workers/api"]);
+    const discovered = ["server/api", "edge/workers/api"];
+    const componentPaths = new Set(["server/api", "edge/workers/api"]);
     const result = checkCoverage(discovered, componentPaths);
     expect(result.missing).toEqual([]);
-    expect(result.covered).toEqual(["backend/api", "cloudflare/workers/api"]);
+    expect(result.covered).toEqual(["server/api", "edge/workers/api"]);
     expect(result.discovered).toEqual(discovered);
   });
 
   test("returns missing paths not in config", () => {
-    const discovered = ["backend/api", "backend/worker"];
-    const componentPaths = new Set(["backend/api"]);
+    const discovered = ["server/api", "server/worker"];
+    const componentPaths = new Set(["server/api"]);
     const result = checkCoverage(discovered, componentPaths);
-    expect(result.missing).toEqual(["backend/worker"]);
-    expect(result.covered).toEqual(["backend/api"]);
+    expect(result.missing).toEqual(["server/worker"]);
+    expect(result.covered).toEqual(["server/api"]);
   });
 
   test("returns all as missing when config has no api-bearing components", () => {
-    const discovered = ["backend/api"];
+    const discovered = ["server/api"];
     const result = checkCoverage(discovered, new Set());
-    expect(result.missing).toEqual(["backend/api"]);
+    expect(result.missing).toEqual(["server/api"]);
     expect(result.covered).toEqual([]);
   });
 
   test("returns empty results when no services discovered", () => {
-    const result = checkCoverage([], new Set(["backend/api"]));
+    const result = checkCoverage([], new Set(["server/api"]));
     expect(result.missing).toEqual([]);
     expect(result.covered).toEqual([]);
     expect(result.discovered).toEqual([]);

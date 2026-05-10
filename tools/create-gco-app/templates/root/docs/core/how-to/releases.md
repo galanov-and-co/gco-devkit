@@ -79,8 +79,8 @@ to its release type and component name:
 {
   "packages": {
     "frontend": { "release-type": "node", "component": "frontend-template" },
-    "cloudflare/workers/api": { "release-type": "node", "component": "workers-api-template" },
-    "backend/api": { "release-type": "go", "component": "backend-api-template" }
+    "edge/workers/api": { "release-type": "node", "component": "workers-api-template" },
+    "server/api": { "release-type": "go", "component": "server-api-template" }
   }
 }
 ```

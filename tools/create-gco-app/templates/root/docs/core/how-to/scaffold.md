@@ -16,7 +16,7 @@ When starting a new project on the gco stack. This replaces the old "clone the t
 npx @galanov-and-co/create-gco-app create
 ```
 
-Prompts for: project name, GitHub org, root domain, component selection (frontend/worker/backend/d1),
+Prompts for: project name, GitHub org, root domain, component selection (frontend/worker/go/d1),
 and whether to include e2e tests. Runs `pnpm install` and `git init` automatically.
 
 ## Non-Interactive Mode
@@ -27,18 +27,18 @@ npx @galanov-and-co/create-gco-app create <project-name> \
   --domain my-product.dev \
   --frontend main \
   --worker api \
-  --backend api \
+  --go api \
   --no-e2e
 ```
 
-All `--frontend`, `--worker`, `--backend`, `--d1` flags are repeatable for multiple components of the
+All `--frontend`, `--worker`, `--go`, `--d1` flags are repeatable for multiple components of the
 same type. Use `--no-install` to skip `pnpm install`, `--no-git` to skip `git init`.
 
 ## What Gets Created
 
 - Root config files: `package.json`, `pnpm-workspace.yaml`, `lefthook.yml`, `compose.yaml`, `.mcp.json`,
   `CLAUDE.md`, `.claude/`, `.codex/`, `docs/`
-- One directory per selected component (e.g. `frontend/main/`, `cloudflare/workers/api/`)
+- One directory per selected component (e.g. `frontend/main/`, `edge/workers/api/`)
 - Per-component GitHub Actions workflows in `.github/workflows/`
 - Root CI workflows, Release Please config, Renovate config
 - e2e scaffold in `e2e/` (if selected)
@@ -57,7 +57,7 @@ Then follow `docs/core/how-to/setup.md` to configure secrets and deploy targets.
 
 ```bash
 npx @galanov-and-co/create-gco-app add worker notifications
-npx @galanov-and-co/create-gco-app add backend payments
+npx @galanov-and-co/create-gco-app add go payments
 ```
 
 ## Updating the Scaffold

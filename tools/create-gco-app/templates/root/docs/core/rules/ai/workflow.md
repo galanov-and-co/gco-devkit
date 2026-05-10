@@ -81,7 +81,7 @@ Run quality gates before reporting work complete. Check the affected facet's `pa
 | Facet      | Full gate                        | Run from                                      |
 |------------|----------------------------------|-----------------------------------------------|
 | Frontend   | `pnpm quality:local`             | `frontend/`                                   |
-| Workers    | `pnpm quality:local`             | `cloudflare/workers/` or specific service dir |
+| Workers    | `pnpm quality:local`             | `edge/workers/` or specific service dir |
 | Go Backend | `make quality`                   | `backend/api/`                                |
 | MCP Utils  | `pnpm --filter mcp run test:all` | project root                                  |
 

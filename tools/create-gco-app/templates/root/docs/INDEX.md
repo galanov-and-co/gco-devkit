@@ -38,10 +38,10 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 
 ### Backend
 
-- [Tech Stack](./core/rules/backend/tech-stack.md)
-- [Code Quality](./core/rules/backend/code-quality.md)
-- [Testing](./core/rules/backend/testing.md)
-- [Modulith](./core/rules/backend/modulith.md)
+- [Tech Stack](./core/rules/go/tech-stack.md)
+- [Code Quality](./core/rules/go/code-quality.md)
+- [Testing](./core/rules/go/testing.md)
+- [Modulith](./core/rules/go/modulith.md)
 
 ### Workers
 
@@ -68,7 +68,7 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 ### Project-Level
 
 - [Add API Endpoint](./core/how-to/add-api-endpoint.md)
-- [Add Backend Service](./core/how-to/add-backend-service.md)
+- [Add Backend Service](./core/how-to/add-api-component.md)
 - [D1](./core/how-to/d1.md)
 - [Deploy](./core/how-to/deploy.md)
 - [Dev Stack](./core/how-to/dev-stack.md)
@@ -99,7 +99,7 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 ### Project-Level
 
 - [CI/CD](./core/overview/devops/cicd.md)
-- [D1](./core/overview/cloudflare/d1.md)
+- [D1](./core/overview/edge/d1.md)
 - [Dev Stack](./core/overview/devops/dev-stack.md)
 - [Releases & Versioning](./core/overview/devops/releases.md)
 
@@ -114,9 +114,9 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 
 ### Workers
 
-- [Logging](./core/overview/cloudflare/logging.md)
-- [Modulith](./core/overview/cloudflare/workers-modulith.md)
-- [Observability](./core/overview/cloudflare/observability.md)
+- [Logging](./core/overview/edge/logging.md)
+- [Modulith](./core/overview/edge/workers-modulith.md)
+- [Observability](./core/overview/edge/observability.md)
 
 ### Packages
 

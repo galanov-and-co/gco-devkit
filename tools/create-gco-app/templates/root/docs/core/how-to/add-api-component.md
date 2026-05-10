@@ -48,7 +48,7 @@ Then register it in `packages/openapi/config.yaml`:
 components:
   # ... existing entries ...
   - name: widgets-api
-    path: backend/widgets   # or cloudflare/workers/widgets
+    path: server/widgets   # or edge/workers/widgets
     api:
       openapi: widgets.yaml
       prefix: /api        # or /edge for a Workers service
@@ -83,7 +83,7 @@ for each called component in the calling component's service directory.
 
 ### 3a. Codegen Config
 
-Create `backend/<name>/oapi-codegen.yaml`:
+Create `server/<name>/oapi-codegen.yaml`:
 
 ```yaml
 package: api
@@ -129,7 +129,7 @@ validator := httputil.NewOpenAPIValidator("pkg/api/spec.gen.yaml")
 mux.Use(validator.ValidateRequest)
 ```
 
-See the existing `backend/api` service for a working reference implementation.
+See the existing `server/api` service for a working reference implementation.
 
 ### 3d. Compose Wiring
 
@@ -139,7 +139,7 @@ Add the service to `compose.server.yaml` (or a new include file):
 services:
   widgets-api:
     build:
-      context: ./backend/widgets
+      context: ./server/widgets
       dockerfile: Dockerfile
       target: dev
     labels:
@@ -149,12 +149,12 @@ services:
     develop:
       watch:
         - action: sync+restart
-          path: ./backend/widgets
+          path: ./server/widgets
           target: /app
           ignore:
             - "**/*_test.go"
         - action: rebuild
-          path: ./backend/widgets/go.mod
+          path: ./server/widgets/go.mod
 ```
 
 No host port is needed — Traefik routes traffic by path prefix. See [Dev Stack Overview](../overview/devops/dev-stack.md) for routing details.
@@ -165,7 +165,7 @@ No host port is needed — Traefik routes traffic by path prefix. See [Dev Stack
 
 ### 4a. Orval Config
 
-Create `cloudflare/workers/<name>/orval.config.ts`:
+Create `edge/workers/<name>/orval.config.ts`:
 
 ```typescript
 import { defineConfig } from 'orval';
@@ -193,7 +193,7 @@ this file — never from `@hono/zod-validator` directly.
 ### 4c. Codegen Post-Processor
 
 Create `scripts/orval-codegen.mjs` to run Orval and the strict contract generator. Copy from the reference
-implementation at `cloudflare/workers/api/scripts/orval-codegen.mjs`. Update the `--spec`, `--zod-import`,
+implementation at `edge/workers/api/scripts/orval-codegen.mjs`. Update the `--spec`, `--zod-import`,
 `--env-import`, and `--output` arguments to match your service's paths.
 
 ### 4d. package.json Scripts
@@ -229,13 +229,13 @@ registerEdgeRoutes(app, handlers);
 
 ### 4f. Compose Wiring
 
-Add the service to `compose.cloudflare.yaml` (or a new include file):
+Add the service to `compose.edge.yaml` (or a new include file):
 
 ```yaml
 services:
   workers-<name>:
     build:
-      context: ./cloudflare/workers/<name>
+      context: ./edge/workers/<name>
       dockerfile: Dockerfile
       target: dev
     labels:
@@ -245,12 +245,12 @@ services:
     develop:
       watch:
         - action: sync
-          path: ./cloudflare/workers/<name>/src
+          path: ./edge/workers/<name>/src
           target: /app/src
           ignore:
             - node_modules/
         - action: rebuild
-          path: ./cloudflare/workers/<name>/package.json
+          path: ./edge/workers/<name>/package.json
 ```
 
 ---
@@ -292,10 +292,10 @@ Run all affected facet gates:
 pnpm --filter @packages/openapi run quality:local
 
 # New service (Go)
-cd backend/<name> && make quality
+cd server/<name> && make quality
 
 # New service (Workers)
-cd cloudflare/workers/<name> && pnpm quality:local
+cd edge/workers/<name> && pnpm quality:local
 
 # If api.public: true, frontend types also update
 cd frontend && pnpm quality:local

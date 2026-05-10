@@ -50,7 +50,7 @@ pnpm openapi:codegen
 
 This runs:
 1. `@packages/openapi` — lint, bundle, merge → updates `dist/server.yaml`, `dist/edge.yaml`, `dist/frontend.yaml`
-2. `backend/api` codegen → updates `pkg/api/api.gen.go` + `pkg/api/spec.gen.yaml`
+2. `server/api` codegen → updates `pkg/api/api.gen.go` + `pkg/api/spec.gen.yaml`
 3. `workers-api` codegen → updates `src/generated/orval/` (Orval Zod schemas + strict contract)
 4. `frontend` codegen → updates `src/generated/clients/` (per-service fetch clients)
 
@@ -211,7 +211,7 @@ adding an endpoint to an existing spec.
 6. Run all affected facet quality gates (see [Verify Quality Gates](#5-verify-quality-gates) below).
 
 For a complete walk-through including compose wiring, Traefik routing, dev-stack integration, and conformance
-fixtures, see [Add Backend Service](add-backend-service.md).
+fixtures, see [Add Backend Service](add-api-component.md).
 
 ---
 
@@ -221,8 +221,8 @@ Run affected facet gates sequentially:
 
 ```bash
 pnpm --filter @packages/openapi run quality:local
-cd backend/api && make quality
-cd cloudflare/workers/api && pnpm quality:local
+cd server/api && make quality
+cd edge/workers/api && pnpm quality:local
 cd frontend && pnpm quality:local
 ```
 

@@ -18,7 +18,7 @@ COPY package.json pnpm-lock.yaml ./
 # Copy internal package manifests (workspace:* dependencies)
 <% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
 COPY packages/ ./packages/
-<% if (d1) { %>COPY <%= d1.path %>/ ./<%= d1.path %>/<% } else { %>COPY cloudflare/d1/main/ ./cloudflare/d1/main/<% } -%>
+<% if (d1) { %>COPY <%= d1.path %>/ ./<%= d1.path %>/<% } else { %>COPY edge/d1/main/ ./edge/d1/main/<% } -%>
 
 # Copy worker manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
@@ -35,8 +35,8 @@ WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
-RUN mkdir -p /app/cloudflare/.wrangler && \
-    chown node:node /app/cloudflare/.wrangler && \
+RUN mkdir -p /app/edge/.wrangler && \
+    chown node:node /app/edge/.wrangler && \
     chown -R node:node /app/<%= it.componentPath %>
 
 USER node

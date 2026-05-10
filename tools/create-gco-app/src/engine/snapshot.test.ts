@@ -21,18 +21,18 @@ const fixtureContext: TemplateContext = {
   orgRepo: 'test-org/test-project',
   domain: 'test.dev',
   componentName: 'api',
-  componentPath: 'cloudflare/workers/api',
+  componentPath: 'edge/workers/api',
   workflowFileName: 'worker-api-ci.yml',
   components: [
     { name: 'frontend', type: 'frontend', path: 'frontend' },
-    { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
-    { name: 'api', type: 'backend', path: 'backend/api' },
-    { name: 'main', type: 'd1', path: 'cloudflare/d1/main' },
+    { name: 'api', type: 'worker', path: 'edge/workers/api' },
+    { name: 'api', type: 'go', path: 'server/api' },
+    { name: 'main', type: 'd1', path: 'edge/d1/main' },
   ],
   hasComponentType: {
     frontend: true,
     worker: true,
-    backend: true,
+    go: true,
     d1: true,
     e2e: true,
   },
@@ -152,7 +152,7 @@ describe('frontend component templates', () => {
 
     assertNoUnprocessedTags(output, '.github/workflows/frontend/ci.yml.eta');
     expect(output).toContain('api');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
   });
 });
 
@@ -181,7 +181,7 @@ describe('worker component templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'components/worker/Dockerfile.eta');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
     expect(output).toContain('wrangler');
   });
 
@@ -203,41 +203,41 @@ describe('worker component templates', () => {
 
     assertNoUnprocessedTags(output, '.github/workflows/worker/ci.yml.eta');
     expect(output).toContain('api');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
   });
 });
 
-describe('backend component templates', () => {
+describe('go component templates', () => {
   it('renders go.mod.eta with orgRepo and component path', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/backend/go.mod.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/go.mod.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/backend/go.mod.eta');
+    assertNoUnprocessedTags(output, 'components/go/go.mod.eta');
     expect(output).toContain('test-org/test-project');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
     expect(output).toContain('go 1.26');
   });
 
   it('renders cmd/main.go.eta with orgRepo and component path', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/backend/cmd/main.go.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/cmd/main.go.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/backend/cmd/main.go.eta');
+    assertNoUnprocessedTags(output, 'components/go/cmd/main.go.eta');
     expect(output).toContain('test-org/test-project');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
     expect(output).toContain('func main()');
   });
 
-  it('renders backend ci.yml.eta with component name and path', async () => {
+  it('renders go ci.yml.eta with component name and path', async () => {
     const tplPath = path.join(
       TEMPLATES_DIR,
-      '.github/workflows/backend/ci.yml.eta',
+      '.github/workflows/go/ci.yml.eta',
     );
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, '.github/workflows/backend/ci.yml.eta');
+    assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
     expect(output).toContain('api');
-    expect(output).toContain('cloudflare/workers/api');
+    expect(output).toContain('edge/workers/api');
   });
 });
 

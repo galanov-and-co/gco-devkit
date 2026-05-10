@@ -57,7 +57,7 @@ components:
       prefix: /api
 
   - name: workers-api
-    path: cloudflare/workers/api
+    path: edge/workers/api
     api:
       openapi: edge.yaml
       prefix: /edge
@@ -115,7 +115,7 @@ Response shape drift is not currently verified by automated tests (see [§8 Runt
 
 ### Workers (strict contract layer)
 
-`cloudflare/workers/api/scripts/orval-codegen.mjs` orchestrates three generators in sequence, then formats:
+`edge/workers/api/scripts/orval-codegen.mjs` orchestrates three generators in sequence, then formats:
 
 1. **Orval** (`client: 'zod'`, `mode: 'single'`, `generateParamAndBodySchemas: true`) → `edge.zod.ts`
    Zod schemas for query params (`{Pascal}QueryParams`), path params (`{Pascal}Params`), request bodies

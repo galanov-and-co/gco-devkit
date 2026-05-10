@@ -10,7 +10,7 @@ description: "Workers modulith architecture and multi-service patterns"
 
 ## Architecture Overview
 
-The API modulith is a single Cloudflare Worker (`cloudflare/workers/api/`) composed of multiple domain modules sharing a single
+The API modulith is a single Cloudflare Worker (`edge/workers/api/`) composed of multiple domain modules sharing a single
 D1 database. These principles maintain clean module boundaries today and enable extraction of any module into a
 standalone Worker via [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)
 in the future.

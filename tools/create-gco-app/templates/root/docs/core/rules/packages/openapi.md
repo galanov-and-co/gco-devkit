@@ -38,7 +38,7 @@ components:
       prefix: /api
 
   - name: workers-api
-    path: cloudflare/workers/api
+    path: edge/workers/api
     api:
       openapi: edge.yaml
       prefix: /edge
