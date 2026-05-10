@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface ActivePlan {
-  /** Relative path to the plan directory, e.g. "docs/planning/20260328-mcp-transition/" */
+  /** Relative path to the plan directory, e.g. "planning/20260328-mcp-transition/" */
   planPath: string;
   /** Current phase number */
   currentPhase: number;
@@ -17,11 +17,11 @@ interface ExecutionState {
 }
 
 /**
- * Detect in-progress plans by scanning docs/planning/&#42;/execution-state.json.
+ * Detect in-progress plans by scanning <projectDocsRoot>/planning/&#42;/execution-state.json.
  * Returns plans with incomplete phases.
  */
-export function detectInProgress(projectRoot: string): ActivePlan[] {
-  const planningDir = join(projectRoot, 'docs', 'planning');
+export function detectInProgress(projectDocsRoot: string): ActivePlan[] {
+  const planningDir = join(projectDocsRoot, 'planning');
   if (!existsSync(planningDir)) return [];
 
   const activePlans: ActivePlan[] = [];
@@ -45,7 +45,7 @@ export function detectInProgress(projectRoot: string): ActivePlan[] {
         const phaseStatus = completedSet.has(state.current_phase) ? 'complete' : 'in_progress';
 
         activePlans.push({
-          planPath: `docs/planning/${entry.name}/`,
+          planPath: `planning/${entry.name}/`,
           currentPhase: state.current_phase,
           phaseStatus,
         });

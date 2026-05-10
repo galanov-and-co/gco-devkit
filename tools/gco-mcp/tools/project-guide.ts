@@ -1,39 +1,46 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { formatCatalogEntries } from '../lib/catalog-formatter.js';
+import { formatCatalog } from '../lib/catalog-formatter.js';
 import { extractMarkers, readAndFormatLabeled } from '../lib/docs-reader.js';
 import type { LabeledFile } from '../lib/docs-reader.js';
-import { buildCatalog, getProjectRoot } from '../lib/docs-scanner.js';
-import type { CategoryEntry } from '../lib/docs-scanner.js';
+import {
+  buildCatalog,
+  getCoreRoot,
+  getProjectDocsRoot,
+  getProjectRoot,
+} from '../lib/docs-scanner.js';
+import type { Catalog } from '../lib/docs-scanner.js';
 import { detectInProgress } from '../lib/state-reader.js';
 import type { ActivePlan } from '../lib/state-reader.js';
+
+const PRECEDENCE_RULE =
+  '> Precedence: where project-specific docs contradict the universal core, project-specific takes precedence.';
 
 /**
  * Build the projectGuide() response.
  *
  * Sections:
- *   1. Project description (from README markers)
- *   2. AI workflow rules (from docs/core/rules/ai/workflow.md)
- *   3. Root rules (inlined) + available knowledge catalog
- *   4. In-progress work detection
+ *   1. Project description (from project README markers)
+ *   2. AI workflow rules (inlined from gco-docs core)
+ *   3. Precedence rule
+ *   4. Inlined root rules + two-section knowledge catalog
+ *   5. In-progress work detection (project planning/)
  */
 export function buildProjectGuide(): string {
+  const coreRoot = getCoreRoot();
+  const projectDocsRoot = getProjectDocsRoot();
   const projectRoot = getProjectRoot();
   const sections: string[] = [];
 
-  // Section 1: Project Description
   sections.push(buildProjectDescription(projectRoot));
+  sections.push(buildWorkflowRules(coreRoot));
+  sections.push(PRECEDENCE_RULE);
 
-  // Section 2: AI Workflow Rules
-  sections.push(buildWorkflowRules(projectRoot));
-
-  // Section 3: Root Rules + Catalog
-  const catalog = buildCatalog(projectRoot);
+  const catalog = buildCatalog(coreRoot, projectDocsRoot);
   sections.push(buildRootRulesAndCatalog(catalog));
 
-  // Section 4: In-Progress Work
-  sections.push(buildInProgressSection(projectRoot));
+  sections.push(buildInProgressSection(projectDocsRoot));
 
   return sections.filter(Boolean).join('\n\n');
 }
@@ -52,91 +59,90 @@ export function buildProjectDescription(projectRoot: string): string {
 }
 
 /** @internal Exported for testing only. */
-export function buildWorkflowRules(projectRoot: string): string {
-  const workflowPath = join(projectRoot, 'docs', 'core', 'rules', 'ai', 'workflow.md');
+export function buildWorkflowRules(coreRoot: string): string {
+  const workflowPath = join(coreRoot, 'rules', 'ai', 'workflow.md');
   if (!existsSync(workflowPath)) return '';
 
   const files: LabeledFile[] = [
     {
-      resolvedPath: 'docs/core/rules/ai/workflow.md',
+      resolvedPath: 'rules/ai/workflow.md',
       absolutePath: workflowPath,
+      source: 'core',
       label: 'Workflow Rules',
     },
   ];
   return `## AI Workflow Rules\n\nThese rules govern every task — follow them as written.\n\n${readAndFormatLabeled(files)}`;
 }
 
-function buildRootRulesAndCatalog(catalog: { categories: CategoryEntry[] }): string {
+function buildRootRulesAndCatalog(catalog: Catalog): string {
   const parts: string[] = [];
 
-  // Collect all files with project-guide-inline: true across all categories
   const inlineFiles = collectInlineFiles(catalog);
-
   if (inlineFiles.length > 0) {
-    const labeledFiles: LabeledFile[] = inlineFiles.map((f) => ({
-      resolvedPath: f.resolvedPath,
-      absolutePath: resolveAbsolutePath(f.resolvedPath),
-      label: labelFromPath(f.resolvedPath),
-    }));
     parts.push(
-      `## Root Rules\n\nAlways-applicable rules inlined here for quick reference. Scope-specific rules are in the catalog below.\n\n${readAndFormatLabeled(labeledFiles)}`,
+      `## Root Rules\n\nAlways-applicable rules inlined here for quick reference. Scope-specific rules are in the catalog below.\n\n${readAndFormatLabeled(inlineFiles)}`,
     );
   }
 
-  // Build catalog index
   parts.push(buildCatalogIndex(catalog));
 
   return parts.join('\n\n');
 }
 
 /**
- * Collect all files with projectGuideInline: true from the catalog,
- * scanning root files and scope files across all categories.
- * @internal Exported for testing only.
+ * Collect files marked `project-guide-inline: true` from both sources.
+ * @internal Exported for testing.
  */
-export function collectInlineFiles(catalog: {
-  categories: CategoryEntry[];
-}): { resolvedPath: string }[] {
-  const files: { resolvedPath: string }[] = [];
+export function collectInlineFiles(catalog: Catalog): LabeledFile[] {
+  const result: LabeledFile[] = [];
+  const coreRoot = getCoreRoot();
+  const projectDocsRoot = getProjectDocsRoot();
 
-  for (const cat of catalog.categories) {
-    for (const file of cat.rootFiles) {
-      if (file.projectGuideInline) {
-        files.push({ resolvedPath: file.resolvedPath });
-      }
-    }
-    for (const scope of cat.scopes) {
-      for (const file of scope.files) {
+  for (const sourceCatalog of [catalog.core, catalog.project]) {
+    const root = sourceCatalog.source === 'core' ? coreRoot : projectDocsRoot;
+    for (const cat of sourceCatalog.categories) {
+      for (const file of cat.rootFiles) {
         if (file.projectGuideInline) {
-          files.push({ resolvedPath: file.resolvedPath });
+          result.push({
+            resolvedPath: file.resolvedPath,
+            absolutePath: join(root, file.resolvedPath),
+            source: sourceCatalog.source,
+            label: labelFromPath(file.resolvedPath),
+          });
+        }
+      }
+      for (const scope of cat.scopes) {
+        for (const file of scope.files) {
+          if (file.projectGuideInline) {
+            result.push({
+              resolvedPath: file.resolvedPath,
+              absolutePath: join(root, file.resolvedPath),
+              source: sourceCatalog.source,
+              label: labelFromPath(file.resolvedPath),
+            });
+          }
         }
       }
     }
   }
 
-  return files.sort((a, b) => a.resolvedPath.localeCompare(b.resolvedPath));
+  return result.sort((a, b) => {
+    if (a.source !== b.source) return a.source === 'core' ? -1 : 1;
+    return a.resolvedPath.localeCompare(b.resolvedPath);
+  });
 }
 
-function buildCatalogIndex(catalog: { categories: CategoryEntry[] }): string {
-  const lines: string[] = ['## Available Knowledge Index'];
-  lines.push('');
-  lines.push('Paths are full docs()-compatible paths — use them as-is in `docs(["path"])` calls.');
-
-  lines.push(
-    ...formatCatalogEntries(catalog.categories, {
-      headingLevel: 3,
-      verbose: true,
-      rulesPreamble: 'Root rules are inlined in the section above. Full list:',
-    }),
-  );
-
+function buildCatalogIndex(catalog: Catalog): string {
+  const lines = [
+    '## Available Knowledge Index',
+    '',
+    'Paths are full docs()-compatible paths — use them as-is in `docs(["path"])` calls. Each entry is labeled by source.',
+    '',
+    formatCatalog(catalog, { rulesPreamble: 'Root rules are inlined in the section above. Full list:' }),
+  ];
   return lines.join('\n');
 }
 
-/**
- * Derive a human-readable label from a resolved doc path.
- * "docs/core/rules/git.md" → "Git", "docs/core/rules/tech-stack.md" → "Tech Stack"
- */
 function labelFromPath(resolvedPath: string): string {
   const filename = resolvedPath.split('/').pop() ?? resolvedPath;
   const stem = filename.replace(/\.md$/, '');
@@ -146,12 +152,8 @@ function labelFromPath(resolvedPath: string): string {
     .join(' ');
 }
 
-function resolveAbsolutePath(resolvedPath: string): string {
-  return join(getProjectRoot(), resolvedPath);
-}
-
-function buildInProgressSection(projectRoot: string): string {
-  const activePlans = detectInProgress(projectRoot);
+function buildInProgressSection(projectDocsRoot: string): string {
+  const activePlans = detectInProgress(projectDocsRoot);
 
   if (activePlans.length === 0) {
     return '## In-Progress Work\n\nNone detected.';
@@ -170,6 +172,6 @@ function formatActivePlan(plan: ActivePlan): string {
   return [
     `Resuming plan: ${plan.planPath}`,
     `Phase ${String(plan.currentPhase)} status: ${plan.phaseStatus}`,
-    `-> Call docs(["docs/core/how-to/ai/execute-plan.md"]) to continue.`,
+    `-> Call docs(["how-to/ai/execute-plan.md"]) to continue.`,
   ].join('\n');
 }

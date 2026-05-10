@@ -1,16 +1,19 @@
 import { readAndFormat } from '../lib/docs-reader.js';
-import { getProjectRoot, resolvePaths } from '../lib/docs-scanner.js';
-import type { ResolvedPath } from '../lib/docs-scanner.js';
+import { getCoreRoot, getProjectDocsRoot, resolvePaths } from '../lib/docs-scanner.js';
+import type { ResolvedFile } from '../lib/docs-scanner.js';
 
 /**
  * Build the docs() response for given paths.
- * Pure document serving -- resolves each path, reads content, returns formatted markdown.
- * Stateless and idempotent.
+ * Resolves each path against both the universal core and the project corpus. If a path
+ * exists in both sources, returns both documents (each with its own source-labeled header)
+ * so the agent can apply the precedence rule from projectGuide()/workflow.md.
  */
 export function buildDocs(paths: string[]): string {
-  const projectRoot = getProjectRoot();
+  const coreRoot = getCoreRoot();
+  const projectDocsRoot = getProjectDocsRoot();
+
   const deduplicatedPaths = deduplicatePaths(paths);
-  const { resolved, warnings } = resolvePaths(projectRoot, deduplicatedPaths);
+  const { resolved, warnings } = resolvePaths(coreRoot, projectDocsRoot, deduplicatedPaths);
   const uniqueResolved = deduplicateResolved(resolved);
 
   if (uniqueResolved.length === 0 && warnings.length === 0) {
@@ -43,13 +46,18 @@ function deduplicatePaths(paths: string[]): string[] {
   return [...new Set(paths)];
 }
 
-function deduplicateResolved(resolved: ResolvedPath[]): ResolvedPath[] {
+/**
+ * Dedupe by (source, resolvedPath). Identical paths from the same source are collapsed; the
+ * same path appearing in both core and project is preserved twice so the agent can compare.
+ */
+function deduplicateResolved(resolved: ResolvedFile[]): ResolvedFile[] {
   const seen = new Set<string>();
-  const unique: ResolvedPath[] = [];
+  const unique: ResolvedFile[] = [];
 
   for (const file of resolved) {
-    if (seen.has(file.resolvedPath)) continue;
-    seen.add(file.resolvedPath);
+    const key = `${file.source}::${file.resolvedPath}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     unique.push(file);
   }
 

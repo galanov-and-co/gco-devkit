@@ -1,279 +1,213 @@
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import os from 'node:os';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { CategoryEntry } from '../lib/docs-scanner.js';
-import { getProjectRoot } from '../lib/docs-scanner.js';
-import { buildDocsIndex } from '../tools/docs-index.js';
 import {
   buildProjectGuide,
   buildProjectDescription,
   buildWorkflowRules,
   collectInlineFiles,
 } from '../tools/project-guide.js';
+import { buildDocsIndex } from '../tools/docs-index.js';
+import { buildCatalog } from '../lib/docs-scanner.js';
+import { docsRoot as coreRoot } from '@galanov-and-co/gco-docs';
 
-const projectRoot = getProjectRoot();
+let tmpProjectRoot: string;
+let tmpProjectDocs: string;
 
-describe('projectGuide: response format', () => {
-  it('returns a non-empty string', () => {
+function withFm(description: string, body: string, extraFm = ''): string {
+  return `---\ndescription: "${description}"\n${extraFm}---\n\n${body}`;
+}
+
+beforeEach(() => {
+  tmpProjectRoot = mkdtempSync(join(os.tmpdir(), 'gco-mcp-test-'));
+  tmpProjectDocs = join(tmpProjectRoot, 'docs');
+  mkdirSync(tmpProjectDocs, { recursive: true });
+  process.env['VITEST_PROJECT_ROOT'] = tmpProjectRoot;
+  process.env['VITEST_PROJECT_DOCS'] = tmpProjectDocs;
+});
+
+afterEach(() => {
+  rmSync(tmpProjectRoot, { recursive: true, force: true });
+  delete process.env['VITEST_PROJECT_ROOT'];
+  delete process.env['VITEST_PROJECT_DOCS'];
+});
+
+function writeProject(rel: string, content: string): void {
+  const abs = join(tmpProjectDocs, rel);
+  mkdirSync(join(abs, '..'), { recursive: true });
+  writeFileSync(abs, content);
+}
+
+function writeProjectReadme(content: string): void {
+  writeFileSync(join(tmpProjectRoot, 'README.md'), content);
+}
+
+describe('buildProjectGuide: response format', () => {
+  it('returns a non-empty string starting with # Project Guide', () => {
     const response = buildProjectGuide();
     expect(response.length).toBeGreaterThan(0);
-  });
-
-  it('starts with # Project Guide', () => {
-    const response = buildProjectGuide();
     expect(response).toMatch(/^# Project Guide/);
   });
 
-  it('contains Root Rules section', () => {
+  it('includes the AI Workflow Rules section from the core corpus', () => {
     const response = buildProjectGuide();
-    expect(response).toContain('## Root Rules');
+    expect(response).toContain('## AI Workflow Rules');
+    expect(response).toContain('(source: core)');
+    expect(response).toContain('````markdown');
   });
 
-  it('contains Available Knowledge Index section', () => {
+  it('includes the precedence rule line', () => {
     const response = buildProjectGuide();
-    expect(response).toContain('## Available Knowledge Index');
+    expect(response).toContain('Precedence:');
+    expect(response).toContain('project-specific takes precedence');
   });
 
-  it('contains In-Progress Work section', () => {
+  it('includes the two-section knowledge catalog', () => {
+    const response = buildProjectGuide();
+    expect(response).toContain('## Universal core');
+    expect(response).toContain('## Project-specific');
+  });
+
+  it('includes the in-progress section', () => {
     const response = buildProjectGuide();
     expect(response).toContain('## In-Progress Work');
+    expect(response).toContain('None detected.');
   });
 
-  it('inlines root rules content with four-backtick fences', () => {
+  it('detects in-progress plans from project planning', () => {
+    mkdirSync(join(tmpProjectDocs, 'planning', 'foo'), { recursive: true });
+    writeFileSync(
+      join(tmpProjectDocs, 'planning', 'foo', 'execution-state.json'),
+      JSON.stringify({ current_phase: 2, completed_phases: [1], status: 'in_progress' }),
+    );
     const response = buildProjectGuide();
-    expect(response).toContain('````markdown');
-    expect(response).toContain('````');
+    expect(response).toContain('Resuming plan: planning/foo/');
+    expect(response).toContain('Phase 2 status: in_progress');
+    expect(response).toContain('docs(["how-to/ai/execute-plan.md"])');
   });
 
-  it('lists known scopes in the catalog', () => {
+  it('lists known core scopes in the catalog', () => {
     const response = buildProjectGuide();
-    expect(response).toContain('backend/');
-    expect(response).toContain('frontend/');
+    expect(response).toContain('rules/frontend/');
   });
 
-  it('lists known root rule files', () => {
+  it('lists project files in the project section', () => {
+    writeProject(
+      'rules/api/_scope.md',
+      withFm('Project API rules.', 'Project API rules description.'),
+    );
+    writeProject(
+      'rules/api/billing.md',
+      withFm('Billing rule for charges.', '# Billing\n\n## 1. Foo\n\nBody.'),
+    );
+
     const response = buildProjectGuide();
-    expect(response).toContain('tech-stack.md');
-    expect(response).toContain('documentation.md');
-    expect(response).toContain('git.md');
+    expect(response).toContain('rules/api/billing.md');
+    expect(response).toContain('## Project-specific');
+  });
+
+  it('shows project-specific catalog as empty placeholder when no project docs', () => {
+    const response = buildProjectGuide();
+    expect(response).toContain('## Project-specific');
+    expect(response).toContain('_(none)_');
   });
 });
 
-describe('docsIndex: response format', () => {
+describe('buildDocsIndex: response format', () => {
   it('starts with # Documentation Index', () => {
     const response = buildDocsIndex();
     expect(response).toMatch(/^# Documentation Index/);
   });
 
-  it('contains category headers', () => {
+  it('contains both source sections', () => {
     const response = buildDocsIndex();
-    expect(response).toContain('## rules/');
-    expect(response).toContain('## how-to/');
-    expect(response).toContain('## overview/');
+    expect(response).toContain('## Universal core');
+    expect(response).toContain('## Project-specific');
   });
 
-  it('lists scopes with descriptions', () => {
+  it('contains category headers within each source', () => {
     const response = buildDocsIndex();
-    // Should list backend scope
-    expect(response).toContain('backend/');
+    expect(response).toContain('### rules/');
+    expect(response).toContain('### how-to/');
+    expect(response).toContain('### overview/');
   });
 
-  it('does not contain inlined document content', () => {
+  it('does not inline document content', () => {
     const response = buildDocsIndex();
-    // docsIndex should NOT have four-backtick fences
     expect(response).not.toContain('````markdown');
   });
 });
 
-describe('projectGuide: in-progress detection', () => {
-  const testPlanDir = join(projectRoot, 'docs', 'planning', '_test-plan-temp');
-  const statePath = join(testPlanDir, 'execution-state.json');
-
-  beforeAll(() => {
-    mkdirSync(testPlanDir, { recursive: true });
-    writeFileSync(
-      statePath,
-      JSON.stringify({
-        branch: 'feat/test-plan',
-        current_phase: 2,
-        completed_phases: [1],
-        pr_url: null,
-        ci_fix_cycles: 0,
-        status: 'in_progress',
-      }),
-    );
-  });
-
-  afterAll(() => {
-    rmSync(testPlanDir, { recursive: true, force: true });
-  });
-
-  it('detects in-progress work from execution-state.json', () => {
-    const response = buildProjectGuide();
-    expect(response).toContain('_test-plan-temp');
-    expect(response).toContain('Phase 2');
-    expect(response).toContain('in_progress');
-  });
-
-  it('shows resume instruction', () => {
-    const response = buildProjectGuide();
-    expect(response).toContain('docs(["docs/core/how-to/ai/execute-plan.md"])');
-  });
-});
-
-describe('projectGuide: no in-progress when none exist', () => {
-  it('shows "None detected." when no active plans', () => {
-    // This test relies on the real project not having active execution states
-    // (except the temp one from the other test which is cleaned up)
-    // We check that without active states, the message is appropriate
-    const response = buildProjectGuide();
-    // The response should contain the in-progress section regardless
-    expect(response).toContain('## In-Progress Work');
-  });
-});
-
-describe('buildProjectDescription: branch coverage', () => {
+describe('buildProjectDescription', () => {
   it('returns fallback when README does not exist', () => {
-    const result = buildProjectDescription('/nonexistent/project/root');
+    const result = buildProjectDescription('/nonexistent/path');
     expect(result).toContain('No README.md found');
   });
 
   it('returns fallback when README has no markers', () => {
-    const tempRoot = join(projectRoot, '_test-no-markers');
-    mkdirSync(tempRoot, { recursive: true });
-    writeFileSync(join(tempRoot, 'README.md'), '# Test Project\n\nNo markers here.');
-    try {
-      const result = buildProjectDescription(tempRoot);
-      expect(result).toContain('No project description markers found');
-    } finally {
-      rmSync(tempRoot, { recursive: true, force: true });
-    }
+    writeProjectReadme('# Test\n\nNo markers here.');
+    const result = buildProjectDescription(tmpProjectRoot);
+    expect(result).toContain('No project description markers found');
   });
 
   it('extracts description when README has markers', () => {
-    const result = buildProjectDescription(projectRoot);
+    writeProjectReadme(
+      '# Test\n\n<!-- mcp:project-description -->\nHello world.\n<!-- mcp:project-description -->\n',
+    );
+    const result = buildProjectDescription(tmpProjectRoot);
     expect(result).toContain('# Project Guide');
-    expect(result).not.toContain('No README.md found');
-    expect(result).not.toContain('No project description markers');
+    expect(result).toContain('Hello world.');
   });
 });
 
-describe('buildWorkflowRules: branch coverage', () => {
+describe('buildWorkflowRules', () => {
   it('returns empty string when workflow file does not exist', () => {
-    const result = buildWorkflowRules('/nonexistent/project/root');
+    const result = buildWorkflowRules('/nonexistent/path');
     expect(result).toBe('');
   });
 
-  it('returns formatted workflow rules when file exists', () => {
-    const result = buildWorkflowRules(projectRoot);
+  it('returns formatted workflow rules from a real core root', () => {
+    const result = buildWorkflowRules(coreRoot);
     expect(result).toContain('## AI Workflow Rules');
+    expect(result).toContain('(source: core)');
     expect(result).toContain('````markdown');
   });
 });
 
-describe('collectInlineFiles: branch coverage', () => {
-  it('returns empty array when no files are inline', () => {
-    const catalog: { categories: CategoryEntry[] } = {
-      categories: [
-        {
-          category: 'rules',
-          rootFiles: [
-            {
-              resolvedPath: 'docs/core/rules/git.md',
-              description: 'Git',
-              projectGuideInline: false,
-            },
-          ],
-          scopes: [
-            {
-              name: 'backend',
-              description: 'Go',
-              files: [
-                {
-                  resolvedPath: 'docs/core/rules/backend/tech-stack.md',
-                  description: 'Tech',
-                  projectGuideInline: false,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-    const result = collectInlineFiles(catalog);
-    expect(result).toEqual([]);
+describe('collectInlineFiles', () => {
+  it('returns inline files from both sources', () => {
+    writeProject(
+      'rules/inline-project.md',
+      withFm('Project inline rule.', '# Inline\n\n## 1. Foo\n\nShort.', 'project-guide-inline: true\n'),
+    );
+    const catalog = buildCatalog(coreRoot, tmpProjectDocs);
+    const files = collectInlineFiles(catalog);
+    const projectFile = files.find((f) => f.resolvedPath === 'rules/inline-project.md');
+    expect(projectFile).toBeDefined();
+    expect(projectFile!.source).toBe('project');
   });
 
-  it('collects root-level inline files', () => {
-    const catalog: { categories: CategoryEntry[] } = {
-      categories: [
-        {
-          category: 'rules',
-          rootFiles: [
-            {
-              resolvedPath: 'docs/core/rules/git.md',
-              description: 'Git',
-              projectGuideInline: true,
-            },
-          ],
-          scopes: [],
-        },
-      ],
-    };
-    const result = collectInlineFiles(catalog);
-    expect(result).toEqual([{ resolvedPath: 'docs/core/rules/git.md' }]);
-  });
-
-  it('collects scope-level inline files', () => {
-    const catalog: { categories: CategoryEntry[] } = {
-      categories: [
-        {
-          category: 'rules',
-          rootFiles: [],
-          scopes: [
-            {
-              name: 'backend',
-              description: 'Go',
-              files: [
-                {
-                  resolvedPath: 'docs/core/rules/backend/tech-stack.md',
-                  description: 'Tech',
-                  projectGuideInline: true,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-    const result = collectInlineFiles(catalog);
-    expect(result).toEqual([{ resolvedPath: 'docs/core/rules/backend/tech-stack.md' }]);
-  });
-
-  it('sorts results by resolvedPath', () => {
-    const catalog: { categories: CategoryEntry[] } = {
-      categories: [
-        {
-          category: 'rules',
-          rootFiles: [
-            {
-              resolvedPath: 'docs/core/rules/z-file.md',
-              description: '',
-              projectGuideInline: true,
-            },
-            {
-              resolvedPath: 'docs/core/rules/a-file.md',
-              description: '',
-              projectGuideInline: true,
-            },
-          ],
-          scopes: [],
-        },
-      ],
-    };
-    const result = collectInlineFiles(catalog);
-    expect(result[0]!.resolvedPath).toBe('docs/core/rules/a-file.md');
-    expect(result[1]!.resolvedPath).toBe('docs/core/rules/z-file.md');
+  it('orders core before project', () => {
+    writeProject(
+      'rules/zzz-project.md',
+      withFm('Project last.', '# Z\n\n## 1. Foo\n\nBody.', 'project-guide-inline: true\n'),
+    );
+    const catalog = buildCatalog(coreRoot, tmpProjectDocs);
+    const files = collectInlineFiles(catalog);
+    if (files.length >= 2) {
+      const firstProject = files.findIndex((f) => f.source === 'project');
+      const lastCore = (() => {
+        let idx = -1;
+        files.forEach((f, i) => {
+          if (f.source === 'core') idx = i;
+        });
+        return idx;
+      })();
+      if (firstProject !== -1 && lastCore !== -1) {
+        expect(lastCore).toBeLessThan(firstProject);
+      }
+    }
   });
 });

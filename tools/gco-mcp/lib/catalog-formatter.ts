@@ -1,99 +1,95 @@
-import type { CategoryEntry, ScopeEntry } from './docs-scanner.js';
+import type { Catalog, CategoryEntry, ScopeEntry, Source, SourceCatalog } from './docs-scanner.js';
 
-const CATEGORY_DESCRIPTIONS: Record<string, { short: string; long: string }> = {
-  rules: {
-    short: '"What must be true?"',
-    long: 'Prescriptive constraints, thresholds, and conventions. Load before implementing\nto know what is required and what is forbidden for the affected scopes.',
-  },
-  'how-to': {
-    short: '"How do I do X?"',
-    long: 'Step-by-step procedures and skills. Load when you need to perform a specific\ntask. **Always load the relevant how-to before acting** -- project procedures\ntake precedence over your default knowledge.',
-  },
-  overview: {
-    short: '"How does X work?"',
-    long: 'Architecture, design patterns, and domain expertise. Load when you need to\nunderstand how a system component works before making changes.',
-  },
+const SOURCE_LABELS: Record<Source, string> = {
+  core: 'Universal core',
+  project: 'Project-specific',
+};
+
+const CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  rules: '"What must be true?" — prescriptive constraints loaded before implementing.',
+  'how-to': '"How do I do X?" — step-by-step procedures loaded before acting.',
+  overview: '"How does X work?" — system descriptions loaded for understanding.',
+  planning: 'Active and historical project planning artifacts.',
 };
 
 export interface FormatCatalogOptions {
-  /** Heading level for categories: 2 → "##", 3 → "###" */
-  headingLevel: number;
-  /** Include long descriptions and docs() hints in category headers */
-  verbose: boolean;
-  /** Optional prefix text for the rules category (e.g., "Root rules are inlined above.") */
+  /** When set, prepended to the rules subsection on the project side. */
   rulesPreamble?: string;
 }
 
-export function formatFileEntry(docsPath: string, description: string): string {
-  return description ? `- ${docsPath}: "${description}"` : `- ${docsPath}`;
+export function formatFileEntry(resolvedPath: string, description: string): string {
+  return description ? `- ${resolvedPath} — ${description}` : `- ${resolvedPath}`;
 }
 
-export function formatScopeEntry(scope: ScopeEntry, category: string, layer: string): string {
-  const prefix = `docs/${layer}/${category}/${scope.name}/`;
-  return scope.description ? `- ${prefix} -- ${scope.description}` : `- ${prefix}`;
+export function formatScopeHeader(scope: ScopeEntry, category: string): string {
+  const prefix = `${category}/${scope.name}`;
+  return scope.description ? `#### ${prefix}/ — ${scope.description}` : `#### ${prefix}/`;
 }
 
-export function formatCategoryHeader(category: string, options: FormatCatalogOptions): string {
-  const hashes = '#'.repeat(options.headingLevel);
+export function formatCategoryHeader(category: string): string {
   const desc = CATEGORY_DESCRIPTIONS[category];
-  if (!desc) return `${hashes} ${category}/`;
-
-  if (options.verbose) {
-    return `${hashes} ${category}/ -- ${desc.short}\n\n${desc.long}`;
-  }
-  return `${hashes} ${category}/ -- ${desc.short}`;
+  return desc ? `### ${category}/ — ${desc}` : `### ${category}/`;
 }
 
-/**
- * Format catalog categories into markdown lines.
- * Used by both projectGuide() and docsIndex().
- *
- * File paths are shown as full docs()-compatible paths (e.g., "docs/core/rules/git.md")
- * that can be passed directly to docs() calls.
- */
-export function formatCatalogEntries(
-  categories: CategoryEntry[],
+function isCategoryEmpty(cat: CategoryEntry): boolean {
+  return cat.rootFiles.length === 0 && cat.scopes.every((s) => s.files.length === 0);
+}
+
+function formatSourceSection(
+  catalog: SourceCatalog,
   options: FormatCatalogOptions,
 ): string[] {
   const lines: string[] = [];
+  lines.push(`## ${SOURCE_LABELS[catalog.source]}`);
 
-  for (const cat of categories) {
+  const nonEmpty = catalog.categories.filter((c) => !isCategoryEmpty(c));
+  if (nonEmpty.length === 0) {
     lines.push('');
-    lines.push(formatCategoryHeader(cat.category, options));
-    lines.push('');
+    lines.push('_(none)_');
+    return lines;
+  }
 
-    if (options.rulesPreamble && cat.category === 'rules') {
-      lines.push(options.rulesPreamble);
+  for (const cat of catalog.categories) {
+    lines.push('');
+    lines.push(formatCategoryHeader(cat.category));
+
+    if (isCategoryEmpty(cat)) {
       lines.push('');
+      lines.push('_(none)_');
+      continue;
     }
 
-    for (const file of cat.rootFiles) {
-      lines.push(formatFileEntry(file.resolvedPath, file.description));
+    if (options.rulesPreamble && cat.category === 'rules' && catalog.source === 'project') {
+      lines.push('');
+      lines.push(options.rulesPreamble);
+    }
+
+    if (cat.rootFiles.length > 0) {
+      lines.push('');
+      for (const file of cat.rootFiles) {
+        lines.push(formatFileEntry(file.resolvedPath, file.description));
+      }
     }
 
     for (const scope of cat.scopes) {
-      const coreFiles = scope.files.filter((f) => f.resolvedPath.startsWith('docs/core/'));
-      const productFiles = scope.files.filter((f) => f.resolvedPath.startsWith('docs/product/'));
-
-      if (coreFiles.length > 0) {
-        lines.push(formatScopeEntry(scope, cat.category, 'core'));
-        for (const file of coreFiles) {
-          lines.push(`    ${formatFileEntry(file.resolvedPath, file.description)}`);
-        }
-      }
-
-      if (productFiles.length > 0) {
-        lines.push(formatScopeEntry(scope, cat.category, 'product'));
-        for (const file of productFiles) {
-          lines.push(`    ${formatFileEntry(file.resolvedPath, file.description)}`);
-        }
-      }
-
-      if (coreFiles.length === 0 && productFiles.length === 0) {
-        lines.push(`- docs/core/${cat.category}/${scope.name}/`);
+      lines.push('');
+      lines.push(formatScopeHeader(scope, cat.category));
+      for (const file of scope.files) {
+        lines.push(formatFileEntry(file.resolvedPath, file.description));
       }
     }
   }
 
   return lines;
+}
+
+/**
+ * Format the two-source catalog for both `projectGuide()` and `docsIndex()`.
+ */
+export function formatCatalog(catalog: Catalog, options: FormatCatalogOptions = {}): string {
+  const lines: string[] = [];
+  lines.push(...formatSourceSection(catalog.core, options));
+  lines.push('');
+  lines.push(...formatSourceSection(catalog.project, options));
+  return lines.join('\n');
 }

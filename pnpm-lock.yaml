@@ -329,6 +329,9 @@ importers:
 
   tools/gco-mcp:
     dependencies:
+      '@galanov-and-co/gco-docs':
+        specifier: workspace:*
+        version: link:../../gco-docs
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(zod@4.4.3)
