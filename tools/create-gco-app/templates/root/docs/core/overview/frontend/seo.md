@@ -16,7 +16,7 @@ description: "SEO architecture, meta tag management, and structured data"
 | Open Graph image pipeline     | Generates OG image routes and image options for social previews | `src/pages/og/[...route].png.ts`, `src/utils/og-image-options.ts`, `src/utils/seo.ts`                        | `pnpm build`                   |
 | Structured data utilities     | Creates JSON-LD schema payloads used by layouts/pages           | `src/utils/seo.ts`, `src/layouts/BaseLayout.astro`                                                           | `pnpm build && pnpm seo:check` |
 | Sitemap generation            | Generates sitemap index during Astro build                      | `astro.config.ts` (`@astrojs/sitemap`)                                                                       | `pnpm build`                   |
-| Robots policy                 | Defines crawler allow/disallow and sitemap discovery            | `public/robots.txt`, `scripts/setup/frontend-init.ts`, `scripts/setup/frontend-readiness-check.ts`           | `pnpm run setup:check`         |
+| Robots policy                 | Defines crawler allow/disallow and sitemap discovery            | `public/robots.txt`                                                                                           | `pnpm build`                   |
 | SEO validation CLI            | Scans built HTML for SEO issues and writes reports              | `scripts/seo/seo-validation-cli.ts`, `scripts/seo/seo-validation.ts`, `scripts/seo/seo-validation.config.ts` | `pnpm build && pnpm seo:check` |
 
 ---
@@ -101,12 +101,10 @@ Key entrypoint files:
 
 - `astro.config.ts` -- `@astrojs/sitemap` integration configuration
 - `public/robots.txt` -- crawler allow/disallow rules and sitemap location
-- `scripts/setup/frontend-init.ts` -- updates robots/sitemap values during project setup
-- `scripts/setup/frontend-readiness-check.ts` -- verifies robots/sitemap configuration
 
 The sitemap is generated automatically on every production build via the `@astrojs/sitemap` integration. The `site` URL
-is sourced from `frontend/package.json` (`config.PROD_SITE_URL`) and passed through `astro.config.ts`. The setup flow
-ensures robots.txt and sitemap values are configured for the actual domain rather than template defaults.
+is sourced from `frontend/package.json` (`config.PROD_SITE_URL`) and passed through `astro.config.ts`. The scaffolding
+generator configures robots.txt and sitemap values with the actual domain at generation time.
 
 Post-deploy indexing step: submit `https://<your-domain>/sitemap-index.xml` to search engine webmaster tools.
 

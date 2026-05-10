@@ -15,7 +15,7 @@ export interface Props {
 
 const {
   title = pkg.config.PROJECT_NAME || '<%= it.componentName %>',
-  description = 'A modern Astro frontend application.',
+  description = '__PLACEHOLDER_SITE_DESCRIPTION__',
   ogImage,
   ogType = 'website',
   noindex = false,

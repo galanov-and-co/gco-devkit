@@ -8,11 +8,10 @@ A production-ready monorepo for <%= it.org %>.
 
 For all rules, how-tos, overviews, and documentation discovery, see [`docs/INDEX.md`](docs/INDEX.md).
 
-## Project Setup
+## Production Readiness
 
 ```bash
-pnpm run setup:apply    # Interactive setup — choose which facets to configure
-pnpm run setup:check    # Verify all configured facets are production-ready
+create-gco-app check    # Scan for placeholder config values, assets, and SEO markers
 ```
 
 ## Dev Stack

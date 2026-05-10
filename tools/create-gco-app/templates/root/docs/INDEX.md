@@ -73,7 +73,6 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 - [Deploy](./core/how-to/deploy.md)
 - [Dev Stack](./core/how-to/dev-stack.md)
 - [Releases & Versioning](./core/how-to/releases.md)
-- [Setup](./core/how-to/setup.md)
 - [Scaffold a New Project](./core/how-to/scaffold.md)
 
 ### Frontend
@@ -103,7 +102,6 @@ Canonical documentation discovery entrypoint. Use this index to find all rules, 
 - [D1](./core/overview/cloudflare/d1.md)
 - [Dev Stack](./core/overview/devops/dev-stack.md)
 - [Releases & Versioning](./core/overview/devops/releases.md)
-- [Setup](./core/overview/setup.md)
 
 ### Frontend
 

@@ -41,7 +41,7 @@ This is the **only human checkpoint**. After approval, execution is fully autono
 ### 4. Infrastructure Check
 
 ```bash
-pnpm setup:check
+create-gco-app check
 ```
 
 Record whether infra is ready (determines if a deployment phase is included in the plan).

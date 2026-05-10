@@ -37,8 +37,6 @@
     "compliance:licenses": "license-check",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
-    "setup:apply": "tsx scripts/setup/frontend-init.ts",
-    "setup:check": "tsx scripts/setup/frontend-readiness-check.ts",
     "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm performance:build:budgets"
   },
   "devDependencies": {

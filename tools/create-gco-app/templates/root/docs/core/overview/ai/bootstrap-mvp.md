@@ -143,8 +143,8 @@ auth. If Stub: describe what the stub does (pass-through middleware). If Exclude
 **D1 databases:** main-db (default — required)
 **Additional bindings:** [KV namespace, Queue, R2 bucket — only if needed. "None" if not.]
 
-[Note: D1 database IDs must be set via `pnpm setup:apply` before deployment. Local development uses Miniflare's
-in-memory D1 and does not require real database IDs.]
+[Note: D1 database IDs must be set in `wrangler.toml` before deployment. Run `create-gco-app check` to identify
+remaining placeholder values. Local development uses Miniflare's in-memory D1 and does not require real database IDs.]
 
 Omit this section for standard CRUD MVPs — defaults to main-db only with no extra bindings.
 ```
@@ -240,13 +240,13 @@ Regardless of infrastructure state, a working MVP means:
 
 ### When infra is configured: Also deployable
 
-If `pnpm setup:check` passes (worker name set, D1 database IDs configured, no placeholder values), the generated
-plan includes a deployment phase:
+If `create-gco-app check` passes (D1 database IDs configured, no placeholder values), the generated plan includes
+a deployment phase:
 
 - Phase N-1: Deploy to staging via `pnpm deploy:staging` (workers) and frontend deploy workflow
 - Deployment is verified by running a smoke test against the staging URL
 
-If `pnpm setup:check` fails, the deployment phase is omitted. The completion report includes guidance on what to
+If `create-gco-app check` fails, the deployment phase is omitted. The completion report includes guidance on what to
 configure to enable deployment.
 
 ---
@@ -286,7 +286,7 @@ Phase 4: Full-Stack Wiring
   - Agents: frontend + backend (cross-cutting)
   (depends on Phase 2 + Phase 3)
 
-[Phase 5: Deployment]    ← only if pnpm setup:check passes
+[Phase 5: Deployment]    ← only if create-gco-app check passes
   - Workers deploy to staging
   - Frontend deploy to staging
   - Smoke test verification

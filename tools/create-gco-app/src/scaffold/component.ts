@@ -1,4 +1,4 @@
-import { readdir, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, writeFile, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../engine/template.js';
@@ -74,13 +74,17 @@ export async function scaffoldComponent(
 
   for (const relPath of allFiles) {
     const srcPath = path.join(templateDir, relPath);
-    const rendered = await renderTemplate(srcPath, context);
-
     const destRelPath = stripEtaExtension(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
-    await writeFile(destPath, rendered, 'utf-8');
+
+    if (relPath.endsWith('.eta')) {
+      const rendered = await renderTemplate(srcPath, context);
+      await writeFile(destPath, rendered, 'utf-8');
+    } else {
+      await copyFile(srcPath, destPath);
+    }
 
     componentFiles.push(path.join(component.path, destRelPath));
   }

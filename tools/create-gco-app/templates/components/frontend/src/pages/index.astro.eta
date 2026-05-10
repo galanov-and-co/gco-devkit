@@ -3,7 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 export const frontmatter = {
   title: '<%= it.componentName %>',
-  description: 'A modern Astro frontend application.',
+  description: '__PLACEHOLDER_SITE_DESCRIPTION__',
 };
 ---
 

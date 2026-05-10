@@ -20,7 +20,7 @@
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",
-    "bundle-size:check": "node ../scripts/check-bundle-size.js",
+    "bundle-size:check": "node ./scripts/check-bundle-size.js",
     "compliance:licenses": "license-check",
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all && pnpm run compliance:licenses"
   },

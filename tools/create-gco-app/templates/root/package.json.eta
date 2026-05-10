@@ -3,8 +3,6 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "setup:apply": "tsx utils/setup/coordinator.ts",
-    "setup:check": "tsx utils/setup/readiness-coordinator.ts",
     "openapi:codegen": "npx openapi-codegen",
     "openapi:codegen:check": "npx openapi-codegen --check",
     "quality:local": "pnpm -r --workspace-concurrency=2 run --if-present quality:local",

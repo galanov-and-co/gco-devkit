@@ -14,7 +14,7 @@
  * 10. git init + initial commit (if options.git)
  */
 
-import { readdir, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, writeFile, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,13 +165,17 @@ async function scaffoldRoot(
     if (ROOT_SKIP_ALWAYS.has(baseName)) continue;
 
     const destRelPath = stripEta(relPath);
-
     const srcPath = path.join(rootTemplateDir, relPath);
-    const rendered = await renderTemplate(srcPath, context);
     const destPath = path.join(targetDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
-    await writeFile(destPath, rendered, 'utf-8');
+
+    if (relPath.endsWith('.eta')) {
+      const rendered = await renderTemplate(srcPath, context);
+      await writeFile(destPath, rendered, 'utf-8');
+    } else {
+      await copyFile(srcPath, destPath);
+    }
   }
 }
 
@@ -190,11 +194,16 @@ async function scaffoldE2e(
     if (baseName === '.gitkeep') continue;
 
     const srcPath = path.join(e2eTemplateDir, relPath);
-    const content = await renderTemplate(srcPath, context);
-
     const destPath = path.join(e2eDestDir, stripEta(relPath));
+
     await mkdir(path.dirname(destPath), { recursive: true });
-    await writeFile(destPath, content, 'utf-8');
+
+    if (relPath.endsWith('.eta')) {
+      const content = await renderTemplate(srcPath, context);
+      await writeFile(destPath, content, 'utf-8');
+    } else {
+      await copyFile(srcPath, destPath);
+    }
   }
 }
 
