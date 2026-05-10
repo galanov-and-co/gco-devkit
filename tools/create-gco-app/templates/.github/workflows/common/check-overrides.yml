@@ -1,4 +1,4 @@
-name: Multipackage - Overridden Dependencies Staleness Check
+name: Common - Overridden Dependencies Staleness Check
 
 on:
   schedule:

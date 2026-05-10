@@ -1,4 +1,4 @@
-name: Multipackage - Security Scan
+name: Common - Security Scan
 
 # Thin caller of the shared osv-scan workflow in gco-devkit.
 

@@ -1,4 +1,4 @@
-name: Shared Multipackage - Security Scan
+name: Common - Security Scan
 
 on:
   workflow_call:

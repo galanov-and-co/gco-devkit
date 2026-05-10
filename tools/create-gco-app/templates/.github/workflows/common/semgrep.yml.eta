@@ -3,7 +3,7 @@
 # Thin caller of the shared semgrep workflow in gco-devkit.
 # Diff-aware scanning on PRs, full scans on main pushes and schedule.
 
-name: Multipackage - Static Code Analysis
+name: Common - Static Code Analysis
 
 on:
   # Scan changed files in PRs (diff-aware scanning)

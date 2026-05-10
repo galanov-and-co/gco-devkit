@@ -9,7 +9,7 @@
 # - Uses Semgrep Community Edition (no token required)
 # - Fails pipeline on high-severity (ERROR-level) findings
 
-name: Shared Multipackage - Static Code Analysis
+name: Common - Static Code Analysis
 
 on:
   workflow_call:

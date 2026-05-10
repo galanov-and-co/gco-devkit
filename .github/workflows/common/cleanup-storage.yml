@@ -10,7 +10,7 @@
 # - Stale cache cleanup: removes caches from branches that no longer exist
 # - Job summary with cleanup statistics and space reclaimed
 
-name: Shared Multipackage - Storage Cleanup
+name: Common - Storage Cleanup
 
 on:
   workflow_call:

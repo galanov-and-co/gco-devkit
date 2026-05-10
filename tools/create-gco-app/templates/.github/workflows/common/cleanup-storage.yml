@@ -3,7 +3,7 @@
 # Thin caller of the shared cleanup-storage workflow in gco-devkit.
 # Prevents storage quota exhaustion via scheduled daily cleanup.
 
-name: Multipackage - Storage Cleanup
+name: Common - Storage Cleanup
 
 on:
   schedule:

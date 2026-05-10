@@ -1,4 +1,4 @@
-name: Shared Multipackage - Release
+name: Common - Release
 
 # Reusable workflow that runs Release Please and exposes release outputs.
 # Callers handle post-release jobs (artifact upload, migrations, staging deploy)

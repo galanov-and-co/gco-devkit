@@ -1,4 +1,4 @@
-name: Multipackage - Release
+name: Common - Release
 
 # Trigger on every push to main. Release-please only creates/updates PRs and GitHub releases —
 # it does not deploy. Staging deploy jobs gate on releases_created. Using push (instead of
