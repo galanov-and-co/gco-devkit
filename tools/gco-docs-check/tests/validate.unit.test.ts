@@ -271,7 +271,7 @@ describe('validateDocs — content', () => {
 });
 
 describe('validateDocs — cross-references', () => {
-  it('flags unresolved docs([...]) references', () => {
+  it('warns on unresolved docs([...]) references', () => {
     write(
       'rules/code-style.md',
       `---\ndescription: "${VALID_DESC}"\n---\n\n# Code Style\n\n## 1. Foo\n\nSee \`docs(["rules/missing.md"])\`.\n`,
@@ -280,7 +280,7 @@ describe('validateDocs — cross-references', () => {
     write('overview/architecture.md', validOverview());
 
     const issues = validateDocs(tmpRoot);
-    expect(codes(errors(issues))).toContain('xref.docs-call-unresolved');
+    expect(codes(warns(issues))).toContain('xref.docs-call-unresolved');
   });
 
   it('accepts resolved docs([...]) references', () => {
@@ -293,7 +293,7 @@ describe('validateDocs — cross-references', () => {
     write('overview/architecture.md', validOverview());
 
     const issues = validateDocs(tmpRoot);
-    expect(codes(errors(issues))).not.toContain('xref.docs-call-unresolved');
+    expect(codes(issues)).not.toContain('xref.docs-call-unresolved');
   });
 
   it('flags broken relative markdown links', () => {

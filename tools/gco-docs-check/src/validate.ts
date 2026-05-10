@@ -36,7 +36,7 @@ export function validateDocs(root: string, options: ValidateOptions = {}): Valid
   checkRootForbiddenDirs(root, issues);
   walkCategories(root, allowedCategories, files, issues);
   checkCategorySmoke(root, files, issues);
-  checkCrossReferences(files, issues);
+  checkCrossReferences(root, files, issues);
   checkBudgets(files, issues);
 
   return sortIssues(issues);
@@ -422,23 +422,57 @@ function checkCategorySmoke(root: string, files: FileInfo[], issues: ValidationI
   }
 }
 
-function checkCrossReferences(files: FileInfo[], issues: ValidationIssue[]): void {
+function checkCrossReferences(root: string, files: FileInfo[], issues: ValidationIssue[]): void {
   const fileSet = new Set(files.map((f) => f.relPath));
 
   for (const file of files) {
-    checkDocsCallReferences(file, fileSet, issues);
-    checkRelativeMarkdownLinks(file, issues);
+    const scannedBody = stripFencedCodeBlocks(file.body);
+    checkDocsCallReferences(file, scannedBody, fileSet, issues);
+    checkRelativeMarkdownLinks(root, file, scannedBody, issues);
     checkRelatedFrontmatter(file, fileSet, issues);
   }
 }
 
-function checkDocsCallReferences(file: FileInfo, fileSet: Set<string>, issues: ValidationIssue[]): void {
+function stripFencedCodeBlocks(text: string): string {
+  const lines = text.split('\n');
+  let inFence = false;
+  let fenceMarker = '';
+  const out: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceMarker = fenceMatch[1] ?? '';
+      out.push(line);
+      continue;
+    }
+    if (inFence && fenceMatch && fenceMatch[1] === fenceMarker) {
+      inFence = false;
+      out.push(line);
+      continue;
+    }
+    if (inFence) {
+      out.push(' '.repeat(line.length));
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+function checkDocsCallReferences(
+  file: FileInfo,
+  scannedBody: string,
+  fileSet: Set<string>,
+  issues: ValidationIssue[],
+): void {
   const docsCallRe = /docs\(\s*\[([\s\S]*?)\]\s*\)/g;
   let match: RegExpExecArray | null;
-  while ((match = docsCallRe.exec(file.body)) !== null) {
+  while ((match = docsCallRe.exec(scannedBody)) !== null) {
     const arrBody = match[1] ?? '';
     const callOffset = match.index;
-    const lineNum = countLines(file.body, callOffset);
+    const lineNum = countLines(scannedBody, callOffset);
     const items = splitDocsArgs(arrBody);
     for (const item of items) {
       const referenced = stripQuotes(item).trim();
@@ -450,30 +484,38 @@ function checkDocsCallReferences(file: FileInfo, fileSet: Set<string>, issues: V
       issues.push({
         path: file.relPath,
         line: file.bodyLineOffset + lineNum,
-        severity: 'error',
+        severity: 'warn',
         code: 'xref.docs-call-unresolved',
-        message: `docs([...]) reference '${referenced}' does not resolve within this corpus.`,
+        message: `docs([...]) reference '${referenced}' does not resolve within this corpus (may resolve in the other corpus at runtime).`,
       });
     }
   }
 }
 
-function checkRelativeMarkdownLinks(file: FileInfo, issues: ValidationIssue[]): void {
+function checkRelativeMarkdownLinks(
+  root: string,
+  file: FileInfo,
+  scannedBody: string,
+  issues: ValidationIssue[],
+): void {
   const linkRe = /\[(?:[^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   let match: RegExpExecArray | null;
-  while ((match = linkRe.exec(file.body)) !== null) {
+  const rootResolved = path.resolve(root);
+  while ((match = linkRe.exec(scannedBody)) !== null) {
     const target = match[1] ?? '';
     if (target.length === 0) continue;
     if (/^https?:/i.test(target)) continue;
     if (/^mailto:/i.test(target)) continue;
     if (target.startsWith('#')) continue;
     if (target.startsWith('//')) continue;
-    const lineNum = countLines(file.body, match.index);
+    const lineNum = countLines(scannedBody, match.index);
     const targetPath = (target.split('#')[0] ?? '').split('?')[0] ?? '';
     if (targetPath.length === 0) continue;
     if (!targetPath.endsWith('.md')) continue;
     const fileDir = path.dirname(file.absPath);
     const resolved = path.resolve(fileDir, targetPath);
+    const insideCorpus = resolved === rootResolved || resolved.startsWith(rootResolved + path.sep);
+    if (!insideCorpus && fs.existsSync(resolved)) continue;
     if (!fs.existsSync(resolved)) {
       issues.push({
         path: file.relPath,
