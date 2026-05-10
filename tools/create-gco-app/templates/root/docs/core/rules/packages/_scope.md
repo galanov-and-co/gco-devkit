@@ -1,1 +1,0 @@
-Shared packages, dependency model, and cross-workspace consumption patterns.
