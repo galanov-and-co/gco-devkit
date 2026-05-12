@@ -36,11 +36,11 @@
     "quality:local": "tsc --noEmit"
   },
   "peerDependencies": {
-    "drizzle-orm": "<%= it.dependencies.npmVersion('d1', 'peerDependencies', 'drizzle-orm') %>"
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
-    "@galanov-and-co/config-typescript": "latest",
-    "drizzle-kit": "<%= it.dependencies.npmVersion('d1', 'devDependencies', 'drizzle-kit') %>",
+    "@galanov-and-co/config-typescript": "catalog:",
+    "drizzle-kit": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "wrangler": "catalog:"

@@ -144,6 +144,18 @@ Review the changes with `git diff HEAD~1`, then open a PR to merge the update br
 
 ---
 
+## Dependency management
+
+All npm package versions used in scaffolded projects are maintained in a single catalog:
+`dependencies/pnpm/pnpm-workspace.yaml`. Every `package.json.eta` template references deps
+as `"catalog:"` — no inline version strings. The catalog is written to the generated project's
+`pnpm-workspace.yaml` verbatim, so all component instances share the same version source.
+
+The devkit's own workspace catalog (`/pnpm-workspace.yaml` at the repo root) tracks the subset of
+packages used by devkit tooling. It overlaps with the template catalog on a few entries
+(`typescript`, `prettier`, `vitest`, `@types/node`, `@playwright/test`). When bumping a major
+version in the template catalog, also update the root catalog for any package that appears there.
+
 ## Template Variables
 
 The following variables are available in `.eta` template files:

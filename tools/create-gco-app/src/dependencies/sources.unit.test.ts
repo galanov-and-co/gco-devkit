@@ -15,20 +15,6 @@ describe('dependency sources', () => {
     expect(sources.catalogVersion('@eslint/js')).toBe('^10.0.1');
   });
 
-  it('loads npm package source versions', async () => {
-    const sources = await getDependencySources();
-
-    expect(
-      sources.npmVersion('frontend', 'devDependencies', 'astro'),
-    ).toBe('^6.2.1');
-    expect(
-      sources.npmVersion('d1', 'peerDependencies', 'drizzle-orm'),
-    ).toBe('^0.45.0');
-    expect(
-      sources.npmVersion('e2e', 'devDependencies', '@playwright/test'),
-    ).toBe('^1.59.1');
-  });
-
   it('loads backend go version and require entries', async () => {
     const sources = await getDependencySources();
 
@@ -39,15 +25,12 @@ describe('dependency sources', () => {
     });
   });
 
-  it('fails fast for missing version lookups', async () => {
+  it('fails fast for missing catalog version lookups', async () => {
     const sources = await getDependencySources();
 
     expect(() => sources.catalogVersion('missing-package')).toThrow(
       'Missing catalog dependency source',
     );
-    expect(() =>
-      sources.npmVersion('root', 'devDependencies', 'missing-package'),
-    ).toThrow('Missing npm dependency source');
   });
 
   it('keeps generated dependency templates source-backed', async () => {

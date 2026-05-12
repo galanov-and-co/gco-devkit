@@ -44,14 +44,14 @@
     ]
   },
   "devDependencies": {
-    "@commitlint/cli": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@commitlint/cli') %>",
-    "@commitlint/config-conventional": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@commitlint/config-conventional') %>",
-    "@galanov-and-co/config-typescript": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@galanov-and-co/config-typescript') %>",
-    "@galanov-and-co/gco-docs-check": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@galanov-and-co/gco-docs-check') %>",
-    "@playwright/cli": "<%= it.dependencies.npmVersion('root', 'devDependencies', '@playwright/cli') %>",
+    "@commitlint/cli": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
+    "@galanov-and-co/config-typescript": "catalog:",
+    "@galanov-and-co/gco-docs-check": "catalog:",
+    "@playwright/cli": "catalog:",
     "@types/node": "catalog:",
-    "lefthook": "<%= it.dependencies.npmVersion('root', 'devDependencies', 'lefthook') %>",
-    "tsx": "<%= it.dependencies.npmVersion('root', 'devDependencies', 'tsx') %>",
+    "lefthook": "catalog:",
+    "tsx": "catalog:",
     "vitest": "catalog:"
   },
   "packageManager": "pnpm@10.33.0+sha512.10568bb4a6afb58c9eb3630da90cc9516417abebd3fabbe6739f0ae795728da1491e9db5a544c76ad8eb7570f5c4bb3d6c637b2cb41bfdcdb47fa823c8649319"

@@ -9,8 +9,8 @@ allowBuilds:
   ffmpeg-static: true
 
 catalog:
-  typescript: "^6.0.0"
-  prettier: "^3.0.0"
-  "@playwright/test": "^1.0.0"
-  vitest: "^4.0.0"
-  "@types/node": "^24.0.0"
+  "@playwright/test": "^1.59.1"
+  "@types/node": "^25.6.0"
+  prettier: "^3.8.3"
+  typescript: "^6.0.3"
+  vitest: "^4.1.5"

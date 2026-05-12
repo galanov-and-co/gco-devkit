@@ -1,26 +1,87 @@
 catalog:
+  '@astrojs/check': ^0.9.9
   '@astrojs/cloudflare': ^13.3.0
+  '@astrojs/react': ^5.0.4
+  '@astrojs/sitemap': ^3.7.2
+  '@axe-core/playwright': ^4.11.3
   '@cloudflare/vitest-pool-workers': ^0.16.0
   '@cloudflare/workers-types': ^4.20260504.1
+  '@commitlint/cli': ^21.0.0
+  '@commitlint/config-conventional': ^21.0.0
   '@eslint/js': ^10.0.1
+  '@faker-js/faker': ^10.4.0
+  '@galanov-and-co/config-eslint': ^1.0.0
+  '@galanov-and-co/config-playwright': ^1.0.0
+  '@galanov-and-co/config-prettier': ^1.0.0
+  '@galanov-and-co/config-typescript': ^1.0.0
+  '@galanov-and-co/eslint-rules': ^1.0.0
+  '@galanov-and-co/gco-docs-check': ^1.0.0
+  '@galanov-and-co/license-check': ^1.0.0
+  '@galanov-and-co/openapi-toolkit': ^1.0.0
+  '@galanov-and-co/workers-logging': ^1.0.0
   '@hono/zod-validator': ^0.7.6
+  '@lhci/cli': ^0.15.1
+  '@playwright/cli': ^0.1.11
+  '@playwright/test': ^1.59.1
+  '@resvg/resvg-js': ^2.6.2
+  '@tailwindcss/vite': ^4.2.4
+  '@testing-library/jest-dom': ^6.9.1
+  '@testing-library/react': ^16.3.2
+  '@testing-library/user-event': ^14.6.1
+  '@types/jsdom': ^28.0.1
   '@types/node': ^25.6.0
+  '@types/react': ^19.2.14
   '@vitest/coverage-istanbul': ^4.1.5
-  '@vitest/coverage-v8': ^4.1.5
   '@vitest/runner': ^4.1.5
   '@vitest/snapshot': ^4.1.5
+  astro: ^6.2.1
+  astro-seo: ^1.1.0
+  browserslist: ^4.28.2
+  browserslist-config-baseline: ^0.5.0
+  daisyui: ^5.5.19
+  dotenv: ^17.4.2
+  dotenv-cli: ^11.0.0
+  drizzle-kit: ^0.31.10
   drizzle-orm: ^0.45.2
   eslint: ^10.0.0
   eslint-config-prettier: ^10.1.8
+  eslint-plugin-astro: ^1.7.0
   eslint-plugin-import: ^2.32.0
+  eslint-plugin-jsx-a11y: ^6.10.2
   eslint-plugin-promise: ^7.3.0
+  eslint-plugin-react: ^7.37.5
+  eslint-plugin-react-hooks: ^7.1.1
+  execa: ^9.6.1
   globals: ^17.6.0
   hono: 4.12.18
+  jsdom: ^29.0.0
+  lefthook: ^2.1.6
   license-checker-rseidelsohn: ^4.4.2
+  lighthouse: ^13.2.0
+  lightningcss: ^1.32.0
+  msw: ^2.14.2
   orval: ^8.9.1
+  playwright-core: ^1.59.1
   prettier: ^3.8.3
+  prettier-plugin-astro: ^0.14.1
+  react: ^19.2.5
+  react-dom: ^19.2.5
+  rollup-plugin-visualizer: ^7.0.1
+  satori: ^0.26.0
+  satori-html: ^0.3.2
+  stylelint: ^17.10.0
+  stylelint-config-html: ^1.1.0
+  stylelint-config-standard: ^40.0.0
+  stylelint-declaration-strict-value: ^1.11.1
+  stylelint-high-performance-animation: ^2.0.0
+  stylelint-no-unsupported-browser-features: ^8.1.1
+  stylelint-order: ^8.1.1
+  stylelint-use-logical: ^2.1.3
+  tailwindcss: ^4.2.4
+  tsx: ^4.21.0
   typescript: ^6.0.3
   typescript-eslint: ^8.59.1
+  vite: ^7.3.2
   vitest: ^4.1.5
   wrangler: ^4.87.0
   zod: ^4.4.3

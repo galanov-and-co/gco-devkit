@@ -25,7 +25,7 @@
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all && pnpm run compliance:licenses"
   },
   "dependencies": {
-    "@galanov-and-co/workers-logging": "latest",
+    "@galanov-and-co/workers-logging": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"
   },
@@ -36,12 +36,12 @@
     "@d1/<%= d1 ? d1.name : 'main' %>": "workspace:*",
     "@eslint/js": "catalog:",
     "@hono/zod-validator": "catalog:",
-    "@galanov-and-co/config-eslint": "latest",
-    "@galanov-and-co/openapi-toolkit": "latest",
-    "@galanov-and-co/config-prettier": "latest",
-    "@galanov-and-co/config-typescript": "latest",
-    "@galanov-and-co/eslint-rules": "latest",
-    "@galanov-and-co/license-check": "latest",
+    "@galanov-and-co/config-eslint": "catalog:",
+    "@galanov-and-co/config-prettier": "catalog:",
+    "@galanov-and-co/config-typescript": "catalog:",
+    "@galanov-and-co/eslint-rules": "catalog:",
+    "@galanov-and-co/license-check": "catalog:",
+    "@galanov-and-co/openapi-toolkit": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/runner": "catalog:",
     "@vitest/snapshot": "catalog:",
