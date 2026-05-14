@@ -31,7 +31,6 @@ describe('dev scaffold argument parsing', () => {
 
     expect(config.projectName).toBe('dev-app');
     expect(config.outDir).toBe(resolveDevOutDir());
-    expect(config.includeE2e).toBe(true);
     expect(config.watch).toBe(false);
     expect(config.published).toBe(false);
     expect(config.components).toEqual({
@@ -59,8 +58,8 @@ describe('dev scaffold argument parsing', () => {
     });
   });
 
-  it('supports root-only scaffold without e2e', () => {
-    const config = parseDevScaffoldArgs(['--components', 'none', '--no-e2e']);
+  it('supports root-only scaffold', () => {
+    const config = parseDevScaffoldArgs(['--components', 'none']);
 
     expect(config.components).toEqual({
       frontend: [],
@@ -68,7 +67,6 @@ describe('dev scaffold argument parsing', () => {
       go: [],
       d1: [],
     });
-    expect(config.includeE2e).toBe(false);
   });
 
   it('rejects invalid component specs', () => {
@@ -95,7 +93,6 @@ describe('dev scaffold regeneration', () => {
         go: [],
         d1: [],
       },
-      includeE2e: false,
       watch: false,
       published: false,
     });
@@ -105,6 +102,6 @@ describe('dev scaffold regeneration', () => {
     ).toBe(true);
     expect(await exists(path.join(outDir, 'frontend'))).toBe(false);
     expect(await exists(path.join(outDir, 'server'))).toBe(false);
-    expect(await exists(path.join(outDir, 'e2e'))).toBe(false);
+    expect(await exists(path.join(outDir, 'e2e'))).toBe(true);
   });
 });

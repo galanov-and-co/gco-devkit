@@ -30,7 +30,6 @@ export interface TemplateContext {
     worker: boolean;
     go: boolean;
     d1: boolean;
-    e2e: boolean;
   }>;
 }
 

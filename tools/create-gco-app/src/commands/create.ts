@@ -13,7 +13,6 @@ export function registerCreate(program: Command): void {
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
-    .option('--no-e2e', 'Skip e2e scaffold')
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
     .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
@@ -30,7 +29,6 @@ export function registerCreate(program: Command): void {
       let workerNames: string[];
       let goNames: string[];
       let d1Names: string[];
-      let includeE2e: boolean;
 
       if (isNonInteractive && !projectNameArg) {
         p.log.error(
@@ -48,7 +46,6 @@ export function registerCreate(program: Command): void {
         workerNames = opts.worker ?? [];
         goNames = opts.go ?? [];
         d1Names = opts.d1 ?? [];
-        includeE2e = opts.e2e ?? true;
       } else {
         // Interactive mode: prompt for missing values
         const nameResult =
@@ -133,17 +130,6 @@ export function registerCreate(program: Command): void {
         d1Names = selectedTypes.includes('d1')
           ? await promptComponentNames('d1', opts.d1)
           : (opts.d1 ?? []);
-
-        const e2eResult = await p.confirm({
-          message: 'Include e2e test scaffold?',
-          initialValue: true,
-        });
-
-        if (p.isCancel(e2eResult)) {
-          p.cancel('Cancelled.');
-          process.exit(0);
-        }
-        includeE2e = Boolean(e2eResult);
       }
 
       const targetDir = path.resolve(process.cwd(), projectName);
@@ -163,7 +149,6 @@ export function registerCreate(program: Command): void {
             go: goNames.length > 0 ? goNames : undefined,
             d1: d1Names.length > 0 ? d1Names : undefined,
           },
-          includeE2e,
           install: opts.install ?? true,
           git: opts.git ?? true,
         });
@@ -187,7 +172,6 @@ interface CliOptions {
   worker?: string[];
   go?: string[];
   d1?: string[];
-  e2e?: boolean;
   install?: boolean;
   git?: boolean;
 }

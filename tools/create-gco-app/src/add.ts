@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
 import { appendComponent } from './manifest/write.js';
@@ -127,9 +125,7 @@ export async function addComponent(
 
   const workflowFiles = options.skipWorkflowRender
     ? []
-    : await renderWorkflows(projectRoot, context, {
-        includeE2e: existsSync(path.join(projectRoot, 'e2e')),
-      });
+    : await renderWorkflows(projectRoot, context);
 
   // 7. Append component to manifest
   await appendComponent(projectRoot, manifest, component);

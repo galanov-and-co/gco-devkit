@@ -34,7 +34,6 @@ const fixtureContext: TemplateContext = {
     worker: true,
     go: true,
     d1: true,
-    e2e: true,
   },
 };
 
@@ -243,10 +242,10 @@ describe('go component templates', () => {
 
 describe('e2e templates', () => {
   it('renders package.json.eta and is valid JSON', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'e2e/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'root/e2e/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'e2e/package.json.eta');
+    assertNoUnprocessedTags(output, 'root/e2e/package.json.eta');
     expect(() => JSON.parse(output) as unknown).not.toThrow();
   });
 });

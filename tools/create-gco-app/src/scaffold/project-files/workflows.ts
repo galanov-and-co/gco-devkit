@@ -60,9 +60,7 @@ function hasComponent(
 function shouldRenderCommonWorkflow(
   fileName: string,
   components: Component[],
-  includeE2e: boolean,
 ): boolean {
-  if (fileName === 'e2e-ci.yml.eta') return includeE2e;
   if (fileName === 'openapi-ci.yml.eta') {
     return hasComponent(components, 'go') || hasComponent(components, 'worker');
   }
@@ -88,7 +86,6 @@ function typeWorkflowFileName(
 function buildWorkflowContext(
   context: TemplateContext,
   components: Component[],
-  includeE2e: boolean,
 ): TemplateContext {
   return {
     ...context,
@@ -99,13 +96,8 @@ function buildWorkflowContext(
       worker: hasComponent(components, 'worker'),
       go: hasComponent(components, 'go'),
       d1: hasComponent(components, 'd1'),
-      e2e: includeE2e,
     },
   };
-}
-
-export interface RenderWorkflowOptions {
-  includeE2e: boolean;
 }
 
 /**
@@ -113,21 +105,17 @@ export interface RenderWorkflowOptions {
  * `<projectRoot>/.github/workflows/`.
  *
  * Layout conventions:
- * - `common/` renders once, with small feature gates for e2e/openapi.
+ * - `common/` renders once (e2e/release/renovate/etc.), with a small feature
+ *   gate for openapi.
  * - `{frontend,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
  */
 export async function renderWorkflows(
   projectRoot: string,
   context: TemplateContext,
-  options: RenderWorkflowOptions,
 ): Promise<string[]> {
   const components = context.components ?? [];
-  const workflowContext = buildWorkflowContext(
-    context,
-    components,
-    options.includeE2e,
-  );
+  const workflowContext = buildWorkflowContext(context, components);
   const workflowsTemplateDir = path.join(TEMPLATES_DIR, '.github', 'workflows');
   const workflowsDestDir = path.join(projectRoot, '.github', 'workflows');
 
@@ -137,7 +125,7 @@ export async function renderWorkflows(
 
   const commonDir = path.join(workflowsTemplateDir, 'common');
   for (const relPath of await collectFiles(commonDir)) {
-    if (!shouldRenderCommonWorkflow(relPath, components, options.includeE2e)) {
+    if (!shouldRenderCommonWorkflow(relPath, components)) {
       continue;
     }
 

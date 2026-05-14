@@ -41,7 +41,7 @@ describe('dependency sources', () => {
       'components/worker/package.json.eta',
       'components/d1/package.json.eta',
       'components/go/go.mod.eta',
-      'e2e/package.json.eta',
+      'root/e2e/package.json.eta',
     ];
 
     const offenders: string[] = [];

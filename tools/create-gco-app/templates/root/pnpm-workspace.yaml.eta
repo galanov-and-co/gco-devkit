@@ -4,9 +4,7 @@ packages:
 <% } -%>
   - packages/*
   - utils
-<% if (it.hasComponentType.e2e) { -%>
   - e2e
-<% } -%>
 
 allowBuilds:
   core-js: true

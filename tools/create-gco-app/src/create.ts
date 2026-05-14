@@ -5,13 +5,12 @@
  * 1. Pre-flight: target dir must not exist or be empty
  * 2. Create target dir
  * 3. Write root manifest (package.json + .gco.spec.json)
- * 4. Scaffold root files from templates/root/
- * 5. Scaffold e2e/ from templates/e2e/
- * 6. Write initial assembled config files
- * 7. Add components via addComponent()
- * 8. Render GitHub workflows from templates/.github/workflows/
- * 9. pnpm install (if options.install)
- * 10. git init + initial commit (if options.git)
+ * 4. Scaffold root files from templates/root/ (including e2e/)
+ * 5. Write initial assembled config files
+ * 6. Add components via addComponent()
+ * 7. Render GitHub workflows from templates/.github/workflows/
+ * 8. pnpm install (if options.install)
+ * 9. git init + initial commit (if options.git)
  */
 
 import { readdir, mkdir, writeFile, copyFile } from 'node:fs/promises';
@@ -44,7 +43,6 @@ export interface CreateOptions {
     go?: string[];
     d1?: string[];
   };
-  includeE2e: boolean;
   /** Run pnpm install after scaffolding */
   install: boolean;
   /** Run git init + initial commit */
@@ -91,20 +89,23 @@ function stripEta(filePath: string): string {
 
 // ─── Files to skip during root scaffold (assembled dynamically) ───────────────
 
-/** Root-template files that are assembled dynamically — never copied verbatim. */
+/**
+ * Root-template paths (relative to `templates/root/`) that are assembled
+ * dynamically — never copied verbatim. Matched by full relative path, not
+ * basename, so `package.json.eta` at the root is skipped while
+ * `e2e/package.json.eta` is rendered normally.
+ */
 const ROOT_SKIP_ALWAYS = new Set([
-  'release-please-config.json.eta',
+  '.github/release-please-config.json.eta',
   // manifest lives at project root (dot-prefixed) — written in writeInitialConfigs
-  'release-please-manifest.json.eta',
+  '.github/release-please-manifest.json.eta',
   'pnpm-workspace.yaml.eta',
   'lefthook.yml.eta',
   'compose.yaml.eta',
   'compose.server.yaml.eta',
   'compose.edge.yaml.eta',
-  // package.json written manually
+  // package.json written manually by writeRootManifest
   'package.json.eta',
-  // .gitkeep is a placeholder — don't copy it
-  '.gitkeep',
 ]);
 
 // ─── Pre-flight ───────────────────────────────────────────────────────────────
@@ -159,10 +160,9 @@ async function scaffoldRoot(
   const allFiles = await collectFiles(rootTemplateDir);
 
   for (const relPath of allFiles) {
-    // Determine the base filename for skip-list lookup
-    const baseName = path.basename(relPath);
-
-    if (ROOT_SKIP_ALWAYS.has(baseName)) continue;
+    // `.gitkeep` files are git placeholders for empty template dirs — never copy
+    if (path.basename(relPath) === '.gitkeep') continue;
+    if (ROOT_SKIP_ALWAYS.has(relPath)) continue;
 
     const destRelPath = stripEta(relPath);
     const srcPath = path.join(rootTemplateDir, relPath);
@@ -173,34 +173,6 @@ async function scaffoldRoot(
     if (relPath.endsWith('.eta')) {
       const rendered = await renderTemplate(srcPath, context);
       await writeFile(destPath, rendered, 'utf-8');
-    } else {
-      await copyFile(srcPath, destPath);
-    }
-  }
-}
-
-// ─── E2e scaffold ─────────────────────────────────────────────────────────────
-
-async function scaffoldE2e(
-  targetDir: string,
-  context: TemplateContext,
-): Promise<void> {
-  const e2eTemplateDir = path.join(TEMPLATES_DIR, 'e2e');
-  const allFiles = await collectFiles(e2eTemplateDir);
-  const e2eDestDir = path.join(targetDir, 'e2e');
-
-  for (const relPath of allFiles) {
-    const baseName = path.basename(relPath);
-    if (baseName === '.gitkeep') continue;
-
-    const srcPath = path.join(e2eTemplateDir, relPath);
-    const destPath = path.join(e2eDestDir, stripEta(relPath));
-
-    await mkdir(path.dirname(destPath), { recursive: true });
-
-    if (relPath.endsWith('.eta')) {
-      const content = await renderTemplate(srcPath, context);
-      await writeFile(destPath, content, 'utf-8');
     } else {
       await copyFile(srcPath, destPath);
     }
@@ -219,7 +191,7 @@ async function writeInitialConfigs(
     'root',
     'pnpm-workspace.yaml.eta',
   );
-  // Render with an empty components list so we get just the catalog
+  // Render with an empty components list so we get just the catalog + e2e
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,
     components: [],
@@ -228,7 +200,6 @@ async function writeInitialConfigs(
       worker: false,
       go: false,
       d1: false,
-      e2e: false,
     },
   });
   await writeFile(
@@ -251,7 +222,6 @@ async function writeInitialConfigs(
       worker: false,
       go: false,
       d1: false,
-      e2e: false,
     },
   });
   await writeFile(path.join(targetDir, 'compose.yaml'), composeContent, 'utf-8');
@@ -382,7 +352,7 @@ async function runGitInit(targetDir: string): Promise<void> {
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
 export async function createProject(options: CreateOptions): Promise<void> {
-  const { projectName, org, domain, targetDir, components, includeE2e, install, git } = options;
+  const { projectName, org, domain, targetDir, components, install, git } = options;
 
   // Validate: check for duplicate component names within each type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
@@ -417,7 +387,10 @@ export async function createProject(options: CreateOptions): Promise<void> {
   // 2. Create target dir
   await mkdir(targetDir, { recursive: true });
 
-  // 3. Build root template context (needed by writeRootManifest)
+  // 3. Build root template context — passes the full requested-component list
+  // so the e2e templates (under templates/root/e2e/) can reference it.
+  // Root files that iterate over `it.components` are in ROOT_SKIP_ALWAYS and
+  // rendered separately by writeInitialConfigs / addComponent.
   const rootContext: TemplateContext = {
     projectName,
     org,
@@ -425,41 +398,25 @@ export async function createProject(options: CreateOptions): Promise<void> {
     domain,
     componentName: '',
     componentPath: '',
-    components: [],
+    components: requestedComponents,
     hasComponentType: {
-      frontend: false,
-      worker: false,
-      go: false,
-      d1: false,
-      e2e: includeE2e,
+      frontend: requestedComponents.some((c) => c.type === 'frontend'),
+      worker: requestedComponents.some((c) => c.type === 'worker'),
+      go: requestedComponents.some((c) => c.type === 'go'),
+      d1: requestedComponents.some((c) => c.type === 'd1'),
     },
   };
 
   // 4. Write root manifest
   await writeRootManifest(targetDir, { projectName, org, domain }, rootContext);
 
-  // 5. Scaffold root files
+  // 5. Scaffold root files (includes e2e/ subtree)
   await scaffoldRoot(targetDir, rootContext);
 
-  // 6. Scaffold e2e
-  if (includeE2e) {
-    await scaffoldE2e(targetDir, {
-      ...rootContext,
-      components: requestedComponents,
-      hasComponentType: {
-        frontend: requestedComponents.some((c) => c.type === 'frontend'),
-        worker: requestedComponents.some((c) => c.type === 'worker'),
-        go: requestedComponents.some((c) => c.type === 'go'),
-        d1: requestedComponents.some((c) => c.type === 'd1'),
-        e2e: true,
-      },
-    });
-  }
-
-  // 7. Write initial assembled config files
+  // 6. Write initial assembled config files
   await writeInitialConfigs(targetDir, rootContext);
 
-  // 8. Add components via addComponent()
+  // 7. Add components via addComponent()
   for (const [type, name] of componentEntries) {
     await addComponent(type, name, {
       projectRoot: targetDir,
@@ -468,14 +425,8 @@ export async function createProject(options: CreateOptions): Promise<void> {
     });
   }
 
-  await renderWorkflows(
-    targetDir,
-    {
-      ...rootContext,
-      components: requestedComponents,
-    },
-    { includeE2e },
-  );
+  // 8. Render GitHub workflows once at the end (after all components are added)
+  await renderWorkflows(targetDir, rootContext);
 
   // 9. pnpm install
   if (install) {

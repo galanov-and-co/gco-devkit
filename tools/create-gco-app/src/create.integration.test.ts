@@ -73,7 +73,6 @@ describe('createProject — full create (all component types)', () => {
         go: ['svc'],
         d1: ['db'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -102,7 +101,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -137,7 +135,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -175,7 +172,6 @@ describe('createProject — full create (all component types)', () => {
         worker: ['api'],
         go: ['svc'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -203,7 +199,7 @@ describe('createProject — full create (all component types)', () => {
     }
   });
 
-  it('creates e2e/ directory when includeE2e is true', async () => {
+  it('always creates the e2e/ directory at the project root', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -213,7 +209,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -228,24 +223,6 @@ describe('createProject — full create (all component types)', () => {
     expect(
       await fileExists(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts')),
     ).toBe(true);
-  });
-
-  it('does NOT create e2e/ when includeE2e is false', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-
-    await createProject({
-      projectName: 'my-product',
-      org: 'test-org',
-      domain: 'my-product.dev',
-      targetDir,
-      components: {},
-      includeE2e: false,
-      install: false,
-      git: false,
-    });
-
-    expect(await dirExists(path.join(targetDir, 'e2e'))).toBe(false);
   });
 
   it('creates frontend/main/ directory', async () => {
@@ -263,7 +240,6 @@ describe('createProject — full create (all component types)', () => {
         go: ['svc'],
         d1: ['db'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -289,7 +265,6 @@ describe('createProject — full create (all component types)', () => {
         go: ['svc'],
         d1: ['db'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -319,7 +294,6 @@ describe('createProject — full create (all component types)', () => {
         go: ['svc'],
         d1: ['db'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -345,7 +319,6 @@ describe('createProject — full create (all component types)', () => {
         go: ['svc'],
         d1: ['db'],
       },
-      includeE2e: true,
       install: false,
       git: false,
     });
@@ -369,7 +342,6 @@ describe('createProject — full create (all component types)', () => {
         worker: ['api'],
         d1: ['db'],
       },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -390,7 +362,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -409,7 +380,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -435,7 +405,6 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -462,7 +431,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -482,7 +450,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -502,7 +469,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -522,7 +488,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -544,7 +509,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -556,7 +520,7 @@ describe('createProject — frontend-only', () => {
     ).toBe(false);
   });
 
-  it('does not create e2e-ci.yml workflow when includeE2e is false', async () => {
+  it('always creates e2e-ci.yml workflow', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -566,7 +530,6 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -575,7 +538,7 @@ describe('createProject — frontend-only', () => {
       await fileExists(
         path.join(targetDir, '.github', 'workflows', 'e2e-ci.yml'),
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 
@@ -592,7 +555,6 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -616,7 +578,6 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -643,7 +604,6 @@ describe('createProject — duplicate component prevention', () => {
         domain: 'test.dev',
         targetDir,
         components: { frontend: ['main', 'main'] },
-        includeE2e: false,
         install: false,
         git: false,
       }),
@@ -661,7 +621,6 @@ describe('createProject — duplicate component prevention', () => {
         domain: 'test.dev',
         targetDir,
         components: { worker: ['api', 'api'] },
-        includeE2e: false,
         install: false,
         git: false,
       }),
@@ -678,7 +637,6 @@ describe('createProject — duplicate component prevention', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'], worker: ['main'] },
-      includeE2e: false,
       install: false,
       git: false,
     });
@@ -708,7 +666,6 @@ describe('createProject — pre-flight checks', () => {
         domain: 'test.dev',
         targetDir,
         components: {},
-        includeE2e: false,
         install: false,
         git: false,
       }),
@@ -728,7 +685,6 @@ describe('createProject — pre-flight checks', () => {
         domain: 'test.dev',
         targetDir,
         components: {},
-        includeE2e: false,
         install: false,
         git: false,
       }),
@@ -745,7 +701,6 @@ describe('createProject — pre-flight checks', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
-      includeE2e: false,
       install: false,
       git: false,
     });

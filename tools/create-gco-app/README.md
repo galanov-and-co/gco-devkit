@@ -27,7 +27,6 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
-| `--no-e2e` | Skip the Playwright E2E scaffold | |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
 
@@ -64,7 +63,7 @@ npx @galanov-and-co/create-gco-app create
 ```bash
 pnpm scaffold:dev
 pnpm scaffold:dev:watch --components worker:api,d1:main
-pnpm scaffold:dev --components none --no-e2e
+pnpm scaffold:dev --components none
 pnpm scaffold:dev --published
 ```
 
@@ -75,7 +74,6 @@ Use `--published` to keep registry-backed dependency behavior for release parity
 | Option | Description |
 |---|---|
 | `--components <spec>` | Comma-separated `type:name`; use `none` for root-only |
-| `--no-e2e` | Skip e2e scaffold and smoke test |
 | `--published` | Keep published dependency behavior |
 | `--watch` | Regenerate on scaffold source changes |
 
@@ -197,7 +195,6 @@ The following variables are available in `.eta` template files:
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |
 | `hasComponentType.d1` | `boolean` | Whether any D1 component exists |
-| `hasComponentType.e2e` | `boolean` | Whether an e2e directory exists |
 
 ---
 

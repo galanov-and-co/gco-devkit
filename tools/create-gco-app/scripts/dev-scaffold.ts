@@ -17,7 +17,6 @@ export interface DevScaffoldConfig {
   projectName: string;
   outDir: string;
   components: ComponentsByType;
-  includeE2e: boolean;
   watch: boolean;
   published: boolean;
 }
@@ -41,7 +40,6 @@ const COMPONENT_TYPES = new Set<ComponentType>([
 
 export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
   let componentsSpec: string | undefined;
-  let includeE2e = true;
   let watchMode = false;
   let published = false;
 
@@ -54,9 +52,6 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
       case '--components':
         componentsSpec = requireValue(argv, i, arg);
         i++;
-        break;
-      case '--no-e2e':
-        includeE2e = false;
         break;
       case '--watch':
         watchMode = true;
@@ -76,7 +71,6 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
     projectName: DEFAULT_PROJECT_NAME,
     outDir: resolveDevOutDir(),
     components: parseComponents(componentsSpec ?? DEFAULT_COMPONENTS),
-    includeE2e,
     watch: watchMode,
     published,
   };
@@ -138,7 +132,6 @@ export async function regenerateDevScaffold(
     domain: DEFAULT_DOMAIN,
     targetDir: config.outDir,
     components: config.components,
-    includeE2e: config.includeE2e,
     install: false,
     git: false,
   });
@@ -282,7 +275,6 @@ function helpText(): string {
     '',
     'Options:',
     `  --components <spec>     Default: ${DEFAULT_COMPONENTS}. Use "none" for root-only scaffold.`,
-    '  --no-e2e               Skip e2e scaffold.',
     '  --published            Keep registry-backed published dependency behavior.',
     '  --watch                Regenerate on scaffold source changes.',
   ].join('\n');
