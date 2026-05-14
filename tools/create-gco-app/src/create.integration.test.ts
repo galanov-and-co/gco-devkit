@@ -5,7 +5,7 @@
  * asserts the expected project structure and config file contents.
  */
 
-import { mkdir, rm, readFile, stat } from 'node:fs/promises';
+import { mkdir, rm, readFile, stat, lstat, readlink } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -113,6 +113,8 @@ describe('createProject — full create (all component types)', () => {
       'pnpm-workspace.yaml',
       'compose.yaml',
       'renovate.json',
+      'AGENTS.md',
+      'CLAUDE.md',
     ];
 
     for (const f of rootFiles) {
@@ -123,6 +125,28 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateConfig['extends']).toEqual([
       'local>galanov-and-co/gco-devkit//configs/renovate/default',
     ]);
+  });
+
+  it('creates CLAUDE.md as a symlink to AGENTS.md and omits GEMINI.md', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: {},
+      install: false,
+      git: false,
+    });
+
+    const claudePath = path.join(targetDir, 'CLAUDE.md');
+    const claudeStats = await lstat(claudePath);
+
+    expect(claudeStats.isSymbolicLink()).toBe(true);
+    expect(await readlink(claudePath)).toBe('AGENTS.md');
+    expect(await fileExists(path.join(targetDir, 'GEMINI.md'))).toBe(false);
   });
 
   it('creates .github/workflows/ with root workflow files', async () => {

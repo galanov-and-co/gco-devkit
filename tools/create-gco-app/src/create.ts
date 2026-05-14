@@ -13,7 +13,15 @@
  * 9. git init + initial commit (if options.git)
  */
 
-import { readdir, mkdir, writeFile, copyFile } from 'node:fs/promises';
+import {
+  readdir,
+  mkdir,
+  writeFile,
+  copyFile,
+  symlink,
+  lstat,
+  readlink,
+} from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,7 +178,10 @@ async function scaffoldRoot(
 
     await mkdir(path.dirname(destPath), { recursive: true });
 
-    if (relPath.endsWith('.eta')) {
+    const srcStat = await lstat(srcPath);
+    if (srcStat.isSymbolicLink()) {
+      await symlink(await readlink(srcPath), destPath);
+    } else if (relPath.endsWith('.eta')) {
       const rendered = await renderTemplate(srcPath, context);
       await writeFile(destPath, rendered, 'utf-8');
     } else {
