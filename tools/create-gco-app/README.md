@@ -25,7 +25,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--domain <domain>` | Root domain for the project | `--domain myproduct.dev` |
 | `--frontend <name>` | Add a frontend component (repeatable) | `--frontend main` |
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
-| `--backend <name>` | Add a Go backend component (repeatable) | `--backend svc` |
+| `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--no-e2e` | Skip the Playwright E2E scaffold | |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
@@ -40,7 +40,7 @@ npx @galanov-and-co/create-gco-app create my-product \
   --domain myproduct.dev \
   --frontend main \
   --worker api \
-  --backend svc \
+  --go svc \
   --d1 main
 ```
 
@@ -63,18 +63,20 @@ npx @galanov-and-co/create-gco-app create
 
 ```bash
 pnpm scaffold:dev
-pnpm scaffold:dev:watch --components worker:api
+pnpm scaffold:dev:watch --components worker:api,d1:main
 pnpm scaffold:dev --components none --no-e2e
+pnpm scaffold:dev --published
 ```
 
-Generates ignored output in `.dev-scaffold/`. Default components: `frontend:main,worker:api,backend:api,d1:main`.
+Generates ignored output in `.scaffolded-dev-app/`. Default components: `frontend:main,worker:api,go:api,d1:main`.
+By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through `pnpm.overrides`.
+Use `--published` to keep registry-backed dependency behavior for release parity checks.
 
 | Option | Description |
 |---|---|
 | `--components <spec>` | Comma-separated `type:name`; use `none` for root-only |
-| `--project-name <name>` | Default: `dev-app` |
-| `--out-dir <path>` | Must be inside `.dev-scaffold/` |
 | `--no-e2e` | Skip e2e scaffold and smoke test |
+| `--published` | Keep published dependency behavior |
 | `--watch` | Regenerate on scaffold source changes |
 
 ---
@@ -92,9 +94,9 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 | Type | Path | Description |
 |---|---|---|
 | `frontend` | `frontend/<name>/` | Astro/React frontend application |
-| `worker` | `cloudflare/workers/<name>/` | Cloudflare Worker (Hono) |
-| `backend` | `backend/<name>/` | Go backend service |
-| `d1` | `cloudflare/d1/<name>/` | Cloudflare D1 database |
+| `worker` | `edge/workers/<name>/` | Cloudflare Worker (Hono) |
+| `go` | `server/<name>/` | Go service |
+| `d1` | `edge/d1/<name>/` | Cloudflare D1 database |
 
 **Examples**
 
@@ -106,7 +108,7 @@ npx @galanov-and-co/create-gco-app add frontend admin
 npx @galanov-and-co/create-gco-app add worker notifications
 
 # Add a Go backend service
-npx @galanov-and-co/create-gco-app add backend payments
+npx @galanov-and-co/create-gco-app add go payments
 
 # Add a D1 database
 npx @galanov-and-co/create-gco-app add d1 analytics
@@ -122,25 +124,47 @@ The `add` command:
 
 ---
 
-### `update` — Update scaffold to a newer generator version
-
-Run from inside the project directory:
+### `check` — Scan generated project placeholders
 
 ```bash
-npx @galanov-and-co/create-gco-app update
+npx @galanov-and-co/create-gco-app check [project-root] [options]
 ```
 
-The `update` command:
-1. Reads the `version` from `.gco.spec.json`
-2. Compares it with the generator version
-3. If versions match, exits with an informational message — no changes made
-4. If the working tree is dirty, aborts with an error
-5. Creates a `gco-update/<version>` branch
-6. Regenerates all managed files (templates, workflows, configs) for every component in the manifest
-7. Commits the changes on the new branch
-8. Prints a summary of regenerated files
+**Options**
 
-Review the changes with `git diff HEAD~1`, then open a PR to merge the update branch.
+| Option | Description | Example |
+|---|---|---|
+| `--component <path>` | Check a single component by path relative to project root | `--component edge/workers/api` |
+
+---
+
+### `dev use-local-deps` / `dev use-published-deps` — Switch dependency resolution
+
+Run from inside a generated project.
+
+```bash
+npx @galanov-and-co/create-gco-app dev use-local-deps --devkit-path ../gco-devkit
+npx @galanov-and-co/create-gco-app dev use-published-deps
+```
+
+`use-local-deps` validates the devkit checkout and writes `pnpm.overrides` entries for `@galanov-and-co/*` packages.
+`use-published-deps` removes those internal overrides while preserving unrelated overrides.
+
+**`use-local-deps` options**
+
+| Option | Description | Example |
+|---|---|---|
+| `--devkit-path <path>` | Path to the local `gco-devkit` checkout; required unless `GCO_DEVKIT_PATH` is set | `--devkit-path ../gco-devkit` |
+| `--dry-run` | Print the planned changes without writing `package.json` | |
+| `--force` | Replace existing `@galanov-and-co/*` `pnpm.overrides` entries | |
+
+**`use-published-deps` options**
+
+| Option | Description |
+|---|---|
+| `--dry-run` | Print the planned changes without writing `package.json` |
+
+After either command, run `pnpm install`.
 
 ---
 
@@ -171,7 +195,7 @@ The following variables are available in `.eta` template files:
 | `components` | `Component[]` | All components in the project |
 | `hasComponentType.frontend` | `boolean` | Whether any frontend component exists |
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
-| `hasComponentType.backend` | `boolean` | Whether any backend component exists |
+| `hasComponentType.go` | `boolean` | Whether any Go service component exists |
 | `hasComponentType.d1` | `boolean` | Whether any D1 component exists |
 | `hasComponentType.e2e` | `boolean` | Whether an e2e directory exists |
 
@@ -200,19 +224,19 @@ The following variables are available in `.eta` template files:
 - Vitest (unit + integration), Playwright (VRT)
 - Docker setup, CI workflow (`frontend-main-ci.yml`)
 
-**Worker** (`cloudflare/workers/<name>/`)
+**Worker** (`edge/workers/<name>/`)
 - Hono application with Drizzle ORM
 - Wrangler config, Vitest (unit + integration with Cloudflare pool)
 - Docker setup, CI workflow (`worker-api-ci.yml`)
 - `compose.cloudflare.yaml` service entry
 
-**Backend** (`backend/<name>/`)
+**Go** (`server/<name>/`)
 - Go service (net/http, modular architecture)
 - Makefile, Docker setup, golangci-lint config
 - CI workflow (`backend-api-ci.yml`)
 - `compose.server.yaml` service entry + Postgres
 
-**D1** (`cloudflare/d1/<name>/`)
+**D1** (`edge/d1/<name>/`)
 - Drizzle ORM schema + migration scripts
 - Wrangler config for local D1 development
 - `compose.cloudflare.yaml` d1-migrate service entry

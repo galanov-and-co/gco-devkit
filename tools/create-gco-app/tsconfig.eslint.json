@@ -9,5 +9,5 @@
     "vitest.config.ts",
     "eslint.config.js"
   ],
-  "exclude": ["node_modules", "dist", ".dev-scaffold"]
+  "exclude": ["node_modules", "dist", ".scaffolded-dev-app"]
 }

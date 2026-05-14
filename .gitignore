@@ -3,4 +3,4 @@ dist
 *.tsbuildinfo
 .idea
 .pnpm-store
-.dev-scaffold
+.scaffolded-dev-app

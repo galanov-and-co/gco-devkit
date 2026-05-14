@@ -8,6 +8,16 @@ packages:
   - e2e
 <% } -%>
 
+allowBuilds:
+  core-js: true
+  esbuild: true
+  ffmpeg-static: true
+  lefthook: true
+  msw: true
+  protobufjs: true
+  sharp: true
+  workerd: true
+
 catalog:
 <% for (const [name, version] of Object.entries(it.dependencies.catalog)) { -%>
   <%= name.startsWith('@') ? `'${name}'` : name %>: <%= version %>

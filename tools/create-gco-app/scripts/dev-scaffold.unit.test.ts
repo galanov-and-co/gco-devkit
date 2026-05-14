@@ -30,14 +30,22 @@ describe('dev scaffold argument parsing', () => {
     const config = parseDevScaffoldArgs([]);
 
     expect(config.projectName).toBe('dev-app');
+    expect(config.outDir).toBe(resolveDevOutDir());
     expect(config.includeE2e).toBe(true);
     expect(config.watch).toBe(false);
+    expect(config.published).toBe(false);
     expect(config.components).toEqual({
       frontend: ['main'],
       worker: ['api'],
       go: ['api'],
       d1: ['main'],
     });
+  });
+
+  it('parses published mode', () => {
+    const config = parseDevScaffoldArgs(['--published']);
+
+    expect(config.published).toBe(true);
   });
 
   it('parses explicit components as the whole component set', () => {
@@ -68,21 +76,18 @@ describe('dev scaffold argument parsing', () => {
     expect(() => parseComponents('unknown:api')).toThrow(/Invalid component type/);
   });
 
-  it('rejects output paths outside .dev-scaffold', () => {
-    expect(() => resolveDevOutDir('dev-app', '../outside')).toThrow(
-      /inside \.dev-scaffold/,
-    );
+  it('uses the fixed scaffolded dev app output path', () => {
+    expect(resolveDevOutDir()).toMatch(/tools\/create-gco-app\/\.scaffolded-dev-app$/);
   });
 });
 
 describe('dev scaffold regeneration', () => {
-  it('regenerates a worker-only scaffold into .dev-scaffold', async () => {
-    const projectName = `dev-test-${Date.now()}`;
-    const outDir = resolveDevOutDir(projectName);
+  it('regenerates a worker-only scaffold into .scaffolded-dev-app', async () => {
+    const outDir = resolveDevOutDir();
     generatedDirs.push(outDir);
 
     await regenerateDevScaffold({
-      projectName,
+      projectName: 'dev-app',
       outDir,
       components: {
         frontend: [],
@@ -92,6 +97,7 @@ describe('dev scaffold regeneration', () => {
       },
       includeE2e: false,
       watch: false,
+      published: false,
     });
 
     expect(

@@ -2,10 +2,13 @@
 
 import { statSync, watch } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { createProject } from '../src/create.js';
 import type { CreateOptions } from '../src/create.js';
+import { useLocalDeps } from '../src/dev/deps.js';
 
 type ComponentType = keyof CreateOptions['components'];
 type ComponentsByType = Required<CreateOptions['components']>;
@@ -16,10 +19,13 @@ export interface DevScaffoldConfig {
   components: ComponentsByType;
   includeE2e: boolean;
   watch: boolean;
+  published: boolean;
 }
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
-const DEV_SCAFFOLD_ROOT = path.join(PACKAGE_ROOT, '.dev-scaffold');
+const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
+const SCAFFOLDED_DEV_APP = path.join(PACKAGE_ROOT, '.scaffolded-dev-app');
+const execFileAsync = promisify(execFile);
 
 const DEFAULT_PROJECT_NAME = 'dev-app';
 const DEFAULT_ORG = 'galanov-and-co';
@@ -34,11 +40,10 @@ const COMPONENT_TYPES = new Set<ComponentType>([
 ]);
 
 export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
-  let projectName = DEFAULT_PROJECT_NAME;
   let componentsSpec: string | undefined;
-  let outDirRaw: string | undefined;
   let includeE2e = true;
   let watchMode = false;
+  let published = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -50,19 +55,14 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
         componentsSpec = requireValue(argv, i, arg);
         i++;
         break;
-      case '--project-name':
-        projectName = requireValue(argv, i, arg);
-        i++;
-        break;
-      case '--out-dir':
-        outDirRaw = requireValue(argv, i, arg);
-        i++;
-        break;
       case '--no-e2e':
         includeE2e = false;
         break;
       case '--watch':
         watchMode = true;
+        break;
+      case '--published':
+        published = true;
         break;
       case '--help':
       case '-h':
@@ -72,18 +72,13 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
     }
   }
 
-  if (projectName.trim().length === 0) {
-    throw new Error('--project-name must not be empty');
-  }
-
-  const outDir = resolveDevOutDir(projectName, outDirRaw);
-
   return {
-    projectName,
-    outDir,
+    projectName: DEFAULT_PROJECT_NAME,
+    outDir: resolveDevOutDir(),
     components: parseComponents(componentsSpec ?? DEFAULT_COMPONENTS),
     includeE2e,
     watch: watchMode,
+    published,
   };
 }
 
@@ -127,18 +122,8 @@ export function parseComponents(spec: string): ComponentsByType {
   return components;
 }
 
-export function resolveDevOutDir(projectName: string, outDirRaw?: string): string {
-  const outDir = outDirRaw
-    ? path.resolve(PACKAGE_ROOT, outDirRaw)
-    : path.join(DEV_SCAFFOLD_ROOT, projectName);
-
-  if (!isPathInside(DEV_SCAFFOLD_ROOT, outDir)) {
-    throw new Error(
-      `Dev scaffold output must be inside ${path.relative(PACKAGE_ROOT, DEV_SCAFFOLD_ROOT)}.`,
-    );
-  }
-
-  return outDir;
+export function resolveDevOutDir(): string {
+  return SCAFFOLDED_DEV_APP;
 }
 
 export async function regenerateDevScaffold(
@@ -171,8 +156,44 @@ async function main(): Promise<void> {
 
 async function runRegeneration(config: DevScaffoldConfig): Promise<void> {
   console.log(`Regenerating dev scaffold at ${path.relative(PACKAGE_ROOT, config.outDir)}...`);
+  if (!config.published) {
+    await buildDevkitPackages();
+  }
   await regenerateDevScaffold(config);
-  console.log('Dev scaffold ready.');
+  if (!config.published) {
+    const result = await useLocalDeps({
+      consumerRoot: config.outDir,
+      devkitRoot: REPO_ROOT,
+      force: true,
+    });
+    console.log(`Linked ${result.linked.length} @galanov-and-co/* packages to ${REPO_ROOT}.`);
+  }
+  console.log(
+    config.published
+      ? 'Dev scaffold ready. Run `cd .scaffolded-dev-app && pnpm install` to install published dependencies.'
+      : 'Dev scaffold ready. Run `cd .scaffolded-dev-app && pnpm install` to materialize local links.',
+  );
+}
+
+async function buildDevkitPackages(): Promise<void> {
+  await execFileAsync(
+    'pnpm',
+    [
+      '-r',
+      '--filter',
+      './docs/gco',
+      '--filter',
+      './packages/*',
+      '--filter',
+      './configs/*',
+      '--filter',
+      './tools/*',
+      'run',
+      '--if-present',
+      'build',
+    ],
+    { cwd: REPO_ROOT },
+  );
 }
 
 function watchForScaffoldChanges(config: DevScaffoldConfig): void {
@@ -247,11 +268,6 @@ function isComponentType(value: string): value is ComponentType {
   return COMPONENT_TYPES.has(value as ComponentType);
 }
 
-function isPathInside(parent: string, child: string): boolean {
-  const relative = path.relative(parent, child);
-  return relative.length > 0 && !relative.startsWith('..') && !path.isAbsolute(relative);
-}
-
 function isDirectory(target: string): boolean {
   try {
     return statSync(target).isDirectory();
@@ -266,9 +282,8 @@ function helpText(): string {
     '',
     'Options:',
     `  --components <spec>     Default: ${DEFAULT_COMPONENTS}. Use "none" for root-only scaffold.`,
-    `  --project-name <name>   Default: ${DEFAULT_PROJECT_NAME}.`,
-    '  --out-dir <path>        Must resolve inside .dev-scaffold/.',
     '  --no-e2e               Skip e2e scaffold.',
+    '  --published            Keep registry-backed published dependency behavior.',
     '  --watch                Regenerate on scaffold source changes.',
   ].join('\n');
 }

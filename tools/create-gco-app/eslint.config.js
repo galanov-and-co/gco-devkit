@@ -24,7 +24,7 @@ function withEslintTsConfig(base) {
 
 export default defineConfig([
   {
-    ignores: ["node_modules", "dist", "coverage", ".dev-scaffold", "templates/**"],
+    ignores: ["node_modules", "dist", "coverage", ".scaffolded-dev-app", "templates/**"],
   },
 
   // ============================================================================

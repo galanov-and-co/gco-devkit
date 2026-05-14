@@ -1,0 +1,78 @@
+import type { Command } from 'commander';
+import {
+  findConsumerRoot,
+  useLocalDeps,
+  usePublishedDeps,
+} from '../dev/deps.js';
+
+interface UseLocalDepsCliOptions {
+  devkitPath?: string;
+  dryRun?: boolean;
+  force?: boolean;
+}
+
+interface UsePublishedDepsCliOptions {
+  dryRun?: boolean;
+}
+
+export function registerDev(program: Command): void {
+  const dev = program
+    .command('dev')
+    .description('Development helpers for generated gco projects');
+
+  dev
+    .command('use-local-deps')
+    .description('Point @galanov-and-co/* dependencies at a local gco-devkit checkout')
+    .option('--devkit-path <path>', 'Path to the local gco-devkit checkout')
+    .option('--dry-run', 'Print the planned changes without writing package.json')
+    .option('--force', 'Replace existing @galanov-and-co/* pnpm overrides')
+    .action(async (opts: UseLocalDepsCliOptions) => {
+      try {
+        const consumerRoot = await findConsumerRoot(process.cwd());
+        const devkitPath = opts.devkitPath ?? process.env['GCO_DEVKIT_PATH'];
+
+        if (!devkitPath) {
+          throw new Error(
+            'Missing devkit path. Pass --devkit-path <path> or set GCO_DEVKIT_PATH.',
+          );
+        }
+
+        const result = await useLocalDeps({
+          consumerRoot,
+          devkitRoot: devkitPath,
+          dryRun: opts.dryRun ?? false,
+          force: opts.force ?? false,
+        });
+
+        const verb = opts.dryRun ? 'Would link' : 'Linked';
+        console.log(
+          `${verb} ${result.linked.length} @galanov-and-co/* packages to ${result.devkitRoot}.`,
+        );
+        console.log('Run `pnpm install` to materialize the symlinks.');
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
+    });
+
+  dev
+    .command('use-published-deps')
+    .description('Remove local @galanov-and-co/* dependency overrides')
+    .option('--dry-run', 'Print the planned changes without writing package.json')
+    .action(async (opts: UsePublishedDepsCliOptions) => {
+      try {
+        const consumerRoot = await findConsumerRoot(process.cwd());
+        const result = await usePublishedDeps({
+          consumerRoot,
+          dryRun: opts.dryRun ?? false,
+        });
+        const verb = opts.dryRun ? 'Would unlink' : 'Unlinked';
+
+        console.log(`${verb} ${result.removed.length} packages.`);
+        console.log('Run `pnpm install` to restore registry resolution.');
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
+    });
+}
