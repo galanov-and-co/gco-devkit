@@ -87,14 +87,15 @@ describe('add frontend main', () => {
     expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with frontend/* glob', async () => {
+  it('updates pnpm-workspace.yaml with the frontend component path', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
     const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
     expect(await fileExists(wsPath)).toBe(true);
 
     const content = await readText(wsPath);
-    expect(content).toContain('frontend/*');
+    expect(content).toContain('frontend/main');
+    expect(content).not.toContain('frontend/*');
   });
 
   it('updates compose.yaml with frontend service', async () => {
@@ -192,11 +193,12 @@ describe('add worker notifications', () => {
     expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with edge/workers/*', async () => {
+  it('updates pnpm-workspace.yaml with the worker component path', async () => {
     await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
     const content = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('edge/workers/*');
+    expect(content).toContain('edge/workers/notifications');
+    expect(content).not.toContain('edge/workers/*');
   });
 
   it('updates compose.edge.yaml with worker service', async () => {
@@ -369,11 +371,12 @@ describe('add d1 analytics', () => {
     expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with edge/d1/*', async () => {
+  it('updates pnpm-workspace.yaml with the D1 component path', async () => {
     await addComponent('d1', 'analytics', { projectRoot: tmpDir });
 
     const content = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('edge/d1/*');
+    expect(content).toContain('edge/d1/analytics');
+    expect(content).not.toContain('edge/d1/*');
   });
 
   it('scaffolds Dockerfile into d1 component directory', async () => {

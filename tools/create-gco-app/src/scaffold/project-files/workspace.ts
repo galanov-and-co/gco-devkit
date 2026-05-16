@@ -5,38 +5,24 @@ import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 
 /**
- * Return the workspace glob to add for the given component type, or null if none.
+ * Return the workspace package path to add for the given component, or null if none.
  *
- * | Type     | Workspace glob       |
- * |----------|----------------------|
- * | frontend | frontend/*           |
- * | worker   | edge/workers/*       |
- * | d1       | edge/d1/*            |
- * | go       | (none — Go, not Node)|
+ * Go components are not pnpm packages.
  */
-function workspaceGlobFor(component: Component): string | null {
-  switch (component.type) {
-    case 'frontend':
-      return 'frontend/*';
-    case 'worker':
-      return 'edge/workers/*';
-    case 'd1':
-      return 'edge/d1/*';
-    case 'go':
-      return null;
-  }
+function workspacePackageFor(component: Component): string | null {
+  return component.type === 'go' ? null : component.path;
 }
 
 /**
- * Append a workspace glob to `pnpm-workspace.yaml` if not already present.
+ * Append a workspace package path to `pnpm-workspace.yaml` if not already present.
  * No-op for backend components.
  */
 export async function updateWorkspace(
   projectRoot: string,
   component: Component,
 ): Promise<void> {
-  const glob = workspaceGlobFor(component);
-  if (glob === null) return;
+  const workspacePackage = workspacePackageFor(component);
+  if (workspacePackage === null) return;
 
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
 
@@ -63,8 +49,8 @@ export async function updateWorkspace(
     item instanceof yaml.Scalar ? String(item.value) : String(item),
   );
 
-  if (!existing.includes(glob)) {
-    packageSeq.add(new yaml.Scalar(glob));
+  if (!existing.includes(workspacePackage)) {
+    packageSeq.add(new yaml.Scalar(workspacePackage));
   }
 
   await writeFile(wsPath, doc.toString(), 'utf-8');

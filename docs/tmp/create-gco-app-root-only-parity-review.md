@@ -46,6 +46,33 @@ Legacy-only meaningful areas:
 - Dependabot config: `.github/dependabot.yml`
 - Legacy E2E page object/test: `e2e/page-objects/HomePage.ts`, `e2e/full-stack.e2e.test.ts`
 
+| Legacy utility                                                 | New coverage                                                                                                                                                                                | Status                                                                                                        |
+|----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| utils/mcp/**                                                   | @galanov-and-co/gco-mcp, wired via .mcp.json, .codex/config.toml, .ai/mcp/ mcp.json                                                                                                         | Covered                                                                                                       |
+| utils/start-stack.ts                                           | @galanov-and-co/start-stack package exists; root script calls pnpm exec start-stack and root devDependencies include the package                                                            | Covered                                                                                                       |
+| utils/check-stale-overrides.ts                                 | @galanov-and-co/check-stale-overrides package exists; root script calls pnpm exec check-stale-overrides and root devDependencies include the package                                        | Covered                                                                                                       |
+| utils/capture-animation.ts                                     | @galanov-and-co/capture-animation package exists; root script calls pnpm exec capture-animation and root devDependencies include the package                                                | Covered                                                                                                       |
+| utils/setup/**                                                 | Mostly replaced by create-gco-app create and create-gco-app check; old              setup:apply/setup:check intentionally removed                                                           | Covered as product change, not parity                                                                         |
+| utils/worktree/create-worktree.ts                              | Root script still points to tsx utils/worktree/create-                              worktree.ts; no generated file/package found                                                            | Missing                                                                                                       |
+| utils/merge-template.ts                                        | Root script still points to tsx utils/merge-template.ts; no                         generated file/package found                                                                            | Missing                                                                                                       |
+| utils/delete-github-artifacts.sh, utils/delete-github-cache.sh | No generated file/package                                                           found                                                                                                   | Missing or intentionally dropped                                                                              |
+| utils package configs/tests                                    | No utils/ package generated; pnpm-workspace.yaml no longer reserves utils                                                                         | Benign removed surface                                                                                        |
+
+Main gap: tools/create-gco-app/templates/root/package.json.eta:16 advertises scripts for tools
+that are either not installed or no longer scaffolded.
+
+The packaged CLIs exist:
+
+- @galanov-and-co/start-stack
+- @galanov-and-co/check-stale-overrides
+- @galanov-and-co/capture-animation
+
+The root generated devDependencies now include the packaged CLIs above, and the root scripts use pnpm exec so they resolve from the local install.
+
+The true missing decisions are worktree, template:merge, and delete GitHub artifact/cache utilities. Those look like
+template-maintainer/devkit utilities, not generated-app utilities. I’d remove or gate those scripts unless generated
+projects are expected to support template sync workflows.
+
 Common root surfaces compared:
 
 - `package.json`, `pnpm-workspace.yaml`, `.env.example`, `.gitignore`, `.dockerignore`, `.semgrepignore`
@@ -80,20 +107,21 @@ Legacy scripts point to in-repo utilities:
 New root scripts point to package binaries or still reference missing local files:
 
 - `npx openapi-codegen`
-- `npx check-stale-overrides`
-- `npx start-stack`
-- `npx capture-animation`
+- `pnpm exec check-stale-overrides`
+- `pnpm exec start-stack`
+- `pnpm exec capture-animation`
 - `tsx utils/worktree/create-worktree.ts`
 - `tsx utils/merge-template.ts`
 
-The scaffold does not contain `utils/` or `packages/`, and root `devDependencies` only include
-`@galanov-and-co/gco-docs-check` among the new packaged tools.
+The scaffold does not contain `utils/` or `packages/`. Root `devDependencies` now include the packaged CLIs for
+`check-stale-overrides`, `start-stack`, and `capture-animation`; `openapi:codegen`, `worktree`, and `template:merge`
+still need separate decisions.
 
 Impact:
 
-Fresh generated projects can advertise scripts that fail immediately or resolve the wrong package via `npx`. This is
-especially risky for private scoped packages where the binary name is not the package name and where `.npmrc` points
-`@galanov-and-co` to GitHub Packages.
+Fresh generated projects can still advertise scripts that fail immediately or resolve the wrong package via `npx`.
+This is especially risky for private scoped packages where the binary name is not the package name and where `.npmrc`
+points `@galanov-and-co` to GitHub Packages.
 
 Suggested action:
 

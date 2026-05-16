@@ -1,9 +1,7 @@
 packages:
-<% for (const comp of it.components) { -%>
+<% for (const comp of it.components.filter(c => c.type !== 'go')) { -%>
   - <%= comp.path %>
 <% } -%>
-  - packages/*
-  - utils
   - e2e
 
 allowBuilds:
@@ -21,6 +19,6 @@ catalog:
   <%= name.startsWith('@') ? `'${name}'` : name %>: <%= version %>
 <% } -%>
 
-# minimumReleaseAge: 10080 todo: remove this line after May 16th
+minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@galanov-and-co/*'

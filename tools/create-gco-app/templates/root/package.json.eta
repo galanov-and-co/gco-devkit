@@ -13,12 +13,12 @@
     "db:generate": "pnpm --filter '@d1/*' run db:generate",
 <% for (const comp of (it.components || []).filter(c => c.type === 'go')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
 <% } -%>
-    "deps:overrides:check": "npx check-stale-overrides",
+    "deps:overrides:check": "pnpm exec check-stale-overrides",
     "worktree": "tsx utils/worktree/create-worktree.ts",
-    "stack:up": "npx start-stack",
+    "stack:up": "pnpm exec start-stack",
     "stack:down": "docker compose down",
     "stack:logs": "docker compose logs -f",
-    "capture:animation": "npx capture-animation",
+    "capture:animation": "pnpm exec capture-animation",
     "template:merge": "tsx utils/merge-template.ts"
   },
   "pnpm": {
@@ -36,8 +36,11 @@
   "devDependencies": {
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
+    "@galanov-and-co/capture-animation": "catalog:",
+    "@galanov-and-co/check-stale-overrides": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/gco-docs-check": "catalog:",
+    "@galanov-and-co/start-stack": "catalog:",
     "@playwright/cli": "catalog:",
     "@types/node": "catalog:",
     "lefthook": "catalog:",

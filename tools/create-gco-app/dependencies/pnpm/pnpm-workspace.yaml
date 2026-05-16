@@ -10,6 +10,8 @@ catalog:
   '@commitlint/config-conventional': ^21.0.0
   '@eslint/js': ^10.0.1
   '@faker-js/faker': ^10.4.0
+  '@galanov-and-co/capture-animation': ^1.0.0
+  '@galanov-and-co/check-stale-overrides': ^1.0.0
   '@galanov-and-co/config-eslint': ^1.0.0
   '@galanov-and-co/config-playwright': ^1.0.0
   '@galanov-and-co/config-prettier': ^1.0.0
@@ -18,6 +20,7 @@ catalog:
   '@galanov-and-co/gco-docs-check': ^1.0.0
   '@galanov-and-co/license-check': ^1.0.0
   '@galanov-and-co/openapi-toolkit': ^1.0.0
+  '@galanov-and-co/start-stack': ^1.0.0
   '@galanov-and-co/workers-logging': ^1.0.0
   '@hono/zod-validator': ^0.7.6
   '@lhci/cli': ^0.15.1

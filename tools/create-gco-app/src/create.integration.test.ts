@@ -371,9 +371,11 @@ describe('createProject — full create (all component types)', () => {
     });
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
-    expect(content).toContain('frontend/*');
-    expect(content).toContain('edge/workers/*');
-    expect(content).toContain('edge/d1/*');
+    expect(content).toContain('frontend/main');
+    expect(content).toContain('edge/workers/api');
+    expect(content).toContain('edge/d1/db');
+    expect(content).toContain('e2e');
+    expect(content).not.toContain('server/');
   });
 
   it('.npmrc contains the devkit package registry line', async () => {
@@ -592,7 +594,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(parsed).toBeTruthy();
   });
 
-  it('does not contain component globs when no components are requested', async () => {
+  it('only contains root-owned e2e when no components are requested', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -611,6 +613,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(content).not.toContain('edge/workers/*');
     expect(content).not.toContain('edge/d1/*');
     expect(content).not.toContain('server/*');
+    expect(content).not.toContain('packages/*');
+    expect(content).not.toContain('utils');
+    expect(content).toContain('e2e');
   });
 });
 
