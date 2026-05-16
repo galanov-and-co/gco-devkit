@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -15,6 +15,8 @@ export type PortMap = Record<string, number>;
 const PRIMARY_HOST_PORT_KEY = 'HOST_PORT';
 const COMPOSE_PROJECT_NAME_KEY = 'COMPOSE_PROJECT_NAME';
 const ALLOW_EXTERNAL_PROJECT_NAME_KEY = 'STACK_ALLOW_EXTERNAL_COMPOSE_PROJECT_NAME';
+const STACK_ROOT_KEY = 'STACK_ROOT';
+const GCO_SPEC_FILENAME = '.gco.spec.json';
 
 // ---------------------------------------------------------------------------
 // Port auto-discovery from compose YAML
@@ -365,27 +367,27 @@ export function parseIncludes(yamlText: string): string[] {
 
 /**
  * Reads compose YAML content from COMPOSE_FILE env var (colon-separated paths)
- * or defaults to `compose.yaml` in the repo root (following `include` directives).
+ * or defaults to `compose.yaml` in the project root (following `include` directives).
  */
-function readComposeYaml(repoRoot: string): string {
+function readComposeYaml(projectRoot: string): string {
   const composeFile = process.env['COMPOSE_FILE'];
 
   if (composeFile) {
     const files = composeFile.split(':');
     return files
       .map((f) => {
-        const resolved = path.isAbsolute(f) ? f : path.join(repoRoot, f);
+        const resolved = path.isAbsolute(f) ? f : path.join(projectRoot, f);
         return fs.readFileSync(resolved, 'utf8');
       })
       .join('\n');
   }
 
-  const mainPath = path.join(repoRoot, 'compose.yaml');
+  const mainPath = path.join(projectRoot, 'compose.yaml');
   const mainContent = fs.readFileSync(mainPath, 'utf8');
 
   const includes = parseIncludes(mainContent);
   const includedContents = includes.map((f) => {
-    const resolved = path.isAbsolute(f) ? f : path.join(repoRoot, f);
+    const resolved = path.isAbsolute(f) ? f : path.join(projectRoot, f);
     return fs.readFileSync(resolved, 'utf8');
   });
 
@@ -393,21 +395,69 @@ function readComposeYaml(repoRoot: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Compose helpers
+// Project root resolution
 // ---------------------------------------------------------------------------
 
-function getRepoRoot(): string {
-  return execFileSync('git', ['rev-parse', '--show-toplevel'], {
-    encoding: 'utf8',
-  }).trim();
+function assertProjectRoot(projectRoot: string): void {
+  const specPath = path.join(projectRoot, GCO_SPEC_FILENAME);
+  if (!fs.existsSync(specPath)) {
+    throw new Error(
+      `${STACK_ROOT_KEY} must point to a GCO project root containing ${GCO_SPEC_FILENAME}. ` +
+        `Missing: ${specPath}`,
+    );
+  }
+
+  const composePath = path.join(projectRoot, 'compose.yaml');
+  if (!fs.existsSync(composePath)) {
+    throw new Error(`GCO project root is missing compose.yaml: ${composePath}`);
+  }
 }
+
+/**
+ * Finds the GCO project root from the current directory.
+ *
+ * The command may run inside a generated app nested in another Git repository,
+ * so Git root is deliberately not used as the stack root.
+ */
+export function findProjectRoot(
+  startDir = process.cwd(),
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const explicitRoot = env[STACK_ROOT_KEY]?.trim();
+  if (explicitRoot) {
+    const resolved = path.resolve(explicitRoot);
+    assertProjectRoot(resolved);
+    return resolved;
+  }
+
+  let current = path.resolve(startDir);
+  while (true) {
+    if (fs.existsSync(path.join(current, GCO_SPEC_FILENAME))) {
+      assertProjectRoot(current);
+      return current;
+    }
+
+    const parent = path.dirname(current);
+    if (parent === current) {
+      throw new Error(
+        `Could not find ${GCO_SPEC_FILENAME} from ${path.resolve(startDir)}. ` +
+          `Run ${STACK_ROOT_KEY}=<project-root> start-stack if you need to override root detection.`,
+      );
+    }
+    current = parent;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Compose helpers
+// ---------------------------------------------------------------------------
 
 /**
  * Returns true if any Docker Compose service is currently running.
  */
-function isComposeRunning(repoRoot: string): boolean {
+function isComposeRunning(projectRoot: string): boolean {
   const result = spawnSync('docker', ['compose', 'ps', '--status', 'running', '--quiet'], {
-    cwd: repoRoot,
+    cwd: projectRoot,
     encoding: 'utf8',
   });
   const stdout = result.stdout ?? '';
@@ -425,9 +475,9 @@ function checkComposeVersion(): void {
   parseComposeVersion(stdout);
 }
 
-function execComposeUp(repoRoot: string, args: string[]): void {
+function execComposeUp(projectRoot: string, args: string[]): void {
   const result = spawnSync('docker', ['compose', 'up', ...args], {
-    cwd: repoRoot,
+    cwd: projectRoot,
     stdio: 'inherit',
   });
   if (result.status !== null && result.status !== 0) {
@@ -445,8 +495,8 @@ function execComposeUp(repoRoot: string, args: string[]): void {
 async function main(): Promise<void> {
   // Strip pnpm's '--' separator (pnpm stack:up -- -d passes ['--', '-d'])
   const extraArgs = process.argv.slice(2).filter((arg) => arg !== '--');
-  const repoRoot = getRepoRoot();
-  const envPath = path.join(repoRoot, '.env');
+  const projectRoot = findProjectRoot();
+  const envPath = path.join(projectRoot, '.env');
   const composeProjectWarning = getComposeProjectNamePreflightWarning();
 
   if (composeProjectWarning) {
@@ -457,19 +507,19 @@ async function main(): Promise<void> {
   checkComposeVersion();
 
   // Auto-discover ports from compose YAML
-  const yamlContent = readComposeYaml(repoRoot);
+  const yamlContent = readComposeYaml(projectRoot);
   validatePortNaming(yamlContent);
   const defaults = discoverPorts(yamlContent);
   const currentPorts = readPortsFromEnv(envPath, defaults);
 
   // If the stack is already running, ports belong to our own containers — skip check.
-  if (isComposeRunning(repoRoot)) {
+  if (isComposeRunning(projectRoot)) {
     console.log('Stack is already running. Starting compose (ports owned by our containers)...');
     for (const line of formatConfigPortSummaryLines(currentPorts)) {
       console.log(line);
     }
     console.log('\n');
-    execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+    execComposeUp(projectRoot, buildComposeArgs(extraArgs));
     return;
   }
 
@@ -482,7 +532,7 @@ async function main(): Promise<void> {
     }
     console.log('\n');
 
-    execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+    execComposeUp(projectRoot, buildComposeArgs(extraArgs));
     return;
   }
 
@@ -500,7 +550,7 @@ async function main(): Promise<void> {
   }
   console.log(`Written to ${envPath}`);
 
-  execComposeUp(repoRoot, buildComposeArgs(extraArgs));
+  execComposeUp(projectRoot, buildComposeArgs(extraArgs));
 }
 
 // Only run when executed directly (not when imported by tests).
