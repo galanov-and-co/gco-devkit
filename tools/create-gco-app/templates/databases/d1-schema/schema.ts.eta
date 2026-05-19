@@ -1,0 +1,8 @@
+import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+<% if (it.schemaName === 'public') { %>
+// Public schema — table names are unprefixed (e.g. `profiles`, `posts`).
+<% } else { %>
+// Named schema "<%= it.schemaName %>" — prefix all table names with "<%= it.schemaName %>__"
+// (e.g. `<%= it.schemaName %>__profiles`, `<%= it.schemaName %>__posts`).
+<% } %>
+// Define your Drizzle table definitions here.

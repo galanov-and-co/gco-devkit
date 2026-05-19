@@ -3,7 +3,7 @@ description: "Modulith architecture pattern for Go backend"
 ---
 # Modulith Rules
 
-**Last Updated:** 2026-04-09
+**Last Updated:** 2026-05-17
 
 ---
 
@@ -32,10 +32,10 @@ description: "Modulith architecture pattern for Go backend"
 
 ## 1. Module Directory Layout
 
-Place every domain module in `backend/api/modules/{domain}/` as a self-contained unit with compiler-enforced boundaries:
+Place every domain module in `server/<service>/modules/{domain}/` as a self-contained unit with compiler-enforced boundaries:
 
 ```
-backend/api/modules/{domain}/
+server/<service>/modules/{domain}/
   facade.go           # Module struct, New() constructor, facade methods (StrictServerInterface methods)
   types.go            # Domain types used in facade signatures
   facade_test.go      # Contract tests (test through Module API)
@@ -48,7 +48,6 @@ backend/api/modules/{domain}/
     service_test.go
     repository_test.go
   data/
-    migrations/       # goose SQL migrations (own schema + version table)
     queries/
       replica.sql     # Replica-safe reads (wired to db.Replica pool)
       primary.sql     # Writes + consistency-critical reads (wired to db.Primary pool)
@@ -86,7 +85,7 @@ These subdirectories are purely organizational — they share the module's facad
 `internal/` boundary. No separate public surface per subdirectory.
 
 Every module MUST have: `facade.go`, `types.go`, `internal/` (handler, service, repository),
-`data/` (migrations, queries), sqlc config blocks in `sqlc.yaml`, wiring in `cmd/main.go`.
+`data/queries/`, sqlc config blocks in `sqlc.yaml`, wiring in `cmd/main.go`.
 
 Do not maintain a manual module registry. Let the Makefile auto-discover modules from the filesystem.
 
@@ -199,19 +198,24 @@ Facade methods on `Module` are the contract surface between modules:
 
 ## 6. Schema Ownership
 
-Assign each module a dedicated Postgres schema named after the module.
+Assign each module a dedicated Postgres schema named after the module. SQL schema definitions and
+migrations live in the **Postgres DB resource** at `server/postgres/<db>/`, not inside the Go module.
 
-| Module     | Schema     | Version table            | Migrations directory                |
-|------------|------------|--------------------------|-------------------------------------|
-| `projects` | `projects` | `projects.goose_version` | `modules/projects/data/migrations/` |
-| `billing`  | `billing`  | `billing.goose_version`  | `modules/billing/data/migrations/`  |
-| `users`    | `users`    | `users.goose_version`    | `modules/users/data/migrations/`    |
+| Module     | Schema     | Version table            | Schema file                                          |
+|------------|------------|--------------------------|------------------------------------------------------|
+| `projects` | `projects` | `projects.goose_version` | `server/postgres/<db>/projects/schema.sql`           |
+| `billing`  | `billing`  | `billing.goose_version`  | `server/postgres/<db>/billing/schema.sql`            |
+| `users`    | `users`    | `users.goose_version`    | `server/postgres/<db>/users/schema.sql`              |
 
-Create the schema in the module's first migration.
+Create the schema (`CREATE SCHEMA {schema}`) in the first migration under `server/postgres/<db>/{schema}/migrations/`.
 
-Migrations are the single source of truth for schema — no separate `schema.sql`. Each module's sqlc
-config points to its own `data/migrations/` directory. sqlc parses the migration DDL to build its
-type catalog, ensuring generated code can only access tables owned by that module.
+Each module's `sqlc.yaml` `schema:` path points to the DB resource's schema file:
+```yaml
+schema: "../../postgres/main/projects/schema.sql"
+```
+
+sqlc parses the schema SQL to build its type catalog, ensuring generated code can only access
+tables whose definitions are referenced in that module's sqlc config.
 
 ---
 
@@ -222,7 +226,7 @@ methods on `Module` only ([section 4](#4-cross-module-communication-facades)).
 
 | Enforcement layer | Mechanism                                                                                                                            |
 |-------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| sqlc codegen      | Each module's sqlc config references only its own `data/migrations/` — generated code physically cannot access other modules' tables |
+| sqlc codegen      | Each module's sqlc config references only its own schema in the Postgres DB resource — generated code physically cannot access other modules' tables |
 | Go compiler       | `modules/{domain}/data/internal/db/` — compiler prevents external import                                                             |
 | Go compiler       | `modules/{domain}/internal/` — compiler prevents external import                                                                     |
 | Postgres          | Per-module schemas — ownership is structurally visible                                                                               |

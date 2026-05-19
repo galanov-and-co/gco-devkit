@@ -23,14 +23,11 @@ function componentId(component: Component): string {
 
 /**
  * Add the component to `release-please-config.json`.
- * No-op for d1 (no release-please entry).
  */
 export async function updateReleasePlease(
   projectRoot: string,
   component: Component,
 ): Promise<void> {
-  // d1 components don't get a release-please entry
-  if (component.type === 'd1') return;
 
   const githubDir = path.join(projectRoot, '.github');
   const configPath = path.join(githubDir, 'release-please-config.json');
@@ -61,13 +58,11 @@ export async function updateReleasePlease(
 
 /**
  * Add the component's initial version to `.release-please-manifest.json`.
- * No-op for d1.
  */
 export async function updateReleasePleaseManifest(
   projectRoot: string,
   component: Component,
 ): Promise<void> {
-  if (component.type === 'd1') return;
 
   const manifestPath = path.join(projectRoot, '.release-please-manifest.json');
 

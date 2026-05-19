@@ -37,7 +37,10 @@ describe('dev scaffold argument parsing', () => {
       frontend: ['main'],
       worker: ['api'],
       go: ['api'],
+    });
+    expect(config.databases).toEqual({
       d1: ['main'],
+      postgres: [],
     });
   });
 
@@ -54,8 +57,8 @@ describe('dev scaffold argument parsing', () => {
       frontend: [],
       worker: ['api', 'admin'],
       go: [],
-      d1: [],
     });
+    expect(config.databases).toEqual({ d1: [], postgres: [] });
   });
 
   it('supports root-only scaffold', () => {
@@ -65,13 +68,20 @@ describe('dev scaffold argument parsing', () => {
       frontend: [],
       worker: [],
       go: [],
-      d1: [],
     });
+    expect(config.databases).toEqual({ d1: [], postgres: [] });
+  });
+
+  it('routes d1 and postgres into databases', () => {
+    const { components, databases } = parseComponents('worker:api,d1:main,postgres:core');
+
+    expect(components).toEqual({ frontend: [], worker: ['api'], go: [] });
+    expect(databases).toEqual({ d1: ['main'], postgres: ['core'] });
   });
 
   it('rejects invalid component specs', () => {
-    expect(() => parseComponents('api')).toThrow(/Invalid component spec/);
-    expect(() => parseComponents('unknown:api')).toThrow(/Invalid component type/);
+    expect(() => parseComponents('api')).toThrow(/Invalid resource spec/);
+    expect(() => parseComponents('unknown:api')).toThrow(/Invalid resource type/);
   });
 
   it('uses the fixed scaffolded dev app output path', () => {
@@ -91,7 +101,10 @@ describe('dev scaffold regeneration', () => {
         frontend: [],
         worker: ['api'],
         go: [],
+      },
+      databases: {
         d1: [],
+        postgres: [],
       },
       watch: false,
       published: false,

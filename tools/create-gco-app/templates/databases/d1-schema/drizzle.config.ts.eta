@@ -1,7 +1,10 @@
 import { defineConfig } from 'drizzle-kit';
 
 export default defineConfig({
-  schema: './dist/schema/<%= it.componentName %>/index.js',
-  out: './migrations',
   dialect: 'sqlite',
+  schema: './schema.ts',
+  out: './migrations',
+  migrations: {
+    prefix: 'timestamp',
+  },
 });

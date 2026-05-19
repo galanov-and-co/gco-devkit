@@ -29,8 +29,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { renderTemplate } from './engine/template.js';
 import type { Component, TemplateContext } from './engine/template.js';
-import { addComponent, resolveComponentPath } from './add.js';
+import { addComponent, addDatabase, resolveComponentPath, resolveDatabasePath } from './add.js';
 import type { ComponentType } from './add.js';
+import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 
@@ -49,7 +50,10 @@ export interface CreateOptions {
     frontend?: string[];
     worker?: string[];
     go?: string[];
+  };
+  databases: {
     d1?: string[];
+    postgres?: string[];
   };
   /** Run pnpm install after scaffolding */
   install: boolean;
@@ -110,8 +114,6 @@ const ROOT_SKIP_ALWAYS = new Set([
   'pnpm-workspace.yaml.eta',
   'lefthook.yml.eta',
   'compose.yaml.eta',
-  'compose.server.yaml.eta',
-  'compose.edge.yaml.eta',
   // package.json written manually by writeRootManifest
   'package.json.eta',
 ]);
@@ -149,6 +151,7 @@ async function writeRootManifest(
     org: options.org,
     domain: options.domain,
     components: [],
+    databases: [],
   };
 
   await writeFile(
@@ -210,7 +213,6 @@ async function writeInitialConfigs(
       frontend: false,
       worker: false,
       go: false,
-      d1: false,
     },
   });
   await writeFile(
@@ -232,7 +234,6 @@ async function writeInitialConfigs(
       frontend: false,
       worker: false,
       go: false,
-      d1: false,
     },
   });
   await writeFile(path.join(targetDir, 'compose.yaml'), composeContent, 'utf-8');
@@ -363,9 +364,9 @@ async function runGitInit(targetDir: string): Promise<void> {
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
 export async function createProject(options: CreateOptions): Promise<void> {
-  const { projectName, org, domain, targetDir, components, install, git } = options;
+  const { projectName, org, domain, targetDir, components, databases, install, git } = options;
 
-  // Validate: check for duplicate component names within each type
+  // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
     if (!names) continue;
     const seen = new Set<string>();
@@ -379,11 +380,29 @@ export async function createProject(options: CreateOptions): Promise<void> {
     }
   }
 
+  // Validate: check for duplicate names within each database type
+  for (const [type, names] of Object.entries(databases) as [DatabaseType, string[]][]) {
+    if (!names) continue;
+    const seen = new Set<string>();
+    for (const name of names) {
+      if (seen.has(name)) {
+        throw new Error(
+          `Duplicate database name "${name}" for type "${type}". Each database name must be unique within its type.`,
+        );
+      }
+      seen.add(name);
+    }
+  }
+
   const componentEntries: [ComponentType, string][] = [
     ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
-    ...((components.d1 ?? []).map((name) => ['d1', name] as [ComponentType, string])),
+  ];
+
+  const databaseEntries: [DatabaseType, string][] = [
+    ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),
+    ...((databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string])),
   ];
 
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => ({
@@ -392,16 +411,20 @@ export async function createProject(options: CreateOptions): Promise<void> {
     path: resolveComponentPath(type, name),
   }));
 
+  const requestedDatabases: DatabaseResource[] = databaseEntries.map(([type, name]) => ({
+    type,
+    name,
+    path: resolveDatabasePath(type, name),
+    schemas: ['public'],
+  }));
+
   // 1. Pre-flight
   await preflight(targetDir);
 
   // 2. Create target dir
   await mkdir(targetDir, { recursive: true });
 
-  // 3. Build root template context — passes the full requested-component list
-  // so the e2e templates (under templates/root/e2e/) can reference it.
-  // Root files that iterate over `it.components` are in ROOT_SKIP_ALWAYS and
-  // rendered separately by writeInitialConfigs / addComponent.
+  // 3. Build root template context
   const rootContext: TemplateContext = {
     projectName,
     org,
@@ -410,11 +433,11 @@ export async function createProject(options: CreateOptions): Promise<void> {
     componentName: '',
     componentPath: '',
     components: requestedComponents,
+    databases: requestedDatabases,
     hasComponentType: {
       frontend: requestedComponents.some((c) => c.type === 'frontend'),
       worker: requestedComponents.some((c) => c.type === 'worker'),
       go: requestedComponents.some((c) => c.type === 'go'),
-      d1: requestedComponents.some((c) => c.type === 'd1'),
     },
   };
 
@@ -427,7 +450,14 @@ export async function createProject(options: CreateOptions): Promise<void> {
   // 6. Write initial assembled config files
   await writeInitialConfigs(targetDir, rootContext);
 
-  // 7. Add components via addComponent()
+  // 7. Add DB resources (before components so compose wiring sees them)
+  for (const [type, name] of databaseEntries) {
+    await addDatabase(type, name, {
+      projectRoot: targetDir,
+    });
+  }
+
+  // 8. Add components via addComponent()
   for (const [type, name] of componentEntries) {
     await addComponent(type, name, {
       projectRoot: targetDir,
@@ -436,15 +466,15 @@ export async function createProject(options: CreateOptions): Promise<void> {
     });
   }
 
-  // 8. Render GitHub workflows once at the end (after all components are added)
+  // 9. Render GitHub workflows once at the end (after all components are added)
   await renderWorkflows(targetDir, rootContext);
 
-  // 9. pnpm install
+  // 10. pnpm install
   if (install) {
     await runPnpmInstall(targetDir);
   }
 
-  // 10. git init
+  // 11. git init
   if (git) {
     await runGitInit(targetDir);
   }

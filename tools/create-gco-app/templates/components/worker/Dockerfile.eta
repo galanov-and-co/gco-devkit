@@ -16,9 +16,11 @@ COPY pnpm-workspace.yaml ./
 COPY package.json pnpm-lock.yaml ./
 
 # Copy internal package manifests (workspace:* dependencies)
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
 COPY packages/ ./packages/
-<% if (d1) { %>COPY <%= d1.path %>/ ./<%= d1.path %>/<% } else { %>COPY edge/d1/main/ ./edge/d1/main/<% } -%>
+<% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
+<% for (const d1 of d1Databases) { -%>
+COPY <%= d1.path %>/ ./<%= d1.path %>/
+<% } -%>
 
 # Copy worker manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/

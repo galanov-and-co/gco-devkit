@@ -11,12 +11,17 @@ import type { CreateOptions } from '../src/create.js';
 import { useLocalDeps } from '../src/dev/deps.js';
 
 type ComponentType = keyof CreateOptions['components'];
+type DatabaseType = keyof CreateOptions['databases'];
+type ResourceType = ComponentType | DatabaseType;
+
 type ComponentsByType = Required<CreateOptions['components']>;
+type DatabasesByType = Required<CreateOptions['databases']>;
 
 export interface DevScaffoldConfig {
   projectName: string;
   outDir: string;
   components: ComponentsByType;
+  databases: DatabasesByType;
   watch: boolean;
   published: boolean;
 }
@@ -31,12 +36,8 @@ const DEFAULT_ORG = 'galanov-and-co';
 const DEFAULT_DOMAIN = 'dev.local';
 const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:api,d1:main';
 
-const COMPONENT_TYPES = new Set<ComponentType>([
-  'frontend',
-  'worker',
-  'go',
-  'd1',
-]);
+const COMPONENT_TYPES = new Set<ComponentType>(['frontend', 'worker', 'go']);
+const DATABASE_TYPES = new Set<DatabaseType>(['d1', 'postgres']);
 
 export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
   let componentsSpec: string | undefined;
@@ -67,26 +68,24 @@ export function parseDevScaffoldArgs(argv: string[]): DevScaffoldConfig {
     }
   }
 
+  const { components, databases } = parseComponents(componentsSpec ?? DEFAULT_COMPONENTS);
   return {
     projectName: DEFAULT_PROJECT_NAME,
     outDir: resolveDevOutDir(),
-    components: parseComponents(componentsSpec ?? DEFAULT_COMPONENTS),
+    components,
+    databases,
     watch: watchMode,
     published,
   };
 }
 
-export function parseComponents(spec: string): ComponentsByType {
-  const components: ComponentsByType = {
-    frontend: [],
-    worker: [],
-    go: [],
-    d1: [],
-  };
+export function parseComponents(spec: string): { components: ComponentsByType; databases: DatabasesByType } {
+  const components: ComponentsByType = { frontend: [], worker: [], go: [] };
+  const databases: DatabasesByType = { d1: [], postgres: [] };
 
   const normalized = spec.trim();
   if (normalized === 'none') {
-    return components;
+    return { components, databases };
   }
 
   if (normalized.length === 0) {
@@ -100,20 +99,25 @@ export function parseComponents(spec: string): ComponentsByType {
 
     if (extra !== undefined || !type || !name) {
       throw new Error(
-        `Invalid component spec "${entry}". Expected <type>:<name>, e.g. worker:api.`,
+        `Invalid resource spec "${entry}". Expected <type>:<name>, e.g. worker:api.`,
       );
     }
 
-    if (!isComponentType(type)) {
+    if (!isResourceType(type)) {
+      const allTypes = [...COMPONENT_TYPES, ...DATABASE_TYPES].join(', ');
       throw new Error(
-        `Invalid component type "${type}". Expected one of: ${Array.from(COMPONENT_TYPES).join(', ')}.`,
+        `Invalid resource type "${type}". Expected one of: ${allTypes}.`,
       );
     }
 
-    components[type].push(name);
+    if (COMPONENT_TYPES.has(type as ComponentType)) {
+      components[type as ComponentType].push(name);
+    } else {
+      databases[type as DatabaseType].push(name);
+    }
   }
 
-  return components;
+  return { components, databases };
 }
 
 export function resolveDevOutDir(): string {
@@ -132,6 +136,7 @@ export async function regenerateDevScaffold(
     domain: DEFAULT_DOMAIN,
     targetDir: config.outDir,
     components: config.components,
+    databases: config.databases,
     install: false,
     git: false,
   });
@@ -257,8 +262,8 @@ function requireValue(argv: string[], index: number, flag: string): string {
   return value;
 }
 
-function isComponentType(value: string): value is ComponentType {
-  return COMPONENT_TYPES.has(value as ComponentType);
+function isResourceType(value: string): value is ResourceType {
+  return COMPONENT_TYPES.has(value as ComponentType) || DATABASE_TYPES.has(value as DatabaseType);
 }
 
 function isDirectory(target: string): boolean {

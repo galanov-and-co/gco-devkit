@@ -1,0 +1,17 @@
+# Dockerfile for Postgres migrations — used only by the postgres-migrate-<%= it.dbName %> Compose service.
+# Multi-stage: install goose via Go toolchain, then run migrate.ts via tsx.
+
+FROM golang:1.24-alpine AS goose-builder
+RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0
+
+FROM node:24-slim
+
+COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose
+
+RUN npm install -g tsx
+
+WORKDIR /app
+
+COPY . .
+
+CMD ["tsx", "migrate.ts", "local"]

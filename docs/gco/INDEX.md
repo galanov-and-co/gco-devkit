@@ -1,6 +1,6 @@
 # Documentation Index
 
-**Last Updated:** 2026-05-10
+**Last Updated:** 2026-05-17
 
 Curated human entrypoint for the universal GCO documentation corpus. AI agents discover this corpus via `gco-mcp`'s `projectGuide()` and `docsIndex()`.
 

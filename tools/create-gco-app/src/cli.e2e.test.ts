@@ -321,9 +321,8 @@ describe('6.6 add — worker to existing project', () => {
     expect(await dirExists(path.join(projectDir, 'edge', 'workers', 'notifications')), 'worker dir').toBe(true);
 
     const wsContent = await readText(path.join(projectDir, 'pnpm-workspace.yaml'));
-    expect(wsContent).toContain('edge/workers/*');
+    expect(wsContent).toContain('edge/workers/notifications');
 
-    expect(await fileExists(path.join(projectDir, 'compose.edge.yaml')), 'compose.edge.yaml').toBe(true);
     expect(
       await fileExists(path.join(projectDir, '.github', 'workflows', 'worker-notifications-ci.yml')),
       'worker-notifications-ci.yml',
@@ -404,9 +403,10 @@ describe('6.8 add — multiple components accumulate in config', () => {
     expect(await dirExists(path.join(projectDir, 'frontend', 'admin')), 'frontend/admin').toBe(true);
     expect(await dirExists(path.join(projectDir, 'server', 'payments')), 'server/payments').toBe(true);
 
-    // pnpm-workspace.yaml contains frontend glob (already had it from initial project)
+    // pnpm-workspace.yaml contains exact frontend paths
     const wsContent = await readText(path.join(projectDir, 'pnpm-workspace.yaml'));
-    expect(wsContent).toContain('frontend/*');
+    expect(wsContent).toContain('frontend/main');
+    expect(wsContent).toContain('frontend/admin');
 
     // Manifest has all three frontend components + go
     const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
@@ -446,8 +446,6 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
     const yamlFiles = [
       'pnpm-workspace.yaml',
       'compose.yaml',
-      'compose.server.yaml',
-      'compose.edge.yaml',
       'lefthook.yml',
       '.github/workflows/renovate.yml',
       // Root workflow files

@@ -2,8 +2,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { parse } from 'smol-toml';
 import type { Component } from './engine/template.js';
-import type { ProjectManifest } from './manifest/read.js';
+import type { DatabaseResource, DatabaseType, ProjectManifest } from './manifest/read.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,7 +43,7 @@ export async function checkConfigPlaceholders(
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
 
-  if (componentType === 'worker' || componentType === 'd1') {
+  if (componentType === 'worker') {
     const wranglerPath = path.join(componentDir, 'wrangler.toml');
     if (!existsSync(wranglerPath)) return results;
 
@@ -207,13 +208,145 @@ export async function checkSeoReadiness(
   return results;
 }
 
+// ─── Category 4: DB resource checks ──────────────────────────────────────────
+
+function isCompliantSchema(schemaDir: string, type: DatabaseType): boolean {
+  if (type === 'd1') {
+    return (
+      existsSync(path.join(schemaDir, 'schema.ts')) &&
+      existsSync(path.join(schemaDir, 'drizzle.config.ts')) &&
+      existsSync(path.join(schemaDir, 'migrations'))
+    );
+  }
+  return existsSync(path.join(schemaDir, 'schema.sql')) && existsSync(path.join(schemaDir, 'migrations'));
+}
+
+async function readD1TopLevelBindings(wranglerPath: string): Promise<string[]> {
+  if (!existsSync(wranglerPath)) return [];
+  const content = await readFile(wranglerPath, 'utf-8');
+  const config = parse(content) as Record<string, unknown>;
+  const bindings = (config['d1_databases'] as Array<{ binding: string }> | undefined) ?? [];
+  return bindings.map((b) => b.binding);
+}
+
+export async function checkDatabaseResource(
+  projectRoot: string,
+  db: DatabaseResource,
+): Promise<CheckResult[]> {
+  const results: CheckResult[] = [];
+  const dbDir = path.join(projectRoot, db.path);
+  const label = db.path;
+
+  if (!existsSync(dbDir)) {
+    results.push({
+      component: label,
+      file: db.path,
+      message: `Database directory is missing`,
+      action: `Run "add database ${db.type} ${db.name}" to recreate it`,
+    });
+    return results;
+  }
+
+  // Check each manifest-listed schema for compliance
+  const complianceMarkers = db.type === 'd1' ? 'schema.ts, drizzle.config.ts, migrations/' : 'schema.sql, migrations/';
+  for (const schemaName of db.schemas) {
+    const schemaDir = path.join(dbDir, schemaName);
+    if (!existsSync(schemaDir)) {
+      results.push({
+        component: label,
+        file: `${db.path}/${schemaName}`,
+        message: `Schema directory "${schemaName}" is missing`,
+        action: `Run "add schema ${db.name} ${schemaName}" to recreate it`,
+      });
+    } else if (!isCompliantSchema(schemaDir, db.type)) {
+      results.push({
+        component: label,
+        file: `${db.path}/${schemaName}`,
+        message: `Schema "${schemaName}" is missing compliance markers (${complianceMarkers})`,
+        action: `Add the missing files or run "add schema ${db.name} ${schemaName}"`,
+      });
+    }
+  }
+
+  // Discover compliant dirs not registered in the manifest
+  let entries: { name: string; isDirectory(): boolean }[] = [];
+  try {
+    entries = await readdir(dbDir, { withFileTypes: true });
+  } catch {
+    // directory unreadable — skip discovery
+  }
+
+  const registeredSchemas = new Set(db.schemas);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || registeredSchemas.has(entry.name)) continue;
+    if (isCompliantSchema(path.join(dbDir, entry.name), db.type)) {
+      results.push({
+        component: label,
+        file: `${db.path}/${entry.name}`,
+        message: `Unregistered schema directory "${entry.name}" found on disk`,
+        action: `Run "add schema ${db.name} ${entry.name}" to register it`,
+      });
+    }
+  }
+
+  // D1 only: validate wrangler.toml bindings
+  if (db.type === 'd1') {
+    const wranglerPath = path.join(dbDir, 'wrangler.toml');
+    const boundNames = await readD1TopLevelBindings(wranglerPath);
+    const boundSet = new Set(boundNames);
+
+    // Scan for placeholder IDs that still need to be replaced
+    if (existsSync(wranglerPath)) {
+      const lines = (await readFile(wranglerPath, 'utf-8')).split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i]!.includes('placeholder-replace-with-')) {
+          results.push({
+            component: label,
+            file: 'wrangler.toml',
+            line: i + 1,
+            message: 'D1 database ID is a placeholder',
+            action: 'Create the D1 database with `wrangler d1 create <name>` and replace the placeholder ID',
+          });
+        }
+      }
+    }
+
+    for (const schemaName of db.schemas) {
+      const expected = `DB_${schemaName.toUpperCase()}`;
+      if (!boundSet.has(expected)) {
+        results.push({
+          component: label,
+          file: 'wrangler.toml',
+          message: `Schema "${schemaName}" has no D1 binding "${expected}"`,
+          action: `Run "add schema ${db.name} ${schemaName}" to add the missing binding`,
+        });
+      }
+    }
+
+    for (const bindingName of boundNames) {
+      if (!bindingName.startsWith('DB_')) continue;
+      const schemaName = bindingName.slice(3).toLowerCase();
+      if (!existsSync(path.join(dbDir, schemaName))) {
+        results.push({
+          component: label,
+          file: 'wrangler.toml',
+          message: `Binding "${bindingName}" has no corresponding schema directory "${schemaName}"`,
+          action: 'Remove the stale binding from wrangler.toml',
+        });
+      }
+    }
+  }
+
+  return results;
+}
+
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 
 export async function checkProject(
   projectRoot: string,
   manifest: ProjectManifest,
 ): Promise<Map<string, CheckResult[]>> {
-  const resultsByComponent = new Map<string, CheckResult[]>();
+  const resultsByPath = new Map<string, CheckResult[]>();
 
   for (const component of manifest.spec.components) {
     const componentDir = path.join(projectRoot, component.path);
@@ -227,34 +360,38 @@ export async function checkProject(
       issues.push(...await checkSeoReadiness(componentDir, label));
     }
 
-    resultsByComponent.set(label, issues);
+    resultsByPath.set(label, issues);
   }
 
-  return resultsByComponent;
+  for (const db of manifest.spec.databases) {
+    resultsByPath.set(db.path, await checkDatabaseResource(projectRoot, db));
+  }
+
+  return resultsByPath;
 }
 
 // ─── Output formatting ────────────────────────────────────────────────────────
 
 export function formatResults(
   projectName: string,
-  resultsByComponent: Map<string, CheckResult[]>,
+  resultsByPath: Map<string, CheckResult[]>,
 ): { output: string; hasIssues: boolean } {
   const lines: string[] = [];
-  const componentCount = resultsByComponent.size;
+  const resourceCount = resultsByPath.size;
 
-  lines.push(`Checking project: ${projectName} (${componentCount} component${componentCount !== 1 ? 's' : ''})`);
+  lines.push(`Checking project: ${projectName} (${resourceCount} resource${resourceCount !== 1 ? 's' : ''})`);
   lines.push('');
 
   let totalIssues = 0;
-  let componentsWithIssues = 0;
+  let resourcesWithIssues = 0;
 
-  for (const [componentPath, issues] of resultsByComponent) {
-    lines.push(componentPath);
+  for (const [resourcePath, issues] of resultsByPath) {
+    lines.push(resourcePath);
 
     if (issues.length === 0) {
       lines.push('  ✓ All checks passed');
     } else {
-      componentsWithIssues++;
+      resourcesWithIssues++;
       totalIssues += issues.length;
       for (const issue of issues) {
         const location = issue.line != null ? `${issue.file}:${issue.line}` : issue.file;
@@ -269,7 +406,7 @@ export function formatResults(
   if (totalIssues === 0) {
     lines.push('All checks passed');
   } else {
-    lines.push(`Summary: ${totalIssues} issue${totalIssues !== 1 ? 's' : ''} in ${componentsWithIssues} component${componentsWithIssues !== 1 ? 's' : ''}`);
+    lines.push(`Summary: ${totalIssues} issue${totalIssues !== 1 ? 's' : ''} in ${resourcesWithIssues} resource${resourcesWithIssues !== 1 ? 's' : ''}`);
   }
 
   return { output: lines.join('\n'), hasIssues: totalIssues > 0 };

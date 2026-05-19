@@ -1,0 +1,25 @@
+# Migration-only wrangler.toml — do not add runtime bindings here.
+# Workers bind DB at runtime in their own wrangler.toml.
+# Run `create-gco-app add schema <%= it.dbName %> <name>` to add a schema.
+
+[[d1_databases]]
+binding = "DB_PUBLIC"
+database_name = "<%= it.dbName %>-db"
+database_id = "placeholder-replace-with-actual-id"
+migrations_dir = "./public/migrations"
+
+[env.staging]
+
+[[env.staging.d1_databases]]
+binding = "DB_PUBLIC"
+database_name = "<%= it.dbName %>-db-staging"
+database_id = "placeholder-replace-with-actual-id"
+migrations_dir = "./public/migrations"
+
+[env.production]
+
+[[env.production.d1_databases]]
+binding = "DB_PUBLIC"
+database_name = "<%= it.dbName %>-db-production"
+database_id = "placeholder-replace-with-actual-id"
+migrations_dir = "./public/migrations"

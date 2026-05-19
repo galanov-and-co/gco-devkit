@@ -41,7 +41,7 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
+<% const d1 = it.databases && it.databases.find(db => db.type === 'd1'); -%>
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "<%= d1 ? d1.name : 'main' %>-db-staging"
@@ -79,7 +79,7 @@ database_id = "placeholder-replace-with-production-id"
 binding = "DB"
 database_name = "<%= d1 ? d1.name : 'main' %>-db"
 database_id = "placeholder-replace-with-actual-id"
-migrations_dir = "../../<%= d1 ? d1.path.replace(/^cloudflare\//, '') : 'd1/main' %>/migrations"
+migrations_dir = "../../d1/<%= d1 ? d1.name : 'main' %>/public/migrations"
 
 # [kv_namespaces]
 # binding = "MY_KV"

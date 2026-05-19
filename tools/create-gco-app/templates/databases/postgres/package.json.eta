@@ -1,0 +1,18 @@
+{
+  "name": "@postgres/<%= it.dbName %>",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:migrate:local": "tsx migrate.ts local",
+    "db:migrate:staging": "tsx migrate.ts staging",
+    "db:migrate:production": "tsx migrate.ts production",
+    "db:status": "tsx migrate.ts status",
+    "db:new": "tsx migrate.ts new"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

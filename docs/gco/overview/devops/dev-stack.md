@@ -3,7 +3,7 @@ description: "Development stack components, service topology, and port managemen
 ---
 # Dev Stack Overview
 
-**Last Updated:** 2026-04-05
+**Last Updated:** 2026-05-17
 **Rule:** [Frontend Testing Rules](../../rules/frontend/testing.md) — full-stack E2E section
 **How-To:** [Dev Stack How-To](../../how-to/dev-stack.md)
 
@@ -186,8 +186,9 @@ pnpm test:e2e
 
 For Cloudflare Workers as the primary API (instead of the Go backend):
 
-1. In `compose.yaml`, change the include from `compose.server.yaml` to `compose.edge.yaml`.
+1. All services live in a single `compose.yaml` — no separate server/edge files.
 2. The Workers API uses `PathPrefix(/edge)` on port 8787. Hono's `basePath('/edge')` handles the prefix in the app.
-3. A Dockerfile at `edge/workers/api/Dockerfile` runs `wrangler dev --local --ip 0.0.0.0`.
-4. The `.wrangler` directory is bind-mounted for D1 local state persistence.
-5. Compose Watch syncs `src/` changes (Wrangler has its own HMR); `package.json` triggers rebuild.
+3. A Dockerfile at `edge/workers/<name>/Dockerfile` runs `wrangler dev --local --ip 0.0.0.0`.
+4. The `wrangler-state` Docker volume provides D1 local state persistence, shared across workers and migration services.
+5. D1 migration services (`d1-migrate-<db>`) run before workers (`depends_on: condition: service_completed_successfully`).
+6. Compose Watch syncs `src/` changes (Wrangler has its own HMR); `package.json` triggers rebuild.

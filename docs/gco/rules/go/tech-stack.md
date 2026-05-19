@@ -3,7 +3,7 @@ description: "Go backend technology stack and library choices"
 ---
 # Backend Tech Stack
 
-**Last Updated:** 2026-04-08
+**Last Updated:** 2026-05-17
 
 ---
 
@@ -33,8 +33,9 @@ Project-level constraints are defined in [Project Tech Stack](../tech-stack.md).
 Implement the two-pool pattern: place read queries in `replica.sql` (wired to `db.Replica`), write queries and
 consistency-critical reads in `primary.sql` (wired to `db.Primary`). Enforce at compile time via separate sqlc configs.
 
-Migrations are the single source of truth for schema. Each module's sqlc config points to its own `data/migrations/`
-directory — no separate `schema.sql`.
+SQL schema definitions and migrations live in the **Postgres DB resource** at `server/postgres/<db>/`,
+not inside the Go module. Each module's sqlc config points to its schema file in the DB resource:
+`schema: "../../postgres/main/{module}/schema.sql"`.
 
 ---
 
@@ -44,8 +45,9 @@ directory — no separate `schema.sql`.
 |------------|-----------------------------------------------------------------------|
 | goose (v3) | Per-module schemas, timestamp naming, advisory locking, embed support |
 
-Place each module's migrations in `backend/api/modules/{domain}/data/migrations/`.
-Use a per-module version table: `{domain}.goose_version`.
+Migrations live in the Postgres DB resource at `server/postgres/<db>/{schema}/migrations/`.
+Each module maps to one named schema (`CREATE SCHEMA {domain}` in the first migration).
+Use a per-schema version table: `{domain}.goose_version`.
 
 ---
 

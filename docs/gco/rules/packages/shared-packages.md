@@ -3,7 +3,7 @@ description: "Shared package rules, peer dependency model, and consumption patte
 ---
 # Shared Packages
 
-**Last Updated:** 2026-05-04
+**Last Updated:** 2026-05-17
 
 ---
 
@@ -18,7 +18,8 @@ generated client code).
 **Naming Convention:**
 
 - External devkit packages: `@galanov-and-co/config-{tool}` (configs), `@galanov-and-co/{tool}` (tooling)
-- D1 migration packages use namespace `@d1/` in workspace `edge/d1/*` (for example, `@d1/main`)
+- D1 DB resource packages use namespace `@d1/` in workspace `edge/d1/*` (for example, `@d1/main`). Each schema is a subpath export: `@d1/<db>/schema/<schema>`.
+- Postgres DB resource packages use namespace `@postgres/` in workspace `server/postgres/*` (for example, `@postgres/main`). These are not added to `pnpm-workspace.yaml` as they are Go-managed runtime resources; the `package.json` provides `db:migrate:*`, `db:status`, and `db:new` scripts.
 
 **Workspace Configuration:**
 

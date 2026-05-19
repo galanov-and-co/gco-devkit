@@ -3,39 +3,19 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
+import type { DatabaseResource } from '../../manifest/read.js';
 
-/**
- * Return the workspace package path to add for the given component, or null if none.
- *
- * Go components are not pnpm packages.
- */
-function workspacePackageFor(component: Component): string | null {
-  return component.type === 'go' ? null : component.path;
-}
-
-/**
- * Append a workspace package path to `pnpm-workspace.yaml` if not already present.
- * No-op for backend components.
- */
-export async function updateWorkspace(
-  projectRoot: string,
-  component: Component,
-): Promise<void> {
-  const workspacePackage = workspacePackageFor(component);
-  if (workspacePackage === null) return;
-
-  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
-
-  let doc: yaml.Document;
-
+async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
   if (existsSync(wsPath)) {
     const content = await readFile(wsPath, 'utf-8');
-    doc = yaml.parseDocument(content);
-  } else {
-    doc = yaml.parseDocument('packages: []\n');
+    return yaml.parseDocument(content);
   }
+  return yaml.parseDocument('packages: []\n');
+}
 
-  // Ensure `packages` key is a sequence
+async function appendWorkspacePackage(wsPath: string, packagePath: string): Promise<void> {
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+
   let packages = doc.get('packages');
   if (!packages || !(packages instanceof yaml.YAMLSeq)) {
     doc.set('packages', new yaml.YAMLSeq());
@@ -43,15 +23,43 @@ export async function updateWorkspace(
   }
 
   const packageSeq = packages as yaml.YAMLSeq;
-
-  // Check for duplicates
   const existing = packageSeq.items.map((item) =>
     item instanceof yaml.Scalar ? String(item.value) : String(item),
   );
 
-  if (!existing.includes(workspacePackage)) {
-    packageSeq.add(new yaml.Scalar(workspacePackage));
+  if (!existing.includes(packagePath)) {
+    packageSeq.add(new yaml.Scalar(packagePath));
   }
 
   await writeFile(wsPath, doc.toString(), 'utf-8');
+}
+
+/**
+ * Append a workspace package path to `pnpm-workspace.yaml` if not already present.
+ * No-op for Go components (they are not pnpm packages).
+ */
+export async function updateWorkspace(
+  projectRoot: string,
+  component: Component,
+): Promise<void> {
+  if (component.type === 'go') return;
+  await appendWorkspacePackage(
+    path.join(projectRoot, 'pnpm-workspace.yaml'),
+    component.path,
+  );
+}
+
+/**
+ * Append a DB resource path to `pnpm-workspace.yaml` if not already present.
+ * Postgres DB resources are not pnpm packages (no-op).
+ */
+export async function updateWorkspaceForDatabase(
+  projectRoot: string,
+  db: DatabaseResource,
+): Promise<void> {
+  if (db.type === 'postgres') return;
+  await appendWorkspacePackage(
+    path.join(projectRoot, 'pnpm-workspace.yaml'),
+    db.path,
+  );
 }

@@ -30,8 +30,8 @@ jobs:
     with:
       service-path: ${{ matrix.path }}
 
-<% const d1Components = (it.components || []).filter(c => c.type === 'd1'); -%>
-<% if (d1Components.length > 0) { -%>
+<% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
+<% if (d1Databases.length > 0) { -%>
   migrate-d1-staging:
     name: Apply D1 Migrations (staging)
     needs: [release]
@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-<% for (const d1 of d1Components) { -%>
+<% for (const d1 of d1Databases) { -%>
       - name: Apply migrations (<%= d1.name %>)
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
         with:
@@ -57,11 +57,11 @@ jobs:
 <% } -%>
   deploy-staging:
     name: Deploy to Staging (${{ matrix.path }})
-    needs: [release, upload-release-artifacts<%= d1Components.length > 0 ? ', migrate-d1-staging' : '' %>]
+    needs: [release, upload-release-artifacts<%= d1Databases.length > 0 ? ', migrate-d1-staging' : '' %>]
     if: >-
       always() &&
       needs.release.outputs.releases_created == 'true' &&
-      needs.upload-release-artifacts.result == 'success'<%= d1Components.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
+      needs.upload-release-artifacts.result == 'success'<%= d1Databases.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
     strategy:
       fail-fast: false
       matrix:

@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
 
-<% const d1 = it.components && it.components.find(c => c.type === 'd1'); -%>
+<% const d1 = (it.databases || []).find(db => db.type === 'd1'); -%>
 jobs:
   deploy:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/workers/deploy.yml@v1

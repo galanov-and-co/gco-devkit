@@ -9,11 +9,12 @@ import {
   checkConfigPlaceholders,
   checkAssets,
   checkSeoReadiness,
+  checkDatabaseResource,
   checkProject,
   formatResults,
   PLACEHOLDER_ASSET_HASHES,
 } from './check.js';
-import type { ProjectManifest } from './manifest/read.js';
+import type { ProjectManifest, DatabaseResource } from './manifest/read.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../templates');
@@ -57,7 +58,7 @@ describe('checkConfigPlaceholders — worker/d1', () => {
       'utf-8',
     );
 
-    const results = await checkConfigPlaceholders(d1Dir, 'd1', 'edge/d1/main');
+    const results = await checkConfigPlaceholders(d1Dir, 'worker', 'edge/d1/main');
     expect(results).toHaveLength(2);
   });
 
@@ -201,11 +202,184 @@ describe('checkSeoReadiness', () => {
   });
 });
 
+// ─── Category 4: DB resource checks ──────────────────────────────────────────
+
+describe('checkDatabaseResource — D1', () => {
+  const makeD1 = (overrides: Partial<DatabaseResource> = {}): DatabaseResource => ({
+    type: 'd1',
+    name: 'main',
+    path: 'edge/d1/main',
+    schemas: ['public'],
+    ...overrides,
+  });
+
+  async function writeCompliantSchema(baseDir: string, schemaName: string): Promise<void> {
+    const schemaDir = path.join(baseDir, schemaName);
+    await mkdir(path.join(schemaDir, 'migrations'), { recursive: true });
+    await writeFile(path.join(schemaDir, 'schema.ts'), '', 'utf-8');
+    await writeFile(path.join(schemaDir, 'drizzle.config.ts'), '', 'utf-8');
+  }
+
+  async function writeWranglerToml(dbDir: string, bindings: string[]): Promise<void> {
+    const entries = bindings
+      .map((b) => `[[d1_databases]]\nbinding = "${b}"\ndatabase_name = "x"\ndatabase_id = "y"\nmigrations_dir = "./${b.slice(3).toLowerCase()}/migrations"`)
+      .join('\n\n');
+    await writeFile(path.join(dbDir, 'wrangler.toml'), entries + '\n', 'utf-8');
+  }
+
+  it('reports missing DB directory', async () => {
+    const db = makeD1();
+    const results = await checkDatabaseResource(tmpDir, db);
+    expect(results).toHaveLength(1);
+    expect(results[0]!.message).toBe('Database directory is missing');
+  });
+
+  it('passes when directory and public schema are compliant and bound', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeWranglerToml(dbDir, ['DB_PUBLIC']);
+
+    const results = await checkDatabaseResource(tmpDir, makeD1());
+    expect(results).toHaveLength(0);
+  });
+
+  it('reports missing schema directory', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeWranglerToml(dbDir, ['DB_PUBLIC']);
+
+    const results = await checkDatabaseResource(tmpDir, makeD1());
+    const missing = results.filter((r) => r.message.includes('"public" is missing'));
+    expect(missing.length).toBeGreaterThan(0);
+  });
+
+  it('reports non-compliant schema directory (missing markers)', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    const schemaDir = path.join(dbDir, 'public');
+    await mkdir(schemaDir, { recursive: true });
+    // Only schema.ts — missing drizzle.config.ts and migrations/
+    await writeFile(path.join(schemaDir, 'schema.ts'), '', 'utf-8');
+    await writeWranglerToml(dbDir, ['DB_PUBLIC']);
+
+    const results = await checkDatabaseResource(tmpDir, makeD1());
+    const compliance = results.filter((r) => r.message.includes('compliance markers'));
+    expect(compliance.length).toBeGreaterThan(0);
+  });
+
+  it('reports unregistered compliant schema directory', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeCompliantSchema(dbDir, 'users'); // not in schemas[]
+    await writeWranglerToml(dbDir, ['DB_PUBLIC']);
+
+    const results = await checkDatabaseResource(tmpDir, makeD1({ schemas: ['public'] }));
+    const unregistered = results.filter((r) => r.message.includes('Unregistered schema'));
+    expect(unregistered).toHaveLength(1);
+    expect(unregistered[0]!.message).toContain('"users"');
+  });
+
+  it('reports missing wrangler.toml binding for a schema', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeCompliantSchema(dbDir, 'users');
+    await writeWranglerToml(dbDir, ['DB_PUBLIC']); // DB_USERS missing
+
+    const results = await checkDatabaseResource(tmpDir, makeD1({ schemas: ['public', 'users'] }));
+    const unbound = results.filter((r) => r.message.includes('no D1 binding'));
+    expect(unbound).toHaveLength(1);
+    expect(unbound[0]!.message).toContain('"DB_USERS"');
+  });
+
+  it('reports placeholder IDs in wrangler.toml', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeFile(
+      path.join(dbDir, 'wrangler.toml'),
+      '[[d1_databases]]\nbinding = "DB_PUBLIC"\ndatabase_name = "main-public"\ndatabase_id = "placeholder-replace-with-actual-id"\nmigrations_dir = "./public/migrations"\n',
+      'utf-8',
+    );
+
+    const results = await checkDatabaseResource(tmpDir, makeD1());
+    const placeholders = results.filter((r) => r.message === 'D1 database ID is a placeholder');
+    expect(placeholders).toHaveLength(1);
+    expect(placeholders[0]!.line).toBe(4);
+    expect(placeholders[0]!.file).toBe('wrangler.toml');
+  });
+
+  it('reports stale binding with no schema directory', async () => {
+    const dbDir = path.join(tmpDir, 'edge/d1/main');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeWranglerToml(dbDir, ['DB_PUBLIC', 'DB_GHOST']); // ghost has no dir
+
+    const results = await checkDatabaseResource(tmpDir, makeD1());
+    const stale = results.filter((r) => r.message.includes('Stale binding') || r.message.includes('no corresponding schema'));
+    expect(stale).toHaveLength(1);
+    expect(stale[0]!.message).toContain('"DB_GHOST"');
+  });
+});
+
+describe('checkDatabaseResource — Postgres', () => {
+  const makePostgres = (overrides: Partial<DatabaseResource> = {}): DatabaseResource => ({
+    type: 'postgres',
+    name: 'core',
+    path: 'server/postgres/core',
+    schemas: ['public'],
+    ...overrides,
+  });
+
+  async function writeCompliantSchema(baseDir: string, schemaName: string): Promise<void> {
+    const schemaDir = path.join(baseDir, schemaName);
+    await mkdir(path.join(schemaDir, 'migrations'), { recursive: true });
+    await writeFile(path.join(schemaDir, 'schema.sql'), '', 'utf-8');
+  }
+
+  it('reports missing DB directory', async () => {
+    const results = await checkDatabaseResource(tmpDir, makePostgres());
+    expect(results).toHaveLength(1);
+    expect(results[0]!.message).toBe('Database directory is missing');
+  });
+
+  it('passes when directory and public schema are compliant', async () => {
+    const dbDir = path.join(tmpDir, 'server/postgres/core');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+
+    const results = await checkDatabaseResource(tmpDir, makePostgres());
+    expect(results).toHaveLength(0);
+  });
+
+  it('reports unregistered compliant schema directory', async () => {
+    const dbDir = path.join(tmpDir, 'server/postgres/core');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+    await writeCompliantSchema(dbDir, 'billing');
+
+    const results = await checkDatabaseResource(tmpDir, makePostgres({ schemas: ['public'] }));
+    const unregistered = results.filter((r) => r.message.includes('Unregistered schema'));
+    expect(unregistered).toHaveLength(1);
+    expect(unregistered[0]!.message).toContain('"billing"');
+  });
+
+  it('does not check wrangler.toml for postgres', async () => {
+    const dbDir = path.join(tmpDir, 'server/postgres/core');
+    await mkdir(dbDir, { recursive: true });
+    await writeCompliantSchema(dbDir, 'public');
+
+    const results = await checkDatabaseResource(tmpDir, makePostgres());
+    const wranglerIssues = results.filter((r) => r.file === 'wrangler.toml');
+    expect(wranglerIssues).toHaveLength(0);
+  });
+});
+
 // ─── checkProject orchestration ───────────────────────────────────────────────
 
 describe('checkProject', () => {
   it('runs checks for all components in the manifest', async () => {
-    // Set up a minimal project with a worker component
     const workerDir = path.join(tmpDir, 'edge/workers/api');
     await mkdir(workerDir, { recursive: true });
     await writeFile(
@@ -219,9 +393,8 @@ describe('checkProject', () => {
       spec: {
         org: 'test-org',
         domain: 'test.dev',
-        components: [
-          { name: 'api', type: 'worker', path: 'edge/workers/api' },
-        ],
+        components: [{ name: 'api', type: 'worker', path: 'edge/workers/api' }],
+        databases: [],
       },
     };
 
@@ -229,6 +402,27 @@ describe('checkProject', () => {
     const workerResults = results.get('edge/workers/api');
     expect(workerResults).toBeDefined();
     expect(workerResults!.length).toBeGreaterThan(0);
+  });
+
+  it('includes DB resource entries in the results map', async () => {
+    const manifest: ProjectManifest = {
+      name: 'test-project',
+      spec: {
+        org: 'test-org',
+        domain: 'test.dev',
+        components: [],
+        databases: [
+          { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] },
+        ],
+      },
+    };
+
+    const results = await checkProject(tmpDir, manifest);
+    // DB directory is missing → should have an issue entry under the db path
+    const dbResults = results.get('edge/d1/main');
+    expect(dbResults).toBeDefined();
+    expect(dbResults!.length).toBeGreaterThan(0);
+    expect(dbResults![0]!.message).toBe('Database directory is missing');
   });
 });
 
@@ -261,7 +455,7 @@ describe('formatResults', () => {
     expect(hasIssues).toBe(true);
     expect(output).toContain('✗ wrangler.toml:3 — D1 database ID is a placeholder');
     expect(output).toContain('→ Create the D1 database');
-    expect(output).toContain('Summary: 1 issue in 1 component');
+    expect(output).toContain('Summary: 1 issue in 1 resource');
   });
 
   it('counts issues across multiple components', () => {
@@ -276,7 +470,7 @@ describe('formatResults', () => {
     ]);
     const { output, hasIssues } = formatResults('my-project', results);
     expect(hasIssues).toBe(true);
-    expect(output).toContain('Summary: 3 issues in 2 components');
+    expect(output).toContain('Summary: 3 issues in 2 resources');
   });
 });
 

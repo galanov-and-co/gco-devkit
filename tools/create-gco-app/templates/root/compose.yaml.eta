@@ -1,20 +1,8 @@
 # compose.yaml — local development stack
 #
-# Base services (traefik + frontend) are defined here. Backend services are loaded
-# via the `include` directive below. Swap the included file to switch backends:
-#   - compose.server.yaml — Go API + Postgres (default)
-#   - compose.edge.yaml   — Cloudflare Workers API
-#
+# All services (traefik, frontend, edge, server, databases) are defined here.
 # Host ports MUST use the pattern: "${HOST_<NAME>_PORT:-<default>}:<container_port>"
 # This enables automatic port conflict resolution. See start-stack.ts.
-
-include:
-<% if (it.hasComponentType.go) { -%>
-  - compose.server.yaml
-<% } -%>
-<% if (it.hasComponentType.worker || it.hasComponentType.d1) { -%>
-  - compose.edge.yaml
-<% } -%>
 
 services:
   traefik:

@@ -67,12 +67,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        go: ['svc'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -101,6 +97,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -137,6 +134,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -159,6 +157,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -196,6 +195,7 @@ describe('createProject — full create (all component types)', () => {
         worker: ['api'],
         go: ['svc'],
       },
+      databases: {},
       install: false,
       git: false,
     });
@@ -233,6 +233,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -258,12 +259,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        go: ['svc'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -283,12 +280,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        go: ['svc'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -312,12 +305,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        go: ['svc'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -337,12 +326,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        go: ['svc'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -361,11 +346,8 @@ describe('createProject — full create (all component types)', () => {
       org: 'test-org',
       domain: 'my-product.dev',
       targetDir,
-      components: {
-        frontend: ['main'],
-        worker: ['api'],
-        d1: ['db'],
-      },
+      components: { frontend: ['main'], worker: ['api'] },
+      databases: { d1: ['db'] },
       install: false,
       git: false,
     });
@@ -388,6 +370,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -406,6 +389,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -431,6 +415,7 @@ describe('createProject — full create (all component types)', () => {
       domain: 'my-product.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -457,6 +442,7 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -464,44 +450,6 @@ describe('createProject — frontend-only', () => {
     expect(await dirExists(path.join(targetDir, 'frontend', 'main'))).toBe(true);
     expect(await dirExists(path.join(targetDir, 'edge'))).toBe(false);
     expect(await dirExists(path.join(targetDir, 'server'))).toBe(false);
-  });
-
-  it('does not create compose.server.yaml', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-
-    await createProject({
-      projectName: 'frontend-only',
-      org: 'test-org',
-      domain: 'test.dev',
-      targetDir,
-      components: { frontend: ['main'] },
-      install: false,
-      git: false,
-    });
-
-    expect(
-      await fileExists(path.join(targetDir, 'compose.server.yaml')),
-    ).toBe(false);
-  });
-
-  it('does not create compose.edge.yaml', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-
-    await createProject({
-      projectName: 'frontend-only',
-      org: 'test-org',
-      domain: 'test.dev',
-      targetDir,
-      components: { frontend: ['main'] },
-      install: false,
-      git: false,
-    });
-
-    expect(
-      await fileExists(path.join(targetDir, 'compose.edge.yaml')),
-    ).toBe(false);
   });
 
   it('does not create go-deploy.yml workflow', async () => {
@@ -514,6 +462,7 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -535,6 +484,7 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -556,6 +506,7 @@ describe('createProject — frontend-only', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -581,6 +532,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -604,6 +556,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });
@@ -633,6 +586,7 @@ describe('createProject — duplicate component prevention', () => {
         domain: 'test.dev',
         targetDir,
         components: { frontend: ['main', 'main'] },
+        databases: {},
         install: false,
         git: false,
       }),
@@ -650,6 +604,7 @@ describe('createProject — duplicate component prevention', () => {
         domain: 'test.dev',
         targetDir,
         components: { worker: ['api', 'api'] },
+        databases: {},
         install: false,
         git: false,
       }),
@@ -666,6 +621,7 @@ describe('createProject — duplicate component prevention', () => {
       domain: 'test.dev',
       targetDir,
       components: { frontend: ['main'], worker: ['main'] },
+      databases: {},
       install: false,
       git: false,
     });
@@ -676,7 +632,153 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
-// ─── 6. Pre-flight checks ─────────────────────────────────────────────────────
+// ─── 6. Single compose.yaml ───────────────────────────────────────────────────
+
+describe('createProject — single compose.yaml', () => {
+  it('root-only: compose.yaml has traefik, no include: key', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'root-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    expect(parsed['include']).toBeUndefined();
+    const services = parsed['services'] as Record<string, unknown>;
+    expect(services['traefik']).toBeDefined();
+  });
+
+  it('never creates compose.server.yaml or compose.edge.yaml', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'full-stack',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
+      install: false,
+      git: false,
+    });
+
+    expect(await fileExists(path.join(targetDir, 'compose.server.yaml'))).toBe(false);
+    expect(await fileExists(path.join(targetDir, 'compose.edge.yaml'))).toBe(false);
+  });
+
+  it('Go component: postgres and Go service appear in compose.yaml', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'go-proj',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+    expect(services['postgres']).toBeDefined();
+    expect(services['svc']).toBeDefined();
+    expect(parsed['include']).toBeUndefined();
+  });
+
+  it('worker + D1: both services appear in compose.yaml with depends_on', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'edge-proj',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['db'] },
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+    expect(services['api']).toBeDefined();
+    expect(services['d1-migrate-db']).toBeDefined();
+    expect(services['migrate-ready']).toBeDefined();
+    const workerService = services['api'] as Record<string, unknown>;
+    const dependsOn = workerService['depends_on'] as Record<string, unknown>;
+    expect(dependsOn['migrate-ready']).toBeDefined();
+    const migrateReadyDependsOn = (services['migrate-ready'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
+    expect(migrateReadyDependsOn['d1-migrate-db']).toBeDefined();
+    expect(parsed['include']).toBeUndefined();
+  });
+
+  it('full create: all services in compose.yaml, no include:', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'full-stack',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+    expect(services['traefik']).toBeDefined();
+    expect(services['main']).toBeDefined();
+    expect(services['api']).toBeDefined();
+    expect(services['svc']).toBeDefined();
+    expect(services['postgres']).toBeDefined();
+    expect(services['d1-migrate-db']).toBeDefined();
+    expect(parsed['include']).toBeUndefined();
+  });
+
+  it('volumes declared in compose.yaml when workers and D1 exist', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'vol-test',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'], go: ['svc'] },
+      databases: { d1: ['db'] },
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const volumes = parsed['volumes'] as Record<string, unknown>;
+    expect(volumes['wrangler-state']).toBeDefined();
+    expect(volumes['pgdata-dev']).toBeDefined();
+  });
+});
+
+// ─── 7. Pre-flight checks ─────────────────────────────────────────────────────
 
 describe('createProject — pre-flight checks', () => {
   it('throws when targetDir exists and is non-empty', async () => {
@@ -695,6 +797,7 @@ describe('createProject — pre-flight checks', () => {
         domain: 'test.dev',
         targetDir,
         components: {},
+        databases: {},
         install: false,
         git: false,
       }),
@@ -714,6 +817,7 @@ describe('createProject — pre-flight checks', () => {
         domain: 'test.dev',
         targetDir,
         components: {},
+        databases: {},
         install: false,
         git: false,
       }),
@@ -730,6 +834,7 @@ describe('createProject — pre-flight checks', () => {
       domain: 'test.dev',
       targetDir,
       components: {},
+      databases: {},
       install: false,
       git: false,
     });

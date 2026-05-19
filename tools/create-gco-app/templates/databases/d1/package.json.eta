@@ -1,0 +1,32 @@
+{
+  "name": "@d1/<%= it.dbName %>",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schema/public": {
+      "import": "./dist/public/schema.js",
+      "types": "./dist/public/schema.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "db:generate": "tsx migrate.ts generate",
+    "db:check": "tsx migrate.ts check",
+    "db:migrate:local": "tsx migrate.ts local",
+    "db:migrate:staging": "tsx migrate.ts staging",
+    "db:migrate:production": "tsx migrate.ts production",
+    "db:status": "tsx migrate.ts status"
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:",
+    "smol-toml": "catalog:"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "drizzle-kit": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

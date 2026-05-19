@@ -7,8 +7,9 @@
 import { mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { addComponent } from './add.js';
+import { addComponent, addDatabase, addSchema } from './add.js';
 
 /** Minimal fixture package.json (project name + npm metadata only) */
 const FIXTURE_PACKAGE_JSON = {
@@ -21,6 +22,7 @@ const FIXTURE_SPEC = {
   org: 'test-org',
   domain: 'test.example.com',
   components: [],
+  databases: [],
 };
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -201,10 +203,10 @@ describe('add worker notifications', () => {
     expect(content).not.toContain('edge/workers/*');
   });
 
-  it('updates compose.edge.yaml with worker service', async () => {
+  it('updates compose.yaml with worker service', async () => {
     await addComponent('worker', 'notifications', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.edge.yaml');
+    const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
@@ -268,6 +270,26 @@ describe('add worker notifications', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
+// 2b. worker + D1 database wiring
+// ──────────────────────────────────────────────────────────────
+
+describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
+  it('wrangler.toml references the D1 database by name', async () => {
+    // Add D1 database first so it's visible when worker is scaffolded
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    const wranglerPath = path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml');
+    expect(await fileExists(wranglerPath)).toBe(true);
+
+    const content = await readText(wranglerPath);
+    expect(content).toContain('binding = "DB"');
+    expect(content).toContain('main-db');
+    expect(content).toContain('public/migrations');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
 // 3. add go payments
 // ──────────────────────────────────────────────────────────────
 
@@ -299,10 +321,10 @@ describe('add go payments', () => {
     // else: workspace file not created at all — also fine
   });
 
-  it('updates compose.server.yaml with backend service + postgres', async () => {
+  it('updates compose.yaml with backend service + postgres', async () => {
     await addComponent('go', 'payments', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.server.yaml');
+    const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
@@ -353,43 +375,77 @@ describe('add go payments', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 4. add d1 analytics
+// 4. addDatabase d1 analytics
 // ──────────────────────────────────────────────────────────────
 
-describe('add d1 analytics', () => {
-  it('creates edge/d1/analytics/ directory', async () => {
-    const result = await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+describe('addDatabase d1 analytics', () => {
+  it('creates edge/d1/analytics/ directory with DB-level files', async () => {
+    const result = await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
-    expect(result.component).toEqual({
+    expect(result.db).toEqual({
       type: 'd1',
       name: 'analytics',
       path: 'edge/d1/analytics',
+      schemas: ['public'],
     });
 
-    const componentDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
-    expect(await fileExists(componentDir)).toBe(true);
-    expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
+    const dbDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
+    expect(await fileExists(dbDir)).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'package.json'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'wrangler.toml'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'Dockerfile'))).toBe(true);
   });
 
-  it('updates pnpm-workspace.yaml with the D1 component path', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+  it('scaffolds initial public schema directory with compliance markers', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
+
+    const schemaDir = path.join(tmpDir, 'edge', 'd1', 'analytics', 'public');
+    expect(await fileExists(schemaDir)).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'schema.ts'))).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'drizzle.config.ts'))).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'migrations'))).toBe(true);
+  });
+
+  it('wrangler.toml has DB_PUBLIC binding with correct migrations_dir', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
+
+    const wranglerPath = path.join(tmpDir, 'edge', 'd1', 'analytics', 'wrangler.toml');
+    const content = await readText(wranglerPath);
+    expect(content).toContain('DB_PUBLIC');
+    expect(content).toContain('./public/migrations');
+    expect(content).toContain('analytics-db');
+  });
+
+  it('updates pnpm-workspace.yaml with the D1 database path', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
     const content = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(content).toContain('edge/d1/analytics');
     expect(content).not.toContain('edge/d1/*');
   });
 
-  it('scaffolds Dockerfile into d1 component directory', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+  it('appends database to manifest databases list', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
-    const componentDir = path.join(tmpDir, 'edge', 'd1', 'analytics');
-    expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const databases = spec['databases'] as Record<string, unknown>[];
+
+    expect(databases).toHaveLength(1);
+    expect(databases[0]).toEqual({
+      type: 'd1',
+      name: 'analytics',
+      path: 'edge/d1/analytics',
+      schemas: ['public'],
+    });
+    // components list unchanged
+    expect((spec['components'] as unknown[]).length).toBe(0);
   });
 
-  it('updates compose.edge.yaml with d1-migrate service', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+  it('adds d1-migrate-analytics service to compose.yaml', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.edge.yaml');
+    const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
@@ -397,46 +453,136 @@ describe('add d1 analytics', () => {
     expect(content).toContain('edge/d1/analytics/Dockerfile');
   });
 
-  it('does NOT add release-please entry for d1', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
+  it('throws when adding the same d1 database twice', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
-    const configPath = path.join(tmpDir, '.github', 'release-please-config.json');
-
-    if (await fileExists(configPath)) {
-      const config = await readJson(configPath) as Record<string, unknown>;
-      const packages = config['packages'] as Record<string, unknown>;
-      expect(packages['edge/d1/analytics']).toBeUndefined();
-    }
-  });
-
-  it('does NOT add lefthook hooks for d1', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
-
-    const lefthookPath = path.join(tmpDir, 'lefthook.yml');
-
-    if (await fileExists(lefthookPath)) {
-      const content = await readText(lefthookPath);
-      expect(content).not.toContain('analytics-format');
-    }
-  });
-
-  it('appends d1 component to manifest', async () => {
-    await addComponent('d1', 'analytics', { projectRoot: tmpDir });
-
-    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
-    const components = spec['components'] as Record<string, string>[];
-
-    expect(components).toHaveLength(1);
-    expect(components[0]).toEqual({
-      type: 'd1',
-      name: 'analytics',
-      path: 'edge/d1/analytics',
-    });
+    await expect(
+      addDatabase('d1', 'analytics', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/already exists/);
   });
 });
 
 // ──────────────────────────────────────────────────────────────
-// 5. Duplicate detection
+// 5. addSchema — add schema to existing D1 DB
+// ──────────────────────────────────────────────────────────────
+
+describe('addSchema users to analytics d1 database', () => {
+  beforeEach(async () => {
+    // Seed a d1 database to add schemas to
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
+  });
+
+  it('creates the schema directory with compliance markers', async () => {
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+
+    const schemaDir = path.join(tmpDir, 'edge', 'd1', 'analytics', 'users');
+    expect(await fileExists(schemaDir)).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'schema.ts'))).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'drizzle.config.ts'))).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'migrations'))).toBe(true);
+  });
+
+  it('adds DB_USERS binding to wrangler.toml', async () => {
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+
+    const wranglerPath = path.join(tmpDir, 'edge', 'd1', 'analytics', 'wrangler.toml');
+    const content = await readText(wranglerPath);
+    expect(content).toContain('DB_USERS');
+    expect(content).toContain('./users/migrations');
+  });
+
+  it('appends schema name to database in manifest', async () => {
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const databases = spec['databases'] as { schemas: string[] }[];
+    expect(databases[0]?.schemas).toEqual(['public', 'users']);
+  });
+
+  it('throws when schema already exists', async () => {
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+
+    await expect(
+      addSchema('analytics', 'users', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/already exists/);
+  });
+
+  it('throws when database not found', async () => {
+    await expect(
+      addSchema('nonexistent', 'users', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/not found/);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 5b. addDatabase postgres core
+// ──────────────────────────────────────────────────────────────
+
+describe('addDatabase postgres core', () => {
+  it('creates server/postgres/core/ directory with DB-level files', async () => {
+    const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    expect(result.db).toEqual({
+      type: 'postgres',
+      name: 'core',
+      path: 'server/postgres/core',
+      schemas: ['public'],
+    });
+
+    const dbDir = path.join(tmpDir, 'server', 'postgres', 'core');
+    expect(await fileExists(dbDir)).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'package.json'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(true);
+  });
+
+  it('scaffolds initial public schema directory with compliance markers', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const schemaDir = path.join(tmpDir, 'server', 'postgres', 'core', 'public');
+    expect(await fileExists(schemaDir)).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'schema.sql'))).toBe(true);
+    expect(await fileExists(path.join(schemaDir, 'migrations'))).toBe(true);
+  });
+
+  it('does NOT add postgres to pnpm-workspace.yaml (Go-managed)', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
+    if (await fileExists(wsPath)) {
+      const content = await readText(wsPath);
+      expect(content).not.toContain('server/postgres/core');
+    }
+  });
+
+  it('appends postgres database to manifest databases list', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as Record<string, unknown>;
+    const databases = spec['databases'] as Record<string, unknown>[];
+
+    expect(databases).toHaveLength(1);
+    expect(databases[0]).toEqual({
+      type: 'postgres',
+      name: 'core',
+      path: 'server/postgres/core',
+      schemas: ['public'],
+    });
+  });
+
+  it('adds postgres service and postgres-migrate-core service to compose.yaml', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const composePath = path.join(tmpDir, 'compose.yaml');
+    expect(await fileExists(composePath)).toBe(true);
+
+    const content = await readText(composePath);
+    expect(content).toContain('postgres-migrate-core');
+    expect(content).toContain('postgres:');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 6. Duplicate detection
 // ──────────────────────────────────────────────────────────────
 
 describe('duplicate detection', () => {
@@ -468,7 +614,87 @@ describe('duplicate detection', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 6. Error handling
+// 7. migrate-ready barrier service
+// ──────────────────────────────────────────────────────────────
+
+describe('migrate-ready barrier', () => {
+  it('worker depends on migrate-ready when database is added after worker', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+
+    const content = await readFile(path.join(tmpDir, 'compose.yaml'), 'utf-8');
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+
+    const workerDependsOn = (services['api'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
+    expect(workerDependsOn['migrate-ready']).toBeDefined();
+    expect(workerDependsOn['d1-migrate-main']).toBeUndefined();
+
+    const migrateReady = services['migrate-ready'] as Record<string, unknown>;
+    expect(migrateReady).toBeDefined();
+    const barrierDependsOn = migrateReady['depends_on'] as Record<string, unknown>;
+    expect(barrierDependsOn['d1-migrate-main']).toBeDefined();
+  });
+
+  it('migrate-ready depends_on includes both services when second database is added', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'second', { projectRoot: tmpDir });
+
+    const content = await readFile(path.join(tmpDir, 'compose.yaml'), 'utf-8');
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+
+    const migrateReady = services['migrate-ready'] as Record<string, unknown>;
+    expect(migrateReady).toBeDefined();
+    const barrierDependsOn = migrateReady['depends_on'] as Record<string, unknown>;
+    expect(barrierDependsOn['d1-migrate-main']).toBeDefined();
+    expect(barrierDependsOn['d1-migrate-second']).toBeDefined();
+  });
+
+  it('frontend-only project has no migrate-ready service in compose', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const content = await readFile(path.join(tmpDir, 'compose.yaml'), 'utf-8');
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+
+    expect(services['migrate-ready']).toBeUndefined();
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 8. Disk-existence checks
+// ──────────────────────────────────────────────────────────────
+
+describe('disk-existence checks', () => {
+  it('throws when component path already exists on disk', async () => {
+    await mkdir(path.join(tmpDir, 'edge', 'workers', 'notifications'), { recursive: true });
+
+    await expect(
+      addComponent('worker', 'notifications', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/Component "worker\/notifications" already exists on disk at edge\/workers\/notifications/);
+  });
+
+  it('throws when database path already exists on disk', async () => {
+    await mkdir(path.join(tmpDir, 'edge', 'd1', 'analytics'), { recursive: true });
+
+    await expect(
+      addDatabase('d1', 'analytics', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/Database "d1\/analytics" already exists on disk at edge\/d1\/analytics/);
+  });
+
+  it('throws when schema path already exists on disk', async () => {
+    await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
+    await mkdir(path.join(tmpDir, 'edge', 'd1', 'analytics', 'users'), { recursive: true });
+
+    await expect(
+      addSchema('analytics', 'users', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/Schema "users" already exists on disk at edge\/d1\/analytics\/users/);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 8. Error handling
 // ──────────────────────────────────────────────────────────────
 
 describe('error handling', () => {

@@ -1,0 +1,8 @@
+-- Schema: <%= it.schemaName %>
+--
+-- Place shared table definitions here. These are used as a reference by sqlc
+-- and as the source of truth for migration generation.
+--
+-- For the public schema: tables are created in the default PostgreSQL public schema.
+-- For named schemas: prefix table creation with `CREATE SCHEMA IF NOT EXISTS <%= it.schemaName %>;`
+--                    and qualify table names with `<%= it.schemaName %>.table_name`.

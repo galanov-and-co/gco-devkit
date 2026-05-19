@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
 import { SPEC_FILENAME } from './find.js';
-import type { ProjectManifest } from './read.js';
+import type { DatabaseResource, ProjectManifest } from './read.js';
 
 /**
  * Write the spec to `<projectRoot>/.gco.spec.json`.
@@ -13,11 +13,8 @@ async function writeManifest(
 ): Promise<void> {
   const specPath = path.join(projectRoot, SPEC_FILENAME);
 
-  const spec = {
-    org: manifest.spec.org,
-    domain: manifest.spec.domain,
-    components: manifest.spec.components,
-  };
+  const { org, domain, components, databases } = manifest.spec;
+  const spec = { org, domain, components, databases };
 
   await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 }
@@ -36,6 +33,54 @@ export async function appendComponent(
       ...manifest.spec,
       components: [...manifest.spec.components, component],
     },
+  };
+
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
+/**
+ * Append a database entry to the manifest's databases list and write it back.
+ */
+export async function appendDatabase(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  db: DatabaseResource,
+): Promise<ProjectManifest> {
+  const updated: ProjectManifest = {
+    ...manifest,
+    spec: {
+      ...manifest.spec,
+      databases: [...manifest.spec.databases, db],
+    },
+  };
+
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
+/**
+ * Append a schema name to an existing database entry and write it back.
+ * Throws if no database with the given name exists.
+ */
+export async function appendSchemaToDatabase(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  dbName: string,
+  schemaName: string,
+): Promise<ProjectManifest> {
+  const databases = manifest.spec.databases.map((db) => {
+    if (db.name !== dbName) return db;
+    return { ...db, schemas: [...db.schemas, schemaName] };
+  });
+
+  if (!manifest.spec.databases.some((db) => db.name === dbName)) {
+    throw new Error(`No database named "${dbName}" found in the manifest.`);
+  }
+
+  const updated: ProjectManifest = {
+    ...manifest,
+    spec: { ...manifest.spec, databases },
   };
 
   await writeManifest(projectRoot, updated);

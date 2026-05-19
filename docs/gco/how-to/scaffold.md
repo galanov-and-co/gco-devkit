@@ -16,8 +16,8 @@ When starting a new project on the gco stack. This replaces the old "clone the t
 npx @galanov-and-co/create-gco-app create
 ```
 
-Prompts for: project name, GitHub org, root domain, component selection (frontend/worker/go/d1),
-and whether to include e2e tests. Runs `pnpm install` and `git init` automatically.
+Prompts for: project name, GitHub org, root domain, component selection (frontend/worker/go),
+database selection (d1/postgres), and whether to include e2e tests. Runs `pnpm install` and `git init` automatically.
 
 ## Non-Interactive Mode
 
@@ -28,11 +28,13 @@ npx @galanov-and-co/create-gco-app create <project-name> \
   --frontend main \
   --worker api \
   --go api \
+  --d1 main \
+  --postgres main \
   --no-e2e
 ```
 
-All `--frontend`, `--worker`, `--go`, `--d1` flags are repeatable for multiple components of the
-same type. Use `--no-install` to skip `pnpm install`, `--no-git` to skip `git init`.
+`--frontend`, `--worker`, `--go` flags select components. `--d1` and `--postgres` flags select DB resources.
+All flags are repeatable for multiple entries of the same type. Use `--no-install` to skip `pnpm install`, `--no-git` to skip `git init`.
 
 ## What Gets Created
 
@@ -58,6 +60,17 @@ Then follow `how-to/setup.md` to configure secrets and deploy targets.
 ```bash
 npx @galanov-and-co/create-gco-app add worker notifications
 npx @galanov-and-co/create-gco-app add go payments
+```
+
+## Adding DB Resources Later
+
+```bash
+# Add a new D1 or Postgres database
+npx @galanov-and-co/create-gco-app add database d1 analytics
+npx @galanov-and-co/create-gco-app add database postgres billing
+
+# Add a named schema to an existing database
+npx @galanov-and-co/create-gco-app add schema analytics events
 ```
 
 ## Updating the Scaffold

@@ -27,13 +27,12 @@ const fixtureContext: TemplateContext = {
     { name: 'frontend', type: 'frontend', path: 'frontend' },
     { name: 'api', type: 'worker', path: 'edge/workers/api' },
     { name: 'api', type: 'go', path: 'server/api' },
-    { name: 'main', type: 'd1', path: 'edge/d1/main' },
   ],
+  databases: [],
   hasComponentType: {
     frontend: true,
     worker: true,
     go: true,
-    d1: true,
   },
 };
 
@@ -251,49 +250,99 @@ describe('e2e templates', () => {
 });
 
 
-describe('d1 component templates', () => {
-  it('renders Dockerfile.eta with component path', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/Dockerfile.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
+const dbFixtureContext: TemplateContext = {
+  ...fixtureContext,
+  dbName: 'main',
+  dbPath: 'edge/d1/main',
+  schemaName: 'public',
+};
 
-    assertNoUnprocessedTags(output, 'components/d1/Dockerfile.eta');
-    expect(output).toContain(fixtureContext.componentPath);
-    expect(output).toContain('wrangler');
-  });
+const postgresFixtureContext: TemplateContext = {
+  ...fixtureContext,
+  dbName: 'core',
+  dbPath: 'server/postgres/core',
+  schemaName: 'public',
+};
 
-  it('renders package.json.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/package.json.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
+describe('d1 database templates', () => {
+  it('renders databases/d1/package.json.eta with db name', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/package.json.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/d1/package.json.eta');
-    expect(output).toContain('"@d1/api"');
+    assertNoUnprocessedTags(output, 'databases/d1/package.json.eta');
+    expect(output).toContain('"@d1/main"');
     expect(output).toContain('drizzle-kit');
   });
 
-  it('renders wrangler.toml.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/wrangler.toml.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
+  it('renders databases/d1/wrangler.toml.eta with db name', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/wrangler.toml.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/d1/wrangler.toml.eta');
-    expect(output).toContain('api-db');
+    assertNoUnprocessedTags(output, 'databases/d1/wrangler.toml.eta');
+    expect(output).toContain('main-db');
     expect(output).toContain('d1_databases');
+    expect(output).toContain('DB_PUBLIC');
   });
 
-  it('renders drizzle.config.ts.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/drizzle.config.ts.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
+  it('renders databases/d1/Dockerfile.eta with db path', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/d1/drizzle.config.ts.eta');
-    expect(output).toContain('api');
+    assertNoUnprocessedTags(output, 'databases/d1/Dockerfile.eta');
+    expect(output).toContain('edge/d1/main');
+  });
+
+  it('renders databases/d1-schema/schema.ts.eta', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1-schema/schema.ts.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
+
+    assertNoUnprocessedTags(output, 'databases/d1-schema/schema.ts.eta');
+    expect(output).toContain('drizzle-orm');
+  });
+
+  it('renders databases/d1-schema/drizzle.config.ts.eta', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1-schema/drizzle.config.ts.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
+
+    assertNoUnprocessedTags(output, 'databases/d1-schema/drizzle.config.ts.eta');
     expect(output).toContain('defineConfig');
+    expect(output).toContain('timestamp');
+  });
+});
+
+describe('postgres database templates', () => {
+  it('renders databases/postgres/package.json.eta with db name', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres/package.json.eta');
+    const output = await renderTemplate(tplPath, postgresFixtureContext);
+
+    assertNoUnprocessedTags(output, 'databases/postgres/package.json.eta');
+    expect(output).toContain('"@postgres/core"');
+    expect(output).toContain('db:migrate:local');
   });
 
-  it('renders src/schema/index.ts.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/d1/src/schema/index.ts.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
+  it('renders databases/postgres/migrate.ts.eta', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres/migrate.ts.eta');
+    const output = await renderTemplate(tplPath, postgresFixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/d1/src/schema/index.ts.eta');
-    expect(output).toContain('api');
-    expect(output).toContain('export');
+    assertNoUnprocessedTags(output, 'databases/postgres/migrate.ts.eta');
+    expect(output).toContain('goose');
+    expect(output).toContain('@postgres/core');
+  });
+
+  it('renders databases/postgres/Dockerfile.eta with db name', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, postgresFixtureContext);
+
+    assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
+    expect(output).toContain('goose');
+    expect(output).toContain('tsx');
+  });
+
+  it('renders databases/postgres-schema/schema.sql.eta', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres-schema/schema.sql.eta');
+    const output = await renderTemplate(tplPath, postgresFixtureContext);
+
+    assertNoUnprocessedTags(output, 'databases/postgres-schema/schema.sql.eta');
+    expect(output).toContain('public');
   });
 });

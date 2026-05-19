@@ -3,10 +3,20 @@ import path from 'node:path';
 import type { Component } from '../engine/template.js';
 import { SPEC_FILENAME } from './find.js';
 
+export type DatabaseType = 'd1' | 'postgres';
+
+export interface DatabaseResource {
+  type: DatabaseType;
+  name: string;
+  path: string;
+  schemas: string[];
+}
+
 export interface GcoSpec {
   org: string;
   domain: string;
   components: Component[];
+  databases: DatabaseResource[];
 }
 
 export interface ProjectManifest {
@@ -34,6 +44,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
   }
 
   const components = (spec['components'] as Component[] | undefined) ?? [];
+  const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
 
   const pkgPath = path.join(projectRoot, 'package.json');
   const pkgContent = await readFile(pkgPath, 'utf-8');
@@ -41,6 +52,6 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   return {
     name: (pkg['name'] as string | undefined) ?? '',
-    spec: { org, domain, components },
+    spec: { org, domain, components, databases },
   };
 }

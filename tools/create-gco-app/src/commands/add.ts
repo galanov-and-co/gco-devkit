@@ -1,37 +1,82 @@
 import type { Command } from 'commander';
-import { addComponent } from '../add.js';
+import { addComponent, addDatabase, addSchema } from '../add.js';
 import type { ComponentType } from '../add.js';
+import type { DatabaseType } from '../manifest/read.js';
 
-const VALID_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'd1'];
+const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go'];
+const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 
 export function registerAdd(program: Command): void {
   program
-    .command('add <type> <name>')
-    .description('Add a component to an existing gco project')
-    .action(async (type: string, name: string) => {
-      if (!VALID_TYPES.includes(type as ComponentType)) {
+    .command('add <verb> <arg1> [arg2]')
+    .description('Add a component, database, or schema to an existing project')
+    .action(async (verb: string, arg1: string, arg2?: string) => {
+      if (verb === 'database') {
+        // arg1 = d1|postgres, arg2 = db name
+        if (!DATABASE_TYPES.includes(arg1 as DatabaseType) || !arg2) {
+          console.error(`Usage: add database <d1|postgres> <name>`);
+          process.exit(1);
+        }
+
+        try {
+          const result = await addDatabase(arg1 as DatabaseType, arg2);
+
+          console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
+          console.log(`  Resource path: ${result.db.path}`);
+
+          if (result.scaffoldedFiles.length > 0) {
+            console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (verb === 'schema') {
+        // arg1 = dbName, arg2 = schemaName
+        if (!arg2) {
+          console.error(`Usage: add schema <dbName> <schemaName>`);
+          process.exit(1);
+        }
+
+        try {
+          const result = await addSchema(arg1, arg2);
+
+          console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
+          console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
+
+          if (result.scaffoldedFiles.length > 0) {
+            console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (COMPONENT_TYPES.includes(verb as ComponentType)) {
+        // verb is the component type, arg1 = name
+        try {
+          const result = await addComponent(verb as ComponentType, arg1);
+
+          console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
+          console.log(`  Component path: ${result.component.path}`);
+
+          if (result.scaffoldedFiles.length > 0) {
+            console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
+          }
+
+          if (result.workflowFiles.length > 0) {
+            console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else {
         console.error(
-          `Error: invalid component type "${type}". Valid types: ${VALID_TYPES.join(', ')}`,
+          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema`,
         );
-        process.exit(1);
-      }
-
-      try {
-        const result = await addComponent(type as ComponentType, name);
-
-        console.log(`\nAdded ${type}/${name} to ${result.projectRoot}`);
-        console.log(`  Component path: ${result.component.path}`);
-
-        if (result.scaffoldedFiles.length > 0) {
-          console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
-        }
-
-        if (result.workflowFiles.length > 0) {
-          console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(`Error: ${message}`);
         process.exit(1);
       }
     });

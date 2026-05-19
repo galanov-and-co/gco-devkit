@@ -13,6 +13,7 @@ export function registerCreate(program: Command): void {
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
+    .option('--postgres <name>', 'Add Postgres database (repeatable)', collect, [])
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
     .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
@@ -29,6 +30,7 @@ export function registerCreate(program: Command): void {
       let workerNames: string[];
       let goNames: string[];
       let d1Names: string[];
+      let postgresNames: string[];
 
       if (isNonInteractive && !projectNameArg) {
         p.log.error(
@@ -46,6 +48,7 @@ export function registerCreate(program: Command): void {
         workerNames = opts.worker ?? [];
         goNames = opts.go ?? [];
         d1Names = opts.d1 ?? [];
+        postgresNames = opts.postgres ?? [];
       } else {
         // Interactive mode: prompt for missing values
         const nameResult =
@@ -103,6 +106,7 @@ export function registerCreate(program: Command): void {
             { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
             { value: 'go', label: 'Go server' },
             { value: 'd1', label: 'D1 (Cloudflare D1 database)' },
+            { value: 'postgres', label: 'Postgres database' },
           ],
           required: false,
         });
@@ -130,6 +134,10 @@ export function registerCreate(program: Command): void {
         d1Names = selectedTypes.includes('d1')
           ? await promptComponentNames('d1', opts.d1)
           : (opts.d1 ?? []);
+
+        postgresNames = selectedTypes.includes('postgres')
+          ? await promptComponentNames('postgres', opts.postgres)
+          : (opts.postgres ?? []);
       }
 
       const targetDir = path.resolve(process.cwd(), projectName);
@@ -147,7 +155,10 @@ export function registerCreate(program: Command): void {
             frontend: frontendNames.length > 0 ? frontendNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
             go: goNames.length > 0 ? goNames : undefined,
+          },
+          databases: {
             d1: d1Names.length > 0 ? d1Names : undefined,
+            postgres: postgresNames.length > 0 ? postgresNames : undefined,
           },
           install: opts.install ?? true,
           git: opts.git ?? true,
@@ -172,6 +183,7 @@ interface CliOptions {
   worker?: string[];
   go?: string[];
   d1?: string[];
+  postgres?: string[];
   install?: boolean;
   git?: boolean;
 }
@@ -188,7 +200,8 @@ function hasAnyComponent(opts: CliOptions): boolean {
     (opts.frontend?.length ?? 0) > 0 ||
     (opts.worker?.length ?? 0) > 0 ||
     (opts.go?.length ?? 0) > 0 ||
-    (opts.d1?.length ?? 0) > 0
+    (opts.d1?.length ?? 0) > 0 ||
+    (opts.postgres?.length ?? 0) > 0
   );
 }
 
@@ -238,6 +251,8 @@ function defaultNameFor(type: string): string {
     case 'go':
       return 'api';
     case 'd1':
+      return 'main';
+    case 'postgres':
       return 'main';
     default:
       return type;

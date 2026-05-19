@@ -11,7 +11,7 @@ const TEMPLATES_DIR = existsSync(_candidateDeep)
   ? _candidateDeep
   : path.resolve(__dirname, '../../templates');
 
-type WorkflowType = Exclude<Component['type'], 'd1'>;
+type WorkflowType = Component['type'];
 
 const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = [
   'frontend',
@@ -95,7 +95,6 @@ function buildWorkflowContext(
       frontend: hasComponent(components, 'frontend'),
       worker: hasComponent(components, 'worker'),
       go: hasComponent(components, 'go'),
-      d1: hasComponent(components, 'd1'),
     },
   };
 }

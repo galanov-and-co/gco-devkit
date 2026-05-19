@@ -3,13 +3,14 @@ import path from 'node:path';
 import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
+import type { DatabaseResource } from '../manifest/read.js';
 
-/** A single project component (frontend, worker, go, d1). */
+/** A single project component (frontend, worker, go). */
 export interface Component {
   /** Short identifier, e.g. "api", "main", "notifications" */
   name: string;
   /** Component type */
-  type: 'frontend' | 'worker' | 'go' | 'd1';
+  type: 'frontend' | 'worker' | 'go';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
 }
@@ -24,20 +25,21 @@ export interface TemplateContext {
   componentPath?: string;
   workflowFileName?: string;
   components?: Component[];
+  databases?: DatabaseResource[];
+  /** DB-scoped rendering: the database name (e.g. "main") */
+  dbName?: string;
+  /** DB-scoped rendering: workspace-relative path to the DB directory */
+  dbPath?: string;
+  /** Schema-scoped rendering: the schema name (e.g. "public", "users") */
+  schemaName?: string;
   dependencies?: TemplateDependencies;
   hasComponentType?: Partial<{
     frontend: boolean;
     worker: boolean;
     go: boolean;
-    d1: boolean;
   }>;
 }
 
-/**
- * Discriminated union types for root vs. component render contexts.
- * These are available for Phase 3+ callers — `renderTemplate` still accepts
- * the base `TemplateContext` for backward compatibility.
- */
 export type RootContext = Omit<TemplateContext, 'componentName' | 'componentPath'> & {
   type: 'root';
 };
