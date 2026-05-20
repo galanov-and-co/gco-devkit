@@ -29,7 +29,7 @@ New-only meaningful files:
 - `AGENTS.md`
 - `CLAUDE.md` as a symlink to `AGENTS.md`
 - `renovate.json`
-- `.github/workflows/gco-project-checks.yml`
+- `.github/workflows/gco-doctor.yml`
 - `.github/workflows/renovate.yml`
 - `e2e/smoke.e2e.test.ts`
 
