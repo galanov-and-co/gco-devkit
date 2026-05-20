@@ -1,0 +1,30 @@
+{
+  "name": "@galanov-and-co/d1-migrate",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "D1 migration runner: discovers compliant schema directories and applies migrations via wrangler.",
+  "main": "dist/cli.js",
+  "bin": {
+    "d1-migrate": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0"
+  }
+}

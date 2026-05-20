@@ -11,7 +11,7 @@ For all rules, how-tos, overviews, and documentation discovery, see [`docs/INDEX
 ## Production Readiness
 
 ```bash
-create-gco-app check    # Scan for placeholder config values, assets, and SEO markers
+pnpm exec gco-doctor    # Scan for placeholder config, assets, SEO markers, DB structure, and docs conventions
 ```
 
 ## Dev Stack

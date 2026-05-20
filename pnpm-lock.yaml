@@ -275,6 +275,18 @@ importers:
         specifier: 'catalog:'
         version: 4.1.5(@types/node@25.6.2)(@vitest/coverage-istanbul@4.1.5)(vite@7.3.2(@types/node@25.6.2)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))
 
+  tools/d1-migrate:
+    devDependencies:
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.12.3
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
+
   tools/gco-docs-check:
     dependencies:
       gray-matter:
@@ -332,6 +344,25 @@ importers:
       vitest:
         specifier: ^4.0.0
         version: 4.1.5(@types/node@24.12.3)(@vitest/coverage-istanbul@4.1.5)(vite@7.3.2(@types/node@24.12.3)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))
+
+  tools/gco-doctor:
+    dependencies:
+      '@galanov-and-co/gco-docs-check':
+        specifier: workspace:*
+        version: link:../gco-docs-check
+      smol-toml:
+        specifier: ^1.3.4
+        version: 1.6.1
+    devDependencies:
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.12.3
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
 
   tools/gco-mcp:
     dependencies:
@@ -406,6 +437,18 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.2
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
+
+  tools/postgres-migrate:
+    devDependencies:
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.12.3
       typescript:
         specifier: ^6.0.0
         version: 6.0.3

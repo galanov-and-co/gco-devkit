@@ -4,15 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:migrate:local": "tsx migrate.ts local",
-    "db:migrate:staging": "tsx migrate.ts staging",
-    "db:migrate:production": "tsx migrate.ts production",
-    "db:status": "tsx migrate.ts status",
-    "db:new": "tsx migrate.ts new"
+    "db:migrate:local": "postgres-migrate local",
+    "db:migrate:staging": "postgres-migrate staging",
+    "db:migrate:production": "postgres-migrate production",
+    "db:status": "postgres-migrate status",
+    "db:new": "postgres-migrate new"
   },
   "devDependencies": {
-    "@galanov-and-co/config-typescript": "workspace:*",
-    "tsx": "catalog:",
-    "typescript": "catalog:"
+    "@galanov-and-co/postgres-migrate": "catalog:"
   }
 }

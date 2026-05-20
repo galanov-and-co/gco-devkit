@@ -39,7 +39,7 @@
     "@galanov-and-co/capture-animation": "catalog:",
     "@galanov-and-co/check-stale-overrides": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
-    "@galanov-and-co/gco-docs-check": "catalog:",
+    "@galanov-and-co/gco-doctor": "catalog:",
     "@galanov-and-co/start-stack": "catalog:",
     "@playwright/cli": "catalog:",
     "@types/node": "catalog:",

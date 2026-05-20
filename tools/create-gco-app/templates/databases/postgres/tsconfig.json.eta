@@ -1,9 +1,0 @@
-{
-  "extends": "@galanov-and-co/config-typescript/base.json",
-  "compilerOptions": {
-    "rootDir": "."
-  },
-  "include": [
-    "migrate.ts"
-  ]
-}

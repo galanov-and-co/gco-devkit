@@ -272,6 +272,8 @@ describe('d1 database templates', () => {
     assertNoUnprocessedTags(output, 'databases/d1/package.json.eta');
     expect(output).toContain('"@d1/main"');
     expect(output).toContain('drizzle-kit');
+    expect(output).toContain('d1-migrate');
+    expect(output).toContain('drizzle-orm');
   });
 
   it('renders databases/d1/wrangler.toml.eta with db name', async () => {
@@ -318,15 +320,7 @@ describe('postgres database templates', () => {
     assertNoUnprocessedTags(output, 'databases/postgres/package.json.eta');
     expect(output).toContain('"@postgres/core"');
     expect(output).toContain('db:migrate:local');
-  });
-
-  it('renders databases/postgres/migrate.ts.eta', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres/migrate.ts.eta');
-    const output = await renderTemplate(tplPath, postgresFixtureContext);
-
-    assertNoUnprocessedTags(output, 'databases/postgres/migrate.ts.eta');
-    expect(output).toContain('goose');
-    expect(output).toContain('@postgres/core');
+    expect(output).toContain('postgres-migrate');
   });
 
   it('renders databases/postgres/Dockerfile.eta with db name', async () => {
@@ -335,7 +329,7 @@ describe('postgres database templates', () => {
 
     assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
     expect(output).toContain('goose');
-    expect(output).toContain('tsx');
+    expect(output).toContain('pnpm');
   });
 
   it('renders databases/postgres-schema/schema.sql.eta', async () => {

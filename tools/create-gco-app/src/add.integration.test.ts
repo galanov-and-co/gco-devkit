@@ -393,7 +393,7 @@ describe('addDatabase d1 analytics', () => {
     expect(await fileExists(dbDir)).toBe(true);
     expect(await fileExists(path.join(dbDir, 'package.json'))).toBe(true);
     expect(await fileExists(path.join(dbDir, 'wrangler.toml'))).toBe(true);
-    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(false);
     expect(await fileExists(path.join(dbDir, 'Dockerfile'))).toBe(true);
   });
 
@@ -532,7 +532,7 @@ describe('addDatabase postgres core', () => {
     const dbDir = path.join(tmpDir, 'server', 'postgres', 'core');
     expect(await fileExists(dbDir)).toBe(true);
     expect(await fileExists(path.join(dbDir, 'package.json'))).toBe(true);
-    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(false);
   });
 
   it('scaffolds initial public schema directory with compliance markers', async () => {

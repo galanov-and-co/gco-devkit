@@ -122,20 +122,6 @@ The `add` command:
 
 ---
 
-### `check` — Scan generated project placeholders
-
-```bash
-npx @galanov-and-co/create-gco-app check [project-root] [options]
-```
-
-**Options**
-
-| Option | Description | Example |
-|---|---|---|
-| `--component <path>` | Check a single component by path relative to project root | `--component edge/workers/api` |
-
----
-
 ### `dev use-local-deps` / `dev use-published-deps` — Switch dependency resolution
 
 Run from inside a generated project.

@@ -1,4 +1,4 @@
-name: GCO Project Checks
+name: GCO Doctor
 
 on:
   workflow_call: {}
@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: gco-project-checks-${{ github.ref }}
+  group: gco-doctor-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Scaffold + Docs Validation
+  doctor:
+    name: Project Standards Check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,8 +23,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Scaffold conformance check
-        run: pnpm exec create-gco-app check
-
-      - name: Docs convention check
-        run: pnpm exec gco-docs-check ./docs
+      - name: Project health check
+        run: pnpm exec gco-doctor

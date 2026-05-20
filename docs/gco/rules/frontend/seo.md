@@ -52,7 +52,7 @@ Commands in this document assume execution from `frontend/`.
 | `site` URL is sourced from `frontend/package.json` (`config.PROD_SITE_URL`) via Astro config | `astro.config.ts`, `package.json`                                             | `pnpm build`                                       |
 | Sitemap index is generated on every production build                                         | `astro.config.ts` (`sitemap()` integration)                                   | `pnpm build`                                       |
 | `robots.txt` includes sitemap location and crawler policy                                    | `public/robots.txt`                                                           | `pnpm build`                                       |
-| Scaffolding generator configures robots/sitemap values with the actual domain at generation  | `astro.config.ts`, `public/robots.txt`                                        | `create-gco-app check`                             |
+| Scaffolding generator configures robots/sitemap values with the actual domain at generation  | `astro.config.ts`, `public/robots.txt`                                        | `pnpm exec gco-doctor`                             |
 
 ---
 

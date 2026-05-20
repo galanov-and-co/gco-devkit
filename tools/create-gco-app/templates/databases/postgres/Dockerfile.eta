@@ -1,17 +1,28 @@
 # Dockerfile for Postgres migrations — used only by the postgres-migrate-<%= it.dbName %> Compose service.
-# Multi-stage: install goose via Go toolchain, then run migrate.ts via tsx.
+# Multi-stage: install goose via the Go toolchain, then run migrations via the
+# pnpm workspace (consistent with the D1 migration Dockerfile).
 
 FROM golang:1.24-alpine AS goose-builder
 RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0
 
-FROM node:24-slim
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
 
 COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose
 
-RUN npm install -g tsx
+# Copy workspace manifests
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 
-WORKDIR /app
+# Copy internal packages referenced by the Postgres package
+COPY packages/ packages/
 
-COPY . .
+# Copy the Postgres package
+COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
 
-CMD ["tsx", "migrate.ts", "local"]
+# Install filtered dependencies
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@postgres/<%= it.dbName %>"
+
+CMD ["pnpm", "--filter", "@postgres/<%= it.dbName %>", "db:migrate:local"]

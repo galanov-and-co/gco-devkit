@@ -11,21 +11,20 @@
   },
   "scripts": {
     "build": "tsc",
-    "db:generate": "tsx migrate.ts generate",
-    "db:check": "tsx migrate.ts check",
-    "db:migrate:local": "tsx migrate.ts local",
-    "db:migrate:staging": "tsx migrate.ts staging",
-    "db:migrate:production": "tsx migrate.ts production",
-    "db:status": "tsx migrate.ts status"
+    "db:generate": "d1-migrate generate",
+    "db:check": "d1-migrate check",
+    "db:migrate:local": "d1-migrate local",
+    "db:migrate:staging": "d1-migrate staging",
+    "db:migrate:production": "d1-migrate production",
+    "db:status": "d1-migrate status"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:",
-    "smol-toml": "catalog:"
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/d1-migrate": "catalog:",
     "drizzle-kit": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "wrangler": "catalog:"
   }

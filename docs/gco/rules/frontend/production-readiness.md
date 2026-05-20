@@ -56,7 +56,7 @@ All quality gates pass before production deployment:
 
 | Gate                | Command                                    | Pass Criteria                                  |
 |---------------------|--------------------------------------------|------------------------------------------------|
-| Scaffold readiness  | `create-gco-app check`                     | No placeholder config values, assets, or SEO markers remain |
+| Scaffold readiness  | `pnpm exec gco-doctor`                     | No placeholder config values, assets, or SEO markers remain |
 | Tests               | `pnpm run test:all`                        | All unit, integration, E2E tests pass          |
 | Linters             | `pnpm run lint:all`                        | All linters pass with no errors                |
 | Type checking       | `pnpm run typecheck`                       | TypeScript compilation succeeds with no errors |

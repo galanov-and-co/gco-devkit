@@ -1,30 +1,23 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 /**
- * Postgres migration runner for @postgres/<%= it.dbName %>
+ * Postgres migration runner.
  *
- * Discovers schema directories and applies migrations via goose.
- * Usage: tsx migrate.ts [local|staging|production|status|new <schema> <description>]
+ * Discovers compliant schema directories under the current working directory
+ * and applies migrations via goose.
+ *
+ * Usage: postgres-migrate [local|staging|production|status|new <schema> <description>]
  *
  * Environment variables:
- *   DB_URL — Postgres connection string (overrides env-specific defaults)
- *
- * Per-env defaults:
- *   local:      postgres://app:dev_password@localhost:5432/app_dev?sslmode=disable
- *   staging:    $DB_URL_STAGING
- *   production: $DB_URL_PRODUCTION
+ *   DB_URL              — connection string override for all environments
+ *   DB_URL_STAGING      — staging connection string
+ *   DB_URL_PRODUCTION   — production connection string
  */
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 function isCompliantSchema(dir: string): boolean {
-  return (
-    existsSync(path.join(dir, 'schema.sql')) &&
-    existsSync(path.join(dir, 'migrations'))
-  );
+  return existsSync(path.join(dir, 'schema.sql')) && existsSync(path.join(dir, 'migrations'));
 }
 
 function discoverSchemas(dbRoot: string): string[] {
@@ -40,7 +33,7 @@ function resolveGoose(): string {
     execFileSync('goose', ['--version'], { stdio: 'ignore' });
     return 'goose';
   } catch {
-    // fall through to go run
+    // not on PATH — fall through to the go run fallback
   }
   try {
     execFileSync('go', ['version'], { stdio: 'ignore' });
@@ -79,29 +72,32 @@ function runGoose(goose: string, args: string[]): void {
 }
 
 async function main(): Promise<void> {
-  const [command, ...rest] = process.argv.slice(2);
+  const command = process.argv[2];
+  const rest = process.argv.slice(3);
 
   if (!command) {
-    console.error('Usage: tsx migrate.ts [local|staging|production|status|new <schema> <description>]');
+    console.error(
+      'Usage: postgres-migrate [local|staging|production|status|new <schema> <description>]',
+    );
     process.exit(1);
   }
+
+  const dbRoot = process.cwd();
 
   if (command === 'new') {
     const [schema, ...descParts] = rest;
     if (!schema || descParts.length === 0) {
-      console.error('Usage: tsx migrate.ts new <schema> <description>');
+      console.error('Usage: postgres-migrate new <schema> <description>');
       process.exit(1);
     }
     const description = descParts.join('_');
     const goose = resolveGoose();
-    const migrationsDir = path.join(__dirname, schema, 'migrations');
+    const migrationsDir = path.join(dbRoot, schema, 'migrations');
     runGoose(goose, ['-dir', migrationsDir, 'create', `${schema}__${description}`, 'sql']);
     return;
   }
 
-  const env = command;
-  const schemas = discoverSchemas(__dirname);
-
+  const schemas = discoverSchemas(dbRoot);
   if (schemas.length === 0) {
     console.log('No compliant schema directories found.');
     return;
@@ -109,23 +105,37 @@ async function main(): Promise<void> {
 
   const goose = resolveGoose();
 
-  if (env === 'status') {
+  if (command === 'status') {
     const dbUrl = resolveDbUrl('local');
     for (const schema of schemas) {
       console.log(`\n── Schema: ${schema} ──`);
-      const migrationsDir = path.join(__dirname, schema, 'migrations');
-      const tableFlag = `${schema}.goose_version`;
-      runGoose(goose, ['-dir', migrationsDir, '-table', tableFlag, 'postgres', dbUrl, 'status']);
+      const migrationsDir = path.join(dbRoot, schema, 'migrations');
+      runGoose(goose, [
+        '-dir',
+        migrationsDir,
+        '-table',
+        `${schema}.goose_version`,
+        'postgres',
+        dbUrl,
+        'status',
+      ]);
     }
     return;
   }
 
-  const dbUrl = resolveDbUrl(env);
+  const dbUrl = resolveDbUrl(command);
   for (const schema of schemas) {
     console.log(`\nApplying migrations for schema: ${schema}`);
-    const migrationsDir = path.join(__dirname, schema, 'migrations');
-    const tableFlag = `${schema}.goose_version`;
-    runGoose(goose, ['-dir', migrationsDir, '-table', tableFlag, 'postgres', dbUrl, 'up']);
+    const migrationsDir = path.join(dbRoot, schema, 'migrations');
+    runGoose(goose, [
+      '-dir',
+      migrationsDir,
+      '-table',
+      `${schema}.goose_version`,
+      'postgres',
+      dbUrl,
+      'up',
+    ]);
   }
 }
 
