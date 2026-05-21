@@ -13,7 +13,7 @@ Universal GCO documentation corpus — the rules, how-tos, and overviews that ev
 - `how-to/` — step-by-step procedures, including AI workflow procedures under `how-to/ai/`.
 - `overview/` — system descriptions and conceptual material.
 
-Each scope subdirectory carries a `_scope.md` describing its purpose. Frontmatter follows the schema enforced by `@galanov-and-co/gco-docs-check`.
+Each scope subdirectory carries a `_scope.md` describing its purpose. Frontmatter follows the schema enforced by `@galanov-and-co/gco-doctor`.
 
 ## Consuming this package
 

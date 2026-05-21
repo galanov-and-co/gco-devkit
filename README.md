@@ -25,7 +25,7 @@ automation, and devkit docs belong.
 | `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |
 | `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
 | `@galanov-and-co/gco-mcp`                | `tools/gco-mcp/`                 | Local MCP server for project documentation                 |
-| `@galanov-and-co/gco-docs-check`         | `tools/gco-docs-check/`          | Validator for GCO documentation conventions                |
+| `@galanov-and-co/gco-doctor`             | `tools/gco-doctor/`              | Project compliance and production-readiness checker        |
 | `@galanov-and-co/gco-docs`               | `docs/gco/`                      | Universal GCO documentation corpus                         |
 
 ## Publishing Initial Versions

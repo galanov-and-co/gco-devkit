@@ -1,11 +1,6 @@
 import type { ProjectManifest } from './manifest.js';
 import type { RuleResult } from './types.js';
 
-/**
- * Format rule results as a per-resource report. Every manifest resource (plus
- * `docs`) is listed, so resources with no issues still print "✓ All checks
- * passed" — the report is exhaustive, not just issue-filtered.
- */
 export function formatResults(
   projectName: string,
   manifest: ProjectManifest,
@@ -33,8 +28,9 @@ export function formatResults(
   );
   lines.push('');
 
-  let totalIssues = 0;
-  let resourcesWithIssues = 0;
+  let totalErrors = 0;
+  let totalWarnings = 0;
+  let resourcesWithErrors = 0;
 
   for (const [resourcePath, issues] of byResource) {
     lines.push(resourcePath);
@@ -42,11 +38,15 @@ export function formatResults(
     if (issues.length === 0) {
       lines.push('  ✓ All checks passed');
     } else {
-      resourcesWithIssues++;
-      totalIssues += issues.length;
+      const resourceErrors = issues.filter((i) => (i.severity ?? 'error') === 'error').length;
+      if (resourceErrors > 0) resourcesWithErrors++;
+      totalErrors += resourceErrors;
+      totalWarnings += issues.length - resourceErrors;
+
       for (const issue of issues) {
         const location = issue.line != null ? `${issue.file}:${issue.line}` : issue.file;
-        lines.push(`  ✗ ${location} — ${issue.message}`);
+        const icon = (issue.severity ?? 'error') === 'warn' ? '⚠' : '✗';
+        lines.push(`  ${icon} ${location} — ${issue.message}`);
         lines.push(`      → ${issue.action}`);
       }
     }
@@ -54,13 +54,18 @@ export function formatResults(
     lines.push('');
   }
 
-  if (totalIssues === 0) {
+  const hasIssues = totalErrors > 0;
+  if (totalErrors === 0 && totalWarnings === 0) {
     lines.push('All checks passed');
+  } else if (totalErrors === 0) {
+    lines.push(`Summary: ${totalWarnings} warning${totalWarnings !== 1 ? 's' : ''}`);
   } else {
+    const warnPart =
+      totalWarnings > 0 ? `, ${totalWarnings} warning${totalWarnings !== 1 ? 's' : ''}` : '';
     lines.push(
-      `Summary: ${totalIssues} issue${totalIssues !== 1 ? 's' : ''} in ${resourcesWithIssues} resource${resourcesWithIssues !== 1 ? 's' : ''}`,
+      `Summary: ${totalErrors} error${totalErrors !== 1 ? 's' : ''}${warnPart} in ${resourcesWithErrors} resource${resourcesWithErrors !== 1 ? 's' : ''}`,
     );
   }
 
-  return { output: lines.join('\n'), hasIssues: totalIssues > 0 };
+  return { output: lines.join('\n'), hasIssues };
 }

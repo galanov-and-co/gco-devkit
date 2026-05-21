@@ -129,4 +129,4 @@ Curated human entrypoint for the universal GCO documentation corpus. AI agents d
 
 ## Index Maintenance
 
-When adding, removing, renaming, or moving any rule, how-to, or overview document, update this index in the same change. The validator (`gco-docs-check`) does not enforce index entries against filesystem state — humans curate this index.
+When adding, removing, renaming, or moving any rule, how-to, or overview document, update this index in the same change. The validator (`gco-doctor`) does not enforce index entries against filesystem state — humans curate this index.

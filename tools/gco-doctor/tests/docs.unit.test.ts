@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { validateDocs } from '../src/validate.js';
-import type { ValidationIssue } from '../src/types.js';
+import { validateDocs } from '../src/rules/docs/validate.js';
+import type { ValidationIssue } from '../src/rules/docs/types.js';
 
 let tmpRoot: string;
 
 beforeEach(() => {
-  tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-docs-check-'));
+  tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-docs-'));
 });
 
 afterEach(() => {
@@ -162,9 +162,6 @@ describe('validateDocs — structural', () => {
     write('planning/foo/plan.md', validHowTo('Plan'));
 
     const issues = validateDocs(tmpRoot, { allowPlanning: false });
-    // Planning files are simply not walked when disallowed; no .md from planning is recorded.
-    // But the directory presence itself is currently silent — categories beyond the allowed set are ignored.
-    // What we do verify: nothing under planning/ becomes part of the catalog (no xref errors etc.).
     const planningRefs = issues.filter((i) => i.path.startsWith('planning/'));
     expect(planningRefs).toEqual([]);
   });
@@ -265,7 +262,6 @@ describe('validateDocs — content', () => {
 
     const issues = validateDocs(tmpRoot);
     const codesFound = codes(errors(issues));
-    // Either content.scope-empty or content.empty-body fires — both indicate an empty scope file.
     expect(codesFound.some((c) => c === 'content.scope-empty' || c === 'content.empty-body')).toBe(true);
   });
 });

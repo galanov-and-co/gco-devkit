@@ -23,12 +23,12 @@
     "prepare": "pnpm build",
     "build": "tsc",
     "prebuild": "rm -rf dist",
-    "test": "gco-docs-check .",
+    "test": "gco-doctor --rule docs --docs-path .",
     "prepublishOnly": "pnpm build && pnpm test"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
-    "@galanov-and-co/gco-docs-check": "workspace:*",
+    "@galanov-and-co/gco-doctor": "workspace:*",
     "@types/node": "^24.0.0",
     "typescript": "^6.0.0"
   }

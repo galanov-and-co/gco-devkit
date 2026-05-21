@@ -70,9 +70,9 @@ importers:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
-      '@galanov-and-co/gco-docs-check':
+      '@galanov-and-co/gco-doctor':
         specifier: workspace:*
-        version: link:../../tools/gco-docs-check
+        version: link:../../tools/gco-doctor
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.3
@@ -287,82 +287,30 @@ importers:
         specifier: ^6.0.0
         version: 6.0.3
 
-  tools/gco-docs-check:
+  tools/gco-doctor:
     dependencies:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+      smol-toml:
+        specifier: ^1.3.4
+        version: 1.6.1
       zod:
         specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
-      '@eslint/js':
-        specifier: ^10.0.1
-        version: 10.0.1(eslint@10.3.0(jiti@2.6.1))
-      '@galanov-and-co/config-eslint':
-        specifier: workspace:*
-        version: link:../../configs/eslint
-      '@galanov-and-co/config-prettier':
-        specifier: workspace:*
-        version: link:../../configs/prettier
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
-      '@galanov-and-co/eslint-rules':
-        specifier: workspace:*
-        version: link:../../packages/eslint-rules
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.3
-      '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.5(vitest@4.1.5)
-      eslint:
-        specifier: ^10.0.0
-        version: 10.3.0(jiti@2.6.1)
-      eslint-config-prettier:
-        specifier: ^10.1.8
-        version: 10.1.8(eslint@10.3.0(jiti@2.6.1))
-      eslint-plugin-import:
-        specifier: ^2.32.0
-        version: 2.32.0(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.6.1))(typescript@6.0.3))(eslint@10.3.0(jiti@2.6.1))
-      eslint-plugin-promise:
-        specifier: ^7.3.0
-        version: 7.3.0(eslint@10.3.0(jiti@2.6.1))
-      globals:
-        specifier: ^17.0.0
-        version: 17.6.0
-      prettier:
-        specifier: ^3.0.0
-        version: 3.8.3
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
-      typescript-eslint:
-        specifier: ^8.59.1
-        version: 8.59.2(eslint@10.3.0(jiti@2.6.1))(typescript@6.0.3)
       vitest:
         specifier: ^4.0.0
         version: 4.1.5(@types/node@24.12.3)(@vitest/coverage-istanbul@4.1.5)(vite@7.3.2(@types/node@24.12.3)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))
-
-  tools/gco-doctor:
-    dependencies:
-      '@galanov-and-co/gco-docs-check':
-        specifier: workspace:*
-        version: link:../gco-docs-check
-      smol-toml:
-        specifier: ^1.3.4
-        version: 1.6.1
-    devDependencies:
-      '@galanov-and-co/config-typescript':
-        specifier: workspace:*
-        version: link:../../configs/typescript
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.12.3
-      typescript:
-        specifier: ^6.0.0
-        version: 6.0.3
 
   tools/gco-mcp:
     dependencies:

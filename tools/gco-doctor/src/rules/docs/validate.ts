@@ -173,7 +173,6 @@ function walkScopeDir(
 }
 
 function walkPlanningTree(root: string, planningAbs: string, files: FileInfo[], issues: ValidationIssue[]): void {
-  // Planning is freer-form: nested initiative dirs of any depth, .md files anywhere underneath.
   const stack: string[] = [planningAbs];
   while (stack.length > 0) {
     const cur = stack.pop()!;
@@ -478,7 +477,6 @@ function checkDocsCallReferences(
       const referenced = stripQuotes(item).trim();
       if (referenced.length === 0) continue;
       if (fileSet.has(referenced)) continue;
-      // Allow references to category-root or scope-root paths (no .md extension)
       const isMdRef = referenced.endsWith('.md');
       if (!isMdRef) continue;
       issues.push({
@@ -559,7 +557,6 @@ function checkBudgets(files: FileInfo[], issues: ValidationIssue[]): void {
       message: `Sum of project-guide-inline files (${inlineTotal} tokens) exceeds ${INLINE_TOKEN_BUDGET}-token budget.`,
     });
   }
-  // Project-guide rough estimate: inlined files + a generic catalog overhead.
   const catalogOverhead = files.length * 20;
   const projectGuideTotal = inlineTotal + catalogOverhead;
   if (projectGuideTotal > PROJECT_GUIDE_TOKEN_BUDGET_WARN) {
