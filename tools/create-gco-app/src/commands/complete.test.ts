@@ -1,0 +1,352 @@
+import { execFile } from 'node:child_process';
+import { mkdir, rm, writeFile, readFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { computeCompletions } from './complete.js';
+
+const ENTRYPOINT = path.join(import.meta.dirname, '..', 'index.ts');
+const TSX_BIN = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'node_modules',
+  '.bin',
+  'tsx',
+);
+
+interface CliResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+async function runCli(args: string[], opts: { cwd?: string } = {}): Promise<CliResult> {
+  return new Promise((resolve) => {
+    let resolvedExitCode: number | null = null;
+    const child = execFile(
+      TSX_BIN,
+      [ENTRYPOINT, ...args],
+      { cwd: opts.cwd ?? tmpdir(), timeout: 30_000 },
+      (error, stdout, stderr) => {
+        const exitCodeFromError = typeof (error as { code?: unknown })?.code === 'number'
+          ? (error as { code: number }).code
+          : error != null ? 1 : 0;
+        resolve({ stdout, stderr, exitCode: resolvedExitCode ?? exitCodeFromError });
+      },
+    );
+    child.on('close', (code) => {
+      resolvedExitCode = code ?? 1;
+    });
+  });
+}
+
+// ─── computeCompletions: in-process unit tests (fast) ────────────────────────
+
+describe('computeCompletions — top level', () => {
+  it('emits create, add, dev for no args', async () => {
+    expect(await computeCompletions([])).toEqual(['create', 'add', 'dev']);
+  });
+
+  it('emits create, add, dev for a single empty token', async () => {
+    expect(await computeCompletions([''])).toEqual(['create', 'add', 'dev']);
+  });
+
+  it('filters by prefix "a"', async () => {
+    expect(await computeCompletions(['a'])).toEqual(['add']);
+  });
+
+  it('emits nothing for an unknown prefix', async () => {
+    expect(await computeCompletions(['xyz'])).toEqual([]);
+  });
+});
+
+describe('computeCompletions — create', () => {
+  it('emits all 9 flags for "--"', async () => {
+    const result = await computeCompletions(['create', '--']);
+    expect(result).toEqual([
+      '--org',
+      '--domain',
+      '--frontend',
+      '--worker',
+      '--go',
+      '--d1',
+      '--postgres',
+      '--no-install',
+      '--no-git',
+    ]);
+  });
+
+  it('filters by --o → --org', async () => {
+    expect(await computeCompletions(['create', '--o'])).toEqual(['--org']);
+  });
+
+  it('filters by --no → --no-install, --no-git', async () => {
+    expect(await computeCompletions(['create', '--no'])).toEqual([
+      '--no-install',
+      '--no-git',
+    ]);
+  });
+
+  it('emits nothing for the project-name positional (free text)', async () => {
+    expect(await computeCompletions(['create', ''])).toEqual([]);
+  });
+});
+
+describe('computeCompletions — add', () => {
+  it('emits the 5 verbs at the verb position', async () => {
+    const result = await computeCompletions(['add', '']);
+    expect(result.sort()).toEqual(
+      ['database', 'frontend', 'go', 'schema', 'worker'].sort(),
+    );
+  });
+
+  it('filters "data" → database', async () => {
+    expect(await computeCompletions(['add', 'data'])).toEqual(['database']);
+  });
+
+  it('emits d1, postgres for "add database"', async () => {
+    expect(await computeCompletions(['add', 'database', ''])).toEqual([
+      'd1',
+      'postgres',
+    ]);
+  });
+
+  it('emits nothing past the 3rd positional for "add database d1 <name>"', async () => {
+    expect(await computeCompletions(['add', 'database', 'd1', ''])).toEqual([]);
+  });
+
+  it('emits nothing for component-name positional after "add frontend"', async () => {
+    expect(await computeCompletions(['add', 'frontend', ''])).toEqual([]);
+  });
+
+  it('emits nothing past the 3rd positional for "add schema main <name>"', async () => {
+    expect(await computeCompletions(['add', 'schema', 'main', ''])).toEqual([]);
+  });
+
+  it('emits nothing for unknown verbs', async () => {
+    expect(await computeCompletions(['add', 'bogus', ''])).toEqual([]);
+  });
+});
+
+describe('computeCompletions — dev', () => {
+  it('emits the 2 dev subcommands', async () => {
+    expect(await computeCompletions(['dev', ''])).toEqual([
+      'use-local-deps',
+      'use-published-deps',
+    ]);
+  });
+
+  it('filters "use-l" → use-local-deps', async () => {
+    expect(await computeCompletions(['dev', 'use-l'])).toEqual(['use-local-deps']);
+  });
+
+  it('emits use-local-deps flags for "--"', async () => {
+    expect(await computeCompletions(['dev', 'use-local-deps', '--'])).toEqual([
+      '--devkit-path',
+      '--dry-run',
+      '--force',
+    ]);
+  });
+
+  it('emits --dry-run for use-published-deps', async () => {
+    expect(
+      await computeCompletions(['dev', 'use-published-deps', '--']),
+    ).toEqual(['--dry-run']);
+  });
+
+  it('emits nothing for an unknown dev subcommand', async () => {
+    expect(await computeCompletions(['dev', 'mystery', '--'])).toEqual([]);
+  });
+});
+
+describe('computeCompletions — robustness', () => {
+  it('returns [] for assorted garbage', async () => {
+    expect(await computeCompletions(['@#$', '??', '!!'])).toEqual([]);
+  });
+});
+
+// ─── Dynamic completion: add schema <TAB> reads .gco.spec.json ───────────────
+
+describe('computeCompletions — add schema (dynamic)', () => {
+  let projectRoot: string;
+  let originalCwd: string;
+
+  beforeEach(async () => {
+    originalCwd = process.cwd();
+    projectRoot = path.join(
+      tmpdir(),
+      `cga-complete-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+    await mkdir(projectRoot, { recursive: true });
+    await writeFile(
+      path.join(projectRoot, 'package.json'),
+      JSON.stringify({ name: 'test' }),
+      'utf-8',
+    );
+    await writeFile(
+      path.join(projectRoot, '.gco.spec.json'),
+      JSON.stringify({
+        org: 'test',
+        domain: 'test.dev',
+        components: [],
+        databases: [
+          { type: 'd1', name: 'analytics', path: 'edge/d1/analytics', schemas: ['public'] },
+          { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['public'] },
+        ],
+      }),
+      'utf-8',
+    );
+  });
+
+  afterEach(async () => {
+    process.chdir(originalCwd);
+    await rm(projectRoot, { recursive: true, force: true });
+  });
+
+  it('emits the two seeded DB names when inside the project', async () => {
+    process.chdir(projectRoot);
+    const result = await computeCompletions(['add', 'schema', '']);
+    expect(result.sort()).toEqual(['analytics', 'core']);
+  });
+
+  it('filters by prefix when inside the project', async () => {
+    process.chdir(projectRoot);
+    expect(await computeCompletions(['add', 'schema', 'an'])).toEqual([
+      'analytics',
+    ]);
+  });
+
+  it('emits nothing when outside any gco project', async () => {
+    const empty = path.join(
+      tmpdir(),
+      `cga-noproj-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+    await mkdir(empty, { recursive: true });
+    try {
+      process.chdir(empty);
+      expect(await computeCompletions(['add', 'schema', ''])).toEqual([]);
+    } finally {
+      await rm(empty, { recursive: true, force: true });
+    }
+  });
+});
+
+// ─── End-to-end: Commander wiring + completion <shell> stubs ────────────────
+
+describe('__complete (CLI end-to-end)', () => {
+  it('exits 0 and emits create/add/dev at top level', async () => {
+    const r = await runCli(['__complete', '']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim().split('\n').sort()).toEqual(['add', 'create', 'dev']);
+  });
+
+  it('passes through flag-shaped tokens without erroring', async () => {
+    const r = await runCli(['__complete', 'create', '--o']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe('--org');
+  });
+
+  it('exits 0 with no args at all', async () => {
+    const r = await runCli(['__complete']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+  });
+
+  it('exits 0 on assorted garbage', async () => {
+    const r = await runCli(['__complete', '@@@', '???']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe('');
+  });
+
+  // Argv interception (not Commander) is required so a bare trailing `--` —
+  // which Commander would otherwise strip as the end-of-options marker —
+  // survives through to computeCompletions. The bash/zsh stubs depend on it.
+  it('preserves a bare trailing -- (create flag list)', async () => {
+    const r = await runCli(['__complete', 'create', '--']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    const lines = r.stdout.trim().split('\n');
+    expect(lines).toEqual([
+      '--org',
+      '--domain',
+      '--frontend',
+      '--worker',
+      '--go',
+      '--d1',
+      '--postgres',
+      '--no-install',
+      '--no-git',
+    ]);
+  });
+
+  it('preserves a bare trailing -- (dev use-local-deps flag list)', async () => {
+    const r = await runCli(['__complete', 'dev', 'use-local-deps', '--']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim().split('\n').sort()).toEqual([
+      '--devkit-path',
+      '--dry-run',
+      '--force',
+    ]);
+  });
+
+  it('preserves a bare trailing -- (dev use-published-deps flag list)', async () => {
+    const r = await runCli(['__complete', 'dev', 'use-published-deps', '--']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe('--dry-run');
+  });
+});
+
+describe('__complete is hidden from --help', () => {
+  it('does not appear in the program help output', async () => {
+    const r = await runCli(['--help']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).not.toContain('__complete');
+  });
+});
+
+describe('completion <shell>', () => {
+  it('emits a non-empty zsh stub mentioning _create_gco_app and compdef', async () => {
+    const r = await runCli(['completion', 'zsh']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).toContain('_create_gco_app');
+    expect(r.stdout).toContain('compdef');
+    expect(r.stdout).toContain('__complete');
+  });
+
+  it('emits a non-empty bash stub mentioning _create_gco_app and complete -F', async () => {
+    const r = await runCli(['completion', 'bash']);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).toContain('_create_gco_app');
+    expect(r.stdout).toContain('complete -F');
+    expect(r.stdout).toContain('__complete');
+  });
+
+  it('exits non-zero for unsupported shells', async () => {
+    const r = await runCli(['completion', 'fish']);
+    expect(r.exitCode).not.toBe(0);
+  });
+});
+
+// ─── Asset shipping: completion-scripts/ stubs are real on-disk files ───────
+
+describe('completion-scripts assets', () => {
+  it('ships bash.sh and zsh.sh next to the source', async () => {
+    const dir = path.join(import.meta.dirname, 'completion-scripts');
+    const bashStub = await stat(path.join(dir, 'bash.sh'));
+    const zshStub = await stat(path.join(dir, 'zsh.sh'));
+    expect(bashStub.isFile()).toBe(true);
+    expect(zshStub.isFile()).toBe(true);
+
+    const bashContent = await readFile(path.join(dir, 'bash.sh'), 'utf-8');
+    expect(bashContent).toContain('_create_gco_app');
+
+    const zshContent = await readFile(path.join(dir, 'zsh.sh'), 'utf-8');
+    expect(zshContent).toContain('_create_gco_app');
+  });
+});

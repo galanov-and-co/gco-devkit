@@ -27,6 +27,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
+| `--postgres <name>` | Add a Postgres database (repeatable) | `--postgres core` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
 
@@ -149,6 +150,22 @@ npx @galanov-and-co/create-gco-app dev use-published-deps
 | `--dry-run` | Print the planned changes without writing `package.json` |
 
 After either command, run `pnpm install`.
+
+---
+
+### Shell completion
+
+Install tab-completion for `create-gco-app` (bash or zsh):
+
+```bash
+# zsh
+create-gco-app completion zsh >> ~/.zshrc
+
+# bash
+create-gco-app completion bash >> ~/.bashrc
+```
+
+Restart your shell or `source` the rc file. Completion covers subcommands, flags, and existing database names for `add schema <TAB>`.
 
 ---
 
