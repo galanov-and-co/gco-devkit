@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/gco-docs-check",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Validator for GCO documentation conventions across gco-docs and project corpora",
   "main": "dist/index.js",
