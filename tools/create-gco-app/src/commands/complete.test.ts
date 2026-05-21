@@ -44,20 +44,54 @@ async function runCli(args: string[], opts: { cwd?: string } = {}): Promise<CliR
 // ─── computeCompletions: in-process unit tests (fast) ────────────────────────
 
 describe('computeCompletions — top level', () => {
-  it('emits create, add, dev for no args', async () => {
-    expect(await computeCompletions([])).toEqual(['create', 'add', 'dev']);
+  it('emits all subcommands for no args', async () => {
+    expect(await computeCompletions([])).toEqual([
+      'create',
+      'add',
+      'dev',
+      'completion',
+      'help',
+    ]);
   });
 
-  it('emits create, add, dev for a single empty token', async () => {
-    expect(await computeCompletions([''])).toEqual(['create', 'add', 'dev']);
+  it('emits all subcommands for a single empty token', async () => {
+    expect(await computeCompletions([''])).toEqual([
+      'create',
+      'add',
+      'dev',
+      'completion',
+      'help',
+    ]);
   });
 
   it('filters by prefix "a"', async () => {
     expect(await computeCompletions(['a'])).toEqual(['add']);
   });
 
+  it('filters by prefix "c"', async () => {
+    expect(await computeCompletions(['c'])).toEqual(['create', 'completion']);
+  });
+
+  it('filters by prefix "h"', async () => {
+    expect(await computeCompletions(['h'])).toEqual(['help']);
+  });
+
   it('emits nothing for an unknown prefix', async () => {
     expect(await computeCompletions(['xyz'])).toEqual([]);
+  });
+});
+
+describe('computeCompletions — completion <shell>', () => {
+  it('emits bash, zsh at the shell position', async () => {
+    expect(await computeCompletions(['completion', ''])).toEqual(['bash', 'zsh']);
+  });
+
+  it('filters by prefix "z"', async () => {
+    expect(await computeCompletions(['completion', 'z'])).toEqual(['zsh']);
+  });
+
+  it('emits nothing past the shell argument', async () => {
+    expect(await computeCompletions(['completion', 'zsh', ''])).toEqual([]);
   });
 });
 
@@ -235,11 +269,17 @@ describe('computeCompletions — add schema (dynamic)', () => {
 // ─── End-to-end: Commander wiring + completion <shell> stubs ────────────────
 
 describe('__complete (CLI end-to-end)', () => {
-  it('exits 0 and emits create/add/dev at top level', async () => {
+  it('exits 0 and emits all subcommands at top level', async () => {
     const r = await runCli(['__complete', '']);
     expect(r.exitCode).toBe(0);
     expect(r.stderr).toBe('');
-    expect(r.stdout.trim().split('\n').sort()).toEqual(['add', 'create', 'dev']);
+    expect(r.stdout.trim().split('\n').sort()).toEqual([
+      'add',
+      'completion',
+      'create',
+      'dev',
+      'help',
+    ]);
   });
 
   it('passes through flag-shaped tokens without erroring', async () => {

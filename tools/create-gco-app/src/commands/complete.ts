@@ -3,7 +3,8 @@ import { readManifest } from '../manifest/read.js';
 
 export const COMPLETE_SUBCOMMAND = '__complete';
 
-const TOP_LEVEL = ['create', 'add', 'dev'];
+const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
+const COMPLETION_SHELLS = ['bash', 'zsh'];
 const ADD_VERBS = ['frontend', 'worker', 'go', 'database', 'schema'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const CREATE_FLAGS = [
@@ -58,6 +59,11 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
       if (verb === 'schema') return await listDatabaseNames();
       return [];
     }
+    return [];
+  }
+
+  if (sub === 'completion') {
+    if (prev.length === 1) return COMPLETION_SHELLS;
     return [];
   }
 

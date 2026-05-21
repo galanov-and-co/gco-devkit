@@ -6,6 +6,7 @@ import { registerAdd } from './commands/add.js';
 import { registerDev } from './commands/dev.js';
 import { registerCompletion } from './commands/completion.js';
 import { COMPLETE_SUBCOMMAND, runCompleteAndExit } from './commands/complete.js';
+import { registerHelp } from './commands/help.js';
 import packageJson from '../package.json' with { type: 'json' };
 
 // Intercept the hidden __complete subcommand before Commander parses argv,
@@ -20,6 +21,7 @@ if (process.argv[2] === COMPLETE_SUBCOMMAND) {
   registerAdd(program);
   registerDev(program);
   registerCompletion(program);
+  registerHelp(program);
 
   program.parse();
 }
