@@ -68,48 +68,12 @@ pre-commit:
 
 <% } -%>
 <% } -%>
-<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
-    # OpenAPI codegen drift check — scoped to spec/config changes only.
-    openapi-codegen-check:
-      glob: 'packages/openapi/{config,server,edge,common}.yaml'
-      run: pnpm openapi:codegen:check
-
-<% } -%>
-    # Utils pre-commit hooks
-    utils-format:
-      root: 'utils'
-      glob: 'utils/*.{ts,js,json}'
-      stage_fixed: true
-      run: pnpm prettier --write {staged_files}
-
-    utils-lint-code:
-      root: 'utils'
-      glob: 'utils/*.{ts}'
-      stage_fixed: true
-      run: pnpm eslint --fix {staged_files}
-
-    utils-lint-tsc:
-      root: 'utils'
-      glob: 'utils/*.{ts}'
-      run: pnpm lint:tsc
-
 
 pre-push:
   parallel: true
   commands:
     gco-doctor:
       run: pnpm exec gco-doctor
-
-<% if (it.hasComponentType.frontend) { -%>
-<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
-    # Frontend build performance budgets assertion
-    <%= comp.name %>-performance-budgets:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*'
-      run: pnpm run build && pnpm performance:build:budgets
-
-<% } -%>
-<% } -%>
 
 commit-msg:
   commands:

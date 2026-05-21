@@ -7,9 +7,10 @@
 import { mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { addComponent, addDatabase, addSchema } from './add.js';
+import { createProject } from './create.js';
 
 /** Minimal fixture package.json (project name + npm metadata only) */
 const FIXTURE_PACKAGE_JSON = {
@@ -715,5 +716,168 @@ describe('error handling', () => {
     } finally {
       await rm(emptyDir, { recursive: true, force: true });
     }
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 9. Project-wide lefthook hooks (introduce-on-add)
+// ──────────────────────────────────────────────────────────────
+
+interface LefthookCommand {
+  root?: string;
+  glob?: string;
+  run?: string;
+  stage_fixed?: boolean;
+}
+
+interface LefthookSection {
+  parallel?: boolean;
+  commands: Record<string, LefthookCommand>;
+}
+
+interface LefthookDoc {
+  'pre-commit': LefthookSection;
+  'pre-push': LefthookSection;
+}
+
+/**
+ * Helper: seed a project via createProject() so lefthook.yml is rendered with the
+ * full template (including pre-push.gco-doctor). Returns the project root path.
+ */
+async function seedProject(
+  components: Record<string, string[]> = {},
+): Promise<string> {
+  const dir = path.join(
+    tmpdir(),
+    `cga-add-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  await createProject({
+    projectName: 'lefthook-symmetry-test',
+    org: 'test-org',
+    domain: 'test.dev',
+    targetDir: dir,
+    components,
+    databases: {},
+    install: false,
+    git: false,
+  });
+  return dir;
+}
+
+async function readLefthook(projectRoot: string): Promise<LefthookDoc> {
+  const content = await readText(path.join(projectRoot, 'lefthook.yml'));
+  return parseYaml(content) as LefthookDoc;
+}
+
+describe('addComponent — project-wide lefthook hooks', () => {
+  let seededDir: string | undefined;
+
+  afterEach(async () => {
+    if (seededDir) {
+      await rm(seededDir, { recursive: true, force: true });
+      seededDir = undefined;
+    }
+  });
+
+  it('adds openapi-codegen-check on the first worker (create-then-add equivalence)', async () => {
+    // Branch A: create with components in one call
+    const aDir = await seedProject({ worker: ['api'] });
+    seededDir = aDir;
+
+    const aDoc = await readLefthook(aDir);
+
+    // Branch B: create with no components, then add worker:api
+    const bDir = await seedProject({});
+    try {
+      await addComponent('worker', 'api', { projectRoot: bDir });
+
+      const bDoc = await readLefthook(bDir);
+
+      // Both branches must have the same openapi-codegen-check entry
+      expect(bDoc['pre-commit'].commands['openapi-codegen-check']).toEqual(
+        aDoc['pre-commit'].commands['openapi-codegen-check'],
+      );
+      expect(bDoc['pre-commit'].commands['openapi-codegen-check']).toEqual({
+        glob: 'packages/openapi/{config,server,edge,common}.yaml',
+        run: 'pnpm openapi:codegen:check',
+      });
+
+      // gco-doctor must still be there in both branches
+      expect(bDoc['pre-push'].commands['gco-doctor']).toEqual(
+        aDoc['pre-push'].commands['gco-doctor'],
+      );
+    } finally {
+      await rm(bDir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not add openapi-codegen-check when adding a frontend', async () => {
+    const dir = await seedProject({});
+    seededDir = dir;
+
+    await addComponent('frontend', 'main', { projectRoot: dir });
+
+    const doc = await readLefthook(dir);
+    expect(doc['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
+    expect(doc['pre-push'].commands['main-performance-budgets']).toBeDefined();
+  });
+
+  it('only introduces openapi-codegen-check on the first add (staged introduction)', async () => {
+    const dir = await seedProject({ frontend: ['main'] });
+    seededDir = dir;
+
+    // After create, no openapi hook yet
+    const before = await readLefthook(dir);
+    expect(before['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
+
+    // After add worker:api, it appears
+    await addComponent('worker', 'api', { projectRoot: dir });
+
+    const after = await readLefthook(dir);
+    expect(after['pre-commit'].commands['openapi-codegen-check']).toBeDefined();
+  });
+
+  it('preserves user edits, additions, and deletions on subsequent add (introduce-on-add contract)', async () => {
+    const dir = await seedProject({ frontend: ['main'] });
+    seededDir = dir;
+
+    const lefthookPath = path.join(dir, 'lefthook.yml');
+
+    // Mutate the generated lefthook.yml:
+    //   1. Edit main-format's run: to a non-default value
+    //   2. Add a custom my-custom-hook under pre-commit.commands
+    //   3. Delete main-test-unit entry entirely
+    const doc = await readLefthook(dir);
+    const mainFormat = doc['pre-commit'].commands['main-format'];
+    expect(mainFormat).toBeDefined();
+    mainFormat!.run = 'pnpm prettier --check {staged_files}';
+    doc['pre-commit'].commands['my-custom-hook'] = { run: 'echo custom' };
+    delete doc['pre-commit'].commands['main-test-unit'];
+    await writeFile(lefthookPath, stringifyYaml(doc), 'utf-8');
+
+    // Trigger a subsequent add: worker:api should add api-* hooks AND openapi-codegen-check.
+    await addComponent('worker', 'api', { projectRoot: dir });
+
+    const after = await readLefthook(dir);
+    const preCommit = after['pre-commit'].commands;
+
+    // 1. User edit preserved (dedup-by-name leaves existing entries alone)
+    expect(preCommit['main-format']?.run).toBe('pnpm prettier --check {staged_files}');
+
+    // 2. Custom hook preserved
+    expect(preCommit['my-custom-hook']).toEqual({ run: 'echo custom' });
+
+    // 3. Deleted hook stays deleted — must NOT be re-added
+    expect(preCommit['main-test-unit']).toBeUndefined();
+
+    // New worker hooks added
+    expect(preCommit['api-format']).toBeDefined();
+    expect(preCommit['api-lint-code']).toBeDefined();
+
+    // openapi-codegen-check introduced on the first worker
+    expect(preCommit['openapi-codegen-check']).toBeDefined();
+
+    // pre-push.main-performance-budgets still there from create
+    expect(after['pre-push'].commands['main-performance-budgets']).toBeDefined();
   });
 });

@@ -118,6 +118,12 @@ export async function addComponent(
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
 
+  const hasComponentType = {
+    frontend: allComponentsAfterAdd.some((c) => c.type === 'frontend'),
+    worker: allComponentsAfterAdd.some((c) => c.type === 'worker'),
+    go: allComponentsAfterAdd.some((c) => c.type === 'go'),
+  };
+
   const context: TemplateContext = {
     projectName: manifest.name,
     org: manifest.spec.org,
@@ -127,11 +133,7 @@ export async function addComponent(
     componentPath,
     components: allComponentsAfterAdd,
     databases: manifest.spec.databases,
-    hasComponentType: {
-      frontend: allComponentsAfterAdd.some((c) => c.type === 'frontend'),
-      worker: allComponentsAfterAdd.some((c) => c.type === 'worker'),
-      go: allComponentsAfterAdd.some((c) => c.type === 'go'),
-    },
+    hasComponentType,
   };
 
   // 5. Scaffold component directory
@@ -146,7 +148,14 @@ export async function addComponent(
   await updateCompose(projectRoot, component);
   await updateReleasePlease(projectRoot, component);
   await updateReleasePleaseManifest(projectRoot, component);
-  await updateLefthook(projectRoot, component);
+
+  const hadWorkerOrGoBefore = manifest.spec.components.some(
+    (c) => c.type === 'worker' || c.type === 'go',
+  );
+  await updateLefthook(projectRoot, component, {
+    hadWorkerOrGoBefore,
+    hasComponentType,
+  });
 
   const workflowFiles = options.skipWorkflowRender
     ? []
