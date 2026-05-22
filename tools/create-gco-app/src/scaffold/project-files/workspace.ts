@@ -51,13 +51,14 @@ export async function updateWorkspace(
 
 /**
  * Append a DB resource path to `pnpm-workspace.yaml` if not already present.
- * Postgres DB resources are not pnpm packages (no-op).
+ * Both D1 and postgres DB resources join the workspace — postgres needs
+ * workspace membership so its Dockerfile can resolve `catalog:` deps and
+ * use `pnpm install --filter @postgres/<name>`.
  */
 export async function updateWorkspaceForDatabase(
   projectRoot: string,
   db: DatabaseResource,
 ): Promise<void> {
-  if (db.type === 'postgres') return;
   await appendWorkspacePackage(
     path.join(projectRoot, 'pnpm-workspace.yaml'),
     db.path,

@@ -46,24 +46,24 @@ pre-commit:
     # Workers pre-commit hooks
     <%= comp.name %>-format:
       root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{ts}'
+      glob: '<%= comp.path %>/src/*.ts'
       stage_fixed: true
       run: pnpm prettier --write {staged_files}
 
     <%= comp.name %>-lint-code:
       root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{ts}'
+      glob: '<%= comp.path %>/src/*.ts'
       stage_fixed: true
       run: pnpm eslint --fix --no-warn-ignored {staged_files}
 
     <%= comp.name %>-test-unit:
       root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{ts}'
+      glob: '<%= comp.path %>/src/*.ts'
       run: pnpm test:unit
 
     <%= comp.name %>-lint-tsc:
       root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{ts}'
+      glob: '<%= comp.path %>/src/*.ts'
       run: pnpm lint:tsc
 
 <% } -%>

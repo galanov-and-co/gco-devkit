@@ -57,24 +57,24 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/*.{ts}`,
+      glob: `${p}/src/*.ts`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/*.{ts}`,
+      glob: `${p}/src/*.ts`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/src/*.{ts}`,
+      glob: `${p}/src/*.ts`,
       run: 'pnpm test:unit',
     },
     [`${n}-lint-tsc`]: {
       root: p,
-      glob: `${p}/src/*.{ts}`,
+      glob: `${p}/src/*.ts`,
       run: 'pnpm lint:tsc',
     },
   };

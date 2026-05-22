@@ -10,6 +10,8 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
+WORKDIR /app
+
 COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose
 
 # Copy workspace manifests

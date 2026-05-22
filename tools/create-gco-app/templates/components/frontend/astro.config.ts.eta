@@ -32,6 +32,8 @@ const siteUrl = resolveSiteUrl();
 // https://astro.build/config
 export default defineConfig({
   site: siteUrl,
+  base: '/<%= it.componentName %>',
+  outDir: 'dist/<%= it.componentName %>/',
   ...modeConfig.astro,
   integrations: [react(), sitemap()],
   vite: mergeConfig(

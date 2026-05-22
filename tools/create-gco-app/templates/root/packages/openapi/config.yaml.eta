@@ -1,0 +1,11 @@
+# Top-level orchestration spec for <%= it.projectName %>.
+# Referenced by orval (worker side) and oapi-codegen (go side) builds.
+# This is a scaffolded stub — edit server.yaml / edge.yaml to define
+# per-surface routes and common.yaml for shared schemas.
+openapi: 3.0.3
+info:
+  title: '<%= it.projectName %>'
+  version: 0.0.1
+paths: {}
+components:
+  schemas: {}

@@ -55,12 +55,15 @@ function stripEtaExtension(filePath: string): string {
 /**
  * Scaffold from a template directory into a destination directory.
  *
- * - `.gitkeep` files: create the parent directory but skip the file itself.
- * - `.eta` files: render with `context`, write without the `.eta` extension.
- * - All other files: copy verbatim.
+ * - `.gitkeep` files: copied through so the empty `migrations/` directory
+ *   survives `git add`. Database `migrations/` dirs start empty, so without
+ *   `.gitkeep` a fresh clone would have no `migrations/` and `d1-migrate`
+ *   would silently treat the schema as non-compliant.
+ * - `.eta` files: rendered with `context`, written without the `.eta` extension.
+ * - All other files: copied verbatim.
  *
  * Returns the list of relative file paths (relative to `projectRoot`) that
- * were written (`.gitkeep` files are excluded from this list).
+ * were written.
  */
 async function scaffoldFromTemplate(
   templateDir: string,
@@ -76,13 +79,8 @@ async function scaffoldFromTemplate(
     const destRelPath = stripEtaExtension(relPath);
     const destPath = path.join(destDir, destRelPath);
 
-    // Always ensure the parent directory exists (satisfies .gitkeep semantics).
+    // Always ensure the parent directory exists.
     await mkdir(path.dirname(destPath), { recursive: true });
-
-    // Skip .gitkeep files — their only purpose is to keep the directory in git.
-    if (path.basename(relPath) === '.gitkeep') {
-      continue;
-    }
 
     if (relPath.endsWith('.eta')) {
       const rendered = await renderTemplate(srcPath, context);

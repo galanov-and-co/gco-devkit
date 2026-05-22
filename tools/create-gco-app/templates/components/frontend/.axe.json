@@ -1,0 +1,19 @@
+{
+  "urls": [
+    {
+      "path": "/",
+      "name": "Homepage"
+    }
+  ],
+  "axe": {
+    "timeout": 15000,
+    "loadDelay": 3000,
+    "concurrency": 3,
+    "tags": ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice", "ACT"],
+    "exclude": [".sr-only", "[data-test-ignore-a11y]", "[aria-hidden='true']"]
+  },
+  "reporting": {
+    "outputDir": ".a11y",
+    "filename": "accessibility-report"
+  }
+}

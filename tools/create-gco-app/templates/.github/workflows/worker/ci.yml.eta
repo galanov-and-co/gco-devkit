@@ -1,3 +1,5 @@
+<% const hasD1 = (it.databases || []).some(d => d.type === 'd1'); -%>
+<% const hasPackages = it.hasComponentType && (it.hasComponentType.worker || it.hasComponentType.go); -%>
 name: <%= it.componentName %> - CI
 
 on:
@@ -5,14 +7,22 @@ on:
     branches: [main]
     paths:
       - '<%= it.componentPath %>/**'
+<% if (hasPackages) { -%>
       - 'packages/**'
+<% } -%>
+<% if (hasD1) { -%>
       - 'edge/d1/**'
+<% } -%>
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'
+<% if (hasPackages) { -%>
       - 'packages/**'
+<% } -%>
+<% if (hasD1) { -%>
       - 'edge/d1/**'
+<% } -%>
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
@@ -20,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: <%= it.componentName %>-${{ github.ref }}
+  group: worker-<%= it.componentName %>-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

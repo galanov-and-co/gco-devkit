@@ -22,16 +22,17 @@ sqlc-gen: ## Run sqlc code generation only
 	sqlc generate
 
 openapi-codegen-check: ## Verify generated code is up to date
-	# TODO: extend diff to include sqlc output directories when sqlc blocks are added.
-	@rm -rf /tmp/api-gen-check && mkdir -p /tmp/api-gen-check
-	@cp -r pkg/api /tmp/api-gen-check/api 2>/dev/null || true
+	# When sqlc blocks are added to sqlc.yaml, extend the diff below to cover
+	# the sqlc-generated dirs alongside pkg/api.
+	@rm -rf /tmp/<%= it.componentName %>-gen-check && mkdir -p /tmp/<%= it.componentName %>-gen-check
+	@cp -r pkg/api /tmp/<%= it.componentName %>-gen-check/api 2>/dev/null || true
 	@$(MAKE) openapi-codegen --no-print-directory 2>/dev/null
-	@if ! diff -rq pkg/api /tmp/api-gen-check/api >/dev/null 2>&1; then \
+	@if ! diff -rq pkg/api /tmp/<%= it.componentName %>-gen-check/api >/dev/null 2>&1; then \
 		echo "generated code is out of date — run 'make openapi-codegen'"; \
-		rm -rf /tmp/api-gen-check; \
+		rm -rf /tmp/<%= it.componentName %>-gen-check; \
 		exit 1; \
 	fi
-	@rm -rf /tmp/api-gen-check
+	@rm -rf /tmp/<%= it.componentName %>-gen-check
 	@echo "generated code is up to date"
 
 # --- Formatting ---
@@ -70,7 +71,7 @@ test-cover: ## Run all tests with coverage (includes integration tests)
 # --- Build ---
 
 build: ## Build the binary
-	go build -o bin/api ./cmd/...
+	go build -o bin/<%= it.componentName %> ./cmd/...
 
 dev: ## Run the application in development mode
 	go run ./cmd/main.go
@@ -107,4 +108,4 @@ migrate-status: ## Show migration status for all modules
 # --- Docker ---
 
 docker-build: ## Build Docker image
-	docker build -t api .
+	docker build -t <%= it.componentName %> .

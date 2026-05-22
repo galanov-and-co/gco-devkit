@@ -33,7 +33,9 @@ jobs:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
-      migrations-path: <%= d1 ? d1.path : 'edge/d1/main' %>
-      database-name: <%= d1 ? d1.name : 'main' %>-db
+<% if (d1) { -%>
+      migrations-path: <%= d1.path %>
+      database-name: <%= d1.name %>-db
+<% } -%>
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

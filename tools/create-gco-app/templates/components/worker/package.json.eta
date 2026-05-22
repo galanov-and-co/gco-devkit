@@ -1,5 +1,5 @@
 {
-  "name": "<%= it.componentName %>",
+  "name": "@worker/<%= it.componentName %>",
   "type": "module",
   "version": "0.0.1",
   "private": true,
@@ -30,10 +30,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-<% const d1 = (it.databases || []).find(db => db.type === 'd1'); -%>
     "@cloudflare/vitest-pool-workers": "catalog:",
     "@cloudflare/workers-types": "catalog:",
-<% if (d1) { %>    "@d1/<%= d1.name %>": "workspace:*",
+<% for (const d of (it.componentDatabases || [])) { -%>
+    "@d1/<%= d.name %>": "workspace:*",
 <% } -%>
     "@eslint/js": "catalog:",
     "@hono/zod-validator": "catalog:",

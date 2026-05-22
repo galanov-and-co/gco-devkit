@@ -5,7 +5,7 @@ export const COMPLETE_SUBCOMMAND = '__complete';
 
 const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
-const ADD_VERBS = ['frontend', 'worker', 'go', 'database', 'schema'];
+const ADD_VERBS = ['frontend', 'worker', 'go', 'database', 'schema', 'binding'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const CREATE_FLAGS = [
   '--org',
@@ -57,6 +57,7 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
       const verb = prev[1];
       if (verb === 'database') return DATABASE_TYPES;
       if (verb === 'schema') return await listDatabaseNames();
+      if (verb === 'binding') return await listBindableComponentNames();
       return [];
     }
     return [];
@@ -89,6 +90,18 @@ async function listDatabaseNames(): Promise<string[]> {
     const root = await findProjectRoot(process.cwd());
     const manifest = await readManifest(root);
     return manifest.spec.databases.map((d) => d.name);
+  } catch {
+    return [];
+  }
+}
+
+async function listBindableComponentNames(): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const manifest = await readManifest(root);
+    return manifest.spec.components
+      .filter((c) => c.type === 'worker' || c.type === 'go')
+      .map((c) => c.name);
   } catch {
     return [];
   }

@@ -220,14 +220,12 @@ describe('6.3 create — frontend-only minimal project', () => {
 });
 
 // ─── 6.4 create install test ──────────────────────────────────────────────────
-// Requires CI environment with NODE_AUTH_TOKEN set for @galanov-and-co/* packages.
-
-const isCI = Boolean(process.env['CI']);
+// Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
+// from NODE_AUTH_TOKEN (CI) or the developer's ~/.npmrc `_authToken` (local) —
+// run unconditionally so local and CI have testing parity.
 
 describe('6.4 create — pnpm install succeeds', () => {
-  const testFn = isCI ? it : it.skip;
-
-  testFn('runs pnpm install and produces node_modules/', async () => {
+  it('runs pnpm install and produces node_modules/', async () => {
     // Frontend-only for speed — avoids Go dependency resolution
     const result = await runCLI(
       [
@@ -249,12 +247,10 @@ describe('6.4 create — pnpm install succeeds', () => {
 });
 
 // ─── 6.5 create typecheck test ────────────────────────────────────────────────
-// Requires CI environment with NODE_AUTH_TOKEN set for @galanov-and-co/* packages.
+// Installs @galanov-and-co/* from the GitHub Packages registry (see 6.4).
 
 describe('6.5 create — pnpm typecheck passes in generated project', () => {
-  const testFn = isCI ? it : it.skip;
-
-  testFn('tsc --noEmit passes across all workspaces', async () => {
+  it('tsc --noEmit passes across all workspaces', async () => {
     // Create and install first
     const createResult = await runCLI(
       [

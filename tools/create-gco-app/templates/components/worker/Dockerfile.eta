@@ -37,10 +37,13 @@ WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
-RUN mkdir -p /app/edge/.wrangler && \
-    chown node:node /app/edge/.wrangler && \
+RUN mkdir -p /app/edge/.wrangler/<%= it.componentName %> && \
+    chown -R node:node /app/edge/.wrangler && \
     chown -R node:node /app/<%= it.componentPath %>
 
 USER node
 
-CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "../../.wrangler"]
+# `--persist-to` matches the per-worker subpath of the shared wrangler-state volume
+# (see `wrangler-state:/app/edge/.wrangler/<name>` mount in compose.yaml). Each
+# worker gets isolated miniflare state without clobbering siblings.
+CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "/app/edge/.wrangler/<%= it.componentName %>"]

@@ -20,15 +20,34 @@ export async function applyMigrations(db: D1Database): Promise<void> {
   await applyD1Migrations(db, env.TEST_MIGRATIONS);
 }
 
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length === 0) { -%>
 /**
  * Creates a test env object for use in unit and integration tests.
- * Accepts the `DB` binding from `cloudflare:workers` and merges any overrides.
+ * Merges any overrides into a baseline env.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
-export function makeTestEnv(testEnv: { DB: D1Database }, overrides: Partial<Env> = {}): Env {
+export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> = {}): Env {
+  return {
+    ...testEnv,
+    ...overrides,
+  } as Env;
+}
+<% } else { -%>
+/**
+ * Creates a test env object for use in unit and integration tests.
+ * Accepts D1 bindings from `cloudflare:workers` and merges any overrides.
+ *
+ * Add project-specific secrets to `overrides` as needed.
+ */
+export function makeTestEnv(
+  testEnv: { <%= dbs.map((d) => `DB_${d.name.toUpperCase()}: D1Database`).join('; ') %> },
+  overrides: Partial<Env> = {},
+): Env {
   return {
     ...testEnv,
     ...overrides,
   };
 }
+<% } -%>

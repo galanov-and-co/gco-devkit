@@ -4,6 +4,8 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
+WORKDIR /app
+
 # Copy workspace manifests
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 
@@ -16,5 +18,15 @@ COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
 # Install filtered dependencies
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter "@d1/<%= it.dbName %>"
+
+# Mirror the worker Dockerfile: run as `node` and pre-create the shared
+# wrangler-state dir with the right ownership. The worker container mounts
+# the same `wrangler-state` named volume, so if d1-migrate runs first as
+# root the worker (USER node) can't write to it.
+RUN mkdir -p /app/edge/.wrangler && \
+    chown -R node:node /app/edge/.wrangler && \
+    chown -R node:node /app/<%= it.dbPath %>
+
+USER node
 
 CMD ["pnpm", "--filter", "@d1/<%= it.dbName %>", "db:migrate:local"]

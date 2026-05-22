@@ -34,7 +34,18 @@ export interface SqlStringEntry {
 /** Directories that are infrastructure, not domain modules. */
 const INFRASTRUCTURE_DIRS = new Set(['generated', 'middleware']);
 
-const SCHEMA_IMPORT_PATTERN = /@d1\/main\/schema\S*/g;
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length === 0) { -%>
+/** No D1 schema packages are bound to this worker. */
+const SCHEMA_IMPORT_PATTERNS: RegExp[] = [];
+<% } else { -%>
+/** Pattern matchers — one per bound D1 schema package. */
+const SCHEMA_IMPORT_PATTERNS: RegExp[] = [
+<% for (const d of dbs) { -%>
+  /@d1\/<%= d.name %>\/schema\S*/g,
+<% } -%>
+];
+<% } -%>
 
 const SRC_DIR = resolve(import.meta.dirname, '../../src');
 
@@ -78,7 +89,7 @@ function discoverDomainDirs(): string[] {
 }
 
 /**
- * Extract `@d1/main/schema` import paths from a TypeScript source file.
+ * Extract schema import paths from a TypeScript source file.
  * Only looks at import declarations, not comments or strings.
  */
 function extractSchemaImports(filePath: string): string[] {
@@ -89,13 +100,15 @@ function extractSchemaImports(filePath: string): string[] {
     const trimmed = line.trim();
     // Only match actual import statements
     if (!trimmed.startsWith('import ')) continue;
-    if (!trimmed.includes('@d1/main/schema')) continue;
 
-    const matches = trimmed.match(SCHEMA_IMPORT_PATTERN);
-    if (matches) {
-      for (const match of matches) {
-        // Strip trailing quote characters and semicolons
-        imports.push(match.replace(/['";\s]+$/g, ''));
+    for (const pattern of SCHEMA_IMPORT_PATTERNS) {
+      pattern.lastIndex = 0;
+      const matches = trimmed.match(pattern);
+      if (matches) {
+        for (const match of matches) {
+          // Strip trailing quote characters and semicolons
+          imports.push(match.replace(/['";\s]+$/g, ''));
+        }
       }
     }
   }
@@ -106,7 +119,7 @@ function extractSchemaImports(filePath: string): string[] {
 /**
  * Scan all domain directories and collect schema import metadata.
  *
- * Returns entries only for files that actually import from `@d1/main/schema`.
+ * Returns entries only for files that actually import a bound D1 schema.
  */
 export function scanArchitecturalImports(): ArchImportEntry[] {
   const domains = discoverDomainDirs();

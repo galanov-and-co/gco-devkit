@@ -46,7 +46,41 @@ function toNode(value: unknown): yaml.Node {
   return doc.contents as yaml.Node;
 }
 
+/**
+ * Serialise a compose Document without line wrapping.
+ *
+ * `lineWidth: 0` disables wrapping so long single-line strings like the
+ * Traefik constraint
+ * `Label(\`com.docker.compose.project\`,\`${COMPOSE_PROJECT_NAME}\`)` —
+ * which exceed the yaml lib's 80-char default — stay on one line. Wrapping
+ * inserts a literal `\\\n` continuation that future YAML tooling may flag.
+ */
+function serializeComposeDoc(doc: yaml.Document): string {
+  return doc.toString({ lineWidth: 0 });
+}
+
+/** Compose service key — `<type>-<name>` (uniform across types). */
+function serviceKeyFor(component: Component): string {
+  return `${component.type}-${component.name}`;
+}
+
+/** Per-postgres dev DB name. */
+function postgresDevDbName(dbName: string): string {
+  return `${dbName}_dev`;
+}
+
+/** Per-postgres container service key. */
+function postgresServiceKeyFor(dbName: string): string {
+  return `postgres-${dbName}`;
+}
+
+/** Per-postgres dev DB URL inside the compose network. */
+function postgresDevUrl(dbName: string): string {
+  return `postgres://app:dev_password@${postgresServiceKeyFor(dbName)}:5432/${postgresDevDbName(dbName)}?sslmode=disable`;
+}
+
 function buildFrontendService(component: Component): Record<string, unknown> {
+  const routerKey = serviceKeyFor(component);
   return {
     build: {
       context: '.',
@@ -55,9 +89,9 @@ function buildFrontendService(component: Component): Record<string, unknown> {
     },
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${component.name}.rule=Host(\`localhost\`)`,
-      `traefik.http.routers.${component.name}.priority=1`,
-      `traefik.http.services.${component.name}.loadbalancer.server.port=4321`,
+      `traefik.http.routers.${routerKey}.rule=Host(\`localhost\`) && PathPrefix(\`/${component.name}\`)`,
+      `traefik.http.routers.${routerKey}.priority=1`,
+      `traefik.http.services.${routerKey}.loadbalancer.server.port=4321`,
     ],
     develop: {
       watch: [
@@ -77,6 +111,7 @@ function buildFrontendService(component: Component): Record<string, unknown> {
 }
 
 function buildWorkerService(component: Component, hasMigrateReady: boolean): Record<string, unknown> {
+  const routerKey = serviceKeyFor(component);
   const service: Record<string, unknown> = {
     build: {
       context: '.',
@@ -85,10 +120,12 @@ function buildWorkerService(component: Component, hasMigrateReady: boolean): Rec
     },
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${component.name}.rule=PathPrefix(\`/edge\`)`,
-      `traefik.http.services.${component.name}.loadbalancer.server.port=8787`,
+      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/${component.name}\`)`,
+      `traefik.http.services.${routerKey}.loadbalancer.server.port=8787`,
     ],
-    volumes: ['wrangler-state:/app/edge/.wrangler'],
+    // Per-worker subpath inside the shared wrangler-state volume so local
+    // miniflare state (D1, KV, R2, secrets) doesn't clobber between workers.
+    volumes: [`wrangler-state:/app/edge/.wrangler/${component.name}`],
     develop: {
       watch: [
         {
@@ -111,30 +148,34 @@ function buildWorkerService(component: Component, hasMigrateReady: boolean): Rec
   return service;
 }
 
-function buildBackendService(component: Component, hasMigrateReady: boolean): Record<string, unknown> {
-  return {
+interface BackendServiceOptions {
+  component: Component;
+  hasMigrateReady: boolean;
+  boundPostgres: DatabaseResource | undefined;
+}
+
+function buildBackendService({
+  component,
+  hasMigrateReady,
+  boundPostgres,
+}: BackendServiceOptions): Record<string, unknown> {
+  const routerKey = serviceKeyFor(component);
+  const service: Record<string, unknown> = {
     build: {
+      // Go services have a local build context (no monorepo / pnpm filter
+      // dependency). OpenAPI specs flow in via the volume mount below.
       context: `./${component.path}`,
       dockerfile: 'Dockerfile',
       target: 'dev',
     },
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${component.name}.rule=PathPrefix(\`/api\`)`,
-      `traefik.http.services.${component.name}.loadbalancer.server.port=8080`,
+      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/${component.name}\`)`,
+      `traefik.http.services.${routerKey}.loadbalancer.server.port=8080`,
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
-    environment: {
-      DB_PRIMARY_URL:
-        'postgres://app:dev_password@postgres:5432/app_dev?sslmode=disable',
-      DB_REPLICA_URL:
-        'postgres://app:dev_password@postgres:5432/app_dev?sslmode=disable',
-    },
-    depends_on: hasMigrateReady
-      ? { 'migrate-ready': { condition: 'service_completed_successfully' } }
-      : { postgres: { condition: 'service_healthy' } },
     healthcheck: {
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:8080/api/health || exit 1'],
+      test: ['CMD-SHELL', `wget -qO- http://localhost:8080/${component.name}/health || exit 1`],
       interval: '10s',
       timeout: '5s',
       retries: 5,
@@ -156,6 +197,21 @@ function buildBackendService(component: Component, hasMigrateReady: boolean): Re
       ],
     },
   };
+
+  if (boundPostgres) {
+    service['environment'] = {
+      DB_PRIMARY_URL: postgresDevUrl(boundPostgres.name),
+      DB_REPLICA_URL: postgresDevUrl(boundPostgres.name),
+    };
+    service['depends_on'] = hasMigrateReady
+      ? { 'migrate-ready': { condition: 'service_completed_successfully' } }
+      : { [postgresServiceKeyFor(boundPostgres.name)]: { condition: 'service_healthy' } };
+  } else if (hasMigrateReady) {
+    // Stateless go that boots after any existing migrations (unrelated DBs).
+    service['depends_on'] = { 'migrate-ready': { condition: 'service_completed_successfully' } };
+  }
+
+  return service;
 }
 
 function buildMigrateBarrierService(migrationServiceNames: string[]): Record<string, unknown> {
@@ -172,7 +228,7 @@ function buildMigrateBarrierService(migrationServiceNames: string[]): Record<str
 
 /** Return true if a service node is an application service that needs to wait for migrations. */
 function isAppServiceNeedingMigrations(serviceNode: yaml.YAMLMap): boolean {
-  // Worker: has wrangler-state volume
+  // Worker: any mount whose source is the shared wrangler-state volume.
   const volumes = serviceNode.get('volumes');
   if (volumes instanceof yaml.YAMLSeq) {
     for (const item of volumes.items) {
@@ -181,7 +237,7 @@ function isAppServiceNeedingMigrations(serviceNode: yaml.YAMLMap): boolean {
       }
     }
   }
-  // Go backend: has DB_PRIMARY_URL environment variable
+  // Go backend with a bound postgres: has DB_PRIMARY_URL environment variable.
   const env = serviceNode.get('environment');
   if (env instanceof yaml.YAMLMap) {
     if (serviceKeyExists(env, 'DB_PRIMARY_URL')) return true;
@@ -227,7 +283,7 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
     if (
       serviceKey.startsWith('d1-migrate-') ||
       serviceKey.startsWith('postgres-migrate-') ||
-      serviceKey === 'postgres' ||
+      serviceKey.startsWith('postgres-') || // per-DB postgres containers
       serviceKey === 'migrate-ready' ||
       serviceKey === 'traefik'
     ) continue;
@@ -263,14 +319,14 @@ function buildD1MigrateService(db: DatabaseResource): Record<string, unknown> {
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {
   return {
     build: {
-      context: db.path,
-      dockerfile: 'Dockerfile',
+      context: '.',
+      dockerfile: `${db.path}/Dockerfile`,
     },
     environment: {
-      DB_URL: 'postgres://app:dev_password@postgres:5432/app_dev?sslmode=disable',
+      DB_URL: postgresDevUrl(db.name),
     },
     depends_on: {
-      postgres: { condition: 'service_healthy' },
+      [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
     },
   };
 }
@@ -282,44 +338,70 @@ function findServicesByPrefix(services: yaml.YAMLMap, prefix: string): string[] 
     .filter((key) => key.startsWith(prefix));
 }
 
-function ensurePostgresService(services: yaml.YAMLMap): void {
-  if (serviceKeyExists(services, 'postgres')) return;
+/**
+ * Per-DB postgres container. Each `postgres:*` resource gets its own
+ * container (`postgres-<name>`), its own DB (`<name>_dev`), its own named
+ * volume (`pgdata-<name>-dev`), and a `${HOST_POSTGRES_<NAME>_PORT}` host port.
+ */
+function ensurePostgresServiceFor(
+  services: yaml.YAMLMap,
+  volumes: yaml.YAMLMap,
+  db: DatabaseResource,
+): void {
+  const serviceKey = postgresServiceKeyFor(db.name);
+  const volumeKey = `pgdata-${db.name}-dev`;
+  const dbName = postgresDevDbName(db.name);
+  const portVar = `HOST_POSTGRES_${db.name.toUpperCase()}_PORT`;
+
+  if (!serviceKeyExists(volumes, volumeKey)) {
+    volumes.add(new yaml.Pair(new yaml.Scalar(volumeKey), new yaml.Scalar(null)));
+  }
+
+  if (serviceKeyExists(services, serviceKey)) return;
+
   const postgresService = {
     image: 'postgres:17-alpine',
-    ports: ['${HOST_POSTGRES_PORT:-5432}:5432'],
+    ports: [`\${${portVar}:-5432}:5432`],
     environment: {
-      POSTGRES_DB: 'app_dev',
+      POSTGRES_DB: dbName,
       POSTGRES_USER: 'app',
       POSTGRES_PASSWORD: 'dev_password',
     },
-    volumes: ['pgdata-dev:/var/lib/postgresql/data'],
+    volumes: [`${volumeKey}:/var/lib/postgresql/data`],
     healthcheck: {
-      test: ['CMD-SHELL', 'pg_isready -U app -d app_dev'],
+      test: ['CMD-SHELL', `pg_isready -U app -d ${dbName}`],
       interval: '5s',
       timeout: '3s',
       retries: 5,
     },
   };
-  services.add(new yaml.Pair(new yaml.Scalar('postgres'), toNode(postgresService)));
+  services.add(new yaml.Pair(new yaml.Scalar(serviceKey), toNode(postgresService)));
 }
 
 /**
  * Update compose.yaml for the given component.
  * All services live in a single compose.yaml — no separate edge/server files.
+ *
+ * `allDatabases` is the project's full DB list (post-add). Component-side
+ * binding (theme C/E) reads `component.databases` and resolves each name
+ * against this list to drive go-side `DB_PRIMARY_URL` env injection.
  */
 export async function updateCompose(
   projectRoot: string,
   component: Component,
+  allDatabases: DatabaseResource[] = [],
 ): Promise<void> {
   const filePath = path.join(projectRoot, 'compose.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);
 
+  const serviceKey = serviceKeyFor(component);
+
   switch (component.type) {
     case 'frontend': {
-      if (!serviceKeyExists(services, component.name)) {
-        services.add(new yaml.Pair(new yaml.Scalar(component.name), toNode(buildFrontendService(component))));
+      if (!serviceKeyExists(services, serviceKey)) {
+        services.add(new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component))));
       }
       break;
     }
@@ -328,8 +410,7 @@ export async function updateCompose(
       if (!serviceKeyExists(volumes, 'wrangler-state')) {
         volumes.add(new yaml.Pair(new yaml.Scalar('wrangler-state'), new yaml.Scalar(null)));
       }
-      if (!serviceKeyExists(services, component.name)) {
-        // Ensure migrate-ready exists if there are already any migrate services
+      if (!serviceKeyExists(services, serviceKey)) {
         const allMigrateKeys = [
           ...findServicesByPrefix(services, 'd1-migrate-'),
           ...findServicesByPrefix(services, 'postgres-migrate-'),
@@ -340,18 +421,25 @@ export async function updateCompose(
           }
         }
         const hasMigrateReady = serviceKeyExists(services, 'migrate-ready');
-        services.add(new yaml.Pair(new yaml.Scalar(component.name), toNode(buildWorkerService(component, hasMigrateReady))));
+        services.add(new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildWorkerService(component, hasMigrateReady))));
       }
       break;
     }
 
     case 'go': {
-      ensurePostgresService(services);
-      if (!serviceKeyExists(volumes, 'pgdata-dev')) {
-        volumes.add(new yaml.Pair(new yaml.Scalar('pgdata-dev'), new yaml.Scalar(null)));
+      // Theme E: stateless go is first-class — no auto-injection of postgres.
+      // A go component with a bound postgres (component.databases[0]) emits a
+      // postgres-<name> container; without a binding it's compute-only.
+      const boundPostgresName = (component.databases ?? [])[0];
+      const boundPostgres = boundPostgresName
+        ? allDatabases.find((d) => d.type === 'postgres' && d.name === boundPostgresName)
+        : undefined;
+
+      if (boundPostgres) {
+        ensurePostgresServiceFor(services, volumes, boundPostgres);
       }
-      if (!serviceKeyExists(services, component.name)) {
-        // Ensure migrate-ready exists if there are already any migrate services
+
+      if (!serviceKeyExists(services, serviceKey)) {
         const allMigrateKeys = [
           ...findServicesByPrefix(services, 'd1-migrate-'),
           ...findServicesByPrefix(services, 'postgres-migrate-'),
@@ -362,19 +450,64 @@ export async function updateCompose(
           }
         }
         const hasMigrateReady = serviceKeyExists(services, 'migrate-ready');
-        services.add(new yaml.Pair(new yaml.Scalar(component.name), toNode(buildBackendService(component, hasMigrateReady))));
+        services.add(
+          new yaml.Pair(
+            new yaml.Scalar(serviceKey),
+            toNode(buildBackendService({ component, hasMigrateReady, boundPostgres })),
+          ),
+        );
       }
       break;
     }
   }
 
-  await writeFile(filePath, doc.toString(), 'utf-8');
+  await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
+}
+
+/**
+ * Re-emit a component's compose service after its `databases` binding
+ * changed. Today only the go branch consumes the binding — re-emission
+ * swaps in (or removes) the postgres dependency and DB_*_URL envs.
+ */
+export async function updateComposeForComponent(
+  projectRoot: string,
+  component: Component,
+  allDatabases: DatabaseResource[],
+): Promise<void> {
+  const filePath = path.join(projectRoot, 'compose.yaml');
+  const doc = await readComposeDoc(filePath);
+  const services = ensureServicesMap(doc);
+  const volumes = ensureVolumesMap(doc);
+
+  const serviceKey = serviceKeyFor(component);
+
+  if (component.type === 'go') {
+    const boundPostgresName = (component.databases ?? [])[0];
+    const boundPostgres = boundPostgresName
+      ? allDatabases.find((d) => d.type === 'postgres' && d.name === boundPostgresName)
+      : undefined;
+
+    if (boundPostgres) {
+      ensurePostgresServiceFor(services, volumes, boundPostgres);
+    }
+
+    const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
+    const hasMigrateReady = serviceKeyExists(services, 'migrate-ready');
+    const fresh = toNode(buildBackendService({ component, hasMigrateReady, boundPostgres }));
+    if (idx >= 0) {
+      services.items[idx] = new yaml.Pair(new yaml.Scalar(serviceKey), fresh);
+    } else {
+      services.add(new yaml.Pair(new yaml.Scalar(serviceKey), fresh));
+    }
+  }
+
+  await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
 }
 
 /**
  * Update compose.yaml for a newly added DB resource.
  * - D1: adds `d1-migrate-{name}` service + `wrangler-state` volume
- * - Postgres: adds `postgres-migrate-{name}` service + `postgres` service + `pgdata-dev` volume
+ * - Postgres: adds `postgres-{name}` container + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
  */
 export async function updateComposeForDatabase(
   projectRoot: string,
@@ -399,10 +532,8 @@ export async function updateComposeForDatabase(
       addMigrateReadyToAppServices(services);
     }
   } else if (db.type === 'postgres') {
-    ensurePostgresService(services);
-    if (!serviceKeyExists(volumes, 'pgdata-dev')) {
-      volumes.add(new yaml.Pair(new yaml.Scalar('pgdata-dev'), new yaml.Scalar(null)));
-    }
+    // Per-DB container + per-DB volume + per-DB migrate service.
+    ensurePostgresServiceFor(services, volumes, db);
     const migrateKey = `postgres-migrate-${db.name}`;
     if (!serviceKeyExists(services, migrateKey)) {
       services.add(new yaml.Pair(new yaml.Scalar(migrateKey), toNode(buildPostgresMigrateService(db))));
@@ -414,5 +545,5 @@ export async function updateComposeForDatabase(
     }
   }
 
-  await writeFile(filePath, doc.toString(), 'utf-8');
+  await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
 }

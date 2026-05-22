@@ -429,6 +429,91 @@ describe('createProject — full create (all component types)', () => {
   });
 });
 
+// ─── 1b. Frontend ported parity files ────────────────────────────────────────
+
+describe('createProject — frontend ported parity files', () => {
+  it('ports SEO, OG, test setup, and config files into the frontend component', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'fe-parity',
+      org: 'test-org',
+      domain: 'fe-parity.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const feRoot = path.join(targetDir, 'frontend', 'main');
+
+    // Finding #10 — SEO/OG sources
+    const ogFiles = [
+      'src/utils/seo.ts',
+      'src/utils/og-image-options.ts',
+      'src/og/endpoints/ssr-workers.ts',
+      'src/og/endpoints/static.ts',
+      'src/og/shared/og-config.ts',
+      'src/og/shared/og-fonts.ts',
+      'src/og/shared/og-template.ts',
+      'src/og/shared/resolve-page-key.ts',
+      'src/og/shared/resolve-site-origin.ts',
+      'src/pages/og/[...route].png.ts',
+      'src/config/templates/wrangler.template.toml',
+      'src/assets/brand/logo.svg',
+      'src/assets/fonts/roboto-400.ttf',
+      'src/assets/fonts/roboto-700.ttf',
+    ];
+    for (const f of ogFiles) {
+      expect(await fileExists(path.join(feRoot, f)), `missing: ${f}`).toBe(true);
+    }
+
+    // Finding #11 — test setup
+    expect(
+      await fileExists(path.join(feRoot, 'tests/setup/browser-mocks.ts')),
+    ).toBe(true);
+    expect(
+      await fileExists(
+        path.join(feRoot, 'tests/integration/__fixtures__/handlers.ts'),
+      ),
+    ).toBe(true);
+
+    // Finding #23 — config dotfiles
+    expect(await fileExists(path.join(feRoot, '.stylelintrc.json'))).toBe(true);
+    expect(await fileExists(path.join(feRoot, '.lighthouserc.cjs'))).toBe(true);
+    expect(await fileExists(path.join(feRoot, '.axe.json'))).toBe(true);
+
+    // Finding #35 — .env.example documentation
+    const envExample = await readText(path.join(feRoot, '.env.example'));
+    expect(envExample.split('\n').length).toBeGreaterThan(20);
+    expect(envExample).toContain('STANDALONE_DEV');
+    expect(envExample).toContain('HOST_API_PORT');
+    expect(envExample).toContain('HOST_WORKERS_PORT');
+
+    // Finding #36 — .gitignore present with the expected entries
+    expect(await fileExists(path.join(feRoot, '.gitignore'))).toBe(true);
+    const gitignore = await readText(path.join(feRoot, '.gitignore'));
+    for (const entry of [
+      'dist/',
+      'node_modules/',
+      '.astro/',
+      '.a11y/',
+      '.performance/',
+      '.psi-reports/',
+      '.seo',
+      '.e2e',
+      '.lighthouseci/',
+      '.stylelintcache',
+      '.integration-tests/',
+      '.vrt/',
+    ]) {
+      expect(gitignore, `missing entry: ${entry}`).toContain(entry);
+    }
+  });
+});
+
 // ─── 2. Frontend-only create ──────────────────────────────────────────────────
 
 describe('createProject — frontend-only', () => {
@@ -694,9 +779,114 @@ describe('createProject — single compose.yaml', () => {
     const content = await readText(path.join(targetDir, 'compose.yaml'));
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
-    expect(services['postgres']).toBeDefined();
-    expect(services['svc']).toBeDefined();
+    // Stateless go (theme E): no postgres without an explicit/implicit binding.
+    expect(services['postgres']).toBeUndefined();
+    expect(services['go-svc']).toBeDefined();
     expect(parsed['include']).toBeUndefined();
+  });
+
+  it('go + postgres: per-DB postgres container, go service wired to it', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'go-pg-proj',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['svc'] },
+      databases: { postgres: ['core'] },
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+    const volumes = parsed['volumes'] as Record<string, unknown>;
+    expect(services['postgres-core']).toBeDefined();
+    expect(services['postgres-migrate-core']).toBeDefined();
+    expect(services['go-svc']).toBeDefined();
+    expect(volumes['pgdata-core-dev']).toBeDefined();
+
+    const go = services['go-svc'] as Record<string, unknown>;
+    const env = go['environment'] as Record<string, string>;
+    expect(env['DB_PRIMARY_URL']).toContain('postgres-core:5432/core_dev');
+  });
+
+  it('multi-frontend: each frontend has a path-prefixed Traefik router', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'multi-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main', 'admin'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    expect(content).toContain('routers.frontend-main.rule');
+    expect(content).toContain('routers.frontend-admin.rule');
+    expect(content).toContain('PathPrefix(`/main`)');
+    expect(content).toContain('PathPrefix(`/admin`)');
+  });
+
+  it('multi-worker: each worker has a distinct PathPrefix router', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'multi-worker',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api', 'edge'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    expect(content).toContain('routers.worker-api.rule');
+    expect(content).toContain('routers.worker-edge.rule');
+    expect(content).toContain('PathPrefix(`/api`)');
+    expect(content).toContain('PathPrefix(`/edge`)');
+  });
+
+  it('multi-postgres: per-DB container, per-DB volume, per-DB migrate', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'multi-pg',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['svc'] },
+      databases: { postgres: ['main', 'analytics'] },
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'compose.yaml'));
+    const parsed = parseYaml(content) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, unknown>;
+    const volumes = parsed['volumes'] as Record<string, unknown>;
+    expect(services['postgres-main']).toBeDefined();
+    expect(services['postgres-analytics']).toBeDefined();
+    expect(services['postgres-migrate-main']).toBeDefined();
+    expect(services['postgres-migrate-analytics']).toBeDefined();
+    expect(volumes['pgdata-main-dev']).toBeDefined();
+    expect(volumes['pgdata-analytics-dev']).toBeDefined();
+
+    // Ambiguous (2 postgres): go should NOT auto-bind; no DB_PRIMARY_URL.
+    const go = services['go-svc'] as Record<string, unknown>;
+    expect(go['environment']).toBeUndefined();
   });
 
   it('worker + D1: both services appear in compose.yaml with depends_on', async () => {
@@ -717,10 +907,10 @@ describe('createProject — single compose.yaml', () => {
     const content = await readText(path.join(targetDir, 'compose.yaml'));
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
-    expect(services['api']).toBeDefined();
+    expect(services['worker-api']).toBeDefined();
     expect(services['d1-migrate-db']).toBeDefined();
     expect(services['migrate-ready']).toBeDefined();
-    const workerService = services['api'] as Record<string, unknown>;
+    const workerService = services['worker-api'] as Record<string, unknown>;
     const dependsOn = workerService['depends_on'] as Record<string, unknown>;
     expect(dependsOn['migrate-ready']).toBeDefined();
     const migrateReadyDependsOn = (services['migrate-ready'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
@@ -747,10 +937,11 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
     expect(services['traefik']).toBeDefined();
-    expect(services['main']).toBeDefined();
-    expect(services['api']).toBeDefined();
-    expect(services['svc']).toBeDefined();
-    expect(services['postgres']).toBeDefined();
+    expect(services['frontend-main']).toBeDefined();
+    expect(services['worker-api']).toBeDefined();
+    expect(services['go-svc']).toBeDefined();
+    // Stateless go: no postgres unless explicitly bound.
+    expect(services['postgres']).toBeUndefined();
     expect(services['d1-migrate-db']).toBeDefined();
     expect(parsed['include']).toBeUndefined();
   });
@@ -774,7 +965,102 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const volumes = parsed['volumes'] as Record<string, unknown>;
     expect(volumes['wrangler-state']).toBeDefined();
-    expect(volumes['pgdata-dev']).toBeDefined();
+    // Stateless go (no postgres binding): no pgdata volume.
+    expect(volumes['pgdata-dev']).toBeUndefined();
+  });
+});
+
+// ─── 6b. packages/openapi/ scaffold gate ─────────────────────────────────────
+
+describe('createProject — packages/openapi/ scaffold gate', () => {
+  const openapiFiles = ['config.yaml', 'server.yaml', 'edge.yaml', 'common.yaml'];
+
+  it('worker-only: scaffolds packages/openapi/ with all yaml stubs + README', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'worker-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const openapiDir = path.join(targetDir, 'packages', 'openapi');
+    expect(await dirExists(openapiDir)).toBe(true);
+    for (const f of openapiFiles) {
+      expect(await fileExists(path.join(openapiDir, f)), `missing: ${f}`).toBe(true);
+    }
+    expect(await fileExists(path.join(openapiDir, 'README.md'))).toBe(true);
+  });
+
+  it('go-only: scaffolds packages/openapi/ with all yaml stubs + README', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'go-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const openapiDir = path.join(targetDir, 'packages', 'openapi');
+    expect(await dirExists(openapiDir)).toBe(true);
+    for (const f of openapiFiles) {
+      expect(await fileExists(path.join(openapiDir, f)), `missing: ${f}`).toBe(true);
+    }
+    expect(await fileExists(path.join(openapiDir, 'README.md'))).toBe(true);
+  });
+
+  it('frontend-only: does NOT create packages/openapi/ (gate fires)', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'fe-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    expect(await dirExists(path.join(targetDir, 'packages', 'openapi'))).toBe(false);
+  });
+
+  it('worker scaffold: each yaml parses and has openapi: at top-level', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'parse-check',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const openapiDir = path.join(targetDir, 'packages', 'openapi');
+    for (const f of openapiFiles) {
+      const content = await readText(path.join(openapiDir, f));
+      const parsed = parseYaml(content) as Record<string, unknown>;
+      expect(parsed, `failed to parse: ${f}`).toBeTruthy();
+      expect(parsed['openapi'], `missing openapi: in ${f}`).toBe('3.0.3');
+    }
   });
 });
 

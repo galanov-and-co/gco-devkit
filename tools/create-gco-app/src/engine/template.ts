@@ -13,6 +13,11 @@ export interface Component {
   type: 'frontend' | 'worker' | 'go';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
+  /**
+   * Database names this component binds to. Workers bind D1 names;
+   * go services bind postgres names. Empty/missing means unbound.
+   */
+  databases?: string[];
 }
 
 /** Context passed to every template render. */
@@ -26,6 +31,12 @@ export interface TemplateContext {
   workflowFileName?: string;
   components?: Component[];
   databases?: DatabaseResource[];
+  /**
+   * Component-scoped rendering: resolved DatabaseResource entries bound to
+   * the component being rendered. Workers see their bound D1s; go services
+   * see their bound postgres DBs. Undefined outside component rendering.
+   */
+  componentDatabases?: DatabaseResource[];
   /** DB-scoped rendering: the database name (e.g. "main") */
   dbName?: string;
   /** DB-scoped rendering: workspace-relative path to the DB directory */

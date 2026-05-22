@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: <%= it.componentName %>-psi-${{ github.ref }}
+  group: frontend-<%= it.componentName %>-psi-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

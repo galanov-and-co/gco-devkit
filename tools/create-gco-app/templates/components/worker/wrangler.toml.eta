@@ -5,6 +5,9 @@ compatibility_date = "2026-01-30"
 compatibility_flags = ["nodejs_compat"]
 
 # Development
+# [dev] port — fixed to 8787 inside docker. Run multiple workers via compose
+# for parallelism; host-side concurrent `wrangler dev` on the same port is
+# unsupported.
 [dev]
 port = 8787
 
@@ -27,7 +30,7 @@ no_bundle = true
 workers_dev = false
 preview_urls = false
 routes = [
-    { pattern = "staging.<%= it.domain %>/edge/*", zone_name = "<%= it.domain %>" }
+    { pattern = "staging.<%= it.domain %>/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
 vars = {}
 
@@ -41,12 +44,13 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
-<% const d1 = it.databases && it.databases.find(db => db.type === 'd1'); -%>
+<% for (const d of (it.componentDatabases || [])) { -%>
 [[env.staging.d1_databases]]
-binding = "DB"
-database_name = "<%= d1 ? d1.name : 'main' %>-db-staging"
+binding = "DB_<%= d.name.toUpperCase() %>"
+database_name = "<%= d.name %>-db-staging"
 database_id = "placeholder-replace-with-staging-id"
 
+<% } -%>
 [env.production]
 name = "<%= it.componentName %>-production"
 main = "dist/index.js"
@@ -54,7 +58,7 @@ no_bundle = true
 workers_dev = false
 preview_urls = false
 routes = [
-    { pattern = "<%= it.domain %>/edge/*", zone_name = "<%= it.domain %>" }
+    { pattern = "<%= it.domain %>/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
 vars = {}
 
@@ -68,19 +72,23 @@ head_sampling_rate = 1
 enabled = true
 head_sampling_rate = 1
 
+<% for (const d of (it.componentDatabases || [])) { -%>
 [[env.production.d1_databases]]
-binding = "DB"
-database_name = "<%= d1 ? d1.name : 'main' %>-db-production"
+binding = "DB_<%= d.name.toUpperCase() %>"
+database_name = "<%= d.name %>-db-production"
 database_id = "placeholder-replace-with-production-id"
 
+<% } -%>
 # --- Bindings ---
 
+<% for (const d of (it.componentDatabases || [])) { -%>
 [[d1_databases]]
-binding = "DB"
-database_name = "<%= d1 ? d1.name : 'main' %>-db"
+binding = "DB_<%= d.name.toUpperCase() %>"
+database_name = "<%= d.name %>-db"
 database_id = "placeholder-replace-with-actual-id"
-migrations_dir = "../../d1/<%= d1 ? d1.name : 'main' %>/public/migrations"
+migrations_dir = "../../d1/<%= d.name %>/public/migrations"
 
+<% } -%>
 # [kv_namespaces]
 # binding = "MY_KV"
 # id = "xxx"

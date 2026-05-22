@@ -2,11 +2,20 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
-import { appendComponent, appendDatabase, appendSchemaToDatabase } from './manifest/write.js';
-import { scaffoldComponent } from './scaffold/component.js';
+import {
+  appendComponent,
+  appendDatabase,
+  appendSchemaToDatabase,
+  updateComponentBindings,
+} from './manifest/write.js';
+import { rescaffoldComponentEta, scaffoldComponent } from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import { updateWorkspace, updateWorkspaceForDatabase } from './scaffold/project-files/workspace.js';
-import { updateCompose, updateComposeForDatabase } from './scaffold/project-files/compose.js';
+import {
+  updateCompose,
+  updateComposeForDatabase,
+  updateComposeForComponent,
+} from './scaffold/project-files/compose.js';
 import { addD1SchemaBinding } from './scaffold/project-files/wrangler.js';
 import {
   updateReleasePlease,
@@ -18,6 +27,104 @@ import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 
 export type ComponentType = Component['type'];
+
+/**
+ * Cross-cutting hooks that fire after a successful `add*` flow. Today only
+ * the component branch emits release-please / lefthook / workflow updates;
+ * database and schema additions intentionally opt out (DBs are private and
+ * not release targets). The dispatch lives in one place so the asymmetry is
+ * structural rather than accidental — future enrollment is a single flip.
+ */
+type AfterAddKind = 'component' | 'database' | 'schema';
+
+interface AfterAddComponentPayload {
+  component: Component;
+  hadWorkerOrGoBefore: boolean;
+  hasComponentType: { frontend: boolean; worker: boolean; go: boolean };
+  context: TemplateContext;
+  skipWorkflowRender: boolean;
+}
+
+async function afterAddComponent(
+  projectRoot: string,
+  payload: AfterAddComponentPayload,
+): Promise<{ workflowFiles: string[] }> {
+  await updateReleasePlease(projectRoot, payload.component);
+  await updateReleasePleaseManifest(projectRoot, payload.component);
+  await updateLefthook(projectRoot, payload.component, {
+    hadWorkerOrGoBefore: payload.hadWorkerOrGoBefore,
+    hasComponentType: payload.hasComponentType,
+  });
+  const workflowFiles = payload.skipWorkflowRender
+    ? []
+    : await renderWorkflows(projectRoot, payload.context);
+  return { workflowFiles };
+}
+
+async function afterAdd(
+  projectRoot: string,
+  kind: AfterAddKind,
+  payload: AfterAddComponentPayload | null,
+): Promise<{ workflowFiles: string[] }> {
+  if (kind === 'component') {
+    if (!payload) {
+      throw new Error('afterAdd("component", ...) requires a payload');
+    }
+    return afterAddComponent(projectRoot, payload);
+  }
+  // 'database' and 'schema': no cross-cutting hooks today. The seam is in
+  // place so future enrollment (e.g. release-please for D1 schema packages)
+  // requires changing only this dispatch.
+  return { workflowFiles: [] };
+}
+
+/**
+ * Map a component type to the DB type it can bind to.
+ * Workers bind D1; go services bind postgres; frontends bind nothing.
+ */
+function bindableDbType(componentType: ComponentType): DatabaseType | null {
+  if (componentType === 'worker') return 'd1';
+  if (componentType === 'go') return 'postgres';
+  return null;
+}
+
+/**
+ * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
+ * Throws if a declared binding name doesn't exist in the manifest's databases.
+ */
+export function resolveComponentDatabases(
+  component: Component,
+  allDatabases: DatabaseResource[],
+): DatabaseResource[] {
+  const names = component.databases ?? [];
+  if (names.length === 0) return [];
+  const resolved: DatabaseResource[] = [];
+  for (const name of names) {
+    const db = allDatabases.find((d) => d.name === name);
+    if (!db) {
+      throw new Error(
+        `Component "${component.type}/${component.name}" binds database "${name}" which is not declared in the manifest.`,
+      );
+    }
+    resolved.push(db);
+  }
+  return resolved;
+}
+
+/**
+ * Infer an implicit binding for a worker/go component: if the component has no
+ * explicit `databases` field AND exactly one DB of the matching type exists,
+ * bind it. Otherwise return [] (no binding).
+ */
+export function inferImplicitBinding(
+  componentType: ComponentType,
+  allDatabases: DatabaseResource[],
+): string[] {
+  const dbType = bindableDbType(componentType);
+  if (!dbType) return [];
+  const matching = allDatabases.filter((d) => d.type === dbType);
+  return matching.length === 1 ? [matching[0]!.name] : [];
+}
 
 /**
  * Resolve the filesystem path for a component given its type and name.
@@ -63,6 +170,13 @@ export interface AddComponentOptions {
   skipInstall?: boolean;
   /** Skip workflow rendering (used by createProject(), which renders once at the end) */
   skipWorkflowRender?: boolean;
+  /**
+   * Explicit database bindings for this component. Workers bind D1 names;
+   * go services bind postgres names. If omitted, the component inherits
+   * an implicit single-DB binding when exactly one DB of the matching type
+   * exists in the manifest.
+   */
+  databases?: string[];
 }
 
 export interface AddComponentResult {
@@ -113,7 +227,40 @@ export async function addComponent(
     );
   }
 
-  const component: Component = { type, name, path: componentPath };
+  // Resolve bindings: explicit > implicit single-DB > none.
+  const dbType = bindableDbType(type);
+  let bindings: string[] | undefined;
+  if (options.databases !== undefined) {
+    if (dbType === null && options.databases.length > 0) {
+      throw new Error(
+        `Component type "${type}" cannot bind databases.`,
+      );
+    }
+    for (const dbName of options.databases) {
+      const db = manifest.spec.databases.find((d) => d.name === dbName);
+      if (!db) {
+        throw new Error(
+          `Cannot bind component "${type}/${name}" to database "${dbName}": no such database in the manifest.`,
+        );
+      }
+      if (dbType && db.type !== dbType) {
+        throw new Error(
+          `Component "${type}/${name}" can only bind databases of type "${dbType}"; "${dbName}" is "${db.type}".`,
+        );
+      }
+    }
+    bindings = options.databases;
+  } else if (dbType) {
+    const implicit = inferImplicitBinding(type, manifest.spec.databases);
+    bindings = implicit.length > 0 ? implicit : undefined;
+  }
+
+  const component: Component = {
+    type,
+    name,
+    path: componentPath,
+    ...(bindings ? { databases: bindings } : {}),
+  };
 
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
@@ -124,6 +271,11 @@ export async function addComponent(
     go: allComponentsAfterAdd.some((c) => c.type === 'go'),
   };
 
+  const componentDatabases = resolveComponentDatabases(
+    component,
+    manifest.spec.databases,
+  );
+
   const context: TemplateContext = {
     projectName: manifest.name,
     org: manifest.spec.org,
@@ -133,6 +285,7 @@ export async function addComponent(
     componentPath,
     components: allComponentsAfterAdd,
     databases: manifest.spec.databases,
+    componentDatabases,
     hasComponentType,
   };
 
@@ -145,23 +298,21 @@ export async function addComponent(
 
   // 6. Update config files
   await updateWorkspace(projectRoot, component);
-  await updateCompose(projectRoot, component);
-  await updateReleasePlease(projectRoot, component);
-  await updateReleasePleaseManifest(projectRoot, component);
+  await updateCompose(projectRoot, component, manifest.spec.databases);
 
+  // 7. Cross-cutting hooks (release-please / lefthook / workflows)
   const hadWorkerOrGoBefore = manifest.spec.components.some(
     (c) => c.type === 'worker' || c.type === 'go',
   );
-  await updateLefthook(projectRoot, component, {
+  const { workflowFiles } = await afterAdd(projectRoot, 'component', {
+    component,
     hadWorkerOrGoBefore,
     hasComponentType,
+    context,
+    skipWorkflowRender: options.skipWorkflowRender ?? false,
   });
 
-  const workflowFiles = options.skipWorkflowRender
-    ? []
-    : await renderWorkflows(projectRoot, context);
-
-  // 7. Append component to manifest
+  // 8. Append component to manifest
   await appendComponent(projectRoot, manifest, component);
 
   return {
@@ -191,11 +342,26 @@ export interface AddDatabaseResult {
  * 4. Update pnpm-workspace.yaml
  * 5. Append DB resource to manifest
  */
+/**
+ * Database names must be valid identifiers. Workers derive their D1 binding
+ * name as `DB_<NAME_UPPERCASE>` and Cloudflare wrangler.toml requires
+ * `^[A-Z][A-Z0-9_]*$` for binding identifiers. Reject hyphens / leading
+ * digits / other invalid characters at create time so the rendered
+ * wrangler.toml is always valid.
+ */
+const VALID_DB_NAME = /^[a-z][a-z0-9_]*$/;
+
 export async function addDatabase(
   type: DatabaseType,
   name: string,
   options: AddDatabaseOptions = {},
 ): Promise<AddDatabaseResult> {
+  if (!VALID_DB_NAME.test(name)) {
+    throw new Error(
+      `Database name "${name}" is invalid. Use lowercase letters, digits, and underscores; must start with a letter.`,
+    );
+  }
+
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
@@ -245,6 +411,9 @@ export async function addDatabase(
 
   await updateWorkspaceForDatabase(projectRoot, db);
   await updateComposeForDatabase(projectRoot, db);
+
+  // Cross-cutting hooks (no-op for databases today; seam exists for future enrollment).
+  await afterAdd(projectRoot, 'database', null);
 
   await appendDatabase(projectRoot, manifest, db);
 
@@ -325,7 +494,117 @@ export async function addSchema(
     await addD1SchemaBinding(wranglerPath, schemaName, dbName);
   }
 
+  // Cross-cutting hooks (no-op for schemas today; seam exists for future enrollment).
+  await afterAdd(projectRoot, 'schema', null);
+
   await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
 
   return { projectRoot, db, schemaName, scaffoldedFiles };
+}
+
+export interface AddBindingOptions {
+  /** Override the project root (defaults to walking up from cwd) */
+  projectRoot?: string;
+}
+
+export interface AddBindingResult {
+  projectRoot: string;
+  component: Component;
+  db: DatabaseResource;
+}
+
+/**
+ * Bind a worker to a D1 (or a go service to a postgres DB).
+ *
+ * Mutates `.gco.spec.json.components[i].databases`, then re-runs the
+ * compose-level update so the change is reflected on disk. Worker-side
+ * wrangler.toml / package.json / env.ts iteration happens at re-render
+ * time (templates iterate `componentDatabases`).
+ */
+export async function addBinding(
+  componentName: string,
+  dbName: string,
+  options: AddBindingOptions = {},
+): Promise<AddBindingResult> {
+  const projectRoot =
+    options.projectRoot ?? (await findProjectRoot(process.cwd()));
+
+  const manifest = await readManifest(projectRoot);
+
+  const component = manifest.spec.components.find((c) => c.name === componentName);
+  if (!component) {
+    throw new Error(`Component "${componentName}" not found in manifest.`);
+  }
+
+  const dbType = bindableDbType(component.type);
+  if (!dbType) {
+    throw new Error(
+      `Component type "${component.type}" cannot bind databases.`,
+    );
+  }
+
+  const db = manifest.spec.databases.find((d) => d.name === dbName);
+  if (!db) {
+    throw new Error(`Database "${dbName}" not found in manifest.`);
+  }
+
+  if (db.type !== dbType) {
+    throw new Error(
+      `Component "${component.type}/${component.name}" can only bind databases of type "${dbType}"; "${dbName}" is "${db.type}".`,
+    );
+  }
+
+  const existing = component.databases ?? [];
+  if (existing.includes(dbName)) {
+    throw new Error(
+      `Component "${component.type}/${component.name}" is already bound to "${dbName}".`,
+    );
+  }
+
+  const updatedBindings = [...existing, dbName];
+  const updatedManifest = await updateComponentBindings(
+    projectRoot,
+    manifest,
+    component.name,
+    updatedBindings,
+  );
+
+  const updatedComponent: Component = {
+    ...component,
+    databases: updatedBindings,
+  };
+
+  // Re-run compose for the component so go-side DB env reflects the binding.
+  // Worker-side compose is binding-independent; this is a no-op there today.
+  await updateComposeForComponent(projectRoot, updatedComponent, updatedManifest.spec.databases);
+
+  // Re-render the component's .eta templates so per-binding files (worker
+  // wrangler.toml, package.json, env.ts, eslint.config.js, architecture
+  // tests) iterate the new componentDatabases. Static files are untouched.
+  const componentDatabases = resolveComponentDatabases(
+    updatedComponent,
+    updatedManifest.spec.databases,
+  );
+  const allComponents = updatedManifest.spec.components.map((c) =>
+    c.name === updatedComponent.name ? updatedComponent : c,
+  );
+  const rerenderContext: TemplateContext = {
+    projectName: updatedManifest.name,
+    org: updatedManifest.spec.org,
+    orgRepo: `${updatedManifest.spec.org}/${updatedManifest.name}`,
+    domain: updatedManifest.spec.domain,
+    componentName: updatedComponent.name,
+    componentPath: updatedComponent.path,
+    components: allComponents,
+    databases: updatedManifest.spec.databases,
+    componentDatabases,
+    hasComponentType: {
+      frontend: allComponents.some((c) => c.type === 'frontend'),
+      worker: allComponents.some((c) => c.type === 'worker'),
+      go: allComponents.some((c) => c.type === 'go'),
+    },
+  };
+  await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+
+  return { projectRoot, component: updatedComponent, db };
 }

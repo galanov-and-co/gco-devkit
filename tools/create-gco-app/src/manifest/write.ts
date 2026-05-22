@@ -60,6 +60,34 @@ export async function appendDatabase(
 }
 
 /**
+ * Replace a component's `databases` binding list and write the manifest back.
+ * Throws if no component with the given name exists.
+ */
+export async function updateComponentBindings(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  componentName: string,
+  databases: string[],
+): Promise<ProjectManifest> {
+  if (!manifest.spec.components.some((c) => c.name === componentName)) {
+    throw new Error(`No component named "${componentName}" found in the manifest.`);
+  }
+
+  const components = manifest.spec.components.map((c) => {
+    if (c.name !== componentName) return c;
+    return { ...c, databases };
+  });
+
+  const updated: ProjectManifest = {
+    ...manifest,
+    spec: { ...manifest.spec, components },
+  };
+
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
+/**
  * Append a schema name to an existing database entry and write it back.
  * Throws if no database with the given name exists.
  */

@@ -33,7 +33,22 @@ export async function createWorkersRuntimeConfig(
 
 async function getWorkersMigrations(projectRoot: string): Promise<WorkersMigrations> {
   if (!workersMigrationsPromise) {
-    workersMigrationsPromise = readD1Migrations(path.join(projectRoot, '../../d1/main/migrations'));
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length === 0) { -%>
+    // No bound D1 databases — emit an empty migration array.
+    workersMigrationsPromise = Promise.resolve([] as unknown as WorkersMigrations);
+<% } else { -%>
+    workersMigrationsPromise = (async () => {
+      const allMigrations: WorkersMigrations[] = await Promise.all([
+<% for (const d of dbs) { -%>
+<% for (const schema of (d.schemas || ['public'])) { -%>
+        readD1Migrations(path.join(projectRoot, '../../d1/<%= d.name %>/<%= schema %>/migrations')),
+<% } -%>
+<% } -%>
+      ]);
+      return allMigrations.flat() as WorkersMigrations;
+    })();
+<% } -%>
   }
 
   return workersMigrationsPromise;

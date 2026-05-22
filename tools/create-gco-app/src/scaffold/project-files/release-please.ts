@@ -16,9 +16,9 @@ function releaseTypeFor(type: Component['type']): string {
 }
 
 function componentId(component: Component): string {
-  // frontend/main → frontend-main, edge/workers/api → api
-  const parts = component.path.split('/');
-  return parts[parts.length - 1] ?? component.name;
+  // Uniform `<type>-<name>` across all component types. Disambiguates
+  // cross-type same-name (worker:api + go:api both produced "api" before).
+  return `${component.type}-${component.name}`;
 }
 
 /**

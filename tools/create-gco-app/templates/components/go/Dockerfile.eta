@@ -27,14 +27,14 @@ FROM base AS build
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /api ./cmd/...
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /<%= it.componentName %> ./cmd/...
 
 # --- Production stage: minimal runtime image ---
 FROM alpine:3.23 AS production
 
 RUN apk add --no-cache ca-certificates tzdata
 
-COPY --from=build /api /usr/local/bin/api
+COPY --from=build /<%= it.componentName %> /usr/local/bin/<%= it.componentName %>
 
 # Non-root user
 RUN addgroup -S app && adduser -S app -G app
@@ -42,4 +42,4 @@ USER app
 
 EXPOSE 8080
 
-ENTRYPOINT ["api"]
+ENTRYPOINT ["<%= it.componentName %>"]

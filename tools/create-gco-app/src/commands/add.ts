@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { addComponent, addDatabase, addSchema } from '../add.js';
+import { addBinding, addComponent, addDatabase, addSchema } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
 
@@ -9,9 +9,25 @@ const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 export function registerAdd(program: Command): void {
   program
     .command('add <verb> <arg1> [arg2]')
-    .description('Add a component, database, or schema to an existing project')
+    .description('Add a component, database, schema, or binding to an existing project')
     .action(async (verb: string, arg1: string, arg2?: string) => {
-      if (verb === 'database') {
+      if (verb === 'binding') {
+        if (!arg2) {
+          console.error(`Usage: add binding <componentName> <dbName>`);
+          process.exit(1);
+        }
+
+        try {
+          const result = await addBinding(arg1, arg2);
+          console.log(
+            `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (verb === 'database') {
         // arg1 = d1|postgres, arg2 = db name
         if (!DATABASE_TYPES.includes(arg1 as DatabaseType) || !arg2) {
           console.error(`Usage: add database <d1|postgres> <name>`);
@@ -75,7 +91,7 @@ export function registerAdd(program: Command): void {
         }
       } else {
         console.error(
-          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema`,
+          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding`,
         );
         process.exit(1);
       }

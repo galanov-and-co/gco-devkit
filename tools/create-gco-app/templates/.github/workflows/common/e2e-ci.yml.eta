@@ -22,12 +22,26 @@ on:
 permissions:
   contents: read
 
+<% const frontendComps = it.components.filter(c => c.type === 'frontend'); -%>
 jobs:
+<% if (frontendComps.length > 0) { -%>
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+<% for (const comp of frontendComps) { -%>
+          - frontend-path: <%= comp.path %>
+            name: <%= comp.name %>
+<% } -%>
+    name: e2e (${{ matrix.name }})
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/e2e/ci.yml@v1
+    with:
+      e2e-path: e2e
+      frontend-path: ${{ matrix.frontend-path }}
+<% } else { -%>
   e2e:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/e2e/ci.yml@v1
     with:
       e2e-path: e2e
-<% if (it.hasComponentType.frontend) { -%>
-<% const feComp = it.components.find(c => c.type === 'frontend'); -%>
-      frontend-path: <%= feComp.path %>
 <% } -%>

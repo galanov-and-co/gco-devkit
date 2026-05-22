@@ -1,6 +1,6 @@
 run:
   timeout: 5m
-  go: "1.25"
+  go: "<%= it.dependencies.go.version %>"
 
 linters:
   disable-all: true

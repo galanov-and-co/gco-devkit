@@ -9,8 +9,9 @@
  * 5. Write initial assembled config files
  * 6. Add components via addComponent()
  * 7. Render GitHub workflows from templates/.github/workflows/
- * 8. pnpm install (if options.install)
- * 9. git init + initial commit (if options.git)
+ * 8. go mod tidy in each go component (best-effort)
+ * 9. pnpm install (if options.install)
+ * 10. git init + initial commit (if options.git)
  */
 
 import {
@@ -170,10 +171,17 @@ async function scaffoldRoot(
   const rootTemplateDir = path.join(TEMPLATES_DIR, 'root');
   const allFiles = await collectFiles(rootTemplateDir);
 
+  // Gate: per-project OpenAPI specs only emit when at least one consumer
+  // (worker → orval, go → oapi-codegen) is requested.
+  const hasOpenapiConsumer = Boolean(
+    context.hasComponentType?.worker || context.hasComponentType?.go,
+  );
+
   for (const relPath of allFiles) {
     // `.gitkeep` files are git placeholders for empty template dirs — never copy
     if (path.basename(relPath) === '.gitkeep') continue;
     if (ROOT_SKIP_ALWAYS.has(relPath)) continue;
+    if (relPath.startsWith('packages/openapi/') && !hasOpenapiConsumer) continue;
 
     const destRelPath = stripEta(relPath);
     const srcPath = path.join(rootTemplateDir, relPath);
@@ -238,45 +246,23 @@ async function writeInitialConfigs(
   });
   await writeFile(path.join(targetDir, 'compose.yaml'), composeContent, 'utf-8');
 
-  // lefthook.yml — minimal structure
-  const lefthookContent = [
-    '# glob matcher has unique behavior: to match 0 or more depth directories we use /*.{} e.g.,',
-    '# to match .ts files in frontend/src we should use frontend/src/*.{ts}',
-    'glob_matcher: gobwas',
-    '',
-    'pre-commit:',
-    '  parallel: true',
-    '  commands:',
-    '    # Utils pre-commit hooks',
-    '    utils-format:',
-    "      root: 'utils'",
-    "      glob: 'utils/*.{ts,js,json}'",
-    '      stage_fixed: true',
-    '      run: pnpm prettier --write {staged_files}',
-    '',
-    '    utils-lint-code:',
-    "      root: 'utils'",
-    "      glob: 'utils/*.{ts}'",
-    '      stage_fixed: true',
-    '      run: pnpm eslint --fix {staged_files}',
-    '',
-    '    utils-lint-tsc:',
-    "      root: 'utils'",
-    "      glob: 'utils/*.{ts}'",
-    '      run: pnpm lint:tsc',
-    '',
-    '',
-    'pre-push:',
-    '  parallel: true',
-    '  commands: {}',
-    '',
-    'commit-msg:',
-    '  commands:',
-    '    # Conventional commit format validation',
-    '    commitlint:',
-    '      run: npx commitlint --edit $1',
-    '',
-  ].join('\n');
+  // lefthook.yml — render from template so the per-template defaults
+  // (notably the gco-doctor pre-push hook) survive. `updateLefthook` then
+  // amends per-component hooks during addComponent.
+  const lefthookTemplatePath = path.join(
+    TEMPLATES_DIR,
+    'root',
+    'lefthook.yml.eta',
+  );
+  const lefthookContent = await renderTemplate(lefthookTemplatePath, {
+    ...context,
+    components: [],
+    hasComponentType: {
+      frontend: false,
+      worker: false,
+      go: false,
+    },
+  });
   await writeFile(
     path.join(targetDir, 'lefthook.yml'),
     lefthookContent,
@@ -347,6 +333,34 @@ async function runPnpmInstall(targetDir: string): Promise<void> {
       }
     });
   });
+}
+
+// ─── go mod tidy ─────────────────────────────────────────────────────────────
+
+/**
+ * Run `go mod tidy` in each go component directory.
+ *
+ * Each go component scaffolds a `go.mod` (rendered from `go.mod.eta`) but no
+ * `go.sum`. Without `go mod tidy`, the very first `go build` / `golangci-lint`
+ * / CI run fails because dependencies aren't pinned. Run after components are
+ * scaffolded so `go.sum` exists in the initial git commit.
+ *
+ * Tolerant: if `go` isn't installed, warn and continue — scaffolding still
+ * succeeds and the user can run `go mod tidy` themselves later.
+ */
+async function runGoModTidy(
+  targetDir: string,
+  goComponents: Component[],
+): Promise<void> {
+  for (const component of goComponents) {
+    const cwd = path.join(targetDir, component.path);
+    try {
+      await execFileAsync('go', ['mod', 'tidy'], { cwd });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`go mod tidy failed for ${cwd}: ${message}`);
+    }
+  }
 }
 
 // ─── git init ────────────────────────────────────────────────────────────────
@@ -469,12 +483,18 @@ export async function createProject(options: CreateOptions): Promise<void> {
   // 9. Render GitHub workflows once at the end (after all components are added)
   await renderWorkflows(targetDir, rootContext);
 
-  // 10. pnpm install
+  // 10. go mod tidy for each go component (generates go.sum)
+  const goComponents = requestedComponents.filter((c) => c.type === 'go');
+  if (goComponents.length > 0) {
+    await runGoModTidy(targetDir, goComponents);
+  }
+
+  // 11. pnpm install
   if (install) {
     await runPnpmInstall(targetDir);
   }
 
-  // 11. git init
+  // 12. git init
   if (git) {
     await runGitInit(targetDir);
   }

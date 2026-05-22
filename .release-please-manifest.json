@@ -12,5 +12,8 @@
   "tools/check-stale-overrides": "1.0.0",
   "tools/capture-animation": "1.0.0",
   "tools/create-gco-app": "1.2.0",
+  "tools/gco-doctor": "1.0.0",
+  "tools/d1-migrate": "1.0.0",
+  "tools/postgres-migrate": "1.0.0",
   "docs/gco": "1.0.0"
 }

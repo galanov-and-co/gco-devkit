@@ -2,7 +2,7 @@
  * Architectural fitness tests.
  *
  * Validates structural rules across domain modules:
- * - Schema ownership: modules import only their own `@d1/main/schema` sub-path
+ * - Schema ownership: modules import only their own schema sub-path
  * - Dependency direction: no circular dependencies between domain modules
  * - No deep imports: cross-module imports use barrel exports only
  * - Cross-domain SQL: modules reference only their own `domain__` prefixed tables
@@ -21,8 +21,14 @@ declare const __ARCH_IMPORTS__: ArchImportEntry[];
 declare const __MODULE_IMPORTS__: ModuleImportEntry[];
 declare const __SQL_STRINGS__: SqlStringEntry[];
 
-/** Base schema package path used by all domain imports. */
-const SCHEMA_PACKAGE = '@d1/main/schema';
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length > 0) { -%>
+/** Schema package paths owned by this worker (one per bound D1). */
+const SCHEMA_PACKAGES = [
+<% for (const d of dbs) { -%>
+  '@d1/<%= d.name %>/schema',
+<% } -%>
+] as const;
 
 describe('architectural fitness: schema ownership', () => {
   it('should have schema import data (zero or more entries)', () => {
@@ -32,25 +38,30 @@ describe('architectural fitness: schema ownership', () => {
   for (const entry of __ARCH_IMPORTS__) {
     for (const importPath of entry.imports) {
       const label = `${entry.domain}/${entry.file}`;
+      const matchedPkg = SCHEMA_PACKAGES.find(
+        (pkg) => importPath === pkg || importPath.startsWith(pkg + '/'),
+      );
 
-      if (importPath === SCHEMA_PACKAGE) {
+      if (!matchedPkg) continue;
+
+      if (importPath === matchedPkg) {
         // Bare barrel import — not allowed in template (no exemptions configured)
         it(`${label} should not use bare schema import`, () => {
           expect.fail(
             `Module '${entry.domain}' uses bare import '${importPath}'. ` +
-              `Use '${SCHEMA_PACKAGE}/${entry.domain}' instead to preserve domain ownership boundaries.`,
+              `Use '${matchedPkg}/${entry.domain}' instead to preserve domain ownership boundaries.`,
           );
         });
-      } else if (importPath.startsWith(SCHEMA_PACKAGE + '/')) {
+      } else {
         // Sub-path import — must match the file's own domain
-        const schemaDomain = importPath.slice(SCHEMA_PACKAGE.length + 1);
+        const schemaDomain = importPath.slice(matchedPkg.length + 1);
 
         it(`${label} should only import from its own schema (${entry.domain})`, () => {
           expect(
             schemaDomain,
             `Cross-domain schema import detected in '${label}': ` +
               `imports '${importPath}' but belongs to domain '${entry.domain}'. ` +
-              `Each domain module must only import from '${SCHEMA_PACKAGE}/${entry.domain}'.`,
+              `Each domain module must only import from '${matchedPkg}/${entry.domain}'.`,
           ).toBe(entry.domain);
         });
       }
@@ -58,6 +69,14 @@ describe('architectural fitness: schema ownership', () => {
   }
 });
 
+<% } else { -%>
+describe('architectural fitness: schema ownership', () => {
+  it('has no schema ownership rule (worker has no bound D1 databases)', () => {
+    expect(__ARCH_IMPORTS__.length).toBeGreaterThanOrEqual(0);
+  });
+});
+
+<% } -%>
 // ---------------------------------------------------------------------------
 // Dependency direction — no cycles between domain modules (workers-modulith.md § 9)
 // ---------------------------------------------------------------------------
@@ -111,8 +130,8 @@ describe('architectural fitness: dependency direction (no cycles)', () => {
           const cycleStartIndex = cyclePath.indexOf(cycleStart);
           const cycle = cyclePath.slice(cycleStartIndex);
           expect.fail(
-            `Circular dependency detected: ${cycle.join(' \u2192 ')}. ` +
-              'Domain modules must form a directed acyclic graph (see workers-modulith.md \u00A7 9).',
+            `Circular dependency detected: ${cycle.join(' → ')}. ` +
+              'Domain modules must form a directed acyclic graph (see workers-modulith.md § 9).',
           );
         }
       }
@@ -138,7 +157,7 @@ describe('architectural fitness: no deep imports', () => {
         .join('\n');
       expect.fail(
         `Deep cross-module imports detected:\n${details}\n` +
-          'Use barrel imports (@/{module}) instead (see workers-modulith.md \u00A7 2).',
+          'Use barrel imports (@/{module}) instead (see workers-modulith.md § 2).',
       );
     }
   });
@@ -162,7 +181,7 @@ describe('architectural fitness: cross-domain SQL strings', () => {
         expect.fail(
           `File '${entry.module}/${entry.file}' contains SQL referencing foreign domain tables: ` +
             `${foreignPrefixes.join(', ')}. ` +
-            `Only '${ownPrefix}' prefixed tables are allowed (see modulith.md \u00A7 7).`,
+            `Only '${ownPrefix}' prefixed tables are allowed (see modulith.md § 7).`,
         );
       });
     }

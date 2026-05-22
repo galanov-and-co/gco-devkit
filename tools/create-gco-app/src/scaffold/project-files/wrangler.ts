@@ -1,6 +1,23 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { stringify, parse } from 'smol-toml';
 
+/**
+ * Docstring header re-emitted after smol-toml rewrites strip all comments.
+ *
+ * Mirrors the head of `templates/databases/d1/wrangler.toml.eta` so a user
+ * reading the rewritten file still understands its purpose. `<dbName>` is
+ * interpolated from the caller.
+ */
+function buildHeaderComment(dbName: string): string {
+  return [
+    '# Migration-only wrangler.toml — do not add runtime bindings here.',
+    '# Workers bind DB at runtime in their own wrangler.toml.',
+    `# Run \`create-gco-app add schema ${dbName} <name>\` to add a schema.`,
+    '',
+    '',
+  ].join('\n');
+}
+
 interface D1Binding {
   binding: string;
   database_name: string;
@@ -72,5 +89,8 @@ export async function addD1SchemaBinding(
     }
   }
 
-  await writeFile(wranglerPath, stringify(config as Record<string, unknown>), 'utf-8');
+  // smol-toml strips comments on round-trip; re-emit the docstring header so
+  // the rewritten file still self-documents (audit finding #40).
+  const body = stringify(config as Record<string, unknown>);
+  await writeFile(wranglerPath, `${buildHeaderComment(dbName)}${body}`, 'utf-8');
 }

@@ -116,17 +116,46 @@ describe('frontend component templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'components/frontend/package.json.eta');
-    expect(output).toContain('"api"');
+    expect(output).toContain('"@frontend/api"');
     expect(output).toContain('test.dev');
   });
 
-  it('renders psi.config.json.eta with domain', async () => {
+  it('renders psi.config.json.eta with domain + per-component path', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/psi.config.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'components/frontend/psi.config.json.eta');
     expect(output).toContain('test.dev');
     expect(output).toContain('thresholds');
+    // Multi-frontend safety: target the per-component path so deploys don't collide.
+    expect(output).toContain('https://test.dev/api');
+  });
+
+  it('renders Dockerfile.eta with component path (no hardcoded "frontend/")', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'main',
+      componentPath: 'frontend/main',
+    });
+
+    assertNoUnprocessedTags(output, 'components/frontend/Dockerfile.eta');
+    expect(output).toContain('WORKDIR /app/frontend/main');
+    expect(output).toContain('pnpm install --frozen-lockfile --filter ./frontend/main...');
+    expect(output).toContain('COPY frontend/main/ ./frontend/main/');
+  });
+
+  it('renders astro.config.ts.eta with per-component base + outDir', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/astro.config.ts.eta');
+    const output = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'main',
+      componentPath: 'frontend/main',
+    });
+
+    assertNoUnprocessedTags(output, 'components/frontend/astro.config.ts.eta');
+    expect(output).toContain("base: '/main'");
+    expect(output).toContain("outDir: 'dist/main/'");
   });
 
   it('renders BaseLayout.astro.eta with component name', async () => {
@@ -160,7 +189,7 @@ describe('worker component templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'components/worker/package.json.eta');
-    expect(output).toContain('"api"');
+    expect(output).toContain('"@worker/api"');
     expect(output).toContain('wrangler');
   });
 
@@ -189,7 +218,7 @@ describe('worker component templates', () => {
 
     assertNoUnprocessedTags(output, 'components/worker/src/index.ts.eta');
     expect(output).toContain('createApp');
-    expect(output).toContain('/edge');
+    expect(output).toContain("basePath('/api')");
   });
 
   it('renders worker ci.yml.eta with component name and path', async () => {
@@ -236,6 +265,52 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('edge/workers/api');
+  });
+
+  it('renders Dockerfile.eta with component name as binary', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/go/Dockerfile.eta');
+    expect(output).toContain('go build -ldflags="-s -w" -o /api ./cmd/...');
+    expect(output).toContain('COPY --from=build /api /usr/local/bin/api');
+    expect(output).toContain('ENTRYPOINT ["api"]');
+  });
+
+  it('renders Makefile.eta with component name as binary + tmp dir', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Makefile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/go/Makefile.eta');
+    expect(output).toContain('go build -o bin/api ./cmd/...');
+    expect(output).toContain('docker build -t api .');
+    expect(output).toContain('/tmp/api-gen-check');
+  });
+
+  it('renders .golangci.yml.eta with go version', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/.golangci.yml.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/go/.golangci.yml.eta');
+    expect(output).toMatch(/go: "\d+\.\d+(?:\.\d+)?"/);
+  });
+
+  it('renders oapi-codegen.yaml.eta with component name as package', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/oapi-codegen.yaml.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/go/oapi-codegen.yaml.eta');
+    expect(output).toContain('package: api');
+    expect(output).toContain('Run: make openapi-codegen');
+  });
+
+  it('renders sqlc.yaml.eta without legacy module references', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/sqlc.yaml.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/go/sqlc.yaml.eta');
+    expect(output).toContain('sql: []');
+    expect(output).not.toContain('modules/users/data/migrations');
   });
 });
 

@@ -87,6 +87,13 @@ export async function scaffoldComponent(
 
     await mkdir(path.dirname(destPath), { recursive: true });
 
+    // Skip .gitkeep — component root dirs are populated with real files, so
+    // an empty `.gitkeep` next to `src/`, `cmd/`, etc. is just noise.
+    // Database scaffolder keeps `.gitkeep` because `migrations/` is empty.
+    if (path.basename(relPath) === '.gitkeep') {
+      continue;
+    }
+
     const srcStat = await lstat(srcPath);
     if (srcStat.isSymbolicLink()) {
       await symlink(await readlink(srcPath), destPath);
@@ -101,4 +108,37 @@ export async function scaffoldComponent(
   }
 
   return { componentFiles };
+}
+
+/**
+ * Re-render the component's `.eta` templates in place, leaving static files
+ * untouched. Used by binding-change flows so worker-side wrangler.toml,
+ * package.json, env.ts, etc. pick up the new `componentDatabases` iteration
+ * without clobbering user customizations to static files.
+ */
+export async function rescaffoldComponentEta(
+  projectRoot: string,
+  component: Component,
+  context: TemplateContext,
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const componentDestDir = path.join(projectRoot, component.path);
+
+  const allFiles = await collectFiles(templateDir);
+  const rendered: string[] = [];
+
+  for (const relPath of allFiles) {
+    if (!relPath.endsWith('.eta')) continue;
+
+    const srcPath = path.join(templateDir, relPath);
+    const destRelPath = stripEtaExtension(relPath);
+    const destPath = path.join(componentDestDir, destRelPath);
+
+    await mkdir(path.dirname(destPath), { recursive: true });
+    const renderedContent = await renderTemplate(srcPath, context);
+    await writeFile(destPath, renderedContent, 'utf-8');
+    rendered.push(path.join(component.path, destRelPath));
+  }
+
+  return rendered;
 }

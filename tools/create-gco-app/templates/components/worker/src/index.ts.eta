@@ -5,8 +5,8 @@ import type { AppBindings } from './env.js';
 import { validateEnv } from './env.js';
 
 export function createApp(): Hono<AppBindings> {
-  // basePath('/edge') matches the Cloudflare route pattern (domain.com/edge/*).
-  const app = new Hono<AppBindings>().basePath('/edge');
+  // basePath('/<%= it.componentName %>') matches the Cloudflare route pattern (domain.com/<%= it.componentName %>/*).
+  const app = new Hono<AppBindings>().basePath('/<%= it.componentName %>');
 
   // Middleware stack: env validation
   let envValidated = false;

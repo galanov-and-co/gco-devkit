@@ -128,10 +128,10 @@ describe('computeCompletions — create', () => {
 });
 
 describe('computeCompletions — add', () => {
-  it('emits the 5 verbs at the verb position', async () => {
+  it('emits the 6 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['database', 'frontend', 'go', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'frontend', 'go', 'schema', 'worker'].sort(),
     );
   });
 

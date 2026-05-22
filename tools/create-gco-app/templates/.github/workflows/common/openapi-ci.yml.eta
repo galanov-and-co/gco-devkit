@@ -27,13 +27,28 @@ on:
 permissions:
   contents: read
 
+<% const goComps = it.components.filter(c => c.type === 'go'); -%>
 jobs:
+<% if (goComps.length > 0) { -%>
+  ci:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+<% for (const comp of goComps) { -%>
+          - go-version-file: <%= comp.path %>/go.mod
+            go-cache-dependency-path: <%= comp.path %>/go.sum
+            name: <%= comp.name %>
+<% } -%>
+    name: openapi (${{ matrix.name }})
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
+    with:
+      has-backend: true
+      go-version-file: ${{ matrix.go-version-file }}
+      go-cache-dependency-path: ${{ matrix.go-cache-dependency-path }}
+<% } else { -%>
   ci:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
     with:
-      has-backend: <%= it.hasComponentType.go ? 'true' : 'false' %>
-<% if (it.hasComponentType.go) { -%>
-<% const goComp = it.components.find(c => c.type === 'go'); -%>
-      go-version-file: <%= goComp.path %>/go.mod
-      go-cache-dependency-path: <%= goComp.path %>/go.sum
+      has-backend: false
 <% } -%>

@@ -1,0 +1,23 @@
+# Build output
+dist/
+
+# Dependencies
+node_modules/
+
+# Astro generated types
+.astro/
+
+# Reports
+.a11y/
+.performance/
+.psi-reports/
+.seo
+.e2e
+.lighthouseci/
+
+# Caches
+.stylelintcache
+
+# Test artifacts
+.integration-tests/
+.vrt/

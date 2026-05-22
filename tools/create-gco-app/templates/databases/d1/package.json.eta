@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./schema/public": {
-      "import": "./dist/public/schema.js",
-      "types": "./dist/public/schema.d.ts"
+    "./schema/*": {
+      "import": "./dist/*/schema.js",
+      "types": "./dist/*/schema.d.ts"
     }
   },
   "scripts": {

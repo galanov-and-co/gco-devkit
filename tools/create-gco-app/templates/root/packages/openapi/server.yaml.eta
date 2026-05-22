@@ -1,0 +1,10 @@
+# Server API spec (consumed by oapi-codegen for Go services).
+# Run `make openapi-codegen` in a server/ component to regenerate stubs.
+# This is a scaffolded stub — define paths and components.schemas as needed.
+openapi: 3.0.3
+info:
+  title: '<%= it.projectName %> server API'
+  version: 0.0.1
+paths: {}
+components:
+  schemas: {}

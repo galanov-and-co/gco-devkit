@@ -9,7 +9,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { addComponent, addDatabase, addSchema } from './add.js';
+import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
 import { createProject } from './create.js';
 
 /** Minimal fixture package.json (project name + npm metadata only) */
@@ -237,6 +237,9 @@ describe('add worker notifications', () => {
     expect(
       (packages['edge/workers/notifications'] as Record<string, string>)['release-type'],
     ).toBe('node');
+    expect(
+      (packages['edge/workers/notifications'] as Record<string, string>)['component'],
+    ).toBe('worker-notifications');
   });
 
   it('adds CI workflow for worker', async () => {
@@ -284,9 +287,195 @@ describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
     expect(await fileExists(wranglerPath)).toBe(true);
 
     const content = await readText(wranglerPath);
-    expect(content).toContain('binding = "DB"');
+    expect(content).toContain('binding = "DB_MAIN"');
     expect(content).toContain('main-db');
     expect(content).toContain('public/migrations');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 2c. Component ↔ DB binding model (theme C + E)
+// ──────────────────────────────────────────────────────────────
+
+describe('component-to-database binding model', () => {
+  it('implicit-binds a worker to the only D1 in the project', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.component.databases).toEqual(['main']);
+
+    const spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components[0]!.databases).toEqual(['main']);
+  });
+
+  it('implicit-binds a go service to the only postgres in the project', async () => {
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
+
+    expect(result.component.databases).toEqual(['main']);
+  });
+
+  it('does NOT implicit-bind when there are 2+ DBs of the matching type', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.component.databases).toBeUndefined();
+  });
+
+  it('does NOT implicit-bind when there are zero DBs of the matching type', async () => {
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+    expect(result.component.databases).toBeUndefined();
+  });
+
+  it('frontend never gets a databases field', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    expect(result.component.databases).toBeUndefined();
+  });
+
+  it('honors explicit databases option', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    const result = await addComponent('worker', 'api', {
+      projectRoot: tmpDir,
+      databases: ['audit'],
+    });
+
+    expect(result.component.databases).toEqual(['audit']);
+  });
+
+  it('rejects explicit databases for a frontend', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await expect(
+      addComponent('frontend', 'main', {
+        projectRoot: tmpDir,
+        databases: ['main'],
+      }),
+    ).rejects.toThrow(/cannot bind databases/);
+  });
+
+  it('rejects unknown explicit database', async () => {
+    await expect(
+      addComponent('worker', 'api', {
+        projectRoot: tmpDir,
+        databases: ['nonexistent'],
+      }),
+    ).rejects.toThrow(/no such database/);
+  });
+
+  it('rejects cross-type explicit binding (worker→postgres)', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+    await expect(
+      addComponent('worker', 'api', {
+        projectRoot: tmpDir,
+        databases: ['core'],
+      }),
+    ).rejects.toThrow(/can only bind databases of type "d1"/);
+  });
+});
+
+describe('addBinding — post-scaffold worker↔D1 binding', () => {
+  it('binds a worker to a D1 when there are multiple D1s (ambiguous-create case)', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    let spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components[0]!.databases).toBeUndefined();
+
+    const result = await addBinding('api', 'audit', { projectRoot: tmpDir });
+    expect(result.component.databases).toEqual(['audit']);
+    expect(result.db.name).toBe('audit');
+
+    spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components[0]!.databases).toEqual(['audit']);
+  });
+
+  it('appends an additional binding to an already-bound worker', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', {
+      projectRoot: tmpDir,
+      databases: ['main'],
+    });
+
+    await addBinding('api', 'audit', { projectRoot: tmpDir });
+
+    const spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components[0]!.databases).toEqual(['main', 'audit']);
+  });
+
+  it('re-renders wrangler.toml to include the new D1 binding', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    // Ambiguous (2 D1s, no explicit) → no implicit binding, no binding block.
+    let wrangler = await readText(
+      path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'),
+    );
+    expect(wrangler).not.toContain('binding = "DB_MAIN"');
+    expect(wrangler).not.toContain('binding = "DB_AUDIT"');
+
+    await addBinding('api', 'audit', { projectRoot: tmpDir });
+
+    wrangler = await readText(
+      path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'),
+    );
+    expect(wrangler).toContain('binding = "DB_AUDIT"');
+    expect(wrangler).toContain('audit-db');
+  });
+
+  it('rejects re-binding the same DB twice', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    await expect(
+      addBinding('api', 'main', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/already bound/);
+  });
+
+  it('rejects binding for a frontend component', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    await expect(
+      addBinding('main', 'main', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/cannot bind databases/);
+  });
+
+  it('rejects cross-type binding (worker→postgres)', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    await expect(
+      addBinding('api', 'core', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/can only bind databases of type "d1"/);
+  });
+
+  it('rejects binding when component does not exist', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+
+    await expect(
+      addBinding('ghost', 'main', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/Component "ghost" not found/);
+  });
+
+  it('rejects binding when DB does not exist', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    await expect(
+      addBinding('api', 'ghost', { projectRoot: tmpDir }),
+    ).rejects.toThrow(/Database "ghost" not found/);
   });
 });
 
@@ -322,15 +511,29 @@ describe('add go payments', () => {
     // else: workspace file not created at all — also fine
   });
 
-  it('updates compose.yaml with backend service + postgres', async () => {
+  it('updates compose.yaml with backend service (stateless without postgres binding)', async () => {
     await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
     const content = await readText(composePath);
-    expect(content).toContain('payments');
-    expect(content).toContain('postgres');
+    expect(content).toContain('go-payments');
+    // Theme E: stateless go is first-class — no postgres without a binding.
+    expect(content).not.toContain('postgres-');
+    expect(content).not.toContain('DB_PRIMARY_URL');
+  });
+
+  it('updates compose.yaml with backend service + per-DB postgres when bound', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
+
+    const composePath = path.join(tmpDir, 'compose.yaml');
+    const content = await readText(composePath);
+    expect(content).toContain('go-payments');
+    expect(content).toContain('postgres-core');
+    expect(content).toContain('DB_PRIMARY_URL');
+    expect(content).toContain('core_dev');
   });
 
   it('updates release-please with go type', async () => {
@@ -345,6 +548,22 @@ describe('add go payments', () => {
     expect(
       (packages['server/payments'] as Record<string, string>)['release-type'],
     ).toBe('go');
+    expect(
+      (packages['server/payments'] as Record<string, string>)['component'],
+    ).toBe('go-payments');
+  });
+
+  it('produces distinct release-please components when worker and go share a name', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+
+    const config = await readJson(
+      path.join(tmpDir, '.github', 'release-please-config.json'),
+    ) as Record<string, unknown>;
+    const packages = config['packages'] as Record<string, Record<string, string>>;
+
+    expect(packages['edge/workers/api']!['component']).toBe('worker-api');
+    expect(packages['server/api']!['component']).toBe('go-api');
   });
 
   it('does NOT add lefthook hooks for backend', async () => {
@@ -545,14 +764,13 @@ describe('addDatabase postgres core', () => {
     expect(await fileExists(path.join(schemaDir, 'migrations'))).toBe(true);
   });
 
-  it('does NOT add postgres to pnpm-workspace.yaml (Go-managed)', async () => {
+  it('adds postgres to pnpm-workspace.yaml (workspace member like D1)', async () => {
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
     const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
-    if (await fileExists(wsPath)) {
-      const content = await readText(wsPath);
-      expect(content).not.toContain('server/postgres/core');
-    }
+    expect(await fileExists(wsPath)).toBe(true);
+    const content = await readText(wsPath);
+    expect(content).toContain('server/postgres/core');
   });
 
   it('appends postgres database to manifest databases list', async () => {
@@ -627,7 +845,7 @@ describe('migrate-ready barrier', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
 
-    const workerDependsOn = (services['api'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
+    const workerDependsOn = (services['worker-api'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
     expect(workerDependsOn['migrate-ready']).toBeDefined();
     expect(workerDependsOn['d1-migrate-main']).toBeUndefined();
 

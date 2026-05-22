@@ -68,6 +68,21 @@
       "component": "create-gco-app",
       "changelog-path": "CHANGELOG.md"
     },
+    "tools/gco-doctor": {
+      "release-type": "node",
+      "component": "gco-doctor",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "tools/d1-migrate": {
+      "release-type": "node",
+      "component": "d1-migrate",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "tools/postgres-migrate": {
+      "release-type": "node",
+      "component": "postgres-migrate",
+      "changelog-path": "CHANGELOG.md"
+    },
     "docs/gco": {
       "release-type": "node",
       "component": "gco-docs",

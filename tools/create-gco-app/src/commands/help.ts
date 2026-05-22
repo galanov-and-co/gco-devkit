@@ -21,7 +21,7 @@ COMMANDS
       --no-git               Skip git init
 
   add <verb> <arg1> [arg2]
-    Add a component, database, or schema to an existing project.
+    Add a component, database, schema, or binding to an existing project.
     Run from anywhere inside the project tree.
     Forms:
       add frontend <name>                 Astro/React frontend at frontend/<name>/
@@ -29,6 +29,7 @@ COMMANDS
       add go       <name>                 Go service at server/<name>/
       add database <d1|postgres> <name>   New database with a public schema
       add schema   <db-name> <schema>     New schema in an existing database
+      add binding  <component> <db>       Bind a worker→d1 or go→postgres
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

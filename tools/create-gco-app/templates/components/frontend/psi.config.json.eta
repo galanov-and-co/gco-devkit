@@ -1,5 +1,5 @@
 {
-  "urls": [{ "url": "https://<%= it.domain %>/", "label": "Example Page" }],
+  "urls": [{ "url": "https://<%= it.domain %>/<%= it.componentName %>", "label": "Example Page" }],
   "strategies": ["mobile", "desktop"],
   "categories": ["performance", "accessibility", "best-practices", "seo"],
   "concurrency": 2,
