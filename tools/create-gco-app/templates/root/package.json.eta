@@ -3,23 +3,23 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "openapi:codegen": "npx openapi-codegen",
-    "openapi:codegen:check": "npx openapi-codegen --check",
+<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
+    "openapi:codegen": "pnpm exec openapi-codegen",
+    "openapi:codegen:check": "pnpm exec openapi-codegen --check",
+<% } -%>
     "quality:local": "pnpm -r --workspace-concurrency=2 run --if-present quality:local",
     "compliance:licenses": "pnpm -r --workspace-concurrency=2 run --if-present compliance:licenses",
     "format:write": "pnpm -r --workspace-concurrency=2 run --if-present format:write",
     "format:check": "pnpm -r --workspace-concurrency=2 run --if-present format:check",
     "lint:all": "pnpm -r --workspace-concurrency=2 run --if-present lint:all",
-    "db:generate": "pnpm --filter '@d1/*' run db:generate",
 <% for (const comp of (it.components || []).filter(c => c.type === 'go')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
 <% } -%>
     "deps:overrides:check": "pnpm exec check-stale-overrides",
-    "worktree": "tsx utils/worktree/create-worktree.ts",
+    "worktree": "pnpm exec create-worktree",
     "stack:up": "pnpm exec start-stack",
     "stack:down": "docker compose down",
     "stack:logs": "docker compose logs -f",
-    "capture:animation": "pnpm exec capture-animation",
-    "template:merge": "tsx utils/merge-template.ts"
+    "capture:animation": "pnpm exec capture-animation"
   },
   "pnpm": {
     "overrides": {
@@ -39,7 +39,11 @@
     "@galanov-and-co/capture-animation": "catalog:",
     "@galanov-and-co/check-stale-overrides": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
+    "@galanov-and-co/create-worktree": "catalog:",
     "@galanov-and-co/gco-doctor": "catalog:",
+<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
+    "@galanov-and-co/openapi-toolkit": "catalog:",
+<% } -%>
     "@galanov-and-co/start-stack": "catalog:",
     "@playwright/cli": "catalog:",
     "@types/node": "catalog:",

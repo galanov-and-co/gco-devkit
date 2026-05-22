@@ -63,6 +63,11 @@
       "component": "capture-animation",
       "changelog-path": "CHANGELOG.md"
     },
+    "tools/create-worktree": {
+      "release-type": "node",
+      "component": "create-worktree",
+      "changelog-path": "CHANGELOG.md"
+    },
     "tools/create-gco-app": {
       "release-type": "node",
       "component": "create-gco-app",
