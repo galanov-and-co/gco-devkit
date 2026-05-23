@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: 'frontend'
+      build-output-dir:
+        description: 'Build output directory relative to frontend-path (the site root handed to the deploy action)'
+        required: false
+        type: string
+        default: 'dist'
       release_tag:
         description: 'Frontend release tag to deploy (e.g., frontend-template-v1.3.0)'
         required: true
@@ -18,6 +23,11 @@ on:
         description: 'Path to the frontend workspace'
         required: false
         default: 'frontend'
+        type: string
+      build-output-dir:
+        description: 'Build output directory relative to frontend-path (the site root handed to the deploy action)'
+        required: false
+        default: 'dist'
         type: string
       release_tag:
         description: 'Frontend release tag to deploy (e.g., frontend-template-v1.3.0). Find available releases in the GitHub Releases page'
@@ -163,7 +173,7 @@ jobs:
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
         with:
           project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME }}
-          directory: ${{ inputs.frontend-path }}/dist
+          directory: ${{ inputs.frontend-path }}/${{ inputs.build-output-dir }}
           environment: production
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 

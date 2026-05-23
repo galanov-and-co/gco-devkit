@@ -1,0 +1,21 @@
+# Build output
+dist/
+.astro/
+
+# Check / test report directories — generated artifacts, never hand-edited.
+.unit-tests/
+.integration-tests/
+.compliance-reports/
+.seo/
+.a11y/
+coverage/
+
+# Generated API clients — formatted by their own codegen step.
+src/generated/
+
+# Lockfile-adjacent / dependency dirs
+node_modules/
+pnpm-lock.yaml
+
+# Release-managed
+CHANGELOG.md

@@ -3,7 +3,7 @@
 # This is a scaffolded stub — define paths and components.schemas as needed.
 openapi: 3.0.3
 info:
-  title: '<%= it.projectName %> edge API'
+  title: "<%= it.projectName %> edge API"
   version: 0.0.1
 paths: {}
 components:

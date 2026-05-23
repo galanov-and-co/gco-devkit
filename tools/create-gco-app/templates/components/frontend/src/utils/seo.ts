@@ -169,16 +169,24 @@ export function createOrganizationSchema(data: {
  * @returns Generated OG image path
  */
 export function getOGImagePath({ url, site }: { url: AstroURL; site: AstroSite }): string {
+  // Astro normalizes BASE_URL to always have a trailing slash (e.g. `/main/`,
+  // or `/` when no base is configured). Concatenate without a leading slash on
+  // the asset so the result has exactly one slash between base and path.
+  const base = import.meta.env.BASE_URL;
+
   if (!site) {
     console.warn('Astro.site is not configured. OG images may not work correctly.');
-    return '/images/og-default.jpg';
+    return `${base}images/og-default.jpg`;
   }
 
-  if (url.pathname === '/') {
-    return '/og/index.png';
-  }
-
+  // `url.pathname` includes the configured Astro `base` at runtime (e.g.
+  // `/main/about/`). OG image route params are the bare source-page route
+  // (`index`, `about`, `blog/post`) — never base-prefixed — so strip the base
+  // before deriving the route, then re-prefix the final URL with `base`.
   let route = url.pathname;
+  if (base !== '/' && route.startsWith(base)) {
+    route = route.slice(base.length);
+  }
 
   // Remove leading slash
   if (route.startsWith('/')) {
@@ -190,7 +198,12 @@ export function getOGImagePath({ url, site }: { url: AstroURL; site: AstroSite }
     route = route.slice(0, -1);
   }
 
-  return `/og/${route}.png`;
+  // Empty route means the home page
+  if (route === '') {
+    return `${base}og/index.png`;
+  }
+
+  return `${base}og/${route}.png`;
 }
 
 /**

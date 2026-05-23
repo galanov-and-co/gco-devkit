@@ -26,7 +26,6 @@ scenario tags, plus mitigation options per finding. No "Resolution (decided …)
 
 - The scaffold generator CLI is `pnpm -C tools/create-gco-app dev …` (the `dev`
   subcommand), but its only children are `use-local-deps` and `use-published-deps`.
-  **There is no `dev check` command.** Don't invoke one.
 - The dev scaffold script is `pnpm -C tools/create-gco-app scaffold:dev -- --components <spec>`.
   It overwrites `tools/create-gco-app/.scaffolded-dev-app/` each run.
 - The compliance checker is `@galanov-and-co/gco-doctor`. From any cwd run:

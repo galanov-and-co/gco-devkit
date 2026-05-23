@@ -49,6 +49,33 @@ export interface TemplateContext {
     worker: boolean;
     go: boolean;
   }>;
+  /**
+   * Root-scope rendering: whether the static `packages/openapi` workspace
+   * package is emitted (true when an OpenAPI consumer — worker or go — exists).
+   */
+  hasOpenapiPackage?: boolean;
+  /**
+   * Root-scope rendering (F15): worker/go components left unbound by an
+   * ambiguous DB spec — there are ≥2 DBs of the type they would bind, so no
+   * binding was auto-picked. Drives the README's "Unbound components"
+   * section. Empty / undefined when every worker/go is bound or stateless.
+   */
+  unboundComponents?: UnboundComponentNotice[];
+}
+
+/**
+ * F15: a worker/go component left unbound by an ambiguous DB spec, as
+ * surfaced to the README template.
+ */
+export interface UnboundComponentNotice {
+  /** Component type — `worker` or `go`. */
+  type: string;
+  /** Component name. */
+  name: string;
+  /** The DB type it would bind (`d1` or `postgres`). */
+  dbType: string;
+  /** Names of the candidate DBs the user must choose between. */
+  candidateDbNames: string[];
 }
 
 export type RootContext = Omit<TemplateContext, 'componentName' | 'componentPath'> & {

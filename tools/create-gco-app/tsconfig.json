@@ -6,6 +6,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "acceptance/**/*.ts"],
   "exclude": ["node_modules", "dist", ".scaffolded-dev-app"]
 }

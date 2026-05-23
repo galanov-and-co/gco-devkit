@@ -30,8 +30,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { renderTemplate } from './engine/template.js';
 import type { Component, TemplateContext } from './engine/template.js';
-import { addComponent, addDatabase, resolveComponentPath, resolveDatabasePath } from './add.js';
-import type { ComponentType } from './add.js';
+import {
+  addComponent,
+  addDatabase,
+  findAmbiguouslyUnbound,
+  inferImplicitBinding,
+  resolveComponentPath,
+  resolveDatabasePath,
+} from './add.js';
+import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
@@ -173,9 +180,8 @@ async function scaffoldRoot(
 
   // Gate: per-project OpenAPI specs only emit when at least one consumer
   // (worker → orval, go → oapi-codegen) is requested.
-  const hasOpenapiConsumer = Boolean(
-    context.hasComponentType?.worker || context.hasComponentType?.go,
-  );
+  const hasOpenapiConsumer =
+    Boolean(context.hasComponentType?.worker) || Boolean(context.hasComponentType?.go);
 
   for (const relPath of allFiles) {
     // `.gitkeep` files are git placeholders for empty template dirs — never copy
@@ -213,7 +219,11 @@ async function writeInitialConfigs(
     'root',
     'pnpm-workspace.yaml.eta',
   );
-  // Render with an empty components list so we get just the catalog + e2e
+  // Render with an empty components list so we get just the catalog + e2e.
+  // `packages/openapi` is a static root package (like e2e), emitted whenever
+  // an OpenAPI consumer (worker → orval, go → oapi-codegen) is present.
+  const hasOpenapiConsumer =
+    Boolean(context.hasComponentType?.worker) || Boolean(context.hasComponentType?.go);
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,
     components: [],
@@ -222,6 +232,7 @@ async function writeInitialConfigs(
       worker: false,
       go: false,
     },
+    hasOpenapiPackage: hasOpenapiConsumer,
   });
   await writeFile(
     path.join(targetDir, 'pnpm-workspace.yaml'),
@@ -377,7 +388,15 @@ async function runGitInit(targetDir: string): Promise<void> {
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
-export async function createProject(options: CreateOptions): Promise<void> {
+export interface CreateProjectResult {
+  /**
+   * Worker/go components left unbound by an ambiguous DB spec (F15) — the
+   * `create` CLI prints a discoverability notice for these.
+   */
+  unboundComponents: AmbiguouslyUnboundComponent[];
+}
+
+export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
 
   // Validate: check for duplicate names within each component type
@@ -419,18 +438,35 @@ export async function createProject(options: CreateOptions): Promise<void> {
     ...((databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string])),
   ];
 
-  const requestedComponents: Component[] = componentEntries.map(([type, name]) => ({
-    type,
-    name,
-    path: resolveComponentPath(type, name),
-  }));
-
   const requestedDatabases: DatabaseResource[] = databaseEntries.map(([type, name]) => ({
     type,
     name,
     path: resolveDatabasePath(type, name),
     schemas: ['public'],
   }));
+
+  // Resolve each component's binding the same way `addComponent` will: the
+  // `create` flow never passes explicit per-component databases, so every
+  // worker/go inherits an implicit single-DB binding when exactly one DB of
+  // the matching type exists (and stays unbound otherwise). Computing it here
+  // lets the README render (step 5) and the F15 notice see the final bindings.
+  const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
+    const bindings = inferImplicitBinding(type, requestedDatabases);
+    return {
+      type,
+      name,
+      path: resolveComponentPath(type, name),
+      ...(bindings.length > 0 ? { databases: bindings } : {}),
+    };
+  });
+
+  // F15: worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
+  // the type they would bind, so no auto-pick). Drives the README section and
+  // the post-scaffold CLI notice.
+  const unboundComponents = findAmbiguouslyUnbound(
+    requestedComponents,
+    requestedDatabases,
+  );
 
   // 1. Pre-flight
   await preflight(targetDir);
@@ -453,6 +489,12 @@ export async function createProject(options: CreateOptions): Promise<void> {
       worker: requestedComponents.some((c) => c.type === 'worker'),
       go: requestedComponents.some((c) => c.type === 'go'),
     },
+    unboundComponents: unboundComponents.map((u) => ({
+      type: u.component.type,
+      name: u.component.name,
+      dbType: u.dbType,
+      candidateDbNames: u.candidateDbNames,
+    })),
   };
 
   // 4. Write root manifest
@@ -498,4 +540,6 @@ export async function createProject(options: CreateOptions): Promise<void> {
   if (git) {
     await runGitInit(targetDir);
   }
+
+  return { unboundComponents };
 }

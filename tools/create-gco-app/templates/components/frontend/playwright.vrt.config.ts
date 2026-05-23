@@ -31,6 +31,11 @@ export default defineConfig({
   // Fail the build on CI if any tests are skipped
   forbidOnly: !!process.env['CI'],
 
+  // Never auto-create snapshots: a missing baseline must hard-fail the run.
+  // `vrt:update` overrides this with the `--update-snapshots` CLI flag, the
+  // only path allowed to write baselines.
+  updateSnapshots: 'none',
+
   // Retry on CI, but not locally for faster feedback
   retries: process.env['CI'] ? 2 : 0,
 

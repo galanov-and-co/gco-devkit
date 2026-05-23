@@ -315,6 +315,9 @@ describe('component-to-database binding model', () => {
     const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
 
     expect(result.component.databases).toEqual(['main']);
+
+    // F15: a bound component is not reported as ambiguously unbound.
+    expect(result.ambiguouslyUnbound).toBeNull();
   });
 
   it('does NOT implicit-bind when there are 2+ DBs of the matching type', async () => {
@@ -323,11 +326,23 @@ describe('component-to-database binding model', () => {
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     expect(result.component.databases).toBeUndefined();
+
+    // F15: an ambiguous spec must report the unbound component.
+    expect(result.ambiguouslyUnbound).not.toBeNull();
+    expect(result.ambiguouslyUnbound?.component.name).toBe('api');
+    expect(result.ambiguouslyUnbound?.dbType).toBe('d1');
+    expect(result.ambiguouslyUnbound?.candidateDbNames).toEqual([
+      'main',
+      'audit',
+    ]);
   });
 
   it('does NOT implicit-bind when there are zero DBs of the matching type', async () => {
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
     expect(result.component.databases).toBeUndefined();
+
+    // F15: a stateless worker (no d1 at all) is NOT ambiguously unbound.
+    expect(result.ambiguouslyUnbound).toBeNull();
   });
 
   it('frontend never gets a databases field', async () => {
@@ -566,15 +581,24 @@ describe('add go payments', () => {
     expect(packages['server/api']!['component']).toBe('go-api');
   });
 
-  it('does NOT add lefthook hooks for backend', async () => {
+  it('does NOT add per-commit lefthook hooks for go, but adds a make-quality pre-push hook', async () => {
     await addComponent('go', 'payments', { projectRoot: tmpDir });
 
     const lefthookPath = path.join(tmpDir, 'lefthook.yml');
+    expect(await fileExists(lefthookPath)).toBe(true);
 
-    if (await fileExists(lefthookPath)) {
-      const content = await readText(lefthookPath);
-      expect(content).not.toContain('payments-format');
-    }
+    const content = await readText(lefthookPath);
+    // Go has no per-commit hooks
+    expect(content).not.toContain('payments-format');
+    expect(content).not.toContain('payments-lint-code');
+
+    // Go gets a pre-push `make quality` hook, glob-gated to its own .go files
+    const doc = parseYaml(content) as LefthookDoc;
+    expect(doc['pre-push'].commands['payments-quality']).toEqual({
+      root: 'server/payments',
+      glob: 'server/payments/**/*.go',
+      run: 'make quality',
+    });
   });
 
   it('adds CI workflow for backend', async () => {

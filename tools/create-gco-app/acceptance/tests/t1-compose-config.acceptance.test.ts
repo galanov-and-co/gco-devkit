@@ -1,0 +1,120 @@
+/**
+ * T1 structural — `docker compose config` (execution plan §6.2, §6.3 T1 row,
+ * §6.4 no-op rule).
+ *
+ * For EVERY scenario that produces a `compose.yaml` (all 12 do), this asserts:
+ *  - `docker compose config` PARSES it (non-zero exit on a malformed file is a
+ *    template bug — `dockerComposeConfig` throws), AND
+ *  - the parsed document exposes EXACTLY the expected service keys for that
+ *    scenario — derived from its components + databases. This is the §6.4
+ *    "expected service keys present, not just valid YAML" no-op guard: a check
+ *    that only confirmed "valid YAML" would pass on a compose file missing
+ *    half its services.
+ *
+ * Docker-gated: a VISIBLE skip with reason when Docker is unavailable (§6.8) —
+ * never a silent pass. `docker compose config` is the one T1 check that needs
+ * the Docker CLI.
+ *
+ * Expected service-key derivation (mirrors the scaffolder's compose assembly,
+ * `src/scaffold/project-files/compose.ts`):
+ *  - `traefik` — always present (the local reverse proxy).
+ *  - one `<type>-<name>` service per component: `frontend-<n>`, `worker-<n>`,
+ *    `go-<n>`.
+ *  - per D1 database: `d1-migrate-<db>`, plus a single shared `migrate-ready`
+ *    barrier when ≥1 D1 OR ≥1 postgres exists.
+ *  - per postgres database: `postgres-<db>` + `postgres-migrate-<db>`, plus the
+ *    shared `migrate-ready` barrier.
+ * The `pgdata-<db>-dev` entries are top-level VOLUMES, not services, so they
+ * are intentionally absent from the expected service set.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  assertComposeServices,
+  cleanupDir,
+  dockerComposeConfig,
+  generateViaCreate,
+  requireCapabilities,
+  SCENARIOS,
+  scaffoldHas,
+  type GeneratedScaffold,
+  type Scenario,
+} from '../harness/index.js';
+
+/**
+ * Derive the exact set of compose SERVICE keys a scenario's `compose.yaml`
+ * must expose. Pure function of the scenario shape — no scaffold I/O.
+ */
+function expectedServiceKeys(scenario: Scenario): string[] {
+  const keys = new Set<string>(['traefik']);
+
+  for (const comp of scenario.components) {
+    keys.add(`${comp.type}-${comp.name}`);
+  }
+
+  const d1s = scenario.databases.filter((d) => d.type === 'd1');
+  const postgres = scenario.databases.filter((d) => d.type === 'postgres');
+
+  for (const db of d1s) {
+    keys.add(`d1-migrate-${db.name}`);
+  }
+  for (const db of postgres) {
+    keys.add(`postgres-${db.name}`);
+    keys.add(`postgres-migrate-${db.name}`);
+  }
+  // A single shared readiness barrier when the stack has any migrated DB.
+  if (d1s.length > 0 || postgres.length > 0) {
+    keys.add('migrate-ready');
+  }
+  return [...keys].sort();
+}
+
+const dockerGate = requireCapabilities('docker');
+
+describe('T1 — docker compose config (all scenarios) [T1]', () => {
+  // One generated scaffold per scenario, generated once for the whole file.
+  const scaffolds = new Map<string, GeneratedScaffold>();
+
+  beforeAll(async () => {
+    for (const scenario of SCENARIOS) {
+      scaffolds.set(
+        scenario.slug,
+        await generateViaCreate(scenario, { generateLockfile: false }),
+      );
+    }
+  });
+
+  afterAll(async () => {
+    for (const scaffold of scaffolds.values()) {
+      await cleanupDir(scaffold.scenarioDir);
+    }
+  });
+
+  for (const scenario of SCENARIOS) {
+    describe(scenario.slug, () => {
+      it('Phase 1 — produces a compose.yaml', async () => {
+        const scaffold = scaffolds.get(scenario.slug);
+        expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
+        expect(await scaffoldHas(scaffold!.projectDir, 'compose.yaml')).toBe(
+          true,
+        );
+      });
+
+      it.skipIf(dockerGate.skip)(
+        `parses + exposes expected service keys (${dockerGate.reason})`,
+        async () => {
+          const scaffold = scaffolds.get(scenario.slug)!;
+          // Throws if `docker compose config` exits non-zero (malformed file).
+          const config = await dockerComposeConfig(scaffold.projectDir);
+
+          const expected = expectedServiceKeys(scenario);
+          // §6.4 no-op guard: the expected set is non-empty (every scenario has
+          // at least `traefik`), so this assertion can never vacuously pass.
+          expect(expected.length).toBeGreaterThan(0);
+          // §6.4: assert exact service keys, not merely "valid YAML".
+          assertComposeServices(config, expected);
+        },
+      );
+    });
+  }
+});

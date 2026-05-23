@@ -3,6 +3,9 @@ packages:
   - <%= comp.path %>
 <% } -%>
   - e2e
+<% if (it.hasOpenapiPackage) { -%>
+  - packages/openapi
+<% } -%>
 
 allowBuilds:
   core-js: true

@@ -80,6 +80,28 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
   };
 }
 
+/**
+ * Build the pre-push hook command for a Go component.
+ *
+ * Go has no per-component pre-commit hooks — `make quality`
+ * (fmt-check / lint / openapi-codegen-check / test-cover / build) is heavy, so
+ * it runs at pre-push, gated by a glob so it fires only when this specific Go
+ * component's `*.go` files are in the push. `root:` scopes `make` to the
+ * component directory, mirroring how the frontend/worker hooks scope `run`.
+ */
+function buildGoPrePushHooks(component: Component): Record<string, unknown> {
+  const p = component.path;
+  const n = component.name;
+
+  return {
+    [`${n}-quality`]: {
+      root: p,
+      glob: `${p}/**/*.go`,
+      run: 'make quality',
+    },
+  };
+}
+
 /** Convert a plain JS object to a yaml node via stringify + parse roundtrip */
 function toNode(value: unknown): yaml.Node {
   const doc = yaml.parseDocument(yaml.stringify(value));
@@ -150,14 +172,28 @@ export interface UpdateLefthookOptions {
 /**
  * Add hooks for a newly-added component to `lefthook.yml`.
  *
- * Two classes of hooks are appended:
+ * `updateLefthook` is the SOLE source of truth for every per-component and
+ * project-wide hook. `lefthook.yml.eta` is only a static skeleton (empty
+ * `pre-commit`, `pre-push: gco-doctor`, `commit-msg: commitlint`). Both the
+ * `create` flow (which scaffolds components via `addComponent`) and the
+ * standalone `add` command run this function, so create-time and add-time
+ * components can no longer drift.
+ *
+ * Three classes of hooks are appended:
  *
  * 1. Per-component pre-commit hooks (frontend / worker only) via `buildFrontendHooks`
- *    or `buildWorkerHooks`. Backend / d1 / go components have no per-component hooks.
+ *    or `buildWorkerHooks`. Backend / d1 components have no per-component hooks.
  *
- * 2. Project-wide hooks that fire on the call that *introduces* the qualifying state:
+ * 2. Per-component pre-push hooks:
+ *      - `<name>-performance-budgets` — for every frontend component
+ *      - `<name>-quality` (`make quality`, glob-gated to that component's
+ *        `*.go` files) — for every go component
+ *
+ * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
- *      - `<name>-performance-budgets` (pre-push) — for every frontend component
+ *
+ * The skeleton's `gco-doctor` (pre-push) and `commitlint` (commit-msg) are
+ * static — never per-component — and stay in the `.eta`.
  *
  * Introduce-on-add contract: each hook is added exactly once on the introducing call.
  * Dedup-by-name in `appendHooks` then preserves user edits/deletions on later calls —
@@ -217,6 +253,12 @@ export async function updateLefthook(
         run: 'pnpm run build && pnpm performance:build:budgets',
       },
     });
+  }
+
+  // Per-go pre-push hook: make quality (glob-gated to this component's .go files)
+  if (component.type === 'go') {
+    const prePushCommands = ensureCommandsMap(doc, 'pre-push');
+    appendHooks(prePushCommands, buildGoPrePushHooks(component));
   }
 
   await writeFile(lefthookPath, doc.toString(), 'utf-8');

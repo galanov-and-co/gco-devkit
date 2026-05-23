@@ -1,10 +1,21 @@
+# OSV Dependency Vulnerability Scan
+#
+# Scans the project's dependency manifests / lockfiles for known CVEs against the OSV
+# database.
+#
+# The actual scan is delegated to the project's `scan:osv` script (a Docker-pinned
+# wrapper — the single source of truth, byte-identical CI <-> local). This workflow keeps
+# only presentation concerns: capturing the scan output into the GitHub Job Summary.
+#
+# `scan:osv` exits non-zero when vulnerabilities are found, which fails the job.
+
 name: Common - Security Scan
 
 on:
   workflow_call:
     inputs:
       config-path:
-        description: 'Path to OSV scanner config file'
+        description: 'Path to OSV scanner config file (informational; scan:osv reads ./osv-scanner.toml)'
         required: false
         type: string
         default: 'osv-scanner.toml'
@@ -21,7 +32,53 @@ concurrency:
 jobs:
   osv-scan:
     name: OSV Vulnerability Scan
-    uses: "google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.3.5"
-    with:
-      scan-args: "--recursive ./ --config=./${{ inputs.config-path }}"
-      upload-sarif: false
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Run OSV scan
+        # Delegates to the project's `scan:osv` script — the single source of truth.
+        # The script runs the pinned osv-scanner container against ./osv-scanner.toml
+        # and exits non-zero on findings. Output is captured for the Job Summary.
+        id: scan
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          pnpm scan:osv 2>&1 | tee osv-scan.log
+
+      - name: Create Job Summary
+        if: always()
+        run: |
+          {
+            echo "## OSV Dependency Vulnerability Scan"
+            echo ""
+            if [ "${{ steps.scan.outcome }}" = "success" ]; then
+              echo "No known vulnerabilities found in scanned dependencies."
+            else
+              echo "Vulnerabilities found — review the scan output below."
+            fi
+            echo ""
+            echo '```'
+            if [ -f "osv-scan.log" ]; then
+              cat osv-scan.log
+            else
+              echo "Scan produced no output."
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate on scan result
+        if: always()
+        run: |
+          # Re-assert the outcome of `scan:osv` after the summary step.
+          if [ "${{ steps.scan.outcome }}" != "success" ]; then
+            echo "OSV scan reported dependency vulnerabilities."
+            echo "Please review and remediate before merging."
+            exit 1
+          fi
+          echo "No dependency vulnerabilities found."

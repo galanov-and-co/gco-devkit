@@ -15,8 +15,12 @@ WORKDIR /app
 COPY pnpm-workspace.yaml ./
 COPY package.json pnpm-lock.yaml ./
 
-# Copy internal package manifests (workspace:* dependencies)
+# Copy internal package manifests (workspace:* dependencies).
+# Gated: packages/openapi/ is only scaffolded when a worker or go component
+# exists; a pure-frontend project has no packages/ dir to copy.
+<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
 COPY packages/ ./packages/
+<% } -%>
 
 # Copy frontend manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json

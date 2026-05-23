@@ -337,6 +337,66 @@ describe('createProject — full create (all component types)', () => {
     ).toBe(true);
   });
 
+  it('creates a d1 CI workflow per d1 database', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['main', 'audit'] },
+      install: false,
+      git: false,
+    });
+
+    const workflowsDir = path.join(targetDir, '.github', 'workflows');
+
+    // One thin-caller per d1 database.
+    expect(
+      await fileExists(path.join(workflowsDir, 'd1-main-ci.yml')),
+      'missing: d1-main-ci.yml',
+    ).toBe(true);
+    expect(
+      await fileExists(path.join(workflowsDir, 'd1-audit-ci.yml')),
+      'missing: d1-audit-ci.yml',
+    ).toBe(true);
+
+    const mainWf = await readText(path.join(workflowsDir, 'd1-main-ci.yml'));
+    expect(mainWf).toContain(
+      'galanov-and-co/gco-devkit/.github/workflows/common/d1/ci.yml@v1',
+    );
+    expect(mainWf).toContain('database-path: edge/d1/main');
+    expect(mainWf).toContain('database-name: main');
+
+    const auditWf = await readText(path.join(workflowsDir, 'd1-audit-ci.yml'));
+    expect(auditWf).toContain('database-path: edge/d1/audit');
+    expect(auditWf).toContain('database-name: audit');
+  });
+
+  it('does not create a d1 CI workflow when no d1 database exists', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const workflowsDir = path.join(targetDir, '.github', 'workflows');
+    expect(
+      await fileExists(path.join(workflowsDir, 'd1-main-ci.yml')),
+    ).toBe(false);
+  });
+
   it('pnpm-workspace.yaml contains all component paths', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -854,15 +914,16 @@ describe('createProject — single compose.yaml', () => {
     const content = await readText(path.join(targetDir, 'compose.yaml'));
     expect(content).toContain('routers.worker-api.rule');
     expect(content).toContain('routers.worker-edge.rule');
-    expect(content).toContain('PathPrefix(`/api`)');
-    expect(content).toContain('PathPrefix(`/edge`)');
+    // Workers route under the `/edge` type-prefix, disambiguated by name (F3).
+    expect(content).toContain('PathPrefix(`/edge/api`)');
+    expect(content).toContain('PathPrefix(`/edge/edge`)');
   });
 
   it('multi-postgres: per-DB container, per-DB volume, per-DB migrate', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    await createProject({
+    const result = await createProject({
       projectName: 'multi-pg',
       org: 'test-org',
       domain: 'test.dev',
@@ -887,6 +948,89 @@ describe('createProject — single compose.yaml', () => {
     // Ambiguous (2 postgres): go should NOT auto-bind; no DB_PRIMARY_URL.
     const go = services['go-svc'] as Record<string, unknown>;
     expect(go['environment']).toBeUndefined();
+
+    // F15: createProject reports the ambiguously-unbound go component.
+    expect(result.unboundComponents).toHaveLength(1);
+    expect(result.unboundComponents[0]?.component.name).toBe('svc');
+    expect(result.unboundComponents[0]?.dbType).toBe('postgres');
+    expect(result.unboundComponents[0]?.candidateDbNames).toEqual([
+      'main',
+      'analytics',
+    ]);
+
+    // F15: README documents the unbound component + `add binding` remedy.
+    const readme = await readText(path.join(targetDir, 'README.md'));
+    expect(readme).toContain('## Unbound Components');
+    expect(readme).toContain('**go/svc** has no postgres binding');
+    expect(readme).toContain('create-gco-app add binding svc <postgres-name>');
+  });
+
+  it('multi-d1 worker: ambiguous spec leaves worker unbound with notice', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    const result = await createProject({
+      projectName: 'multi-d1',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['main', 'audit'] },
+      install: false,
+      git: false,
+    });
+
+    // F15: the worker is ambiguously unbound (2 d1, no auto-pick).
+    expect(result.unboundComponents).toHaveLength(1);
+    expect(result.unboundComponents[0]?.component.name).toBe('api');
+    expect(result.unboundComponents[0]?.dbType).toBe('d1');
+    expect(result.unboundComponents[0]?.candidateDbNames).toEqual([
+      'main',
+      'audit',
+    ]);
+
+    const readme = await readText(path.join(targetDir, 'README.md'));
+    expect(readme).toContain('**worker/api** has no d1 binding');
+    expect(readme).toContain('create-gco-app add binding api <d1-name>');
+  });
+
+  it('unambiguous + stateless: no unbound notice, no README section', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    // Unambiguous: exactly one postgres → go auto-binds it (not unbound).
+    const bound = await createProject({
+      projectName: 'pg-bound',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['svc'] },
+      databases: { postgres: ['main'] },
+      install: false,
+      git: false,
+    });
+    expect(bound.unboundComponents).toHaveLength(0);
+    const boundReadme = await readText(path.join(targetDir, 'README.md'));
+    expect(boundReadme).not.toContain('## Unbound Components');
+
+    // Stateless: no postgres at all → go is intentionally stateless, not unbound.
+    const statelessDir = makeTargetDir();
+    tempDirs.push(statelessDir);
+    const stateless = await createProject({
+      projectName: 'go-stateless',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir: statelessDir,
+      components: { go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    expect(stateless.unboundComponents).toHaveLength(0);
+    const statelessReadme = await readText(
+      path.join(statelessDir, 'README.md'),
+    );
+    expect(statelessReadme).not.toContain('## Unbound Components');
   });
 
   it('worker + D1: both services appear in compose.yaml with depends_on', async () => {
@@ -1039,7 +1183,7 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
     expect(await dirExists(path.join(targetDir, 'packages', 'openapi'))).toBe(false);
   });
 
-  it('worker scaffold: each yaml parses and has openapi: at top-level', async () => {
+  it('worker scaffold: each yaml parses with its expected top-level shape', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1055,11 +1199,28 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
     });
 
     const openapiDir = path.join(targetDir, 'packages', 'openapi');
-    for (const f of openapiFiles) {
-      const content = await readText(path.join(openapiDir, f));
-      const parsed = parseYaml(content) as Record<string, unknown>;
+    // config.yaml is the @galanov-and-co/openapi-toolkit COMPONENT-GRAPH
+    // config (`{ components: [...] }`) — NOT an OpenAPI document. The three
+    // spec files (server/edge/common.yaml) ARE OpenAPI documents.
+    const config = parseYaml(
+      await readText(path.join(openapiDir, 'config.yaml')),
+    ) as Record<string, unknown>;
+    expect(Array.isArray(config['components']), 'config.yaml must be a component graph').toBe(
+      true,
+    );
+    for (const f of ['server.yaml', 'edge.yaml', 'common.yaml']) {
+      const parsed = parseYaml(
+        await readText(path.join(openapiDir, f)),
+      ) as Record<string, unknown>;
       expect(parsed, `failed to parse: ${f}`).toBeTruthy();
-      expect(parsed['openapi'], `missing openapi: in ${f}`).toBe('3.0.3');
+      expect(
+        typeof parsed['openapi'],
+        `missing openapi: in ${f}`,
+      ).toBe('string');
+      expect(
+        String(parsed['openapi']).startsWith('3.0.'),
+        `${f} must be an OpenAPI 3.0.x document`,
+      ).toBe(true);
     }
   });
 });

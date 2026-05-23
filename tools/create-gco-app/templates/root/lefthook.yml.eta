@@ -2,72 +2,15 @@
 # to match .ts files in frontend/src we should use frontend/src/*.{ts}
 glob_matcher: gobwas
 
+# Static skeleton only. All per-component and project-wide hook definitions are
+# the single responsibility of `updateLefthook` (src/scaffold/project-files/lefthook.ts),
+# which appends them as components are scaffolded — at both `create` and `add` time.
+# Do NOT add per-component hooks here: that reintroduces create-vs-add drift.
+
 pre-commit:
   parallel: true
+  # Per-component pre-commit hooks are appended by `updateLefthook`.
   commands:
-<% if (it.hasComponentType.frontend) { -%>
-<% for (const comp of it.components.filter(c => c.type === 'frontend')) { -%>
-    <%= comp.name %>-format:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}'
-      stage_fixed: true
-      run: pnpm prettier --write {staged_files}
-
-    <%= comp.name %>-lint-code:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro}'
-      stage_fixed: true
-      run: pnpm eslint --fix --no-warn-ignored {staged_files}
-
-    <%= comp.name %>-lint-css:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{css,astro,html,mdx}'
-      run: pnpm stylelint {staged_files} --cache --max-warnings 0
-
-    <%= comp.name %>-test-unit:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{js,ts,jsx,tsx,astro}'
-      run: pnpm test:unit
-
-    <%= comp.name %>-lint-tsc:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.{ts,tsx}'
-      run: pnpm lint:tsc
-
-    <%= comp.name %>-lint-astro:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.astro'
-      run: pnpm lint:astro
-
-<% } -%>
-<% } -%>
-<% if (it.hasComponentType.worker) { -%>
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
-    # Workers pre-commit hooks
-    <%= comp.name %>-format:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.ts'
-      stage_fixed: true
-      run: pnpm prettier --write {staged_files}
-
-    <%= comp.name %>-lint-code:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.ts'
-      stage_fixed: true
-      run: pnpm eslint --fix --no-warn-ignored {staged_files}
-
-    <%= comp.name %>-test-unit:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.ts'
-      run: pnpm test:unit
-
-    <%= comp.name %>-lint-tsc:
-      root: '<%= comp.path %>'
-      glob: '<%= comp.path %>/src/*.ts'
-      run: pnpm lint:tsc
-
-<% } -%>
-<% } -%>
 
 pre-push:
   parallel: true

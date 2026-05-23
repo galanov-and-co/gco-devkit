@@ -37,11 +37,21 @@ runs:
       working-directory: ${{ inputs.frontend-path }}
       run: pnpm run build
 
+    - name: Derive artifact suffix from frontend-path
+      id: artifact-suffix
+      shell: bash
+      # Slash-free suffix for artifact names (artifact names cannot contain '/').
+      # Must produce the same string as the setup job in common/frontend/ci.yml
+      # so the names this action uploads match what ci.yml jobs download.
+      run: echo "value=$(printf '%s' '${{ inputs.frontend-path }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
     - name: Upload dist artifact
       id: upload-dist
       uses: actions/upload-artifact@v7
       with:
-        name: frontend-dist
+        # Per-frontend suffix keeps the name unique when a PR builds multiple
+        # frontends; must stay in sync with the download in common/frontend/ci.yml.
+        name: frontend-dist-${{ steps.artifact-suffix.outputs.value }}
         path: ${{ inputs.frontend-path }}/dist
         include-hidden-files: true
         if-no-files-found: error
@@ -51,7 +61,9 @@ runs:
       id: upload-astro-types
       uses: actions/upload-artifact@v7
       with:
-        name: frontend-astro-types
+        # Per-frontend suffix keeps the name unique when a PR builds multiple
+        # frontends; must stay in sync with the download in common/frontend/ci.yml.
+        name: frontend-astro-types-${{ steps.artifact-suffix.outputs.value }}
         path: ${{ inputs.frontend-path }}/.astro
         include-hidden-files: true
         if-no-files-found: error

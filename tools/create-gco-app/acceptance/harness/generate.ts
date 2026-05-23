@@ -1,0 +1,344 @@
+/**
+ * Phase 1 — Generate (execution plan §6.1, §6.7).
+ *
+ * Scaffolds a scenario into an ISOLATED per-scenario temp dir and links the
+ * CURRENT devkit checkout via `useLocalDeps` so every later phase exercises
+ * THIS code, not published packages. Any generation failure is a generation
+ * bug — these helpers throw, and the calling test fails.
+ *
+ * Two generation entry points, both required by §6.7:
+ *  - `generateViaCreate`  — programmatic `createProject()` (all scenarios).
+ *  - `generateViaAdd`     — start minimal, then `addComponent`/`addDatabase`/
+ *                           `addSchema`/`addBinding` incrementally (D7 drift,
+ *                           workflow emission, compose updates are add-only).
+ *  - `generateViaCli`     — the REAL CLI as a subprocess, for one scenario, to
+ *                           prove end-to-end fidelity of the binary itself.
+ *
+ * The `install` flag drives the lockfile decision — see `generateLockfile`.
+ */
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createProject } from '../../src/create.js';
+import {
+  addBinding,
+  addComponent,
+  addDatabase,
+  addSchema,
+} from '../../src/add.js';
+import { useLocalDeps } from '../../src/dev/deps.js';
+import type { Scenario } from '../scenarios.js';
+import { makeScenarioDir, projectDirFor } from './workspace.js';
+import { runCommand } from './exec.js';
+import type { CommandResult } from './exec.js';
+import { mirrorOverridesToWorkspace } from './local-deps.js';
+
+/** Absolute path of `tools/create-gco-app`. */
+const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../../..');
+/** Absolute path of the devkit repo root (`gco-devkit`). */
+export const DEVKIT_ROOT = path.resolve(PACKAGE_ROOT, '../..');
+/** The real CLI entrypoint, run by `generateViaCli`. */
+const CLI_ENTRYPOINT = path.join(PACKAGE_ROOT, 'src', 'index.ts');
+const TSX_BIN = path.join(PACKAGE_ROOT, 'node_modules', '.bin', 'tsx');
+
+/** Stable project name for every generated scaffold. */
+const PROJECT_NAME = 'acceptance-app';
+const ORG = 'galanov-and-co';
+const DOMAIN = 'acceptance.local';
+
+/** How Phase 1 was driven — recorded on the result for assertions/diagnostics. */
+export type GenerationMode = 'create' | 'add' | 'cli';
+
+/** The product of Phase 1 — everything later phases need. */
+export interface GeneratedScaffold {
+  /** The scenario this scaffold was generated from. */
+  readonly scenario: Scenario;
+  /** Which entry point produced it. */
+  readonly mode: GenerationMode;
+  /** Absolute path of the generated project root (contains `.gco.spec.json`). */
+  readonly projectDir: string;
+  /** Absolute path of the isolated parent temp dir (cleanup unit). */
+  readonly scenarioDir: string;
+  /** True when a `pnpm-lock.yaml` was generated (frozen-install ready). */
+  readonly hasLockfile: boolean;
+}
+
+export interface GenerateOptions {
+  /**
+   * When true, link the current devkit checkout into the scaffold's
+   * `pnpm.overrides` so T2/T3 installs resolve `@galanov-and-co/*` to THIS
+   * code. Default true — the whole point of the suite (§6.1). Disable only for
+   * a deliberate published-deps test.
+   */
+  linkLocalDeps?: boolean;
+  /**
+   * When true, generate a `pnpm-lock.yaml` after scaffolding so T2/T3 can
+   * `pnpm install --frozen-lockfile` deterministically (§6.8). Default false —
+   * T1 (structural) never installs, so it skips the (slow) lockfile step.
+   * T2/T3 generation helpers pass `true`.
+   */
+  generateLockfile?: boolean;
+}
+
+// ─── Lockfile (§6.8) ─────────────────────────────────────────────────────────
+
+/**
+ * Generate a `pnpm-lock.yaml` for a freshly scaffolded project.
+ *
+ * DECISION (§6.8 / §7 resolved): Phase 1 GENERATES the lockfile via
+ * `pnpm install --lockfile-only`. Rationale:
+ *  - `--lockfile-only` resolves the full dependency graph and writes
+ *    `pnpm-lock.yaml` WITHOUT materializing `node_modules` — fast, and it
+ *    keeps the "generate" and "install" phases cleanly separable.
+ *  - With a committed lockfile, T2/T3 can `pnpm install --frozen-lockfile`,
+ *    which is deterministic and fails loudly on drift.
+ *  - Dev scaffolds intentionally ship none (§8) — this is acceptance-only.
+ *
+ * `--ignore-scripts` keeps lockfile generation side-effect-free (no postinstall
+ * codegen). Throws on failure — a scaffold whose deps cannot resolve is a
+ * generation/template bug, exactly what Phase 1 must catch.
+ */
+async function runLockfileOnly(projectDir: string): Promise<void> {
+  const result = await runCommand(
+    'pnpm',
+    ['install', '--lockfile-only', '--ignore-scripts'],
+    { cwd: projectDir, timeout: 10 * 60_000 },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `pnpm install --lockfile-only failed in ${projectDir} ` +
+        `(exit ${result.exitCode}):\n${result.output}`,
+    );
+  }
+}
+
+/** Link the current devkit checkout into the scaffold (`useLocalDeps`). */
+async function linkDevkit(projectDir: string): Promise<void> {
+  await useLocalDeps({
+    consumerRoot: projectDir,
+    devkitRoot: DEVKIT_ROOT,
+    force: true,
+  });
+}
+
+/** Apply post-generation steps (link + lockfile) shared by all three modes. */
+async function finalize(
+  projectDir: string,
+  opts: GenerateOptions,
+): Promise<{ hasLockfile: boolean }> {
+  const linkLocal = opts.linkLocalDeps ?? true;
+  if (linkLocal) {
+    await linkDevkit(projectDir);
+    // `useLocalDeps` writes the `link:` refs into `package.json`
+    // `pnpm.overrides`, but the scaffolds pin `pnpm@11`, which only honours an
+    // `overrides:` block in `pnpm-workspace.yaml` at the workspace root. Mirror
+    // them across so a T2/T3 `pnpm install` actually resolves
+    // `@galanov-and-co/*` to THIS checkout (§6.1) — see `local-deps.ts`.
+    await mirrorOverridesToWorkspace(projectDir);
+  }
+  let hasLockfile = false;
+  if (opts.generateLockfile) {
+    await runLockfileOnly(projectDir);
+    hasLockfile = true;
+  }
+  return { hasLockfile };
+}
+
+// ─── Entry point 1: programmatic create ──────────────────────────────────────
+
+/**
+ * Generate a scenario via `createProject()` — the primary path, used for all
+ * scenarios. Components/databases come straight from the scenario matrix.
+ */
+export async function generateViaCreate(
+  scenario: Scenario,
+  opts: GenerateOptions = {},
+): Promise<GeneratedScaffold> {
+  const scenarioDir = await makeScenarioDir(`${scenario.slug}-create`);
+  const projectDir = projectDirFor(scenarioDir, PROJECT_NAME);
+
+  await createProject({
+    projectName: PROJECT_NAME,
+    org: ORG,
+    domain: DOMAIN,
+    targetDir: projectDir,
+    components: groupComponents(scenario),
+    databases: groupDatabases(scenario),
+    install: false,
+    git: false,
+  });
+
+  const { hasLockfile } = await finalize(projectDir, opts);
+  return { scenario, mode: 'create', projectDir, scenarioDir, hasLockfile };
+}
+
+// ─── Entry point 2: incremental add ──────────────────────────────────────────
+
+/**
+ * Generate a scenario via the INCREMENTAL `add` path (§6.7): scaffold a
+ * root-only project, then `addDatabase` each database and `addComponent` each
+ * component one at a time. This is the path that catches add-vs-create drift
+ * (lefthook D7, workflow emission, compose updates).
+ *
+ * Databases are added before components so implicit single-DB bindings resolve
+ * exactly as `createProject()` orders them.
+ */
+export async function generateViaAdd(
+  scenario: Scenario,
+  opts: GenerateOptions = {},
+): Promise<GeneratedScaffold> {
+  const scenarioDir = await makeScenarioDir(`${scenario.slug}-add`);
+  const projectDir = projectDirFor(scenarioDir, PROJECT_NAME);
+
+  // Step 1: a root-only scaffold (no components, no databases).
+  await createProject({
+    projectName: PROJECT_NAME,
+    org: ORG,
+    domain: DOMAIN,
+    targetDir: projectDir,
+    components: {},
+    databases: {},
+    install: false,
+    git: false,
+  });
+
+  // Step 2: add databases incrementally.
+  for (const db of scenario.databases) {
+    await addDatabase(db.type, db.name, { projectRoot: projectDir });
+  }
+
+  // Step 3: add components incrementally. `skipWorkflowRender` is left false so
+  // the add-path workflow emission is exercised (a §6.7 add-only concern).
+  for (const comp of scenario.components) {
+    await addComponent(comp.type, comp.name, {
+      projectRoot: projectDir,
+      skipInstall: true,
+    });
+  }
+
+  const { hasLockfile } = await finalize(projectDir, opts);
+  return { scenario, mode: 'add', projectDir, scenarioDir, hasLockfile };
+}
+
+/**
+ * Add a schema to an already-generated scaffold's database (exposes
+ * `addSchema` to schema-coverage tests — §6.7 "add each schema type").
+ * Mutates the scaffold in place; pair with `withMutatedCopy` if isolation is
+ * needed.
+ */
+export async function addSchemaTo(
+  scaffold: GeneratedScaffold,
+  dbName: string,
+  schemaName: string,
+): Promise<void> {
+  await addSchema(dbName, schemaName, { projectRoot: scaffold.projectDir });
+}
+
+/**
+ * Add a component↔database binding to an already-generated scaffold (exposes
+ * `addBinding` for binding-coverage tests — §6.7). Mutates in place.
+ */
+export async function addBindingTo(
+  scaffold: GeneratedScaffold,
+  componentName: string,
+  dbName: string,
+): Promise<void> {
+  await addBinding(componentName, dbName, { projectRoot: scaffold.projectDir });
+}
+
+// ─── Entry point 3: real CLI subprocess ──────────────────────────────────────
+
+/**
+ * Generate a scenario by invoking the REAL `create-gco-app` binary as a
+ * subprocess (§6.7 — exactly one scenario uses this, for end-to-end fidelity:
+ * argv parsing, the commander layer, the entrypoint, none of which the
+ * programmatic API exercises).
+ *
+ * Mirrors `src/cli.e2e.test.ts`'s spawn style: runs `tsx src/index.ts create
+ * …` with the scenario's components mapped onto repeatable CLI flags.
+ * Throws on a non-zero CLI exit — that is a generation bug.
+ */
+export async function generateViaCli(
+  scenario: Scenario,
+  opts: GenerateOptions = {},
+): Promise<GeneratedScaffold> {
+  const scenarioDir = await makeScenarioDir(`${scenario.slug}-cli`);
+  const projectDir = projectDirFor(scenarioDir, PROJECT_NAME);
+
+  const args = [
+    CLI_ENTRYPOINT,
+    'create',
+    PROJECT_NAME,
+    '--org',
+    ORG,
+    '--domain',
+    DOMAIN,
+    ...componentFlags(scenario),
+    '--no-install',
+    '--no-git',
+  ];
+
+  const result: CommandResult = await runCommand(TSX_BIN, args, {
+    cwd: scenarioDir,
+    timeout: 3 * 60_000,
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `Real-CLI generation of "${scenario.slug}" failed (exit ` +
+        `${result.exitCode}):\n${result.output}`,
+    );
+  }
+
+  const { hasLockfile } = await finalize(projectDir, opts);
+  return { scenario, mode: 'cli', projectDir, scenarioDir, hasLockfile };
+}
+
+// ─── Scenario → input mappers ────────────────────────────────────────────────
+
+/** Group a scenario's components into the `createProject()` `components` shape. */
+function groupComponents(scenario: Scenario): {
+  frontend?: string[];
+  worker?: string[];
+  go?: string[];
+} {
+  const grouped: { frontend: string[]; worker: string[]; go: string[] } = {
+    frontend: [],
+    worker: [],
+    go: [],
+  };
+  for (const comp of scenario.components) {
+    grouped[comp.type].push(comp.name);
+  }
+  return {
+    ...(grouped.frontend.length > 0 ? { frontend: grouped.frontend } : {}),
+    ...(grouped.worker.length > 0 ? { worker: grouped.worker } : {}),
+    ...(grouped.go.length > 0 ? { go: grouped.go } : {}),
+  };
+}
+
+/** Group a scenario's databases into the `createProject()` `databases` shape. */
+function groupDatabases(scenario: Scenario): {
+  d1?: string[];
+  postgres?: string[];
+} {
+  const grouped: { d1: string[]; postgres: string[] } = { d1: [], postgres: [] };
+  for (const db of scenario.databases) {
+    grouped[db.type].push(db.name);
+  }
+  return {
+    ...(grouped.d1.length > 0 ? { d1: grouped.d1 } : {}),
+    ...(grouped.postgres.length > 0 ? { postgres: grouped.postgres } : {}),
+  };
+}
+
+/** Map a scenario to repeatable `--<type> <name>` CLI flags. */
+function componentFlags(scenario: Scenario): string[] {
+  const flags: string[] = [];
+  for (const comp of scenario.components) {
+    flags.push(`--${comp.type}`, comp.name);
+  }
+  for (const db of scenario.databases) {
+    flags.push(`--${db.type}`, db.name);
+  }
+  return flags;
+}

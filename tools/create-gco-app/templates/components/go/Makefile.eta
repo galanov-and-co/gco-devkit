@@ -5,8 +5,10 @@
 # Auto-discover modules with migrations
 MODULES := $(notdir $(wildcard modules/*/data/migrations))
 
+<% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
+<% const dbName = boundPostgres ? boundPostgres.name : it.componentName; -%>
 # Database URL for migrations (override via environment)
-DB_URL ?= postgres://localhost:5432/api?sslmode=disable
+DB_URL ?= postgres://localhost:5432/<%= dbName %>?sslmode=disable
 
 # --- Quality Gates ---
 

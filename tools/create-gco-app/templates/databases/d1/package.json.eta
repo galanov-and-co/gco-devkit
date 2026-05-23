@@ -22,7 +22,7 @@
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {
-    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/d1-migrate": "catalog:",
     "drizzle-kit": "catalog:",
     "typescript": "catalog:",

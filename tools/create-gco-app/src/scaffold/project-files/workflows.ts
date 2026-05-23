@@ -108,6 +108,7 @@ function buildWorkflowContext(
  *   gate for openapi.
  * - `{frontend,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
+ * - `d1/ci.yml.eta` renders once per d1 database resource.
  */
 export async function renderWorkflows(
   projectRoot: string,
@@ -170,6 +171,33 @@ export async function renderWorkflows(
           ...workflowContext,
           componentName: component.name,
           componentPath: component.path,
+          workflowFileName: destRelPath,
+        });
+
+        await mkdir(path.dirname(destPath), { recursive: true });
+        await writeFile(destPath, rendered, 'utf-8');
+        written.push(path.join('.github', 'workflows', destRelPath));
+      }
+    }
+  }
+
+  // d1 databases: one thin-caller CI workflow per d1 resource. d1 is a database
+  // resource, not a `component`, so it is emitted from `context.databases`
+  // rather than the component loop. Filename mirrors the component convention
+  // (`<type>-<name>-ci.yml`), e.g. `d1-main-ci.yml`.
+  const d1Databases = (context.databases ?? []).filter((db) => db.type === 'd1');
+  if (d1Databases.length > 0) {
+    const d1Dir = path.join(workflowsTemplateDir, 'd1');
+    for (const relPath of await collectFiles(d1Dir)) {
+      for (const database of d1Databases) {
+        const baseName = stripEtaExtension(path.basename(relPath));
+        const destRelPath = `d1-${database.name}-${baseName}`;
+        const srcPath = path.join(d1Dir, relPath);
+        const destPath = path.join(workflowsDestDir, destRelPath);
+        const rendered = await renderTemplate(srcPath, {
+          ...workflowContext,
+          componentName: database.name,
+          componentPath: database.path,
           workflowFileName: destRelPath,
         });
 

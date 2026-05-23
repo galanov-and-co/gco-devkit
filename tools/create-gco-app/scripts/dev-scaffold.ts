@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createProject } from '../src/create.js';
 import type { CreateOptions } from '../src/create.js';
+import { formatUnboundNotice } from '../src/add.js';
 import { useLocalDeps } from '../src/dev/deps.js';
 
 type ComponentType = keyof CreateOptions['components'];
@@ -130,7 +131,7 @@ export async function regenerateDevScaffold(
   await rm(config.outDir, { recursive: true, force: true });
   await mkdir(path.dirname(config.outDir), { recursive: true });
 
-  await createProject({
+  const result = await createProject({
     projectName: config.projectName,
     org: DEFAULT_ORG,
     domain: DEFAULT_DOMAIN,
@@ -140,6 +141,12 @@ export async function regenerateDevScaffold(
     install: false,
     git: false,
   });
+
+  // F15: surface worker/go components left unbound by an ambiguous DB spec.
+  const unboundNotice = formatUnboundNotice(result.unboundComponents);
+  if (unboundNotice.length > 0) {
+    console.warn(`\n${unboundNotice.join('\n')}\n`);
+  }
 }
 
 async function main(): Promise<void> {

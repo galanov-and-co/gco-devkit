@@ -1,7 +1,7 @@
 {
   "name": "@frontend/<%= it.componentName %>",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "config": {
     "PROJECT_NAME": "<%= it.componentName %>",
     "PROD_SITE_URL": "https://<%= it.domain %>",
@@ -18,12 +18,11 @@
     "lint:all": "pnpm lint:css && pnpm lint:code && pnpm lint:tsc && pnpm lint:astro",
     "lint:css": "stylelint \"src/**/*.{css,astro,html,mdx}\" --cache --max-warnings 0",
     "lint:code": "eslint . --fix",
-    "lint:react": "eslint \"src/**/*.{jsx,tsx}\" --no-error-on-unmatched-pattern",
     "lint:tsc": "tsc --noEmit",
     "lint:astro": "dotenv -- astro check",
     "a11y": "tsx scripts/a11y/check-accessibility.ts",
-    "vrt:check": "playwright test --config=playwright.vrt.config.ts",
-    "vrt:update": "playwright test --config=playwright.vrt.config.ts --update-snapshots",
+    "vrt:check": "docker run --rm --ipc=host --network=host -e CI -e PREVIEW_URL -v \"$PWD\":/work -w /work mcr.microsoft.com/playwright:v1.59.1 npx playwright test --config=playwright.vrt.config.ts",
+    "vrt:update": "docker run --rm --ipc=host --network=host -e CI -e PREVIEW_URL -v \"$PWD\":/work -w /work mcr.microsoft.com/playwright:v1.59.1 npx playwright test --config=playwright.vrt.config.ts --update-snapshots",
     "performance:lighthouse": "dotenv -- lhci autorun --config=.lighthouserc.cjs",
     "performance:build:budgets": "tsx scripts/performance/assert-build-performance-budgets.ts",
     "performance:psi": "dotenv -- tsx scripts/performance/pagespeed-insights.ts",

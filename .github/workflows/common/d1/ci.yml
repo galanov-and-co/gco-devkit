@@ -1,0 +1,47 @@
+name: Reusable D1 CI
+
+on:
+  workflow_call:
+    inputs:
+      database-path:
+        description: 'Path to the D1 database package directory (e.g., edge/d1/main)'
+        required: true
+        type: string
+      database-name:
+        description: 'Human-readable database name for display'
+        required: true
+        type: string
+      node-version:
+        description: 'Node.js version'
+        required: false
+        type: string
+        default: '25'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Schema Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.database-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (compile Drizzle schema)
+        run: pnpm run build
+
+      - name: Migration integrity check
+        run: pnpm run db:check

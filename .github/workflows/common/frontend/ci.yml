@@ -35,10 +35,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-${{ github.ref }}
+  # Per-frontend segment so two frontends in one PR get distinct groups and
+  # do not cancel each other. Concurrency group strings allow '/' (github.ref
+  # itself contains slashes), so no sanitization is needed here.
+  group: frontend-${{ inputs.frontend-path }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  setup:
+    name: Setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      # Slash-free suffix for artifact names (artifact names cannot contain '/').
+      artifact-suffix: ${{ steps.suffix.outputs.value }}
+    steps:
+      - name: Derive artifact suffix from frontend-path
+        id: suffix
+        run: echo "value=$(printf '%s' '${{ inputs.frontend-path }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
   build_frontend:
     name: Build Frontend
     runs-on: ubuntu-latest
@@ -58,6 +73,7 @@ jobs:
 
   unit_tests:
     name: Unit Tests
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:
@@ -82,7 +98,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: unit-test-coverage
+          name: unit-test-coverage-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.unit-tests/
           if-no-files-found: warn
           include-hidden-files: true
@@ -90,6 +106,7 @@ jobs:
 
   integration_tests:
     name: Integration Tests
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -114,7 +131,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: integration-test-reports
+          name: integration-test-reports-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.integration-tests/
           if-no-files-found: warn
           include-hidden-files: true
@@ -122,7 +139,7 @@ jobs:
 
   lint_checks:
     name: Lint
-    needs: build_frontend
+    needs: [build_frontend, setup]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -143,7 +160,7 @@ jobs:
       - name: Download Astro types artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-astro-types
+          name: frontend-astro-types-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.astro
 
       - name: Format check
@@ -158,14 +175,12 @@ jobs:
       - name: Code lint
         run: pnpm run lint:code
 
-      - name: React lint
-        run: pnpm run lint:react
-
       - name: Astro lint
         run: pnpm run lint:astro
 
   license_scan:
     name: License Scan
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -190,7 +205,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: compliance-reports
+          name: compliance-reports-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.compliance-reports/
           if-no-files-found: ignore
           include-hidden-files: true
@@ -198,7 +213,7 @@ jobs:
 
   performance_checks:
     name: Performance Tests
-    needs: build_frontend
+    needs: [build_frontend, setup]
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-performance &&
@@ -223,7 +238,7 @@ jobs:
       - name: Download dist artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-dist
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
       - name: Run performance budgets check
@@ -233,7 +248,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: performance-budgets-assertion-results
+          name: performance-budgets-assertion-results-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.performance
           if-no-files-found: warn
           include-hidden-files: true
@@ -248,7 +263,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: lighthouse-results
+          name: lighthouse-results-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.lighthouseci
           if-no-files-found: warn
           include-hidden-files: true
@@ -256,7 +271,7 @@ jobs:
 
   accessibility_tests:
     name: Accessibility Tests
-    needs: build_frontend
+    needs: [build_frontend, setup]
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-a11y &&
@@ -281,7 +296,7 @@ jobs:
       - name: Download dist artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-dist
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
       - name: Setup Browser Cache
@@ -296,7 +311,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: accessibility-reports
+          name: accessibility-reports-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.a11y/
           if-no-files-found: warn
           include-hidden-files: true
@@ -304,7 +319,7 @@ jobs:
 
   visual_regression_tests:
     name: Visual Regression Tests
-    needs: build_frontend
+    needs: [build_frontend, setup]
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-vrt &&
@@ -329,14 +344,13 @@ jobs:
       - name: Download dist artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-dist
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
-      - name: Setup Browser Cache
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
-        with:
-          working-directory: ${{ inputs.frontend-path }}
-
+      # VRT runs inside the pinned mcr.microsoft.com/playwright:v1.59.1 image
+      # (spawned by the vrt:check script) so CI and local rendering are
+      # byte-identical against a single -linux baseline set. No host browser
+      # install needed — browsers are baked into the image.
       - name: Run Visual Regression Tests
         env:
           PREVIEW_URL: ${{ vars.PREVIEW_URL || '' }}
@@ -346,7 +360,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: vrt-html-report
+          name: vrt-html-report-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.vrt/html-report/
           if-no-files-found: warn
           include-hidden-files: true
@@ -356,7 +370,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: vrt-test-artifacts
+          name: vrt-test-artifacts-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.vrt/test-artifacts/
           if-no-files-found: warn
           include-hidden-files: true
@@ -364,7 +378,7 @@ jobs:
 
   seo_validation:
     name: SEO Validation
-    needs: build_frontend
+    needs: [build_frontend, setup]
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-seo &&
@@ -389,7 +403,7 @@ jobs:
       - name: Download dist artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-dist
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
       - name: Run SEO validation
@@ -399,7 +413,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: seo-validation-results
+          name: seo-validation-results-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.seo/
           if-no-files-found: ignore
           include-hidden-files: true

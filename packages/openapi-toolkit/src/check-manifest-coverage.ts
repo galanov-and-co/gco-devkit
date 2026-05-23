@@ -9,7 +9,6 @@
  */
 
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   discoverWorkersServices,
@@ -19,8 +18,13 @@ import {
 } from "./check-manifest-coverage-lib.js";
 import { resolveConfigPath } from "./config-parser.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "../../..");
+// The repo root is the directory the check is invoked FROM (`process.cwd()`) —
+// `pnpm openapi:manifest:check` always runs with `cwd` = the consuming repo
+// root. A previous `__dirname`-relative `../../..` derivation broke whenever
+// the toolkit was not installed at exactly `<root>/packages/openapi-toolkit`
+// (e.g. a symlinked / `useLocalDeps` install), pointing the check at the
+// publisher's checkout. See run-codegen.ts for the same fix.
+const REPO_ROOT = process.cwd();
 
 const configPath = resolveConfigPath(REPO_ROOT);
 const openapiDir = path.join(REPO_ROOT, "packages/openapi");

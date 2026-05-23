@@ -1,0 +1,213 @@
+/**
+ * §6.6 governing-rule mapping — does every CI project-script step map to a
+ * real scaffolded `package.json` script / `Makefile` target?
+ *
+ * This sits ON TOP of `workflows.ts` (which does the parse / resolve / classify)
+ * and `structural.ts` (which reads scaffolded scripts / targets / workspaces).
+ * It is the §2 enforcement utility: for one scaffold it produces a verdict —
+ * every `project-script` / `make` `run:` step either MAPS to a real local
+ * command or is a §2 VIOLATION.
+ *
+ * MATRIX STEPS. A `run:` step whose `working-directory` is still
+ * `${{ matrix.* }}` after input substitution runs once per matrix entry. Such a
+ * step is resolved against the relevant set of scaffolded packages:
+ *  - `pnpm` (node) matrix steps  → the release-please packages that have a
+ *    `package.json` (the node-gated set — a Go release package legitimately
+ *    skips a node-gated `pnpm build` step).
+ *  - `make` matrix steps         → all release-please packages.
+ * A matrix step that expands to ZERO candidates is "vacuously satisfied" — the
+ * matrix is empty / the step is gated off in this scenario; that is NOT a
+ * violation (e.g. `upload-artifacts.yml`'s node-gated `pnpm build` in a
+ * Go-only project).
+ *
+ * A `pnpm --filter <pkg>` whose package does not exist in the scaffold IS a
+ * violation — the filter names a workspace that was never scaffolded.
+ */
+
+import {
+  analyzeScaffoldCi,
+  resolveStepDirs,
+  type RunStep,
+  type ScaffoldCiAnalysis,
+} from './workflows.js';
+import {
+  readMakefileTargets,
+  readPackageScripts,
+  releasePackagePaths,
+  scaffoldHas,
+  workspacePackageDirs,
+} from './structural.js';
+
+/** A single project-script / make step that did NOT map to a real command. */
+export interface MappingViolation {
+  /** The check name (`lint:tsc`, `quality`, …). */
+  readonly check: string;
+  /** `'project-script'` or `'make'`. */
+  readonly kind: RunStep['kind'];
+  /** The scaffold dir whose package.json / Makefile lacked the check. */
+  readonly dir: string;
+  /** The reusable/caller workflow the step lives in. */
+  readonly workflowFile: string;
+  /** The CI job key. */
+  readonly job: string;
+  /** Human-readable explanation. */
+  readonly reason: string;
+}
+
+/** One project-script / make step that DID map — kept for the no-op proof. */
+export interface MappingHit {
+  readonly check: string;
+  readonly kind: RunStep['kind'];
+  readonly dir: string;
+}
+
+/** Verdict of the §6.6 mapping check for one scaffold. */
+export interface CiMappingReport {
+  /** The underlying parse/resolve/classify analysis. */
+  readonly analysis: ScaffoldCiAnalysis;
+  /** Project-script / make steps that mapped to a real command. */
+  readonly hits: readonly MappingHit[];
+  /** §2 violations — a project-script / make step with no scaffolded counterpart. */
+  readonly violations: readonly MappingViolation[];
+  /**
+   * Matrix steps that expanded to zero candidate packages (gated-off / empty
+   * matrix). Surfaced so the test can SEE them — not violations, not silent.
+   */
+  readonly vacuousMatrixSteps: readonly { check: string; job: string }[];
+  /** Count of `run:` steps classified as project-script. */
+  readonly projectScriptCount: number;
+  /** Count of `run:` steps classified as make. */
+  readonly makeCount: number;
+  /** Count of `run:` steps classified as infra. */
+  readonly infraCount: number;
+  /** Count of `run:` steps the classifier could not bucket. */
+  readonly unknownCount: number;
+  /** Total `run:` steps across every workflow + reusable. */
+  readonly totalRunSteps: number;
+}
+
+/**
+ * Run the full §6.6 mapping check for one already-generated scaffold.
+ *
+ * @param projectDir absolute scaffold project root.
+ */
+export async function checkCiMapping(
+  projectDir: string,
+): Promise<CiMappingReport> {
+  const analysis = await analyzeScaffoldCi(projectDir);
+  const workspaceByFilter = await workspacePackageDirs(projectDir);
+  const releasePkgs = await releasePackagePaths(projectDir);
+
+  // Node release packages = release-please packages that carry a package.json
+  // (Go release packages have go.mod + Dockerfile but no package.json).
+  const nodeReleasePkgs: string[] = [];
+  for (const p of releasePkgs) {
+    if (await scaffoldHas(projectDir, `${p}/package.json`)) {
+      nodeReleasePkgs.push(p);
+    }
+  }
+
+  const hits: MappingHit[] = [];
+  const violations: MappingViolation[] = [];
+  const vacuousMatrixSteps: { check: string; job: string }[] = [];
+
+  for (const step of analysis.projectSteps) {
+    const check = step.check;
+    if (check === undefined) continue; // defensive — classifier guarantees it
+
+    // A `pnpm --filter` to a workspace that does not exist → violation.
+    if (step.pnpmFilter && !workspaceByFilter.has(step.pnpmFilter)) {
+      violations.push({
+        check,
+        kind: step.kind,
+        dir: `--filter ${step.pnpmFilter}`,
+        workflowFile: relWorkflow(step.workflowFile),
+        job: step.job,
+        reason:
+          `CI step \`pnpm --filter ${step.pnpmFilter} ${check}\` targets a ` +
+          `workspace that the scaffold never produced.`,
+      });
+      continue;
+    }
+
+    const matrixCandidates =
+      step.kind === 'make' ? releasePkgs : nodeReleasePkgs;
+    const dirs = resolveStepDirs(step, workspaceByFilter, matrixCandidates);
+
+    if (dirs.length === 0) {
+      // Matrix expanded to nothing → the step does not run in this scenario.
+      vacuousMatrixSteps.push({ check, job: step.job });
+      continue;
+    }
+
+    for (const dir of dirs) {
+      if (step.kind === 'make') {
+        const targets = await readMakefileTargets(
+          projectDir,
+          makefileRel(dir),
+        );
+        if (targets.includes(check)) {
+          hits.push({ check, kind: step.kind, dir });
+        } else {
+          violations.push({
+            check,
+            kind: step.kind,
+            dir,
+            workflowFile: relWorkflow(step.workflowFile),
+            job: step.job,
+            reason:
+              `CI step \`make ${check}\` has no matching target in ` +
+              `${makefileRel(dir)} (§2: a CI check with no local command).`,
+          });
+        }
+      } else {
+        const scripts = await readPackageScripts(projectDir, pkgJsonRel(dir));
+        if (check in scripts) {
+          hits.push({ check, kind: step.kind, dir });
+        } else {
+          violations.push({
+            check,
+            kind: step.kind,
+            dir,
+            workflowFile: relWorkflow(step.workflowFile),
+            job: step.job,
+            reason:
+              `CI step \`pnpm ${check}\` has no matching script in ` +
+              `${pkgJsonRel(dir)} (§2: a CI check with no local command).`,
+          });
+        }
+      }
+    }
+  }
+
+  const byKind = { infra: 0, 'project-script': 0, make: 0, unknown: 0 };
+  for (const s of analysis.allRunSteps) byKind[s.kind]++;
+
+  return {
+    analysis,
+    hits,
+    violations,
+    vacuousMatrixSteps,
+    projectScriptCount: byKind['project-script'],
+    makeCount: byKind.make,
+    infraCount: byKind.infra,
+    unknownCount: byKind.unknown,
+    totalRunSteps: analysis.allRunSteps.length,
+  };
+}
+
+/** A Makefile path scaffold-relative for a given dir. */
+function makefileRel(dir: string): string {
+  return dir === '.' || dir === '' ? 'Makefile' : `${dir}/Makefile`;
+}
+
+/** A package.json path scaffold-relative for a given dir. */
+function pkgJsonRel(dir: string): string {
+  return dir === '.' || dir === '' ? 'package.json' : `${dir}/package.json`;
+}
+
+/** Shorten an absolute workflow path to its `.github/workflows/…` tail. */
+function relWorkflow(absPath: string): string {
+  const idx = absPath.indexOf('/.github/');
+  return idx === -1 ? absPath : absPath.slice(idx + 1);
+}

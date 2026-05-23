@@ -23,6 +23,7 @@ import {
 } from './scaffold/project-files/release-please.js';
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 
@@ -51,6 +52,17 @@ async function afterAddComponent(
 ): Promise<{ workflowFiles: string[] }> {
   await updateReleasePlease(projectRoot, payload.component);
   await updateReleasePleaseManifest(projectRoot, payload.component);
+  // `packages/openapi` is a static root package emitted whenever the project
+  // gains an OpenAPI consumer (worker → orval, go → oapi-codegen). The
+  // `openapi-ci.yml` workflow and the `openapi-codegen-check` lefthook hook
+  // below both reference it, so it must exist on disk by the time they are
+  // emitted on the first worker/go `add` (idempotent — no-op once present).
+  if (
+    !payload.hadWorkerOrGoBefore &&
+    (payload.hasComponentType.worker || payload.hasComponentType.go)
+  ) {
+    await renderOpenapiPackage(projectRoot, payload.context);
+  }
   await updateLefthook(projectRoot, payload.component, {
     hadWorkerOrGoBefore: payload.hadWorkerOrGoBefore,
     hasComponentType: payload.hasComponentType,
@@ -127,6 +139,73 @@ export function inferImplicitBinding(
 }
 
 /**
+ * A worker/go component left UNBOUND because its `--components` spec was
+ * ambiguous — there are ≥2 DBs of the type it would bind (d1 for workers,
+ * postgres for go), so the locked Phase-1 "no auto-pick on ambiguity" rule
+ * declined to pick one. This is the discoverability signal for F15: a
+ * worker/go with NO DBs of its type at all is intentionally stateless and is
+ * NOT reported here — only the ambiguous case (≥2 candidates, none picked).
+ */
+export interface AmbiguouslyUnboundComponent {
+  /** The unbound component. */
+  component: Component;
+  /** The DB type it would bind (`d1` for workers, `postgres` for go). */
+  dbType: DatabaseType;
+  /** Names of the ≥2 candidate DBs the user must choose between. */
+  candidateDbNames: string[];
+}
+
+/**
+ * Compute the set of worker/go components that were left unbound by an
+ * ambiguous DB spec — i.e. the component has an empty `databases` binding AND
+ * there are ≥2 DBs of the type it would bind. A worker/go with zero DBs of
+ * its type is intentionally stateless and is excluded.
+ */
+export function findAmbiguouslyUnbound(
+  components: Component[],
+  allDatabases: DatabaseResource[],
+): AmbiguouslyUnboundComponent[] {
+  const unbound: AmbiguouslyUnboundComponent[] = [];
+  for (const component of components) {
+    const dbType = bindableDbType(component.type);
+    if (!dbType) continue;
+    if ((component.databases ?? []).length > 0) continue;
+    const candidates = allDatabases.filter((d) => d.type === dbType);
+    if (candidates.length >= 2) {
+      unbound.push({
+        component,
+        dbType,
+        candidateDbNames: candidates.map((d) => d.name),
+      });
+    }
+  }
+  return unbound;
+}
+
+/**
+ * Render the human-readable F15 unbound-discoverability notice as a list of
+ * lines. Shared by the `create` and `add` CLI paths. Returns `[]` when the
+ * unbound list is empty (caller prints nothing).
+ */
+export function formatUnboundNotice(
+  unbound: AmbiguouslyUnboundComponent[],
+): string[] {
+  if (unbound.length === 0) return [];
+  const lines: string[] = [
+    'Unbound components — ambiguous database spec, no binding auto-picked:',
+  ];
+  for (const { component, dbType, candidateDbNames } of unbound) {
+    lines.push(
+      `  ${component.type}/${component.name} has no ${dbType} binding (candidates: ${candidateDbNames.join(', ')}).`,
+    );
+    lines.push(
+      `    Wire it up: create-gco-app add binding ${component.name} <${dbType}-name>`,
+    );
+  }
+  return lines;
+}
+
+/**
  * Resolve the filesystem path for a component given its type and name.
  *
  * | Type     | Name          | Path                       |
@@ -184,6 +263,13 @@ export interface AddComponentResult {
   component: Component;
   scaffoldedFiles: string[];
   workflowFiles: string[];
+  /**
+   * F15: set when the just-added worker/go component was left unbound by an
+   * ambiguous DB spec (≥2 DBs of the type it would bind, no explicit
+   * binding). The `add` CLI prints a discoverability notice for it.
+   * `null` when the component is bound or intentionally stateless.
+   */
+  ambiguouslyUnbound: AmbiguouslyUnboundComponent | null;
 }
 
 /**
@@ -315,11 +401,16 @@ export async function addComponent(
   // 8. Append component to manifest
   await appendComponent(projectRoot, manifest, component);
 
+  // F15: report when this worker/go was left unbound by an ambiguous DB spec.
+  const ambiguouslyUnbound =
+    findAmbiguouslyUnbound([component], manifest.spec.databases)[0] ?? null;
+
   return {
     projectRoot,
     component,
     scaffoldedFiles: componentFiles,
     workflowFiles,
+    ambiguouslyUnbound,
   };
 }
 

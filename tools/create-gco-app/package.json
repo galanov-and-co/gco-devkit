@@ -26,6 +26,7 @@
     "typecheck": "tsc --noEmit",
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run",
+    "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "lint": "eslint .",
     "quality:local": "pnpm lint:tsc && pnpm lint && pnpm test"
   },

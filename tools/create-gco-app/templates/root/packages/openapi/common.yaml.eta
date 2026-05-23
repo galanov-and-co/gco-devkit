@@ -2,7 +2,7 @@
 # This is a scaffolded stub — add reusable schemas under components.schemas.
 openapi: 3.0.3
 info:
-  title: '<%= it.projectName %> common schemas'
+  title: "<%= it.projectName %> common schemas"
   version: 0.0.1
 components:
   schemas: {}

@@ -31,11 +31,15 @@ export async function createWorkersRuntimeConfig(
   };
 }
 
-async function getWorkersMigrations(projectRoot: string): Promise<WorkersMigrations> {
-  if (!workersMigrationsPromise) {
 <% const dbs = it.componentDatabases || []; -%>
+async function getWorkersMigrations(<%= dbs.length === 0 ? '_projectRoot' : 'projectRoot' %>: string): Promise<WorkersMigrations> {
+  if (!workersMigrationsPromise) {
 <% if (dbs.length === 0) { -%>
-    // No bound D1 databases — emit an empty migration array.
+    // No bound D1 databases — emit an empty migration array. `_projectRoot` is
+    // unused here (no migration dirs to resolve) but kept for a uniform
+    // signature with the bound-D1 case; `void` marks it deliberately unused so
+    // `eslint . --fix` (which cannot delete a parameter) stays green.
+    void _projectRoot;
     workersMigrationsPromise = Promise.resolve([] as unknown as WorkersMigrations);
 <% } else { -%>
     workersMigrationsPromise = (async () => {

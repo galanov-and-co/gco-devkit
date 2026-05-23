@@ -218,7 +218,7 @@ describe('worker component templates', () => {
 
     assertNoUnprocessedTags(output, 'components/worker/src/index.ts.eta');
     expect(output).toContain('createApp');
-    expect(output).toContain("basePath('/api')");
+    expect(output).toContain("basePath('/edge/api')");
   });
 
   it('renders worker ci.yml.eta with component name and path', async () => {

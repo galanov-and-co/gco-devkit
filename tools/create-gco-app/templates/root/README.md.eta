@@ -29,3 +29,19 @@ pnpm run quality:local  # Run all quality gates across the workspace
 pnpm run format:write   # Auto-format all packages
 pnpm run lint:all       # Lint all packages
 ```
+<% if ((it.unboundComponents ?? []).length > 0) { %>
+## Unbound Components
+
+The following components were scaffolded without a database binding because the
+`--components` spec was ambiguous — there are two or more databases of the type
+each one would bind to, so no binding was auto-picked. Wire each one to its
+database with `add binding`:
+
+<% for (const c of it.unboundComponents) { -%>
+- **<%= c.type %>/<%= c.name %>** has no <%= c.dbType %> binding. Candidates: <%= c.candidateDbNames.join(', ') %>.
+
+  ```bash
+  create-gco-app add binding <%= c.name %> <<%= c.dbType %>-name>
+  ```
+<% } -%>
+<% } %>

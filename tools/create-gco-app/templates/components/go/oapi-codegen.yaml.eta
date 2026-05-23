@@ -1,7 +1,13 @@
 # oapi-codegen configuration
 # Generates Go types and strict server interface from the shared OpenAPI spec.
 # Run: make openapi-codegen
-package: <%= it.componentName %>
+#
+# The Go package is `api` — it matches the `pkg/api/` directory and the static
+# `pkg/api/spec.go` companion file. It is NOT the component name: a Go service
+# named anything other than `api` would otherwise regenerate `api.gen.go` with
+# a package name that no longer matches `spec.go`, breaking `make build` and
+# `make openapi-codegen-check` (the regenerated package would always "drift").
+package: api
 generate:
   models: true
   strict-server: true

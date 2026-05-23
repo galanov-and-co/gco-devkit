@@ -15,9 +15,7 @@ export const frontmatter = {
   <main class="mx-auto max-w-4xl p-8">
     <div class="mb-8 text-center">
       <h1 class="mb-4 text-5xl font-bold"><%= it.componentName %></h1>
-      <p class="text-xl opacity-70">
-        Your application is ready. Start building here.
-      </p>
+      <p class="text-xl opacity-70">Your application is ready. Start building here.</p>
     </div>
   </main>
 </BaseLayout>

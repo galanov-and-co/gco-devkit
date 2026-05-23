@@ -2,6 +2,7 @@ import * as p from '@clack/prompts';
 import path from 'node:path';
 import type { Command } from 'commander';
 import { createProject } from '../create.js';
+import { formatUnboundNotice } from '../add.js';
 
 export function registerCreate(program: Command): void {
   program
@@ -146,7 +147,7 @@ export function registerCreate(program: Command): void {
       spinner.start(`Creating project "${projectName}"…`);
 
       try {
-        await createProject({
+        const result = await createProject({
           projectName,
           org,
           domain,
@@ -165,6 +166,14 @@ export function registerCreate(program: Command): void {
         });
 
         spinner.stop(`Project "${projectName}" created at ${targetDir}`);
+
+        // F15: surface worker/go components left unbound by an ambiguous DB
+        // spec, naming the `add binding` remedy. Also recorded in README.md.
+        const unboundNotice = formatUnboundNotice(result.unboundComponents);
+        if (unboundNotice.length > 0) {
+          p.log.warn(unboundNotice.join('\n'));
+        }
+
         p.outro(`Done! Run: cd ${projectName}`);
       } catch (err) {
         spinner.stop('Failed');

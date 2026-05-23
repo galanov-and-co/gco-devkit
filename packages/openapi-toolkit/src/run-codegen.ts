@@ -18,7 +18,6 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { parseConfig } from "./config-parser.js";
 import type { Config } from "./config-types.js";
@@ -33,8 +32,15 @@ import {
   validateComponentCompliance,
 } from "./run-codegen-lib.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "../../..");
+// The repo root is the directory the codegen is invoked FROM (`process.cwd()`),
+// per the documented contract (see config-parser.ts). A previous `__dirname`-
+// relative `../../..` derivation broke whenever the toolkit was not installed at
+// exactly `<root>/packages/openapi-toolkit` — e.g. a symlinked / linked
+// (`useLocalDeps`) install resolves `__dirname` into the *publisher's* checkout,
+// pointing codegen at the wrong `packages/openapi`. `pnpm run openapi:codegen`
+// always runs with `cwd` = the consuming repo root, so this is equivalent for
+// the normal case and correct for linked installs too.
+const REPO_ROOT = process.cwd();
 
 const isCheck = process.argv.includes("--check");
 

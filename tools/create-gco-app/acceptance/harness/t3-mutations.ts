@@ -1,0 +1,871 @@
+/**
+ * Phase-3 negative-fixture mutations for the T3 tier (execution plan §6.1,
+ * §6.3 "Negative fixture" column).
+ *
+ * Every T3 check whose §6.3 row carries a deterministic negative fixture has a
+ * mutator here. Each mutator takes a FRESH COPY's project root (never the
+ * canonical scaffold — `withMutatedCopy` makes the copy) and applies ONE
+ * known-violation mutation so that running ONLY that check exits non-zero.
+ *
+ * Mutators throw if their target scaffold file is missing — a renamed template
+ * file then surfaces as a loud failure, never a silently vacuous negative.
+ *
+ * Checks with NO clean deterministic negative (`performance:lighthouse`,
+ * `osv-scan`, `gco-doctor`) have NO mutator here — those are positive+no-op
+ * only, or (gco-doctor) tested via the placeholder lifecycle.
+ */
+
+import {
+  appendFile,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import path from 'node:path';
+import { isFile } from './t2.js';
+import { frontendDir, goDir, workerDir } from './t3.js';
+
+/** Throw a uniform "scaffold no longer emits X" error for a missing target. */
+function missing(target: string): never {
+  throw new Error(
+    `Phase-3 mutation target missing: ${target} — the scaffold no longer ` +
+      `emits this file; the negative fixture needs a new target.`,
+  );
+}
+
+/** Append text to a file, throwing if the file is absent. */
+async function appendOrThrow(abs: string, text: string): Promise<void> {
+  if (!(await isFile(abs))) missing(abs);
+  await appendFile(abs, text, 'utf-8');
+}
+
+/** Read-modify-write a file via a string transform, throwing if absent. */
+async function patchFile(
+  abs: string,
+  transform: (content: string) => string,
+): Promise<void> {
+  if (!(await isFile(abs))) missing(abs);
+  const before = await readFile(abs, 'utf-8');
+  const after = transform(before);
+  if (after === before) {
+    throw new Error(
+      `Phase-3 mutation no-op: transform of ${abs} produced identical ` +
+        `content — the scaffold shape changed; update the fixture.`,
+    );
+  }
+  await writeFile(abs, after, 'utf-8');
+}
+
+// ─── root checks ─────────────────────────────────────────────────────────────
+
+/**
+ * `deps:overrides:check` ← a stale `pnpm.overrides` entry. `check-stale-overrides`
+ * flags an override for a package that no dependency actually needs. We inject a
+ * bogus override for a package name nothing depends on, in BOTH the root
+ * `package.json` `pnpm.overrides` and `pnpm-workspace.yaml` `overrides:` (pnpm 11
+ * reads the workspace one).
+ */
+export async function mutateStaleOverride(projectDir: string): Promise<void> {
+  const pkgPath = path.join(projectDir, 'package.json');
+  await patchFile(pkgPath, (content) => {
+    const pkg = JSON.parse(content) as Record<string, unknown>;
+    const pnpm = (pkg['pnpm'] ??= {}) as Record<string, unknown>;
+    const overrides = (pnpm['overrides'] ??= {}) as Record<string, string>;
+    overrides['this-package-is-not-a-real-dependency'] = '99.99.99';
+    return JSON.stringify(pkg, null, 2) + '\n';
+  });
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  if (await isFile(wsPath)) {
+    const ws = await readFile(wsPath, 'utf-8');
+    await writeFile(
+      wsPath,
+      ws +
+        '\noverrides:\n  this-package-is-not-a-real-dependency: 99.99.99\n',
+      'utf-8',
+    );
+  }
+}
+
+/**
+ * `semgrep` ← inject a command-injection sink. The scaffold's `scan:semgrep`
+ * only FAILS on ≥1 ERROR-severity finding (its jq filter selects
+ * `severity == "ERROR"`); `eval(userInput)` is only WARNING-severity in the
+ * `--config auto` ruleset. `child_process.exec` with a concatenated argument
+ * is the `detect-child-process` rule, which IS ERROR-severity — a deterministic
+ * non-zero exit for `scan:semgrep`.
+ */
+export async function mutateSemgrepEval(projectDir: string): Promise<void> {
+  // A standalone JS file at the repo root — guaranteed inside the scan path.
+  // `require('child_process')` (NOT the `node:`-prefixed form, which the rule
+  // does not match) + `.exec`/`.execSync` of a concatenated argument is the
+  // `detect-child-process` rule — ERROR severity.
+  await writeFile(
+    path.join(projectDir, 'semgrep-negative-probe.js'),
+    [
+      "// T3 Phase-3 negative — known semgrep ERROR pattern (command injection).",
+      "const cp = require('child_process');",
+      'function handleRequest(userInput) {',
+      "  cp.exec('ls ' + userInput, (err, out) => out);",
+      "  return cp.execSync('cat ' + userInput);",
+      '}',
+      'module.exports = { handleRequest };',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+// ─── frontend checks ─────────────────────────────────────────────────────────
+
+/**
+ * FE `build` ← a build-breaking import. Astro `build` resolves every import; an
+ * import of a non-existent module makes Vite fail the build.
+ */
+export async function mutateFrontendBuild(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  await appendOrThrow(
+    seo,
+    "\n// T3 Phase-3 negative — build-breaking import.\n" +
+      "import '../this-module-does-not-exist.js';\n",
+  );
+}
+
+/**
+ * FE `format:check` ← a mis-indented file. `prettier --check` fails on any file
+ * whose formatting differs. We badly-indent an existing source file.
+ */
+export async function mutateFrontendFormat(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  await appendOrThrow(
+    seo,
+    '\n          export const __t3FormatProbe        =        ' +
+      "'mis-indented'   ;\n",
+  );
+}
+
+/**
+ * FE `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
+ * `eslint . --fix`, so the violation must be a NON-auto-fixable rule — an
+ * unused local (`no-unused-vars`, error-level, not fixable) inside a function,
+ * which `--fix` cannot silently remove.
+ */
+export async function mutateFrontendLintCode(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const seo = path.join(projectDir, frontendDir(name), 'src/utils/seo.ts');
+  await appendOrThrow(
+    seo,
+    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+      'export function __t3LintProbe(): number {\n' +
+      '  const t3UnusedLocalProbe = 42;\n' +
+      '  return 1;\n}\n',
+  );
+}
+
+/**
+ * FE `lint:css` ← a stylelint rule violation. `stylelint` flags a CSS block
+ * that violates the shared standard config (here: an unknown property /
+ * declaration-block error). We append an invalid declaration to `global.css`.
+ */
+export async function mutateFrontendLintCss(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const css = path.join(
+    projectDir,
+    frontendDir(name),
+    'src/styles/global.css',
+  );
+  await appendOrThrow(
+    css,
+    '\n/* T3 Phase-3 negative — stylelint violation */\n' +
+      '.t3-css-probe { color: #FFF ; COLOR: red; }\n',
+  );
+}
+
+/**
+ * FE `lint:astro` ← an `astro check` type error inside an `.astro` page. We
+ * inject a type-invalid expression into the index page's frontmatter.
+ */
+export async function mutateFrontendLintAstro(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const page = path.join(
+    projectDir,
+    frontendDir(name),
+    'src/pages/index.astro',
+  );
+  await patchFile(page, (content) =>
+    content.replace(
+      '---\nimport BaseLayout',
+      '---\nconst __t3AstroProbe: number = "not a number";\nimport BaseLayout',
+    ),
+  );
+}
+
+/**
+ * FE `test:unit` ← a failing unit test. We add a `.unit.test.ts` whose
+ * assertion is guaranteed false; vitest exits non-zero.
+ */
+export async function mutateFrontendTestUnit(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      frontendDir(name),
+      'src',
+      't3-negative.unit.test.ts',
+    ),
+    [
+      "import { describe, expect, it } from 'vitest';",
+      "describe('T3 Phase-3 negative', () => {",
+      "  it('is a deliberately failing unit test', () => {",
+      '    expect(1).toBe(2);',
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * FE `test:unit` coverage-drop ← an uncovered exported function. The frontend
+ * vitest config enforces a 90% istanbul threshold over non-excluded production
+ * code. Adding a sizeable exported function that NO test exercises drops
+ * coverage below 90% and `vitest run --coverage` exits non-zero.
+ *
+ * The function lives in `src/utils/` (a covered, non-excluded path) and has
+ * many uncovered branches so the threshold breach is unambiguous.
+ */
+export async function mutateFrontendCoverageDrop(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      frontendDir(name),
+      'src',
+      'utils',
+      't3-uncovered.ts',
+    ),
+    UNCOVERED_TS_MODULE,
+    'utf-8',
+  );
+}
+
+/**
+ * FE `test:integration` ← a failing integration test.
+ */
+export async function mutateFrontendTestIntegration(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      frontendDir(name),
+      'src',
+      't3-negative.integration.test.ts',
+    ),
+    [
+      "import { describe, expect, it } from 'vitest';",
+      "describe('T3 Phase-3 negative integration', () => {",
+      "  it('is a deliberately failing integration test', () => {",
+      '    expect(true).toBe(false);',
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * FE `a11y` ← an `<img>` without `alt`. The a11y check runs axe against the
+ * built `dist/`; an image with no `alt` attribute is an axe violation.
+ */
+export async function mutateFrontendA11y(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const page = path.join(
+    projectDir,
+    frontendDir(name),
+    'src/pages/index.astro',
+  );
+  await patchFile(page, (content) =>
+    content.replace(
+      '<main class="mx-auto max-w-4xl p-8">',
+      '<main class="mx-auto max-w-4xl p-8">\n    <img src="/logo.svg" />',
+    ),
+  );
+}
+
+/**
+ * FE `seo:check` ← break a `<title>` / meta tag. The SEO validator flags a
+ * placeholder/too-short title. We replace the index page title with a
+ * placeholder pattern the validator rejects (`untitled`).
+ */
+export async function mutateFrontendSeo(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const page = path.join(
+    projectDir,
+    frontendDir(name),
+    'src/pages/index.astro',
+  );
+  await patchFile(page, (content) =>
+    content.replace(/title: '[^']*'/, "title: 'untitled'"),
+  );
+}
+
+/**
+ * FE `performance:build:budgets` ← bloat the HTML document past budget. The
+ * budget checker measures each built page's HTML document size against the
+ * `document` budget in `performance-budgets.json` (30 KB). Inlining a large
+ * block of static markup directly into the page makes the RENDERED HTML
+ * document itself exceed that budget — a deterministic, base-path-independent
+ * breach (an external asset would resolve against the Astro `base` and might
+ * not be measured).
+ */
+export async function mutateFrontendPerfBudget(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const fe = path.join(projectDir, frontendDir(name));
+  // ~600 KB of inline markup — well past the 300 KB per-page TOTAL budget so
+  // the breach is unambiguous regardless of which resourceType bucket the
+  // checker assigns inline HTML to.
+  const para =
+    '<p>T3 Phase-3 performance-budget negative — oversized inline ' +
+    'document content repeated to exceed the per-page total budget.</p>\n';
+  const bloat = para.repeat(6000);
+  const page = path.join(fe, 'src/pages/index.astro');
+  await patchFile(page, (content) =>
+    content.replace('</main>', `  ${bloat}</main>`),
+  );
+}
+
+/**
+ * `compliance:licenses` ← a GPL-licensed dependency. The license check fails on
+ * a disallowed license. We can't easily add a real registry dep offline, so we
+ * instead inject a fake local package with a GPL `license` field into
+ * `node_modules` and declare it a dependency — license-check walks installed
+ * packages and flags the GPL one.
+ *
+ * Works on a copy that ALREADY has `node_modules` (the T3 copy keeps them).
+ */
+export async function mutateGplDependency(
+  projectDir: string,
+  componentRelDir: string,
+): Promise<void> {
+  const comp = path.join(projectDir, componentRelDir);
+  const fakePkgDir = path.join(comp, 'node_modules', 't3-gpl-probe');
+  await writeFile(
+    path.join(comp, 'package.json'),
+    await addDependency(
+      path.join(comp, 'package.json'),
+      't3-gpl-probe',
+      '1.0.0',
+    ),
+    'utf-8',
+  );
+  await rm(fakePkgDir, { recursive: true, force: true });
+  await (
+    await import('node:fs/promises')
+  ).mkdir(fakePkgDir, { recursive: true });
+  await writeFile(
+    path.join(fakePkgDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 't3-gpl-probe',
+        version: '1.0.0',
+        license: 'GPL-3.0-only',
+        main: 'index.js',
+      },
+      null,
+      2,
+    ) + '\n',
+    'utf-8',
+  );
+  await writeFile(
+    path.join(fakePkgDir, 'index.js'),
+    'module.exports = {};\n',
+    'utf-8',
+  );
+}
+
+/** Helper: add a dependency to a package.json and return the new text. */
+async function addDependency(
+  pkgPath: string,
+  name: string,
+  version: string,
+): Promise<string> {
+  if (!(await isFile(pkgPath))) missing(pkgPath);
+  const pkg = JSON.parse(await readFile(pkgPath, 'utf-8')) as Record<
+    string,
+    unknown
+  >;
+  const deps = (pkg['dependencies'] ??= {}) as Record<string, string>;
+  deps[name] = version;
+  return JSON.stringify(pkg, null, 2) + '\n';
+}
+
+// ─── worker checks ───────────────────────────────────────────────────────────
+
+/** worker `build` (wrangler dry-run) ← a build-breaking import. */
+export async function mutateWorkerBuild(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const index = path.join(projectDir, workerDir(name), 'src/index.ts');
+  await appendOrThrow(
+    index,
+    "\n// T3 Phase-3 negative — build-breaking import.\n" +
+      "import './this-worker-module-does-not-exist.js';\n",
+  );
+}
+
+/** worker `format:check` ← a mis-indented file. */
+export async function mutateWorkerFormat(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const index = path.join(projectDir, workerDir(name), 'src/index.ts');
+  await appendOrThrow(
+    index,
+    '\n      export const __t3WorkerFormatProbe   =   ' +
+      "'mis-indented'  ;\n",
+  );
+}
+
+/**
+ * worker `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
+ * `eslint . --fix`; the violation must be NON-auto-fixable — an unused local
+ * (`no-unused-vars`, error-level) which `--fix` cannot remove.
+ */
+export async function mutateWorkerLintCode(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const index = path.join(projectDir, workerDir(name), 'src/index.ts');
+  await appendOrThrow(
+    index,
+    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+      'export function __t3WorkerLintProbe(): number {\n' +
+      '  const t3UnusedLocalProbe = 42;\n' +
+      '  return 1;\n}\n',
+  );
+}
+
+/**
+ * worker `openapi:codegen:check` ← edit a generated file to force drift.
+ * `generate-check.mjs` snapshots `src/generated/orval` + `src/generated/clients`,
+ * re-runs codegen, and fails on any diff. We mutate a generated file so the
+ * regenerated output differs from the (now-edited) on-disk snapshot.
+ */
+export async function mutateWorkerCodegenDrift(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const genDir = path.join(
+    projectDir,
+    workerDir(name),
+    'src',
+    'generated',
+    'orval',
+  );
+  const files = await listTsRecursive(genDir);
+  if (files.length === 0) {
+    missing(`${genDir}/*.ts (no generated orval artifacts to drift)`);
+  }
+  // Append a comment to the first generated file — regeneration overwrites it,
+  // so the snapshot taken before regen differs from the regenerated output.
+  await appendFile(
+    files[0]!,
+    '\n// T3 Phase-3 negative — manual edit to a generated file.\n',
+    'utf-8',
+  );
+}
+
+/** worker `test:unit` ← a failing unit test. */
+export async function mutateWorkerTestUnit(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      workerDir(name),
+      'tests',
+      't3-negative.unit.test.ts',
+    ),
+    [
+      "import { describe, expect, it } from 'vitest';",
+      "describe('T3 Phase-3 negative', () => {",
+      "  it('is a deliberately failing worker unit test', () => {",
+      '    expect(1).toBe(2);',
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * worker `test:unit` coverage-drop ← an uncovered exported function. The worker
+ * vitest config enforces a 90% istanbul threshold (excluding `src/index.ts` and
+ * `src/generated`). An uncovered exported module under `src/` drops coverage
+ * below 90%.
+ */
+export async function mutateWorkerCoverageDrop(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      workerDir(name),
+      'src',
+      't3-uncovered.ts',
+    ),
+    UNCOVERED_TS_MODULE,
+    'utf-8',
+  );
+}
+
+/** worker `test:integration` ← a failing integration test. */
+export async function mutateWorkerTestIntegration(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      workerDir(name),
+      'tests',
+      't3-negative.integration.test.ts',
+    ),
+    [
+      "import { describe, expect, it } from 'vitest';",
+      "describe('T3 Phase-3 negative integration', () => {",
+      "  it('is a deliberately failing worker integration test', () => {",
+      '    expect(true).toBe(false);',
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * worker `bundle-size:check` ← bloat the bundle past `MAX_BUNDLE_SIZE_KB`
+ * (1024 KB). We add a large string constant the worker entrypoint imports, so
+ * the wrangler bundle exceeds the limit.
+ */
+export async function mutateWorkerBundleBloat(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const wk = path.join(projectDir, workerDir(name));
+  // ~1.5 MB of string literal → bundle well past the 1024 KB limit.
+  const bloat = 'A'.repeat(1_500 * 1024);
+  await writeFile(
+    path.join(wk, 'src', 't3-bloat.ts'),
+    `// T3 Phase-3 negative — oversized worker bundle.\n` +
+      `export const T3_BLOAT = "${bloat}";\n`,
+    'utf-8',
+  );
+  const index = path.join(wk, 'src/index.ts');
+  await patchFile(index, (content) =>
+    "import { T3_BLOAT } from './t3-bloat.js';\n" +
+    content +
+    '\n// Reference the bloat so the bundler keeps it.\n' +
+    'export const __t3KeepBloat = T3_BLOAT.length;\n',
+  );
+}
+
+// ─── Go checks ───────────────────────────────────────────────────────────────
+
+/** Go `fmt-check` ← an unformatted `.go` file (bad indentation gofmt rejects). */
+export async function mutateGoFmt(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const target = path.join(
+    projectDir,
+    goDir(name),
+    'modules',
+    'health',
+    'types.go',
+  );
+  await appendOrThrow(
+    target,
+    '\n// T3 Phase-3 negative — gofmt violation (bad indentation).\n' +
+      'func   __t3FmtProbe( )    {\n\t\t\t_  =  1\n}\n',
+  );
+}
+
+/**
+ * Go `lint` (golangci-lint) ← an unchecked-error / govet violation. We add a
+ * function with an explicitly ignored error return (`errcheck`) — a default
+ * golangci-lint linter flags it.
+ */
+export async function mutateGoLint(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const target = path.join(
+    projectDir,
+    goDir(name),
+    'modules',
+    'health',
+    'types.go',
+  );
+  await appendOrThrow(
+    target,
+    [
+      '',
+      '// T3 Phase-3 negative — unchecked error / govet violation.',
+      'func __t3LintProbe() string {',
+      '\tvar s = fmt.Sprintf("%d", "not an int") // govet: wrong Sprintf verb',
+      '\treturn s',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  // `fmt` must be importable — append the import if not present.
+  await patchFile(target, (content) => {
+    if (content.includes('"fmt"')) return content + '';
+    // types.go starts with `package health`; insert an import block after it.
+    return content.replace(
+      /package health\n/,
+      'package health\n\nimport "fmt"\n',
+    );
+  });
+}
+
+/**
+ * Go `openapi-codegen-check` ← a stale `pkg/api`. The make target re-runs
+ * codegen and diffs `pkg/api`. Editing a generated `pkg/api` file makes the
+ * regenerated output differ.
+ */
+export async function mutateGoCodegenStale(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const apiGen = path.join(
+    projectDir,
+    goDir(name),
+    'pkg',
+    'api',
+    'api.gen.go',
+  );
+  await appendOrThrow(
+    apiGen,
+    '\n// T3 Phase-3 negative — manual edit to a generated file.\n',
+  );
+}
+
+/**
+ * Go `test-cover` ← a failing test. We add a `_test.go` whose assertion fails;
+ * `go test` exits non-zero, failing `make test-cover` before the 90% gate.
+ */
+export async function mutateGoTestFail(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      goDir(name),
+      'modules',
+      'health',
+      't3_negative_test.go',
+    ),
+    [
+      'package health_test',
+      '',
+      'import "testing"',
+      '',
+      'func TestT3NegativeFailure(t *testing.T) {',
+      '\tt.Fatal("T3 Phase-3 negative — deliberately failing Go test")',
+      '}',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * Go `test-cover` coverage-drop ← a large uncovered exported surface. `make
+ * test-cover` enforces a 90% TOTAL-coverage gate. A fresh Go scaffold sits
+ * near ~98%, so the fixture must add enough uncovered statements to a covered
+ * package (`modules/health`) to pull the total below 90% — a handful of lines
+ * is not enough. This emits many exported functions, each with several
+ * uncovered statements, so the breach is unambiguous.
+ */
+export async function mutateGoCoverageDrop(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const fns: string[] = [
+    'package health',
+    '',
+    '// T3 Phase-3 coverage-drop fixture — a large exported surface NO test',
+    '// exercises; its many uncovered statements pull `make test-cover` total',
+    '// coverage below the 90% gate.',
+    '',
+  ];
+  for (let i = 0; i < 24; i++) {
+    fns.push(
+      `func T3UncoveredProbe${i}(n int) string {`,
+      '\tif n < -100 {',
+      `\t\treturn "p${i}-huge-negative"`,
+      '\t}',
+      '\tif n < 0 {',
+      `\t\treturn "p${i}-negative"`,
+      '\t}',
+      '\tif n == 0 {',
+      `\t\treturn "p${i}-zero"`,
+      '\t}',
+      '\tif n < 10 {',
+      `\t\treturn "p${i}-small"`,
+      '\t}',
+      '\tif n < 100 {',
+      `\t\treturn "p${i}-medium"`,
+      '\t}',
+      '\tif n%2 == 0 {',
+      `\t\treturn "p${i}-even"`,
+      '\t}',
+      `\treturn "p${i}-odd"`,
+      '}',
+      '',
+    );
+  }
+  await writeFile(
+    path.join(
+      projectDir,
+      goDir(name),
+      'modules',
+      'health',
+      't3_uncovered.go',
+    ),
+    fns.join('\n'),
+    'utf-8',
+  );
+}
+
+// ─── e2e checks ──────────────────────────────────────────────────────────────
+
+/**
+ * e2e `format:check` ← a mis-indented file (prettier).
+ */
+export async function mutateE2eFormat(projectDir: string): Promise<void> {
+  const helper = path.join(projectDir, 'e2e', 'helpers', 'e2e-helpers.ts');
+  await appendOrThrow(
+    helper,
+    '\n        export const __t3E2eFormatProbe    =     ' +
+      "'mis-indented'   ;\n",
+  );
+}
+
+/**
+ * e2e `lint:code` ← an eslint rule violation. A non-auto-fixable unused local
+ * (`no-unused-vars`, error-level) — robust whether or not `lint:code` runs
+ * with `--fix`.
+ */
+export async function mutateE2eLintCode(projectDir: string): Promise<void> {
+  const helper = path.join(projectDir, 'e2e', 'helpers', 'e2e-helpers.ts');
+  await appendOrThrow(
+    helper,
+    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+      'export function __t3E2eLintProbe(): number {\n' +
+      '  const t3UnusedLocalProbe = 42;\n' +
+      '  return 1;\n}\n',
+  );
+}
+
+// ─── Shared fixtures ─────────────────────────────────────────────────────────
+
+/**
+ * An exported TS module with many uncovered branches and NO accompanying test —
+ * the coverage-drop fixture for both the frontend and the worker. Big enough
+ * that, added to a small scaffold's coverage denominator, it pushes the
+ * function/branch/line/statement ratios below the 90% istanbul threshold.
+ */
+const UNCOVERED_TS_MODULE = [
+  '/**',
+  ' * T3 Phase-3 coverage-drop fixture — an exported module NO test exercises.',
+  ' * Its many uncovered branches drop istanbul coverage below the 90% gate.',
+  ' */',
+  '',
+  'export function t3UncoveredClassify(n: number): string {',
+  '  if (n < -100) return "huge-negative";',
+  '  if (n < 0) return "negative";',
+  '  if (n === 0) return "zero";',
+  '  if (n < 10) return "small";',
+  '  if (n < 100) return "medium";',
+  '  if (n < 1000) return "large";',
+  '  if (n % 2 === 0) return "huge-even";',
+  '  return "huge-odd";',
+  '}',
+  '',
+  'export function t3UncoveredFormat(label: string, value: number): string {',
+  '  if (label.length === 0) return String(value);',
+  '  if (value < 0) return `${label}: (${String(-value)})`;',
+  '  if (value === 0) return `${label}: none`;',
+  '  return `${label}: ${String(value)}`;',
+  '}',
+  '',
+  'export function t3UncoveredReduce(values: number[]): number {',
+  '  let total = 0;',
+  '  for (const v of values) {',
+  '    if (v > 0) {',
+  '      total += v;',
+  '    } else if (v < 0) {',
+  '      total -= v;',
+  '    } else {',
+  '      total += 1;',
+  '    }',
+  '  }',
+  '  return total;',
+  '}',
+  '',
+].join('\n');
+
+/** List `.ts` files recursively under a dir (absolute paths, sorted). */
+async function listTsRecursive(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  async function walk(d: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) await walk(abs);
+      else if (e.name.endsWith('.ts')) out.push(abs);
+    }
+  }
+  await walk(dir);
+  return out.sort();
+}

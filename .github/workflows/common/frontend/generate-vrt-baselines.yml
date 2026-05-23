@@ -36,17 +36,15 @@ jobs:
           node-version: ${{ inputs.node-version }}
           frontend-path: ${{ inputs.frontend-path }}
 
-      - name: Setup Browser Cache
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
-        with:
-          working-directory: ${{ inputs.frontend-path }}
-
       - name: Get Playwright version
         id: playwright-version
         run: |
           PLAYWRIGHT_VERSION=$(node -p "require('./package.json').devDependencies['@playwright/test'] || require('./package.json').dependencies['@playwright/test']" | tr -d '^~')
           echo "version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
 
+      # vrt:update runs inside the pinned mcr.microsoft.com/playwright:v1.59.1
+      # image, so generated baselines are the canonical -linux set. No host
+      # browser install needed — browsers are baked into the image.
       - name: Generate VRT baselines
         run: pnpm run vrt:update
 

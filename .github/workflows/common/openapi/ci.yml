@@ -76,7 +76,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check manifest coverage
-        run: npx openapi-manifest-check
+        run: pnpm run openapi:manifest:check
 
       - name: Codegen check (all consumers)
         run: pnpm openapi:codegen:check

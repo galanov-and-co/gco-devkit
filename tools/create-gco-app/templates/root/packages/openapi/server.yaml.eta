@@ -1,10 +1,111 @@
 # Server API spec (consumed by oapi-codegen for Go services).
 # Run `make openapi-codegen` in a server/ component to regenerate stubs.
-# This is a scaffolded stub — define paths and components.schemas as needed.
-openapi: 3.0.3
+#
+# This ships with the `/health` operation already defined — the scaffolded Go
+# health module's handler (`pkg/api` strict-server types) is generated FROM
+# this spec, so an empty stub here would break `make openapi-codegen` →
+# `make build`. Add new routes / schemas alongside `/health`.
+openapi: 3.0.4
 info:
-  title: '<%= it.projectName %> server API'
+  title: "<%= it.projectName %> server API"
   version: 0.0.1
-paths: {}
+  description: Backend API service
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Health check
+      description: Returns service health status including database connectivity.
+      tags:
+        - health
+      parameters:
+        - name: verbose
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+      responses:
+        "200":
+          description: Service is healthy or degraded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestValidationErrorResponse"
+        "503":
+          description: Service is unhealthy or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
-  schemas: {}
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        detail:
+          type: string
+    HealthDependency:
+      type: object
+      required:
+        - status
+        - critical
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+            - degraded
+            - unhealthy
+        critical:
+          type: boolean
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - version
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+            - degraded
+            - unhealthy
+        version:
+          type: string
+        dependencies:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/HealthDependency"
+    RequestValidationErrorResponse:
+      type: object
+      required:
+        - error
+        - fields
+      properties:
+        error:
+          type: string
+        detail:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string

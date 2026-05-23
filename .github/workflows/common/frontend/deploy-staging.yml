@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      build-output-dir:
+        description: 'Build output directory relative to frontend-path (the site root handed to the deploy action)'
+        required: false
+        type: string
+        default: 'dist'
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -135,7 +140,7 @@ jobs:
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
         with:
           project-name: ${{ inputs.project-name }}
-          directory: ${{ inputs.frontend-path }}/dist
+          directory: ${{ inputs.frontend-path }}/${{ inputs.build-output-dir }}
           environment: staging
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 

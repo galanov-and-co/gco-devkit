@@ -3,11 +3,15 @@
 # Performs static code analysis using Semgrep Community Edition to identify security vulnerabilities,
 # bugs, and code quality issues in JavaScript, TypeScript, Astro, and Svelte files.
 #
+# The actual scan is delegated to the project's `scan:semgrep` script (a Docker-pinned
+# wrapper — the single source of truth, byte-identical CI <-> local). This workflow keeps
+# only presentation concerns: the GitHub Job Summary, PR comment, and artifact upload.
+#
 # Features:
 # - JSON output with comprehensive reporting (Job Summary, PR Comments, Artifacts)
 # - Compatible with GitHub Free plan for private repositories
 # - Uses Semgrep Community Edition (no token required)
-# - Fails pipeline on high-severity (ERROR-level) findings
+# - Fails pipeline on high-severity (ERROR-level) findings (gated inside `scan:semgrep`)
 
 name: Common - Static Code Analysis
 
@@ -36,25 +40,25 @@ jobs:
     # Skip scans for dependabot PRs to avoid permission issues
     if: (github.actor != 'dependabot[bot]')
 
-    container:
-      # Official Semgrep Docker image with all tools pre-installed
-      image: semgrep/semgrep
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Run Semgrep scan
+        # Delegates to the project's `scan:semgrep` script — the single source of truth.
+        # The script runs the pinned Semgrep container, writes `semgrep.json`, and exits
+        # non-zero on ERROR-level findings. `continue-on-error` lets the presentation
+        # steps below run even on failure; the final gate re-asserts the outcome.
+        id: scan
+        continue-on-error: true
         env:
           SCAN_PATHS: ${{ inputs.scan-paths }}
         run: |
-          # Single scan with JSON output; SCAN_PATHS is space-separated paths from caller
           # shellcheck disable=SC2086
-          semgrep scan \
-            --config auto \
-            --json \
-            --json-output=semgrep.json \
-            $SCAN_PATHS
+          pnpm scan:semgrep $SCAN_PATHS
 
       - name: Create Job Summary
         if: always()
@@ -100,10 +104,10 @@ jobs:
               echo "### Detailed Analysis"
               echo "- **JSON Report**: Download from workflow artifacts for detailed analysis"
               echo "- **Raw Data**: Full machine-readable scan results available"
-            } >> $GITHUB_STEP_SUMMARY
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## Semgrep Security Scan Results" >> $GITHUB_STEP_SUMMARY
-            echo "Scan failed - no results available" >> $GITHUB_STEP_SUMMARY
+            echo "## Semgrep Security Scan Results" >> "$GITHUB_STEP_SUMMARY"
+            echo "Scan failed - no results available" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Comment on PR
@@ -176,21 +180,15 @@ jobs:
           path: semgrep.json
           retention-days: 30
 
-      - name: Check for High Severity Issues
+      - name: Gate on scan result
         if: always()
         run: |
-          # Fail workflow if ERROR-level findings are present
-          if [ -f "semgrep.json" ]; then
-            error_count=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
-
-            if [ "$error_count" -gt 0 ]; then
-              echo "Found $error_count high severity security issues!"
-              echo "Please review and fix these issues before merging."
-              exit 1
-            else
-              echo "No high severity security issues found."
-            fi
-          else
-            echo "Semgrep scan failed - no results file found"
+          # Re-assert the outcome of `scan:semgrep` after the presentation steps.
+          # The script already gates on ERROR-level findings; this surfaces that as the
+          # job's final status (the scan step itself ran with continue-on-error).
+          if [ "${{ steps.scan.outcome }}" != "success" ]; then
+            echo "Semgrep scan reported high severity (ERROR-level) findings."
+            echo "Please review and fix these issues before merging."
             exit 1
           fi
+          echo "No high severity security issues found."

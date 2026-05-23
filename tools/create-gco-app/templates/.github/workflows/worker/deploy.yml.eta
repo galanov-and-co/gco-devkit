@@ -21,11 +21,25 @@ on:
         description: 'Released version to deploy (e.g., 0.0.2). Must match an existing GitHub Release.'
         required: true
         type: string
+      migrations-path:
+        description: 'D1 migrations directory for the deployed worker (e.g., edge/d1/main). Leave blank for a worker with no bound D1.'
+        required: false
+        type: string
+<% const d1 = (it.databases || []).find(db => db.type === 'd1'); -%>
+<% if (d1) { -%>
+        default: '<%= d1.path %>'
+<% } -%>
+      database-name:
+        description: 'D1 database name to migrate (e.g., main-db). Leave blank for a worker with no bound D1.'
+        required: false
+        type: string
+<% if (d1) { -%>
+        default: '<%= d1.name %>-db'
+<% } -%>
 
 permissions:
   contents: read
 
-<% const d1 = (it.databases || []).find(db => db.type === 'd1'); -%>
 jobs:
   deploy:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/workers/deploy.yml@v1
@@ -33,9 +47,7 @@ jobs:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
-<% if (d1) { -%>
-      migrations-path: <%= d1.path %>
-      database-name: <%= d1.name %>-db
-<% } -%>
+      migrations-path: ${{ inputs.migrations-path }}
+      database-name: ${{ inputs.database-name }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

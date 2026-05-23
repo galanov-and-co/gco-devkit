@@ -17,4 +17,4 @@ permissions:
 
 jobs:
   checks:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/gco-doctor.yml@main
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/gco-doctor.yml@v1

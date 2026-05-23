@@ -1,10 +1,12 @@
+<% const _boundD1s = (it.componentDatabases || []).filter(db => db.type === 'd1'); -%>
+<% const _devPersistDir = _boundD1s.length > 0 ? '../../.wrangler' : `../../.wrangler/${it.componentName}`; -%>
 {
   "name": "@worker/<%= it.componentName %>",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev --persist-to ../../.wrangler",
+    "dev": "wrangler dev --persist-to <%= _devPersistDir %>",
     "build": "wrangler deploy --dry-run --outdir dist",
     "deploy": "wrangler deploy",
     "deploy:staging": "pnpm build --env staging && wrangler deploy --env staging",
@@ -46,13 +48,16 @@
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/runner": "catalog:",
     "@vitest/snapshot": "catalog:",
+<% if ((it.componentDatabases || []).length > 0) { -%>
     "drizzle-orm": "catalog:",
+<% } -%>
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-import": "catalog:",
     "eslint-plugin-promise": "catalog:",
     "globals": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
+    "openapi-typescript": "catalog:",
     "orval": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:",

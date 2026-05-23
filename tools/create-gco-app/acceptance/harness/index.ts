@@ -1,0 +1,199 @@
+/**
+ * Public API of the scaffold-and-execute acceptance harness.
+ *
+ * Per-check test files (added by later agents) import from here. The harness
+ * is organized so a T1/T2/T3 per-check test never needs to touch the
+ * scaffolder internals directly — generation, tiering, capability detection,
+ * the three-phase wrappers, mutation isolation, and structural assertions are
+ * all surfaced through this barrel.
+ *
+ * Typical per-check test shape:
+ *
+ *   import {
+ *     SCENARIOS, generateViaCreate, requireTier, Tier,
+ *     runThreePhase, type GeneratedScaffold,
+ *   } from '../harness/index.js';
+ *
+ *   describe('worker lint:tsc [T2]', () => {
+ *     const gate = requireTier(Tier.T2);
+ *     let scaffold: GeneratedScaffold;
+ *     beforeAll(async () => {
+ *       if (gate.skip) return;
+ *       scaffold = await generateViaCreate(
+ *         getScenario('single-worker'), { generateLockfile: true },
+ *       );
+ *     });
+ *     it.skipIf(gate.skip)(gate.reason, async () => {
+ *       await runThreePhase(scaffold, spec, proof, mutate);
+ *     });
+ *   });
+ */
+
+// Scenario matrix (§9).
+export {
+  SCENARIOS,
+  getScenario,
+  type Scenario,
+  type ScenarioComponent,
+  type ScenarioDatabase,
+} from '../scenarios.js';
+
+// Phase 1 — generation (§6.1, §6.7).
+export {
+  generateViaCreate,
+  generateViaAdd,
+  generateViaCli,
+  addSchemaTo,
+  addBindingTo,
+  DEVKIT_ROOT,
+  type GeneratedScaffold,
+  type GenerationMode,
+  type GenerateOptions,
+} from './generate.js';
+
+// Tier + capability matrix (§6.2, §6.8).
+export {
+  Tier,
+  requireTier,
+  requireCapabilities,
+  has,
+  capabilityLabel,
+  type Capability,
+  type TierGate,
+} from './capabilities.js';
+
+// §6.1 / §6.8 — Phase-1 local-deps linking fixup (pnpm 11 overrides location).
+export { mirrorOverridesToWorkspace } from './local-deps.js';
+
+// §6.2 / §6.4 — T2 (install + typecheck) "did real work" helpers.
+export {
+  countSourceFiles,
+  countTsSources,
+  countGoSources,
+  countFilesUnder,
+  isFile,
+} from './t2.js';
+
+// Subprocess execution + no-op assertions (§6.4).
+export {
+  runCommand,
+  runScript,
+  runMake,
+  runCheck,
+  assertDidRealWork,
+  countTotalTests,
+  extractJson,
+  type CommandResult,
+  type RunOptions,
+} from './exec.js';
+
+// Three-phase wrappers (§6.1).
+export {
+  positiveCheck,
+  negativeCheck,
+  runThreePhase,
+  type CheckSpec,
+  type CheckKind,
+} from './phases.js';
+
+// Isolation & cleanup (§6.8).
+export {
+  makeScenarioDir,
+  projectDirFor,
+  copyScaffold,
+  withMutatedCopy,
+  cleanupDir,
+  cleanupAll,
+  ensureDir,
+  listScaffoldFiles,
+} from './workspace.js';
+
+// T1 structural assertions (§6.2, §6.4).
+export {
+  dockerComposeConfig,
+  assertComposeServices,
+  findDanglingCopyRefs,
+  findDanglingComposeBuildRefs,
+  readJsonFile,
+  readYamlFile,
+  readPackageScripts,
+  readMakefileTargets,
+  workspacePackageDirs,
+  releasePackagePaths,
+  scaffoldHas,
+  type ComposeConfig,
+  type DanglingRef,
+  type DanglingCopyOptions,
+} from './structural.js';
+
+// §6.6 — CI command extraction, resolution & classification.
+export {
+  analyzeWorkflow,
+  analyzeScaffoldCi,
+  classifyRunStep,
+  resolveReusable,
+  isDevkitReusableWorkflow,
+  isDevkitAction,
+  packageJsonForStep,
+  isMatrixWorkingDir,
+  resolveStepDirs,
+  type UsesRef,
+  type RunStep,
+  type RunStepKind,
+  type WorkflowAnalysis,
+  type ScaffoldCiAnalysis,
+} from './workflows.js';
+
+// §6.5 — gobwas-faithful glob matcher for lefthook glob sanity.
+export {
+  gobwasMatch,
+  gobwasToRegExp,
+  countGobwasMatches,
+} from './glob.js';
+
+// §6.6 — the governing-rule mapping check (CI run-step ⇒ scaffolded command).
+export {
+  checkCiMapping,
+  type CiMappingReport,
+  type MappingViolation,
+  type MappingHit,
+} from './ci-mapping.js';
+
+// §6.2 / §6.3 / §6.4 / §6.7 — T3 (full-execution) no-op parsers + scenario→check matrix.
+export {
+  frontendDir,
+  workerDir,
+  goDir,
+  d1Dir,
+  countEslintFiles,
+  countStylelintFiles,
+  golangciLintRan,
+  countPlaywrightTests,
+  countLicensesScanned,
+  parseBundleSizeKb,
+  countSemgrepScanned,
+  countFilesRecursive,
+  isDir,
+  scenarioCheckMatrix,
+  fullCheckMatrix,
+  type T3Check,
+} from './t3.js';
+
+// §6.3 — Phase-3 negative-fixture mutations for the T3 tier.
+export * as mutations from './t3-mutations.js';
+
+// §6.5 — real-git-repo helpers for the lefthook hook test protocol.
+export {
+  git,
+  initGitScaffold,
+  cleanupGitScaffold,
+  lefthookRun,
+  lefthookRunCommand,
+  gitStage,
+  gitCommit,
+  gitPush,
+  writeWorktreeFile,
+  isStaged,
+  stagedContent,
+  type GitScaffold,
+} from './git.js';

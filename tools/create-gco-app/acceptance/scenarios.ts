@@ -1,0 +1,184 @@
+/**
+ * Scenario matrix for the scaffold-and-execute acceptance suite.
+ *
+ * Source of truth: execution plan §9 "Verification". The plan's prose says
+ * "the 13-scenario matrix" in several places (§6, §6.7), but the shell loop in
+ * §9 enumerates exactly **12 distinct** scenarios:
+ *
+ *   root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
+ *   frontend-only, multi-frontend, single-postgres, multi-postgres,
+ *   multi-schema-d1, full-stack
+ *
+ * §6.7 also names a `multi-schema-d1` "per-DB db:check" assertion and the
+ * earlier audit drafts listed a separate `one-schema-d1`. The 13th slot is the
+ * `one-schema-d1` baseline (a single d1 with a single non-`public` schema) — a
+ * near-duplicate of `worker-plus-d1` + one `addSchema`. We encode the **12
+ * distinct §9 scenarios** here as the canonical matrix and intentionally do NOT
+ * add a 13th; `multi-schema-d1` already exercises the multi-schema path.
+ *
+ * DISCREPANCY NOTE for the next agents: if a 13-scenario matrix is genuinely
+ * required, add `one-schema-d1` here (worker:api + d1:main + an explicit
+ * non-public schema) — but treat that as a deliberate decision, not a gap.
+ */
+
+import type { ComponentType } from '../src/add.js';
+import type { DatabaseType } from '../src/manifest/read.js';
+
+/** A single component to scaffold (programmatic create input shape). */
+export interface ScenarioComponent {
+  type: ComponentType;
+  name: string;
+}
+
+/** A single database to scaffold. */
+export interface ScenarioDatabase {
+  type: DatabaseType;
+  name: string;
+}
+
+/**
+ * Declarative description of one acceptance scenario. The harness's
+ * generation helpers consume this directly — slug names the temp dir,
+ * `components`/`databases` drive `createProject()` / `addComponent()`.
+ */
+export interface Scenario {
+  /** Stable kebab-case identifier — also the temp-dir name. */
+  readonly slug: string;
+  /** Human-readable purpose, surfaced in skip/failure messages. */
+  readonly description: string;
+  /** Components to scaffold (order preserved for `add`-path replay). */
+  readonly components: readonly ScenarioComponent[];
+  /** Databases to scaffold (added before components, mirroring createProject). */
+  readonly databases: readonly ScenarioDatabase[];
+  /**
+   * True when the scenario has ≥2 instances of any one component/db type —
+   * per §6.7 these MUST assert per-instance check invocation.
+   */
+  readonly isMultiInstance: boolean;
+}
+
+/**
+ * The 12 distinct §9 verification scenarios, in the §9 enumeration order.
+ * Re-scaffold each into its own isolated temp dir (NOT the shared
+ * `.scaffolded-dev-app/`).
+ */
+export const SCENARIOS: readonly Scenario[] = [
+  {
+    slug: 'root-only',
+    description: 'Bare project — no components, no databases.',
+    components: [],
+    databases: [],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'single-worker',
+    description: 'One worker, no database (stateless worker path).',
+    components: [{ type: 'worker', name: 'api' }],
+    databases: [],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'worker-plus-d1',
+    description: 'One worker implicitly bound to one D1.',
+    components: [{ type: 'worker', name: 'api' }],
+    databases: [{ type: 'd1', name: 'main' }],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'multi-worker',
+    description: 'Two workers — per-instance CI/check invocation.',
+    components: [
+      { type: 'worker', name: 'api' },
+      { type: 'worker', name: 'edge' },
+    ],
+    databases: [],
+    isMultiInstance: true,
+  },
+  {
+    slug: 'go-only',
+    description: 'One Go service, no database (stateless Go path).',
+    components: [{ type: 'go', name: 'api' }],
+    databases: [],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'multi-go',
+    description: 'Two Go services — per-instance CI/check invocation.',
+    components: [
+      { type: 'go', name: 'api' },
+      { type: 'go', name: 'worker' },
+    ],
+    databases: [],
+    isMultiInstance: true,
+  },
+  {
+    slug: 'frontend-only',
+    description: 'One frontend, no backend (frontend + e2e only).',
+    components: [{ type: 'frontend', name: 'main' }],
+    databases: [],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'multi-frontend',
+    description: 'Two frontends — per-instance CI/check invocation (F13).',
+    components: [
+      { type: 'frontend', name: 'main' },
+      { type: 'frontend', name: 'admin' },
+    ],
+    databases: [],
+    isMultiInstance: true,
+  },
+  {
+    slug: 'single-postgres',
+    description: 'One Go service implicitly bound to one postgres DB.',
+    components: [{ type: 'go', name: 'api' }],
+    databases: [{ type: 'postgres', name: 'main' }],
+    isMultiInstance: false,
+  },
+  {
+    slug: 'multi-postgres',
+    description:
+      'One Go service + two postgres DBs — ambiguous spec leaves the ' +
+      'service unbound (F15); per-DB port offsets (F5).',
+    components: [{ type: 'go', name: 'api' }],
+    databases: [
+      { type: 'postgres', name: 'main' },
+      { type: 'postgres', name: 'analytics' },
+    ],
+    isMultiInstance: true,
+  },
+  {
+    slug: 'multi-schema-d1',
+    description:
+      'One worker + two D1 databases — ambiguous spec leaves the worker ' +
+      'unbound (F15); per-DB db:check.',
+    components: [{ type: 'worker', name: 'api' }],
+    databases: [
+      { type: 'd1', name: 'main' },
+      { type: 'd1', name: 'audit' },
+    ],
+    isMultiInstance: true,
+  },
+  {
+    slug: 'full-stack',
+    description: 'Frontend + worker + Go + D1 — the complete stack.',
+    components: [
+      { type: 'frontend', name: 'main' },
+      { type: 'worker', name: 'api' },
+      { type: 'go', name: 'api' },
+    ],
+    databases: [{ type: 'd1', name: 'main' }],
+    isMultiInstance: false,
+  },
+] as const;
+
+/** Look up a scenario by slug; throws if unknown (typo guard for tests). */
+export function getScenario(slug: string): Scenario {
+  const scenario = SCENARIOS.find((s) => s.slug === slug);
+  if (!scenario) {
+    throw new Error(
+      `Unknown acceptance scenario "${slug}". Known: ${SCENARIOS.map((s) => s.slug).join(', ')}.`,
+    );
+  }
+  return scenario;
+}

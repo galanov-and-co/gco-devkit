@@ -1,0 +1,17 @@
+{
+  "name": "@packages/openapi",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "openapi-build --package-dir .",
+    "build:check": "openapi-build --package-dir . --check",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write ."
+  },
+  "devDependencies": {
+    "@galanov-and-co/openapi-toolkit": "catalog:",
+    "@redocly/cli": "catalog:",
+    "prettier": "catalog:"
+  }
+}

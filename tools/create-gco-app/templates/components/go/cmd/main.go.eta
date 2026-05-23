@@ -1,3 +1,4 @@
+<% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
 package main
 
 import (
@@ -16,7 +17,9 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/health"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/config"
+<% if (hasPostgres) { -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+<% } -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
 )
@@ -47,9 +50,10 @@ func run() error {
 	logger := newLogger(cfg.Log)
 	slog.SetDefault(logger)
 
-	// Connect to database.
 	ctx := context.Background()
 
+<% if (hasPostgres) { -%>
+	// Connect to database.
 	db, err := database.Connect(ctx, database.ConnectConfig{
 		ReplicaURL: cfg.Database.ReplicaURL,
 		PrimaryURL: cfg.Database.PrimaryURL,
@@ -67,6 +71,14 @@ func run() error {
 		Checkers: []health.Checker{dbChecker},
 		Version:  version,
 	})
+<% } else { -%>
+	// Initialize modules. This service is stateless: no database is bound,
+	// so the health endpoint reports no dependency checkers.
+	healthMod := health.New(health.Deps{
+		Checkers: nil,
+		Version:  version,
+	})
+<% } -%>
 
 	// Load embedded OpenAPI spec for request and response validation.
 	doc, err := openapi3.NewLoader().LoadFromData(api.OpenAPISpec)
@@ -90,7 +102,7 @@ func run() error {
 	api.HandlerFromMux(api.NewStrictHandler(strictServer, nil), mux)
 
 	inner := httputil.Chain(mux, openAPIValidation)
-	apiMux := http.StripPrefix("/api", inner)
+	apiMux := http.StripPrefix("/api/<%= it.componentName %>", inner)
 
 	handler := httputil.Chain(apiMux,
 		middleware.Recovery,

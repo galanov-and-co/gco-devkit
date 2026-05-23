@@ -1,3 +1,4 @@
+<% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
 // Package config provides application configuration loaded from environment variables.
 package config
 
@@ -12,7 +13,6 @@ import (
 type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
-	Auth     AuthConfig
 	Log      LogConfig
 	Observe  ObserveConfig
 }
@@ -32,16 +32,15 @@ func (s ServerConfig) Addr() string {
 
 // DatabaseConfig holds database connection settings.
 type DatabaseConfig struct {
+<% if (hasPostgres) { -%>
 	ReplicaURL string `env:"DB_REPLICA_URL,required"`
 	PrimaryURL string `env:"DB_PRIMARY_URL,required"`
+<% } else { -%>
+	ReplicaURL string `env:"DB_REPLICA_URL"`
+	PrimaryURL string `env:"DB_PRIMARY_URL"`
+<% } -%>
 	MaxConns   int32  `env:"DB_MAX_CONNS" envDefault:"3"`
 	MinConns   int32  `env:"DB_MIN_CONNS" envDefault:"0"`
-}
-
-// AuthConfig holds authentication provider settings.
-type AuthConfig struct {
-	IssuerURL string `env:"AUTH_ISSUER_URL,required"`
-	Audience  string `env:"AUTH_AUDIENCE,required"`
 }
 
 // LogConfig holds logging settings.

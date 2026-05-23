@@ -1,35 +1,40 @@
-import { expect, test } from '@playwright/test';
-
 <% const components = it.components ?? []; -%>
 <% const frontend = components.find((c) => c.type === 'frontend'); -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
 <% const worker = components.find((c) => c.type === 'worker'); -%>
+<% const hasHttpComponent = Boolean(frontend || backend || worker); -%>
+<% if (hasHttpComponent) { -%>
+import { expect, test } from '@playwright/test';
+<% } else { -%>
+import { test } from '@playwright/test';
+<% } -%>
+
 <% if (frontend) { -%>
-test('frontend home page responds', async ({ page }) => {
-  await page.goto('/');
+test('frontend home page responds @smoke', async ({ page }) => {
+  await page.goto('/<%= frontend.name %>');
   await expect(page.getByRole('heading', { name: '<%= frontend.name %>' })).toBeVisible();
 });
 
 <% } -%>
 <% if (backend) { -%>
-test('backend health endpoint responds', async ({ request }) => {
-  const response = await request.get('/api/health');
+test('backend health endpoint responds @smoke', async ({ request }) => {
+  const response = await request.get('/api/<%= backend.name %>/health');
   expect(response.ok()).toBe(true);
 
-  const body = await response.json() as { status?: unknown };
+  const body = (await response.json()) as { status?: unknown };
   expect(body.status).toBeDefined();
 });
 
 <% } -%>
 <% if (worker) { -%>
-test('worker health endpoint responds', async ({ request }) => {
-  const response = await request.get('/edge/health');
+test('worker health endpoint responds @smoke', async ({ request }) => {
+  const response = await request.get('/edge/<%= worker.name %>/health');
   expect(response.ok()).toBe(true);
 
-  const body = await response.json() as { status?: unknown };
+  const body = (await response.json()) as { status?: unknown };
   expect(body.status).toBe('healthy');
 });
 <% } -%>
-<% if (!frontend && !backend && !worker) { -%>
+<% if (!hasHttpComponent) { -%>
 test.skip('no HTTP components selected for smoke coverage', () => {});
 <% } -%>

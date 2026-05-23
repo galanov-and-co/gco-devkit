@@ -9,16 +9,19 @@ export default defineConfig(
     setupFiles: ['./vitest.unit.setup.ts'],
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
+    // Measure the unit-tested production tree only — `src/utils/**` carries
+    // the pure logic with unit coverage (`seo.ts`). A broad `src/**` would
+    // pull OG-rendering / config wiring into the 90% gate (no unit tests by
+    // design) and trip istanbul's vitest-4 uncovered-pass double-instrument.
+    coverageInclude: ['src/utils/**/*'],
     coverageExclude: [
-      'src/pages/og/**/*', // OG route is configuration-only, logic tested separately
-      'src/og/endpoints/**/*', // OG endpoints are Astro route handlers, logic tested via shared modules
-      'src/config/modes/**/*', // Mode fragments are config-only objects, validated by tsc
-      'src/config/frontend-mode.ts', // Single-line re-export, validated by tsc
-      'src/architecture.unit.test.ts', // Architecture fitness test — not production code
-      'src/config/templates/**/*', // Non-JS config templates (wrangler.template.toml) — not coverable
-      'src/generated/**/*', // Generated clients — no logic to cover; tested via integration tests
-      'scripts/**/*.test.{ts,js}',
-      'scripts/**/*.spec.{ts,js}',
+      // `og-image-options.ts` is OG-metadata wiring for the satori pipeline —
+      // exercised by integration / e2e with the rest of the OG modules, not
+      // unit-coverable in jsdom. (`src/utils/seo.ts` IS unit-covered.)
+      'src/utils/og-image-options.ts',
+      'src/generated/**/*', // Generated clients — tested via integration tests
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
     ],
   }),
 );

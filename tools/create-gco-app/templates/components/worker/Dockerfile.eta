@@ -37,13 +37,21 @@ WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
-RUN mkdir -p /app/edge/.wrangler/<%= it.componentName %> && \
+<% const boundD1s = (it.componentDatabases || []).filter(db => db.type === 'd1'); -%>
+<% const wranglerPersistDir = boundD1s.length > 0 ? '/app/edge/.wrangler' : `/app/edge/.wrangler/${it.componentName}`; -%>
+RUN mkdir -p <%= wranglerPersistDir %> && \
     chown -R node:node /app/edge/.wrangler && \
     chown -R node:node /app/<%= it.componentPath %>
 
 USER node
 
-# `--persist-to` matches the per-worker subpath of the shared wrangler-state volume
-# (see `wrangler-state:/app/edge/.wrangler/<name>` mount in compose.yaml). Each
-# worker gets isolated miniflare state without clobbering siblings.
-CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "/app/edge/.wrangler/<%= it.componentName %>"]
+<% if (boundD1s.length > 0) { -%>
+# This worker binds ≥1 D1, so `--persist-to` is the SHARED wrangler-state path
+# (`wrangler-state:/app/edge/.wrangler` in compose.yaml). The d1-migrate service
+# writes local D1 state there, so this worker reads migrated data (F1).
+<% } else { -%>
+# This worker binds no D1, so `--persist-to` is its per-worker subpath of the
+# shared wrangler-state volume (`wrangler-state:/app/edge/.wrangler/<name>`) —
+# isolated miniflare state (KV/R2/secrets) without clobbering siblings.
+<% } -%>
+CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "<%= wranglerPersistDir %>"]

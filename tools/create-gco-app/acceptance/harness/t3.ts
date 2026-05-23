@@ -1,0 +1,371 @@
+/**
+ * T3 (full-execution) helpers — the §6.4 "did real work" parsers for the
+ * execution-tier checks, plus the scenario→check matrix (execution plan §6.2,
+ * §6.3, §6.4, §6.7).
+ *
+ * T3 runs Phases 2 & 3 for every check the §6.3 table tags T3. A check that
+ * exits 0 having scanned/linted/tested NOTHING is a false pass — every T3 no-op
+ * proof must therefore parse the check's own reporter output and prove a
+ * concrete denominator > 0:
+ *
+ *  - lint  (`eslint`/`stylelint`/`golangci-lint`) — files-linted > 0.
+ *  - test  (`vitest`/Playwright)                  — numTotalTests > 0.
+ *  - codegen-check                                — generated dir non-empty.
+ *  - `compliance:licenses`                        — packages-scanned > 0.
+ *  - `bundle-size:check`                          — reported size > 0.
+ *  - `semgrep`                                    — files were scanned.
+ *
+ * The parsers here are intentionally tolerant: the checks emit human-readable
+ * output AND (where asked) a JSON reporter; each parser tries the structured
+ * form first and falls back to a text scan. A parser that returns `0` is itself
+ * the §6.4 no-op signal — the caller asserts `> 0`.
+ */
+
+import { readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { CommandResult } from './exec.js';
+import { extractJson } from './exec.js';
+import type { Scenario } from '../scenarios.js';
+
+// ─── Path conventions (mirror the scaffolder) ────────────────────────────────
+
+/** Project-relative directory of a frontend component. */
+export function frontendDir(name: string): string {
+  return `frontend/${name}`;
+}
+/** Project-relative directory of a worker component. */
+export function workerDir(name: string): string {
+  return `edge/workers/${name}`;
+}
+/** Project-relative directory of a Go component. */
+export function goDir(name: string): string {
+  return `server/${name}`;
+}
+/** Project-relative directory of a D1 database package. */
+export function d1Dir(name: string): string {
+  return `edge/d1/${name}`;
+}
+
+// ─── §6.4 no-op proof: lint ──────────────────────────────────────────────────
+
+/**
+ * Count the files an `eslint`/`stylelint` run inspected. eslint's default
+ * formatter prints one path header per file with findings, but a CLEAN run
+ * prints nothing — so for a clean positive we cannot read file count from the
+ * default formatter. Instead a T3 lint positive runs with `--format json`,
+ * which emits one array element PER LINTED FILE regardless of findings; this
+ * parser reads that array length.
+ *
+ * Returns 0 when no JSON report is found (the §6.4 no-op signal).
+ */
+export function countEslintFiles(result: CommandResult): number {
+  // eslint json: [{ filePath, messages, ... }, ...] — one per linted file.
+  return extractJsonArray(result.output).filter(
+    (e) => e && typeof e === 'object' && 'filePath' in e,
+  ).length;
+}
+
+/**
+ * Count files a `stylelint --formatter json` run inspected. stylelint's JSON
+ * formatter emits `[{ source, warnings, ... }, ...]` — one entry per linted
+ * file. The report can arrive on stdout OR stderr depending on the stylelint
+ * version, so this scans the COMBINED output. Returns 0 when no report.
+ */
+export function countStylelintFiles(result: CommandResult): number {
+  return extractJsonArray(result.output).filter(
+    (e) => e && typeof e === 'object' && 'source' in e,
+  ).length;
+}
+
+/**
+ * Extract the first top-level JSON ARRAY embedded anywhere in a (possibly
+ * multi-line, mixed) text blob — the shape eslint / stylelint `--format json`
+ * emit. Scans for a balanced `[ … ]` (bracket-depth aware, string-literal
+ * aware) and parses it. Returns `[]` when none is found.
+ */
+function extractJsonArray(text: string): unknown[] {
+  const start = text.indexOf('[');
+  if (start === -1) return [];
+  let depth = 0;
+  let inStr = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '[') depth++;
+    else if (ch === ']') {
+      depth--;
+      if (depth === 0) {
+        try {
+          const parsed: unknown = JSON.parse(text.slice(start, i + 1));
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * Count the Go files / packages a `golangci-lint run` inspected. golangci-lint
+ * does not print a per-file inventory on a clean run; its `--out-format json`
+ * (or `json` output) carries a `Report.Linters` block but not a file count.
+ * The reliable, formatter-independent denominator is "the component has ≥1
+ * `.go` source" — see `countGoSources` in `t2.ts`. This helper instead proves
+ * the lint *ran* by detecting golangci-lint's own banner / summary in output.
+ */
+export function golangciLintRan(result: CommandResult): boolean {
+  return /golangci-lint|0 issues|level=|\bissues?\b/i.test(result.output);
+}
+
+// ─── §6.4 no-op proof: test runners ──────────────────────────────────────────
+
+/**
+ * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
+ * F7 bug was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
+ * existed; this counts the tests Playwright actually SELECTED (every suite/spec
+ * in the JSON report after the `--grep @smoke` filter). Returns 0 when no
+ * report parses.
+ */
+export function countPlaywrightTests(result: CommandResult): number {
+  const parsed = extractJson(result.stdout);
+  if (!parsed || typeof parsed !== 'object') return 0;
+  // Playwright JSON: { suites: [ { specs: [ { tests: [...] } ], suites:[...] } ] }
+  let count = 0;
+  const walkSuites = (suites: unknown): void => {
+    if (!Array.isArray(suites)) return;
+    for (const suite of suites) {
+      if (!suite || typeof suite !== 'object') continue;
+      const specs = (suite as { specs?: unknown }).specs;
+      if (Array.isArray(specs)) {
+        for (const spec of specs) {
+          if (!spec || typeof spec !== 'object') continue;
+          const tests = (spec as { tests?: unknown }).tests;
+          if (Array.isArray(tests)) count += tests.length;
+        }
+      }
+      walkSuites((suite as { suites?: unknown }).suites);
+    }
+  };
+  walkSuites((parsed as { suites?: unknown }).suites);
+  // Some Playwright versions also expose `stats.expected` — use it as a floor.
+  const stats = (parsed as { stats?: unknown }).stats;
+  if (count === 0 && stats && typeof stats === 'object') {
+    const expected = (stats as { expected?: unknown }).expected;
+    if (typeof expected === 'number') count = expected;
+  }
+  return count;
+}
+
+// ─── §6.4 no-op proof: compliance:licenses ───────────────────────────────────
+
+/**
+ * Parse the count of packages a `license-check` (compliance:licenses) run
+ * scanned. The `@galanov-and-co/license-check` bin prints a human summary; the
+ * reliable scanned-count signal is a line of the form "N packages" / "Scanned
+ * N" / "checked N". Returns 0 when no count is found.
+ */
+export function countLicensesScanned(result: CommandResult): number {
+  const patterns = [
+    /(\d+)\s+packages?\b/i,
+    /scanned\s+(\d+)/i,
+    /checked\s+(\d+)/i,
+    /(\d+)\s+dependenc/i,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(result.output);
+    if (m?.[1]) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return 0;
+}
+
+// ─── §6.4 no-op proof: bundle-size:check ─────────────────────────────────────
+
+/**
+ * Parse the reported worker bundle size (KB) from a `bundle-size:check` run.
+ * `scripts/check-bundle-size.js` prints `Worker bundle size: <N>KB (limit: …)`.
+ * Returns 0 when no size line is found.
+ */
+export function parseBundleSizeKb(result: CommandResult): number {
+  const m = /bundle size:\s*(\d+)\s*KB/i.exec(result.output);
+  if (m?.[1]) {
+    const n = Number.parseInt(m[1], 10);
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
+}
+
+// ─── §6.4 no-op proof: semgrep ───────────────────────────────────────────────
+
+/**
+ * Read the count of files semgrep scanned from a `semgrep.json` report blob.
+ * semgrep's JSON output carries `paths.scanned` — the resolved scan-paths. An
+ * empty `paths.scanned` is the §6.4 "scanned nothing" no-op. Returns 0 when no
+ * parseable report or scanned list is found.
+ */
+export function countSemgrepScanned(reportJson: unknown): number {
+  if (!reportJson || typeof reportJson !== 'object') return 0;
+  const paths = (reportJson as { paths?: unknown }).paths;
+  if (!paths || typeof paths !== 'object') return 0;
+  const scanned = (paths as { scanned?: unknown }).scanned;
+  return Array.isArray(scanned) ? scanned.length : 0;
+}
+
+// ─── §6.4 no-op proof: codegen-check ─────────────────────────────────────────
+
+/**
+ * Count regular files under a directory (recursively). The §6.4 codegen-check
+ * proof: a `generate-check` / `openapi-codegen-check` over an EMPTY generated
+ * dir is empty-vs-empty — a false pass. The positive must assert the generated
+ * dir (`src/generated`, Go `pkg/api`) is NON-EMPTY before the diff.
+ *
+ * Returns 0 for a missing directory.
+ */
+export async function countFilesRecursive(dir: string): Promise<number> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  let count = 0;
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      count += await countFilesRecursive(path.join(dir, entry.name));
+    } else {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** True when `p` is an existing directory. */
+export async function isDir(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
+
+/** A single check a scenario exercises at T3. */
+export interface T3Check {
+  /** Stable id, e.g. `frontend:main:build`. */
+  readonly id: string;
+  /** The check family — groups the §6.3 rows. */
+  readonly family:
+    | 'root'
+    | 'frontend'
+    | 'worker'
+    | 'go'
+    | 'e2e'
+    | 'lefthook';
+  /** The component instance the check belongs to (for per-instance asserts). */
+  readonly instance?: string;
+}
+
+/**
+ * The scenario→check matrix (§6.7). Pure function of a scenario's shape — maps
+ * each scenario to the concrete set of T3 checks it exercises, including
+ * per-instance entries for multi-* scenarios. This is the data structure §6.7
+ * names as a required deliverable; the T3 test files iterate it and the
+ * `t3-scenario-matrix` test asserts it directly.
+ */
+export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
+  const checks: T3Check[] = [];
+
+  // Root-level checks — present for every scenario that has a worker/go (the
+  // openapi family) or always (deps:overrides:check, scan:*).
+  const hasWorkerOrGo = scenario.components.some(
+    (c) => c.type === 'worker' || c.type === 'go',
+  );
+  checks.push({ id: 'root:deps:overrides:check', family: 'root' });
+  checks.push({ id: 'root:scan:semgrep', family: 'root' });
+  checks.push({ id: 'root:scan:osv', family: 'root' });
+  checks.push({ id: 'root:gco-doctor', family: 'root' });
+  checks.push({ id: 'root:commitlint', family: 'root' });
+  if (hasWorkerOrGo) {
+    checks.push({ id: 'root:openapi:codegen:check', family: 'root' });
+    checks.push({ id: 'root:openapi:manifest:check', family: 'root' });
+  }
+
+  for (const comp of scenario.components) {
+    if (comp.type === 'frontend') {
+      const i = comp.name;
+      for (const c of [
+        'build',
+        'format:check',
+        'lint:css',
+        'lint:code',
+        'lint:astro',
+        'test:unit',
+        'test:integration',
+        'a11y',
+        'vrt:check',
+        'seo:check',
+        'performance:build:budgets',
+        'performance:lighthouse',
+        'compliance:licenses',
+      ]) {
+        checks.push({ id: `frontend:${i}:${c}`, family: 'frontend', instance: i });
+      }
+    } else if (comp.type === 'worker') {
+      const i = comp.name;
+      for (const c of [
+        'build',
+        'format:check',
+        'lint:code',
+        'openapi:codegen:check',
+        'test:unit',
+        'test:integration',
+        'bundle-size:check',
+        'compliance:licenses',
+      ]) {
+        checks.push({ id: `worker:${i}:${c}`, family: 'worker', instance: i });
+      }
+    } else if (comp.type === 'go') {
+      const i = comp.name;
+      for (const c of [
+        'fmt-check',
+        'lint',
+        'openapi-codegen-check',
+        'test-cover',
+      ]) {
+        checks.push({ id: `go:${i}:${c}`, family: 'go', instance: i });
+      }
+    }
+  }
+
+  // e2e — emitted for every scenario; `test:e2e` smoke runs when an HTTP
+  // component exists; format/lint always.
+  const hasHttp = scenario.components.length > 0;
+  if (hasHttp) {
+    checks.push({ id: 'e2e:test:e2e', family: 'e2e' });
+  }
+  checks.push({ id: 'e2e:format:check', family: 'e2e' });
+  checks.push({ id: 'e2e:lint:code', family: 'e2e' });
+
+  return checks;
+}
+
+/** Flatten the matrix across every scenario — for the matrix-coverage test. */
+export function fullCheckMatrix(
+  scenarios: readonly Scenario[],
+): Map<string, T3Check[]> {
+  const out = new Map<string, T3Check[]>();
+  for (const s of scenarios) out.set(s.slug, scenarioCheckMatrix(s));
+  return out;
+}

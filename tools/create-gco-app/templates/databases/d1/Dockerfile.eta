@@ -29,4 +29,9 @@ RUN mkdir -p /app/edge/.wrangler && \
 
 USER node
 
+# Persist local D1 (miniflare) state to the shared wrangler-state path.
+# `d1-migrate local` reads D1_PERSIST_DIR and passes it to `wrangler … --persist-to`,
+# so migrations land where every worker bound to this D1 reads them.
+ENV D1_PERSIST_DIR=/app/edge/.wrangler
+
 CMD ["pnpm", "--filter", "@d1/<%= it.dbName %>", "db:migrate:local"]

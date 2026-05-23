@@ -35,6 +35,21 @@ async function appendWorkspacePackage(wsPath: string, packagePath: string): Prom
 }
 
 /**
+ * Append an arbitrary workspace package path to `pnpm-workspace.yaml` if not
+ * already present. Used for static root packages (`packages/openapi`) that are
+ * neither components nor DB resources.
+ */
+export async function updateWorkspacePackage(
+  projectRoot: string,
+  packagePath: string,
+): Promise<void> {
+  await appendWorkspacePackage(
+    path.join(projectRoot, 'pnpm-workspace.yaml'),
+    packagePath,
+  );
+}
+
+/**
  * Append a workspace package path to `pnpm-workspace.yaml` if not already present.
  * No-op for Go components (they are not pnpm packages).
  */

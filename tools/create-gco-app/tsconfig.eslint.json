@@ -6,7 +6,9 @@
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
+    "acceptance/**/*.ts",
     "vitest.config.ts",
+    "vitest.acceptance.config.ts",
     "eslint.config.js"
   ],
   "exclude": ["node_modules", "dist", ".scaffolded-dev-app"]

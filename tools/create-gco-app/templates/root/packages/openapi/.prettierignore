@@ -1,0 +1,6 @@
+# Bundled spec output — produced by `openapi-build` (redocly bundle), never
+# hand-edited; formatted by the bundler.
+dist/
+
+# Dependency dir
+node_modules/

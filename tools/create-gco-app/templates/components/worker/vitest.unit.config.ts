@@ -19,10 +19,11 @@ export default defineConfig({
     include: ['**/*.unit.test.ts'],
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
-    // index.ts is a thin composition root (wiring only). Its behaviors (basePath,
-    // env validation caching) are tested via lightweight Hono instances that avoid
-    // re-importing the full module graph on every test — see index.unit.test.ts.
-    coverageExclude: ['src/index.ts', 'src/generated/**'],
+    // src/index.ts is a thin composition root (wiring only); src/env.schema.ts
+    // is config-only (zod schema + TS types, no runtime branches); src/generated/**
+    // is machine-generated output. src/env.ts (where `validateEnv` lives) is
+    // INCLUDED in coverage — its branches are exercised by env.unit.test.ts.
+    coverageExclude: ['src/index.ts', 'src/env.schema.ts', 'src/generated/**'],
   }),
   define: {
     __ARCH_IMPORTS__: JSON.stringify(scanArchitecturalImports()),

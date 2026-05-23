@@ -1,11 +1,49 @@
-# Top-level orchestration spec for <%= it.projectName %>.
-# Referenced by orval (worker side) and oapi-codegen (go side) builds.
-# This is a scaffolded stub — edit server.yaml / edge.yaml to define
-# per-surface routes and common.yaml for shared schemas.
-openapi: 3.0.3
-info:
-  title: '<%= it.projectName %>'
-  version: 0.0.1
-paths: {}
+<% const comps = it.components || []; -%>
+<% const workers = comps.filter((c) => c.type === 'worker'); -%>
+<% const gos = comps.filter((c) => c.type === 'go'); -%>
+<% const frontends = comps.filter((c) => c.type === 'frontend'); -%>
+<% // Only the first go + first worker own an `api:` block (the surface owners); -%>
+<% // `calls` may reference only api-bearing components, so list those alone. -%>
+<% const apiIds = [...gos.slice(0, 1), ...workers.slice(0, 1)].map((c) => `${c.type}-${c.name}`); -%>
+# Component-graph config for <%= it.projectName %> — consumed by the
+# `@galanov-and-co/openapi-toolkit` codegen pipeline (`openapi-build`,
+# `openapi-codegen`, `openapi-manifest-check`).
+#
+# Component `name`s are TYPE-SCOPED (`worker-api`, `go-api`, `frontend-main`)
+# so a worker and a go service sharing a short name do not collide — the
+# toolkit requires globally-unique component names.
+#
+# OpenAPI specs are PER-SURFACE, not per-component: every Go service shares
+# `server.yaml` and every Worker shares `edge.yaml` (F11). The toolkit requires
+# a given `api.openapi` spec to appear on AT MOST ONE component, so the `api:`
+# block is carried by the FIRST component of each type (the surface owner);
+# additional same-type components are listed as bare entries — they implement
+# the same shared surface and run their own per-component `openapi:codegen`.
+# Components that CONSUME other APIs list them under `calls`.
+# Edit server.yaml / edge.yaml to define routes; common.yaml for shared schemas.
 components:
-  schemas: {}
+<% gos.forEach((go, i) => { -%>
+  - name: go-<%= go.name %>
+    path: <%= go.path %>
+<% if (i === 0) { -%>
+    api:
+      openapi: server.yaml
+      prefix: /api/<%= go.name %>
+<% } -%>
+<% }); -%>
+<% workers.forEach((worker, i) => { -%>
+  - name: worker-<%= worker.name %>
+    path: <%= worker.path %>
+<% if (i === 0) { -%>
+    api:
+      openapi: edge.yaml
+      prefix: /edge/<%= worker.name %>
+<% } -%>
+<% }); -%>
+<% for (const fe of frontends) { -%>
+  - name: frontend-<%= fe.name %>
+    path: <%= fe.path %>
+<% if (apiIds.length > 0) { -%>
+    calls: [<%= apiIds.join(', ') %>]
+<% } -%>
+<% } -%>

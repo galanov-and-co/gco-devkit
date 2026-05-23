@@ -1,0 +1,22 @@
+# Redocly lint configuration for the OpenAPI spec package.
+#
+# `openapi-build` (from @galanov-and-co/openapi-toolkit) runs `redocly lint`
+# over common.yaml / server.yaml / edge.yaml. The scaffolded specs ship as
+# minimal STUBS — schema-only `common.yaml`, route-less `server.yaml` /
+# `edge.yaml` — so the strict built-in ruleset would reject a fresh project.
+#
+# `minimal` is the lenient baseline; the three overrides below switch off the
+# rules that only make sense once real routes/servers exist:
+#  - struct            — requires `paths` on every document (common.yaml is
+#                        intentionally schema-only).
+#  - no-empty-servers  — requires a `servers` block (added when you deploy).
+#  - no-unused-components — fires until a path references the shared schemas.
+#
+# Tighten this (drop the overrides, or `extends: [recommended]`) as the specs
+# gain real content.
+extends:
+  - minimal
+rules:
+  struct: off
+  no-empty-servers: off
+  no-unused-components: off

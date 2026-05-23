@@ -1,5 +1,11 @@
 import type { Command } from 'commander';
-import { addBinding, addComponent, addDatabase, addSchema } from '../add.js';
+import {
+  addBinding,
+  addComponent,
+  addDatabase,
+  addSchema,
+  formatUnboundNotice,
+} from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
 
@@ -83,6 +89,14 @@ export function registerAdd(program: Command): void {
 
           if (result.workflowFiles.length > 0) {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
+          }
+
+          // F15: warn when this worker/go was left unbound by an ambiguous
+          // DB spec. The README is not rewritten on `add` — it documents the
+          // create-time stack; this CLI notice is the discoverability signal.
+          if (result.ambiguouslyUnbound) {
+            const notice = formatUnboundNotice([result.ambiguouslyUnbound]);
+            console.warn(`\n${notice.join('\n')}`);
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

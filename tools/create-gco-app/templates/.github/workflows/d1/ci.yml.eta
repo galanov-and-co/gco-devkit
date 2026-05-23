@@ -1,0 +1,27 @@
+name: <%= it.componentName %> - D1 CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '<%= it.componentPath %>/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+  pull_request:
+    paths:
+      - '<%= it.componentPath %>/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d1-<%= it.componentName %>-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/d1/ci.yml@v1
+    with:
+      database-path: <%= it.componentPath %>
+      database-name: <%= it.componentName %>
