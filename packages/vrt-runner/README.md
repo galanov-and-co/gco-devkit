@@ -36,27 +36,27 @@ Each release publishes two tags:
 
 ## How a release is cut
 
-The single source of truth for the version is `vrt-runner/VERSION`. To cut a
-release:
+This package uses **release-please** with `release-type: simple`. The version
+source of truth is `packages/vrt-runner/version.txt`.
 
-1. Edit `vrt-runner/Dockerfile` / `vrt-runner/VERSION` as needed.
-2. Bump `vrt-runner/VERSION` (e.g. `0.1.0` → `0.2.0`).
-3. Merge to `main`.
-4. `.github/workflows/publish-vrt-runner.yml` picks up the bump and pushes
+1. Land a conventional commit on `main` that touches `packages/vrt-runner/`
+   (e.g. `feat(vrt-runner): ...` for a minor bump, `fix(vrt-runner): ...` for
+   a patch).
+2. Release-please opens a PR bumping `version.txt` and updating
+   `CHANGELOG.md`.
+3. Merge the release PR. Release-please pushes a `vrt-runner-vX.Y.Z` tag.
+4. `.github/workflows/publish-vrt-runner.yml` fires on the tag and pushes
    both `vX.Y.Z` and `vX` tags to `ghcr.io/galanov-and-co/vrt-runner`.
-
-The workflow only fires when files under `vrt-runner/` change on `main`,
-and only publishes if the tag `vX.Y.Z` does not already exist in the
-registry (no-op re-push on infrastructure changes).
 
 ## How Renovate keeps things in sync
 
-Two custom regex managers in `configs/renovate/default.json`:
+Two mechanisms in `configs/renovate/default.json`:
 
-1. **pnpm pin inside `vrt-runner/Dockerfile`** — `corepack prepare pnpm@…`
-   is just a `RUN` argument to Renovate's built-in `dockerfile` manager, so
-   a custom regex manager with the `npm` datasource picks up new pnpm
-   releases and opens a PR against the Dockerfile.
+1. **pnpm pin inside `packages/vrt-runner/Dockerfile`** — the `ARG
+   PNPM_VERSION=…` line is annotated with `# renovate: datasource=npm
+   depName=pnpm`, which Renovate's built-in `dockerfile` manager recognises
+   natively. When a new pnpm release ships, Renovate opens a PR against the
+   Dockerfile.
 
 2. **`ghcr.io/galanov-and-co/vrt-runner:vX` references** in both
    `tools/create-gco-app/templates/components/frontend/package.json.eta`
@@ -92,7 +92,7 @@ component) so pnpm's workspace symlinks (`@playwright/test`,
 ## Local development of the image
 
 ```sh
-docker build -t ghcr.io/galanov-and-co/vrt-runner:dev vrt-runner/
+docker build -t ghcr.io/galanov-and-co/vrt-runner:dev packages/vrt-runner/
 docker run --rm ghcr.io/galanov-and-co/vrt-runner:dev pnpm --version
 ```
 
@@ -103,7 +103,7 @@ gh auth token | docker login ghcr.io -u agalanov-n --password-stdin
 docker build \
   -t ghcr.io/galanov-and-co/vrt-runner:v0.1.0 \
   -t ghcr.io/galanov-and-co/vrt-runner:v0 \
-  vrt-runner/
+  packages/vrt-runner/
 docker push ghcr.io/galanov-and-co/vrt-runner:v0.1.0
 docker push ghcr.io/galanov-and-co/vrt-runner:v0
 ```
