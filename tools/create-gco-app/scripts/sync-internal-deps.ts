@@ -40,12 +40,13 @@ function applyUpdates(content: string, internalVersions: Map<string, string>): {
   // Packages present in the file but absent from the monorepo are left untouched.
   // Packages present in the monorepo but absent from the file are ignored — that's
   // a deliberate editorial decision (not every internal package belongs in scaffolded deps).
-  const scanRegex = /^([ \t]+)(?:'|")?(@galanov-and-co\/[^'":\s]+)(?:'|")?:\s*(.+)$/gm;
+  const scanRegex = /^([ \t]+)['"]?(@galanov-and-co\/[^'":\s]+)['"]?:\s*(.+)$/gm;
   let match: RegExpExecArray | null;
 
   while ((match = scanRegex.exec(content)) !== null) {
-    const name = match[2];
-    const current = match[3].trim();
+    const [, , name, currentRaw] = match;
+    if (!name || !currentRaw) continue;
+    const current = currentRaw.trim();
     const expected = internalVersions.get(name);
 
     if (expected === undefined || current === expected) continue;

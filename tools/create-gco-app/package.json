@@ -19,9 +19,12 @@
   },
   "scripts": {
     "prepare": "pnpm lint:tsc",
+    "prepublishOnly": "tsx scripts/sync-internal-deps.ts",
     "dev": "tsx src/index.ts",
     "scaffold:dev": "tsx scripts/dev-scaffold.ts",
     "scaffold:dev:watch": "tsx scripts/dev-scaffold.ts --watch",
+    "sync:internal-deps": "tsx scripts/sync-internal-deps.ts",
+    "sync:internal-deps:check": "tsx scripts/sync-internal-deps.ts --check",
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
