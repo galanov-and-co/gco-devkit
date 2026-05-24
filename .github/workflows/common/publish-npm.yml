@@ -1,0 +1,53 @@
+name: Publish npm package
+
+# Reusable workflow: publish ONE workspace package to npm.pkg.github.com.
+# Called by .github/workflows/release.yml after release-please cuts a release
+# whose `paths_released` includes an npm-package path.
+#
+# Convention: callers pass a workspace-relative path (e.g. "packages/openapi-
+# toolkit"). The path MUST contain a `package.json`. Build + publish run from
+# that path using pnpm + the auto-issued GITHUB_TOKEN as the registry auth.
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: Workspace-relative path to the package to publish.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: npm publish ${{ inputs.path }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - name: Setup Node.js with GitHub Packages registry
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build package (if build script exists)
+        run: pnpm --filter "./${{ inputs.path }}" run --if-present build
+
+      - name: Publish package
+        working-directory: ${{ inputs.path }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish

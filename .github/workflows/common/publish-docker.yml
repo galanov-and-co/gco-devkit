@@ -1,0 +1,88 @@
+name: Publish Docker image
+
+# Reusable workflow: build + push ONE multi-arch Docker image to GHCR.
+# Called by .github/workflows/release.yml after release-please cuts a release
+# whose `paths_released` includes a Docker-package path.
+#
+# Convention (over configuration):
+#   - The path MUST contain `Dockerfile` and `version.txt` (release-please
+#     `simple` release-type default).
+#   - The image name is derived as
+#     `ghcr.io/<repository-owner-lowercased>/<basename(path)>` — e.g.
+#     `packages/vrt-runner` → `ghcr.io/galanov-and-co/vrt-runner`. New Docker
+#     packages adopt this convention automatically; no caller-side wiring.
+#   - Two tags are pushed: immutable `vX.Y.Z` and floating major `vX`.
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: Workspace-relative path to a package containing Dockerfile + version.txt.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: buildx push ${{ inputs.path }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Derive image name from convention
+        id: img
+        run: |
+          base=$(basename "${{ inputs.path }}")
+          owner="${{ github.repository_owner }}"
+          # GHCR namespaces must be lowercase
+          echo "name=ghcr.io/${owner,,}/${base}" >> "$GITHUB_OUTPUT"
+
+      - name: Read version from version.txt
+        id: version
+        run: |
+          v=$(tr -d '[:space:]' < "${{ inputs.path }}/version.txt")
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::${{ inputs.path }}/version.txt is not semver: '$v'"
+            exit 1
+          fi
+          {
+            echo "version=$v"
+            echo "tag=v$v"
+            echo "major=v${v%%.*}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.path }}
+          file: ${{ inputs.path }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ steps.version.outputs.tag }}
+            ${{ steps.img.outputs.name }}:${{ steps.version.outputs.major }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}

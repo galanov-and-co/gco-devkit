@@ -1,5 +1,11 @@
 name: Release
 
+# Orchestrator. Runs release-please, classifies each released path by
+# artifact type (presence of Dockerfile vs. package.json), then fans out to
+# the per-artifact reusable workflows under .github/workflows/common/. Adding
+# a new release-please-tracked package needs ZERO changes here — auto-
+# classification picks it up by file presence.
+
 on:
   push:
     branches:
@@ -25,40 +31,62 @@ jobs:
           config-file: .github/release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  publish:
-    name: Publish to GitHub Packages
+  classify:
+    name: Classify released paths
     needs: release-please
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        path: ${{ fromJson(needs.release-please.outputs.paths_released) }}
+    outputs:
+      npm: ${{ steps.sort.outputs.npm }}
+      docker: ${{ steps.sort.outputs.docker }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 11
-
-      - name: Setup Node.js with GitHub Packages registry
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          registry-url: https://npm.pkg.github.com
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build package (if build script exists)
-        if: matrix.path != 'packages/vrt-runner'
-        run: pnpm --filter "./${{ matrix.path }}" run --if-present build
-
-      - name: Publish package
-        if: matrix.path != 'packages/vrt-runner'
-        run: npm publish
-        working-directory: ${{ matrix.path }}
+      - name: Sort each released path into npm / docker
+        id: sort
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PATHS_RELEASED: ${{ needs.release-please.outputs.paths_released }}
+        run: |
+          npm='[]'
+          docker='[]'
+          while IFS= read -r p; do
+            [ -z "$p" ] && continue
+            if [ -f "$p/Dockerfile" ]; then
+              docker=$(echo "$docker" | jq -c --arg p "$p" '. + [$p]')
+            elif [ -f "$p/package.json" ]; then
+              npm=$(echo "$npm" | jq -c --arg p "$p" '. + [$p]')
+            else
+              echo "::warning::Released path '$p' has neither Dockerfile nor package.json — no publish target; skipping"
+            fi
+          done < <(echo "$PATHS_RELEASED" | jq -r '.[]')
+          echo "npm=$npm" >> "$GITHUB_OUTPUT"
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+          echo "Classified npm:    $npm"
+          echo "Classified docker: $docker"
+
+  publish-npm:
+    name: Publish npm
+    needs: classify
+    if: ${{ needs.classify.outputs.npm != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJson(needs.classify.outputs.npm) }}
+    uses: ./.github/workflows/common/publish-npm.yml
+    with:
+      path: ${{ matrix.path }}
+    secrets: inherit
+
+  publish-docker:
+    name: Publish Docker
+    needs: classify
+    if: ${{ needs.classify.outputs.docker != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJson(needs.classify.outputs.docker) }}
+    uses: ./.github/workflows/common/publish-docker.yml
+    with:
+      path: ${{ matrix.path }}
+    secrets: inherit
