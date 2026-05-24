@@ -92,6 +92,11 @@
       "release-type": "node",
       "component": "gco-docs",
       "changelog-path": "CHANGELOG.md"
+    },
+    "packages/vrt-runner": {
+      "release-type": "simple",
+      "component": "vrt-runner",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

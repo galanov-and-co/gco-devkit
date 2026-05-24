@@ -53,9 +53,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build package (if build script exists)
+        if: matrix.path != 'packages/vrt-runner'
         run: pnpm --filter "./${{ matrix.path }}" run --if-present build
 
       - name: Publish package
+        if: matrix.path != 'packages/vrt-runner'
         run: npm publish
         working-directory: ${{ matrix.path }}
         env:

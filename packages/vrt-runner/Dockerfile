@@ -10,10 +10,11 @@ FROM mcr.microsoft.com/playwright:v1.59.1
 
 # pnpm via corepack — pinned to the EXACT version the scaffold root pins in
 # `tools/create-gco-app/templates/root/package.json.eta` `packageManager` field.
-# Renovate keeps this in sync via the custom regex manager in
-# `configs/renovate/default.json`.
+# Renovate's built-in dockerfile manager tracks the ARG annotation below.
+# renovate: datasource=npm depName=pnpm
+ARG PNPM_VERSION=11.1.2
 RUN corepack enable \
- && corepack prepare pnpm@11.1.2 --activate \
+ && corepack prepare pnpm@${PNPM_VERSION} --activate \
  && pnpm --version
 
 # A tiny static file server used by playwright.vrt.config.ts as the
