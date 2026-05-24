@@ -25,7 +25,6 @@
  * §6.3 e2e `format:check`/`lint:*` are T2/T3 — here run as full T3 three-phase.
  */
 
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -34,9 +33,14 @@ import {
   countPlaywrightTests,
   generateViaCreate,
   getScenario,
+  liveStackProjectName,
   mutations,
+  prepareLiveStack,
+  requireCapabilities,
   requireTier,
   runCommand,
+  startLiveStack,
+  stopLiveStack,
   Tier,
   withMutatedCopy,
   type GeneratedScaffold,
@@ -188,62 +192,138 @@ describe('T3 — e2e package checks (full-stack) [T3]', () => {
     6 * 60_000,
   );
 
-  // ── test:e2e (live smoke run) — Docker; DEFERRED under useLocalDeps ──────
-  //
-  // The live smoke run needs `stack:up` → `docker compose build`, which builds
-  // each service's image. The acceptance harness links the current devkit
-  // checkout via `useLocalDeps` (§6.1 — "test THIS code"), which rewrites the
-  // scaffold's `@galanov-and-co/*` deps to `link:` paths POINTING AT THE HOST
-  // checkout. A Docker build runs in an isolated context and CANNOT resolve a
-  // host-absolute `link:` path, so `pnpm install --frozen-lockfile` inside the
-  // d1-migrate / worker / go image build fails.
-  //
-  // This is an inherent tension between §6.1 (link local deps) and a real
-  // `docker compose build`. The live smoke run + its Phase-3 broken-endpoint
-  // negative are therefore DEFERRED to the nightly job, which must run them
-  // against a NON-linked scaffold (published `@galanov-and-co/*` packages) or
-  // a DinD setup that bind-mounts the devkit into the build context.
-  //
-  // The durable, environment-independent F7 guarantee — that `test:e2e:smoke`
-  // selects ≥1 `@smoke`-tagged test — is fully covered by the `--list` test
-  // above; it needs no live stack and runs on every invocation.
-  it.skipIf(gate.skip)(
-    'test:e2e — live smoke run DEFERRED to nightly (useLocalDeps blocks docker build)',
-    () => {
-      // Confirm the deferral reason holds: the scaffold IS useLocalDeps-linked
-      // (so a `docker compose build` cannot resolve its host `link:` deps).
-      // This keeps the deferral HONEST — if a future harness change stops
-      // linking, this assertion flips and the live run must be wired up.
-      // Evaluated HERE (not at describe-eval) — `scaffold` is set in beforeAll.
-      expect(
-        isLocalDepsLinked(() => scaffold),
-        `the e2e scaffold is NOT useLocalDeps-linked — the live smoke run ` +
-          `is now feasible and must be implemented (not left deferred).`,
-      ).toBe(true);
-      console.warn(
-        `[T3 DEFERRED] e2e \`test:e2e\` live smoke run + its Phase-3 ` +
-          `broken-endpoint negative are deferred to the nightly job: a ` +
-          `useLocalDeps-linked scaffold's host \`link:\` deps are ` +
-          `unresolvable inside a \`docker compose build\`. The F7 ` +
-          `@smoke-selection guard (above) covers the core regression.`,
-      );
-    },
-  );
+  // (live smoke run + Phase-3 broken-endpoint negative live in a separate
+  // describe block below — they need Docker and bring up the full stack.)
 });
 
-/**
- * True when a generated scaffold has `useLocalDeps` `link:` overrides — i.e.
- * its `@galanov-and-co/*` deps point at the host devkit checkout and a Docker
- * build cannot resolve them. Read from `pnpm-workspace.yaml` `overrides:`.
- */
-function isLocalDepsLinked(getScaffold: () => GeneratedScaffold): boolean {
-  try {
-    const ws = readFileSync(
-      path.join(getScaffold().projectDir, 'pnpm-workspace.yaml'),
-      'utf-8',
-    );
-    return ws.includes('link:');
-  } catch {
-    return false;
-  }
-}
+// ── test:e2e:smoke — live full-stack run (Docker) [Phase 2 + Phase 3] ────────
+//
+// Brings up the canonical compose stack via the acceptance overlay (vendors
+// the host `link:` deps into the build context — see harness/live-stack.ts)
+// and runs the smoke suite against it. The Phase-2 positive asserts the smoke
+// run exits 0 AND executed ≥1 test; the Phase-3 negative breaks the worker's
+// `/health` route in-place, rebuilds just that service, and asserts the smoke
+// run now FAILS — the §6.4 non-vacuous proof that the smoke suite actually
+// probes the live stack.
+describe('T3 — e2e live smoke run (full-stack, Docker) [T3]', () => {
+  const dockerGate = requireCapabilities('docker');
+  const skip = gate.skip || dockerGate.skip;
+  const skipReason = gate.skip ? gate.reason : dockerGate.reason;
+  let scaffold: GeneratedScaffold;
+  let liveProject: string | undefined;
+
+  beforeAll(async () => {
+    if (skip) return;
+    scaffold = await generateViaCreate(getScenario('full-stack'), {
+      generateLockfile: true,
+    });
+    // Pre-compute the project name so afterAll can tear down a PARTIALLY-up
+    // stack even if `startLiveStack` throws (e.g. one service crashed mid-up
+    // and the others are still running, holding host ports).
+    liveProject = liveStackProjectName(scaffold.projectDir);
+    await install(scaffold);
+    await prepareLiveStack(scaffold.projectDir);
+    await startLiveStack(scaffold.projectDir, { timeoutMs: 10 * 60_000 });
+  }, 25 * 60_000);
+
+  afterAll(async () => {
+    if (liveProject) {
+      // stopLiveStack uses `-p NAME` only (no `-f`), so cleanup still works
+      // after we delete the scaffold dir below.
+      await stopLiveStack(scaffold?.projectDir ?? process.cwd(), liveProject);
+    }
+    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  it.skipIf(skip)(
+    `test:e2e:smoke — live run probes the stack [Phase 2] (${skipReason ?? ''})`,
+    async () => {
+      const result = await runCommand(
+        'pnpm',
+        [
+          'exec',
+          'playwright',
+          'test',
+          '--config=playwright.config.ts',
+          '--grep',
+          '@smoke',
+          '--reporter=json',
+        ],
+        {
+          cwd: path.join(scaffold.projectDir, 'e2e'),
+          timeout: 10 * 60_000,
+        },
+      );
+      expect(
+        result.exitCode,
+        'live smoke run failed:\n' + result.output.slice(-3000),
+      ).toBe(0);
+      expect(
+        countPlaywrightTests(result),
+        'live smoke run executed 0 @smoke tests. Tail of playwright ' +
+          'output:\n' + result.output.slice(-3000),
+      ).toBeGreaterThan(0);
+    },
+    14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    'test:e2e:smoke — fails when the worker /health route is broken [Phase 3]',
+    async () => {
+      // Mutate the worker's /health route IN PLACE on the running stack: the
+      // smoke run hits the LIVE compose stack, so we mutate + restart the
+      // worker service in-place rather than rebuilding from scratch.
+      await mutations.mutateWorkerHealthBroken(scaffold.projectDir, 'api');
+      // Rebuild + restart only the worker service. Full-stack scenario emits
+      // `worker:api`, so the compose service key is `worker-api` (§8 convention).
+      const rebuild = await runCommand(
+        'docker',
+        [
+          'compose',
+          '-p',
+          liveProject!,
+          '-f',
+          'compose.yaml',
+          '-f',
+          'compose.acceptance.yaml',
+          'up',
+          '-d',
+          '--build',
+          '--wait',
+          'worker-api',
+        ],
+        {
+          cwd: scaffold.projectDir,
+          timeout: 8 * 60_000,
+        },
+      );
+      expect(
+        rebuild.exitCode,
+        'worker-api rebuild failed:\n' + rebuild.output.slice(-2000),
+      ).toBe(0);
+
+      const result = await runCommand(
+        'pnpm',
+        [
+          'exec',
+          'playwright',
+          'test',
+          '--config=playwright.config.ts',
+          '--grep',
+          '@smoke',
+          '--reporter=json',
+        ],
+        {
+          cwd: path.join(scaffold.projectDir, 'e2e'),
+          timeout: 10 * 60_000,
+        },
+      );
+      expect(
+        result.exitCode,
+        'live smoke run must FAIL when the worker /health endpoint is ' +
+          'broken:\n' + result.output.slice(-3000),
+      ).not.toBe(0);
+    },
+    18 * 60_000,
+  );
+});

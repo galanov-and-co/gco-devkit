@@ -13,6 +13,8 @@ const createAxeBuilderChain = () => ({
 const mockGoto = vi.fn();
 const mockWaitForTimeout = vi.fn();
 
+const createOkResponse = (status = 200) => ({ status: (): number => status });
+
 const mockPage = {
   goto: mockGoto,
   waitForTimeout: mockWaitForTimeout,
@@ -80,7 +82,7 @@ describe('AccessibilityTester', () => {
     mockLaunch.mockResolvedValue(mockBrowser);
     mockBrowser.newContext.mockResolvedValue(mockContext);
     mockContext.newPage.mockResolvedValue(mockPage);
-    mockGoto.mockResolvedValue(undefined);
+    mockGoto.mockResolvedValue(createOkResponse());
     mockWaitForTimeout.mockResolvedValue(undefined);
     mockContextClose.mockResolvedValue(undefined);
     mockBrowserClose.mockResolvedValue(undefined);
@@ -182,6 +184,29 @@ describe('AccessibilityTester', () => {
       expect(report.completedChecks).toBe(0);
       expect(report.failedChecks).toBe(0);
       expect(report.violations).toHaveLength(0);
+    });
+
+    it('should fail the check (NOT scan axe) when the page returns a non-2xx status', async () => {
+      // Soundness regression: prior to the fix the checker happily ran axe
+      // against whatever HTML came back (e.g. an Astro 404 page) — making the
+      // gate vacuous when the configured `path` did not match Astro's `base`.
+      mockGoto.mockResolvedValueOnce(createOkResponse(404));
+
+      const report = await tester.runAxeCheck(['http://localhost:4321/wrong/']);
+
+      expect(report.completedChecks).toBe(0);
+      expect(report.failedChecks).toBe(1);
+      expect(mockAnalyze).not.toHaveBeenCalled();
+    });
+
+    it('should fail the check when the page returns no response object', async () => {
+      mockGoto.mockResolvedValueOnce(null);
+
+      const report = await tester.runAxeCheck(['http://localhost:4321/main/']);
+
+      expect(report.completedChecks).toBe(0);
+      expect(report.failedChecks).toBe(1);
+      expect(mockAnalyze).not.toHaveBeenCalled();
     });
   });
 

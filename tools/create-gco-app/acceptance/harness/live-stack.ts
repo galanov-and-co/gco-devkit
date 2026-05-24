@@ -1,0 +1,609 @@
+/**
+ * Live Docker-stack overlay for the acceptance harness (execution plan §6.4
+ * "test:e2e:smoke" live row + §6.1 "test THIS code" rule).
+ *
+ * The fundamental tension this module resolves:
+ *
+ *   §6.1 mandates `useLocalDeps` — the scaffold's `@galanov-and-co/*` deps
+ *   must `link:` THIS devkit checkout so the acceptance suite exercises THIS
+ *   code, not published packages. But `link:` paths resolve from the
+ *   *consumer*'s filesystem, and a `docker compose build` runs in an
+ *   isolated build context that knows nothing about the host's parent
+ *   directories. A naive live smoke run therefore fails at `pnpm install`
+ *   inside the worker / d1-migrate / frontend image build with an
+ *   ENOENT on every `link:../..` path.
+ *
+ * The fix: VENDOR the linked devkit packages into the scaffold (inside the
+ * Docker build context), REWRITE the workspace `overrides:` to point at
+ * those in-context paths, REGENERATE the lockfile against the new paths,
+ * and OVERLAY each component's Dockerfile so it copies the vendored
+ * directory in before `pnpm install` runs.
+ *
+ * Critically, NONE of this happens in the canonical templates — the
+ * production scaffold never sees a `.devkit-vendored/` directory or a
+ * `Dockerfile.acceptance`. The overlay is built INSIDE a generated scaffold
+ * by `prepareLiveStack` and the live stack is then started with
+ * `docker compose -f compose.yaml -f compose.acceptance.yaml up`.
+ */
+
+import { spawn } from 'node:child_process';
+import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+/** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
+async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
+  try {
+    return await stat(target);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Run a command, capture stdout+stderr, never throw on non-zero exit. */
+function runCapture(
+  cmd: string,
+  args: string[],
+  opts: { cwd: string; timeoutMs?: number; env?: Record<string, string> },
+): Promise<{ exitCode: number; output: string; timedOut: boolean }> {
+  const timeoutMs = opts.timeoutMs ?? 5 * 60_000;
+  return new Promise((resolve, reject) => {
+    let output = '';
+    let timedOut = false;
+    const child = spawn(cmd, args, {
+      cwd: opts.cwd,
+      env: { ...process.env, ...opts.env },
+      shell: false,
+    });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk: Buffer) => {
+      output += chunk.toString('utf-8');
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      output += chunk.toString('utf-8');
+    });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(
+        new Error(
+          `Failed to spawn "${cmd} ${args.join(' ')}" in ${opts.cwd}: ${err.message}`,
+        ),
+      );
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({
+        exitCode: code ?? (timedOut ? 124 : 1),
+        output,
+        timedOut,
+      });
+    });
+  });
+}
+
+/** Sanitize an npm package name into a filesystem-safe directory segment. */
+function sanitizePackageName(name: string): string {
+  // `@scope/pkg` → `scope__pkg`; replace any remaining non-safe chars.
+  return name.replace(/^@/, '').replace(/\//g, '__').replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+/** Convert a path to POSIX form (forward slashes — required in YAML/compose). */
+function toPosix(p: string): string {
+  return p.split(path.sep).join('/');
+}
+
+/** Read + parse a YAML file; returns the parsed document (or `{}`). */
+async function readYamlObject(file: string): Promise<Record<string, unknown>> {
+  try {
+    const raw: unknown = parseYaml(await readFile(file, 'utf-8'));
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>;
+    }
+  } catch {
+    // fall through
+  }
+  return {};
+}
+
+interface VendoredEntry {
+  /** Package name (`@galanov-and-co/foo`). */
+  name: string;
+  /** Sanitised directory segment (`galanov-and-co__foo`). */
+  dirName: string;
+  /** Absolute source path on the host. */
+  src: string;
+}
+
+/**
+ * Read `pnpm-workspace.yaml` `overrides:` for `link:<relPath>` entries whose
+ * resolved absolute path is OUTSIDE `projectDir`. These are the host-checkout
+ * links that need vendoring so Docker can see them.
+ */
+async function collectLinkedOverrides(projectDir: string): Promise<{
+  overrides: Record<string, string>;
+  toVendor: VendoredEntry[];
+  workspaceDoc: Record<string, unknown>;
+}> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  const wsDoc = await readYamlObject(wsPath);
+  const overridesRaw = wsDoc['overrides'];
+  const overrides: Record<string, string> = {};
+  if (overridesRaw && typeof overridesRaw === 'object' && !Array.isArray(overridesRaw)) {
+    for (const [k, v] of Object.entries(overridesRaw as Record<string, unknown>)) {
+      if (typeof v === 'string') overrides[k] = v;
+    }
+  }
+  const toVendor: VendoredEntry[] = [];
+  for (const [name, spec] of Object.entries(overrides)) {
+    if (!spec.startsWith('link:')) continue;
+    const relOrAbs = spec.slice('link:'.length);
+    const absSrc = path.resolve(projectDir, relOrAbs);
+    const rel = path.relative(projectDir, absSrc);
+    // OUTSIDE `projectDir` ⇔ relative path starts with `..` or is absolute.
+    const isOutside = rel.startsWith('..') || path.isAbsolute(rel);
+    if (!isOutside) continue;
+    const dirName = sanitizePackageName(name);
+    toVendor.push({ name, dirName, src: absSrc });
+  }
+  return { overrides, toVendor, workspaceDoc: wsDoc };
+}
+
+/**
+ * Files/dirs to omit when copying a host package into `.devkit-vendored/`.
+ *
+ * `node_modules` MUST be excluded — pnpm will resolve the linked package's
+ * deps via the consumer scaffold's own node_modules (link semantics), and
+ * copying the host's nested store wastes minutes per vendor and breaks the
+ * docker image's pnpm install.
+ *
+ * `.git`/`.turbo` are pure noise (VCS metadata + turbo cache).
+ *
+ * We deliberately KEEP `dist/`, `build/`, `.astro/` etc. — many linked
+ * packages (e.g. `@galanov-and-co/d1-migrate`, `@galanov-and-co/gco-mcp`)
+ * ship `dist/<cli>.js` as the published entry point. Excluding `dist`
+ * makes their `bin`/`main`/`exports` paths point at non-existent files
+ * and the consumer fails at RUNTIME (Cannot find module .../dist/...).
+ */
+const EXCLUDE_NAMES = new Set([
+  'node_modules',
+  '.turbo',
+  '.git',
+]);
+
+/** Recursive copy of a single linked-package source into the scaffold. */
+async function vendorPackage(entry: VendoredEntry, vendoredDir: string): Promise<void> {
+  const dst = path.join(vendoredDir, entry.dirName);
+  await mkdir(path.dirname(dst), { recursive: true });
+  await cp(entry.src, dst, {
+    recursive: true,
+    dereference: true,
+    errorOnExist: false,
+    force: true,
+    filter: (src) => {
+      const base = path.basename(src);
+      if (EXCLUDE_NAMES.has(base)) return false;
+      return true;
+    },
+  });
+}
+
+/** Rewrite `pnpm-workspace.yaml` `overrides:` to point at `./.devkit-vendored/…`. */
+async function rewriteOverridesToVendored(
+  projectDir: string,
+  workspaceDoc: Record<string, unknown>,
+  toVendor: VendoredEntry[],
+): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  const existingOverridesRaw = workspaceDoc['overrides'];
+  const overrides: Record<string, string> =
+    existingOverridesRaw && typeof existingOverridesRaw === 'object' && !Array.isArray(existingOverridesRaw)
+      ? Object.fromEntries(
+          Object.entries(existingOverridesRaw as Record<string, unknown>)
+            .filter((kv): kv is [string, string] => typeof kv[1] === 'string'),
+        )
+      : {};
+  for (const entry of toVendor) {
+    overrides[entry.name] = `link:./.devkit-vendored/${entry.dirName}`;
+  }
+  workspaceDoc['overrides'] = overrides;
+  await writeFile(wsPath, stringifyYaml(workspaceDoc), 'utf-8');
+}
+
+/**
+ * Regenerate the lockfile against the rewritten `overrides:`. Must run in the
+ * scaffold root so pnpm sees the workspace declaration.
+ */
+async function regenerateLockfile(projectDir: string): Promise<void> {
+  const result = await runCapture(
+    'pnpm',
+    ['install', '--lockfile-only', '--ignore-scripts'],
+    { cwd: projectDir, timeoutMs: 10 * 60_000 },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `live-stack: pnpm install --lockfile-only failed in ${projectDir} ` +
+        `(exit ${result.exitCode}):\n${result.output}`,
+    );
+  }
+}
+
+interface ComposeServiceBuild {
+  service: string;
+  context: string;
+  dockerfile: string;
+  contextAbs: string;
+  dockerfileAbs: string;
+}
+
+/**
+ * Enumerate every compose service that declares a `build:` block with a
+ * dockerfile, resolved to absolute paths.
+ */
+async function enumerateBuildServices(projectDir: string): Promise<ComposeServiceBuild[]> {
+  const composePath = path.join(projectDir, 'compose.yaml');
+  const doc = await readYamlObject(composePath);
+  const services = doc['services'];
+  if (!services || typeof services !== 'object' || Array.isArray(services)) return [];
+  const out: ComposeServiceBuild[] = [];
+  for (const [service, raw] of Object.entries(services as Record<string, unknown>)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const build = (raw as Record<string, unknown>)['build'];
+    if (!build || typeof build !== 'object' || Array.isArray(build)) continue;
+    const context = (build as Record<string, unknown>)['context'];
+    const dockerfile = (build as Record<string, unknown>)['dockerfile'];
+    if (typeof context !== 'string' || typeof dockerfile !== 'string') continue;
+    const contextAbs = path.resolve(projectDir, context);
+    const dockerfileAbs = path.resolve(contextAbs, dockerfile);
+    out.push({ service, context, dockerfile, contextAbs, dockerfileAbs });
+  }
+  return out;
+}
+
+/**
+ * Read a Dockerfile and produce an overlay that copies `.devkit-vendored/`
+ * into the image after `WORKDIR /app` and before the first pnpm install
+ * step. Returns `undefined` when no pnpm install/fetch step is found
+ * (Go/other) — the caller skips that service.
+ *
+ * The insertion point matters TWO ways:
+ *  1. It must be AFTER `WORKDIR` so the relative dest `./.devkit-vendored/`
+ *     resolves to `/app/.devkit-vendored/` (not `/.devkit-vendored/`). The
+ *     d1 / worker / frontend templates all set `WORKDIR /app` AFTER an early
+ *     `RUN corepack enable`, so a naive "insert before first pnpm-y RUN"
+ *     puts the COPY before WORKDIR and the linked overrides land at `/`.
+ *  2. It must be BEFORE the first `pnpm install`/`pnpm fetch` so the
+ *     vendored override targets exist when pnpm resolves the workspace.
+ *
+ * Multi-line `RUN \\` continuations are handled by walking each LOGICAL
+ * statement (joining `\\`-continued lines) before regex-matching for
+ * `pnpm install`/`pnpm fetch`. The d1 Dockerfile uses the multi-line form
+ * `RUN --mount=type=cache,id=pnpm,target=/pnpm/store \\\n    pnpm install …`,
+ * which a single-line regex would miss.
+ *
+ * The COPY source path is relative to the BUILD CONTEXT, which for the
+ * worker/d1/frontend services is the scaffold root (`context: .`).
+ */
+function buildOverlayDockerfile(
+  canonical: string,
+  vendoredRelToContext: string,
+): { text: string; insertedAt: number } | undefined {
+  const lines = canonical.split('\n');
+
+  // (1) First WORKDIR line — the COPY dest resolves against this.
+  let workdirIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*WORKDIR\s+\S+/.test(lines[i] ?? '')) {
+      workdirIdx = i;
+      break;
+    }
+  }
+
+  // (2) First RUN statement (multi-line aware) that contains
+  // `pnpm install` or `pnpm fetch`. Insertion point is the FIRST line of
+  // that statement so the COPY happens before the entire `RUN \\ pnpm …`
+  // block executes.
+  let pnpmStartIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (!/^\s*RUN\b/.test(line)) continue;
+    let joined = line.replace(/\\\s*$/, '');
+    let j = i;
+    while (j < lines.length - 1 && /\\\s*$/.test(lines[j] ?? '')) {
+      j++;
+      joined += ' ' + (lines[j] ?? '').replace(/\\\s*$/, '');
+    }
+    if (/\bpnpm\s+(install|fetch)\b/.test(joined)) {
+      pnpmStartIdx = i;
+      break;
+    }
+  }
+  if (pnpmStartIdx === -1) return undefined;
+
+  // Insert immediately AFTER WORKDIR (or at the pnpm-RUN if no WORKDIR
+  // exists at all — extremely unusual but handled), AND always at-or-before
+  // the pnpm RUN. The Math.min clamp guarantees we never push the COPY
+  // PAST the pnpm install line.
+  const insertAfter = workdirIdx >= 0 ? workdirIdx : pnpmStartIdx - 1;
+  let insertAt = Math.min(insertAfter + 1, pnpmStartIdx);
+  // Cosmetic: if the line right after WORKDIR is blank, skip over it so the
+  // overlay block doesn't visually fuse into the WORKDIR statement.
+  if (insertAt < lines.length && (lines[insertAt] ?? '').trim() === '') {
+    insertAt = Math.min(insertAt + 1, pnpmStartIdx);
+  }
+
+  const copyLine = `COPY ${vendoredRelToContext}/ ./.devkit-vendored/`;
+  const overlaid = [
+    ...lines.slice(0, insertAt),
+    '# T3 acceptance overlay — vendored devkit packages for `link:` overrides.',
+    copyLine,
+    ...lines.slice(insertAt),
+  ].join('\n');
+  return { text: overlaid, insertedAt: insertAt };
+}
+
+/**
+ * Write `Dockerfile.acceptance` next to each candidate Dockerfile + emit a
+ * `compose.acceptance.yaml` override that points each service at the overlay.
+ * Services whose Dockerfile pattern doesn't match (Go: no pnpm step) are
+ * silently skipped — they don't need vendoring.
+ *
+ * Returns the list of services whose Dockerfile was overlaid.
+ */
+async function emitOverlays(
+  projectDir: string,
+  buildServices: ComposeServiceBuild[],
+): Promise<string[]> {
+  const overlaid: string[] = [];
+  const overlayServices: Record<string, unknown> = {};
+
+  for (const svc of buildServices) {
+    if (!(await statOrUndefined(svc.dockerfileAbs))) continue;
+    const canonical = await readFile(svc.dockerfileAbs, 'utf-8');
+
+    // Compute the vendored path RELATIVE TO THIS SERVICE'S BUILD CONTEXT.
+    // `vendoredAbs` is always `<projectDir>/.devkit-vendored`; `contextAbs`
+    // is the service's build context. For root-context services (worker,
+    // frontend, d1) the relative path is `.devkit-vendored`. For services
+    // whose context is a subdir (Go: `./server/<name>`), the relative path
+    // would escape the context — those services don't need vendoring anyway
+    // because their Dockerfile is Go (no pnpm install).
+    const vendoredAbs = path.join(projectDir, '.devkit-vendored');
+    const relFromContext = path.relative(svc.contextAbs, vendoredAbs);
+    if (relFromContext.startsWith('..') || path.isAbsolute(relFromContext)) {
+      // The vendored dir is OUTSIDE this build context — the overlay COPY
+      // would be invalid. Skip; this service's image build doesn't need it.
+      continue;
+    }
+    const vendoredRel = toPosix(relFromContext);
+
+    const overlay = buildOverlayDockerfile(canonical, vendoredRel);
+    if (!overlay) {
+      // No pnpm/corepack step — almost certainly a Go service. Skip.
+      console.warn(
+        `[live-stack] no pnpm install step in ${svc.dockerfileAbs} — ` +
+          `skipping overlay for service "${svc.service}". This is expected ` +
+          `for Go services; if you see this for a Node service the Dockerfile ` +
+          `pattern has changed and the heuristic needs updating.`,
+      );
+      continue;
+    }
+
+    const overlayName = path.basename(svc.dockerfile) + '.acceptance';
+    const overlayPath = path.join(path.dirname(svc.dockerfileAbs), overlayName);
+    await writeFile(overlayPath, overlay.text, 'utf-8');
+
+    // compose.acceptance.yaml uses the dockerfile path AS THE COMPOSE FILE
+    // RECORDED IT — i.e. relative to the build context, same shape as the
+    // canonical entry but with `.acceptance` appended.
+    const dockerfileOverride =
+      path.dirname(svc.dockerfile) === '.'
+        ? overlayName
+        : toPosix(path.join(path.dirname(svc.dockerfile), overlayName));
+    overlayServices[svc.service] = { build: { dockerfile: dockerfileOverride } };
+    overlaid.push(svc.service);
+  }
+
+  const composeOverlayPath = path.join(projectDir, 'compose.acceptance.yaml');
+  if (Object.keys(overlayServices).length === 0) {
+    // Emit an empty-but-valid compose file so `docker compose -f` doesn't
+    // error out. A `services: {}` block keeps the file legal.
+    await writeFile(composeOverlayPath, 'services: {}\n', 'utf-8');
+  } else {
+    await writeFile(
+      composeOverlayPath,
+      stringifyYaml({ services: overlayServices }),
+      'utf-8',
+    );
+  }
+
+  return overlaid;
+}
+
+/**
+ * Ensure `.dockerignore` does NOT exclude `.devkit-vendored/`. The canonical
+ * `.dockerignore` has no entry for it, but a future change could add
+ * `node_modules/` style globs that match into vendored packages. Adding an
+ * EXPLICIT `!.devkit-vendored/` is defensive and idempotent.
+ */
+async function pinDockerIgnore(projectDir: string): Promise<void> {
+  const dockerignorePath = path.join(projectDir, '.dockerignore');
+  const sentinel = '!.devkit-vendored/';
+  let content = '';
+  try {
+    content = await readFile(dockerignorePath, 'utf-8');
+  } catch {
+    // No .dockerignore — create one with just the sentinel.
+    await writeFile(
+      dockerignorePath,
+      '# T3 acceptance overlay — never ignore the vendored devkit packages.\n' +
+        sentinel +
+        '\n',
+      'utf-8',
+    );
+    return;
+  }
+  if (content.includes(sentinel)) return;
+  const suffix =
+    (content.endsWith('\n') ? '' : '\n') +
+    '\n# T3 acceptance overlay — never ignore the vendored devkit packages.\n' +
+    sentinel +
+    '\n';
+  await writeFile(dockerignorePath, content + suffix, 'utf-8');
+}
+
+/** Public result of `prepareLiveStack`. */
+export interface PreparedLiveStack {
+  /** Names of devkit packages vendored into `.devkit-vendored/`. */
+  readonly vendored: string[];
+  /** Compose service keys whose Dockerfile was overlaid. */
+  readonly services: string[];
+}
+
+/**
+ * Prepare an Option-C overlay inside a generated scaffold so its
+ * `docker compose build` can resolve `useLocalDeps` `link:` overrides.
+ *
+ * STEPS (each is idempotent):
+ *  1. Parse `pnpm-workspace.yaml` `overrides:` for host-absolute `link:` paths.
+ *  2. Copy each linked source into `<projectDir>/.devkit-vendored/<name>`
+ *     (excluding `node_modules`, `dist`, `.turbo`, `.git`).
+ *  3. Rewrite the workspace `overrides:` to point at the vendored paths.
+ *  4. Regenerate the lockfile so `--frozen-lockfile` succeeds in image builds.
+ *  5. For each compose service with a Dockerfile, emit `Dockerfile.acceptance`
+ *     adding `COPY .devkit-vendored/` before the first `pnpm install`.
+ *  6. Emit `compose.acceptance.yaml` pointing each overlaid service at its
+ *     overlay Dockerfile.
+ *  7. Pin `.devkit-vendored/` as `!`-listed in `.dockerignore`.
+ */
+export async function prepareLiveStack(projectDir: string): Promise<PreparedLiveStack> {
+  // (1)
+  const { toVendor, workspaceDoc } = await collectLinkedOverrides(projectDir);
+  if (toVendor.length === 0) {
+    // Nothing to do — the scaffold has no host `link:` overrides. Still emit
+    // an empty compose overlay so `startLiveStack` can `-f` it uniformly.
+    await writeFile(path.join(projectDir, 'compose.acceptance.yaml'), 'services: {}\n', 'utf-8');
+    return { vendored: [], services: [] };
+  }
+
+  // (2)
+  const vendoredDir = path.join(projectDir, '.devkit-vendored');
+  await mkdir(vendoredDir, { recursive: true });
+  for (const entry of toVendor) {
+    await vendorPackage(entry, vendoredDir);
+  }
+
+  // (3)
+  await rewriteOverridesToVendored(projectDir, workspaceDoc, toVendor);
+
+  // (4)
+  await regenerateLockfile(projectDir);
+
+  // (5) + (6)
+  const buildServices = await enumerateBuildServices(projectDir);
+  const overlaidServices = await emitOverlays(projectDir, buildServices);
+
+  // (7)
+  await pinDockerIgnore(projectDir);
+
+  return {
+    vendored: toVendor.map((e) => e.name),
+    services: overlaidServices,
+  };
+}
+
+/** Public result of `startLiveStack`. */
+export interface StartedLiveStack {
+  /** The docker-compose project name (`-p`); pass to `stopLiveStack`. */
+  readonly projectName: string;
+}
+
+/**
+ * Derive the docker-compose project name for a given scaffold. Stable per
+ * scaffold + PID, so a test can pre-compute the name BEFORE attempting
+ * `startLiveStack` and pass it to `stopLiveStack` even when `up` failed
+ * partway (e.g. one service crashed, leaving siblings running).
+ */
+export function liveStackProjectName(projectDir: string): string {
+  return `acceptance-${path.basename(projectDir)}-${process.pid}`;
+}
+
+/**
+ * Bring the live stack up with `docker compose up -d --wait --build`,
+ * applying both the canonical `compose.yaml` and the overlay
+ * `compose.acceptance.yaml`. Throws on a non-zero exit; the caller's
+ * `afterAll` should still call `stopLiveStack` with the same
+ * `liveStackProjectName(projectDir)` to clean up any partially-started
+ * containers.
+ *
+ * `projectName` is unique per invocation (`acceptance-<dirname>-<pid>`) so
+ * parallel CI runs do not collide on container names.
+ */
+export async function startLiveStack(
+  projectDir: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<StartedLiveStack> {
+  const projectName = liveStackProjectName(projectDir);
+  const timeoutMs = opts.timeoutMs ?? 10 * 60_000;
+  const result = await runCapture(
+    'docker',
+    [
+      'compose',
+      '-p',
+      projectName,
+      '-f',
+      'compose.yaml',
+      '-f',
+      'compose.acceptance.yaml',
+      'up',
+      '-d',
+      '--wait',
+      '--build',
+    ],
+    { cwd: projectDir, timeoutMs },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `live-stack: docker compose up failed in ${projectDir} ` +
+        `(exit ${result.exitCode}):\n${result.output.slice(-3000)}`,
+    );
+  }
+  return { projectName };
+}
+
+/**
+ * Stop and DELETE volumes + orphans for a running live stack. Looks up the
+ * stack BY PROJECT NAME ONLY (no `-f`), so cleanup works even after the
+ * scaffold's compose files have been deleted (e.g. when `cleanupDir` ran
+ * before the docker stack was torn down). Surfaces any failure via console
+ * (so it's visible in test output) but never throws — an `afterAll` cleanup
+ * must not mask the test's own failure.
+ */
+export async function stopLiveStack(
+  projectDir: string,
+  projectName: string,
+): Promise<void> {
+  const result = await runCapture(
+    'docker',
+    [
+      'compose',
+      '-p',
+      projectName,
+      'down',
+      '-v',
+      '--remove-orphans',
+      '--timeout',
+      '10',
+    ],
+    { cwd: projectDir, timeoutMs: 3 * 60_000 },
+  );
+  if (result.exitCode !== 0) {
+    console.warn(
+      `[live-stack] docker compose down failed for project "${projectName}" ` +
+        `(exit ${result.exitCode}). Output (tail):\n` +
+        result.output.slice(-2000),
+    );
+  }
+}

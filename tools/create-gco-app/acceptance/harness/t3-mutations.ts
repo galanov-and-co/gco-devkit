@@ -17,6 +17,7 @@
 
 import {
   appendFile,
+  mkdir,
   readdir,
   readFile,
   rm,
@@ -112,6 +113,34 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
       'module.exports = { handleRequest };',
       '',
     ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * `openapi:manifest:check` ← add a worker route absent from `packages/openapi/
+ * config.yaml`. `check-manifest-coverage` walks `edge/workers/*` for any
+ * `package.json` carrying an `openapi:codegen` script and asserts each is
+ * listed in the config. A fresh worker dir with the right script shape +
+ * absent from the config is the §6.3 negative.
+ */
+export async function mutateOpenapiManifestMissing(
+  projectDir: string,
+): Promise<void> {
+  const probeDir = path.join(projectDir, 'edge', 'workers', 't3-probe');
+  await mkdir(probeDir, { recursive: true });
+  await writeFile(
+    path.join(probeDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: '@worker/t3-probe',
+        version: '0.0.0',
+        private: true,
+        scripts: { 'openapi:codegen': 'echo t3-manifest-probe' },
+      },
+      null,
+      2,
+    ) + '\n',
     'utf-8',
   );
 }
@@ -772,7 +801,60 @@ export async function mutateGoCoverageDrop(
   );
 }
 
+/**
+ * FE `vrt:check` ← change a styled component. `vrt:check` compares rendered
+ * screenshots against committed baselines; any visible DOM change produces
+ * a pixel diff and `vrt:check` exits non-zero.
+ *
+ * Inject a large inline-styled block directly into the home page. We DON'T
+ * route through `global.css` because Tailwind 4's JIT pipeline processes
+ * appended top-level selectors unreliably; an inline `style=` on a DOM node
+ * survives every CSS layer and occupies a guaranteed-large pixel region the
+ * screenshot diff can't miss on any viewport.
+ */
+export async function mutateFrontendVrtStyle(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const page = path.join(
+    projectDir,
+    frontendDir(name),
+    'src/pages/index.astro',
+  );
+  await patchFile(page, (content) =>
+    content.replace(
+      '<main class="mx-auto max-w-4xl p-8">',
+      '<main class="mx-auto max-w-4xl p-8">\n    ' +
+        '<div style="background:#ff00ff;color:#00ff00;height:400px;' +
+        'width:100%;font-size:96px;padding:40px;">' +
+        'T3 VRT NEGATIVE PROBE' +
+        '</div>',
+    ),
+  );
+}
+
 // ─── e2e checks ──────────────────────────────────────────────────────────────
+
+/**
+ * e2e `test:e2e` ← break a probed health endpoint. The full-stack scaffold's
+ * smoke test (`smoke.e2e.test.ts`) probes `GET /edge/<name>/health` and asserts
+ * `200 + body.status === 'healthy'`. Renaming the worker's `/health` route to
+ * `/health-DISABLED` makes the probe return 404 and the smoke run exits
+ * non-zero — without breaking the container build (the worker still compiles
+ * and starts).
+ */
+export async function mutateWorkerHealthBroken(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const index = path.join(projectDir, workerDir(name), 'src/index.ts');
+  await patchFile(index, (content) =>
+    content.replace(
+      "app.get('/health'",
+      "app.get('/health-DISABLED-FOR-T3-NEGATIVE'",
+    ),
+  );
+}
 
 /**
  * e2e `format:check` ← a mis-indented file (prettier).

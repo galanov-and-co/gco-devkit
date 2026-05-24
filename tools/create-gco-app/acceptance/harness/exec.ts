@@ -196,17 +196,30 @@ export function countTotalTests(result: CommandResult): number {
 }
 
 /**
- * Best-effort JSON extraction: tries the whole string, then the last
- * `{`…`}`-balanced line. Used by no-op assertions that parse reporter output.
+ * Best-effort JSON extraction from a tool's stdout. Handles three shapes:
+ *  1. The WHOLE string is one JSON document (the common case for vitest /
+ *     eslint `--reporter=json`, when the tool writes ONLY the report).
+ *  2. ONE LINE of mixed output is a self-contained `{…}` JSON object
+ *     (e.g. an npm-style "{"foo":42}\n" status line amid logs).
+ *  3. The output is PRETTY-PRINTED JSON spanning multiple lines, possibly
+ *     preceded/followed by other text — this is the playwright
+ *     `--reporter=json` shape, which prints a multi-line indented document.
+ *
+ * For shape (3) we scan top-down for the first `{` and brace-balance
+ * (respecting string literals and `\\`-escapes) to its matching `}`.
+ *
+ * Returns the parsed value or `undefined` when nothing parses. Used by the
+ * §6.4 no-op assertions that read reporter output.
  */
 export function extractJson(text: string): unknown {
   const trimmed = text.trim();
+  // (1) whole-string JSON.
   try {
     return JSON.parse(trimmed);
   } catch {
     // fall through
   }
-  // Scan lines bottom-up for a self-contained JSON object.
+  // (2) bottom-up single-line JSON object.
   const lines = trimmed.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]?.trim();
@@ -215,6 +228,42 @@ export function extractJson(text: string): unknown {
         return JSON.parse(line);
       } catch {
         // keep scanning
+      }
+    }
+  }
+  // (3) brace-balanced extraction of a multi-line JSON document.
+  const start = trimmed.indexOf('{');
+  if (start >= 0) {
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+    for (let i = start; i < trimmed.length; i++) {
+      const ch = trimmed.charAt(i);
+      if (inString) {
+        if (escape) {
+          escape = false;
+        } else if (ch === '\\') {
+          escape = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(trimmed.slice(start, i + 1));
+          } catch {
+            // not valid JSON despite matching braces — fall through
+            break;
+          }
+        }
       }
     }
   }

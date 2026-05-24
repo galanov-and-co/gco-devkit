@@ -1,0 +1,92 @@
+name: Publish vrt-runner
+
+# Triggers on any push to main that touches files under vrt-runner/.
+# The job reads vrt-runner/VERSION and publishes ghcr.io/galanov-and-co/
+# vrt-runner with that version as `vX.Y.Z` and the floating major as `vX`,
+# but skips the actual push if the immutable `vX.Y.Z` tag already exists
+# in the registry (so README-only edits don't re-publish).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vrt-runner/**"
+      - ".github/workflows/publish-vrt-runner.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build & push vrt-runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read VERSION
+        id: version
+        run: |
+          v="$(tr -d '[:space:]' < vrt-runner/VERSION)"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "vrt-runner/VERSION must be semver X.Y.Z (got: '$v')" >&2
+            exit 1
+          fi
+          major="${v%%.*}"
+          {
+            echo "version=$v"
+            echo "major=v$major"
+            echo "tag=v$v"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check whether vX.Y.Z already published
+        id: exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh api \
+            -H "Accept: application/vnd.github+json" \
+            "/orgs/galanov-and-co/packages/container/vrt-runner/versions" \
+            --jq '[.[].metadata.container.tags[]] | unique' 2>/dev/null \
+            | grep -Fq "\"$TAG\""; then
+            echo "Tag $TAG already published — skipping build & push."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag $TAG not yet published — proceeding."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU
+        if: steps.exists.outputs.skip == 'false'
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        if: steps.exists.outputs.skip == 'false'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.exists.outputs.skip == 'false'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push
+        if: steps.exists.outputs.skip == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: vrt-runner
+          file: vrt-runner/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/galanov-and-co/vrt-runner:${{ steps.version.outputs.tag }}
+            ghcr.io/galanov-and-co/vrt-runner:${{ steps.version.outputs.major }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false

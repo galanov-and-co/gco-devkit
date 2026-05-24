@@ -59,10 +59,25 @@ export default defineConfig({
   // Test projects - different viewport configurations
   projects: [desktopChromium(devices), mobileChromium(devices)],
 
-  // Web server configuration - only start if we're using localhost
+  // Web server configuration — only start if we're using localhost.
+  //
+  // The command runs inside the `ghcr.io/galanov-and-co/vrt-runner` container
+  // (mounted at the workspace root, working directory at this frontend), so
+  // we use the `serve` binary baked into the image to publish the static
+  // `dist/<%= it.componentName %>/` directly. This avoids `astro preview`,
+  // which would re-import vite/rollup and require Linux native binaries
+  // (e.g. `@rollup/rollup-linux-arm64-gnu`) the host's `pnpm install` did
+  // not populate.
   webServer: PREVIEW_URL.includes('localhost')
     ? {
-        command: 'pnpm preview',
+        // Serve the parent `dist/` (not `dist/<%= it.componentName %>/`) so
+        // `astro` request paths like `/<%= it.componentName %>/…` resolve
+        // identically to how `astro preview` would serve them — the build
+        // emits the site under the component-name subdirectory and routes
+        // are absolute (e.g. `/<%= it.componentName %>/`).
+        command:
+          `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching ` +
+          `dist`,
         port: PREVIEW_PORT,
         timeout: 120000,
         reuseExistingServer: !process.env['CI'],

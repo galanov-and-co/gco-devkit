@@ -18,12 +18,10 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc --noEmit",
+    "prepare": "pnpm lint:tsc",
     "dev": "tsx src/index.ts",
     "scaffold:dev": "tsx scripts/dev-scaffold.ts",
     "scaffold:dev:watch": "tsx scripts/dev-scaffold.ts --watch",
-    "prepare": "pnpm build",
-    "typecheck": "tsc --noEmit",
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",

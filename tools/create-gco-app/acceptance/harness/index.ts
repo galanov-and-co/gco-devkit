@@ -197,3 +197,15 @@ export {
   stagedContent,
   type GitScaffold,
 } from './git.js';
+
+// §6.4 — live full-stack overlay (vendor + compose override) for the e2e smoke
+// run. Lets a `useLocalDeps`-linked scaffold's `docker compose build` succeed
+// by vendoring the host `link:` packages INSIDE the build context.
+export {
+  liveStackProjectName,
+  prepareLiveStack,
+  startLiveStack,
+  stopLiveStack,
+  type PreparedLiveStack,
+  type StartedLiveStack,
+} from './live-stack.js';

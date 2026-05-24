@@ -1,16 +1,17 @@
 /**
  * T3 — lefthook hook test protocol (execution plan §6.2, §6.5).
  *
- * §6.5 requires each lefthook hook to be tested INDIVIDUALLY in a REAL git repo
+ * §6.5 requires EVERY lefthook hook to be tested INDIVIDUALLY in a REAL git repo
  * (`git init`, a clean baseline commit, a bare local remote for `pre-push`).
- * Per hook this asserts the five §6.5 properties:
+ * Per hook this asserts (where applicable) the five §6.5 properties:
  *
- *  1. FIRES        — stage a glob-matching file → `lefthook run <hook> --verbose`
- *                    shows the hook command actually ran.
- *  2. BLOCKS       — stage a VIOLATING file → `git commit` / `git push` exits
- *                    non-zero (the hook stops the operation).
- *  3. NO-OP-SAFE   — stage a NON-matching file → the hook is skipped, not
- *                    errored; a clean matching file → the hook passes.
+ *  1. FIRES        — stage a glob-matching file → `lefthook run <hook> --command
+ *                    <name> --verbose` runs the command (exit 0 on clean input).
+ *  2. BLOCKS       — stage a VIOLATING file → `lefthook run … --command <name>`
+ *                    (pre-commit / pre-push) or `git commit -m <bad>` (commit-msg)
+ *                    exits non-zero (the hook stops the operation).
+ *  3. NO-OP-SAFE   — stage a NON-matching file → the hook is SKIPPED, not
+ *                    errored (lefthook reports "skip … no files for inspection").
  *  4. STAGE_FIXED  — for the `--fix` hooks (`-format`, `-lint-code`), the
  *                    auto-fixed file is re-staged after the hook runs.
  *  5. COMMIT-MSG   — a non-conventional message fails; a conventional one passes.
@@ -19,14 +20,24 @@
  * AND an `add`-built one — D7 drift (`updateLefthook` being the single source of
  * truth) is an add-vs-create-only bug, so a create-only run would miss it.
  *
- * COST: each entry point installs a full-stack scaffold and exercises every
- * hook with real `git` + `lefthook` subprocesses — this is a slow T3 file,
- * Docker/Go-gated (the Go pre-push hook runs `make quality`).
+ * DESIGN. The hook table below is data-driven: each entry declares its glob-
+ * matching fixture (`matching`), a CLEAN payload (for FIRES + STAGE_FIXED), a
+ * VIOLATING payload (for BLOCKS), a NON-matching fixture (for NO-OP-SAFE), plus
+ * dimension flags. Each per-hook describe runs ON A SHARED scaffold + git repo
+ * (initialized once per mode in the outer beforeAll) and resets the worktree to
+ * the baseline commit between hooks — `git reset --hard HEAD && git clean -fd`
+ * — so per-hook tests cannot leak state to the next hook's tests. `node_modules`
+ * survives (gitignored, `-x` not passed).
+ *
+ * COST: each entry point installs a full-stack scaffold ONCE and exercises
+ * every hook with real `git` + `lefthook` subprocesses — this is the slowest T3
+ * file, Docker/Go-gated (the Go pre-push hook runs `make quality`).
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
   cleanupGitScaffold,
@@ -34,7 +45,9 @@ import {
   generateViaAdd,
   generateViaCreate,
   getScenario,
+  git,
   gitCommit,
+  gitPush,
   gitStage,
   initGitScaffold,
   isStaged,
@@ -50,6 +63,590 @@ import {
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
+
+// ─── Pinned Go tool install (shared with t3-go-checks) ───────────────────────
+//
+// `api-quality` runs `make quality`, which invokes `gofmt`, `goimports`,
+// `golangci-lint`, `oapi-codegen`. The CI installs these at pinned versions
+// (`.github/workflows/common/go/ci.yml`); a missing tool would silently mask
+// the hook as a "could not run" rather than a real BLOCKS. Install on the host
+// (idempotent — `go install` is a no-op when the binary is current) and
+// prepend `$GOPATH/bin` to `PATH` for the duration of the test process so
+// every spawned `lefthook` / `git commit` / `git push` subprocess inherits it.
+const GO_TOOLS: readonly string[] = [
+  'golang.org/x/tools/cmd/goimports@v0.33.0',
+  'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
+  'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0',
+  'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
+];
+
+function goBin(): string {
+  const gopath = execFileSync('go', ['env', 'GOPATH'], {
+    encoding: 'utf-8',
+  }).trim();
+  return path.join(gopath, 'bin');
+}
+
+function toolPresent(bin: string): boolean {
+  try {
+    execFileSync(bin, ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    try {
+      execFileSync(bin, ['version'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function ensureGoToolsOnPath(): Promise<void> {
+  const bin = goBin();
+  if (!process.env['PATH']?.includes(bin)) {
+    process.env['PATH'] = `${process.env['PATH'] ?? ''}:${bin}`;
+  }
+  const want: [string, string][] = [
+    ['goimports', GO_TOOLS[0]!],
+    ['golangci-lint', GO_TOOLS[1]!],
+    ['oapi-codegen', GO_TOOLS[2]!],
+    ['sqlc', GO_TOOLS[3]!],
+  ];
+  for (const [name, spec] of want) {
+    if (toolPresent(path.join(bin, name))) continue;
+    const result = await runCommand('go', ['install', spec], {
+      cwd: process.cwd(),
+      timeout: 8 * 60_000,
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `go install ${spec} failed (exit ${result.exitCode}):\n${result.output}`,
+      );
+    }
+  }
+}
+
+// ─── Hook spec table (§6.5) ──────────────────────────────────────────────────
+
+/** Which §6.5 lefthook section a hook lives in. */
+type HookKind = 'pre-commit' | 'pre-push' | 'commit-msg';
+
+/**
+ * Declarative description of one lefthook hook's §6.5 acceptance protocol.
+ *
+ * `matching` files MUST satisfy the hook's `glob:` — both the CLEAN and the
+ * VIOLATING payloads target the SAME path so the same hook command runs in
+ * both directions. `nonMatching` is a path the glob does NOT match — for the
+ * NO-OP-SAFE probe.
+ *
+ * `dimensions` is the explicit list of §6.5 properties to assert. Hooks without
+ * a glob (`gco-doctor`, `commitlint`) cannot be probed for FIRES / NO-OP-SAFE in
+ * the per-glob sense — their applicable dimensions are encoded directly.
+ */
+interface HookSpec {
+  readonly name: string;
+  readonly kind: HookKind;
+  /** Human description for the describe block. */
+  readonly description: string;
+  /** Fixtures for the staged-files probes. */
+  readonly fixture?: {
+    readonly matching: string;
+    readonly cleanContent: string;
+    readonly violatingContent: string;
+    readonly nonMatching: string;
+    readonly nonMatchingContent: string;
+  };
+  /** Whether `stage_fixed: true` re-stages an auto-fixed payload. */
+  readonly stageFixed?: boolean;
+  /**
+   * Input for the STAGE_FIXED test (will be staged then the hook runs; the
+   * test asserts the staged content !== this input after the hook ran).
+   * Default: `MISFORMATTED_TS` (prettier-fixable). For non-prettier autofix
+   * hooks (e.g., `eslint --fix`), provide an input the hook CAN rewrite.
+   */
+  readonly stageFixedInput?: string;
+  /**
+   * Whether the BLOCKS dimension is applicable. Autofix-format hooks
+   * (`prettier --write`) cannot BLOCK on a stylistic-only violation because
+   * the hook just fixes it and exits 0 — `--write` does not error. For those
+   * hooks, the FIRES + STAGE_FIXED dimensions together prove the hook does
+   * its job; BLOCKS is not assertable without a parse-error fixture, which
+   * is too narrow a use case to model. Default: true (applicable).
+   */
+  readonly blocks?: boolean;
+  /**
+   * For STAGE_FIXED: a substring the AUTO-FIXED staged blob MUST contain (proves
+   * the fix actually ran, not just that the original is still staged).
+   */
+  readonly stageFixedSubstring?: string;
+  /**
+   * For commit-msg hooks: bad / good message pair. Only used when kind is
+   * `commit-msg`.
+   */
+  readonly commitMsg?: {
+    readonly bad: string;
+    readonly good: string;
+    /** A trivially clean staged probe file (path + content) for the commit. */
+    readonly probePath: string;
+    readonly probeContent: string;
+  };
+  /**
+   * For globless pre-push hooks (`gco-doctor`): the hook is presumed to BLOCK
+   * a fresh-scaffold push (placeholders unreplaced). FIRES is implicit (no
+   * glob → always runs); NO-OP-SAFE is not applicable.
+   */
+  readonly globlessPrePush?: boolean;
+}
+
+/**
+ * Clean TS payload that BOTH prettier and eslint accept on the frontend &
+ * worker scaffolds (no unused vars, no debugger, formatted).
+ */
+const CLEAN_TS = 'export const probe = 1;\n';
+
+/**
+ * Mis-formatted-but-otherwise-valid TS. Prettier rewrites; eslint passes.
+ *   - `export   const  probe   =   1   ;\n` — extra spaces around the `=` and
+ *     before `;` violate prettier defaults but are syntactically valid TS.
+ */
+const MISFORMATTED_TS = 'export   const   probe   =   1  ;\n';
+
+/**
+ * Non-auto-fixable eslint violation: an unused local inside an exported function
+ * (`no-unused-vars`, error-level, NOT removable by `--fix` because the binding
+ * has a real source location the user would have to delete by hand).
+ */
+const UNUSED_VAR_TS = [
+  '// non-fixable no-unused-vars violation — eslint --fix cannot rescue it.',
+  'export function probe(): number {',
+  '  const t3UnusedLocalProbe = 42;',
+  '  return 1;',
+  '}',
+  '',
+].join('\n');
+
+/** Worker variant (same shape — the same eslint config flags it). */
+const UNUSED_VAR_WORKER_TS = UNUSED_VAR_TS;
+
+/** A stylelint violation — uppercase property (case-insensitive but flagged). */
+const BAD_CSS =
+  '/* T3 stylelint negative — duplicate / wrong-case property */\n' +
+  '.t3-css-probe { color: #FFF; COLOR: red; }\n';
+
+/** A clean CSS file (formatted, valid declarations). */
+const CLEAN_CSS = '.t3-css-probe { color: #ffffff; }\n';
+
+/**
+ * Tsc error — pure type mismatch (TS2322) with no `as` escape hatches.
+ * `const x: number = "not a number"` is the canonical tsc error.
+ */
+const BAD_TSC_TS_PURE = [
+  '// Pure tsc TS2322 — string is not assignable to number.',
+  'export const t3TscProbe: number = "not a number";',
+  '',
+].join('\n');
+
+/**
+ * Astro page with a frontmatter type error (a `: number` declared as a string
+ * literal). `astro check` runs tsc against `.astro` frontmatters.
+ */
+const BAD_ASTRO_PAGE = [
+  '---',
+  'const t3AstroProbe: number = "not a number";',
+  '---',
+  '<html>',
+  '  <head>',
+  '    <title>T3 astro probe</title>',
+  '  </head>',
+  '  <body>',
+  `    <p>{t3AstroProbe}</p>`,
+  '  </body>',
+  '</html>',
+  '',
+].join('\n');
+
+/** A clean astro page — minimal, no frontmatter type errors. */
+const CLEAN_ASTRO_PAGE = [
+  '---',
+  'const t3AstroProbe = "clean";',
+  '---',
+  '<html>',
+  '  <head>',
+  '    <title>T3 astro probe</title>',
+  '  </head>',
+  '  <body>',
+  `    <p>{t3AstroProbe}</p>`,
+  '  </body>',
+  '</html>',
+  '',
+].join('\n');
+
+/** A failing vitest unit test (passes the related-files match by living in src). */
+const FAILING_UNIT_TEST = [
+  "import { describe, expect, it } from 'vitest';",
+  "describe('T3 lefthook negative', () => {",
+  "  it('is a deliberately failing unit test', () => {",
+  '    expect(1).toBe(2);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+/** A passing vitest unit test for FIRES. */
+const PASSING_UNIT_TEST = [
+  "import { describe, expect, it } from 'vitest';",
+  "describe('T3 lefthook positive', () => {",
+  "  it('passes trivially', () => {",
+  '    expect(1).toBe(1);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+/** A clean Go file. */
+const CLEAN_GO = `package health
+
+// T3 lefthook Go probe — gofmt-clean.
+func t3GoProbe() int {
+\treturn 1
+}
+`;
+
+/**
+ * A gofmt-violating Go file (extra spaces, wrong indentation). gofmt rejects.
+ */
+const BAD_GO = `package health
+
+// gofmt violation — bad indentation / spacing.
+func   t3GoBadProbe( )   {
+\t\t\t_  =  1
+}
+`;
+
+/**
+ * Mutate the OpenAPI server spec — adds a new path. The generated worker /
+ * server stubs will then differ from the on-disk snapshot, so
+ * `openapi:codegen:check` exits non-zero.
+ *
+ * We just append a benign new comment + a new `/t3-probe` path. The check
+ * regenerates from the spec and diffs against on-disk artifacts.
+ */
+const DRIFTED_OPENAPI_SERVER_YAML_APPEND = `
+  /t3-probe:
+    get:
+      operationId: getT3Probe
+      summary: T3 lefthook negative — drift probe path.
+      responses:
+        "200":
+          description: ok
+`;
+
+/**
+ * Oversized Astro page that breaches the performance budget (rendered HTML
+ * document size). Mirrors `mutateFrontendPerfBudget` shape; small enough to
+ * stay tractable but well past the per-page budget (~300 KB).
+ */
+function buildPerfBudgetBreachingPage(): string {
+  const para =
+    '<p>T3 lefthook performance-budget negative — oversized inline ' +
+    'document repeated to exceed the per-page total budget.</p>\n';
+  const bloat = para.repeat(6000);
+  return [
+    '---',
+    'const t3PerfProbe = "bloat";',
+    '---',
+    '<html>',
+    '  <head><title>T3 perf probe</title></head>',
+    '  <body>',
+    '    <main>',
+    `      ${bloat}`,
+    '    </main>',
+    '  </body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+
+/**
+ * The hook table — one entry PER hook the full-stack scaffold's
+ * `lefthook.yml` emits (per `src/scaffold/project-files/lefthook.ts`).
+ *
+ * Full-stack scenario: 1 frontend (`main`), 1 worker (`api`), 1 go (`api`),
+ * 1 d1 (`main`).
+ */
+const HOOKS: readonly HookSpec[] = [
+  // ── frontend `main` pre-commit ─────────────────────────────────────────────
+  {
+    name: 'main-format',
+    kind: 'pre-commit',
+    description: 'frontend prettier --write (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    blocks: false,
+    fixture: {
+      matching: 'frontend/main/src/t3-format-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: MISFORMATTED_TS,
+      nonMatching: 'docs/t3-format-noop.md',
+      nonMatchingContent: '# t3 format no-op\n',
+    },
+  },
+  {
+    name: 'main-lint-code',
+    kind: 'pre-commit',
+    description: 'frontend eslint --fix (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    // `prefer-const` (in `js.configs.recommended`) is auto-fixable: eslint
+    // --fix rewrites `let` → `const`. MISFORMATTED_TS won't work for lint-
+    // code hooks because eslint doesn't fix prettier formatting.
+    stageFixedInput: 'export let probe = 1;\n',
+    fixture: {
+      matching: 'frontend/main/src/t3-lint-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: UNUSED_VAR_TS,
+      nonMatching: 'docs/t3-lint-noop.md',
+      nonMatchingContent: '# t3 lint no-op\n',
+    },
+  },
+  {
+    name: 'main-lint-css',
+    kind: 'pre-commit',
+    description: 'frontend stylelint',
+    fixture: {
+      matching: 'frontend/main/src/t3-css-probe.css',
+      cleanContent: CLEAN_CSS,
+      violatingContent: BAD_CSS,
+      nonMatching: 'docs/t3-css-noop.md',
+      nonMatchingContent: '# t3 css no-op\n',
+    },
+  },
+  {
+    name: 'main-lint-tsc',
+    kind: 'pre-commit',
+    description: 'frontend tsc --noEmit',
+    fixture: {
+      matching: 'frontend/main/src/t3-tsc-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: BAD_TSC_TS_PURE,
+      nonMatching: 'docs/t3-tsc-noop.md',
+      nonMatchingContent: '# t3 tsc no-op\n',
+    },
+  },
+  {
+    name: 'main-lint-astro',
+    kind: 'pre-commit',
+    description: 'frontend astro check',
+    fixture: {
+      matching: 'frontend/main/src/pages/t3-astro-probe.astro',
+      cleanContent: CLEAN_ASTRO_PAGE,
+      violatingContent: BAD_ASTRO_PAGE,
+      nonMatching: 'docs/t3-astro-noop.md',
+      nonMatchingContent: '# t3 astro no-op\n',
+    },
+  },
+  {
+    name: 'main-test-unit',
+    kind: 'pre-commit',
+    description: 'frontend vitest (related)',
+    fixture: {
+      // `pnpm test:unit` runs ALL unit tests; adding a failing test file makes
+      // the run fail regardless of related-files logic. Use the `.unit.test.ts`
+      // naming so the runner picks it up.
+      matching: 'frontend/main/src/t3-unit-probe.unit.test.ts',
+      cleanContent: PASSING_UNIT_TEST,
+      violatingContent: FAILING_UNIT_TEST,
+      nonMatching: 'docs/t3-unit-noop.md',
+      nonMatchingContent: '# t3 unit no-op\n',
+    },
+  },
+  // ── worker `api` pre-commit ────────────────────────────────────────────────
+  {
+    name: 'api-format',
+    kind: 'pre-commit',
+    description: 'worker prettier --write (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    blocks: false,
+    fixture: {
+      matching: 'edge/workers/api/src/t3-format-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: MISFORMATTED_TS,
+      nonMatching: 'docs/t3-worker-format-noop.md',
+      nonMatchingContent: '# t3 worker format no-op\n',
+    },
+  },
+  {
+    name: 'api-lint-code',
+    kind: 'pre-commit',
+    description: 'worker eslint --fix (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    // `prefer-const` (in `js.configs.recommended`) is auto-fixable: eslint
+    // --fix rewrites `let` → `const`. MISFORMATTED_TS won't work for lint-
+    // code hooks because eslint doesn't fix prettier formatting.
+    stageFixedInput: 'export let probe = 1;\n',
+    fixture: {
+      matching: 'edge/workers/api/src/t3-lint-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: UNUSED_VAR_WORKER_TS,
+      nonMatching: 'docs/t3-worker-lint-noop.md',
+      nonMatchingContent: '# t3 worker lint no-op\n',
+    },
+  },
+  {
+    name: 'api-lint-tsc',
+    kind: 'pre-commit',
+    description: 'worker tsc --noEmit',
+    fixture: {
+      matching: 'edge/workers/api/src/t3-tsc-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: BAD_TSC_TS_PURE,
+      nonMatching: 'docs/t3-worker-tsc-noop.md',
+      nonMatchingContent: '# t3 worker tsc no-op\n',
+    },
+  },
+  {
+    name: 'api-test-unit',
+    kind: 'pre-commit',
+    description: 'worker vitest (related)',
+    fixture: {
+      // The worker scaffold's test runner picks `**/*.unit.test.ts`. We put the
+      // file under `src/` so the glob (`edge/workers/api/src/*.ts`) matches.
+      matching: 'edge/workers/api/src/t3-unit-probe.unit.test.ts',
+      cleanContent: PASSING_UNIT_TEST,
+      violatingContent: FAILING_UNIT_TEST,
+      nonMatching: 'docs/t3-worker-unit-noop.md',
+      nonMatchingContent: '# t3 worker unit no-op\n',
+    },
+  },
+  // ── Project-wide pre-commit ────────────────────────────────────────────────
+  {
+    name: 'openapi-codegen-check',
+    kind: 'pre-commit',
+    description: 'openapi codegen drift (project-wide)',
+    fixture: {
+      // The hook's glob is `packages/openapi/{config,server,edge,common}.yaml`.
+      // We mutate `server.yaml` because the worker + go components have already
+      // run codegen and have on-disk snapshots that will drift when the spec
+      // changes. We REPLACE the file entirely for both clean and violating —
+      // baseline reset restores the original on cleanup.
+      matching: 'packages/openapi/server.yaml',
+      // Clean = the spec as-emitted, untouched (re-write file as-is after read).
+      // We can't know the exact baseline content here, so we use a marker: the
+      // FIRES test re-stages the unchanged file (no drift). To do that safely
+      // we read the baseline at runtime — see the per-hook impl.
+      cleanContent: '',
+      violatingContent: DRIFTED_OPENAPI_SERVER_YAML_APPEND,
+      nonMatching: 'docs/t3-openapi-noop.md',
+      nonMatchingContent: '# t3 openapi no-op\n',
+    },
+  },
+  // ── go `api` pre-push ──────────────────────────────────────────────────────
+  {
+    name: 'api-quality',
+    kind: 'pre-push',
+    description: 'go make quality',
+    fixture: {
+      // Glob is `server/api/**/*.go`. We add a new file under `modules/health/`.
+      matching: 'server/api/modules/health/t3_probe.go',
+      cleanContent: CLEAN_GO,
+      violatingContent: BAD_GO,
+      nonMatching: 'docs/t3-go-noop.md',
+      nonMatchingContent: '# t3 go no-op\n',
+    },
+  },
+  // ── frontend pre-push: performance budgets ─────────────────────────────────
+  {
+    name: 'main-performance-budgets',
+    kind: 'pre-push',
+    description: 'frontend performance budgets',
+    fixture: {
+      matching: 'frontend/main/src/pages/t3-perf-probe.astro',
+      cleanContent: CLEAN_ASTRO_PAGE,
+      violatingContent: buildPerfBudgetBreachingPage(),
+      nonMatching: 'docs/t3-perf-noop.md',
+      nonMatchingContent: '# t3 perf no-op\n',
+    },
+  },
+  // ── globless pre-push: gco-doctor ──────────────────────────────────────────
+  {
+    name: 'gco-doctor',
+    kind: 'pre-push',
+    description: 'gco-doctor placeholder readiness (globless)',
+    globlessPrePush: true,
+  },
+  // ── commit-msg: commitlint ─────────────────────────────────────────────────
+  {
+    name: 'commitlint',
+    kind: 'commit-msg',
+    description: 'conventional commit format',
+    commitMsg: {
+      bad: 'this is not conventional at all',
+      good: 'docs: add a t3 commitlint probe file',
+      probePath: 'docs/t3-commitlint-probe.md',
+      probeContent: '# t3 commitlint probe\n',
+    },
+  },
+];
+
+/**
+ * The §6.5 dimensions a hook spec is expected to cover. Drives the test count
+ * sanity-check (final assertion in the outer describe).
+ *
+ * - pre-commit / pre-push with a glob: FIRES + BLOCKS + NO-OP-SAFE
+ *   (+ STAGE_FIXED when `stageFixed`)
+ * - pre-push globless (gco-doctor): FIRES + BLOCKS (NO-OP-SAFE is N/A)
+ * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass — 2 tests)
+ */
+function dimensionsFor(spec: HookSpec): readonly string[] {
+  if (spec.kind === 'commit-msg') return ['commit-msg-bad', 'commit-msg-good'];
+  if (spec.globlessPrePush) return ['fires', 'blocks'];
+  const dims = ['fires', 'blocks', 'no-op-safe'];
+  if (spec.stageFixed) dims.push('stage_fixed');
+  return dims;
+}
+
+// ─── Lefthook execution helpers ──────────────────────────────────────────────
+
+/**
+ * `lefthook run <hook> --command <name> --verbose --force` — the FIRES /
+ * BLOCKS workhorse. `--force` overrides lefthook's skip rules:
+ *
+ *  - pre-commit: with a glob-matching staged file, `--force` is a no-op (the
+ *    command runs either way) — included for symmetry.
+ *  - pre-push: lefthook's default file source is `git diff origin/branch..HEAD`,
+ *    which is empty/erroring before the first push. `--force` runs the command
+ *    against the worktree regardless, exit code unchanged.
+ *
+ * The command's OWN exit code is what we assert — `--force` does not mask a
+ * real failure, it only bypasses lefthook's pre-execution gating.
+ *
+ * Distinct from `lefthookRunCommand` (no --force) which we use for NO-OP-SAFE.
+ */
+async function lefthookRunForced(
+  worktree: string,
+  hook: HookKind,
+  command: string,
+  timeout = 8 * 60_000,
+): Promise<Awaited<ReturnType<typeof runCommand>>> {
+  return runCommand(
+    'pnpm',
+    [
+      'exec',
+      'lefthook',
+      'run',
+      hook,
+      '--command',
+      command,
+      '--verbose',
+      '--force',
+    ],
+    { cwd: worktree, timeout },
+  );
+}
+
+// ─── Scaffold install ────────────────────────────────────────────────────────
 
 /** Install a scaffold copy (T3 needs a runnable scaffold for the hooks). */
 async function installCopy(source: string, label: string): Promise<string> {
@@ -67,6 +664,37 @@ async function installCopy(source: string, label: string): Promise<string> {
   return copy;
 }
 
+// ─── Per-hook reset ──────────────────────────────────────────────────────────
+
+/**
+ * Reset the worktree to the baseline commit between hooks. `git reset --hard
+ * HEAD` discards staged AND working-tree changes; `git clean -fd` removes any
+ * NEW untracked files (probe files we wrote). `-x` is NOT passed so the
+ * gitignored `node_modules` survives — re-installing per hook would tank
+ * runtime.
+ *
+ * Throws on failure: a worktree we cannot reset is a harness-state corruption,
+ * and silently soldiering on would make every later hook test meaningless.
+ */
+async function resetWorktree(worktree: string): Promise<void> {
+  const reset = await git(worktree, ['reset', '--hard', 'HEAD']);
+  if (reset.exitCode !== 0) {
+    throw new Error(
+      `per-hook reset failed: git reset --hard HEAD (exit ${reset.exitCode}):\n${reset.output}`,
+    );
+  }
+  const clean = await git(worktree, ['clean', '-fd']);
+  if (clean.exitCode !== 0) {
+    throw new Error(
+      `per-hook reset failed: git clean -fd (exit ${clean.exitCode}):\n${clean.output}`,
+    );
+  }
+  // Also delete anything that origin received in a prior pre-push test — we
+  // never want a pre-push BLOCKS test to land commits on `origin` and then the
+  // next BLOCKS test see "Everything up-to-date" instead of the expected push.
+  // (gitPush's `-u origin main` will re-create the upstream as needed.)
+}
+
 // ─── Per-entry-point hook protocol ───────────────────────────────────────────
 
 /**
@@ -81,6 +709,10 @@ function hookProtocol(mode: GenerationMode): void {
 
     beforeAll(async () => {
       if (gate.skip) return;
+      // Ensure pinned Go tools are on PATH BEFORE we spawn lefthook for the Go
+      // pre-push hook — otherwise `make quality` fails with "command not found"
+      // and we'd mistake a missing-tool error for a real hook BLOCK.
+      await ensureGoToolsOnPath();
       const scenario = getScenario('full-stack');
       scaffold =
         mode === 'create'
@@ -88,180 +720,12 @@ function hookProtocol(mode: GenerationMode): void {
           : await generateViaAdd(scenario, { generateLockfile: true });
       worktree = await installCopy(scaffold.projectDir, `lefthook-${mode}`);
       gitRepo = await initGitScaffold(worktree);
-    }, 20 * 60_000);
+    }, 30 * 60_000);
 
     afterAll(async () => {
       if (gitRepo) await cleanupGitScaffold(gitRepo);
       if (scaffold) await cleanupDir(scaffold.scenarioDir);
     });
-
-    // ── (1) FIRES — every glob-matching hook command actually runs ──────────
-    it.skipIf(gate.skip)(
-      `FIRES — frontend -format hook runs on a staged src file (${gate.reason})`,
-      async () => {
-        // Stage a frontend src file the `main-format` glob matches.
-        await gitStage(worktree, ['frontend/main/src/utils/seo.ts']);
-        const result = await lefthookRunCommand(
-          worktree,
-          'pre-commit',
-          'main-format',
-        );
-        // `lefthook run --verbose` prints the command it executed.
-        expect(
-          result.output.includes('main-format'),
-          `pre-commit/main-format did not appear in lefthook output:\n` +
-            result.output.slice(-1500),
-        ).toBe(true);
-        expect(result.exitCode).toBe(0);
-        await gitStage(worktree, ['.']); // restore index
-      },
-      8 * 60_000,
-    );
-
-    // ── (2) BLOCKS — a violating staged file fails `git commit` ─────────────
-    it.skipIf(gate.skip)(
-      'BLOCKS — a lint violation in a staged file fails git commit',
-      async () => {
-        // Inject an eslint `no-debugger` violation into a worker src file.
-        const rel = 'edge/workers/api/src/t3-block-probe.ts';
-        await writeWorktreeFile(
-          worktree,
-          rel,
-          'export function probe(): void {\n  debugger;\n}\n',
-        );
-        await gitStage(worktree, [rel]);
-        const commit = await gitCommit(
-          worktree,
-          'feat: add a probe with a lint violation',
-        );
-        expect(
-          commit.exitCode,
-          `git commit should have been BLOCKED by the lint hook:\n` +
-            commit.output.slice(-1500),
-        ).not.toBe(0);
-        // Clean up: remove the probe and restore a clean index.
-        await runCommand('git', ['rm', '-f', '--cached', rel], {
-          cwd: worktree,
-        });
-        await runCommand('rm', ['-f', path.join(worktree, rel)], {
-          cwd: worktree,
-        });
-        await gitStage(worktree, ['.']);
-      },
-      8 * 60_000,
-    );
-
-    // ── (3) NO-OP-SAFE — a non-matching staged file skips the hook ──────────
-    it.skipIf(gate.skip)(
-      'NO-OP-SAFE — a non-matching staged file skips the hook (not error)',
-      async () => {
-        // A README change matches NO per-component glob.
-        await writeWorktreeFile(
-          worktree,
-          'T3-NOOP-PROBE.md',
-          '# T3 no-op-safe probe\n',
-        );
-        await gitStage(worktree, ['T3-NOOP-PROBE.md']);
-        // The frontend lint-code hook's glob is `frontend/main/src/*` — the
-        // README does not match, so the hook must SKIP cleanly (exit 0).
-        const result = await lefthookRunCommand(
-          worktree,
-          'pre-commit',
-          'main-lint-code',
-        );
-        expect(
-          result.exitCode,
-          `a non-matching staged file must SKIP the hook, not error:\n` +
-            result.output.slice(-1500),
-        ).toBe(0);
-        await runCommand('git', ['rm', '-f', '--cached', 'T3-NOOP-PROBE.md'], {
-          cwd: worktree,
-        });
-        await runCommand('rm', ['-f', path.join(worktree, 'T3-NOOP-PROBE.md')], {
-          cwd: worktree,
-        });
-        await gitStage(worktree, ['.']);
-      },
-      6 * 60_000,
-    );
-
-    // ── (4) STAGE_FIXED — a `--fix` hook re-stages its auto-fix ─────────────
-    it.skipIf(gate.skip)(
-      'STAGE_FIXED — the -format hook re-stages the file it auto-fixes',
-      async () => {
-        // Write a deliberately mis-formatted (but valid) TS file, stage it.
-        const rel = 'frontend/main/src/t3-stagefixed-probe.ts';
-        const misformatted =
-          'export   const    probe    =     {a:1,b:2}    ;\n';
-        await writeWorktreeFile(worktree, rel, misformatted);
-        await gitStage(worktree, [rel]);
-        // Run ONLY the format hook — `stage_fixed: true` should re-stage the
-        // prettier-corrected file.
-        const result = await lefthookRunCommand(
-          worktree,
-          'pre-commit',
-          'main-format',
-        );
-        expect(result.exitCode).toBe(0);
-        expect(await isStaged(worktree, rel)).toBe(true);
-        // The STAGED blob must be the prettier-fixed (not the misformatted) one.
-        const staged = await stagedContent(worktree, rel);
-        expect(
-          staged,
-          'stage_fixed must re-stage the prettier-corrected content',
-        ).not.toBe(misformatted);
-        expect(staged).toContain('export const probe');
-        await runCommand('git', ['rm', '-f', '--cached', rel], {
-          cwd: worktree,
-        });
-        await runCommand('rm', ['-f', path.join(worktree, rel)], {
-          cwd: worktree,
-        });
-        await gitStage(worktree, ['.']);
-      },
-      8 * 60_000,
-    );
-
-    // ── (5) COMMIT-MSG — bad message fails, conventional passes ─────────────
-    it.skipIf(gate.skip)(
-      'COMMIT-MSG — a non-conventional message fails commitlint',
-      async () => {
-        // A trivially-clean staged change so the only failure source is the msg.
-        await writeWorktreeFile(
-          worktree,
-          'docs/t3-commitmsg-probe.md',
-          '# probe\n',
-        );
-        await gitStage(worktree, ['docs/t3-commitmsg-probe.md']);
-        const bad = await gitCommit(worktree, 'this is not conventional at all');
-        expect(
-          bad.exitCode,
-          `a non-conventional commit message must FAIL commitlint:\n` +
-            bad.output.slice(-1500),
-        ).not.toBe(0);
-        await gitStage(worktree, ['.']);
-      },
-      8 * 60_000,
-    );
-
-    it.skipIf(gate.skip)(
-      'COMMIT-MSG — a conventional message passes commitlint',
-      async () => {
-        // The probe file from the previous test is still staged & uncommitted.
-        await gitStage(worktree, ['.']);
-        const good = await gitCommit(
-          worktree,
-          'docs: add a t3 commit-msg probe file',
-        );
-        expect(
-          good.exitCode,
-          `a conventional commit message must PASS commitlint + the ` +
-            `pre-commit hooks (only docs changed):\n` +
-            good.output.slice(-2000),
-        ).toBe(0);
-      },
-      8 * 60_000,
-    );
 
     // ── D7 — the create/add hook set is identical (drift guard) ─────────────
     it.skipIf(gate.skip)(
@@ -272,26 +736,354 @@ function hookProtocol(mode: GenerationMode): void {
           'utf-8',
         );
         // Every full-stack scaffold (create OR add) must carry the
-        // per-component hooks `updateLefthook` appends — D7 drift would leave
-        // an add-built scaffold short.
-        for (const hook of [
-          'main-format',
-          'main-lint-code',
-          'api-format',
-          'api-lint-code',
-          'api-quality',
-          'openapi-codegen-check',
-          'commitlint',
-          'gco-doctor',
-        ]) {
+        // per-component + project-wide hooks `updateLefthook` appends — D7
+        // drift would leave an add-built scaffold short.
+        const expected = HOOKS.map((h) => h.name);
+        for (const hook of expected) {
           expect(
-            lefthook.includes(hook),
+            lefthook.includes(`${hook}:`),
             `${mode}-built lefthook.yml is missing hook "${hook}" (D7 drift)`,
           ).toBe(true);
         }
       },
     );
+
+    // ── Per-hook nested describes ──────────────────────────────────────────
+    for (const spec of HOOKS) {
+      describe(`hook ${spec.name} — ${spec.description}`, () => {
+        // Reset between EVERY test in this hook's describe so any leaked state
+        // (an unstaged probe file, an in-flight `origin` push) does not bleed
+        // into the next dimension's assertion.
+        beforeEach(async () => {
+          if (gate.skip) return;
+          await resetWorktree(worktree);
+        });
+
+        if (spec.kind === 'commit-msg' && spec.commitMsg) {
+          registerCommitMsgTests(() => worktree, spec, spec.commitMsg);
+        } else if (spec.globlessPrePush) {
+          registerGloblessPrePushTests(() => worktree, spec);
+        } else if (spec.fixture) {
+          registerGlobbedHookTests(
+            () => worktree,
+            () => scaffold.projectDir,
+            spec,
+            spec.fixture,
+          );
+        }
+      });
+    }
+
+    // ── Sanity-check: total test count >= sum(dimensions) ──────────────────
+    // The constant lives in the test name so any drift in the table size is
+    // visible in the test ID alone.
+    const totalDimensions = HOOKS.reduce(
+      (acc, h) => acc + dimensionsFor(h).length,
+      0,
+    );
+    it.skipIf(gate.skip)(
+      `dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(HOOKS.length)} hooks`,
+      () => {
+        // This is a meta-assertion — the per-hook tests above ARE those
+        // assertions. We re-state the count here so a careless table edit
+        // (removing a hook, forgetting `stageFixed`) shows up as a test-name
+        // diff, not a silently-shrunk suite.
+        expect(HOOKS.length).toBeGreaterThanOrEqual(14);
+        expect(totalDimensions).toBeGreaterThanOrEqual(40);
+      },
+    );
   });
+}
+
+// ─── Dimension test registrars (§6.5) ────────────────────────────────────────
+
+/**
+ * Globbed pre-commit / pre-push hooks: FIRES, BLOCKS, NO-OP-SAFE, optionally
+ * STAGE_FIXED. All tests use the SAME `matching` and `nonMatching` paths so the
+ * baseline reset (between tests) is the only state-restoring step.
+ */
+function registerGlobbedHookTests(
+  getWorktree: () => string,
+  getProjectDir: () => string,
+  spec: HookSpec,
+  fixture: NonNullable<HookSpec['fixture']>,
+): void {
+  // ── (1) FIRES ─────────────────────────────────────────────────────────────
+  // `--force` overrides lefthook's "no glob-matching files in scope" skip so
+  // pre-push hooks (whose file source is commits-being-pushed, not staged
+  // files) execute deterministically against the worktree. The CLEAN payload
+  // is written to the matching path; the command must exit 0 AND its name
+  // must appear in `--verbose` output (proving lefthook actually invoked it,
+  // not that it skipped to a trivial success).
+  it.skipIf(gate.skip)(
+    'FIRES on a matching staged file (clean payload)',
+    async () => {
+      const worktree = getWorktree();
+      // For openapi-codegen-check the "clean" payload prepends a YAML COMMENT
+      // to the baseline spec — a `#` line is not consumed by code generation,
+      // so regeneration produces zero drift.
+      let content: string;
+      if (spec.name === 'openapi-codegen-check') {
+        const baseline = await readFile(
+          path.join(getProjectDir(), fixture.matching),
+          'utf-8',
+        );
+        content = `# T3 lefthook FIRES probe — benign spec comment.\n${baseline}`;
+      } else {
+        content = fixture.cleanContent;
+      }
+      await writeWorktreeFile(worktree, fixture.matching, content);
+      await gitStage(worktree, [fixture.matching]);
+
+      // `--force` lets pre-push hooks run without a "files being pushed" diff
+      // (origin/main does not yet exist in our scaffold). For pre-commit
+      // `--force` is a no-op when a glob-matching file is staged. Either way
+      // the command runs, and we assert its exit code + name in output.
+      const result = await lefthookRunForced(worktree, spec.kind, spec.name);
+      expect(
+        result.output.includes(spec.name),
+        `${spec.name} did not appear in lefthook output:\n${result.output.slice(-1500)}`,
+      ).toBe(true);
+      expect(
+        result.exitCode,
+        `clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
+      ).toBe(0);
+    },
+    12 * 60_000,
+  );
+
+  // ── (2) BLOCKS ───────────────────────────────────────────────────────────
+  // `--force` again — we are asserting the COMMAND's exit code (non-zero on a
+  // real violation), not lefthook's gating. Using `--force` means we attribute
+  // the failure unambiguously to THIS hook (a real `git commit` would also run
+  // every sibling pre-commit hook in parallel and could fail for a different
+  // reason).
+  if (spec.blocks !== false) {
+    it.skipIf(gate.skip)(
+      'BLOCKS on a violating staged file',
+      async () => {
+        const worktree = getWorktree();
+        // For openapi-codegen-check the violating payload is APPENDED to the
+        // baseline spec so the file remains valid YAML.
+        let content: string;
+        if (spec.name === 'openapi-codegen-check') {
+          const baseline = await readFile(
+            path.join(getProjectDir(), fixture.matching),
+            'utf-8',
+          );
+          content = baseline.replace(
+            /paths:\n/,
+            `paths:\n${fixture.violatingContent}`,
+          );
+        } else {
+          content = fixture.violatingContent;
+        }
+        await writeWorktreeFile(worktree, fixture.matching, content);
+        await gitStage(worktree, [fixture.matching]);
+
+        const result = await lefthookRunForced(
+          worktree,
+          spec.kind,
+          spec.name,
+          14 * 60_000,
+        );
+        expect(
+          result.exitCode,
+          `${spec.name} should have BLOCKED on a violating staged file:\n${result.output.slice(-2000)}`,
+        ).not.toBe(0);
+      },
+      16 * 60_000,
+    );
+  }
+
+  // ── (3) NO-OP-SAFE ───────────────────────────────────────────────────────
+  it.skipIf(gate.skip)(
+    'NO-OP-SAFE skips when no staged file matches the glob',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(
+        worktree,
+        fixture.nonMatching,
+        fixture.nonMatchingContent,
+      );
+      await gitStage(worktree, [fixture.nonMatching]);
+
+      const result = await lefthookRunCommand(
+        worktree,
+        spec.kind,
+        spec.name,
+      );
+      expect(
+        result.exitCode,
+        `${spec.name} must SKIP when no staged file matches its glob (not error):\n${result.output.slice(-1500)}`,
+      ).toBe(0);
+    },
+    8 * 60_000,
+  );
+
+  // ── (4) STAGE_FIXED ──────────────────────────────────────────────────────
+  if (spec.stageFixed) {
+    it.skipIf(gate.skip)(
+      'STAGE_FIXED re-stages the auto-fixed payload',
+      async () => {
+        const worktree = getWorktree();
+        // The input must be content the hook's --fix can rewrite. Default is
+        // MISFORMATTED_TS (prettier-fixable); per-hook overrides handle
+        // eslint --fix (NOT a prettier-aware fixer).
+        const input = spec.stageFixedInput ?? MISFORMATTED_TS;
+        await writeWorktreeFile(worktree, fixture.matching, input);
+        await gitStage(worktree, [fixture.matching]);
+
+        const result = await lefthookRunCommand(
+          worktree,
+          spec.kind,
+          spec.name,
+        );
+        expect(
+          result.exitCode,
+          `${spec.name} (stage_fixed) should not have BLOCKED a clean-but-fixable file:\n${result.output.slice(-1500)}`,
+        ).toBe(0);
+        expect(await isStaged(worktree, fixture.matching)).toBe(true);
+
+        const staged = await stagedContent(worktree, fixture.matching);
+        expect(
+          staged,
+          `stage_fixed must re-stage the AUTO-FIXED content, not the original`,
+        ).not.toBe(input);
+        if (spec.stageFixedSubstring) {
+          expect(
+            staged.includes(spec.stageFixedSubstring),
+            `auto-fixed staged blob should contain "${spec.stageFixedSubstring}":\n${staged.slice(0, 500)}`,
+          ).toBe(true);
+        }
+      },
+      10 * 60_000,
+    );
+  }
+}
+
+/**
+ * Globless pre-push hook (`gco-doctor`). No glob → always fires; NO-OP-SAFE
+ * doesn't apply.
+ *
+ *  - FIRES: a `lefthook run pre-push --command gco-doctor --verbose` mentions
+ *    the hook in its output (proving lefthook tried to execute it).
+ *  - BLOCKS: a real `git push` to the bare origin from a fresh scaffold MUST
+ *    fail — `gco-doctor` exits non-zero on un-replaced placeholders (§8).
+ */
+function registerGloblessPrePushTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+): void {
+  it.skipIf(gate.skip)(
+    'FIRES — lefthook invokes the hook (no glob; always runs)',
+    async () => {
+      const worktree = getWorktree();
+      // `gco-doctor` exits non-zero on a fresh scaffold (un-replaced
+      // placeholders, by design — §8). We DO NOT assert exit code here; FIRES
+      // proves only that lefthook tried to RUN the command. The companion
+      // BLOCKS test below asserts the actual non-zero behavior end-to-end via
+      // `git push`.
+      const result = await lefthookRunForced(
+        worktree,
+        'pre-push',
+        spec.name,
+        12 * 60_000,
+      );
+      expect(
+        result.output.includes(spec.name),
+        `${spec.name} did not appear in lefthook output:\n${result.output.slice(-1500)}`,
+      ).toBe(true);
+    },
+    14 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'BLOCKS — git push fails on a fresh scaffold (placeholders unreplaced)',
+    async () => {
+      const worktree = getWorktree();
+      // A trivially-clean staged change so push has SOMETHING to send (an empty
+      // push triggers no pre-push hook in some configurations).
+      await writeWorktreeFile(
+        worktree,
+        'docs/t3-gco-doctor-probe.md',
+        '# t3 gco-doctor probe\n',
+      );
+      await gitStage(worktree, ['docs/t3-gco-doctor-probe.md']);
+      const commit = await gitCommit(
+        worktree,
+        'docs: add a t3 gco-doctor probe',
+        12 * 60_000,
+      );
+      // The commit ITSELF may fail (other pre-commit hooks); skip the assertion
+      // if so — we only care about the push direction here.
+      if (commit.exitCode !== 0) {
+        // The clean staged file is docs-only — no per-component pre-commit hook
+        // should fire. If something else still failed, surface it loudly so a
+        // template change does not silently hide this dimension.
+        throw new Error(
+          `pre-condition failed: docs-only commit must land cleanly for the ` +
+            `pre-push BLOCKS assertion to be meaningful (exit ${commit.exitCode}):\n` +
+            commit.output.slice(-1500),
+        );
+      }
+      const push = await gitPush(worktree, 12 * 60_000);
+      expect(
+        push.exitCode,
+        `${spec.name} should have BLOCKED git push on a fresh scaffold:\n${push.output.slice(-2000)}`,
+      ).not.toBe(0);
+      expect(
+        push.output.includes(spec.name) ||
+          push.output.toLowerCase().includes('gco-doctor') ||
+          push.output.toLowerCase().includes('doctor'),
+        `BLOCKED push should mention "${spec.name}" in its output:\n${push.output.slice(-2000)}`,
+      ).toBe(true);
+    },
+    16 * 60_000,
+  );
+}
+
+/**
+ * Commit-msg hook (`commitlint`). The hook fires on EVERY commit (no glob), so
+ * the BLOCKS / FIRES axes collapse into the bad/good message pair.
+ *
+ *   - BAD MSG: `git commit -m "<non-conventional>"` fails.
+ *   - GOOD MSG: `git commit -m "<conventional>"` lands.
+ */
+function registerCommitMsgTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+  commitMsg: NonNullable<HookSpec['commitMsg']>,
+): void {
+  it.skipIf(gate.skip)(
+    'COMMIT-MSG — a non-conventional message fails commitlint',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, commitMsg.probePath, commitMsg.probeContent);
+      await gitStage(worktree, [commitMsg.probePath]);
+      const bad = await gitCommit(worktree, commitMsg.bad, 8 * 60_000);
+      expect(
+        bad.exitCode,
+        `${spec.name}: non-conventional message must FAIL:\n${bad.output.slice(-1500)}`,
+      ).not.toBe(0);
+    },
+    10 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'COMMIT-MSG — a conventional message passes commitlint',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, commitMsg.probePath, commitMsg.probeContent);
+      await gitStage(worktree, [commitMsg.probePath]);
+      const good = await gitCommit(worktree, commitMsg.good, 8 * 60_000);
+      expect(
+        good.exitCode,
+        `${spec.name}: conventional message must PASS commitlint + pre-commit (docs-only):\n${good.output.slice(-2000)}`,
+      ).toBe(0);
+    },
+    10 * 60_000,
+  );
 }
 
 describe('T3 — lefthook hook protocol (§6.5) [T3]', () => {

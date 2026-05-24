@@ -28,7 +28,7 @@ catalog:
   '@hono/zod-validator': ^0.7.6
   '@lhci/cli': ^0.15.1
   '@playwright/cli': ^0.1.11
-  '@playwright/test': ^1.59.1
+  '@playwright/test': 1.59.1
   '@redocly/cli': ^2.30.4
   '@resvg/resvg-js': ^2.6.2
   '@tailwindcss/vite': ^4.2.4
@@ -69,7 +69,7 @@ catalog:
   msw: ^2.14.2
   openapi-typescript: ^7.13.0
   orval: ^8.9.1
-  playwright-core: ^1.59.1
+  playwright-core: 1.59.1
   prettier: ^3.8.3
   prettier-plugin-astro: ^0.14.1
   react: ^19.2.5

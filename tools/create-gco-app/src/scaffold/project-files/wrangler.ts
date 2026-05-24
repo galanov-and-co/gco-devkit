@@ -91,6 +91,6 @@ export async function addD1SchemaBinding(
 
   // smol-toml strips comments on round-trip; re-emit the docstring header so
   // the rewritten file still self-documents (audit finding #40).
-  const body = stringify(config as Record<string, unknown>);
+  const body = stringify(config);
   await writeFile(wranglerPath, `${buildHeaderComment(dbName)}${body}`, 'utf-8');
 }

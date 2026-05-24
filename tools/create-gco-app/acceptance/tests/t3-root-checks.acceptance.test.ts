@@ -371,6 +371,35 @@ describe('T3 — root checks (full-stack) [T3]', () => {
     },
     8 * 60_000,
   );
+
+  it.skipIf(gate.skip)(
+    'openapi:manifest:check — fails when a worker is absent from config.yaml [Phase 3]',
+    async () => {
+      const result = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          await mutations.mutateOpenapiManifestMissing(copy);
+          return runCommand('pnpm', ['run', 'openapi:manifest:check'], {
+            cwd: copy,
+            env: goEnv(),
+            timeout: 6 * 60_000,
+          });
+        },
+        { label: 'openapi-manifest-neg', excludeNodeModules: false },
+      );
+      expect(
+        result.exitCode,
+        `openapi:manifest:check must FAIL when a worker dir with an ` +
+          `openapi:codegen script is missing from packages/openapi/config.yaml:\n` +
+          result.output.slice(-1500),
+      ).not.toBe(0);
+      expect(
+        /missing|t3-probe/i.test(result.output),
+        `the failure should name the missing worker`,
+      ).toBe(true);
+    },
+    10 * 60_000,
+  );
 });
 
 /**

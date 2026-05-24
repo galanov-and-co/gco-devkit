@@ -93,10 +93,27 @@ export class AccessibilityTester {
     const page = await context.newPage();
 
     try {
-      await page.goto(sanitizedUrl, {
+      const response = await page.goto(sanitizedUrl, {
         waitUntil: 'networkidle',
         timeout: this.config?.axe?.timeout ?? TIMEOUTS.AXE_ANALYSIS,
       });
+
+      // Soundness gate: axe MUST scan the intended page, not a 404 / error /
+      // proxy body. Without this guard the checker is vacuous whenever the
+      // configured `path` is wrong, the `astro.config` `base` drifts, or a
+      // foreign process is holding the port — axe would happily report 0
+      // violations on whatever HTML the server returned.
+      if (!response) {
+        throw new Error(`No HTTP response for ${sanitizedUrl}`);
+      }
+      const status = response.status();
+      if (status < 200 || status >= 300) {
+        throw new Error(
+          `Accessibility check aborted for ${sanitizedUrl}: HTTP ${status}. ` +
+            `Verify the .axe.json \`path\` matches the Astro \`base\` and the ` +
+            `dist/ build exists.`,
+        );
+      }
 
       const loadDelay = this.config?.axe?.loadDelay;
       if (loadDelay && loadDelay > 0) {

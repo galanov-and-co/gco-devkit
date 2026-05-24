@@ -1,0 +1,19 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Starter visual regression spec — snapshots the home page on every viewport
+ * configured in `playwright.vrt.config.ts` (desktop + mobile). Bootstrap
+ * baselines with `pnpm vrt:update` once; `pnpm vrt:check` then fails on any
+ * visible regression (color, layout, font, spacing).
+ *
+ * Add more `*.vrt.test.{ts,js}` specs beside this file as new pages ship —
+ * the VRT config's `testMatch` picks them up automatically.
+ */
+test('home page renders consistently @vrt', async ({ page }) => {
+  await page.goto('/<%= it.componentName %>/');
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveScreenshot('home.png', {
+    fullPage: true,
+    animations: 'disabled',
+  });
+});

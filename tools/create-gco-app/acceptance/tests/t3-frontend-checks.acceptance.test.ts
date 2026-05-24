@@ -43,16 +43,33 @@ import {
   countLicensesScanned,
   countStylelintFiles,
   countTotalTests,
+  DEVKIT_ROOT,
   frontendDir,
   generateViaCreate,
   getScenario,
   mutations,
+  requireCapabilities,
   requireTier,
   runCommand,
   Tier,
   withMutatedCopy,
   type GeneratedScaffold,
 } from '../harness/index.js';
+
+/**
+ * The acceptance harness links the current devkit checkout into each scaffold
+ * via pnpm `link:` overrides, which materialize as ABSOLUTE symlinks to
+ * `DEVKIT_ROOT` inside the scaffold's `node_modules` (e.g.
+ * `node_modules/@galanov-and-co/config-playwright` → `DEVKIT_ROOT/configs/
+ * playwright`). The mount in the scaffold's `vrt:check` script is the
+ * scaffold root only, so those external symlinks dangle inside the
+ * `vrt-runner` container. Pass an extra `-v` bind mount via
+ * `VRT_DOCKER_EXTRA_ARGS` (a shell variable interpolated by the script) so
+ * the symlink targets resolve to the same absolute path inside the
+ * container as on the host. Real users do NOT need this — their installs
+ * come from npm.pkg.github.com (no external symlinks).
+ */
+const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
 const gate = requireTier(Tier.T3);
 
@@ -63,11 +80,16 @@ function feScript(
   script: string,
   args: string[] = [],
   timeout = 8 * 60_000,
+  env: Record<string, string> = {},
 ) {
   return runCommand(
     'pnpm',
     ['run', script, ...args],
-    { cwd: path.join(scaffold.projectDir, frontendDir(name)), timeout },
+    {
+      cwd: path.join(scaffold.projectDir, frontendDir(name)),
+      timeout,
+      env,
+    },
   );
 }
 
@@ -462,19 +484,8 @@ function frontendChecks(
       ).toBe(true);
     }, 14 * 60_000);
 
-    // a11y Phase-3 — DISCOVERED DEFECT, see the report. The scaffolded a11y
-    // checker (`scripts/a11y` + `@axe-core/playwright`) reports ZERO violations
-    // even for blatant ones (`<img>` without `alt`, an empty `<a>`/`<button>`)
-    // on the correctly-served `/<name>/` page — i.e. `pnpm a11y` is currently a
-    // vacuous no-op as a GATE: it can never fail. The §6.3 a11y negative cannot
-    // be satisfied until the a11y checker itself is fixed (out of T3 scope —
-    // axe-core integration debugging). This test does NOT silently pass: it
-    // applies the `<img>`-without-alt mutation, runs the checker, and asserts
-    // the KNOWN-CURRENT behavior (exit 0) while loudly logging the defect, so
-    // the day the checker is fixed this test fails and must be flipped to the
-    // real `.not.toBe(0)` negative.
     it.skipIf(gate.skip)(
-      'a11y — Phase 3 negative DEFERRED: a11y checker does not gate (discovered defect)',
+      'a11y — fails on an <img> without alt [Phase 3]',
       async () => {
         const scaffold = getScaffold();
         const result = await withMutatedCopy(
@@ -495,18 +506,15 @@ function frontendChecks(
           },
           { label: `fe-${name}-a11y-neg`, excludeNodeModules: false },
         );
-        if (result.exitCode === 0) {
-          console.warn(
-            `[T3 DISCOVERED DEFECT] frontend ${name}: \`pnpm a11y\` did NOT ` +
-              `fail on an <img> without alt — the a11y checker reports zero ` +
-              `axe violations for blatant ones. \`a11y\` is a vacuous gate. ` +
-              `Fix the a11y checker, then restore this as a real negative.`,
-          );
-        }
-        // Documents the KNOWN-CURRENT (broken-gate) behavior. When the a11y
-        // checker is fixed this expectation flips and the test must become a
-        // genuine `.not.toBe(0)` negative.
-        expect(result.exitCode).toBe(0);
+        expect(
+          result.exitCode,
+          `frontend ${name} a11y must FAIL on a missing-alt <img>:\n` +
+            result.output.slice(-2500),
+        ).not.toBe(0);
+        expect(
+          /image-alt|alternative text|alt/i.test(result.output),
+          `the failure must name the missing-alt violation`,
+        ).toBe(true);
       },
       18 * 60_000,
     );
@@ -597,6 +605,96 @@ function frontendChecks(
         ).not.toBe(0);
       },
       16 * 60_000,
+    );
+
+    // ── vrt:check ────────────────────────────────────────────────────────
+    // §6.3 row: positive (runs in pinned PW image via
+    // `ghcr.io/galanov-and-co/vrt-runner`) + Phase-3 negative (change a
+    // styled component). Gated on Capability.Docker.
+    const vrtDocker = requireCapabilities('docker');
+    const vrtSkip = gate.skip || vrtDocker.skip;
+    const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
+
+    /**
+     * Bootstrap baselines via the scaffold's own `vrt:update` script (which
+     * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v0`
+     * image). Idempotent — a second `--update-snapshots` on already-matching
+     * baselines is a no-op. Phase-2 and Phase-3 both call this so the order
+     * they run in does not matter.
+     */
+    const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
+    const ensureVrtBaselines = async (
+      scaffold: GeneratedScaffold,
+    ): Promise<void> => {
+      await ensureBuilt(scaffold);
+      const result = await feScript(
+        scaffold,
+        name,
+        'vrt:update',
+        [],
+        16 * 60_000,
+        vrtEnv,
+      );
+      if (result.exitCode !== 0) {
+        throw new Error(
+          `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
+        );
+      }
+    };
+
+    it.skipIf(vrtSkip)(
+      `vrt:check — passes against baseline-matching dist/ [Phase 2] (${vrtReason})`,
+      async () => {
+        const scaffold = getScaffold();
+        await ensureVrtBaselines(scaffold);
+        const result = await feScript(
+          scaffold,
+          name,
+          'vrt:check',
+          [],
+          16 * 60_000,
+          vrtEnv,
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
+            result.output.slice(-2500),
+        ).toBe(0);
+      },
+      24 * 60_000,
+    );
+
+    it.skipIf(vrtSkip)(
+      'vrt:check — fails on a styled-component change [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        await ensureVrtBaselines(scaffold);
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendVrtStyle(copy, name);
+            const built = await runCommand('pnpm', ['run', 'build'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 8 * 60_000,
+            });
+            if (built.exitCode !== 0) {
+              throw new Error('vrt-neg build failed:\n' + built.output);
+            }
+            return runCommand('pnpm', ['run', 'vrt:check'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 16 * 60_000,
+              env: vrtEnv,
+            });
+          },
+          { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} vrt:check must FAIL when a styled component ` +
+            `changes:\n` + result.output.slice(-2500),
+        ).not.toBe(0);
+      },
+      32 * 60_000,
     );
 
     // ── performance:lighthouse — POSITIVE + NO-OP ONLY (§6.3) ─────────────
