@@ -16,5 +16,5 @@
   "tools/gco-doctor": "1.0.0",
   "tools/d1-migrate": "1.0.0",
   "tools/postgres-migrate": "1.0.0",
-  "docs/gco": "1.0.0"
+  "docs/gco": "2.0.0"
 }

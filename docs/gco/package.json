@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/gco-docs",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "Universal GCO documentation corpus consumed by gco-mcp at runtime",
   "main": "dist/index.js",
