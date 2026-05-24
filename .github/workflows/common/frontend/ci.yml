@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   # Per-frontend segment so two frontends in one PR get distinct groups and
@@ -347,7 +348,18 @@ jobs:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
-      # VRT runs inside the pinned mcr.microsoft.com/playwright:v1.59.1 image
+      # The vrt:check script runs the private ghcr.io/galanov-and-co/vrt-runner
+      # image. Authenticate the host docker daemon against ghcr.io so the pull
+      # succeeds — GITHUB_TOKEN's auto-issued `packages:read` scope (declared
+      # above) is enough; no PAT or org secret needed.
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # VRT runs inside the pinned ghcr.io/galanov-and-co/vrt-runner image
       # (spawned by the vrt:check script) so CI and local rendering are
       # byte-identical against a single -linux baseline set. No host browser
       # install needed — browsers are baked into the image.
