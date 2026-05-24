@@ -19,7 +19,6 @@
   },
   "scripts": {
     "prepare": "pnpm lint:tsc",
-    "prepublishOnly": "tsx scripts/sync-internal-deps.ts",
     "dev": "tsx src/index.ts",
     "scaffold:dev": "tsx scripts/dev-scaffold.ts",
     "scaffold:dev:watch": "tsx scripts/dev-scaffold.ts --watch",
