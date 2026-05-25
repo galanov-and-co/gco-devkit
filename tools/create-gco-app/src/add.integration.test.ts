@@ -271,6 +271,31 @@ describe('add worker notifications', () => {
       path: 'edge/workers/notifications',
     });
   });
+
+  it('patches root package.json with openapi scripts + toolkit devDep on first worker add', async () => {
+    // The root package.json.eta gates openapi:* scripts and the
+    // @galanov-and-co/openapi-toolkit devDep on worker|go. In add mode the
+    // template renders at project init with zero components, so the scripts
+    // never appear — but the openapi-codegen-check lefthook hook is added
+    // on the first worker. updateRootPackageJson closes that gap.
+    await addComponent('worker', 'notifications', { projectRoot: tmpDir });
+
+    const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
+      scripts?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+
+    expect(pkg.scripts?.['openapi:codegen']).toBe('pnpm exec openapi-codegen');
+    expect(pkg.scripts?.['openapi:codegen:check']).toBe(
+      'pnpm exec openapi-codegen --check',
+    );
+    expect(pkg.scripts?.['openapi:manifest:check']).toBe(
+      'pnpm exec openapi-manifest-check',
+    );
+    expect(pkg.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBe(
+      'catalog:',
+    );
+  });
 });
 
 // ──────────────────────────────────────────────────────────────
@@ -615,6 +640,61 @@ describe('add go payments', () => {
     for (const wf of result.workflowFiles) {
       expect(await fileExists(path.join(tmpDir, wf))).toBe(true);
     }
+  });
+
+  it('patches root package.json with openapi scripts + toolkit devDep on first go add', async () => {
+    // Symmetric with the worker case — `pnpm openapi:codegen:check` is
+    // referenced by the openapi-codegen-check lefthook hook installed on
+    // the first worker/go.
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
+
+    const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
+      scripts?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+
+    expect(pkg.scripts?.['openapi:codegen']).toBe('pnpm exec openapi-codegen');
+    expect(pkg.scripts?.['openapi:codegen:check']).toBe(
+      'pnpm exec openapi-codegen --check',
+    );
+    expect(pkg.scripts?.['openapi:manifest:check']).toBe(
+      'pnpm exec openapi-manifest-check',
+    );
+    expect(pkg.devDependencies?.['@galanov-and-co/openapi-toolkit']).toBe(
+      'catalog:',
+    );
+  });
+
+  it('updateRootPackageJson is idempotent across multiple worker/go adds', async () => {
+    // First worker installs the entries; second worker + first go must
+    // NOT double-write them or corrupt the JSON.
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    const pkgAfterFirst = await readText(path.join(tmpDir, 'package.json'));
+
+    await addComponent('worker', 'notifications', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
+
+    const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+
+    // Each gated key appears exactly once.
+    const scriptKeys = Object.keys(pkg.scripts).filter((k) =>
+      k.startsWith('openapi:'),
+    );
+    expect(scriptKeys.sort()).toEqual([
+      'openapi:codegen',
+      'openapi:codegen:check',
+      'openapi:manifest:check',
+    ]);
+    expect(pkg.devDependencies['@galanov-and-co/openapi-toolkit']).toBe(
+      'catalog:',
+    );
+
+    // After the first patch, the scripts must already be in place — the
+    // file content can only grow (no key deletion) on subsequent adds.
+    expect(pkgAfterFirst).toContain('"openapi:codegen":');
   });
 });
 

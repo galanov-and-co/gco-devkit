@@ -25,6 +25,7 @@ import {
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
+import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 
@@ -63,6 +64,14 @@ async function afterAddComponent(
     (payload.hasComponentType.worker || payload.hasComponentType.go)
   ) {
     await renderOpenapiPackage(projectRoot, payload.context);
+  }
+  // Root `package.json` is rendered ONCE in `create` mode (with the final
+  // component graph) but ONCE in `add` mode at project init (with zero
+  // components), so the worker/go-gated openapi scripts + toolkit devDep
+  // never appear in add-built scaffolds. Patch them in on every worker/go
+  // add — the helper is idempotent, so subsequent worker/go adds are no-ops.
+  if (payload.component.type === 'worker' || payload.component.type === 'go') {
+    await updateRootPackageJson(projectRoot, payload.component);
   }
   await updateLefthook(projectRoot, payload.component, {
     hadWorkerOrGoBefore: payload.hadWorkerOrGoBefore,
