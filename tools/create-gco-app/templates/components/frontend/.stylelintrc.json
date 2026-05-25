@@ -22,7 +22,7 @@
     "declaration-no-important": true,
     "selector-max-id": 0,
     "selector-max-universal": 0,
-    "custom-property-pattern": "^--(color|space|size|radius|font|shadow|elev|z|opacity|time|ease)-[a-z0-9-]+$",
+    "custom-property-pattern": "^(color|space|size|radius|font|shadow|elev|z|opacity|time|ease)-[a-z0-9-]+$",
     "selector-class-pattern": "^(?:[a-z][a-z0-9-]+|(?:(btn|card|alert|badge|input|textarea|select|checkbox|radio|toggle|table|menu|dropdown|tab|navbar|breadcrumbs|steps|link|mask|kbd|collapse|carousel|swap|avatar|tooltip|mockup|hero|stats|footer|rating|join|indicator|divider)(?:[-:\\\\[\\\\]a-z0-9]*)))$",
     "scale-unlimited/declaration-strict-value": [
       [
