@@ -10,6 +10,7 @@ import {
 } from './manifest/write.js';
 import { rescaffoldComponentEta, scaffoldComponent } from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
+import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import { updateWorkspace, updateWorkspaceForDatabase } from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
@@ -279,6 +280,7 @@ export interface AddComponentResult {
  * 3. Validate (no duplicate type+name)
  * 4. Resolve component path
  * 5. Scaffold component directory from templates
+ * 5b. Run `go mod tidy` for go components (generates `go.sum`)
  * 6. Update config files (workspace, compose, release-please, lefthook)
  * 7. Append component to manifest
  */
@@ -381,6 +383,14 @@ export async function addComponent(
     component,
     context,
   );
+
+  // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
+  // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
+  // caarlos0/env/v11, …) are downloaded before the first `make quality`.
+  // Tolerant: missing `go` warns and continues.
+  if (component.type === 'go') {
+    await runGoModTidy(path.join(projectRoot, componentPath));
+  }
 
   // 6. Update config files
   await updateWorkspace(projectRoot, component);

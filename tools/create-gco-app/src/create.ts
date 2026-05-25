@@ -7,11 +7,11 @@
  * 3. Write root manifest (package.json + .gco.spec.json)
  * 4. Scaffold root files from templates/root/ (including e2e/)
  * 5. Write initial assembled config files
- * 6. Add components via addComponent()
+ * 6. Add components via addComponent() — each go component runs
+ *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 7. Render GitHub workflows from templates/.github/workflows/
- * 8. go mod tidy in each go component (best-effort)
- * 9. pnpm install (if options.install)
- * 10. git init + initial commit (if options.git)
+ * 8. pnpm install (if options.install)
+ * 9. git init + initial commit (if options.git)
  */
 
 import {
@@ -346,34 +346,6 @@ async function runPnpmInstall(targetDir: string): Promise<void> {
   });
 }
 
-// ─── go mod tidy ─────────────────────────────────────────────────────────────
-
-/**
- * Run `go mod tidy` in each go component directory.
- *
- * Each go component scaffolds a `go.mod` (rendered from `go.mod.eta`) but no
- * `go.sum`. Without `go mod tidy`, the very first `go build` / `golangci-lint`
- * / CI run fails because dependencies aren't pinned. Run after components are
- * scaffolded so `go.sum` exists in the initial git commit.
- *
- * Tolerant: if `go` isn't installed, warn and continue — scaffolding still
- * succeeds and the user can run `go mod tidy` themselves later.
- */
-async function runGoModTidy(
-  targetDir: string,
-  goComponents: Component[],
-): Promise<void> {
-  for (const component of goComponents) {
-    const cwd = path.join(targetDir, component.path);
-    try {
-      await execFileAsync('go', ['mod', 'tidy'], { cwd });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.warn(`go mod tidy failed for ${cwd}: ${message}`);
-    }
-  }
-}
-
 // ─── git init ────────────────────────────────────────────────────────────────
 
 async function runGitInit(targetDir: string): Promise<void> {
@@ -525,18 +497,15 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // 9. Render GitHub workflows once at the end (after all components are added)
   await renderWorkflows(targetDir, rootContext);
 
-  // 10. go mod tidy for each go component (generates go.sum)
-  const goComponents = requestedComponents.filter((c) => c.type === 'go');
-  if (goComponents.length > 0) {
-    await runGoModTidy(targetDir, goComponents);
-  }
+  // `go mod tidy` runs per-component inside addComponent() (step 8) so each
+  // go scaffold has its `go.sum` before this point — no separate pass needed.
 
-  // 11. pnpm install
+  // 10. pnpm install
   if (install) {
     await runPnpmInstall(targetDir);
   }
 
-  // 12. git init
+  // 11. git init
   if (git) {
     await runGitInit(targetDir);
   }
