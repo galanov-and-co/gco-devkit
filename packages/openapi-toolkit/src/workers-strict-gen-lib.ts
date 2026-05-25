@@ -245,6 +245,19 @@ export function generateStrictContract(
   options: GeneratorOptions,
   manual: ManualOperationEntry[] = [],
 ): string {
+  // Empty-surface fast path: when there are no strict operations AND no manual
+  // operations, emit a trivial valid TypeScript module. Emitting the usual
+  // imports + `registerEdgeRoutes(app, h)` signature would leave every symbol
+  // and parameter unused (TS6133) and the zod import would point at a
+  // non-module empty file (TS2306). A freshly-scaffolded worker with an empty
+  // `edge.yaml` hits exactly this case.
+  if (operations.length === 0 && manual.length === 0) {
+    return (
+      `// GENERATED — DO NOT EDIT — run \`pnpm openapi:codegen\`\n` +
+      `export {};\n`
+    );
+  }
+
   const { zodImportPath, envImportPath } = options;
 
   // Determine if any operation uses error types

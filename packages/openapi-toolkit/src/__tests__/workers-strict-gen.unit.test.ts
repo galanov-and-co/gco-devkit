@@ -776,3 +776,49 @@ describe("generateStrictContract — manual operations", () => {
     expect(output).not.toContain("MANUAL_OPERATIONS");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Empty-surface tests
+// ---------------------------------------------------------------------------
+
+describe("generateStrictContract — empty surface", () => {
+  it("emits a trivial `export {};` module when there are no strict or manual ops", () => {
+    const output = generateStrictContract([], OPTIONS, []);
+
+    // Banner + `export {};` only — no imports, no function signatures.
+    expect(output).toBe(
+      "// GENERATED — DO NOT EDIT — run `pnpm openapi:codegen`\nexport {};\n",
+    );
+  });
+
+  it("empty surface: output contains no `import` statements", () => {
+    const output = generateStrictContract([], OPTIONS, []);
+    expect(output).not.toContain("import");
+  });
+
+  it("empty surface: output does not declare `registerEdgeRoutes`", () => {
+    const output = generateStrictContract([], OPTIONS, []);
+    expect(output).not.toContain("registerEdgeRoutes");
+  });
+
+  it("empty surface (omitted manual arg): same trivial module", () => {
+    // Default value for `manual` is []; behaviour must match the explicit form.
+    const output = generateStrictContract([], OPTIONS);
+    expect(output).toBe(
+      "// GENERATED — DO NOT EDIT — run `pnpm openapi:codegen`\nexport {};\n",
+    );
+  });
+
+  it("manual-only surface: still emits full module (MANUAL_OPERATIONS const)", () => {
+    // Guard against an overly-eager empty branch: manual-only must NOT take
+    // the empty-surface fast path.
+    const manual: ManualOperationEntry[] = [
+      { operationId: "streamData", path: "/data/stream", method: "get" },
+    ];
+    const output = generateStrictContract([], OPTIONS, manual);
+    expect(output).toContain("MANUAL_OPERATIONS");
+    expect(output).not.toBe(
+      "// GENERATED — DO NOT EDIT — run `pnpm openapi:codegen`\nexport {};\n",
+    );
+  });
+});
