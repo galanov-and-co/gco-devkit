@@ -1,0 +1,9 @@
+// Re-exports `zValidator` from `@hono/zod-validator` at the import path
+// the openapi-toolkit's strict-gen output expects
+// (`../../middleware/openapi-validator.js`).
+//
+// `packages/openapi-toolkit/src/workers-strict-gen-lib.ts` hard-codes the
+// import; centralizing it here means callers can later swap the validator
+// implementation (custom error handling, observability, etc.) without
+// regenerating every strict-gen artifact.
+export { zValidator } from '@hono/zod-validator';
