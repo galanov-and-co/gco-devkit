@@ -60,19 +60,36 @@ function stripEta(filePath: string): string {
 }
 
 /**
+ * Project-relative path of the component-graph manifest. This is the ONE file
+ * under `packages/openapi/` whose contents depend on the live component list
+ * — `@galanov-and-co/openapi-toolkit` reads it to decide which per-surface
+ * specs to bundle (`server.yaml` only when ≥1 go consumer; `edge.yaml` only
+ * when ≥1 worker consumer) and which `frontend → api` `calls` edges to wire.
+ * Every other template under `packages/openapi/` is a static stub.
+ */
+const CONFIG_YAML_REL = 'config.yaml';
+
+/**
  * Render `templates/root/packages/openapi/**` into `<projectRoot>/packages/
  * openapi/` and register the package in `pnpm-workspace.yaml`.
  *
- * Idempotent: a no-op when `packages/openapi/` already exists on disk (the
- * project already has an OpenAPI consumer). Returns the project-relative paths
- * written (empty when skipped).
+ * Component-graph-aware re-render: `config.yaml` (the only file whose contents
+ * depend on the component list) is rendered EVERY call, so each subsequent
+ * worker/go `add` re-enrolls the full updated graph. The other templates
+ * (`server.yaml`, `edge.yaml`, `common.yaml`, `package.json`, README,
+ * redocly.yaml, `.prettierignore`) are component-graph-INDEPENDENT stubs and
+ * are written only on the first call — the package-root presence of
+ * `config.yaml` is the sentinel.
+ *
+ * Returns the project-relative paths written (just `config.yaml` on
+ * subsequent calls, the full package on the first).
  */
 export async function renderOpenapiPackage(
   projectRoot: string,
   context: TemplateContext,
 ): Promise<string[]> {
   const destDir = path.join(projectRoot, OPENAPI_PACKAGE_DIR);
-  if (existsSync(destDir)) return [];
+  const alreadyRendered = existsSync(destDir);
 
   const templateDir = path.join(
     TEMPLATES_DIR,
@@ -83,8 +100,12 @@ export async function renderOpenapiPackage(
   const written: string[] = [];
   for (const relPath of await collectFiles(templateDir)) {
     if (path.basename(relPath) === '.gitkeep') continue;
-    const srcPath = path.join(templateDir, relPath);
     const destRelPath = stripEta(relPath);
+    // On re-renders, only `config.yaml` is re-emitted; every other file is a
+    // component-graph-independent stub and stays untouched.
+    if (alreadyRendered && destRelPath !== CONFIG_YAML_REL) continue;
+
+    const srcPath = path.join(templateDir, relPath);
     const destPath = path.join(destDir, destRelPath);
     await mkdir(path.dirname(destPath), { recursive: true });
     if (relPath.endsWith('.eta')) {
@@ -98,6 +119,8 @@ export async function renderOpenapiPackage(
 
   // Join the pnpm workspace so `pnpm --filter @packages/openapi …` and the
   // `openapi:*` scripts resolve — mirrors the create-path workspace seed.
+  // `updateWorkspacePackage` is idempotent so subsequent worker/go adds are
+  // safe no-ops.
   await updateWorkspacePackage(projectRoot, OPENAPI_PACKAGE_DIR);
 
   return written;

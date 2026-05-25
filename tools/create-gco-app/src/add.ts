@@ -58,11 +58,11 @@ async function afterAddComponent(
   // gains an OpenAPI consumer (worker → orval, go → oapi-codegen). The
   // `openapi-ci.yml` workflow and the `openapi-codegen-check` lefthook hook
   // below both reference it, so it must exist on disk by the time they are
-  // emitted on the first worker/go `add` (idempotent — no-op once present).
-  if (
-    !payload.hadWorkerOrGoBefore &&
-    (payload.hasComponentType.worker || payload.hasComponentType.go)
-  ) {
+  // emitted on the first worker/go `add`. On every subsequent worker/go add
+  // the helper re-renders ONLY `config.yaml` against the updated component
+  // graph (so `openapi-build` enrolls every worker AND every go surface);
+  // the other files are graph-independent stubs and stay untouched.
+  if (payload.hasComponentType.worker || payload.hasComponentType.go) {
     await renderOpenapiPackage(projectRoot, payload.context);
   }
   // Root `package.json` is rendered ONCE in `create` mode (with the final
