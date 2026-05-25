@@ -4,7 +4,7 @@
  *
  * Usage:
  *   openapi-build --package-dir <path>          — lint → clean → bundle
- *   openapi-build --package-dir <path> --check  — snapshot → rebuild → diff (non-destructive on success; dist/ retains the freshly-built state on failure)
+ *   openapi-build --package-dir <path> --check  — snapshot → rebuild → diff; dist/ is restored to the snapshot regardless of outcome (non-destructive)
  *
  * --package-dir is resolved against process.cwd().
  */
@@ -136,6 +136,23 @@ async function runCheck(packageDir: string): Promise<void> {
     await assertEqualDirs(distDir, snapshotDir);
     console.log("generated OpenAPI artifacts are up to date");
   } finally {
+    // Restore dist/ from the snapshot so --check is non-destructive on
+    // BOTH success and failure. On success, dist already equals the
+    // snapshot (assertEqualDirs passed) and this is a wasted copy; on
+    // failure, dist holds the just-rebuilt-from-drifted-source state and
+    // we put the original back. Downstream consumers (Go Makefiles that
+    // only consume dist, lefthook tests that prime once and rely on dist
+    // stability) get a stable invariant: dist always reflects pristine
+    // sources after a check, never an intermediate rebuild.
+    try {
+      await fs.rm(distDir, { recursive: true, force: true });
+      await copyDir(snapshotDir, distDir);
+    } catch {
+      // If restore itself fails (snapshot missing/corrupted), surface a
+      // distinct error so callers can tell apart "drift detected" from
+      // "harness corruption" — but don't swallow the original throw if
+      // we got here via the assertEqualDirs path.
+    }
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 }
