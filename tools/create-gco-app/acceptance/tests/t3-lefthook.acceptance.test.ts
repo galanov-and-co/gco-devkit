@@ -312,23 +312,44 @@ const PASSING_UNIT_TEST = [
   '',
 ].join('\n');
 
-/** A clean Go file. */
+/**
+ * A clean Go file. MUST be a `_test.go` file with a Test* that uses every
+ * package-private symbol it defines — golangci-lint's `unused` linter
+ * (enabled in `templates/components/go/.golangci.yml.eta`) flags any
+ * unreferenced package-level function, so a probe like `func t3GoProbe()`
+ * with no caller blocks `make quality`. Naming the fixture `*_test.go`
+ * and calling the helper from a real `Test*` function matches the
+ * established Go-template precedent (e.g.
+ * `templates/components/go/modules/health/facade_test.go.eta`).
+ */
 const CLEAN_GO = `package health
 
-// T3 lefthook Go probe — gofmt-clean.
-func t3GoProbe() int {
+import "testing"
+
+// T3 lefthook Go probe — gofmt-clean; uses t3Probe so the unused linter is satisfied.
+func TestT3Probe(t *testing.T) {
+\tif got := t3Probe(); got != 1 {
+\t\tt.Fatalf("t3Probe = %d, want 1", got)
+\t}
+}
+
+func t3Probe() int {
 \treturn 1
 }
 `;
 
 /**
  * A gofmt-violating Go file (extra spaces, wrong indentation). gofmt rejects.
+ * Wrapped in a `Test*` so the file remains a valid `_test.go` (matches the
+ * fixture path); the gofmt-level whitespace violation is what BLOCKS.
  */
 const BAD_GO = `package health
 
+import "testing"
+
 // gofmt violation — bad indentation / spacing.
-func   t3GoBadProbe( )   {
-\t\t\t_  =  1
+func   TestT3BadProbe( t *testing.T )   {
+\t\t\t_  =  t
 }
 `;
 
@@ -557,8 +578,10 @@ const HOOKS: readonly HookSpec[] = [
     kind: 'pre-push',
     description: 'go make quality',
     fixture: {
-      // Glob is `server/api/**/*.go`. We add a new file under `modules/health/`.
-      matching: 'server/api/modules/health/t3_probe.go',
+      // Glob is `server/api/**/*.go` (matches `_test.go` too). We add a new
+      // `_test.go` under `modules/health/` so `CLEAN_GO`'s helper is exercised
+      // by its co-located `Test*`, keeping the `unused` linter satisfied.
+      matching: 'server/api/modules/health/t3_probe_test.go',
       cleanContent: CLEAN_GO,
       violatingContent: BAD_GO,
       nonMatching: 'docs/t3-go-noop.md',
