@@ -5,7 +5,7 @@
 
 - review CI workflows introduced for devkit and how CI looks like
 - explore introducing consolidated doctor check for devkit similar to how we did it for gco apps
-- explore whether renovate can run on internal packages to avoid separate sync scriptsß
+- explore whether renovate can run on internal packages to avoid separate sync scripts
 
 pnpm -C tools/create-gco-app test:acceptance \
 --reporter=verbose --reporter=json --outputFile=/tmp/t3.json \
