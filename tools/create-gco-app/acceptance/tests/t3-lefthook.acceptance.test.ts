@@ -751,6 +751,34 @@ function hookProtocol(mode: GenerationMode): void {
           ? await generateViaCreate(scenario, { generateLockfile: true })
           : await generateViaAdd(scenario, { generateLockfile: true });
       worktree = await installCopy(scaffold.projectDir, `lefthook-${mode}`);
+
+      // Prime openapi codegen so `openapi-codegen-check` (pre-commit) and the
+      // `make quality` chain that calls it (`api-quality` pre-push) see
+      // populated generated artifacts — without this, `client.ts` is missing
+      // for the cross-component caller→called pair, and both hooks fail in
+      // FIRES + NO-OP-SAFE because lefthook still invokes the command (its
+      // pre-push file source includes baseline-committed `.go` files) and
+      // `make quality` short-circuits on codegen drift. `ensureGoToolsOnPath`
+      // already added `oapi-codegen`/`sqlc` to `process.env.PATH` for spawned
+      // children. Mirrors `t3-ci-execution.acceptance.test.ts:170-188`.
+      await runCommand('pnpm', ['run', 'openapi:codegen'], {
+        cwd: worktree,
+        timeout: 12 * 60_000,
+      });
+      for (const comp of scaffold.scenario.components) {
+        if (comp.type === 'go') {
+          await runCommand('make', ['openapi-codegen'], {
+            cwd: path.join(worktree, 'server', comp.name),
+            timeout: 6 * 60_000,
+          });
+        } else if (comp.type === 'worker') {
+          await runCommand('pnpm', ['run', 'openapi:codegen'], {
+            cwd: path.join(worktree, 'edge', 'workers', comp.name),
+            timeout: 6 * 60_000,
+          });
+        }
+      }
+
       gitRepo = await initGitScaffold(worktree);
     }, 30 * 60_000);
 
