@@ -27,4 +27,12 @@ COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter "@postgres/<%= it.dbName %>"
 
+# Run migrations as non-root (mirrors the d1-migrate Dockerfile): the goose
+# binary + node toolchain need read access to /app and the migrations dir,
+# both of which `node` (UID 1000 from node:24-slim) gets by default. Closes
+# the `dockerfile.security.missing-user.missing-user` semgrep ERROR finding.
+RUN chown -R node:node /app/<%= it.dbPath %>
+
+USER node
+
 CMD ["pnpm", "--filter", "@postgres/<%= it.dbName %>", "db:migrate:local"]

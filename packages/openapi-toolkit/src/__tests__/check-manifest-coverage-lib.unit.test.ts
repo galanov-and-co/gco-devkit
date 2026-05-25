@@ -258,16 +258,44 @@ describe("discoverGoServices", () => {
 // ---------------------------------------------------------------------------
 
 describe("loadComponentPaths", () => {
-  test("returns set of paths for api-bearing components only", () => {
+  test("returns set of paths for ALL components (api-bearing and bare)", () => {
     const openapiDir = path.join(tmpDir, "packages", "openapi");
     const configPath = writeConfig(openapiDir);
     const paths = loadComponentPaths(configPath, openapiDir);
-    // backend-api and workers-api have api blocks; frontend does not
-    expect(paths.size).toBe(2);
+    // backend-api + workers-api (api-bearing) + frontend (bare/calls-only) = 3.
+    // Bare entries are intentionally included so multi-instance same-type
+    // components (e.g. a second worker that shares the api surface but has no
+    // api: block of its own) are still recognized as registered — the
+    // manifest-check discovery treats them as codegen targets too.
+    expect(paths.size).toBe(3);
     expect(paths.has("server/api")).toBe(true);
     expect(paths.has("edge/workers/api")).toBe(true);
-    // frontend has no api block — excluded
-    expect(paths.has("frontend")).toBe(false);
+    expect(paths.has("frontend")).toBe(true);
+  });
+
+  test("returns paths for bare same-surface components (multi-instance case)", () => {
+    // Mirrors the scaffolder's multi-worker / multi-go output: the FIRST
+    // component of each type owns the api: block (surface owner); the SECOND
+    // is a bare entry that still runs its OWN per-component codegen. The
+    // manifest check must recognize the bare entry as covered, not flag it
+    // as missing.
+    const openapiDir = path.join(tmpDir, "packages", "openapi");
+    const configPath = writeConfig(
+      openapiDir,
+      `
+components:
+  - name: worker-api
+    path: edge/workers/api
+    api:
+      openapi: edge.yaml
+      prefix: /edge/api
+  - name: worker-edge
+    path: edge/workers/edge
+`.trim(),
+    );
+    const paths = loadComponentPaths(configPath, openapiDir);
+    expect(paths.has("edge/workers/api")).toBe(true);
+    expect(paths.has("edge/workers/edge")).toBe(true);
   });
 
   test("throws when config file does not exist", () => {
@@ -281,7 +309,7 @@ describe("loadComponentPaths", () => {
     expect(() => loadComponentPaths(configPath)).toThrow(/components/);
   });
 
-  test("returns empty set when all components have no api block", () => {
+  test("returns the single bare component's path", () => {
     const openapiDir = path.join(tmpDir, "packages", "openapi");
     fs.mkdirSync(openapiDir, { recursive: true });
     const configPath = path.join(openapiDir, "config.yaml");
@@ -291,7 +319,8 @@ describe("loadComponentPaths", () => {
       "utf8",
     );
     const paths = loadComponentPaths(configPath, openapiDir);
-    expect(paths.size).toBe(0);
+    expect(paths.size).toBe(1);
+    expect(paths.has("some/path")).toBe(true);
   });
 });
 

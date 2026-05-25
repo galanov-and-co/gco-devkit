@@ -31,12 +31,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countSemgrepScanned,
-  generateViaCreate,
-  getScenario,
+  loadSharedScaffolds,
   mutations,
   requireTier,
   runCommand,
@@ -62,35 +60,15 @@ function goEnv(): Record<string, string> {
   }
 }
 
-/** Install a generated scaffold; throws on a non-zero install. */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `root-checks scaffold install failed (exit ${result.exitCode}):\n` +
-        result.output,
-    );
-  }
-}
-
-describe('T3 — root checks (full-stack) [T3]', () => {
+describe('T3 — root checks (full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {
     if (gate.skip) return;
-    // full-stack — exercises the openapi family (worker + go) AND the
-    // root-wide scan/deps checks in one install.
-    scaffold = await generateViaCreate(getScenario('full-stack'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 20 * 60_000);
-
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+    // full-multi-stack — superset scaffold that exercises the openapi family
+    // (workers + Go) AND root-wide scan/deps checks via the shared install.
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
   });
 
   // ── deps:overrides:check ───────────────────────────────────────────────

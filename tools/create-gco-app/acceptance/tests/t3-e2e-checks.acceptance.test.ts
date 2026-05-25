@@ -29,10 +29,10 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
+  copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
-  generateViaCreate,
-  getScenario,
+  loadSharedScaffolds,
   liveStackProjectName,
   mutations,
   prepareLiveStack,
@@ -61,33 +61,15 @@ function e2eScript(
   });
 }
 
-/** Install a generated scaffold. */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `e2e-checks install failed (exit ${result.exitCode}):\n` + result.output,
-    );
-  }
-}
-
-describe('T3 — e2e package checks (full-stack) [T3]', () => {
+describe('T3 — e2e package checks (full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {
     if (gate.skip) return;
-    // full-stack — the smoke test probes frontend + worker + go health.
-    scaffold = await generateViaCreate(getScenario('full-stack'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 20 * 60_000);
-
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+    // full-multi-stack — the smoke test probes the superset scaffold's
+    // frontend + worker + go health endpoints.
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
   });
 
   // ── format:check ───────────────────────────────────────────────────────
@@ -205,34 +187,45 @@ describe('T3 — e2e package checks (full-stack) [T3]', () => {
 // `/health` route in-place, rebuilds just that service, and asserts the smoke
 // run now FAILS — the §6.4 non-vacuous proof that the smoke suite actually
 // probes the live stack.
-describe('T3 — e2e live smoke run (full-stack, Docker) [T3]', () => {
+describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
   const dockerGate = requireCapabilities('docker');
   const skip = gate.skip || dockerGate.skip;
   const skipReason = gate.skip ? gate.reason : dockerGate.reason;
+  // This describe MUTATES the worker /health route in place (Phase 3) and
+  // writes a docker-compose override (prepareLiveStack), so it cannot use the
+  // shared scaffold directly — copy it to a throwaway dir and operate on the
+  // copy. The copy inherits node_modules so we skip a re-install.
   let scaffold: GeneratedScaffold;
+  let workspaceCopy: string;
   let liveProject: string | undefined;
 
   beforeAll(async () => {
     if (skip) return;
-    scaffold = await generateViaCreate(getScenario('full-stack'), {
-      generateLockfile: true,
+    const shared = await loadSharedScaffolds();
+    workspaceCopy = await copyScaffold(shared.fullMultiStack.projectDir, {
+      label: 'e2e-live-stack',
+      excludeNodeModules: false,
     });
+    // Reuse the shared scaffold's Scenario metadata; only projectDir differs.
+    scaffold = {
+      ...shared.fullMultiStack,
+      projectDir: workspaceCopy,
+      scenarioDir: path.dirname(workspaceCopy),
+    };
     // Pre-compute the project name so afterAll can tear down a PARTIALLY-up
-    // stack even if `startLiveStack` throws (e.g. one service crashed mid-up
-    // and the others are still running, holding host ports).
+    // stack even if `startLiveStack` throws.
     liveProject = liveStackProjectName(scaffold.projectDir);
-    await install(scaffold);
     await prepareLiveStack(scaffold.projectDir);
     await startLiveStack(scaffold.projectDir, { timeoutMs: 10 * 60_000 });
-  }, 25 * 60_000);
+  }, 15 * 60_000);
 
   afterAll(async () => {
     if (liveProject) {
       // stopLiveStack uses `-p NAME` only (no `-f`), so cleanup still works
-      // after we delete the scaffold dir below.
+      // after we delete the workspace copy below.
       await stopLiveStack(scaffold?.projectDir ?? process.cwd(), liveProject);
     }
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+    if (workspaceCopy) await cleanupDir(path.dirname(workspaceCopy));
   });
 
   it.skipIf(skip)(

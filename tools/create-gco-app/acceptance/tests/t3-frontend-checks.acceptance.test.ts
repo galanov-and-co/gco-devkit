@@ -35,9 +35,8 @@
  */
 
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countEslintFiles,
   countFilesRecursive,
   countLicensesScanned,
@@ -45,8 +44,7 @@ import {
   countTotalTests,
   DEVKIT_ROOT,
   frontendDir,
-  generateViaCreate,
-  getScenario,
+  loadSharedScaffolds,
   mutations,
   requireCapabilities,
   requireTier,
@@ -93,20 +91,6 @@ function feScript(
   );
 }
 
-/** Install a generated scaffold. */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `frontend-checks install failed (exit ${result.exitCode}):\n` +
-        result.output,
-    );
-  }
-}
-
 /**
  * Install the Playwright Chromium browser for a frontend instance (§6.8
  * "browsers" capability). The frontend `a11y` check runs axe in a REAL host
@@ -140,8 +124,29 @@ async function installBrowsers(
 }
 
 /**
+ * Kill any process bound to the a11y preview port (4321). The scaffolded
+ * a11y script's own cleanup uses `pkill -f "astro preview"`, which does NOT
+ * match the actual `node …/astro.mjs preview` command line, so a preview
+ * spawned by a prior a11y invocation can survive into the next one. The next
+ * a11y invocation then sees "Server already running on port 4321", uses that
+ * external server, and runs against STALE content (a Phase-3 negative against
+ * a mutated copy then silently passes because the existing server still
+ * serves the unmutated original — a §6.4 false-positive).
+ *
+ * Killing by port (`lsof -ti :4321`) is reliable across the various
+ * astro-preview process shapes (pnpm wrapper, node, serve, …) and idempotent
+ * (a no-match `kill` is a no-op).
+ */
+async function killPort4321(): Promise<void> {
+  await runCommand('sh', ['-c', 'lsof -ti :4321 | xargs -r kill -9 2>/dev/null || true'], {
+    cwd: '/tmp',
+    timeout: 10_000,
+  });
+}
+
+/**
  * Run the full frontend check matrix against ONE frontend instance.
- * `multi-frontend` registers this twice (§6.7 per-instance assertion).
+ * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
  */
 function frontendChecks(
   getScaffold: () => GeneratedScaffold,
@@ -473,7 +478,13 @@ function frontendChecks(
     it.skipIf(gate.skip)('a11y — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt(scaffold);
+      // Guard against a leaked preview server from a prior a11y run (e.g.
+      // the other frontend instance's Phase 2). See `killPort4321` rationale.
+      await killPort4321();
       const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000);
+      // Always tear down after — the scaffold script's own cleanup misses the
+      // child process so the server can survive the script's exit.
+      await killPort4321();
       expect(
         result.exitCode,
         `frontend ${name} a11y failed:\n` + result.output.slice(-2500),
@@ -488,6 +499,7 @@ function frontendChecks(
       'a11y — fails on an <img> without alt [Phase 3]',
       async () => {
         const scaffold = getScaffold();
+        await killPort4321();
         const result = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
@@ -506,6 +518,7 @@ function frontendChecks(
           },
           { label: `fe-${name}-a11y-neg`, excludeNodeModules: false },
         );
+        await killPort4321();
         expect(
           result.exitCode,
           `frontend ${name} a11y must FAIL on a missing-alt <img>:\n` +
@@ -769,36 +782,18 @@ function frontendChecks(
   });
 }
 
-describe('T3 — frontend checks (frontend-only) [T3]', () => {
+describe('T3 — frontend checks per-instance (full-multi-stack, §6.7) [T3]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('frontend-only'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
+    // Playwright browsers are installed into the scaffold's pnpm store, so they
+    // persist across all frontends in the shared scaffold (one install covers
+    // both `main` and `admin`).
     await installBrowsers(scaffold, 'main');
-  }, 25 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
-  frontendChecks(() => scaffold, 'main');
-});
-
-describe('T3 — frontend checks per-instance (multi-frontend, §6.7) [T3]', () => {
-  let scaffold: GeneratedScaffold;
-  beforeAll(async () => {
-    if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('multi-frontend'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-    await installBrowsers(scaffold, 'main');
-  }, 25 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
-  // §6.7 — assert PER-INSTANCE: both frontends run their own checks.
+  }, 15 * 60_000);
+  // §6.7 — both frontends in full-multi-stack run their own checks.
   frontendChecks(() => scaffold, 'main');
   frontendChecks(() => scaffold, 'admin');
 });

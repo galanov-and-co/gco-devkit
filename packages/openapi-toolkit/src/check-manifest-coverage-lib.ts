@@ -110,20 +110,28 @@ export function hasOpenApiCodegenTarget(makefileContent: string): boolean {
 }
 
 /**
- * Load packages/openapi/config.yaml and return a Set of component paths.
+ * Load packages/openapi/config.yaml and return a Set of component paths
+ * registered in the manifest. The check pairs this with discovered codegen
+ * services (workers w/ `openapi:codegen` script + go services w/
+ * `openapi-codegen` Makefile target) to assert every service is registered.
  *
- * Only components that have an `api` block are included, since those are the
- * ones with self-codegen targets. Components without an `api` block (e.g.
- * frontend) have no local codegen target.
+ * INCLUDES bare entries (components without an `api:` block): per the scaffolder
+ * contract, the `api:` block is carried by the FIRST component of each type
+ * (the surface owner); additional same-type components are listed as bare
+ * entries and run their OWN per-component `openapi:codegen` against the shared
+ * surface. They are codegen targets too — a previous version of this helper
+ * filtered them out, causing every second-and-beyond worker/go in a multi-
+ * instance project to be falsely flagged "MISSING".
+ *
+ * Frontend components (no codegen target) are included here but never matched
+ * by `discoverWorkersServices`/`discoverGoServices`, so they are inert.
  */
 export function loadComponentPaths(
   configPath: string,
   openapiDir?: string,
 ): Set<string> {
   const config = parseConfig(configPath, openapiDir);
-  return new Set(
-    config.components.filter((c) => c.api !== undefined).map((c) => c.path),
-  );
+  return new Set(config.components.map((c) => c.path));
 }
 
 interface CoverageResult {

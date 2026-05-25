@@ -22,20 +22,18 @@
  *    empty-vs-empty diff is a false pass).
  *  - `test-cover` parses Go test output for "ok" package lines / coverage %.
  *
- * §6.7 — `multi-go` asserts PER-INSTANCE: both `api` and `worker` Go services
- * run their own `make` checks.
+ * §6.7 — runs against the shared `full-multi-stack` scaffold (2 Go services:
+ * `api`, `worker`); both instances assert independently.
  */
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countFilesRecursive,
   countGoSources,
-  generateViaCreate,
-  getScenario,
   golangciLintRan,
+  loadSharedScaffolds,
   mutations,
   requireTier,
   runCommand,
@@ -117,22 +115,9 @@ async function installGoTools(): Promise<NodeJS.ProcessEnv> {
   return env;
 }
 
-/** Install a generated scaffold (pnpm). */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `go-checks install failed (exit ${result.exitCode}):\n` + result.output,
-    );
-  }
-}
-
 /**
  * Run the full Go check matrix against ONE Go service instance.
- * `multi-go` registers this twice (§6.7 per-instance assertion).
+ * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
  */
 function goChecks(
   getScaffold: () => GeneratedScaffold,
@@ -402,42 +387,16 @@ function goChecks(
   });
 }
 
-describe('T3 — Go checks (go-only) [T3]', () => {
+describe('T3 — Go checks per-instance (full-multi-stack, §6.7) [T3]', () => {
   let scaffold: GeneratedScaffold;
   let env: NodeJS.ProcessEnv = process.env;
   beforeAll(async () => {
     if (gate.skip) return;
     env = await installGoTools();
-    scaffold = await generateViaCreate(getScenario('go-only'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 25 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
-  goChecks(
-    () => scaffold,
-    () => env,
-    'api',
-  );
-});
-
-describe('T3 — Go checks per-instance (multi-go, §6.7) [T3]', () => {
-  let scaffold: GeneratedScaffold;
-  let env: NodeJS.ProcessEnv = process.env;
-  beforeAll(async () => {
-    if (gate.skip) return;
-    env = await installGoTools();
-    scaffold = await generateViaCreate(getScenario('multi-go'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 25 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
-  // §6.7 — assert PER-INSTANCE: both Go services run their own make checks.
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
+  }, 15 * 60_000);
+  // §6.7 — both Go services in full-multi-stack run their own make checks.
   goChecks(
     () => scaffold,
     () => env,

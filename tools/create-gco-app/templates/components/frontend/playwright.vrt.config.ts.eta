@@ -75,9 +75,7 @@ export default defineConfig({
         // identically to how `astro preview` would serve them — the build
         // emits the site under the component-name subdirectory and routes
         // are absolute (e.g. `/<%= it.componentName %>/`).
-        command:
-          `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching ` +
-          `dist`,
+        command: `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`,
         port: PREVIEW_PORT,
         timeout: 120000,
         reuseExistingServer: !process.env['CI'],

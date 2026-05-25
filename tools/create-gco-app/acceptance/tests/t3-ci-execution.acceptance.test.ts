@@ -25,12 +25,10 @@
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   analyzeScaffoldCi,
-  cleanupDir,
-  generateViaCreate,
-  getScenario,
+  loadSharedScaffolds,
   releasePackagePaths,
   requireTier,
   resolveStepDirs,
@@ -136,20 +134,6 @@ function relWorkflow(absPath: string): string {
   return idx === -1 ? absPath : absPath.slice(idx + 1);
 }
 
-/** Install a generated scaffold. */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `ci-execution install failed (exit ${result.exitCode}):\n` +
-        result.output,
-    );
-  }
-}
-
 /**
  * An env-overlay (`Record<string,string>`) adding `$GOPATH/bin` to `PATH` so
  * `make` finds the pinned Go tools. `runCommand` merges this over
@@ -168,39 +152,51 @@ function goEnv(): Record<string, string> {
   }
 }
 
-describe('T3 — CI command execution (§6.6, full-stack) [T3]', () => {
+describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
   let steps: CiStepToRun[] = [];
 
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('full-stack'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
     steps = await ciStepsToRun(scaffold);
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
-    // steps — populate generated artifacts once up front.
+    // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
+    // of each type; per-component codegen (bare-entry multi-instance
+    // components) must be triggered per-service. Populate everything up front
+    // so each `openapi-codegen-check` CI step sees a non-empty pkg/api / src/
+    // generated dir before the diff.
     await runCommand('pnpm', ['run', 'openapi:codegen'], {
       cwd: scaffold.projectDir,
       env: goEnv(),
       timeout: 12 * 60_000,
     });
-  }, 30 * 60_000);
-
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
+    for (const comp of scaffold.scenario.components) {
+      if (comp.type === 'go') {
+        await runCommand('make', ['openapi-codegen'], {
+          cwd: path.join(scaffold.projectDir, 'server', comp.name),
+          env: goEnv(),
+          timeout: 6 * 60_000,
+        });
+      } else if (comp.type === 'worker') {
+        await runCommand('pnpm', ['run', 'openapi:codegen'], {
+          cwd: path.join(scaffold.projectDir, 'edge', 'workers', comp.name),
+          timeout: 6 * 60_000,
+        });
+      }
+    }
+  }, 20 * 60_000);
 
   it.skipIf(gate.skip)(
     `§6.6 — the analyzer extracted script-bearing CI steps (${gate.reason})`,
     () => {
-      // §6.4 no-op guard — a full-stack scaffold's workflows must yield several
+      // §6.4 no-op guard — a full-multi-stack scaffold's workflows must yield several
       // executable project-script / make steps; zero means the analysis was a
       // no-op and every "passes" assertion below would be vacuous.
       expect(
         steps.length,
-        `no script-bearing CI steps extracted from the full-stack scaffold`,
+        `no script-bearing CI steps extracted from the full-multi-stack scaffold`,
       ).toBeGreaterThan(0);
       console.log(
         `[§6.6] T3 will execute ${steps.length} distinct CI step(s):\n` +

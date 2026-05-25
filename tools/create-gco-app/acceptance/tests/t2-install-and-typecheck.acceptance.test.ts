@@ -1,10 +1,12 @@
 /**
  * T2 — install + typecheck tier (execution plan §6.2, §6.3 T2 rows, §6.4).
  *
- * This is the SINGLE T2 file: it does the one expensive thing T2 needs — a real
- * `pnpm install` per scenario — exactly ONCE, then runs EVERY T2-tagged check
- * against that installed scaffold. Splitting T2 across files would re-install
- * each scenario per file; one file keeps it to 12 installs total.
+ * This is the SINGLE T2 file: it reuses the two scaffolds vitest's globalSetup
+ * pre-builds (`root-only` + `full-multi-stack`) and runs every T2-tagged check
+ * against them — paying ZERO `pnpm install` cost per file. Previous design
+ * iterated all 12 SCENARIOS with 12 fresh installs (~144 min); the superset
+ * `full-multi-stack` scaffold covers every component / database type and
+ * exercises the per-instance assertions §6.7 needs.
  *
  * THE T2 CHECKS (§6.3 rows tagged T2):
  *  - `FE/worker/e2e/d1 lint:tsc / build (tsc)` — run each TypeScript
@@ -55,30 +57,29 @@
  * VISIBLE skip with reason, never a silent pass. Go-only checks are
  * additionally gated on Go alone so a Node-only host still runs the TS tier.
  *
- * COST: one real `pnpm install` per scenario — minutes-slow by design (the
- * acceptance vitest project has a 15-min ceiling). Generation uses a frozen
- * lockfile; the pnpm store is shared host-wide so installs reuse it.
+ * COST: zero per-file install cost — globalSetup pays ONCE for both shared
+ * scaffolds. Phase 3 negatives still copy the scaffold via `withMutatedCopy`
+ * and mutate the copy, never the shared canonical scaffold.
  */
 
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countFilesUnder,
   countGoSources,
   countTsSources,
-  generateViaCreate,
   has,
   isFile,
+  loadSharedScaffolds,
   negativeCheck,
   positiveCheck,
   requireCapabilities,
   requireTier,
   runCheck,
   runCommand,
-  SCENARIOS,
   Tier,
+  getScenario,
   type CheckSpec,
   type GeneratedScaffold,
   type Scenario,
@@ -358,60 +359,48 @@ const t2Gate = requireTier(Tier.T2);
 /** Go-only gate — lets a Node-only host still run the TS half of T2. */
 const goGate = requireCapabilities('go');
 
-describe('T2 — install + typecheck (all scenarios) [T2]', () => {
-  // One generated + installed scaffold per scenario, shared across every check.
+/**
+ * The two scenarios T2 actually executes. `root-only` proves install +
+ * structural checks on a bare scaffold (absence sentinel); `full-multi-stack`
+ * carries every workspace shape — 2×frontend / 2×worker / 2×go / 2×d1 — so a
+ * single shared install covers every T2 work item with per-instance
+ * assertions. Built once by `acceptance/global-setup.ts` and read here.
+ */
+const T2_SCENARIO_SLUGS = ['root-only', 'full-multi-stack'] as const;
+
+describe('T2 — install + typecheck (shared scaffolds) [T2]', () => {
+  // Shared scaffolds populated from globalSetup's fixture (no install here).
   const scaffolds = new Map<string, GeneratedScaffold>();
-  /** Scenarios whose `pnpm install` succeeded — checks below gate on this. */
-  const installed = new Set<string>();
-  /** Per-scenario install failure output, surfaced in the install `it`. */
-  const installFailure = new Map<string, string>();
 
   beforeAll(async () => {
     if (t2Gate.skip) return;
-    for (const scenario of SCENARIOS) {
-      // Phase 1 — generate WITH a lockfile so the install is frozen (§6.8).
-      const scaffold = await generateViaCreate(scenario, {
-        generateLockfile: true,
-      });
-      scaffolds.set(scenario.slug, scaffold);
-      // The one expensive T2 step — a real frozen install per scenario.
-      const result = await runCommand(
-        'pnpm',
-        ['install', '--frozen-lockfile'],
-        { cwd: scaffold.projectDir, timeout: 12 * 60_000 },
-      );
-      if (result.exitCode === 0) {
-        installed.add(scenario.slug);
-      } else {
-        installFailure.set(scenario.slug, result.output);
-      }
-    }
+    const shared = await loadSharedScaffolds();
+    scaffolds.set('root-only', shared.rootOnly);
+    scaffolds.set('full-multi-stack', shared.fullMultiStack);
   });
 
-  afterAll(async () => {
-    for (const scaffold of scaffolds.values()) {
-      await cleanupDir(scaffold.scenarioDir);
-    }
-  });
+  // No afterAll — globalSetup owns the shared scaffolds' lifecycle.
 
-  for (const scenario of SCENARIOS) {
+  const t2Scenarios: Scenario[] = T2_SCENARIO_SLUGS.map((slug) =>
+    getScenario(slug),
+  );
+
+  for (const scenario of t2Scenarios) {
     const { tsWorkspaces, goComponents, d1Databases } = workItemsFor(scenario);
 
     describe(scenario.slug, () => {
-      // ── Phase 1 — install ──────────────────────────────────────────────
+      // ── Phase 1 — shared scaffold smoke check ──────────────────────────
+      // globalSetup performed the actual `pnpm install --frozen-lockfile`
+      // before any test ran; here we just assert the fixture round-trip
+      // produced a usable scaffold for the suite that follows.
       it.skipIf(t2Gate.skip)(
-        `Phase 1 — pnpm install --frozen-lockfile (${t2Gate.reason})`,
+        `Phase 1 — shared scaffold ready (${t2Gate.reason})`,
         () => {
           const scaffold = scaffolds.get(scenario.slug);
           expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
           expect(
             scaffold!.hasLockfile,
             `${scenario.slug}: Phase 1 must generate a pnpm-lock.yaml`,
-          ).toBe(true);
-          expect(
-            installed.has(scenario.slug),
-            `${scenario.slug}: pnpm install --frozen-lockfile failed:\n` +
-              (installFailure.get(scenario.slug)?.slice(-4000) ?? '(no output)'),
           ).toBe(true);
         },
       );
@@ -430,10 +419,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${ws.id} — ${ws.script} (tsc) passes + did real work [Phase 2]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(
-              installed.has(scenario.slug),
-              `${scenario.slug}: install failed — cannot run ${ws.id} typecheck`,
-            ).toBe(true);
             const workspaceDir = path.join(scaffold.projectDir, ws.relDir);
 
             // §6.4 no-op proof — the workspace must actually HAVE TS source to
@@ -468,7 +453,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${ws.id} — ${ws.script} (tsc) catches a type error [Phase 3]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(installed.has(scenario.slug)).toBe(true);
             // `negativeCheck` copies the scaffold, applies the mutation to the
             // COPY, runs ONLY this check, asserts non-zero, discards the copy —
             // and THROWS if the mutated check exits 0 (a check that does not
@@ -506,7 +490,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${go.id} — go build ./... passes + did real work [Phase 2] (${goReason})`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(installed.has(scenario.slug)).toBe(true);
             const componentDir = path.join(scaffold.projectDir, go.relDir);
 
             // §6.4 no-op proof — the component must have ≥1 `.go` source.
@@ -532,7 +515,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${go.id} — go build ./... catches a syntax error [Phase 3]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(installed.has(scenario.slug)).toBe(true);
             const result = await negativeCheck(scaffold, spec, async (copy) => {
               await injectGoViolation(path.join(copy, go.relDir));
             });
@@ -560,7 +542,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${d1.id} — db:check passes over REAL migrations [Phase 2]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(installed.has(scenario.slug)).toBe(true);
             const d1Dir = path.join(scaffold.projectDir, d1.relDir);
 
             // `drizzle-kit check` on ZERO migrations is vacuous ("Everything's
@@ -591,7 +572,6 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
           `${d1.id} — db:check catches a corrupted journal [Phase 3]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            expect(installed.has(scenario.slug)).toBe(true);
             // The mutation generates ≥2 migrations then collides two snapshots'
             // `prevId` — `drizzle-kit check` must exit non-zero.
             const result = await negativeCheck(scaffold, spec, async (copy) => {
@@ -615,21 +595,25 @@ describe('T2 — install + typecheck (all scenarios) [T2]', () => {
     let tsCount = 0;
     let goCount = 0;
     let d1Count = 0;
-    for (const scenario of SCENARIOS) {
+    for (const scenario of t2Scenarios) {
       const { tsWorkspaces, goComponents, d1Databases } =
         workItemsFor(scenario);
       tsCount += tsWorkspaces.length;
       goCount += goComponents.length;
       d1Count += d1Databases.length;
     }
-    // Thresholds deliberately below observed counts so the suite stays stable.
-    expect(tsCount).toBeGreaterThanOrEqual(12); // ≥1 e2e per scenario
-    expect(goCount).toBeGreaterThanOrEqual(5); // go-only, multi-go×2, etc.
-    expect(d1Count).toBeGreaterThanOrEqual(3); // worker-plus-d1, full-stack, …
+    // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
+    //  - root-only: 1 e2e ts ws, 0 go, 0 d1
+    //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 d1 ts ws = 7 ts,
+    //    2 go, 2 d1
+    // Total: 8 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
+    expect(tsCount).toBeGreaterThanOrEqual(7);
+    expect(goCount).toBeGreaterThanOrEqual(2);
+    expect(d1Count).toBeGreaterThanOrEqual(2);
     console.log(
-      `[§6.3 T2] check inventory across ${SCENARIOS.length} scenarios — ` +
+      `[§6.3 T2] check inventory across ${t2Scenarios.length} shared scenarios — ` +
         `ts-typecheck/build=${tsCount} go-build=${goCount} ` +
-        `d1-db-check=${d1Count} | installs-succeeded=${installed.size} ` +
+        `d1-db-check=${d1Count} | scaffolds-loaded=${scaffolds.size} ` +
         `go-capability=${has('go') ? 'present' : 'MISSING'}`,
     );
   });

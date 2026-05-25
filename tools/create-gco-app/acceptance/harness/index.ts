@@ -38,6 +38,12 @@ export {
   type ScenarioDatabase,
 } from '../scenarios.js';
 
+// Pre-built shared scaffolds (globalSetup) — T2/T3 read from here.
+export {
+  loadSharedScaffolds,
+  type SharedScaffolds,
+} from './shared-scaffolds.js';
+
 // Phase 1 — generation (§6.1, §6.7).
 export {
   generateViaCreate,

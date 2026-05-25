@@ -1,24 +1,37 @@
 /**
  * Scenario matrix for the scaffold-and-execute acceptance suite.
  *
- * Source of truth: execution plan §9 "Verification". The plan's prose says
- * "the 13-scenario matrix" in several places (§6, §6.7), but the shell loop in
- * §9 enumerates exactly **12 distinct** scenarios:
+ * Two layers, by cost (execution plan §6):
  *
- *   root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
- *   frontend-only, multi-frontend, single-postgres, multi-postgres,
- *   multi-schema-d1, full-stack
+ *  - T1 (structural, no install) iterates the **12 §9 verification scenarios**:
  *
- * §6.7 also names a `multi-schema-d1` "per-DB db:check" assertion and the
- * earlier audit drafts listed a separate `one-schema-d1`. The 13th slot is the
- * `one-schema-d1` baseline (a single d1 with a single non-`public` schema) — a
- * near-duplicate of `worker-plus-d1` + one `addSchema`. We encode the **12
- * distinct §9 scenarios** here as the canonical matrix and intentionally do NOT
- * add a 13th; `multi-schema-d1` already exercises the multi-schema path.
+ *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
+ *      frontend-only, multi-frontend, single-postgres, multi-postgres,
+ *      multi-schema-d1, full-stack
  *
- * DISCREPANCY NOTE for the next agents: if a 13-scenario matrix is genuinely
- * required, add `one-schema-d1` here (worker:api + d1:main + an explicit
- * non-public schema) — but treat that as a deliberate decision, not a gap.
+ *    T1 is essentially free (scaffold-only), so broad scenario coverage there
+ *    catches per-shape conditional-generation bugs (the root-only audit
+ *    surfaced several of these — see docs/devkit/tmp/create-gco-app-root-only-
+ *    parity-review-2026-05-21.md).
+ *
+ *  - T2/T3 (install + execution, minutes-slow per scaffold) collapse to a
+ *    **2-scenario set**: `root-only` (the absence sentinel — catches "scaffold
+ *    works with nothing selected" bugs) plus `full-multi-stack` (the superset:
+ *    every component type ×2, every database type ×2, exercising every
+ *    per-instance assertion §6.7 needs in a single installed scaffold). T2 and
+ *    T3 share these two pre-installed scaffolds via the suite's `globalSetup`
+ *    — paying the ~12-min `pnpm install` cost once each instead of 12 + 6
+ *    times across files.
+ *
+ *    Rationale: T3 check tests are scenario-agnostic — `worker eslint` doesn't
+ *    care if there are 1 or 3 other components in the scaffold, only that a
+ *    worker exists to lint. The per-instance assertions F5/F13/F15 need ≥2
+ *    instances of each multi-type, which `full-multi-stack` provides.
+ *
+ * The 13th slot is `full-multi-stack`, NOT the `one-schema-d1` placeholder
+ * earlier audits considered — `multi-schema-d1` already exercises the
+ * multi-schema path at T1, and the T2/T3 economics make a single superset
+ * scaffold the right tool.
  */
 
 import type { ComponentType } from '../src/add.js';
@@ -58,9 +71,9 @@ export interface Scenario {
 }
 
 /**
- * The 12 distinct §9 verification scenarios, in the §9 enumeration order.
- * Re-scaffold each into its own isolated temp dir (NOT the shared
- * `.scaffolded-dev-app/`).
+ * The 12 §9 verification scenarios (T1 structural matrix) plus
+ * `full-multi-stack` (the T2/T3 superset). Re-scaffold each into its own
+ * isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
  */
 export const SCENARIOS: readonly Scenario[] = [
   {
@@ -169,6 +182,31 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
     databases: [{ type: 'd1', name: 'main' }],
     isMultiInstance: false,
+  },
+  {
+    slug: 'full-multi-stack',
+    description:
+      'Superset scenario for the shared T2/T3 install: 2 frontends + 2 ' +
+      'workers + 2 Go services + 2 D1 databases + 2 postgres databases. ' +
+      'Realistic dual-runtime shape (edge workers w/ D1, Go services w/ ' +
+      'postgres) used by both T2 and T3 so they pay one install cost between ' +
+      'them. Multi-instance everywhere so per-instance assertions (F5/F13/F15) ' +
+      'fire without needing a separate multi-* scaffold.',
+    components: [
+      { type: 'frontend', name: 'main' },
+      { type: 'frontend', name: 'admin' },
+      { type: 'worker', name: 'api' },
+      { type: 'worker', name: 'edge' },
+      { type: 'go', name: 'api' },
+      { type: 'go', name: 'worker' },
+    ],
+    databases: [
+      { type: 'd1', name: 'main' },
+      { type: 'd1', name: 'audit' },
+      { type: 'postgres', name: 'main' },
+      { type: 'postgres', name: 'analytics' },
+    ],
+    isMultiInstance: true,
   },
 ] as const;
 

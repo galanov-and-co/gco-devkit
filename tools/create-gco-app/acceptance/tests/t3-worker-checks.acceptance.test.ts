@@ -26,20 +26,18 @@
  *  - bundle-size:check parses the reported KB and asserts > 0.
  *  - compliance:licenses parses the scanned-package count.
  *
- * §6.7 — `multi-worker` asserts PER-INSTANCE: both `api` and `edge` workers
- * run their own checks.
+ * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
+ * `api`, `edge`); both instances assert independently.
  */
 
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countFilesRecursive,
   countEslintFiles,
   countLicensesScanned,
   countTotalTests,
-  generateViaCreate,
-  getScenario,
+  loadSharedScaffolds,
   mutations,
   parseBundleSizeKb,
   requireTier,
@@ -101,23 +99,9 @@ async function populateWorkerGenerated(
   }
 }
 
-/** Install a generated scaffold; throws on a non-zero install. */
-async function install(scaffold: GeneratedScaffold): Promise<void> {
-  const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-    cwd: scaffold.projectDir,
-    timeout: 12 * 60_000,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `worker-checks install failed (exit ${result.exitCode}):\n` +
-        result.output,
-    );
-  }
-}
-
 /**
  * Run the full worker check matrix against ONE worker instance of a scaffold.
- * `multi-worker` registers this twice (per §6.7 per-instance assertion).
+ * `full-multi-stack` registers this twice — once per §6.7 per-instance worker.
  */
 function workerChecks(
   getScaffold: () => GeneratedScaffold,
@@ -524,34 +508,15 @@ function workerChecks(
   });
 }
 
-describe('T3 — worker checks (single-worker) [T3]', () => {
+describe('T3 — worker checks per-instance (full-multi-stack, §6.7) [T3]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('single-worker'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 20 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+    const shared = await loadSharedScaffolds();
+    scaffold = shared.fullMultiStack;
   });
-  workerChecks(() => scaffold, 'api');
-});
-
-describe('T3 — worker checks per-instance (multi-worker, §6.7) [T3]', () => {
-  let scaffold: GeneratedScaffold;
-  beforeAll(async () => {
-    if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('multi-worker'), {
-      generateLockfile: true,
-    });
-    await install(scaffold);
-  }, 20 * 60_000);
-  afterAll(async () => {
-    if (scaffold) await cleanupDir(scaffold.scenarioDir);
-  });
-  // §6.7 — assert PER-INSTANCE: each of the two workers runs its own checks.
+  // §6.7 — both workers in full-multi-stack run their own checks. The shared
+  // scaffold is installed once by globalSetup and read-only across files.
   workerChecks(() => scaffold, 'api');
   workerChecks(() => scaffold, 'edge');
 });
