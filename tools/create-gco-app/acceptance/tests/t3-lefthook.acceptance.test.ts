@@ -234,16 +234,14 @@ const BAD_CSS =
   '.t3-css-probe { color: #FFF; COLOR: red; }\n';
 
 /**
- * A clean CSS file. The `color` property MUST come from a CSS variable —
- * `stylelint-declaration-strict-value` (`.stylelintrc.json` in
- * `templates/components/frontend/`) rejects every literal color (the rule's
- * `ignoreValues` list is only `inherit`, `transparent`, `currentcolor`, `0`,
- * `none`; `ignoreFunctions: true` allows any `var(...)` / `rgb(...)`).
- * `--color-primary` is defined in the frontend template's `@theme` block
- * (`templates/components/frontend/src/styles/global.css`), so the reference
- * resolves at lint time.
+ * A clean CSS file. Uses `currentcolor` — a keyword in the explicit
+ * `ignoreValues` list of `stylelint-declaration-strict-value`
+ * (`.stylelintrc.json` line 49) — so the strict-value rule passes
+ * without depending on `var(--...)` resolution. The payload deliberately
+ * avoids `var(...)` so it doesn't tickle `custom-property-pattern` at
+ * all, keeping the fixture decoupled from token-name conventions.
  */
-const CLEAN_CSS = '.t3-css-probe { color: var(--color-primary); }\n';
+const CLEAN_CSS = '.t3-css-probe { color: currentcolor; }\n';
 
 /**
  * Tsc error — pure type mismatch (TS2322) with no `as` escape hatches.
