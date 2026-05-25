@@ -35,7 +35,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -751,18 +751,6 @@ async function resetWorktree(worktree: string): Promise<void> {
       `per-hook reset failed: git clean -fd (exit ${clean.exitCode}):\n${clean.output}`,
     );
   }
-  // `packages/openapi/dist/` is gitignored, so neither `reset --hard HEAD`
-  // nor `clean -fd` (without `-x`) touches it — but the
-  // `openapi-codegen-check` BLOCKS test in this same describe rebuilds dist
-  // from a MUTATED `server.yaml`, and `runCheck` in openapi-build.ts throws
-  // without restoring dist. Without this explicit cleanup, the next hook's
-  // `make openapi-codegen-check` chain regenerates `pkg/api/*` from drifted
-  // dist and finds drift vs the baseline-committed `pkg/api/*`. Removing
-  // dist forces every consumer to rebuild it from the current (reset) spec.
-  await rm(path.join(worktree, 'packages', 'openapi', 'dist'), {
-    recursive: true,
-    force: true,
-  });
   // Also delete anything that origin received in a prior pre-push test — we
   // never want a pre-push BLOCKS test to land commits on `origin` and then the
   // next BLOCKS test see "Everything up-to-date" instead of the expected push.
