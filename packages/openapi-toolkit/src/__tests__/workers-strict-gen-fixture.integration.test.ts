@@ -46,3 +46,25 @@ describe("workers-strict-gen — manual handler fixture", () => {
     expect(result.status, output).toBe(0);
   });
 });
+
+describe("workers-strict-gen — manual-only fixture", () => {
+  // Guards the corner where operations=0 but manual>=1. The streamlined
+  // emission must satisfy `noUnusedLocals` / `noUnusedParameters` /
+  // `verbatimModuleSyntax` — none of which the unit-level shape assertions
+  // can prove on their own.
+  it("tsc passes on the streamlined manual-only emission", () => {
+    const MANUAL_ONLY_FIXTURE_DIR = path.join(
+      __dirname,
+      "fixtures",
+      "manual-only",
+    );
+    const result = spawnSync(
+      TSC_BIN,
+      ["--noEmit", "-p", MANUAL_ONLY_FIXTURE_DIR],
+      { encoding: "utf8" },
+    );
+
+    const output = (result.stdout ?? "") + (result.stderr ?? "");
+    expect(result.status, output).toBe(0);
+  });
+});
