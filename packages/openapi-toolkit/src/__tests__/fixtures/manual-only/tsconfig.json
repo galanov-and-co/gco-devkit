@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "moduleResolution": "bundler",
+    "module": "ESNext",
+    "target": "es2022",
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "ignoreDeprecations": "6.0",
+    "baseUrl": ".",
+    "paths": {
+      "hono": ["./vendor/hono.d.ts"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "edge.strict.gen.ts",
+    "env.ts"
+  ]
+}

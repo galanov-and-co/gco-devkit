@@ -809,16 +809,36 @@ describe("generateStrictContract — empty surface", () => {
     );
   });
 
-  it("manual-only surface: still emits full module (MANUAL_OPERATIONS const)", () => {
-    // Guard against an overly-eager empty branch: manual-only must NOT take
-    // the empty-surface fast path.
+  it("manual-only surface: emits streamlined module (no operation-derived imports)", () => {
+    // When operations=0 but manual>=1, the generator must drop every
+    // operation-derived symbol (zod, zValidator, ContentfulStatusCode,
+    // result-type aliases) — those produce TS6133/TS2306 with no operations
+    // to consume them. It must keep `registerEdgeRoutes` (worker entry
+    // templates call it) with underscore-prefixed unused params so
+    // `noUnusedParameters` is satisfied.
     const manual: ManualOperationEntry[] = [
       { operationId: "streamData", path: "/data/stream", method: "get" },
     ];
     const output = generateStrictContract([], OPTIONS, manual);
+
     expect(output).toContain("MANUAL_OPERATIONS");
+
+    // Must NOT take the trivial empty-surface fast path.
     expect(output).not.toBe(
       "// GENERATED — DO NOT EDIT — run `pnpm openapi:codegen`\nexport {};\n",
     );
+
+    // No operation-derived symbols leak through.
+    expect(output).not.toContain("zValidator");
+    expect(output).not.toContain("ContentfulStatusCode");
+    expect(output).not.toContain("from 'zod'");
+
+    // `EdgeStrictHandlers` is declared empty (no members).
+    expect(output).toContain("export type EdgeStrictHandlers = {\n};");
+
+    // The public `registerEdgeRoutes` API is preserved with underscore-
+    // prefixed unused params.
+    expect(output).toContain("_app: Hono<AppBindings>");
+    expect(output).toContain("_h: EdgeStrictHandlers");
   });
 });

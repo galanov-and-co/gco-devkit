@@ -245,16 +245,43 @@ export function generateStrictContract(
   options: GeneratorOptions,
   manual: ManualOperationEntry[] = [],
 ): string {
-  // Empty-surface fast path: when there are no strict operations AND no manual
-  // operations, emit a trivial valid TypeScript module. Emitting the usual
-  // imports + `registerEdgeRoutes(app, h)` signature would leave every symbol
-  // and parameter unused (TS6133) and the zod import would point at a
-  // non-module empty file (TS2306). A freshly-scaffolded worker with an empty
-  // `edge.yaml` hits exactly this case.
-  if (operations.length === 0 && manual.length === 0) {
+  // Operations-empty fast paths. When there are no strict operations, every
+  // operation-derived symbol (`z` import, zod symbol block, errors import,
+  // `ContentfulStatusCode`, `zValidator`, `EdgeStrictHandlers` members,
+  // result-type aliases, route registrations) collapses to nothing —
+  // emitting them anyway leaves them unused (TS6133) and the empty zod
+  // import would point at a non-module empty file (TS2306). Split by manual
+  // presence:
+  //   - operations=0 && manual=0  → trivial `export {};` module.
+  //   - operations=0 && manual>=1 → streamlined module that keeps the
+  //     `registerEdgeRoutes` public API (worker entry templates call it)
+  //     with underscore-prefixed unused params, and the `MANUAL_OPERATIONS`
+  //     const that surfaces the manual handler table.
+  const banner = `// GENERATED — DO NOT EDIT — run \`pnpm openapi:codegen\`\n`;
+  if (operations.length === 0) {
+    if (manual.length === 0) {
+      return banner + `export {};\n`;
+    }
+    const { envImportPath } = options;
+    const manualConstOnly =
+      `\nexport const MANUAL_OPERATIONS = [\n` +
+      manual
+        .map(
+          (op) =>
+            `  { operationId: '${op.operationId}', path: '${op.path}', method: '${op.method}' },`,
+        )
+        .join("\n") +
+      `\n] as const;\n`;
     return (
-      `// GENERATED — DO NOT EDIT — run \`pnpm openapi:codegen\`\n` +
-      `export {};\n`
+      banner +
+      `import type { Hono } from 'hono';\n` +
+      `import type { AppBindings } from '${envImportPath}';\n` +
+      `\n` +
+      `export type EdgeStrictHandlers = {\n};\n` +
+      `\n` +
+      `export function registerEdgeRoutes(_app: Hono<AppBindings>, _h: EdgeStrictHandlers): void {\n` +
+      `}\n` +
+      manualConstOnly
     );
   }
 
