@@ -223,6 +223,96 @@ function workerChecks(
       ).not.toBe(0);
     }, 10 * 60_000);
 
+    // ── lint:tsc on codegened output ─────────────────────────────────────
+    // §6.4 — `t2-install-and-typecheck` runs lint:tsc BEFORE codegen, so
+    // `src/generated/` is empty at that point (vacuous pass on the
+    // generator's output). This pair runs lint:tsc AFTER codegen and proves
+    // it actually visited the generated dir + src/. Closes the gap that let
+    // the 0f7ab7c (validator emission) and 3e03457 (empty-spec) TS errors
+    // land without a regression test for the path a real user runs every
+    // time they edit a spec.
+    it.skipIf(gate.skip)(
+      'lint:tsc — passes after openapi:codegen; visits worker-local files [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        await populateWorkerGenerated(scaffold, name);
+
+        const workerLocalDir = path.join(scaffold.projectDir, workerDir(name));
+        // Go through the scaffold's own `lint:tsc` script (templates/
+        // components/worker/package.json.eta:18 — `tsc --noEmit`) so a
+        // future script change cannot silently bypass the suite. pnpm
+        // appends extra positional args to the script command (an explicit
+        // `--` separator would be forwarded literally to tsc, which
+        // rejects it as TS5023 "Unknown compiler option '--'.").
+        const result = await runCommand(
+          'pnpm',
+          ['run', 'lint:tsc', '--listFiles'],
+          { cwd: workerLocalDir, timeout: 8 * 60_000 },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} lint:tsc failed on a freshly-codegened worker:\n` +
+            result.output.slice(-2000),
+        ).toBe(0);
+
+        // §6.4 no-op proof — tsc with `--listFiles` prints every visited
+        // file on its own line. Count workspace-local paths (under the
+        // worker dir, NOT in node_modules) and cross-check against the
+        // worker's own `src/` tree. A short-circuit ("no inputs") would
+        // print nothing AND exit non-zero; this test catches the slow
+        // erosion case where tsc's `include` drifts away from generated/
+        // and silently checks fewer files than the user expects.
+        const listedWorkerFiles = result.stdout
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => line.startsWith(workerLocalDir))
+          .filter((line) => !line.includes('/node_modules/'));
+        const srcFiles = await countFilesRecursive(
+          path.join(workerLocalDir, 'src'),
+        );
+        expect(
+          listedWorkerFiles.length,
+          `worker ${name} lint:tsc visited only ${listedWorkerFiles.length} ` +
+            `worker-local file(s) — must visit ≥${srcFiles} (src + ` +
+            `generated). A vacuous pass on an empty include is the §6.4 ` +
+            `shape this test catches.\n` +
+            `stdout tail:\n${result.stdout.slice(-1500)}`,
+        ).toBeGreaterThanOrEqual(srcFiles);
+      },
+      14 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'lint:tsc — fails on a TS6133 in a generated file [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await populateWorkerGenerated({ projectDir: copy }, name);
+            await mutations.mutateWorkerCodegenTsc6133(copy, name);
+            return runCommand('pnpm', ['run', 'lint:tsc'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `worker-${name}-lint-tsc-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} lint:tsc must FAIL on a TS6133 in a generated file`,
+        ).not.toBe(0);
+        // Pin the specific error class — bare exit-non-zero could come from
+        // a missing tsc binary or a config error.
+        expect(
+          result.output,
+          `worker ${name} lint:tsc must report TS6133 specifically:\n` +
+            result.output.slice(-1500),
+        ).toContain('error TS6133');
+      },
+      14 * 60_000,
+    );
+
     // ── openapi:codegen:check ────────────────────────────────────────────
     it.skipIf(gate.skip)(
       'openapi:codegen:check — passes with non-empty generated dir [Phase 2]',
