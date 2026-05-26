@@ -791,21 +791,52 @@ function hookProtocol(mode: GenerationMode): void {
       // `make quality` short-circuits on codegen drift. `ensureGoToolsOnPath`
       // already added `oapi-codegen`/`sqlc` to `process.env.PATH` for spawned
       // children. Mirrors `t3-ci-execution.acceptance.test.ts:170-188`.
-      await runCommand('pnpm', ['run', 'openapi:codegen'], {
-        cwd: worktree,
-        timeout: 12 * 60_000,
-      });
+      // Each step's exit code is checked individually: the Fix 14 (commit
+      // 4e09712) symptom — `packages/openapi/dist/server.yaml` not written
+      // in add-mode — manifested as a silent failure of the per-Go `make
+      // openapi-codegen` step. The prime appeared to succeed; the real
+      // breakage only surfaced ~20 hooks later in `api-quality > FIRES`.
+      // Fail-fast at the prime points the diagnosis at the right step.
+      const rootCodegen = await runCommand(
+        'pnpm',
+        ['run', 'openapi:codegen'],
+        { cwd: worktree, timeout: 12 * 60_000 },
+      );
+      if (rootCodegen.exitCode !== 0) {
+        throw new Error(
+          `lefthook prime failed: root pnpm openapi:codegen ` +
+            `(exit ${rootCodegen.exitCode}):\n${rootCodegen.output}`,
+        );
+      }
       for (const comp of scaffold.scenario.components) {
         if (comp.type === 'go') {
-          await runCommand('make', ['openapi-codegen'], {
+          const goCodegen = await runCommand('make', ['openapi-codegen'], {
             cwd: path.join(worktree, 'server', comp.name),
             timeout: 6 * 60_000,
           });
+          if (goCodegen.exitCode !== 0) {
+            throw new Error(
+              `lefthook prime failed: make openapi-codegen for ` +
+                `go/${comp.name} (exit ${goCodegen.exitCode}):\n` +
+                goCodegen.output,
+            );
+          }
         } else if (comp.type === 'worker') {
-          await runCommand('pnpm', ['run', 'openapi:codegen'], {
-            cwd: path.join(worktree, 'edge', 'workers', comp.name),
-            timeout: 6 * 60_000,
-          });
+          const workerCodegen = await runCommand(
+            'pnpm',
+            ['run', 'openapi:codegen'],
+            {
+              cwd: path.join(worktree, 'edge', 'workers', comp.name),
+              timeout: 6 * 60_000,
+            },
+          );
+          if (workerCodegen.exitCode !== 0) {
+            throw new Error(
+              `lefthook prime failed: pnpm openapi:codegen for ` +
+                `worker/${comp.name} (exit ${workerCodegen.exitCode}):\n` +
+                workerCodegen.output,
+            );
+          }
         }
       }
 
