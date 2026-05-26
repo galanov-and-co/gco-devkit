@@ -196,6 +196,22 @@ interface HookSpec {
    * glob → always runs); NO-OP-SAFE is not applicable.
    */
   readonly globlessPrePush?: boolean;
+  /**
+   * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
+   * test's command output. Pre `68d9211`, the add-mode root `package.json`
+   * lacked `openapi:codegen:check`, so pnpm exited 1 with `Command
+   * "openapi:codegen:check" not found.` and the BLOCKS assertion (a bare
+   * `exitCode !== 0` check) accepted the missing-script error as proof the
+   * hook blocked — but the drift path was never executed. Universal
+   * negatives (`ERR_PNPM_NO_SCRIPT` / `Command "X" not found.`) are applied
+   * automatically; this field encodes per-hook positives (`mustContain`)
+   * and additional negatives (`mustNotContain`) so a future regression of
+   * the same shape fails loudly instead of vacuously passing.
+   */
+  readonly blocksOutputAssert?: {
+    readonly mustContain?: readonly string[];
+    readonly mustNotContain?: readonly string[];
+  };
 }
 
 /**
@@ -377,6 +393,15 @@ func   TestT3BadProbe( t *testing.T )   {
  */
 const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — T3 lefthook BLOCKS drift probe (overwritten by the
 # acceptance test; baseline is restored on per-hook reset).
+#
+# The 2xx response carries an inline application/json schema. Earlier
+# versions omitted the content block — workers-strict-gen REQUIRES
+# application/json content on every 2xx (parseOperations throws
+# 'Operation "<id>": 2xx response must have application/json content').
+# Without it, the hook's codegen STEP errored before the diff ran, the
+# hook exited non-zero on a codegen-side error, and the §6.5 BLOCKS
+# assertion passed vacuously (the drift path was never exercised). A
+# valid spec lets codegen complete and the diff become the BLOCKER.
 openapi: 3.0.3
 info:
   title: t3-edge-probe
@@ -389,6 +414,14 @@ paths:
       responses:
         "200":
           description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
 components:
   schemas: {}
 `;
@@ -484,6 +517,10 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-tsc-noop.md',
       nonMatchingContent: '# t3 tsc no-op\n',
     },
+    // tsc emits `error TS<code>` on every diagnostic; presence proves tsc
+    // ran and reported a real type error rather than the hook exiting on a
+    // missing binary or config issue.
+    blocksOutputAssert: { mustContain: ['error TS'] },
   },
   {
     name: 'main-lint-astro',
@@ -511,6 +548,10 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-unit-noop.md',
       nonMatchingContent: '# t3 unit no-op\n',
     },
+    // Vitest prints `FAIL <path>` on every failing test file; presence
+    // proves vitest actually ran a test that failed (rather than the runner
+    // failing to spawn).
+    blocksOutputAssert: { mustContain: ['FAIL'] },
   },
   // ── worker `api` pre-commit ────────────────────────────────────────────────
   {
@@ -557,6 +598,7 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-worker-tsc-noop.md',
       nonMatchingContent: '# t3 worker tsc no-op\n',
     },
+    blocksOutputAssert: { mustContain: ['error TS'] },
   },
   {
     name: 'api-test-unit',
@@ -571,6 +613,7 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-worker-unit-noop.md',
       nonMatchingContent: '# t3 worker unit no-op\n',
     },
+    blocksOutputAssert: { mustContain: ['FAIL'] },
   },
   // ── Project-wide pre-commit ────────────────────────────────────────────────
   {
@@ -601,6 +644,14 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-openapi-noop.md',
       nonMatchingContent: '# t3 openapi no-op\n',
     },
+    // The worker-side `generate-check.mjs` emits "generated Workers OpenAPI
+    // artifacts are out of date" on drift (templates/components/worker/
+    // scripts/generate-check.mjs:84). The `edge.yaml` fixture is the worker-
+    // owned drift carrier — see the fixture commentary above — so the worker
+    // check is the one that fires. The "out of date" substring is shared
+    // with the Go Makefile's drift message (templates/components/go/
+    // Makefile.eta:33) — either source satisfies the assertion.
+    blocksOutputAssert: { mustContain: ['out of date'] },
   },
   // ── go `api` pre-push ──────────────────────────────────────────────────────
   {
@@ -617,6 +668,12 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-go-noop.md',
       nonMatchingContent: '# t3 go no-op\n',
     },
+    // `make: ***` is GNU make's error-prefix on any failing recipe (e.g.
+    // `make: *** [Makefile:N: quality] Error 1`). It proves make actually
+    // ran the recipe and a sub-tool exited non-zero — distinguishes a real
+    // gofmt/golangci-lint violation from `make: command not found` or a
+    // missing Makefile target.
+    blocksOutputAssert: { mustContain: ['make: ***'] },
   },
   // ── frontend pre-push: performance budgets ─────────────────────────────────
   {
@@ -1007,6 +1064,38 @@ function registerGlobbedHookTests(
           result.exitCode,
           `${spec.name} should have BLOCKED on a violating staged file:\n${result.output.slice(-2000)}`,
         ).not.toBe(0);
+
+        // §6.5 anti-vacuity: a bare `exitCode !== 0` accepts the
+        // missing-script shape (`ERR_PNPM_NO_SCRIPT` / `Command "X" not
+        // found.`) — exactly how pre-`68d9211` the `openapi-codegen-check`
+        // BLOCKS test passed without ever executing the drift-detection
+        // path. Reject those markers UNIVERSALLY (every hook) and apply
+        // per-spec positives where the failing tool has a distinctive
+        // signature.
+        const universalNegatives = [
+          'ERR_PNPM_NO_SCRIPT',
+          'Command "',
+          '" not found.',
+        ];
+        const extraNegatives = spec.blocksOutputAssert?.mustNotContain ?? [];
+        for (const needle of [...universalNegatives, ...extraNegatives]) {
+          expect(
+            result.output,
+            `${spec.name} BLOCKS output must NOT contain ` +
+              `${JSON.stringify(needle)} — that is a missing-tool / ` +
+              `missing-script exit, not a real command failure:\n` +
+              result.output.slice(-1500),
+          ).not.toContain(needle);
+        }
+        for (const needle of spec.blocksOutputAssert?.mustContain ?? []) {
+          expect(
+            result.output,
+            `${spec.name} BLOCKS output must contain ` +
+              `${JSON.stringify(needle)} to prove the underlying tool ` +
+              `actually ran and failed:\n` +
+              result.output.slice(-1500),
+          ).toContain(needle);
+        }
       },
       16 * 60_000,
     );
