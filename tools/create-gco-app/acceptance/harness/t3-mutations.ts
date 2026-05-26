@@ -531,6 +531,39 @@ export async function mutateWorkerCodegenDrift(
   );
 }
 
+/**
+ * worker `lint:tsc` ← prepend an unused local to a generated file to trigger
+ * TS6133 under `noUnusedLocals`. The Phase-3 partner of the new lint:tsc
+ * post-codegen Phase-2 proof — exercises the path a real user hits when a
+ * generated file regresses into unused-symbol shape (the failure mode
+ * 0f7ab7c + 3e03457 closed for empty / manual-only specs).
+ */
+export async function mutateWorkerCodegenTsc6133(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const genDir = path.join(
+    projectDir,
+    workerDir(name),
+    'src',
+    'generated',
+    'orval',
+  );
+  const files = await listTsRecursive(genDir);
+  if (files.length === 0) {
+    missing(`${genDir}/*.ts (no generated orval artifacts to inject TS6133)`);
+  }
+  const target = files[0]!;
+  const original = await readFile(target, 'utf-8');
+  await writeFile(
+    target,
+    '// T3 Phase-3 negative — unused local triggers TS6133.\n' +
+      'const __t3UnusedConst: number = 1;\n' +
+      original,
+    'utf-8',
+  );
+}
+
 /** worker `test:unit` ← a failing unit test. */
 export async function mutateWorkerTestUnit(
   projectDir: string,
