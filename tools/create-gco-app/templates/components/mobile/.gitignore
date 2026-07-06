@@ -1,0 +1,39 @@
+# Expo / Metro
+.expo/
+dist/
+web-build/
+expo-env.d.ts.bak
+
+# Continuous Native Generation output — regenerated from app.config.ts + config
+# plugins, never hand-edited or committed (design §4).
+/ios/
+/android/
+
+# Native / build
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# Debug / logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+
+# Env (the .example is committed; real values are not)
+.env
+.env*.local
+
+# Generated OpenAPI client (design §5.8, Phase 4)
+src/generated/
+
+# Coverage
+coverage/

@@ -300,11 +300,13 @@ function groupComponents(scenario: Scenario): {
   frontend?: string[];
   worker?: string[];
   go?: string[];
+  mobile?: string[];
 } {
-  const grouped: { frontend: string[]; worker: string[]; go: string[] } = {
+  const grouped: { frontend: string[]; worker: string[]; go: string[]; mobile: string[] } = {
     frontend: [],
     worker: [],
     go: [],
+    mobile: [],
   };
   for (const comp of scenario.components) {
     grouped[comp.type].push(comp.name);
@@ -313,6 +315,7 @@ function groupComponents(scenario: Scenario): {
     ...(grouped.frontend.length > 0 ? { frontend: grouped.frontend } : {}),
     ...(grouped.worker.length > 0 ? { worker: grouped.worker } : {}),
     ...(grouped.go.length > 0 ? { go: grouped.go } : {}),
+    ...(grouped.mobile.length > 0 ? { mobile: grouped.mobile } : {}),
   };
 }
 

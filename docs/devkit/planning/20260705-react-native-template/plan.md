@@ -1,0 +1,412 @@
+# React Native Mobile Component Type — Execution Plan
+
+**Created:** 2026-07-05
+**Status:** Planned
+**Facets Affected:** create-gco-app (CLI + templates), devkit `.github` workflows, configs/renovate, docs/gco, gco-doctor, acceptance suite
+
+---
+
+## Executive Summary
+
+The approved design ([design.md](./design.md), decisions locked 2026-07-05) defines a `mobile` component type
+(Expo/React Native) matching the existing guardrail baseline. This plan implements it end to end: scaffolder
+plumbing, the mobile template subtree, testing toolchain, CI/CD with EAS (free-tier posture, store-first
+releases), OpenAPI client codegen, dependency governance (Renovate Expo freeze), docs corpus, gco-doctor
+checks, and acceptance-suite coverage. Six implementation phases ordered by dependency, then a mandatory
+final review. Design rationale is NOT restated here — each phase references its design.md sections.
+
+## Change Overview
+
+- **create-gco-app**: new component type `mobile` (`mobile/<name>` path, no DB binding, compose opt-out,
+  pnpm workspace member), full template subtree, lefthook hooks, per-instance CI workflow rendering
+- **Devkit `.github`**: new reusable mobile CI workflow under `workflows/common/`
+- **configs/renovate**: Expo-coupled package freeze in shared preset + devkit-local re-enable/group override
+- **docs/gco**: `rules/mobile/` + `how-to/mobile/` (lean, per documentation.md) + INDEX update
+- **gco-doctor**: mobile placeholder/assets checks
+- **Acceptance**: `mobile-only` scenario, mobile ×2 in `full-multi-stack`, T1/T2/T3 coverage per design §9
+- **Intentionally unchanged**: root `AGENTS.md`/`CLAUDE.md`/`.claude/settings.json` (design §5.18), root `e2e/` package (web-Playwright, no per-type enumeration), `gco-doctor.yml` workflow (repo-wide, picks mobile up automatically)
+
+## Phases
+
+### Phase 1: Scaffolder plumbing + core mobile template
+
+**Scope:** `mobile` becomes an end-to-end scaffoldable component type: CLI wiring, cross-cutting updaters,
+and the core template subtree (app skeleton, type safety, lint/format, Metro/pnpm wiring). Starts with an
+empirical de-risk spike. Design refs: §4, §5.1, §5.2, §5.7 (theme tokens), §5.9, §5.17, §9.
+
+**Knowledge & Skills:**
+
+- [design.md](./design.md) §5.1/§5.2 — fact-checked tsconfig extends order + ESLint composition contract (do not deviate)
+- `docs/gco/rules/tech-stack.md` — monorepo layout conventions the scaffold must respect
+- `tools/create-gco-app/src/add.ts` + `src/create.ts` — the create/add symmetry contract (`afterAdd` dispatch)
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 1.1 | **Spike (throwaway, timeboxed to ~half a day):** hand-build a minimal Expo SDK app in scratch space inside a pnpm workspace; empirically verify tsconfig extends order compiles, ESLint composition loads without `Cannot redefine plugin`, Metro resolves through pnpm symlinks, `jest-expo` runs. Record deltas against design §5.1/§5.2/§5.17 in this plan's Open Questions before proceeding | pending |
+| 1.2 | Pin mobile deps in `tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml` catalog: `expo` (current SDK), `react-native`, `expo-router`, `eslint-config-expo`, `jest-expo`, `jest`, `@testing-library/react-native`, `msw`, `@sentry/react-native`, supporting types | pending |
+| 1.3 | CLI wiring: `Component['type']` union (`src/engine/template.ts`), `COMPONENT_TYPES` (`src/commands/add.ts`), `--mobile` flag + multiselect + default name (`src/commands/create.ts`), `resolveComponentPath` → `mobile/<name>`, `bindableDbType('mobile') → none` (`src/add.ts`), shell completion + help text (`src/commands/complete.ts`, `help.ts`) | pending |
+| 1.4 | Cross-cutting updaters: `workspace.ts` (join), `compose.ts` (explicit no-op case + comment), `release-please.ts` (`node` release type) — verify create/add symmetry via the `afterAdd` dispatch table | pending |
+| 1.5 | **Silent-gate audit:** the fixed-shape `hasComponentType: {frontend, worker, go}` literals (`add.ts:365`, `create.ts:231`, `create.ts:458`, `workflows.ts:95`) and `.eta` `c.type === '...'` filters do NOT fail typecheck when `mobile` is absent — mobile-gated root rendering would silently no-op. Audit every such surface; decide explicitly whether mobile joins `hasComponentType` or stays components-array-driven, and record the decision in this plan | pending |
+| 1.6 | Template subtree `templates/components/mobile/`: `package.json.eta` (catalog deps; scripts: `dev`, `format:*`, `lint:all/code/tsc`, `test:unit/integration/e2e`, `quality:local`, `compliance:licenses`, `prebuild:check`), `app.config.ts.eta` (identity: name/slug/scheme/bundle ID from org+project, `version` from package.json, placeholder markers for doctor), `tsconfig.json` (§5.1 extends order + typed-routes include), `eslint.config.js.eta` (§5.2 composition — no re-registration of Expo-provided plugins), `prettier.config.cjs`, `metro.config.js` (pnpm monorepo wiring), `babel.config.js`, `expo-env.d.ts`, `.env.example` (EXPO_PUBLIC_* + LAN-IP note), placeholder icon/splash assets (hash-known for doctor), `src/` skeleton: `app/` (thin Expo Router routes), `src/modules/.gitkeep`, `src/theme/` typed tokens module, `src/utils/` | pending |
+| 1.7 | Scaffolder unit tests: path resolution, manifest write, template render output for `create` and `add`, compose absence, release-please entry, and the 1.5 audit outcomes (mobile-gated surfaces render/skip as decided) | pending |
+
+**Definition of Done:**
+
+- [ ] `create-gco-app create --mobile app ...` and `add mobile app` both produce the same on-disk shape (manifest, workspace, no compose service)
+- [ ] In a scaffolded project: `pnpm install`, `lint:all`, `lint:tsc` all pass inside the mobile package
+- [ ] Spike deltas (if any) recorded as plan amendments in Open Questions; any delta contradicting a locked design decision is escalated to the user BEFORE design.md is touched
+- [ ] Scaffolder unit tests green
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/create-gco-app build && pnpm -C tools/create-gco-app test`
+- [ ] Manual: scaffold mobile+worker project to a temp dir with `dev use-local-deps`, run the mobile package's quality scripts
+- [ ] Existing T1 acceptance still green (`GCO_SKIP_SHARED_SCAFFOLDS=1` fast loop)
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [x] Implemented
+  `impl-p1` — 2026-07-06
+  Steps 1.2–1.7 (1.1 spike done separately). CLI union + updaters + `templates/components/mobile/` (22 files) + named `catalogs.mobile` (Expo pins + ESLint 9). Gates: create-gco-app unit 258/258 (incl. new `mobile.integration.test.ts`), tsc+eslint clean, scaffolded mobile pkg `pnpm install`/`lint:tsc`/`lint:all` green. 1.5 audit → mobile stays array-driven. Bundle-ID resolved to `co.galanov.<project>.<component>`. T1 lone suite-fail confirmed component-agnostic (`GCO_SKIP_SHARED_SCAFFOLDS=1` setup throw, verified in `harness/shared-scaffolds.ts`).
+- [x] Reviewed
+  `review-p1` — 2026-07-06
+  Independent review: CHANGES REQUESTED (no Must Fix; 2 Should Fix + 3 cleanups) → fix cycle 1 by `impl-p1` → **APPROVE**. Verified create/add parity, §5.1/§5.2 conformance, 1.5 audit soundness, bundle-ID retarget + digit-guard, dead-template revert, `@eslint/js` drop, D1 ungated-`unrs-resolver` (necessary for `add mobile` symmetry — reviewer withdrew its initial gating claim). Gates re-run independently: 258/258, tsc/eslint clean.
+
+### Phase 2: Testing toolchain + git hooks
+
+**Scope:** Jest (unit + integration) with RNTL and MSW, coverage gates, architecture fitness test, Maestro
+smoke flows, lefthook mobile hooks. Design refs: §5.3, §5.4, §5.5, §5.10.
+
+**Knowledge & Skills:**
+
+- [design.md](./design.md) §5.3–§5.5, §5.10
+- `templates/components/worker/tests/architecture.unit.test.ts.eta` — the fitness-test pattern to port
+- `src/scaffold/project-files/lefthook.ts` — hook builder pattern (`buildWorkerHooks` as the shape to mirror)
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 2.1 | Jest configs (thin, per design principle 5): `jest.config.js` on `jest-expo` preset; unit/integration split honoring `*.unit.test.tsx` / `*.integration.test.ts` filename convention; coverage 90/90/90/90 scoped to `src/modules/**` + `src/utils/**`, excluding `app/` routes and generated code | pending |
+| 2.2 | Seed tests: theme-tokens unit test (real coverage of the one shipped logic module), RNTL render smoke test, MSW self-proof integration test (`msw/native`, mirrors frontend's `msw-setup` pattern) | pending |
+| 2.3 | Architecture fitness test ported from worker (Jest flavor): no cross-module deep imports, no circular module deps; passes trivially at zero modules | pending |
+| 2.4 | `.maestro/smoke.yaml` launch-happy-path flow + `test:e2e` script (Maestro CLI assumed on PATH; documented in how-to, Phase 5) | pending |
+| 2.5 | `buildMobileHooks()` in `lefthook.ts` (pre-commit: format, lint-code, lint-tsc, test-unit; glob-scoped to the component; no pre-push) + wire into updater switch + unit tests for both create and add paths | pending |
+| 2.6 | Verify `local/test-filename-pattern` + `local/module-boundary` fire in the scaffolded app (wired in Phase 1 eslint config; assert via unit test fixture) | pending |
+
+**Definition of Done:**
+
+- [ ] `test:unit` and `test:integration` pass in a scaffolded app with >0 tests each
+- [ ] Coverage gate fails when a covered file drops below threshold (spot-check by mutation)
+- [ ] Hooks appear in generated `lefthook.yml` identically for create and add flows
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/create-gco-app build && pnpm -C tools/create-gco-app test`
+- [ ] Manual: commit in a scaffolded repo triggers mobile pre-commit hooks; non-mobile file commit skips them
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+### Phase 3: CI/CD, release, OTA, Sentry
+
+**Scope:** Reusable mobile CI workflow in devkit, per-instance thin-caller CI template, manual deploy
+workflow (EAS build/submit, store-first posture, OTA lane), nightly Android E2E job, `eas.json`, Sentry
+wiring (SDK init, breadcrumb log wrapper, release + sourcemap steps). Design refs: §5.11–§5.14, §5.16, §10.
+
+**Knowledge & Skills:**
+
+- [design.md](./design.md) §5.11–§5.14, §5.16 + [observability strategy](../20260705-observability-strategy/strategy.md) (Phase 1 scope only)
+- `docs/gco/rules/devops/cicd.md` — reusable-workflow architecture, artifact/concurrency conventions
+- `src/scaffold/project-files/workflows.ts` — `COMPONENT_WORKFLOW_TYPES` per-instance rendering mechanics
+- `.github/workflows/common/` in this repo — existing reusable workflow patterns to match
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 3.1 | Reusable workflow `gco-devkit/.github/workflows/common/mobile/ci.yml` (per-type subdirectory convention, matching `common/{frontend,workers,go}/ci.yml`): install → `lint:all` → `test:unit` → `test:integration` → `expo-doctor` — all on `ubuntu-latest`; inputs mirror existing `service-path`/`service-name` convention | pending |
+| 3.2 | Template thin callers `templates/.github/workflows/mobile/ci.yml.eta` (per instance, paths-filtered) + register `mobile` in `COMPONENT_WORKFLOW_TYPES`; audit `common/*` templates for mobile impact (release.yml deploy matrix stays frontend-only; e2e-ci matrix unchanged) | pending |
+| 3.3 | `templates/.github/workflows/mobile/e2e-android.yml.eta`: nightly + manual trigger, non-blocking; KVM emulator action, APK built on-runner via prebuild + Gradle (no EAS quota), Maestro flows; Gradle caching | pending |
+| 3.4 | `templates/.github/workflows/mobile/deploy.yml.eta` (per type, manual-only): staging → EAS build `preview` profile + internal distribution; production → `production` profile + `--auto-submit`; separate OTA-publish job (explicit opt-in input, per store-first decision §10.3) with Sentry sourcemap upload step; Sentry release created from release-please tag | pending |
+| 3.5 | `eas.json.eta` (development / preview / production profiles, `autoIncrement: true`), `expo-updates` config in `app.config.ts` (channels, `runtimeVersion: appVersion` policy) | pending |
+| 3.6 | Sentry in template app: `@sentry/react-native` + Expo config plugin, init with release/environment, DSN-unset = disabled, breadcrumb log wrapper module (`src/utils/log.ts`), EAS Build sourcemap auto-upload config | pending |
+
+**Definition of Done:**
+
+- [ ] Two mobile instances render two `mobile-<name>-ci.yml` files + one `mobile-deploy.yml`
+- [ ] All rendered workflow YAML parses (unit-test the rendered output; no live CI run required)
+- [ ] Scaffolded app boots with DSN unset (no Sentry network activity) and initializes Sentry when set
+- [ ] Deploy workflow structure enforces manual trigger + store-first (OTA is an explicit input, not default)
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/create-gco-app build && pnpm -C tools/create-gco-app test` (workflow render unit tests included)
+- [ ] actionlint / YAML-parse validation of the hand-written reusable workflow (not covered by acceptance, which exercises scaffolded thin callers only)
+- [ ] Manual: `expo-doctor` passes in scaffolded app; `eas build --profile development --local --platform android` succeeds (verifies eas.json + credentials-free local path)
+- [ ] Verify EAS Submit free-tier allowance (design open item) — record outcome in Decisions
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+### Phase 4: OpenAPI client + dependency governance + security integration
+
+**Scope:** Mobile consumes the shared OpenAPI spec via orval react-query client; Renovate Expo-freeze
+(shared preset) + devkit re-enable/group override; Semgrep path coverage. Design refs: §5.8, §5.15.
+
+**Knowledge & Skills:**
+
+- [design.md](./design.md) §5.8, §5.15 (fact-checked Renovate mechanics — preset layering, catalog dedupe constraint)
+- `docs/gco/rules/packages/openapi.md` — component-graph (`calls:`) contract
+- `templates/components/worker/orval.config.ts.eta` + `scripts/generate-check.mjs` — codegen + drift-check pattern to adapt
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 4.1 | OpenAPI wiring: mobile declares `calls:` in `packages/openapi/config.yaml.eta` rendering; `orval.config.ts.eta` in mobile template (react-query client mode + zod), `openapi:codegen` + `openapi:codegen:check` scripts, `src/generated/**` excluded from lint/coverage; openapi package emission rules unchanged (mobile alone ≠ spec owner — mobile-only projects get no openapi package) | pending |
+| 4.2 | Root updater audit: mobile addition triggers `openapi-package.ts` config re-render when a worker/go surface exists; `update-root-package-json.ts` gating reviewed (mobile is consumer-only) | pending |
+| 4.3 | Renovate shared preset (`configs/renovate/default.json`): packageRule freezing Expo-coupled set (`expo`, `expo-*`, `@expo/*`, `react`, `react-native`, Expo-managed native community packages) — grouped, `enabled: false` for majors per design §5.15 | pending |
+| 4.4 | Devkit-local `renovate.json` override: re-enable + group the same set into one `expo-sdk` PR (targets the template dependency catalog) | pending |
+| 4.5 | Semgrep: extend scanned paths to `mobile/**` in `semgrep.yml.eta` (3 hardcoded `frontend\|\|worker` spots); fill the reserved mobile section in `.semgrepignore` with committed paths only (generated client, `.maestro` fixtures — CNG native `ios/`/`android/` dirs are uncommitted, no entries needed) | pending |
+| 4.6 | Add `tanstack-query`/orval deps to catalog; confirm `compliance:licenses` covers the mobile package (root aggregate) | pending |
+
+**Definition of Done:**
+
+- [ ] mobile+worker scaffold: `openapi:codegen` produces a typed client; `openapi:codegen:check` fails on drift (verified by mutation)
+- [ ] mobile-only scaffold: no openapi package emitted
+- [ ] `renovate-config-validator` passes on both preset and devkit override
+- [ ] Semgrep scaffold run scans mobile paths (>0 files)
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/create-gco-app build && pnpm -C tools/create-gco-app test`
+- [ ] Manual: full codegen round-trip in temp scaffold (spec edit → regen → client compiles)
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+### Phase 5: Docs corpus + gco-doctor
+
+<!-- parallel-safe -->
+
+**Scope:** Lean mobile docs in the gco corpus; gco-doctor mobile checks. Depends on Phases 1–4 conventions
+being final. Design refs: §5.18, §10; strict compliance with documentation.md (lean guard — no rationale
+migration from design.md).
+
+**Knowledge & Skills:**
+
+- `docs/gco/rules/documentation.md` — layers, types, lean guard, header/frontmatter formats (MANDATORY)
+- [design.md](./design.md) §5.18 — agreed doc set and rule/how-to split
+- `tools/gco-doctor/src/rules/` — scaffold/assets rule mechanics to extend
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 5.1 | `docs/gco/rules/mobile/`: `tech-stack.md`, `code-quality.md`, `testing.md`, `security.md` — directives/constraints/thresholds only; nothing restating template configs; frontmatter descriptions | pending |
+| 5.2 | `docs/gco/how-to/mobile/`: `release.md` (store release + OTA publish + rollback procedure), `sdk-upgrade.md` (`expo install expo@latest` → `--fix` → `expo-doctor`, Renovate expo-sdk PR flow), `dev-setup.md` (Xcode/Android Studio/Maestro/EAS onboarding) | pending |
+| 5.3 | `docs/gco/INDEX.md` updated in the same change; scoped-rule loading verified via gco-mcp catalog build | pending |
+| 5.4 | gco-doctor: `scaffold` rule flags placeholder bundle ID / EAS project ID in `app.config.ts`; `assets` rule hash-checks placeholder icon/splash; unit tests (positive: clean pass; negative: placeholders detected) | pending |
+
+**Definition of Done:**
+
+- [ ] Every new doc passes the corpus's own doc conventions (gco-doctor `docs` rule)
+- [ ] Doctor detects an unconfigured mobile scaffold and passes a customized one (unit-tested both ways)
+- [ ] No rule doc sentence fails the documentation.md conciseness test (reviewer-checked)
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/gco-doctor build && pnpm -C tools/gco-doctor test`
+- [ ] `pnpm -C docs/gco build` (catalog build) if applicable
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+### Phase 6: Acceptance suite
+
+<!-- parallel-safe -->
+
+**Scope:** Lockstep acceptance coverage for everything Phases 1–4 emit, per design §9 table and the
+acceptance prompt doc. Independent of Phase 5 (runs in parallel with it; both depend on Phases 1–4 only).
+No coverage of native builds / Maestro E2E / store operations (documented exemptions).
+
+**Knowledge & Skills:**
+
+- `docs/devkit/prompts/update-acceptance-suite.md` — MANDATORY protocol (three-phase, no-op proofs, tiering, anti-patterns)
+- `docs/devkit/tmp/create-gco-app-execution-plan-2026-05-22.md` §6 — authoritative spec
+- `acceptance/harness/` — `positiveCheck`/`negativeCheck`/`withMutatedCopy` API
+- [design.md](./design.md) §9 acceptance table
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 6.1 | `scenarios.ts`: add `mobile-only`; add mobile ×2 to `full-multi-stack` | pending |
+| 6.2 | T1: extend structural assertions — compose opt-out, lefthook glob sanity, per-instance CI mapping, release-please entries, workspace membership, app-identity substitution; all scenarios | pending |
+| 6.3 | T2: `workItemsFor()` row (install + `tsc --noEmit`; no-op proof: >0 source files; Phase 3 mutation: one-line type error) | pending |
+| 6.4 | Harness: check whether the existing `countTotalTests` parses Jest `--json` output (both runners expose top-level `numTotalTests`) — add a Jest-specific counter to `harness/t3.ts` only if it doesn't; mobile mutations in `harness/t3-mutations.ts` (lint violation, failing test, filename violation) | pending |
+| 6.5 | `t3-mobile-checks.acceptance.test.ts`: `format:check`, `lint:code` (no-op proof: >0 files), `test:unit` (no-op proof: >0 Jest tests) — Phase 2+3 pairs each; per-instance describe block (§6.7) | pending |
+| 6.6 | `t3-lefthook`: 4 mobile hook entries × §6.5 protocol (clean/violating/skip payloads, fixable-restage for the 2 `--fix` hooks), create AND add modes | pending |
+| 6.7 | Decide + document the `expo-doctor` exemption (network-dependent: capability-gate or §6.4-style exemption); document native-build/Maestro/store exemptions alongside the existing three | pending |
+| 6.8 | Verify `t3-ci-execution` §6.6 mapping picks up mobile scripts; add prereq setup to `beforeAll` if needed | pending |
+
+**Definition of Done:**
+
+- [ ] T1 green across all scenarios including `mobile-only`
+- [ ] T2 green on both shared scaffolds (now including 2 mobile instances)
+- [ ] `t3-mobile-checks` + `t3-lefthook` green; every check has Phase 2 + no-op proof + Phase 3
+- [ ] All new exemptions documented with rationale (no silent skips)
+
+**Quality Assurance:**
+
+- [ ] Full T1 + T2 + targeted T3 files locally; full T3 suite green before phase close
+- [ ] No shared-scaffold mutation (read-only contract respected)
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+### Phase 7: Final Review
+
+**Scope:** Comprehensive review of all changes across Phases 1–6 (cross-facet, 3+ phases → mandatory).
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 7.1 | Review the combined diff across phases 1–6 against the design doc and devkit conventions | pending |
+| 7.2 | Cross-phase consistency: create/add symmetry, catalog↔peer-dep ranges (ESLint dedupe constraint §5.2), workflow ↔ script name mapping, docs ↔ emitted reality | pending |
+
+**Definition of Done:**
+
+- [ ] All quality gates pass across all affected facets
+- [ ] No Must Fix or Should Fix items remain
+- [ ] Out-of-scope improvements documented as Suggestions
+
+**Quality Assurance:**
+
+- [ ] `pnpm -C tools/create-gco-app build && pnpm -C tools/create-gco-app test`
+- [ ] Full acceptance suite (T1 + T2 + T3) green
+- [ ] `pnpm -C tools/gco-doctor test`
+- [ ] `renovate-config-validator` on changed renovate configs
+
+**Progress:**
+
+- [x] Planned
+  `plan-reviewer` — 2026-07-05
+  Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
+- [ ] Implemented
+- [ ] Reviewed
+
+## Decisions
+
+All design decisions are documented in [design.md](./design.md) (§4 Expo, §5 per-aspect options/rejections,
+§8 rejected/deferred table, §10 resolved open questions) and the
+[observability strategy](../20260705-observability-strategy/strategy.md). This plan adds no new decisions;
+implementation-time findings (spike deltas, EAS Submit allowance, expo-doctor gating, the 1.5
+`hasComponentType` decision) are appended here as they are made. *(Format-spec note: complex plans normally
+extract a `decisions.md`; here design.md IS the decision log — a separate file would duplicate it, violating
+the single-source-of-truth rule.)*
+
+## Open Questions
+
+- EAS Submit free-tier allowance (verify in Phase 3; fallback: Fastlane upload step per design §5.12)
+- `expo-doctor` acceptance gating: capability-gate vs documented exemption (decide in Phase 6.7)
+- **Fresh-Expo-pin vs `minimumReleaseAge: 10080` (7-day) maturity gate** (Phase 1 finding): a scaffold run within
+  ~7 days of an Expo SDK bump fails `pnpm install` (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`). Transient, not a
+  template defect (real catalog pins age before a create-gco-app release ships). Watch in Phase 6 acceptance CI —
+  a freshly-bumped `expo-sdk` Renovate PR (Phase 4.4) can hit this; decide whether the mobile Expo catalog is
+  excluded from the maturity gate or the acceptance CI tolerates it.
+
+### Phase 1 implementation findings (recorded 2026-07-06)
+
+- **1.5 silent-gate audit — DECIDED: `mobile` stays components-array-driven; does NOT join `hasComponentType`.**
+  Every `hasComponentType` consumer reads only `.worker || .go` (OpenAPI-package gating); nothing reads `.frontend`
+  and nothing would read `.mobile` (mobile owns no OpenAPI spec — consumer-only via `calls:`, Phase 4), so adding it
+  would be dead state. Mobile is correctly handled through the components array: workspace join via `type !== 'go'`;
+  compose exclusion via the `type === 'frontend'` filter (compose opt-out §5.17). All audited surfaces confirmed
+  correct with mobile absent from the literal: `add.ts:46/365/513/593/711`, `create.ts:184/226/230/252/271/459`,
+  `workflows.ts:93`, `lefthook.ts:165/235`, `update-root-package-json.ts`, and the `.eta` reads
+  (`frontend/Dockerfile:21`, `worker/ci.yml:2`, `root/package.json:6,42`, `pnpm-workspace.yaml:2` mobile-INCLUDED,
+  `compose.yaml:19` mobile-EXCLUDED). Semgrep/OSV (`frontend||worker`) and openapi `.eta`s correctly untouched —
+  those are Phase 4.5 / Phase 4.
+- **App-identity reconciliation §5.9 vs §6.7 — RESOLVED 2026-07-06:** bundle ID / Android package =
+  `co.galanov.<projectName>.<componentName>` (fixed `co.galanov` reverse-DNS root + sanitized project + component;
+  `com.` not required). design.md §5.9 amended. Template fix (`com.<org>…` → `co.galanov.<project>.<component>`) +
+  test-assertion update batched into the Phase 1 review-fix cycle for impl-p1.
+- **`src/modules/.gitkeep` not shipped** (plan 1.6 literal): the component scaffolder skips `.gitkeep`
+  (`component.ts:93`), same as worker/go; the modulith dir materializes on first `add module`. Intentional divergence.
+- **`@sentry/react-native` pinned in catalog but NOT in mobile `package.json`** — Sentry wiring is Phase 3.6; adding
+  it now would be an unused dep. Catalog pin staged for Phase 3.
+- **ESLint composition refined past the spike snippet:** stripping only the `import`/`@typescript-eslint` plugin
+  *keys* from expo left orphaned `import/*` *rule* references on non-TS config files → must strip the matching rule
+  entries too (shared config = sole registrant of plugin AND rules), plus a `baseJsConfig` block scoping root JS
+  config files to Node globals. Verified clean under ESLint 9.39.4. Consistent with design §5.2 intent.
+
+### Phase 1.1 Spike Findings (recorded 2026-07-05)
+
+Throwaway empirical spike (scratch space, nothing under the repo touched). Current stable **Expo SDK 57.0.2**.
+All four toolchain claims exercised end-to-end (real `tsc --showConfig`/`tsc --noEmit`, `eslint`, `expo export`
+bundle, `jest-expo` test). Full report retained by orchestrator.
+
+**Confirmed (proceed as designed, with authoring notes):**
+
+- **§5.1 tsconfig extends order — CONFIRMED.** `["@galanov-and-co/config-typescript/base.json", "expo/tsconfig.base"]`
+  merges exactly as designed: Expo wins the 3 conflict keys (`target`→esnext, `module`→preserve, `lib`→[dom,esnext]) +
+  `jsx`/`customConditions`; all devkit strict flags pass through and bite; `verbatimModuleSyntax` compatible with
+  `module:preserve`+`moduleResolution:bundler`. Wrong order loses the DOM lib (proven). Authoring deltas (not
+  contradictions): template must use `import type` to satisfy `verbatimModuleSyntax`; ship an ambient `css.d.ts`
+  (`declare module '*.css'` / `'*.module.css'`); wire `@types/jest` into a test-scoped tsconfig `types`; `.expo/types`
+  is generated on `expo start` (not `expo export`), so `include` globs match nothing until first dev run (harmless).
+- **§5.17 Metro pnpm resolution — CONFIRMED.** `expo export` bundled 1509 modules through pnpm store symlinks with
+  only `watchFolders=[monorepoRoot]` + `resolver.nodeModulesPaths=[app, monorepoRoot]` on `expo/metro-config`.
+- **§5.3 jest-expo — CONFIRMED, with a required pin.** `preset:'jest-expo'` (jest **29** ecosystem) + RNTL render test
+  passes. **Delta:** must pin `@testing-library/react-native@^13.3.3` — v14 silently no-ops (`render()` returns `{}`,
+  peers on a test-renderer jest-expo 57 doesn't provide). Don't reference RNTL's removed `/extend-expect` subpath.
+
+**Catalog pins to use (§1.2):** expo 57.0.2 · react 19.2.3 · react-dom 19.2.3 · react-native 0.86.0 ·
+typescript 6.0.3 · eslint-config-expo 57.0.0 · jest-expo 57.0.1 · jest 29.7.x · @types/jest ^29 ·
+@testing-library/react-native **13.3.3** · react-test-renderer 19.2.3 · eslint-plugin-jsx-a11y 6.10.2 ·
+babel-preset-expo 57.0.1. Shared devkit pins (typescript-eslint 8.62.1, eslint-plugin-import 2.32.0,
+eslint-config-prettier 10.1.x, promise 7.3.x, globals 17.7.x) compose fine — **under ESLint 9** (see below).
+
+**✅ RESOLVED 2026-07-06 — user decided: pin ESLint 9 for mobile + amend design.md §5.2/§7 (both done):**
+
+- **§5.2 ESLint composition — DELTA + LOCKED-DESIGN CONTRADICTION.** The designed composition
+  (`eslint-config-expo/flat` first, then shared `createTsConfig`/`createTestConfig`/`prettierConfig` + eslint-rules +
+  jsx-a11y) *does* work, but only after two corrections the design's §5.2 rationale did not anticipate:
+  1. **`Cannot redefine plugin` fires even with confirmed single physical copies.** §5.2's stated mechanism
+     ("range-compatible catalog versions → pnpm dedupes → single instance → safe") is empirically **false**: expo's
+     plugin objects are different *module identities* than the shared config's ESM-default imports. Fix: strip
+     `import` + `@typescript-eslint` from expo's config objects and let the shared strict config own those namespaces.
+  2. **eslint-config-expo@57 is incompatible with ESLint 10 — the monorepo's version (lockfile 10.3.0).** Its bundled
+     `eslint-plugin-react@7.37.5` + `eslint-plugin-import@2.32` call removed ESLint-10 sourceCode APIs
+     (`getFilename is not a function`) — the same class the devkit already documents when it disables `import/order`.
+     Composition only loads/runs on **ESLint 9** (verified on 9.39.4: type-aware `no-floating-promises` fires,
+     `local/test-filename-pattern` fires). **Implication:** the mobile package must pin **ESLint 9** and diverge from
+     the monorepo's ESLint 10 (pnpm carries both), OR the initiative waits on an upstream eslint-config-expo release.
+     This is a new deviation not in design §5.2/§7 → escalated before touching design.md.
+
+## References
+
+- [Design doc](./design.md) — approved foundation, decisions locked 2026-07-05
+- [Observability strategy](../20260705-observability-strategy/strategy.md)
+- [update-acceptance-suite prompt](../../prompts/update-acceptance-suite.md)
+- [Plan format spec](../../../gco/how-to/ai/plan.md)
+- [Documentation rules](../../../gco/rules/documentation.md)

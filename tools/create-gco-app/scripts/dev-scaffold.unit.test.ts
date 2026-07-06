@@ -37,6 +37,7 @@ describe('dev scaffold argument parsing', () => {
       frontend: ['main'],
       worker: ['api'],
       go: ['api'],
+      mobile: [],
     });
     expect(config.databases).toEqual({
       d1: ['main'],
@@ -57,6 +58,7 @@ describe('dev scaffold argument parsing', () => {
       frontend: [],
       worker: ['api', 'admin'],
       go: [],
+      mobile: [],
     });
     expect(config.databases).toEqual({ d1: [], postgres: [] });
   });
@@ -68,6 +70,7 @@ describe('dev scaffold argument parsing', () => {
       frontend: [],
       worker: [],
       go: [],
+      mobile: [],
     });
     expect(config.databases).toEqual({ d1: [], postgres: [] });
   });
@@ -75,7 +78,7 @@ describe('dev scaffold argument parsing', () => {
   it('routes d1 and postgres into databases', () => {
     const { components, databases } = parseComponents('worker:api,d1:main,postgres:core');
 
-    expect(components).toEqual({ frontend: [], worker: ['api'], go: [] });
+    expect(components).toEqual({ frontend: [], worker: ['api'], go: [], mobile: [] });
     expect(databases).toEqual({ d1: ['main'], postgres: ['core'] });
   });
 
@@ -101,6 +104,7 @@ describe('dev scaffold regeneration', () => {
         frontend: [],
         worker: ['api'],
         go: [],
+        mobile: [],
       },
       databases: {
         d1: [],

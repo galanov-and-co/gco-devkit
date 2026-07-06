@@ -1,0 +1,291 @@
+/**
+ * Phase 1 scaffolder tests for the `mobile` (Expo/React Native) component type.
+ *
+ * Covers: path resolution, manifest write, template render output for BOTH the
+ * `create` and `add` flows, compose opt-out (design §5.17), release-please
+ * `node` entry, workspace membership, app-identity substitution, and the
+ * silent-gate audit outcome (mobile stays components-array-driven — it does NOT
+ * join the `hasComponentType` shape, so a mobile-only project emits no
+ * OpenAPI package).
+ */
+
+import { rm, readFile, stat } from 'node:fs/promises';
+import { parse as parseYaml } from 'yaml';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { describe, it, expect, afterEach } from 'vitest';
+import { createProject } from './create.js';
+import { addComponent, resolveComponentPath } from './add.js';
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await stat(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readJson(filePath: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(filePath, 'utf-8')) as Record<string, unknown>;
+}
+
+async function readText(filePath: string): Promise<string> {
+  return readFile(filePath, 'utf-8');
+}
+
+function makeTargetDir(): string {
+  return path.join(
+    tmpdir(),
+    `cga-mobile-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+}
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })),
+  );
+});
+
+// ─── Path resolution ─────────────────────────────────────────────────────────
+
+describe('resolveComponentPath — mobile', () => {
+  it('maps mobile/<name> two levels below the workspace root', () => {
+    expect(resolveComponentPath('mobile', 'app')).toBe('mobile/app');
+    expect(resolveComponentPath('mobile', 'driver')).toBe('mobile/driver');
+  });
+});
+
+// ─── create flow ─────────────────────────────────────────────────────────────
+
+describe('createProject — mobile component', () => {
+  async function scaffoldMobileOnly(): Promise<string> {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    return targetDir;
+  }
+
+  it('writes the manifest entry with the mobile/<name> path and no db binding', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const spec = await readJson(path.join(targetDir, '.gco.spec.json'));
+    const components = spec['components'] as { type: string; name: string; path: string; databases?: string[] }[];
+    expect(components).toHaveLength(1);
+    expect(components[0]).toEqual({ type: 'mobile', name: 'app', path: 'mobile/app' });
+  });
+
+  it('scaffolds the core template subtree', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const base = path.join(targetDir, 'mobile', 'app');
+    for (const f of [
+      'package.json',
+      'app.config.ts',
+      'tsconfig.json',
+      'eslint.config.mjs',
+      'prettier.config.cjs',
+      'metro.config.js',
+      'babel.config.js',
+      'css.d.ts',
+      'expo-env.d.ts',
+      '.env.example',
+      '.gitignore',
+      'assets/icon.png',
+      'assets/splash-icon.png',
+      'src/app/_layout.tsx',
+      'src/app/index.tsx',
+      'src/theme/index.ts',
+      'src/utils/env.ts',
+    ]) {
+      expect(await fileExists(path.join(base, f)), `missing: ${f}`).toBe(true);
+    }
+    // .eta extension is stripped; the raw template must NOT ship.
+    expect(await fileExists(path.join(base, 'eslint.config.mjs.eta'))).toBe(false);
+  });
+
+  it('joins the pnpm workspace as a package member', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      packages: string[];
+      catalogs?: Record<string, Record<string, string>>;
+      allowBuilds?: Record<string, boolean>;
+    };
+    expect(ws.packages).toContain('mobile/app');
+    // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
+    expect(ws.catalogs?.['mobile']?.['eslint']).toBe('^9.39.0');
+    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.2');
+    // unrs-resolver (transitive of eslint-config-expo) is build-approved so
+    // `pnpm install` doesn't stall on an unapproved native build.
+    expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
+  });
+
+  it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const compose = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services?: Record<string, unknown>;
+    };
+    const services = compose.services ?? {};
+    expect(Object.keys(services)).not.toContain('mobile-app');
+    // mobile-only project → only traefik (no app service at all).
+    expect(Object.keys(services).filter((k) => k.startsWith('mobile-'))).toEqual([]);
+  });
+
+  it('registers a release-please `node` package + 0.0.0 manifest entry', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const config = await readJson(path.join(targetDir, '.github', 'release-please-config.json'));
+    const packages = config['packages'] as Record<string, { 'release-type': string; component: string }>;
+    expect(packages['mobile/app']).toEqual({ 'release-type': 'node', component: 'mobile-app' });
+
+    const manifest = await readJson(path.join(targetDir, '.release-please-manifest.json'));
+    expect(manifest['mobile/app']).toBe('0.0.0');
+  });
+
+  it('does NOT emit the OpenAPI package (mobile is a consumer, not a spec owner)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    expect(await fileExists(path.join(targetDir, 'packages', 'openapi'))).toBe(false);
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      packages: string[];
+    };
+    expect(ws.packages).not.toContain('packages/openapi');
+  });
+
+  it('substitutes app identity from org + project + component', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appConfig = await readText(path.join(targetDir, 'mobile', 'app', 'app.config.ts'));
+    // Fixed co.galanov reverse-DNS root; org is not part of the id (design §5.9).
+    expect(appConfig).toContain("bundleIdentifier: 'co.galanov.myproduct.app'");
+    expect(appConfig).toContain("package: 'co.galanov.myproduct.app'");
+    expect(appConfig).toContain("scheme: 'myproductapp'");
+    expect(appConfig).toContain("name: 'app'");
+    // Placeholder marker for gco-doctor.
+    expect(appConfig).toContain('REPLACE_WITH_EAS_PROJECT_ID');
+  });
+
+  it('renders the ESLint composition (expo-deduped + defineConfig + eslint 9 catalog pin)', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const eslint = await readText(path.join(targetDir, 'mobile', 'app', 'eslint.config.mjs'));
+    expect(eslint).toContain("import expoConfig from 'eslint-config-expo/flat.js'");
+    expect(eslint).toContain('expoDeduped');
+    expect(eslint).toContain('defineConfig');
+
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    expect(pkg['name']).toBe('@mobile/app');
+    expect(pkg['main']).toBe('expo-router/entry');
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    expect(devDeps['eslint']).toBe('catalog:mobile');
+    expect(devDeps['eslint-plugin-import']).toBe('catalog:');
+    const deps = pkg['dependencies'] as Record<string, string>;
+    expect(deps['expo']).toBe('catalog:mobile');
+  });
+});
+
+// ─── create/add symmetry ─────────────────────────────────────────────────────
+
+describe('addComponent — mobile parity with create', () => {
+  it('produces the same on-disk shape via `add` as via `create`', async () => {
+    // Root-only project, then `add mobile app`.
+    const addDir = makeTargetDir();
+    tempDirs.push(addDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: addDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+    await addComponent('mobile', 'app', { projectRoot: addDir, skipInstall: true });
+
+    // Reference project built via `create` in one shot.
+    const createDir = makeTargetDir();
+    tempDirs.push(createDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: createDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    // Manifest parity.
+    const addSpec = await readJson(path.join(addDir, '.gco.spec.json'));
+    const createSpec = await readJson(path.join(createDir, '.gco.spec.json'));
+    expect(addSpec['components']).toEqual(createSpec['components']);
+
+    // Workspace membership parity.
+    const addWs = parseYaml(await readText(path.join(addDir, 'pnpm-workspace.yaml'))) as { packages: string[] };
+    expect(addWs.packages).toContain('mobile/app');
+
+    // release-please parity.
+    const addRp = await readJson(path.join(addDir, '.github', 'release-please-config.json'));
+    const createRp = await readJson(path.join(createDir, '.github', 'release-please-config.json'));
+    expect((addRp['packages'] as Record<string, unknown>)['mobile/app']).toEqual(
+      (createRp['packages'] as Record<string, unknown>)['mobile/app'],
+    );
+
+    // Rendered app.config.ts is byte-identical between flows.
+    const addAppConfig = await readText(path.join(addDir, 'mobile', 'app', 'app.config.ts'));
+    const createAppConfig = await readText(path.join(createDir, 'mobile', 'app', 'app.config.ts'));
+    expect(addAppConfig).toBe(createAppConfig);
+
+    // No compose service in either flow.
+    const addCompose = parseYaml(await readText(path.join(addDir, 'compose.yaml'))) as {
+      services?: Record<string, unknown>;
+    };
+    expect(Object.keys(addCompose.services ?? {}).filter((k) => k.startsWith('mobile-'))).toEqual([]);
+  });
+
+  it('gives sibling mobile apps distinct bundle IDs (§6.7)', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['rider', 'driver'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const rider = await readText(path.join(targetDir, 'mobile', 'rider', 'app.config.ts'));
+    const driver = await readText(path.join(targetDir, 'mobile', 'driver', 'app.config.ts'));
+    expect(rider).toContain("bundleIdentifier: 'co.galanov.myproduct.rider'");
+    expect(driver).toContain("bundleIdentifier: 'co.galanov.myproduct.driver'");
+  });
+
+  it('prefixes a leading-digit identity segment so every segment starts with a letter', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: '3d-maps',
+      org: 'galanov-and-co',
+      domain: '3d-maps.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const appConfig = await readText(path.join(targetDir, 'mobile', 'app', 'app.config.ts'));
+    // '3dmaps' → leading digit → 'a3dmaps'; segments must start with a letter.
+    expect(appConfig).toContain("bundleIdentifier: 'co.galanov.a3dmaps.app'");
+    expect(appConfig).toContain("package: 'co.galanov.a3dmaps.app'");
+    expect(appConfig).toContain("scheme: 'a3dmapsapp'");
+  });
+});

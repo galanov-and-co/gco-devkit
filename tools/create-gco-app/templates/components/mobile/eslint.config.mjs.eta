@@ -1,0 +1,77 @@
+import {
+  baseJsConfig,
+  createTestConfig,
+  createTsConfig,
+  prettierConfig,
+} from '@galanov-and-co/config-eslint';
+import localPlugin from '@galanov-and-co/eslint-rules';
+import { defineConfig } from 'eslint/config';
+import expoConfig from 'eslint-config-expo/flat.js';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import globals from 'globals';
+
+// eslint-config-expo registers `import` and `@typescript-eslint` plugin
+// instances that are NOT object-identical to the ones the shared strict config
+// registers (ESM default import vs expo's normalized objects). ESLint flat
+// config throws "Cannot redefine plugin" when one name maps to two different
+// objects. The shared config is the strict-TS authority, so the shared config
+// is made the SOLE registrant of those two namespaces: we strip both the plugin
+// keys AND every rule that references them from expo's config objects (an
+// orphaned `import/*` rule with no `import` plugin in scope is itself a load
+// error). `react-hooks` is single-instance and expo-only, so it is left
+// un-re-registered. Design §5.2.
+const OWNED_NAMESPACES = ['import', '@typescript-eslint'];
+
+function ruleNamespace(ruleName) {
+  const slash = ruleName.lastIndexOf('/');
+  return slash === -1 ? null : ruleName.slice(0, slash);
+}
+
+const expoDeduped = expoConfig.map((cfg) => {
+  const next = { ...cfg };
+  if (cfg.plugins) {
+    const plugins = { ...cfg.plugins };
+    for (const ns of OWNED_NAMESPACES) delete plugins[ns];
+    next.plugins = plugins;
+  }
+  if (cfg.rules) {
+    next.rules = Object.fromEntries(
+      Object.entries(cfg.rules).filter(([name]) => {
+        const ns = ruleNamespace(name);
+        return !(ns !== null && OWNED_NAMESPACES.includes(ns));
+      }),
+    );
+  }
+  return next;
+});
+
+export default defineConfig([
+  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts'] },
+
+  // 1. Expo's flat config FIRST (import + @typescript-eslint stripped; keeps expo/react/react-hooks)
+  ...expoDeduped,
+
+  // 2. Node config files (metro/babel/prettier/eslint) — node globals + shared JS rules
+  {
+    ...baseJsConfig,
+    files: ['*.config.{js,cjs,mjs}'],
+  },
+
+  // 3. Shared strict type-aware TypeScript config (owns import + @typescript-eslint)
+  {
+    ...createTsConfig({ ...globals.browser }, import.meta.dirname),
+    files: ['**/*.{ts,tsx}'],
+  },
+
+  // 4. jsx-a11y accessibility rules
+  jsxA11y.flatConfigs.recommended,
+
+  // 5. Test files: shared config + local rules (test-filename-pattern, module-boundary)
+  {
+    ...createTestConfig(localPlugin, { ...globals.browser, ...globals.jest }, import.meta.dirname),
+    files: ['**/*.test.{ts,tsx}', '**/__tests__/**/*.{ts,tsx}'],
+  },
+
+  // 6. Prettier conflict resolution LAST
+  prettierConfig,
+]);

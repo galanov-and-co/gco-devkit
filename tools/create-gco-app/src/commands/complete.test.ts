@@ -96,7 +96,7 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 9 flags for "--"', async () => {
+  it('emits all 10 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
@@ -104,6 +104,7 @@ describe('computeCompletions — create', () => {
       '--frontend',
       '--worker',
       '--go',
+      '--mobile',
       '--d1',
       '--postgres',
       '--no-install',
@@ -128,10 +129,10 @@ describe('computeCompletions — create', () => {
 });
 
 describe('computeCompletions — add', () => {
-  it('emits the 6 verbs at the verb position', async () => {
+  it('emits the 7 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['binding', 'database', 'frontend', 'go', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'frontend', 'go', 'mobile', 'schema', 'worker'].sort(),
     );
   });
 
@@ -316,6 +317,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--frontend',
       '--worker',
       '--go',
+      '--mobile',
       '--d1',
       '--postgres',
       '--no-install',

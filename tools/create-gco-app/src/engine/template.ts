@@ -10,7 +10,7 @@ export interface Component {
   /** Short identifier, e.g. "api", "main", "notifications" */
   name: string;
   /** Component type */
-  type: 'frontend' | 'worker' | 'go';
+  type: 'frontend' | 'worker' | 'go' | 'mobile';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
   /**

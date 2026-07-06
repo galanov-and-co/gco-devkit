@@ -1,0 +1,7 @@
+.expo/
+dist/
+coverage/
+ios/
+android/
+src/generated/
+expo-env.d.ts
