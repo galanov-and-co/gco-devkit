@@ -81,6 +81,45 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
 }
 
 /**
+ * Build the pre-commit hook commands for a mobile (Expo/React Native)
+ * component. Mirrors the worker shape — a TS package with the same fast
+ * checks — with two platform divergences: the glob is `**​/*.{ts,tsx}` (RN
+ * source is JSX and nests under `app/`, `modules/`, `theme/`, …, not a flat
+ * `src/*.ts`), and there is NO pre-push hook (native builds / Maestro E2E are
+ * far too heavy for hooks and can't even run locally in seconds — design
+ * §5.10).
+ */
+function buildMobileHooks(component: Component): Record<string, unknown> {
+  const p = component.path;
+  const n = component.name;
+
+  return {
+    [`${n}-format`]: {
+      root: p,
+      glob: `${p}/**/*.{ts,tsx}`,
+      stage_fixed: true,
+      run: 'pnpm prettier --write {staged_files}',
+    },
+    [`${n}-lint-code`]: {
+      root: p,
+      glob: `${p}/**/*.{ts,tsx}`,
+      stage_fixed: true,
+      run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
+    },
+    [`${n}-lint-tsc`]: {
+      root: p,
+      glob: `${p}/**/*.{ts,tsx}`,
+      run: 'pnpm lint:tsc',
+    },
+    [`${n}-test-unit`]: {
+      root: p,
+      glob: `${p}/**/*.{ts,tsx}`,
+      run: 'pnpm test:unit',
+    },
+  };
+}
+
+/**
  * Build the pre-push hook command for a Go component.
  *
  * Go has no per-component pre-commit hooks — `make quality`
@@ -181,8 +220,9 @@ export interface UpdateLefthookOptions {
  *
  * Three classes of hooks are appended:
  *
- * 1. Per-component pre-commit hooks (frontend / worker only) via `buildFrontendHooks`
- *    or `buildWorkerHooks`. Backend / d1 components have no per-component hooks.
+ * 1. Per-component pre-commit hooks (frontend / worker / mobile) via
+ *    `buildFrontendHooks`, `buildWorkerHooks`, or `buildMobileHooks`. Go / d1
+ *    components have no per-component pre-commit hooks.
  *
  * 2. Per-component pre-push hooks:
  *      - `<name>-performance-budgets` — for every frontend component
@@ -222,11 +262,13 @@ export async function updateLefthook(
 
   const preCommitCommands = ensureCommandsMap(doc, 'pre-commit');
 
-  // Per-component pre-commit hooks (frontend / worker only)
+  // Per-component pre-commit hooks (frontend / worker / mobile)
   if (component.type === 'frontend') {
     appendHooks(preCommitCommands, buildFrontendHooks(component));
   } else if (component.type === 'worker') {
     appendHooks(preCommitCommands, buildWorkerHooks(component));
+  } else if (component.type === 'mobile') {
+    appendHooks(preCommitCommands, buildMobileHooks(component));
   }
 
   // Project-wide pre-commit hook: openapi-codegen-check (introduce-on-add)

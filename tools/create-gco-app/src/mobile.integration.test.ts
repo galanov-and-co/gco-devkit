@@ -289,3 +289,85 @@ describe('addComponent — mobile parity with create', () => {
     expect(appConfig).toContain("scheme: 'a3dmapsapp'");
   });
 });
+
+// ─── lefthook mobile hooks (§5.10) ───────────────────────────────────────────
+
+interface LefthookSection {
+  commands: Record<string, { root?: string; glob?: string; run?: string; stage_fixed?: boolean }>;
+}
+interface LefthookDoc {
+  'pre-commit'?: LefthookSection;
+  'pre-push'?: LefthookSection;
+}
+
+const MOBILE_HOOK_ORDER = ['app-format', 'app-lint-code', 'app-lint-tsc', 'app-test-unit'];
+
+async function readLefthook(projectRoot: string): Promise<LefthookDoc> {
+  return parseYaml(await readText(path.join(projectRoot, 'lefthook.yml'))) as LefthookDoc;
+}
+
+describe('lefthook — mobile pre-commit hooks', () => {
+  it('emits format/lint-code/lint-tsc/test-unit, component-glob-scoped, and NO pre-push', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const doc = await readLefthook(targetDir);
+    const commands = doc['pre-commit']?.commands ?? {};
+    for (const hook of MOBILE_HOOK_ORDER) {
+      expect(commands[hook], `missing hook: ${hook}`).toBeDefined();
+      expect(commands[hook]?.glob).toBe('mobile/app/**/*.{ts,tsx}');
+      expect(commands[hook]?.root).toBe('mobile/app');
+    }
+    expect(commands['app-format']?.stage_fixed).toBe(true);
+    expect(commands['app-lint-code']?.stage_fixed).toBe(true);
+    expect(commands['app-lint-tsc']?.run).toBe('pnpm lint:tsc');
+    expect(commands['app-test-unit']?.run).toBe('pnpm test:unit');
+    // No mobile pre-push hooks (native builds / Maestro are too heavy — §5.10).
+    const prePush = doc['pre-push']?.commands ?? {};
+    expect(Object.keys(prePush).filter((k) => k.startsWith('app-'))).toEqual([]);
+  });
+
+  it('produces byte-identical mobile hooks via `add` and via `create`', async () => {
+    const addDir = makeTargetDir();
+    tempDirs.push(addDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: addDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+    await addComponent('mobile', 'app', { projectRoot: addDir, skipInstall: true });
+
+    const createDir = makeTargetDir();
+    tempDirs.push(createDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: createDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const addCommands = (await readLefthook(addDir))['pre-commit']?.commands ?? {};
+    const createCommands = (await readLefthook(createDir))['pre-commit']?.commands ?? {};
+    for (const hook of MOBILE_HOOK_ORDER) {
+      expect(addCommands[hook]).toEqual(createCommands[hook]);
+    }
+  });
+});

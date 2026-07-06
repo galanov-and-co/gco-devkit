@@ -1,0 +1,9 @@
+<% const sanitizeSeg = (s) => { const c = String(s).replace(/[^a-zA-Z0-9]/g, '').toLowerCase(); return /^[0-9]/.test(c) ? `a${c}` : c; }; -%>
+<% const appId = `co.galanov.${sanitizeSeg(it.projectName)}.${sanitizeSeg(it.componentName)}`; -%>
+# Launch happy-path smoke flow (design §5.4). Runs via `pnpm test:e2e`
+# (Maestro CLI on PATH — see the mobile dev-setup how-to). Keep the flow set to
+# 1–2 smoke checks; an E2E test must earn its place.
+appId: <%= appId %>
+---
+- launchApp
+- assertVisible: 'Welcome'

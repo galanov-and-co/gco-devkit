@@ -25,4 +25,4 @@ export const palette = {
 export type ColorScheme = keyof typeof palette;
 export type ColorToken = keyof (typeof palette)['light'];
 /** The active token→value map for one scheme (widened from the literals). */
-export type ThemeColors = { readonly [K in ColorToken]: string };
+export type ThemeColors = Readonly<Record<ColorToken, string>>;

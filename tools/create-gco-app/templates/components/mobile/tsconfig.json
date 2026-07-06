@@ -1,6 +1,7 @@
 {
   "extends": ["@galanov-and-co/config-typescript/base.json", "expo/tsconfig.base"],
   "compilerOptions": {
+    "types": ["jest", "node"],
     "paths": {
       "@/*": ["./src/*"]
     }

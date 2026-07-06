@@ -45,6 +45,14 @@ const expoDeduped = expoConfig.map((cfg) => {
   return next;
 });
 
+// Computed once so the test-file block can widen `test-filename-pattern`
+// (to allow `.tsx`) while preserving the shared config's other test rules.
+const testConfig = createTestConfig(
+  localPlugin,
+  { ...globals.browser, ...globals.jest },
+  import.meta.dirname,
+);
+
 export default defineConfig([
   { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts'] },
 
@@ -66,12 +74,34 @@ export default defineConfig([
   // 4. jsx-a11y accessibility rules
   jsxA11y.flatConfigs.recommended,
 
-  // 5. Test files: shared config + local rules (test-filename-pattern, module-boundary)
+  // 5. Modulith boundary enforcement — barrel-only cross-module imports
+  //    (design §5.5). Scoped to production source, NOT test files. The Jest
+  //    architecture fitness test additionally catches cycles.
   {
-    ...createTestConfig(localPlugin, { ...globals.browser, ...globals.jest }, import.meta.dirname),
-    files: ['**/*.test.{ts,tsx}', '**/__tests__/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { local: localPlugin },
+    rules: {
+      // allowedInfraModules: [] -- add cross-cutting infra modules here
+      'local/module-boundary': ['error', { allowedInfraModules: [] }],
+    },
   },
 
-  // 6. Prettier conflict resolution LAST
+  // 6. Test files: shared config + local test-filename-pattern rule.
+  //    Mobile ships React component tests as `.unit.test.tsx` (design §5.3);
+  //    the shared rule's default pattern omits `tsx`, so widen it via the
+  //    rule's own `pattern` option (the other shared test rules are preserved).
+  {
+    ...testConfig,
+    files: ['**/*.test.{ts,tsx}', '**/__tests__/**/*.{ts,tsx}'],
+    rules: {
+      ...testConfig.rules,
+      'local/test-filename-pattern': [
+        'error',
+        { pattern: '^.+\\.(unit|integration|e2e)\\.test\\.(ts|tsx)$' },
+      ],
+    },
+  },
+
+  // 7. Prettier conflict resolution LAST
   prettierConfig,
 ]);

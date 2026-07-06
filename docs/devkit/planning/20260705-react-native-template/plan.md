@@ -111,8 +111,12 @@ smoke flows, lefthook mobile hooks. Design refs: §5.3, §5.4, §5.5, §5.10.
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-p1` — 2026-07-06
+  Steps 2.1–2.6. `buildMobileHooks()` (pre-commit format/lint-code/lint-tsc/test-unit, glob-scoped, no pre-push); thin split jest configs (`jest.base.config.cjs` + unit/integration) on `jest-expo`, coverage 90/90/90/90 scoped to `src/modules/**`+`src/utils/**`; seed tests (theme, RNTL smoke, `msw/native` integration, Jest-ported architecture fitness); `.maestro/smoke.yaml`. Gates: CLI 260/260, tsc/eslint clean; scaffold `test:unit`(+coverage-bite proof)/`test:integration` green; lefthook create/add parity unit-tested + real-commit gating verified.
+- [x] Reviewed
+  `review-p1` — 2026-07-06
+  Independent review: APPROVE, no Must Fix; 1 Should Fix (jest base-config filename didn't match the eslint `*.config.*` node glob) → fixed via rename to `jest.base.config.cjs`. Orchestrator additionally caught a template-source defect (two `consistent-indexed-object-style` violations in `css.d.ts`/`colors.ts` were masked by `lint:code --fix`) → fixed at source to `Readonly<Record<…>>`; bare no-`--fix` `eslint .` now clean on a fresh scaffold. Verified: coverage-gate bites, thin configs (principle 5), real seed tests, create/add hook parity, contained `test-filename-pattern` widening (no shared-package edit), `module-boundary` enabled. Gates re-run: CLI 260/260, tsc/eslint clean.
 
 ### Phase 3: CI/CD, release, OTA, Sentry
 
@@ -358,6 +362,26 @@ the single-source-of-truth rule.)*
   *keys* from expo left orphaned `import/*` *rule* references on non-TS config files → must strip the matching rule
   entries too (shared config = sole registrant of plugin AND rules), plus a `baseJsConfig` block scoping root JS
   config files to Node globals. Verified clean under ESLint 9.39.4. Consistent with design §5.2 intent.
+
+### Phase 2 implementation findings (recorded 2026-07-06)
+
+- **`local/module-boundary` was registered-but-dead after Phase 1** (plugin registered, no severity, test-scoped
+  only). Phase 2 enabled it on `src/**` (frontend pattern); verified it fires on a deep cross-module import and is
+  inert at zero modules. (Phase 1 gap closed within Phase 2 scope — no rework needed.)
+- **`local/test-filename-pattern` DEFAULT_PATTERN excludes `.tsx`** (`…\.test\.(ts|js)$`), but §5.3 mandates
+  `*.unit.test.tsx` for RN component tests. Fixed **mobile-scoped** via the rule's supported `pattern` option
+  (`…\.test\.(ts|tsx)$`) — NO shared package touched; still rejects bad names. → **Step-6 Suggestion to triage:**
+  widen the shared rule default (`packages/eslint-rules/src/plugin/rules/test-filename-pattern.ts:12`) to include
+  `tsx`/`jsx` devkit-wide so any React component type gets it for free.
+- **MSW `msw/native` under jest-expo + pnpm** needed a `transform` for `.mjs` (`babel-jest`) AND jest-expo's default
+  `transformIgnorePatterns` (incl. the `.pnpm` entry) EXTENDED with the MSW ESM dep set. Pre-solved sharp edge now
+  baked into `jest.config.base.cjs`.
+- **Coverage-scope nuance (plan 2.2 vs §5.3):** the theme unit test runs but `src/theme/**` is OUTSIDE §5.3's
+  coverage scope (`modules`+`utils`), so it isn't gated; `src/utils/env.ts` is the gated logic (hits 100/100/100/100).
+  Intentional per §5.3 scoping.
+- **Test typing:** mobile `tsconfig.json` needs `types: ["jest","node"]` (Expo base disables `@types/*`
+  auto-inclusion; Phase 1 shipped no tests to reveal it) + `@types/node` devDep. React/JSX still resolve via imports
+  + `expo/types`.
 
 ### Phase 1.1 Spike Findings (recorded 2026-07-05)
 

@@ -11,12 +11,9 @@ export default function HomeScreen() {
       <SafeAreaView style={styles.content}>
         <Text style={[styles.title, { color: colors.text }]}>Welcome</Text>
         <Text style={[styles.body, { color: colors.textMuted }]}>
-          Edit <Text style={{ color: colors.tint }}>src/app/index.tsx</Text> to
-          get started.
+          Edit <Text style={{ color: colors.tint }}>src/app/index.tsx</Text> to get started.
         </Text>
-        <Text style={[styles.caption, { color: colors.textMuted }]}>
-          API: {apiBaseUrl}
-        </Text>
+        <Text style={[styles.caption, { color: colors.textMuted }]}>API: {apiBaseUrl}</Text>
       </SafeAreaView>
     </View>
   );

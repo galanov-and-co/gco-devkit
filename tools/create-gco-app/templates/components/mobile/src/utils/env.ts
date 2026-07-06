@@ -5,5 +5,11 @@
  * bundle in plaintext — configuration, never secrets (design §5.9). Runtime
  * secrets belong in expo-secure-store.
  */
-export const apiBaseUrl: string =
-  process.env['EXPO_PUBLIC_API_BASE_URL'] ?? 'http://localhost/api';
+
+/** Resolve the API base URL from the public env, with a local-stack default. */
+export function resolveApiBaseUrl(): string {
+  return process.env['EXPO_PUBLIC_API_BASE_URL'] ?? 'http://localhost/api';
+}
+
+/** API base URL for this build (Metro inlines the EXPO_PUBLIC_* value). */
+export const apiBaseUrl: string = resolveApiBaseUrl();
