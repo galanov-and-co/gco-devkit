@@ -248,8 +248,12 @@ migration from design.md).
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-p2` — 2026-07-07
+  Steps 5.1–5.4. `docs/gco/rules/mobile/` (`_scope` + tech-stack/code-quality/testing/security — lean/directive-only, versions referenced to `catalog:mobile` not hardcoded); `docs/gco/how-to/mobile/` (`_scope` + release/sdk-upgrade/dev-setup); `INDEX.md` updated same change. gco-doctor: `manifest` type += mobile; `scaffold` flags `REPLACE_WITH_*` markers (EAS projectId, updates.url, Sentry org/project); `assets` sha256-checks icon+splash vs placeholder hash. **Bundle-ID correctly NOT flagged** (derived final value §5.9, not a placeholder — orchestrator-confirmed; my brief's "placeholder bundle ID" wording was stale). Gates: gco-doctor `quality:local` exit 0 (32 tests incl. 6 new mobile, both-ways), `docs/gco build` exit 0, `validateDocs` 0 mobile errors. (gco-mcp absent in devkit → scoped-loading verified via the doctor's own `validateDocs` — accepted substitution.)
+- [x] Reviewed
+  `review-p1` — 2026-07-07
+  Independent review: CHANGES REQUESTED (no Must Fix; 1 Should Fix — broken `pnpm exec eas` in dev-setup.md, EAS CLI is a global prereq) + 2 lean-guard trims (config-restatements in code-quality.md) → fixed by impl-p2 → clean. Verified: gco-doctor scaffold/assets mobile branches correct + real both-ways tests (bundle-ID correctly NOT flagged, §5.9), doc set matches §5.18, INDEX updated, `_scope.md` convention, sdk-upgrade covers the full flow. Gates re-run: gco-doctor 32/32, `docs/gco build` clean, `validateDocs` 0 mobile-scope issues.
 
 ### Phase 6: Acceptance suite
 

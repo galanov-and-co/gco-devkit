@@ -51,6 +51,32 @@ async function checkConfigPlaceholders(
     }
   }
 
+  if (componentType === 'mobile') {
+    const configPath = path.join(componentDir, 'app.config.ts');
+    if (!existsSync(configPath)) return results;
+
+    // The template marks every value that must be configured before release
+    // with a `REPLACE_WITH_*` token (EAS project ID in extra.eas.projectId and
+    // updates.url; the Sentry org/project). The bundle identifier is a fixed,
+    // derived value (co.galanov.<project>.<component>) — NOT a placeholder.
+    const lines = (await readFile(configPath, 'utf-8')).split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      for (const match of lines[i]!.matchAll(/REPLACE_WITH_[A-Z_]+/g)) {
+        const marker = match[0];
+        const action = marker.includes('EAS_PROJECT_ID')
+          ? 'Run `eas init` (and `eas update:configure`) to set the EAS project ID'
+          : 'Set the Sentry organization/project on first Sentry setup';
+        results.push({
+          resource,
+          file: 'app.config.ts',
+          line: i + 1,
+          message: `app.config.ts has an unconfigured placeholder (${marker})`,
+          action,
+        });
+      }
+    }
+  }
+
   return results;
 }
 
