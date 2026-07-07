@@ -54,7 +54,7 @@ const testConfig = createTestConfig(
 );
 
 export default defineConfig([
-  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts'] },
+  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts', 'env.d.ts'] },
 
   // 1. Expo's flat config FIRST (import + @typescript-eslint stripped; keeps expo/react/react-hooks)
   ...expoDeduped,

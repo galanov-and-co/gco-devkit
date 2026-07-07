@@ -20,6 +20,7 @@
     "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration && pnpm compliance:licenses"
   },
   "dependencies": {
+    "@sentry/react-native": "catalog:mobile",
     "expo": "catalog:mobile",
     "expo-constants": "catalog:mobile",
     "expo-linking": "catalog:mobile",
@@ -27,6 +28,7 @@
     "expo-splash-screen": "catalog:mobile",
     "expo-status-bar": "catalog:mobile",
     "expo-system-ui": "catalog:mobile",
+    "expo-updates": "catalog:mobile",
     "react": "catalog:mobile",
     "react-dom": "catalog:mobile",
     "react-native": "catalog:mobile",

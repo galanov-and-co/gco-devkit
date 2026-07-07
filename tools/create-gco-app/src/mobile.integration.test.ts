@@ -13,7 +13,7 @@ import { rm, readFile, stat } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
 
@@ -369,5 +369,104 @@ describe('lefthook — mobile pre-commit hooks', () => {
     for (const hook of MOBILE_HOOK_ORDER) {
       expect(addCommands[hook]).toEqual(createCommands[hook]);
     }
+  });
+});
+
+// ─── CI/CD workflow rendering (§5.11–§5.14) ──────────────────────────────────
+
+interface WorkflowDoc {
+  on?: Record<string, unknown>;
+  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown> }>;
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+}
+
+async function readWorkflow(projectRoot: string, name: string): Promise<WorkflowDoc> {
+  return parseYaml(
+    await readText(path.join(projectRoot, '.github', 'workflows', name)),
+  ) as WorkflowDoc;
+}
+
+describe('mobile workflows — rendering', () => {
+  // One shared read-only scaffold (worker alongside so `packages/**`
+  // path-filtering is exercised) — every assertion below only reads it.
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = makeTargetDir();
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['rider', 'driver'], worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('renders one CI + one E2E workflow per mobile instance, and ONE deploy per type', async () => {
+    const wf = (n: string) => fileExists(path.join(dir, '.github', 'workflows', n));
+    expect(await wf('mobile-rider-ci.yml')).toBe(true);
+    expect(await wf('mobile-driver-ci.yml')).toBe(true);
+    expect(await wf('mobile-rider-e2e-android.yml')).toBe(true);
+    expect(await wf('mobile-driver-e2e-android.yml')).toBe(true);
+    // deploy is per-TYPE — exactly one file for all mobile apps.
+    expect(await wf('mobile-deploy.yml')).toBe(true);
+  });
+
+  it('CI thin caller targets the reusable workflow with the right service path', async () => {
+    const ci = await readWorkflow(dir, 'mobile-rider-ci.yml');
+    expect(ci.jobs?.['ci']?.uses).toBe(
+      'galanov-and-co/gco-devkit/.github/workflows/common/mobile/ci.yml@v1',
+    );
+    expect(ci.jobs?.['ci']?.with?.['service-path']).toBe('mobile/rider');
+    expect(ci.concurrency?.['cancel-in-progress']).toBe(true);
+  });
+
+  it('deploy is manual-only and store-first (OTA is an explicit opt-in input)', async () => {
+    const deploy = await readWorkflow(dir, 'mobile-deploy.yml');
+    // Manual trigger ONLY — no push / schedule.
+    expect(Object.keys(deploy.on ?? {})).toEqual(['workflow_dispatch']);
+    const inputs = (deploy.on?.['workflow_dispatch'] as { inputs?: Record<string, { type?: string; default?: unknown; options?: string[] }> })?.inputs ?? {};
+    // Store-first: OTA defaults OFF.
+    expect(inputs['publish-ota']?.type).toBe('boolean');
+    expect(inputs['publish-ota']?.default).toBe(false);
+    expect(inputs['environment']?.options).toEqual(['staging', 'production']);
+    // Never cancel an in-flight deploy (cicd.md §12).
+    expect(deploy.concurrency?.['cancel-in-progress']).toBe(false);
+    // Two jobs gated on the OTA toggle.
+    expect(deploy.jobs?.['store-release']?.if).toContain('!inputs.publish-ota');
+    expect(deploy.jobs?.['ota-update']?.if).toContain('inputs.publish-ota');
+  });
+
+  it('E2E is nightly + manual, non-blocking', async () => {
+    const e2e = await readWorkflow(dir, 'mobile-rider-e2e-android.yml');
+    expect(Object.keys(e2e.on ?? {}).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  });
+
+  it('every rendered mobile workflow is valid YAML', async () => {
+    for (const name of [
+      'mobile-rider-ci.yml',
+      'mobile-driver-ci.yml',
+      'mobile-rider-e2e-android.yml',
+      'mobile-driver-e2e-android.yml',
+      'mobile-deploy.yml',
+    ]) {
+      const doc = await readWorkflow(dir, name);
+      expect(doc.jobs, `${name} has no jobs`).toBeDefined();
+      expect(Object.keys(doc.jobs ?? {}).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('excludes mobile paths from the release auto-staging matrix (manual-only, store-first)', async () => {
+    // release.yml is rendered for worker/go/mobile projects; mobile must be
+    // filtered out of the artifact + staging deploy matrices.
+    const release = await readText(path.join(dir, '.github', 'workflows', 'release.yml'));
+    expect(release).toContain("!startsWith(matrix.path, 'mobile/')");
   });
 });

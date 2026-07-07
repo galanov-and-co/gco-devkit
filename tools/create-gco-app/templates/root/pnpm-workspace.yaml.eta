@@ -8,6 +8,9 @@ packages:
 <% } -%>
 
 allowBuilds:
+  # Native CLI pulled in transitively by @sentry/react-native (mobile crash
+  # reporting). Harmless/unused when no mobile app is present.
+  '@sentry/cli': true
   core-js: true
   esbuild: true
   ffmpeg-static: true

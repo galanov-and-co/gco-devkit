@@ -21,7 +21,8 @@ import pkg from './package.json';
 // EAS `autoIncrement` owns per-build iOS buildNumber / Android versionCode.
 //
 // PLACEHOLDER MARKERS (gco-doctor `scaffold` rule flags these until configured):
-//   extra.eas.projectId — set by `eas init` before the first cloud build.
+//   extra.eas.projectId + updates.url + the Sentry plugin org/project — set by
+//   `eas init`, `eas update:configure`, and first Sentry setup respectively.
 const config: ExpoConfig = {
   name: '<%= it.componentName %>',
   slug: '<%= it.componentName %>',
@@ -37,6 +38,18 @@ const config: ExpoConfig = {
   android: {
     package: '<%= bundleId %>',
   },
+  // OTA (EAS Update, design §5.14): channels map to deploy environments in
+  // eas.json; `appVersion` runtime-version policy means an update only reaches
+  // binaries whose native layer matches this marketing version — the rail that
+  // stops JS calling native code an installed app doesn't have. Store releases
+  // are still the default path (§10.3); OTA is the urgent-JS-fix lane.
+  runtimeVersion: {
+    policy: 'appVersion',
+  },
+  updates: {
+    // PLACEHOLDER — `eas update:configure` sets the real projectId in this URL.
+    url: 'https://u.expo.dev/REPLACE_WITH_EAS_PROJECT_ID',
+  },
   plugins: [
     'expo-router',
     [
@@ -45,6 +58,18 @@ const config: ExpoConfig = {
         image: './assets/splash-icon.png',
         resizeMode: 'contain',
         backgroundColor: '#2D3748',
+      },
+    ],
+    [
+      // Crash reporting (design §5.16). Uploads native + JS source maps during
+      // EAS Build automatically; the OTA deploy job uploads EAS Update source
+      // maps explicitly (that step is NOT automatic). org/project are set on
+      // first Sentry setup; the auth token comes from the SENTRY_AUTH_TOKEN
+      // EAS secret. gco-doctor flags the placeholders.
+      '@sentry/react-native/expo',
+      {
+        organization: 'REPLACE_WITH_SENTRY_ORG',
+        project: 'REPLACE_WITH_SENTRY_PROJECT',
       },
     ],
   ],

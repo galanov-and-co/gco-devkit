@@ -1,0 +1,141 @@
+name: Reusable Mobile CI
+
+# Quality gates for a mobile (Expo/React Native) component. Everything runs on
+# ubuntu-latest — none of it compiles native code (design §5.11). Native builds
+# and Maestro E2E live in separate per-instance workflows (deploy / e2e-android).
+# Job structure mirrors the workers reusable CI.
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: 'Path to the mobile app directory (e.g., mobile/app)'
+        required: true
+        type: string
+      service-name:
+        description: 'Human-readable app name for artifact naming'
+        required: true
+        type: string
+      node-version:
+        description: 'Node.js version'
+        required: false
+        type: string
+        default: '25'
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: TypeScript check
+        run: pnpm run lint:tsc
+
+      - name: Code lint
+        run: pnpm run lint:code
+
+      # Validates Expo SDK dependency alignment (mobile's analog of worker's
+      # openapi:codegen:check / astro check / go vet) — catches version drift
+      # that plain JS-level CI misses (design §5.11/§5.15). Makes registry
+      # network calls, so it lives in CI, not in a git hook. Run via `pnpm dlx`
+      # (the ecosystem-standard `npx expo-doctor`): expo-doctor is a standalone
+      # CLI that is intentionally NOT a project dependency and self-detects the
+      # installed SDK, so it is fetched on demand rather than pinned.
+      - name: Expo doctor
+        run: pnpm dlx expo-doctor
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests with coverage
+        run: pnpm run test:unit
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-unit-test-coverage
+          path: ${{ inputs.service-path }}/coverage/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
+
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run integration tests
+        run: pnpm run test:integration
+
+  license-scan:
+    name: License Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run license scan
+        run: pnpm run compliance:licenses

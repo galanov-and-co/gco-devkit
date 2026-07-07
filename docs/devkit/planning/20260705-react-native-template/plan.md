@@ -159,8 +159,13 @@ wiring (SDK init, breadcrumb log wrapper, release + sourcemap steps). Design ref
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-p1` — 2026-07-06
+  Steps 3.1–3.6. Reusable `common/mobile/ci.yml` (lint/unit/integration/expo-doctor/license, ubuntu-latest); per-instance `mobile/ci.yml.eta` + `e2e-android.yml.eta` (nightly+manual, on-runner APK, no EAS quota) + per-type `deploy.yml.eta` (manual-only, store-first, OTA behind default-false `publish-ota` boolean); `COMPONENT_WORKFLOW_TYPES += mobile`; release.yml mobile-path exclusion (3.2 audit); `eas.json` (dev/preview/production, autoIncrement); Sentry (`src/utils/sentry.ts` DSN-unset=disabled, `log.ts` breadcrumb wrapper, EAS-Update sourcemap upload); `expo-updates` (runtimeVersion appVersion). Gates: CLI 266/266, tsc/eslint/format clean; scaffold lint/tsc/format/test:unit(+coverage)/test:integration green; workflows render+parse; Sentry DSN-unset no-network unit-proven. Account-gated checks → Phase 9. (Correction: mobile CI runs `lint:code`=--fix like worker, not check-only — Phase 8 converts all types.)
+- [x] Reviewed
+  `review-p1` — 2026-07-07
+  Independent review: CHANGES REQUESTED (no Must Fix) → 2 Should Fix on account-gated CI paths → fixed by `impl-p2` (impl-p1 was offline) → **APPROVE**. Fix 1: `common/mobile/ci.yml` `pnpm exec expo-doctor` (command-not-found, undeclared bin) → `pnpm dlx expo-doctor` (standalone CLI, not an SDK-locked catalog dep). Fix 2: `deploy.yml.eta` deprecated `sentry-expo upload-sourcemaps` → `pnpm exec sentry-expo-upload-sourcemaps dist` (version-matched bundled bin for `@sentry/react-native@~7.2.0`; ≥8.9.0 would use `@sentry/expo-upload-sourcemaps`). Verified: reusable-workflow structure, release.yml mobile exclusion, thin callers, Sentry DSN-unset no-network, `env.d.ts` dot-access, eas.json; flake confirmed pre-existing (not Phase-3). Gates re-run: 266/266. Suggestion (deferred to §6/triage): pin the two command strings via `toContain` guards.
+- [ ] Committed
 
 ### Phase 4: OpenAPI client + dependency governance + security integration
 
@@ -290,7 +295,7 @@ No coverage of native builds / Maestro E2E / store operations (documented exempt
 
 ### Phase 7: Final Review
 
-**Scope:** Comprehensive review of all changes across Phases 1–6 (cross-facet, 3+ phases → mandatory).
+**Scope:** Comprehensive review of all changes across Phases 1–6 **+ Phase 8** (cross-facet, 3+ phases → mandatory).
 
 | Step | Description | Status |
 |------|-------------|--------|
@@ -318,6 +323,50 @@ No coverage of native builds / Maestro E2E / store operations (documented exempt
 - [ ] Implemented
 - [ ] Reviewed
 
+## Added scope (user-directed, 2026-07-06/07)
+
+### Phase 8: Devkit-wide CI-lint hardening
+
+<!-- added 2026-07-07 per user decision on the Phase 3 CI-lint question -->
+
+**Scope:** Make every component type's reusable CI lint step a true **check-only** gate (fails on lint issues,
+never mutates the checkout), while preserving a `--fix` script for local/AI development and pre-commit hooks.
+Emerged from the Phase 3 mobile CI decision; user directed it devkit-wide. The tree currently has **every** type
+(mobile included) running `pnpm run lint:code` (= `eslint . --fix`) in CI — mobile mirrors worker, no half-state.
+This phase converts all types — mobile too — to check-only and normalizes the script convention.
+
+| Step | Description | Status |
+|------|-------------|--------|
+| 8.1 | Decide + apply a uniform lint-script convention across all component templates: a non-mutating check (CI-facing) + a `--fix` variant (dev/AI/pre-commit) — e.g. `lint:code`→`eslint .` (check) + `lint:fix`→`eslint . --fix`. Record the chosen naming here | pending |
+| 8.2 | Point each reusable workflow `common/{frontend,workers,go,mobile}/ci.yml` lint step at the check script; normalize mobile's inline `eslint . --max-warnings 0` to the same | pending |
+| 8.3 | Point each lefthook `lint-code` pre-commit hook at the `--fix` variant (+ `stage_fixed`) so dev auto-fix + restage is preserved | pending |
+| 8.4 | Update acceptance (T3 `ci-execution` / `lefthook`) assertions per `update-acceptance-suite.md` (three-phase, no relaxing) | pending |
+
+**DoD:** all types' CI lint is non-mutating and fails on violations; a `--fix` dev script exists everywhere; hooks
+still auto-fix + restage; full suite green. Sequenced after Phase 6 (mobile acceptance complete first); included in
+Phase 7's final review. Closes the `backlog.md` CI-lint item (commit `4681aee`).
+
+**Progress:** - [x] Planned (orchestrator, 2026-07-07) — [ ] Implemented — [ ] Reviewed
+
+### Phase 9: Post-plan manual / account-gated verification (user-run)
+
+<!-- added 2026-07-07 per user decision to defer account-gated checks to a separate post-plan phase -->
+
+**Scope:** Verifications requiring external accounts/credentials — cannot run autonomously; the user runs them with
+support after merge. Deferred by user decision (design already treats EAS/store/Sentry as documented-manual). None
+block the plan's code phases. **Checklist:**
+
+- `expo-doctor` in a real scaffold (Expo registry network).
+- `eas build --profile development --local --platform android` (needs EAS CLI login / `EXPO_TOKEN`) — verifies
+  `eas.json` + the credential-free local path.
+- **EAS Submit free-tier allowance** (design §5.12 open item) — else wire the Fastlane upload fallback; record outcome.
+- Live `mobile-deploy.yml` run: needs secrets `EXPO_TOKEN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` +
+  store creds; exercises store submission, OTA publish, Sentry release + sourcemap upload.
+- Live Sentry init with a real DSN (network path; DSN-unset=disabled is already unit-proven in Phase 3).
+- Store account setup: Apple Developer + Google Play Console (owner: agalanov, design §10.2).
+
+**Progress:** - [x] Planned (orchestrator, 2026-07-07) — [ ] User-run (post-merge)
+
 ## Decisions
 
 All design decisions are documented in [design.md](./design.md) (§4 Expo, §5 per-aspect options/rejections,
@@ -330,7 +379,14 @@ the single-source-of-truth rule.)*
 
 ## Open Questions
 
-- EAS Submit free-tier allowance (verify in Phase 3; fallback: Fastlane upload step per design §5.12)
+- **CI-lint convention — RESOLVED 2026-07-07 (user):** CI lint is **check-only devkit-wide** (fail on issues, no
+  mutation); a `--fix` script stays available for local/AI development + pre-commit hooks. **Correction:** the tree
+  currently has *every* type — mobile included — running `pnpm run lint:code` (= `eslint . --fix`) in CI (mobile
+  mirrors worker; impl-p1's "check-only" report was inaccurate, caught by review-p1's tree inspection). So there is
+  no half-state: **Phase 8** converts all types (mobile too) to check-only uniformly. Supersedes the earlier
+  "mirror worker `--fix`" instruction.
+- **Account-gated verification — RESOLVED 2026-07-07 (user):** deferred to **Phase 9** (post-plan, user-run with
+  manual setup). Includes the EAS Submit free-tier allowance question (was a Phase 3 open item).
 - `expo-doctor` acceptance gating: capability-gate vs documented exemption (decide in Phase 6.7)
 - **Fresh-Expo-pin vs `minimumReleaseAge: 10080` (7-day) maturity gate** (Phase 1 finding): a scaffold run within
   ~7 days of an Expo SDK bump fails `pnpm install` (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`). Transient, not a

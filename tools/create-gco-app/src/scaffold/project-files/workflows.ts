@@ -17,6 +17,7 @@ const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = [
   'frontend',
   'worker',
   'go',
+  'mobile',
 ];
 
 async function collectFiles(dir: string): Promise<string[]> {
