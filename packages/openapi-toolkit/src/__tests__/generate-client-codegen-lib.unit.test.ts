@@ -225,6 +225,30 @@ describe("buildClientOrvalConfig", () => {
     });
   });
 
+  it("defaults to client: fetch when clientMode is omitted", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+    });
+    expect(config["backend-api"]?.output).toMatchObject({ client: "fetch" });
+  });
+
+  it("emits client: react-query when the caller opts in (Path B)", () => {
+    const config = buildClientOrvalConfig({
+      callerAbsPath: CALLER_ABS,
+      openapiDistDir: DIST_DIR,
+      called: BACKEND_API,
+      clientMode: "react-query",
+    });
+    const entry = config["backend-api"];
+    expect(entry?.output).toMatchObject({
+      client: "react-query",
+      mode: "tags-split",
+      override: { mutator: { name: "customInstance" } },
+    });
+  });
+
   it("sets mutator to client.ts with name customInstance", () => {
     const config = buildClientOrvalConfig({
       callerAbsPath: CALLER_ABS,

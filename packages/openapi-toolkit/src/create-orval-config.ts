@@ -12,8 +12,12 @@ export interface CreateOrvalConfigOptions {
   output: string;
   /** Orval output mode. */
   mode: "single" | "tags-split";
-  /** Orval client type. */
-  client: "zod" | "fetch";
+  /**
+   * Orval client type. `react-query` emits TanStack Query hooks over the same
+   * `customInstance` mutator as `fetch` — the mutator IS the HTTP layer, so no
+   * `httpClient` is needed (orval routes hook requests through it).
+   */
+  client: "zod" | "fetch" | "react-query";
   /** Optional mutator for the fetch client. */
   mutator?: { path: string; name: string };
   /** Whether to generate MSW mock handlers alongside the client. */

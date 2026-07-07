@@ -118,9 +118,20 @@ async function runEdges(
 
     try {
       if (checkMode) {
-        await runEdgeCheck(caller.name, called, callerAbsPath, openapiDistDir);
+        await runEdgeCheck(
+          caller.name,
+          called,
+          callerAbsPath,
+          openapiDistDir,
+          caller.clientMode,
+        );
       } else {
-        await runEdgeGenerate(called, callerAbsPath, openapiDistDir);
+        await runEdgeGenerate(
+          called,
+          callerAbsPath,
+          openapiDistDir,
+          caller.clientMode,
+        );
       }
       results.push({
         caller: caller.name,
@@ -200,6 +211,7 @@ async function runEdgeGenerate(
   called: ComponentConfig,
   callerAbsPath: string,
   openapiDistDir: string,
+  clientMode: ComponentConfig["clientMode"],
 ): Promise<void> {
   if (!called.api) {
     throw new Error(
@@ -228,6 +240,7 @@ async function runEdgeGenerate(
     callerAbsPath,
     openapiDistDir,
     called,
+    clientMode,
   });
 
   // Write config to a temp file so Orval loads it as a named Record — this
@@ -268,6 +281,7 @@ async function runEdgeCheck(
   called: ComponentConfig,
   callerAbsPath: string,
   openapiDistDir: string,
+  clientMode: ComponentConfig["clientMode"],
 ): Promise<void> {
   if (!called.api) {
     throw new Error(
@@ -299,6 +313,7 @@ async function runEdgeCheck(
       callerAbsPath: tmpCallerDir,
       openapiDistDir,
       called,
+      clientMode,
     });
 
     const tmpConfig = path.join(

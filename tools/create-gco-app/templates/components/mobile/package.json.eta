@@ -20,7 +20,9 @@
     "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration && pnpm compliance:licenses"
   },
   "dependencies": {
+    "@galanov-and-co/openapi-toolkit": "catalog:",
     "@sentry/react-native": "catalog:mobile",
+    "@tanstack/react-query": "catalog:",
     "expo": "catalog:mobile",
     "expo-constants": "catalog:mobile",
     "expo-linking": "catalog:mobile",
@@ -57,6 +59,7 @@
     "jest": "catalog:mobile",
     "jest-expo": "catalog:mobile",
     "msw": "catalog:",
+    "orval": "catalog:",
     "prettier": "catalog:",
     "react-test-renderer": "catalog:mobile",
     "typescript": "catalog:",

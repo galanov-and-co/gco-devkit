@@ -32,8 +32,11 @@ yarn-error.*
 .env
 .env*.local
 
-# Generated OpenAPI client (design §5.8, Phase 4)
-src/generated/
+# NOTE: the generated OpenAPI react-query client under src/generated/ is
+# COMMITTED (design §5.8 / Path B) — like every other `calls` consumer, it is
+# produced on the central codegen path and the root `openapi:codegen:check`
+# drift gate diffs the committed output against a fresh regen. It is excluded
+# from lint (eslint.config.mjs) and coverage (jest), not from git.
 
 # Coverage
 coverage/

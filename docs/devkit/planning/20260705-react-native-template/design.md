@@ -252,6 +252,17 @@ Mobile is a pure API *consumer* — the existing OpenAPI component-graph already
    which in practice means adding TanStack Query manually anyway. Viable, second choice.
 3. Hand-rolled fetch client — contract drift, no typing guarantees. **Rejected.**
 
+**Implementation note (locked 2026-07-07, Path B):** delivering option 1's react-query mode *over the `calls:`
+component graph* required a small extension to the shared `openapi-toolkit`, which previously hardcoded the `fetch`
+client for every `calls` edge (`createOrvalConfig` allowed only `zod`/`fetch`; `generate-client-codegen.ts`
+hardcoded `fetch`). The toolkit now accepts a **per-component client-mode option**: a `calls` consumer may opt into
+orval's `react-query` output; absent the option it stays `fetch` (frontend/worker unchanged, no behavior change).
+Both locked requirements — react-query AND `calls:` graph modeling — are thus honored: mobile is a first-class
+graph consumer generated on the same central codegen path, just in react-query mode. This is exposing an existing
+orval capability through the toolkit wrapper, not new generator logic. **Scope:** adds `packages/openapi-toolkit`
+to the effort's touched facets. (Rejected here: Path A — a bespoke local mobile codegen off the central graph;
+Path C — accepting the fetch client and dropping react-query, i.e. the rejected option 2.)
+
 Beyond server state, the template deliberately ships **no state-management library** (no Redux/zustand) — React
 built-ins plus the query cache cover the scaffold; adding a store is an app-level decision, not a guardrail.
 

@@ -9,7 +9,7 @@ on:
   # Scan changed files in PRs (diff-aware scanning)
   pull_request:
     paths:
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'mobile')) { -%>
       - '<%= comp.path %>/**'
 <% } -%>
       - 'packages/**'
@@ -23,7 +23,7 @@ on:
   push:
     branches: ["main", "master"]
     paths:
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
+<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'mobile')) { -%>
       - '<%= comp.path %>/**'
 <% } -%>
       - 'packages/**'
@@ -44,5 +44,5 @@ jobs:
   semgrep:
     uses: galanov-and-co/gco-devkit/.github/workflows/common/semgrep.yml@v1
     with:
-      scan-paths: "<% const scanPaths = it.components.filter(c => c.type === 'frontend' || c.type === 'worker').map(c => c.path + '/').join(' ') %><%= scanPaths %>packages/ utils/"
+      scan-paths: "<% const scanPaths = it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'mobile').map(c => c.path + '/').join(' ') %><%= scanPaths ? scanPaths + ' ' : '' %>packages/ utils/"
     secrets: inherit

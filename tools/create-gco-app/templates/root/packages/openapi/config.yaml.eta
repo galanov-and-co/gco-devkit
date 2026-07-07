@@ -2,6 +2,7 @@
 <% const workers = comps.filter((c) => c.type === 'worker'); -%>
 <% const gos = comps.filter((c) => c.type === 'go'); -%>
 <% const frontends = comps.filter((c) => c.type === 'frontend'); -%>
+<% const mobiles = comps.filter((c) => c.type === 'mobile'); -%>
 <% // Only the first go + first worker own an `api:` block (the surface owners); -%>
 <% // `calls` may reference only api-bearing components, so list those alone. -%>
 <% const apiIds = [...gos.slice(0, 1), ...workers.slice(0, 1)].map((c) => `${c.type}-${c.name}`); -%>
@@ -44,6 +45,17 @@ components:
   - name: frontend-<%= fe.name %>
     path: <%= fe.path %>
 <% if (apiIds.length > 0) { -%>
+    calls: [<%= apiIds.join(', ') %>]
+<% } -%>
+<% } -%>
+<% for (const mob of mobiles) { -%>
+  - name: mobile-<%= mob.name %>
+    path: <%= mob.path %>
+<% if (apiIds.length > 0) { -%>
+    # Mobile consumes the shared surface via orval's react-query client mode
+    # (design §5.8 / Path B) — TanStack Query hooks over the same generated
+    # `customInstance` mutator every fetch consumer uses.
+    clientMode: react-query
     calls: [<%= apiIds.join(', ') %>]
 <% } -%>
 <% } -%>

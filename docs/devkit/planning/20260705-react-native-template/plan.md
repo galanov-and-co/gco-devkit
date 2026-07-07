@@ -2,7 +2,7 @@
 
 **Created:** 2026-07-05
 **Status:** Planned
-**Facets Affected:** create-gco-app (CLI + templates), devkit `.github` workflows, configs/renovate, docs/gco, gco-doctor, acceptance suite
+**Facets Affected:** create-gco-app (CLI + templates), devkit `.github` workflows, configs/renovate, docs/gco, gco-doctor, acceptance suite, `packages/openapi-toolkit` (added Phase 4 — per-component react-query client mode, §5.8 Path B)
 
 ---
 
@@ -204,8 +204,12 @@ wiring (SDK init, breadcrumb log wrapper, release + sourcemap steps). Design ref
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-p2` — 2026-07-07
+  4.1 via **Path B** (user-decided): `openapi-toolkit` opt-in per-component `clientMode` (`fetch`|`react-query`, default fetch) — `config-types`/`config-parser`/`create-orval-config`/`generate-client-codegen(-lib)` + 8 toolkit tests; mobile `config.yaml.eta` renders `clientMode: react-query` + `calls:`; mobile is a pure central-runner consumer like frontend (NO local codegen scripts — a local config would double-generate/orphan-conflict); `src/generated/` un-gitignored so the client commits (central `:check` diffs it), lint/coverage still exclude it. 4.2 audit (no code change); 4.3 Renovate freeze; 4.4 devkit `expo-sdk` override; 4.5 Semgrep + pre-existing scan-paths bug fix; 4.6 catalog. Evidence: **real orval react-query round-trip** (TanStack hooks + customInstance, clean-pass + drift-FAIL), generated client tsc-compiles vs `@tanstack/react-query@5`; no-regression (frontend/worker byte-identical fetch); toolkit tests green; create-gco-app 269; `renovate-config-validator` clean on both. Live RN scaffold-install e2e → Phase 9. Two plan-literal deviations (no mobile-local scripts; committed client) under review.
+- [x] Reviewed
+  `review-p1` — 2026-07-07
+  Independent review: **APPROVE**, no Must/Should. Both deviations confirmed correct-by-frontend-parity (frontend is also a pure consumer: no local openapi scripts/config, commits its generated client; mobile matches exactly). Verified: toolkit opt-in `clientMode` (fetch default = pure param-default → byte-identical no-regression, test-proven), react-query orval config valid (customInstance mutator = HTTP layer), config.yaml render, Renovate depType targeting (`pnpm.catalog.mobile` frozen; frontend default-catalog react untouched), Semgrep mobile paths + scan-paths bug fix, catalog placement. Gates re-run: openapi-toolkit 201/11-skip (real-orval integration env-gated), create-gco-app 269, `renovate-config-validator` clean on both. Non-blocking obs: real-orval hook output exercised in the Phase-9 e2e; pre-existing `customManagers` `fileMatch`→`managerFilePatterns` renovate deprecation (out of scope).
 
 ### Phase 5: Docs corpus + gco-doctor
 
@@ -387,7 +391,31 @@ the single-source-of-truth rule.)*
   "mirror worker `--fix`" instruction.
 - **Account-gated verification — RESOLVED 2026-07-07 (user):** deferred to **Phase 9** (post-plan, user-run with
   manual setup). Includes the EAS Submit free-tier allowance question (was a Phase 3 open item).
+- **OpenAPI client (4.1) — RESOLVED 2026-07-07 (user): Path B.** §5.8 locked BOTH react-query AND `calls:`, but the
+  shared `openapi-toolkit` hardcoded `fetch` for `calls` edges (no react-query mode) — a locked-design contradiction.
+  Chosen: **extend `openapi-toolkit`** with a per-component client-mode option; mobile's `calls:` edge emits orval
+  **react-query**, frontend/worker keep **fetch** (unchanged). Exposes an existing orval capability via the toolkit
+  wrapper. design.md §5.8 amended; `packages/openapi-toolkit` added to Facets Affected.
 - `expo-doctor` acceptance gating: capability-gate vs documented exemption (decide in Phase 6.7)
+
+### Phase 4 implementation findings (recorded 2026-07-07)
+
+- **4.2 audit — no code change needed:** `updateRootPackageJson` correctly gates on worker/go; `afterAddComponent`
+  already re-renders `renderOpenapiPackage` over the full project when `hasComponentType.worker||go` (so adding
+  mobile to a worker/go project re-renders `config.yaml` once 4.1 teaches `config.yaml.eta` to render mobile's edge).
+  Mobile-only emits no openapi package (asserted, green).
+- **Renovate freeze (4.3) scoped by `matchDepTypes: ["pnpm.catalog.mobile"]`** (Renovate names named-catalog deps
+  `pnpm.catalog.<name>`), so the frontend's default-catalog `react` is untouched. Froze **all** update types (not
+  majors-only as the plan table said) because react-native/other 0.x pins treat a semver **minor** as breaking —
+  a more-correct freeze; declines §5.15's optional patch-allowance. Devkit override (4.4) re-enables + groups
+  `pnpm.catalog.mobile` into one `expo-sdk` PR scoped to the template catalog file. `renovate-config-validator`
+  passes on both.
+- **Semgrep (4.5):** added `mobile` to all 3 `frontend||worker` path spots + `.semgrepignore` mobile section
+  (committed paths only). **Also fixed a pre-existing scan-paths bug** in the same file (last component path
+  concatenated onto `packages/` with no separator → dropped real `packages/` coverage) — present for
+  worker/frontend before mobile; no test pinned the string.
+- **4.6:** `@tanstack/react-query` added to the **default** catalog (pure-JS, not SDK-locked); orval already present.
+  `compliance:licenses` covers mobile via the root `-r --if-present` aggregate.
 - **Fresh-Expo-pin vs `minimumReleaseAge: 10080` (7-day) maturity gate** (Phase 1 finding): a scaffold run within
   ~7 days of an Expo SDK bump fails `pnpm install` (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`). Transient, not a
   template defect (real catalog pins age before a create-gco-app release ships). Watch in Phase 6 acceptance CI —

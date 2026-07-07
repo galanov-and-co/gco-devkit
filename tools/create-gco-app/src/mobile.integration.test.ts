@@ -470,3 +470,63 @@ describe('mobile workflows — rendering', () => {
     expect(release).toContain("!startsWith(matrix.path, 'mobile/')");
   });
 });
+
+// ─── OpenAPI client (Path B — react-query over the calls graph) ──────────────
+
+describe('mobile OpenAPI client — calls edge + react-query (Path B)', () => {
+  // Mobile + worker: the worker owns `edge.yaml`, and mobile consumes it via a
+  // `calls` edge generated in orval's react-query client mode (design §5.8).
+  // Shared read-only scaffold — own afterAll (not tempDirs, which afterEach
+  // would delete between the block's assertions).
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = makeTargetDir();
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: { mobile: ['app'], worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('renders the mobile component into packages/openapi/config.yaml with clientMode: react-query + calls', async () => {
+    const cfg = parseYaml(
+      await readText(path.join(dir, 'packages', 'openapi', 'config.yaml')),
+    ) as { components: { name: string; path: string; clientMode?: string; calls?: string[] }[] };
+    const mobile = cfg.components.find((c) => c.name === 'mobile-app');
+    expect(mobile).toBeDefined();
+    expect(mobile?.path).toBe('mobile/app');
+    expect(mobile?.clientMode).toBe('react-query');
+    expect(mobile?.calls).toEqual(['worker-api']);
+  });
+
+  it('wires the react-query consumer deps into the mobile package.json', async () => {
+    const pkg = await readJson(path.join(dir, 'mobile', 'app', 'package.json'));
+    const deps = pkg['dependencies'] as Record<string, string>;
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    // Runtime: the generated client.ts imports the toolkit client; the hooks
+    // import @tanstack/react-query — both bundle into the app.
+    expect(deps['@tanstack/react-query']).toBe('catalog:');
+    expect(deps['@galanov-and-co/openapi-toolkit']).toBe('catalog:');
+    // Build-time codegen tool.
+    expect(devDeps['orval']).toBe('catalog:');
+  });
+
+  it('commits the generated client (src/generated NOT git-ignored — the central drift gate diffs it)', async () => {
+    const ignore = await readText(path.join(dir, 'mobile', 'app', '.gitignore'));
+    const activeIgnores = ignore
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !l.startsWith('#'));
+    expect(activeIgnores).not.toContain('src/generated/');
+  });
+});
