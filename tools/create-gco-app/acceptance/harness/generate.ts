@@ -17,6 +17,7 @@
  * The `install` flag drives the lockfile decision — see `generateLockfile`.
  */
 
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject } from '../../src/create.js';
@@ -112,6 +113,40 @@ async function runLockfileOnly(projectDir: string): Promise<void> {
   }
 }
 
+/**
+ * Neutralize the template's dependency-maturity gate in a THROWAWAY scaffold
+ * ONLY — never in the template.
+ *
+ * The generated `pnpm-workspace.yaml` pins `minimumReleaseAge: 10080` (7 days)
+ * so a freshly-published transitive dependency cannot silently enter a real
+ * project (a genuine supply-chain guardrail worth keeping in the emitted
+ * template). But a throwaway acceptance install is meant to prove the scaffold's
+ * CHECKS work, not to police dependency freshness — and the Expo toolchain
+ * publishes very frequently, so a fresh `expo-*` pin routinely trips
+ * `ERR_PNPM_NO_MATURE_MATCHING_VERSION` during lockfile resolution / frozen
+ * install, aborting the whole run (globalSetup) before a single test executes.
+ * This is a known, purely-transient environment failure (the pin matures within
+ * days), NOT a scaffold defect.
+ *
+ * So: in the throwaway ONLY, zero the gate (`minimumReleaseAge: 0`) before
+ * install. The template's value is unchanged; unit/snapshot tests assert the
+ * template directly and never route through this generation path.
+ */
+async function relaxMaturityGate(projectDir: string): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  let content: string;
+  try {
+    content = await readFile(wsPath, 'utf-8');
+  } catch {
+    return; // no workspace file (shouldn't happen) — nothing to relax.
+  }
+  const relaxed = content.replace(
+    /^(\s*)minimumReleaseAge:\s*\d+\s*$/m,
+    '$1minimumReleaseAge: 0',
+  );
+  if (relaxed !== content) await writeFile(wsPath, relaxed, 'utf-8');
+}
+
 /** Link the current devkit checkout into the scaffold (`useLocalDeps`). */
 async function linkDevkit(projectDir: string): Promise<void> {
   await useLocalDeps({
@@ -138,6 +173,9 @@ async function finalize(
   }
   let hasLockfile = false;
   if (opts.generateLockfile) {
+    // Throwaway-only: keep the maturity gate from aborting the install on a
+    // freshly-published (Expo) transitive pin — see `relaxMaturityGate`.
+    await relaxMaturityGate(projectDir);
     await runLockfileOnly(projectDir);
     hasLockfile = true;
   }

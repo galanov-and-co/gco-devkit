@@ -20,6 +20,20 @@
  * violation (e.g. `upload-artifacts.yml`'s node-gated `pnpm build` in a
  * Go-only project).
  *
+ * MOBILE PACKAGES are excluded from the node matrix-candidate set. Mobile is a
+ * `node` release-type (release-please bumps its version), but the scaffolded
+ * `release.yml` gates the shared artifact-build + staging-deploy matrix jobs
+ * with `if: !startsWith(matrix.path, 'mobile/')` (design §5 / Phase 3): a native
+ * Expo app has no `pnpm run build` dist artifact — it ships via EAS/store from
+ * `mobile/deploy.yml`. Likewise the e2e reusable builds only `inputs.frontend-
+ * path`, never a mobile package. So a `pnpm build` matrix step never runs in
+ * `mobile/*`, and treating mobile as a candidate would be a false §2 violation
+ * (mobile has no `build` script — correctly). Mobile's real CI checks are
+ * validated through its OWN per-instance caller (`mobile-<name>-ci.yml` →
+ * `common/mobile/ci.yml`), which passes a CONCRETE `service-path` and therefore
+ * maps its scripts (`format:check`/`lint:tsc`/`lint:code`/`test:unit`/
+ * `test:integration`/`compliance:licenses`) directly — not via this matrix.
+ *
  * A `pnpm --filter <pkg>` whose package does not exist in the scaffold IS a
  * violation — the filter names a workspace that was never scaffolded.
  */
@@ -99,9 +113,14 @@ export async function checkCiMapping(
   const releasePkgs = await releasePackagePaths(projectDir);
 
   // Node release packages = release-please packages that carry a package.json
-  // (Go release packages have go.mod + Dockerfile but no package.json).
+  // (Go release packages have go.mod + Dockerfile but no package.json), MINUS
+  // mobile packages — the shared node artifact-build / staging-deploy matrix
+  // gates `mobile/*` out via `if: !startsWith(matrix.path, 'mobile/')` (see the
+  // module header), so a mobile package is never a `pnpm build` matrix
+  // candidate. Its scripts are mapped through its own concrete-path caller.
   const nodeReleasePkgs: string[] = [];
   for (const p of releasePkgs) {
+    if (p.startsWith('mobile/')) continue;
     if (await scaffoldHas(projectDir, `${p}/package.json`)) {
       nodeReleasePkgs.push(p);
     }

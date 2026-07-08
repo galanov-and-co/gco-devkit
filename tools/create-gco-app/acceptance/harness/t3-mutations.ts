@@ -25,7 +25,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { isFile } from './t2.js';
-import { frontendDir, goDir, workerDir } from './t3.js';
+import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
 /** Throw a uniform "scaffold no longer emits X" error for a missing target. */
 function missing(target: string): never {
@@ -660,6 +660,103 @@ export async function mutateWorkerBundleBloat(
     content +
     '\n// Reference the bloat so the bundler keeps it.\n' +
     'export const __t3KeepBloat = T3_BLOAT.length;\n',
+  );
+}
+
+// ─── mobile checks ─────────────────────────────────────────────────────────
+
+/**
+ * mobile `format:check` ← a mis-indented file. `prettier --check .` fails on any
+ * file whose formatting differs. We badly-indent an always-present source file
+ * (`src/utils/log.ts`).
+ */
+export async function mutateMobileFormat(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const log = path.join(projectDir, mobileDir(name), 'src/utils/log.ts');
+  await appendOrThrow(
+    log,
+    '\n        export const __t3MobileFormatProbe   =   ' +
+      "'mis-indented'  ;\n",
+  );
+}
+
+/**
+ * mobile `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
+ * `eslint . --fix`, so the violation must be NON-auto-fixable — an unused local
+ * (`@typescript-eslint/no-unused-vars`, error-level) inside an exported
+ * function, which `--fix` cannot silently remove. Appended to `src/utils/
+ * log.ts` (a linted production source; `src/**` is where the strict TS config +
+ * the modulith-boundary rule apply).
+ */
+export async function mutateMobileLintCode(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const log = path.join(projectDir, mobileDir(name), 'src/utils/log.ts');
+  await appendOrThrow(
+    log,
+    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+      'export function __t3MobileLintProbe(): number {\n' +
+      '  const t3UnusedLocalProbe = 42;\n' +
+      '  return 1;\n}\n',
+  );
+}
+
+/**
+ * mobile `lint:code` (filename convention) ← a test file that does NOT match the
+ * `.(unit|integration|e2e).test.(ts|tsx)` naming convention. Jest discovery is
+ * filename-driven (the unit project matches only `.unit.test.ts`/`.unit.test.tsx`
+ * files), so a stray `foo.test.ts` would be SILENTLY SKIPPED by the runner — the
+ * exact vacuity class the suite exists to catch. The mobile ESLint config's
+ * `local/test-filename-pattern` rule (eslint.config.mjs.eta:98 — error-level,
+ * applied to test files) is the lint-time backstop that makes a misnamed test
+ * file FAIL `lint:code` instead of quietly never running. The file body is
+ * otherwise prettier+eslint clean so the ONLY violation is the filename rule.
+ */
+export async function mutateMobileTestFilename(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  // `src/t3-badname.test.ts` matches the ESLint test-file glob (test files) —
+  // firing `local/test-filename-pattern` — but does NOT match Jest's
+  // `.unit.test` / `.integration.test` discovery globs, so it is exactly the
+  // "silently-skipped test" shape.
+  await writeFile(
+    path.join(projectDir, mobileDir(name), 'src', 't3-badname.test.ts'),
+    'export const probe = 1;\n',
+    'utf-8',
+  );
+}
+
+/**
+ * mobile `test:unit` ← a failing unit test. `test:unit` runs Jest
+ * (`jest --config jest.unit.config.js --coverage`) over `*.unit.test.{ts,tsx}`;
+ * a deliberately-failing assertion makes the run exit non-zero. Jest globals
+ * (`describe`/`it`/`expect`) are ambient under the `jest-expo` preset — NO
+ * `import` (unlike the Vitest scaffolds), so the fixture stays runnable.
+ */
+export async function mutateMobileTestUnit(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(
+      projectDir,
+      mobileDir(name),
+      'tests',
+      't3-negative.unit.test.ts',
+    ),
+    [
+      "describe('T3 Phase-3 negative', () => {",
+      "  it('is a deliberately failing mobile unit test', () => {",
+      '    expect(1).toBe(2);',
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+    'utf-8',
   );
 }
 

@@ -298,8 +298,12 @@ No coverage of native builds / Maestro E2E / store operations (documented exempt
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-p3` — 2026-07-07/08
+  Steps 6.1–6.8. `mobile-only` scenario + mobile ×2 (rider/driver) in `full-multi-stack`; `t1-mobile-structural` (compose opt-out, no-openapi, per-instance CI, release-please node, workspace, distinct bundle IDs, lefthook glob — create+add); T2 mobile `workItemsFor` row (lint:tsc, no-op proof + Phase-3 type-error mutation); `t3-mobile-checks` (format/lint/test:unit triads × 2 instances); `t3-lefthook` mobile (4 hooks × §6.5, create+add); harness fixes (ci-mapping mobile-has-no-`pnpm build` exclusion; throwaway-only maturity-gate relax; existing Jest counter reused). §6.7 exemptions documented in the acceptance-prompt registry + test headers (expo-doctor→documented-exemption per osv-scan precedent; native-build/Maestro/store→Phase 9). CI-lint asserted at CURRENT reality (`lint:code`), Phase 8 updates it. Gates (orchestrator-run, impl agents session-limited): T1 100 pass (14 docker-skip covered by non-docker cross-check); unit 269; **heavy tiers green — T2+t3-mobile-checks+t3-lefthook = 48 mobile tests passed, 0 fail** (`-t mobile`, both shared scaffolds built). `full-multi-stack` grew only (superset preserved); update-acceptance-suite.md edit = registry-only.
+- [x] Reviewed
+  `review-p1` — 2026-07-08
+  Independent assertion-quality audit: **APPROVE**, no Must/Should. Confirmed every emitted mobile check has a real non-vacuous triad (format/lint/test:unit no-op proofs fire — incl. the §5.2 "composition loads / no Cannot-redefine-plugin" proof via `countEslintFiles>0`, and the test-filename-vacuity guard; mutations assert non-zero); NO existing assertion weakened (t2 inventory threshold RAISED 7→9; `t1-compose-config` exact-set-equality makes mobile omission the opt-out guard); harness fixes sound (ci-mapping matches real release.yml mobile exclusion; `relaxMaturityGate` throwaway-only, can't leak; Jest `numTotalTests` counter valid); exemptions documented (update-acceptance-suite.md edit = registry-only); lefthook 4 hooks × §6.5 create+add; read-only contract respected (`withMutatedCopy`). Execution relied on orchestrator's verified run (48 mobile pass/0 fail) + cheap unit re-run.
 
 ### Phase 7: Final Review
 

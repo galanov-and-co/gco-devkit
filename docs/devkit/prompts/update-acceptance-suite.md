@@ -48,9 +48,16 @@ is present. That's what this suite proves.
    Phase 3 prove the gate works. `negativeCheck` throws if the mutation
    exits 0 — never silence that.
 
-Three documented exemptions: `performance:lighthouse` (env-sensitive),
+Four documented exemptions: `performance:lighthouse` (env-sensitive),
 `osv-scan` (needs live CVE DB), `gco-doctor` (its negative IS the
-placeholder lifecycle). Don't add more without writing down why.
+placeholder lifecycle), and `expo-doctor` (mobile — needs the live Expo
+registry; version-drift decays a pinned negative fixture exactly like
+`osv-scan`, and it is `pnpm dlx` not a scaffolded script, so §6.6 treats it as
+infra). The mobile suite additionally documents scope exemptions for native
+builds / Maestro E2E / store submission (external services + macOS host +
+emulator — verified in Phase 9). Don't add more without writing down why —
+the full rationale for each lives in the owning acceptance test header
+(`t3-mobile-checks.acceptance.test.ts` for the mobile set).
 
 ## Tiering — match cost to coverage
 

@@ -171,6 +171,7 @@ export {
   workerDir,
   goDir,
   d1Dir,
+  mobileDir,
   countEslintFiles,
   countStylelintFiles,
   golangciLintRan,

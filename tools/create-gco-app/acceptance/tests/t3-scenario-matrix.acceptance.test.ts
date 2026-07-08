@@ -56,7 +56,7 @@ describe('T3 — scenario→check matrix (§6.7 deliverable) [T3]', () => {
       for (const c of checks) {
         expect(c.id, `${scenario.slug}: check with no id`).toBeTruthy();
         expect(
-          ['root', 'frontend', 'worker', 'go', 'e2e', 'lefthook'],
+          ['root', 'frontend', 'worker', 'go', 'mobile', 'e2e', 'lefthook'],
         ).toContain(c.family);
       }
       // Ids are unique within a scenario.

@@ -45,6 +45,10 @@ export function goDir(name: string): string {
 export function d1Dir(name: string): string {
   return `edge/d1/${name}`;
 }
+/** Project-relative directory of a mobile (Expo/React Native) component. */
+export function mobileDir(name: string): string {
+  return `mobile/${name}`;
+}
 
 // ─── §6.4 no-op proof: lint ──────────────────────────────────────────────────
 
@@ -127,6 +131,14 @@ export function golangciLintRan(result: CommandResult): boolean {
 }
 
 // ─── §6.4 no-op proof: test runners ──────────────────────────────────────────
+
+// NOTE (mobile/Jest, §6.4): the `numTotalTests` denominator for Jest is read by
+// the SAME `countTotalTests` (in `exec.ts`) the Vitest checks use — both runners
+// expose a top-level `numTotalTests` in their `--json` / `--reporter=json`
+// output, and `extractJson` finds the report as the first balanced `{…}` on
+// stdout (Jest writes its human summary + coverage table to stderr, so stdout is
+// the clean JSON document). Verified against `jest --json` on the mobile scaffold
+// in `t3-mobile-checks`. No Jest-specific counter is therefore needed.
 
 /**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
@@ -271,6 +283,7 @@ export interface T3Check {
     | 'frontend'
     | 'worker'
     | 'go'
+    | 'mobile'
     | 'e2e'
     | 'lefthook';
   /** The component instance the check belongs to (for per-instance asserts). */
@@ -346,12 +359,24 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
       ]) {
         checks.push({ id: `go:${i}:${c}`, family: 'go', instance: i });
       }
+    } else if (comp.type === 'mobile') {
+      const i = comp.name;
+      // The T3 mobile checks (t3-mobile-checks): format:check, lint:code
+      // (eslint composition + local/test-filename-pattern), test:unit (Jest,
+      // + architecture fitness). `lint:tsc` lives in T2 (typecheck tier), not
+      // duplicated here; native builds / Maestro E2E / expo-doctor are
+      // documented exemptions (see t3-mobile-checks header §6.7).
+      for (const c of ['format:check', 'lint:code', 'test:unit']) {
+        checks.push({ id: `mobile:${i}:${c}`, family: 'mobile', instance: i });
+      }
     }
   }
 
-  // e2e — emitted for every scenario; `test:e2e` smoke runs when an HTTP
-  // component exists; format/lint always.
-  const hasHttp = scenario.components.length > 0;
+  // e2e — the Playwright smoke workspace is emitted for scenarios with an HTTP
+  // component (frontend/worker/go); a mobile-only project has no HTTP target,
+  // so `test:e2e` is not claimed there. format/lint ride along on every
+  // scenario that emits the e2e workspace.
+  const hasHttp = scenario.components.some((c) => c.type !== 'mobile');
   if (hasHttp) {
     checks.push({ id: 'e2e:test:e2e', family: 'e2e' });
   }

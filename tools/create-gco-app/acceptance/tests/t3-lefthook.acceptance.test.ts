@@ -52,6 +52,7 @@ import {
   initGitScaffold,
   isStaged,
   lefthookRunCommand,
+  requireCapabilities,
   requireTier,
   runCommand,
   stagedContent,
@@ -63,6 +64,14 @@ import {
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
+
+// §6.8 — the MOBILE hooks (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit` →
+// prettier / eslint / tsc / jest-expo) are pure-Node + git; they need NO Docker
+// (unlike the full-stack protocol, whose Go `api-quality` pre-push + live-stack
+// context motivate the T3 gate). Gate the mobile protocol on its real
+// prerequisites so it runs (non-vacuously) wherever the toolchain exists
+// instead of silently skipping on a Docker-less host.
+const mobileHookGate = requireCapabilities('node', 'pnpm');
 
 // ─── Pinned Go tool install (shared with t3-go-checks) ───────────────────────
 //
@@ -321,6 +330,30 @@ const PASSING_UNIT_TEST = [
   "describe('T3 lefthook positive', () => {",
   "  it('passes trivially', () => {",
   '    expect(1).toBe(1);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+/**
+ * Jest-flavored passing / failing unit tests for the MOBILE hooks. The mobile
+ * template runs Jest (`jest-expo` preset) whose `describe`/`it`/`expect` globals
+ * are AMBIENT — no `import` (unlike the Vitest scaffolds). Using the Vitest
+ * fixtures would fail to resolve `vitest` under Jest and mask the real signal.
+ */
+const PASSING_UNIT_TEST_JEST = [
+  "describe('T3 lefthook positive (mobile)', () => {",
+  "  it('passes trivially', () => {",
+  '    expect(1).toBe(1);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+const FAILING_UNIT_TEST_JEST = [
+  "describe('T3 lefthook negative (mobile)', () => {",
+  "  it('is a deliberately failing unit test', () => {",
+  '    expect(1).toBe(2);',
   '  });',
   '});',
   '',
@@ -710,6 +743,82 @@ const HOOKS: readonly HookSpec[] = [
 ];
 
 /**
+ * The 4 mobile pre-commit hooks (`src/scaffold/project-files/lefthook.ts` —
+ * `buildMobileHooks`) for the `mobile-only` scenario's single instance (`app`).
+ * Glob is `mobile/app/**` + `*.{ts,tsx}` (any depth); `-format`/`-lint-code` are
+ * the two `stage_fixed: true` autofix hooks, `-lint-tsc`/`-test-unit` run the
+ * whole-project `pnpm lint:tsc` / `pnpm test:unit`. The project-wide `gco-doctor`
+ * (pre-push) + `commitlint` (commit-msg) hooks are already covered by the
+ * full-stack `HOOKS` table above; here we exercise only the mobile-specific set.
+ */
+const MOBILE_HOOKS: readonly HookSpec[] = [
+  {
+    name: 'app-format',
+    kind: 'pre-commit',
+    description: 'mobile prettier --write (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    blocks: false,
+    fixture: {
+      matching: 'mobile/app/src/t3-format-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: MISFORMATTED_TS,
+      nonMatching: 'docs/t3-mobile-format-noop.md',
+      nonMatchingContent: '# t3 mobile format no-op\n',
+    },
+  },
+  {
+    name: 'app-lint-code',
+    kind: 'pre-commit',
+    description: 'mobile eslint --fix (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    // `prefer-const` is auto-fixable: eslint --fix rewrites `let` → `const`.
+    // MISFORMATTED_TS won't work for lint-code hooks (eslint doesn't fix
+    // prettier formatting).
+    stageFixedInput: 'export let probe = 1;\n',
+    fixture: {
+      matching: 'mobile/app/src/t3-lint-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: UNUSED_VAR_TS,
+      nonMatching: 'docs/t3-mobile-lint-noop.md',
+      nonMatchingContent: '# t3 mobile lint no-op\n',
+    },
+  },
+  {
+    name: 'app-lint-tsc',
+    kind: 'pre-commit',
+    description: 'mobile tsc --noEmit',
+    fixture: {
+      matching: 'mobile/app/src/t3-tsc-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: BAD_TSC_TS_PURE,
+      nonMatching: 'docs/t3-mobile-tsc-noop.md',
+      nonMatchingContent: '# t3 mobile tsc no-op\n',
+    },
+    blocksOutputAssert: { mustContain: ['error TS'] },
+  },
+  {
+    name: 'app-test-unit',
+    kind: 'pre-commit',
+    description: 'mobile jest (test:unit)',
+    fixture: {
+      // `pnpm test:unit` runs Jest over `*.unit.test.{ts,tsx}`; a failing test
+      // file makes the run fail. The glob (`mobile/app/**/*.{ts,tsx}`) matches
+      // under `tests/`.
+      matching: 'mobile/app/tests/t3-unit-probe.unit.test.ts',
+      cleanContent: PASSING_UNIT_TEST_JEST,
+      violatingContent: FAILING_UNIT_TEST_JEST,
+      nonMatching: 'docs/t3-mobile-unit-noop.md',
+      nonMatchingContent: '# t3 mobile unit no-op\n',
+    },
+    // Jest prints `FAIL <path>` for every failing test file — presence proves
+    // Jest actually ran a test that failed (not a runner spawn error).
+    blocksOutputAssert: { mustContain: ['FAIL'] },
+  },
+];
+
+/**
  * The §6.5 dimensions a hook spec is expected to cover. Drives the test count
  * sanity-check (final assertion in the outer describe).
  *
@@ -985,6 +1094,10 @@ function registerGlobbedHookTests(
   getProjectDir: () => string,
   spec: HookSpec,
   fixture: NonNullable<HookSpec['fixture']>,
+  // Capability gate for THESE tests. Defaults to the module `gate` (Tier.T3) so
+  // the full-stack protocol is unchanged; the mobile protocol passes its
+  // pure-Node `mobileHookGate` so its hooks run on a Docker-less host.
+  hookGate: { readonly skip: boolean } = gate,
 ): void {
   // ── (1) FIRES ─────────────────────────────────────────────────────────────
   // `--force` overrides lefthook's "no glob-matching files in scope" skip so
@@ -993,7 +1106,7 @@ function registerGlobbedHookTests(
   // is written to the matching path; the command must exit 0 AND its name
   // must appear in `--verbose` output (proving lefthook actually invoked it,
   // not that it skipped to a trivial success).
-  it.skipIf(gate.skip)(
+  it.skipIf(hookGate.skip)(
     'FIRES on a matching staged file (clean payload)',
     async () => {
       const worktree = getWorktree();
@@ -1037,7 +1150,7 @@ function registerGlobbedHookTests(
   // every sibling pre-commit hook in parallel and could fail for a different
   // reason).
   if (spec.blocks !== false) {
-    it.skipIf(gate.skip)(
+    it.skipIf(hookGate.skip)(
       'BLOCKS on a violating staged file',
       async () => {
         const worktree = getWorktree();
@@ -1102,7 +1215,7 @@ function registerGlobbedHookTests(
   }
 
   // ── (3) NO-OP-SAFE ───────────────────────────────────────────────────────
-  it.skipIf(gate.skip)(
+  it.skipIf(hookGate.skip)(
     'NO-OP-SAFE skips when no staged file matches the glob',
     async () => {
       const worktree = getWorktree();
@@ -1128,7 +1241,7 @@ function registerGlobbedHookTests(
 
   // ── (4) STAGE_FIXED ──────────────────────────────────────────────────────
   if (spec.stageFixed) {
-    it.skipIf(gate.skip)(
+    it.skipIf(hookGate.skip)(
       'STAGE_FIXED re-stages the auto-fixed payload',
       async () => {
         const worktree = getWorktree();
@@ -1291,8 +1404,95 @@ function registerCommitMsgTests(
   );
 }
 
+/**
+ * Run the §6.5 hook protocol for the 4 MOBILE pre-commit hooks against ONE
+ * mobile-only scaffold (`create`- or `add`-built). Mirrors `hookProtocol` but
+ * scoped to the mobile hook set: a mobile-only project has no worker/go/openapi,
+ * so the openapi-codegen prime + Go-tools setup the full-stack protocol needs
+ * are irrelevant here — the beforeAll is just install + git init.
+ */
+function mobileHookProtocol(mode: GenerationMode): void {
+  describe(`${mode}-built mobile-only scaffold`, () => {
+    let scaffold: GeneratedScaffold;
+    let gitRepo: GitScaffold;
+    let worktree: string;
+
+    beforeAll(async () => {
+      if (mobileHookGate.skip) return;
+      const scenario = getScenario('mobile-only');
+      scaffold =
+        mode === 'create'
+          ? await generateViaCreate(scenario, { generateLockfile: true })
+          : await generateViaAdd(scenario, { generateLockfile: true });
+      worktree = await installCopy(scaffold.projectDir, `lefthook-mobile-${mode}`);
+      gitRepo = await initGitScaffold(worktree);
+    }, 30 * 60_000);
+
+    afterAll(async () => {
+      if (gitRepo) await cleanupGitScaffold(gitRepo);
+      if (scaffold) await cleanupDir(scaffold.scenarioDir);
+    });
+
+    // ── D7 — the create/add mobile hook set is identical (drift guard) ──────
+    it.skipIf(mobileHookGate.skip)(
+      'lefthook.yml carries the 4 mobile hooks (D7 — buildMobileHooks ran)',
+      async () => {
+        const lefthook = await readFile(
+          path.join(scaffold.projectDir, 'lefthook.yml'),
+          'utf-8',
+        );
+        for (const hook of MOBILE_HOOKS.map((h) => h.name)) {
+          expect(
+            lefthook.includes(`${hook}:`),
+            `${mode}-built lefthook.yml is missing mobile hook "${hook}" (D7 drift)`,
+          ).toBe(true);
+        }
+      },
+    );
+
+    // ── Per-hook nested describes (the §6.5 dimensions) ─────────────────────
+    for (const spec of MOBILE_HOOKS) {
+      describe(`hook ${spec.name} — ${spec.description}`, () => {
+        beforeEach(async () => {
+          if (mobileHookGate.skip) return;
+          await resetWorktree(worktree);
+        });
+
+        if (spec.fixture) {
+          registerGlobbedHookTests(
+            () => worktree,
+            () => scaffold.projectDir,
+            spec,
+            spec.fixture,
+            mobileHookGate,
+          );
+        }
+      });
+    }
+
+    // ── Sanity-check: the mobile table is the expected size ─────────────────
+    const totalDimensions = MOBILE_HOOKS.reduce(
+      (acc, h) => acc + dimensionsFor(h).length,
+      0,
+    );
+    it.skipIf(mobileHookGate.skip)(
+      `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
+      () => {
+        expect(MOBILE_HOOKS.length).toBe(4);
+        expect(totalDimensions).toBeGreaterThanOrEqual(12);
+      },
+    );
+  });
+}
+
 describe('T3 — lefthook hook protocol (§6.5) [T3]', () => {
   // §6.5 — run the full protocol on BOTH entry points (D7 add-vs-create drift).
   hookProtocol('create');
   hookProtocol('add');
+});
+
+describe('T3 — mobile lefthook hook protocol (§6.5) [T3]', () => {
+  // §6.5 — the 4 mobile pre-commit hooks on BOTH entry points (D7 drift).
+  mobileHookProtocol('create');
+  mobileHookProtocol('add');
 });
