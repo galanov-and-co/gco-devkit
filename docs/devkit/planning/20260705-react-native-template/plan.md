@@ -417,6 +417,21 @@ the single-source-of-truth rule.)*
   wrapper. design.md §5.8 amended; `packages/openapi-toolkit` added to Facets Affected.
 - `expo-doctor` acceptance gating: capability-gate vs documented exemption (decide in Phase 6.7)
 
+### PR + CI (2026-07-08)
+
+- **PR [#52](https://github.com/galanov-and-co/gco-devkit/pull/52)** opened (9 commits). Local gates all green
+  (create-gco-app 270, openapi-toolkit, gco-doctor 32, renovate-validator, mobile acceptance T1/T2/T3).
+- **CI (`ci.yml` Build & Test) is chronically RED for ALL PRs — pre-existing, not this work.** Confirmed: every
+  recent `pull_request`-triggered run is `failure`, incl. the last real PR (`fix/post-stabilization-backlog`) which
+  merged anyway (#51). Two causes, both in files this branch never touched: (1) `cli.e2e` `ERR_PNPM_FETCH_401` — the
+  test installs `@galanov-and-co/*` from GitHub Packages and expects `NODE_AUTH_TOKEN`, but `ci.yml`'s test step sets
+  none (deterministic; recurred on re-run); (2) `add.integration` go tests time out at the 5000ms default under CI
+  runner load. The team evidently merges on local verification + the acceptance suite, not this check.
+- **Follow-up candidates (out of this PR's scope, devkit-wide):** fix the chronic PR CI (wire `NODE_AUTH_TOKEN` for
+  the e2e install + raise integration timeout / reduce parallelism); widen the shared `test-filename-pattern`
+  DEFAULT_PATTERN to include `tsx`/`jsx` (Phase 2); the pre-existing renovate `customManagers`
+  `fileMatch`→`managerFilePatterns` deprecation (Phase 4).
+
 ### Phase 4 implementation findings (recorded 2026-07-07)
 
 - **4.2 audit — no code change needed:** `updateRootPackageJson` correctly gates on worker/go; `afterAddComponent`
