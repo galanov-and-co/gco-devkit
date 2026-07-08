@@ -153,8 +153,17 @@ project-identity mapping.
   `plan-reviewer` — 2026-07-08
   Re-approved after amendments (gco-wiki-mcp rename; wiki/ + wiki-mcp/ two-dir layout; validation gating via
   shared-scanner validator + lefthook/CI): all amendment-review findings fixed; CLEAN verdict.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-08
+  gco-mcp → `wiki-mcp/src` as `@galanov-and-co/gco-wiki-mcp` (root package.json). Corpus-root resolution (walk-up →
+  `GCO_WIKI_PATH` → snapshot), section-prefixed paths, no bare-path fallback (warns), `<name>`-over-core precedence,
+  `.gco.spec.json` identity, state-reader over `<name>/planning`, `gco-docs` dep + `start.sh` removed, release-please
+  wired. 60 vitest tests; `npm pack` clean (no `planning/`). Commit `677f43b` (wiki).
+- [x] Reviewed
+  `review-agent` — 2026-07-08
+  PASS — no Must/Should Fix; independently re-ran tsc/build/60 tests/lint + real pack→extract→resolve (bundled-snapshot
+  path math verified). Suggestions for end-of-run triage: (a) stderr-warn on a non-existent `GCO_WIKI_PATH`
+  (`docs-scanner.ts`); (b) drop vestigial `eslint-plugin-import`; (c) INDEX/backlog absent from tarball (benign).
 
 ### Phase 3: Docs validation as wiki self-check
 
