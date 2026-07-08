@@ -179,12 +179,13 @@ function workerChecks(
       'lint:code — passes; files-linted > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
-        // The scaffold's `lint:code` is `eslint . --fix`; for the no-op proof
-        // run eslint with --fix-dry-run (the scaffold script is `eslint . --fix`) +
-        // a JSON formatter to count linted files without mutating the scaffold.
+        // Mirror the emitted `lint:code` gate exactly (`eslint . --max-warnings
+        // 0`, fails on errors AND warnings) so exit 0 == the gate passes, and
+        // add `--format json` (non-mutating) so the §6.4 no-op proof can also
+        // count the linted files.
         const result = await runCommand(
           'pnpm',
-          ['exec', 'eslint', '.', '--fix-dry-run', '--format', 'json'],
+          ['exec', 'eslint', '.', '--max-warnings', '0', '--format', 'json'],
           {
             cwd: path.join(scaffold.projectDir, workerDir(name)),
             timeout: 6 * 60_000,

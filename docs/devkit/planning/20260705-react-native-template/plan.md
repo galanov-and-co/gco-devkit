@@ -358,7 +358,14 @@ This phase converts all types — mobile too — to check-only and normalizes th
 still auto-fix + restage; full suite green. Sequenced after Phase 6 (mobile acceptance complete first); included in
 Phase 7's final review. Closes the `backlog.md` CI-lint item (commit `4681aee`).
 
-**Progress:** - [x] Planned (orchestrator, 2026-07-07) — [ ] Implemented — [ ] Reviewed
+**Progress:**
+- [x] Planned (orchestrator, 2026-07-07)
+- [x] Implemented
+  `impl-p2` — 2026-07-08
+  Convention: `lint:code` → `eslint . --max-warnings 0` (check-only) + NEW `lint:fix` → `eslint . --fix`, across frontend/worker/mobile/**e2e** (4th eslint CI surface). go already check-only (`make lint`=golangci-lint run, no --fix) — added a `lint-fix` target for dev parity, no CI change. **Corrections to the brief (all sound):** pre-commit hooks run `eslint --fix` INLINE on staged files (never called `lint:code`) → correctly UNCHANGED (switching to `lint:fix` would regress to whole-package); reusable CI workflows all already call `pnpm run lint:code` → check-only propagates, zero workflow edits. **Masked-lint (the key risk) — verified directly per type** (harness T3 for frontend/worker/e2e is docker-gated, unreachable here; mobile via t3-mobile-checks green): frontend + e2e clean as authored; **worker had 2 masked auto-fixable violations** (`no-unnecessary-type-assertion` in env test; `consistent-type-imports` value-vs-type import in vitest-runtime-helpers) → fixed in TEMPLATE SOURCE, D1-branch-verified (no-D1 + with-D1 both `lint:code`+`lint:tsc` clean). Acceptance: NEW `t1-lint-scripts` (render, 9/9); fixed a real masking bug in the T3 lint P2 proof itself (`--fix-dry-run` exits 0 after in-memory fixes → true `eslint . --format json`); P3 unchanged (non-fixable still fails); no assertion relaxed. Gates: unit 269, lint:tsc clean, direct `lint:code` exit 0 all eslint types. Closes backlog CI-lint item (4681aee).
+- [x] Reviewed
+  `review-p1` — 2026-07-08
+  Independent review: CHANGES REQUESTED (no Must Fix; 1 Should Fix — the T3 lint P2 ran `eslint . --format json` (errors-only), passing on warn-level violations, so it didn't faithfully test the `--max-warnings 0` gate; the exact worker `consistent-type-imports` warn it fixed would have slipped) → fixed (P2 now `eslint . --max-warnings 0 --format json`, all 3 files) → clean. Verified: convention across frontend/worker/mobile/e2e + go `lint-fix`; hooks correctly UNCHANGED (inline staged `--fix`, not `lint:code`); CI propagation with zero workflow edits (no residual inline `--fix`); worker masked-lint template fixes valid in BOTH D1 render branches; P3 mutations still fail; no assertion relaxed. Gates: unit 269, `t1-lint-scripts` 9/9, mobile `eslint . --max-warnings 0` exit 0 on installed scaffold (direct), frontend/e2e clean.
 
 ### Phase 9: Post-plan manual / account-gated verification (user-run)
 

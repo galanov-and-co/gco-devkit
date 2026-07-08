@@ -1,4 +1,4 @@
-.PHONY: fmt fmt-check lint test test-unit test-cover build dev \
+.PHONY: fmt fmt-check lint lint-fix test test-unit test-cover build dev \
        migrate-up migrate-down migrate-new migrate-status \
        docker-build quality openapi-codegen openapi-codegen-check sqlc-gen
 
@@ -49,8 +49,11 @@ fmt-check: ## Check formatting (fails if unformatted)
 
 # --- Linting ---
 
-lint: ## Run golangci-lint
+lint: ## Run golangci-lint (check-only; used by CI and `quality`)
 	golangci-lint run --config .golangci.yml
+
+lint-fix: ## Run golangci-lint with autofix (local/dev parity with the JS `lint:fix`)
+	golangci-lint run --fix --config .golangci.yml
 
 # --- Testing ---
 

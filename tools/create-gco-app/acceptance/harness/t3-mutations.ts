@@ -180,10 +180,11 @@ export async function mutateFrontendFormat(
 }
 
 /**
- * FE `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
- * `eslint . --fix`, so the violation must be a NON-auto-fixable rule — an
- * unused local (`no-unused-vars`, error-level, not fixable) inside a function,
- * which `--fix` cannot silently remove.
+ * FE `lint:code` ← an eslint rule violation. `lint:code` is now check-only
+ * (`eslint . --max-warnings 0`) and fails on ANY violation. We keep a
+ * non-auto-fixable unused local (`no-unused-vars`, error-level) so the same
+ * fixture also fails `lint:fix` / the pre-commit `eslint --fix` hook — an
+ * auto-fixable violation would be silently repaired there.
  */
 export async function mutateFrontendLintCode(
   projectDir: string,
@@ -483,9 +484,10 @@ export async function mutateWorkerFormat(
 }
 
 /**
- * worker `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
- * `eslint . --fix`; the violation must be NON-auto-fixable — an unused local
- * (`no-unused-vars`, error-level) which `--fix` cannot remove.
+ * worker `lint:code` ← an eslint rule violation. `lint:code` is now check-only
+ * (`eslint . --max-warnings 0`) and fails on ANY violation. We keep a
+ * non-auto-fixable unused local (`no-unused-vars`, error-level) so the fixture
+ * also fails `lint:fix` / the pre-commit `eslint --fix` hook.
  */
 export async function mutateWorkerLintCode(
   projectDir: string,
@@ -683,12 +685,13 @@ export async function mutateMobileFormat(
 }
 
 /**
- * mobile `lint:code` ← an eslint rule violation. The scaffold's `lint:code` is
- * `eslint . --fix`, so the violation must be NON-auto-fixable — an unused local
- * (`@typescript-eslint/no-unused-vars`, error-level) inside an exported
- * function, which `--fix` cannot silently remove. Appended to `src/utils/
- * log.ts` (a linted production source; `src/**` is where the strict TS config +
- * the modulith-boundary rule apply).
+ * mobile `lint:code` ← an eslint rule violation. `lint:code` is now check-only
+ * (`eslint . --max-warnings 0`) and fails on ANY violation. We keep a
+ * non-auto-fixable unused local (`@typescript-eslint/no-unused-vars`,
+ * error-level) inside an exported function so the fixture also fails `lint:fix`
+ * / the pre-commit `eslint --fix` hook. Appended to `src/utils/log.ts` (a
+ * linted production source; `src/**` is where the strict TS config + the
+ * modulith-boundary rule apply).
  */
 export async function mutateMobileLintCode(
   projectDir: string,
@@ -999,9 +1002,10 @@ export async function mutateE2eFormat(projectDir: string): Promise<void> {
 }
 
 /**
- * e2e `lint:code` ← an eslint rule violation. A non-auto-fixable unused local
- * (`no-unused-vars`, error-level) — robust whether or not `lint:code` runs
- * with `--fix`.
+ * e2e `lint:code` ← an eslint rule violation. `lint:code` is now check-only
+ * (`eslint . --max-warnings 0`) and fails on ANY violation. A non-auto-fixable
+ * unused local (`no-unused-vars`, error-level) is robust for both `lint:code`
+ * and `lint:fix`.
  */
 export async function mutateE2eLintCode(projectDir: string): Promise<void> {
   const helper = path.join(projectDir, 'e2e', 'helpers', 'e2e-helpers.ts');

@@ -1,6 +1,15 @@
+<% const dbs = it.componentDatabases || []; -%>
 // noinspection ES6PreferShortImport
 
+<% if (dbs.length > 0) { -%>
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
+<% } else { -%>
+// No bound D1 databases — `readD1Migrations` is referenced only as a type
+// (`typeof readD1Migrations` below), so it is a type-only import; the value
+// import would fail check-only lint (`@typescript-eslint/consistent-type-imports`).
+import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
+import type { readD1Migrations } from '@cloudflare/vitest-pool-workers';
+<% } -%>
 import path from 'node:path';
 import type { ViteUserConfig } from 'vitest/config';
 
@@ -31,7 +40,6 @@ export async function createWorkersRuntimeConfig(
   };
 }
 
-<% const dbs = it.componentDatabases || []; -%>
 async function getWorkersMigrations(<%= dbs.length === 0 ? '_projectRoot' : 'projectRoot' %>: string): Promise<WorkersMigrations> {
   if (!workersMigrationsPromise) {
 <% if (dbs.length === 0) { -%>
@@ -50,7 +58,7 @@ async function getWorkersMigrations(<%= dbs.length === 0 ? '_projectRoot' : 'pro
 <% } -%>
 <% } -%>
       ]);
-      return allMigrations.flat() as WorkersMigrations;
+      return allMigrations.flat();
     })();
 <% } -%>
   }

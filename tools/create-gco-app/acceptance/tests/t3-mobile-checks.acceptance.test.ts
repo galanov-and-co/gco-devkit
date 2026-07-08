@@ -14,9 +14,11 @@
  *  |              | fitness test rides along)              |                       |
  *
  * §6.4 NO-OP RULES applied here:
- *  - lint:code runs `eslint . --fix-dry-run --format json` (non-mutating) so the
- *    no-op proof can count linted files; a clean `eslint --fix` prints nothing.
- *    A >0 file count ALSO proves the mobile ESLint flat-config composition
+ *  - lint:code is check-only (`eslint . --max-warnings 0`); the P2 proof runs
+ *    `eslint . --max-warnings 0 --format json` (non-mutating) — mirroring the
+ *    gate exactly, so exit 0 == lint:code passes — and the linted-file count is
+ *    available. A >0 file count ALSO proves the mobile ESLint flat-config
+ *    composition
  *    actually LOADS (expo + shared-strict dedup, design §5.2 — the "Cannot
  *    redefine plugin" class): a broken composition throws at load, linting 0
  *    files.
@@ -172,13 +174,14 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       'lint:code — passes; files-linted > 0 (ESLint composition loads) [Phase 2]',
       async () => {
         const scaffold = getScaffold();
-        // The scaffold's `lint:code` is `eslint . --fix`; for the no-op proof
-        // run eslint with `--fix-dry-run` + a JSON formatter to count linted
-        // files WITHOUT mutating the shared scaffold. A >0 count also proves
-        // the mobile flat-config composition loaded (design §5.2).
+        // Mirror the emitted `lint:code` gate exactly (`eslint . --max-warnings
+        // 0`, fails on errors AND warnings) so exit 0 == the gate passes, plus
+        // `--format json` (non-mutating) so the §6.4 no-op proof can count
+        // linted files WITHOUT mutating the shared scaffold. A >0 count also
+        // proves the mobile flat-config composition loaded (design §5.2).
         const result = await runCommand(
           'pnpm',
-          ['exec', 'eslint', '.', '--fix-dry-run', '--format', 'json'],
+          ['exec', 'eslint', '.', '--max-warnings', '0', '--format', 'json'],
           {
             cwd: path.join(scaffold.projectDir, mobileDir(name)),
             timeout: 6 * 60_000,

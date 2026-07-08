@@ -290,7 +290,7 @@ function frontendChecks(
         const scaffold = getScaffold();
         const result = await runCommand(
           'pnpm',
-          ['exec', 'eslint', '.', '--fix-dry-run', '--format', 'json'],
+          ['exec', 'eslint', '.', '--max-warnings', '0', '--format', 'json'],
           { cwd: feDir(scaffold), timeout: 6 * 60_000 },
         );
         expect(
