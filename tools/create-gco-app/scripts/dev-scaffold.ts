@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 
-import { statSync } from 'node:fs';
+import { statSync, watch } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
