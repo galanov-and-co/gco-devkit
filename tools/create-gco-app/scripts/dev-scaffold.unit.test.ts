@@ -37,7 +37,7 @@ describe('dev scaffold argument parsing', () => {
       frontend: ['main'],
       worker: ['api'],
       go: ['api'],
-      mobile: [],
+      mobile: ['app'],
     });
     expect(config.databases).toEqual({
       d1: ['main'],
