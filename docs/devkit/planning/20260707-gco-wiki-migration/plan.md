@@ -261,8 +261,18 @@ itself happens in Phase 3 (step 3.6). Runs after Phase 2 so docs describe implem
   `plan-reviewer` — 2026-07-07
   Approved in holistic plan review after 3 cycles: 2 Must Fix + 10 Should Fix fixed across cycles (accuracy verified
   against both repos' code); DoD/QA confirmed concrete and achievable.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-08 (1 review-fix cycle)
+  Rewrote the 7 knowledge-system docs to the implemented model (`gco-wiki-mcp` throughout; assistant-adapters symlink
+  fixed to `CLAUDE.md -> AGENTS.md`). Review FAILed the first pass on DoD "no in-project docs/ paths"; fix cycle
+  re-pathed 3 residual groups in non-target `core/` docs: frontend-aesthetics → `<name>/rules/`, MVP spec+plan →
+  `<name>/planning/YYYYMMDD-mvp-<slug>/` (mvp-spec co-located; `planning/` is the only frontmatter-exempt category).
+  Validator 0 errors; 4.7 sweep clean; 99 tests. Commit `3d00f1a` (wiki).
+- [x] Reviewed
+  `review-agent` — 2026-07-08
+  Part A (7 rewrites) PASS on first review; Part B flagged 3 Must-Fix residual groups → fixed + orchestrator-verified
+  (sweep clean, validator green, pre-commit hook re-validated on commit). `local-dev-deps.md:40` (`--filter
+  ./docs/gco`) and `repository-structure.md` correctly deferred to Phase 6.
 
 ### Phase 5: Scaffold template updates
 
