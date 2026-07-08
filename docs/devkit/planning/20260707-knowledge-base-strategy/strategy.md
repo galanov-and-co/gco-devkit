@@ -1,14 +1,14 @@
 # Knowledge Base Strategy — Centralized Wiki Hub
 
 **Last Updated:** 2026-07-07
-**Status:** Adopted — centralized `gco-wiki` hub under the `gco/` workspace root. (The federated design in §7 was the
+**Status:** Adopted — centralized `gco-wiki` hub under the `~/Code/gco/` workspace root. (The federated design in §7 was the
 initial recommendation; kept as the documented evolution path if wiki-scale pain materializes.)
 
 ---
 
 ## 1. Decision
 
-All GCO knowledge lives in one repo: **`gco-wiki`**, cloned under the `~/gco/` workspace root beside every portfolio
+All GCO knowledge lives in one repo: **`gco-wiki`**, cloned under the `~/Code/gco/` workspace root beside every portfolio
 repo. The wiki repo hosts three things: the documentation corpus, the `gco-mcp` server (republished as
 `gco-wiki-mcp`), and the docs-structure validation (self-validating, like `docs/gco` today). `gco-mcp` and the docs
 corpus therefore move out of the devkit.
@@ -39,11 +39,11 @@ stable narrative plus pointers.
 
 | Concern | Mechanism |
 |---|---|
-| Workspace | `~/gco/<repo>` convention; wiki at `~/gco/gco-wiki` |
+| Workspace | `~/Code/gco/<repo>` convention; wiki at `~/Code/gco/gco-wiki` |
 | Read/discovery | `gco-mcp` resolves wiki root: workspace walk-up → env override → bundled corpus snapshot (own package) |
 | Catalog | Single-root, path-based precedence; project sections surfaced by relevance (see §5.1) |
 | Write path | Direct edits; template ships `additionalDirectories` (Claude) / sandbox root (Codex) for `../gco-wiki`; symlink documented as vendor-neutral alternative |
-| Sessions | Rooted at project repo (hooks, gates, permission scoping intact); never at `~/gco/` |
+| Sessions | Rooted at project repo (hooks, gates, permission scoping intact); never at `~/Code/gco/` |
 | Bootstrap fallback | One npm package published from the wiki repo: `@galanov-and-co/gco-wiki-mcp` (renamed from `gco-mcp`) bundling the **full wiki snapshot** — `npx -y` works on a checkout-less box and serves the snapshot |
 | Validation | Docs-structure checks live in the wiki repo, built into `wiki-mcp` (shared scanner, `gco-wiki-mcp validate`), gated by `wiki/**`-scoped lefthook pre-commit + CI backstop; project-side gco-doctor drops its docs rule |
 | Freshness | Live disk reads (always latest); mechanical path/link checks in wiki CI (resolve references against actual repos) |
@@ -85,7 +85,7 @@ stable narrative plus pointers.
     that the wiki checkout exists (clone-if-missing via portfolio map).
 12. Update `AGENTS.md`/`CLAUDE.md` MCP-unavailable fallback (currently points at project `docs/INDEX.md`).
 13. **Project identity (decided)**: add `name` field to `.gco.spec.json` as the source of truth for the
-    cwd → wiki-section mapping; directory-name convention (`~/gco/<name>` ↔ wiki `<name>/`) as fallback when no spec
+    cwd → wiki-section mapping; directory-name convention (`~/Code/gco/<name>` ↔ wiki `<name>/`) as fallback when no spec
     exists (wiki repo itself, devkit). gco-doctor validates the named wiki section exists. Opportunistic: consolidate
     the 4-file MCP registration duplication.
 
