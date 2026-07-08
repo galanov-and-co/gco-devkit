@@ -53,6 +53,9 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Install Maestro CLI
+        # Maestro's only official installer is a curl|bash bootstrap from its
+        # trusted host; nightly, non-blocking E2E job.
+        # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"

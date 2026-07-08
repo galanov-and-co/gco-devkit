@@ -289,9 +289,32 @@ async function runEdgeCheck(
     );
   }
 
-  // Generate to a temporary directory.
+  // Self-heal: sweep any stale check temp dirs a prior crash/SIGKILL orphaned
+  // between mkdtemp and the finally-cleanup below. They live under the caller
+  // (see below) where they are NOT gitignored, so a leftover would trip a later
+  // `format:check` / `eslint .` / `git status`; each run also makes a new one.
+  // Prefix-matched so real source is never touched.
+  for (const entry of fs.readdirSync(callerAbsPath, { withFileTypes: true })) {
+    if (
+      entry.isDirectory() &&
+      entry.name.startsWith(".openapi-client-check-")
+    ) {
+      fs.rmSync(path.join(callerAbsPath, entry.name), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+
+  // Generate into a temp dir UNDER the caller — NOT os.tmpdir() — so Node
+  // module resolution on the lookup path matches the real generation. Orval's
+  // react-query client probes the installed `@tanstack/react-query` version
+  // (relative to the output dir) to pick its emitted hook shape; under
+  // os.tmpdir() there is no node_modules to resolve, so orval emits a
+  // version-fallback client that differs from the real one and the diff reports
+  // false drift. Dot-prefixed + removed in `finally` so it never lands on disk.
   const tmpRoot = fs.mkdtempSync(
-    path.join(os.tmpdir(), "openapi-client-check-"),
+    path.join(callerAbsPath, ".openapi-client-check-"),
   );
 
   try {

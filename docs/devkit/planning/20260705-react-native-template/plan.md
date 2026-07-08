@@ -432,6 +432,24 @@ the single-source-of-truth rule.)*
   DEFAULT_PATTERN to include `tsx`/`jsx` (Phase 2); the pre-existing renovate `customManagers`
   `fileMatch`→`managerFilePatterns` deprecation (Phase 4).
 
+### Full docker acceptance verification (2026-07-08)
+
+User enabled docker locally; ran the FULL acceptance suite (all tiers, docker-backed) — 476 pass / **6 fail** / 2 skip
+(~86 min). Only 2 skips (vs ~121 without docker) → the docker-gated tiers genuinely ran. The run caught **3 real
+regressions this work introduced** that every docker-less check (incl. the chronically-red CI) missed — now fixed +
+review-APPROVED + re-verified (docker `t3-root-checks`+`t3-ci-execution` 52/52):
+- **openapi:codegen:check false drift** (`mobile→go-api` react-query): the *check* generated into `os.tmpdir()` (no
+  `node_modules` on the resolution path) → orval emitted a version-fallback client → false drift on the version-
+  sensitive go-api health op. Fixed `openapi-toolkit` to generate the check under the caller (+ orphan-sweep).
+- **gco-doctor acceptance customize gap:** the `t3-root-checks` positive-half helper didn't customize mobile
+  placeholders/assets → doctor correctly flagged them. Fixed the helper (rule untouched).
+- **semgrep (GHA-security):** 3 mobile-authored findings — `run-shell-injection` ×2 in `deploy.yml` (→ `env:` +
+  quoted `"$VAR"`), `gha-curl-pipe-shell` in `e2e-android.yml` (→ scoped `# nosemgrep`, Maestro's only installer).
+- **`secrets-inherit` (pre-existing, devkit-wide, ~5 in frontend/shared workflows) — user decision: suppress just
+  that rule** via `--exclude-rule` on the scaffolded `scan:semgrep` (keeps all other GHA rules active).
+- **2 remaining failures are pre-existing, NOT this work → backlogged:** frontend `format:check` prettier violation
+  (`performance-budgets-parser.ts`); e2e live-smoke `docker compose up` `d1-migrate-audit` exit 1.
+
 ### Phase 4 implementation findings (recorded 2026-07-07)
 
 - **4.2 audit — no code change needed:** `updateRootPackageJson` correctly gates on worker/go; `afterAddComponent`

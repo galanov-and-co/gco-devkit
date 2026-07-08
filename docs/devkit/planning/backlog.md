@@ -15,6 +15,10 @@ mobile / RN template follow-ups:
 - renovate: migrate the `customManagers` `fileMatch` → `managerFilePatterns` (pre-existing deprecation warning)
 - mobile account-gated verification (EAS build/submit, live deploy, Sentry DSN, store setup) — checklist in planning/20260705-react-native-template/plan.md Phase 9
 
+pre-existing failures surfaced by the full docker acceptance run (not mobile-related):
+- frontend template `scripts/performance/performance-budgets-parser.ts` fails `format:check` (prettier) — a shipped frontend file was never prettier-clean; the docker-gated T3 format check only just exercised it
+- e2e live-smoke `docker compose up` fails: `d1-migrate-audit` container exits 1 — D1 migration/compose issue, unrelated to any component template change
+
 pnpm -C tools/create-gco-app test:acceptance \
 --reporter=verbose --reporter=json --outputFile=/tmp/t3.json \
 2>&1 | tee /tmp/t3-full.log

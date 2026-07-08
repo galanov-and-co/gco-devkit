@@ -383,12 +383,14 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
 /**
  * Replace EVERY placeholder `gco-doctor` checks so its placeholder-readiness
  * check passes — the POSITIVE half of the §6.3 gco-doctor lifecycle.
- * gco-doctor flags three placeholder classes:
- *  1. text tokens — `__PLACEHOLDER_*__` (meta descriptions, theme color) and
- *     the D1 `database_id = "placeholder-replace-with-actual-id"` in
- *     `wrangler.toml`;
- *  2. template logo / favicon image files — detected by content; replaced with
- *     distinct (non-template) bytes so they no longer match the template.
+ * gco-doctor flags these placeholder classes:
+ *  1. text tokens — `__PLACEHOLDER_*__` (meta descriptions, theme color), the
+ *     D1 `database_id = "placeholder-replace-with-actual-id"` in `wrangler.toml`,
+ *     and the mobile `app.config.ts` `REPLACE_WITH_*` markers (EAS project id,
+ *     Sentry org/project);
+ *  2. template image files — frontend logo/favicon AND mobile app-icon/splash —
+ *     detected by content hash; replaced with distinct (non-template) bytes so
+ *     they no longer match the template.
  */
 async function replacePlaceholders(projectDir: string): Promise<void> {
   const { readdir } = await import('node:fs/promises');
@@ -406,11 +408,15 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
         await walk(abs);
         continue;
       }
-      // (2) Logo / favicon image files — overwrite with distinct bytes so
-      // gco-doctor's template-content match no longer fires. A 1×1 PNG / a
-      // trivial SVG / an `.ico` stub is enough — gco-doctor checks identity,
-      // not validity.
-      if (/^(logo|favicon|apple-touch-icon|web-app-manifest)/.test(entry.name)) {
+      // (2) Frontend logo/favicon AND mobile app-icon/splash image files —
+      // overwrite with distinct bytes so gco-doctor's template-content (hash)
+      // match no longer fires. A 1×1 PNG / trivial SVG / `.ico` stub is enough —
+      // gco-doctor checks identity, not validity.
+      if (
+        /^(logo|favicon|apple-touch-icon|web-app-manifest|icon\.png|splash-icon\.png)/.test(
+          entry.name,
+        )
+      ) {
         await writeFile(
           abs,
           entry.name.endsWith('.svg')
@@ -442,7 +448,15 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
           .replace(
             /placeholder-replace-with-[a-z-]*id/g,
             't3-acceptance-real-d1-database-id',
-          );
+          )
+          // Mobile `app.config.ts` REPLACE_WITH_* markers (EAS project id in
+          // extra.eas.projectId + updates.url; Sentry org/project).
+          .replace(
+            /REPLACE_WITH_EAS_PROJECT_ID/g,
+            '00000000-0000-4000-8000-000000000000',
+          )
+          .replace(/REPLACE_WITH_SENTRY_ORG/g, 't3-acceptance-org')
+          .replace(/REPLACE_WITH_SENTRY_PROJECT/g, 't3-acceptance-project');
         if (replaced !== content) await writeFile(abs, replaced, 'utf-8');
       }
     }

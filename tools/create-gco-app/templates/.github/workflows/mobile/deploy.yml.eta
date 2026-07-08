@@ -77,10 +77,13 @@ jobs:
       # source maps during the build automatically.
       - name: EAS build (and submit on production)
         env:
+          # `inputs.*` go through env (never interpolated inline into the shell)
+          # so the workflow is not a shell-injection sink (GHA hardening).
+          ENVIRONMENT: ${{ inputs.environment }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          if [ "${{ inputs.environment }}" = "production" ]; then
+          if [ "$ENVIRONMENT" = "production" ]; then
             eas build --platform all --profile production --non-interactive --auto-submit
           else
             eas build --platform all --profile preview --non-interactive
@@ -136,8 +139,11 @@ jobs:
       # (store-policy constraint, §5.14). The channel maps to the environment.
       - name: Publish OTA update
         env:
+          # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
+          ENVIRONMENT: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: eas update --channel ${{ inputs.environment }} --message "Deploy ${{ inputs.version }}" --non-interactive
+        run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
 
       # EAS Update source maps are NOT uploaded by the build plugin (design
       # §5.16 gotcha) — upload them here so OTA'd code is symbolicated in Sentry.
