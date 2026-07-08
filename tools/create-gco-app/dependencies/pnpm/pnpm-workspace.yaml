@@ -32,6 +32,7 @@ catalog:
   '@redocly/cli': ^2.30.4
   '@resvg/resvg-js': ^2.6.2
   '@tailwindcss/vite': ^4.2.4
+  '@tanstack/react-query': ^5.101.2
   '@testing-library/jest-dom': ^6.9.1
   '@testing-library/react': ^16.3.2
   '@testing-library/user-event': ^14.6.1
@@ -93,3 +94,38 @@ catalog:
   vitest: ^4.1.5
   wrangler: ^4.87.0
   zod: ^4.4.3
+
+# Named catalog for the mobile (Expo/React Native) component type. Isolated
+# from the default catalog because these versions are Expo-SDK-locked and
+# because the mobile package pins ESLint 9 while the rest of the monorepo runs
+# ESLint 10 (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
+# design §5.2/§7). pnpm carries both majors side by side. Renovate freezes and
+# groups this whole set into a single "expo-sdk" PR (design §5.15); pure-JS
+# mobile deps (typescript-eslint, prettier, globals, …) reuse the default
+# catalog above and ride the normal cadence.
+catalogs:
+  mobile:
+    expo: '57.0.1'
+    expo-constants: '~57.0.2'
+    expo-linking: '~57.0.1'
+    expo-router: '~57.0.2'
+    expo-splash-screen: '~57.0.1'
+    expo-status-bar: '~57.0.0'
+    expo-system-ui: '~57.0.0'
+    expo-updates: '~57.0.0'
+    react: '19.2.3'
+    react-dom: '19.2.3'
+    react-native: '0.86.0'
+    react-native-safe-area-context: '~5.7.0'
+    react-native-screens: '4.25.2'
+    react-native-web: '~0.21.0'
+    '@sentry/react-native': '~7.2.0'
+    babel-preset-expo: '~57.0.1'
+    eslint: '^9.39.0'
+    eslint-config-expo: '~57.0.0'
+    jest: '^29.7.0'
+    jest-expo: '~57.0.0'
+    '@types/jest': '^29.5.0'
+    '@types/react': '~19.2.2'
+    '@testing-library/react-native': '^13.3.3'
+    react-test-renderer: '19.2.3'

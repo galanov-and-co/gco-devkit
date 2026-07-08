@@ -3,11 +3,11 @@
  *
  * Two layers, by cost (execution plan §6):
  *
- *  - T1 (structural, no install) iterates the **12 §9 verification scenarios**:
+ *  - T1 (structural, no install) iterates the **13 §9 verification scenarios**:
  *
  *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
  *      frontend-only, multi-frontend, single-postgres, multi-postgres,
- *      multi-schema-d1, full-stack
+ *      multi-schema-d1, mobile-only, full-stack
  *
  *    T1 is essentially free (scaffold-only), so broad scenario coverage there
  *    catches per-shape conditional-generation bugs (the root-only audit
@@ -173,6 +173,17 @@ export const SCENARIOS: readonly Scenario[] = [
     isMultiInstance: true,
   },
   {
+    slug: 'mobile-only',
+    description:
+      'One mobile (Expo/React Native) component, no backend — the absence ' +
+      'shapes a mobile-only project has: NO compose service (compose opt-out) ' +
+      'and NO packages/openapi package (mobile consumes APIs via the openapi ' +
+      '`calls:` graph, generating its react-query client in-place).',
+    components: [{ type: 'mobile', name: 'app' }],
+    databases: [],
+    isMultiInstance: false,
+  },
+  {
     slug: 'full-stack',
     description: 'Frontend + worker + Go + D1 — the complete stack.',
     components: [
@@ -187,11 +198,14 @@ export const SCENARIOS: readonly Scenario[] = [
     slug: 'full-multi-stack',
     description:
       'Superset scenario for the shared T2/T3 install: 2 frontends + 2 ' +
-      'workers + 2 Go services + 2 D1 databases + 2 postgres databases. ' +
-      'Realistic dual-runtime shape (edge workers w/ D1, Go services w/ ' +
-      'postgres) used by both T2 and T3 so they pay one install cost between ' +
-      'them. Multi-instance everywhere so per-instance assertions (F5/F13/F15) ' +
-      'fire without needing a separate multi-* scaffold.',
+      'workers + 2 Go services + 2 mobile apps + 2 D1 databases + 2 postgres ' +
+      'databases. Realistic dual-runtime shape (edge workers w/ D1, Go ' +
+      'services w/ postgres, native mobile clients) used by both T2 and T3 so ' +
+      'they pay one install cost between them. Multi-instance everywhere so ' +
+      'per-instance assertions (F5/F13/F15 + distinct mobile bundle IDs) fire ' +
+      'without needing a separate multi-* scaffold. The 2 mobile apps ' +
+      '(`rider`, `driver`) get per-instance CI workflows, per-instance lefthook ' +
+      'hooks, and distinct reverse-DNS bundle IDs.',
     components: [
       { type: 'frontend', name: 'main' },
       { type: 'frontend', name: 'admin' },
@@ -199,6 +213,8 @@ export const SCENARIOS: readonly Scenario[] = [
       { type: 'worker', name: 'edge' },
       { type: 'go', name: 'api' },
       { type: 'go', name: 'worker' },
+      { type: 'mobile', name: 'rider' },
+      { type: 'mobile', name: 'driver' },
     ],
     databases: [
       { type: 'd1', name: 'main' },

@@ -118,6 +118,41 @@ describe("createOrvalConfig — frontend (fetch / tags-split)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Mobile (react-query / tags-split) variant — Path B
+// ---------------------------------------------------------------------------
+
+describe("createOrvalConfig — mobile (react-query / tags-split)", () => {
+  const MOBILE_OPTIONS: CreateOrvalConfigOptions = {
+    specName: "workers-api",
+    inputPath: "/repo/packages/openapi/dist/edge.yaml",
+    output: "/repo/mobile/app/src/generated/clients/workers-api",
+    mode: "tags-split",
+    client: "react-query",
+    mutator: {
+      path: "/repo/mobile/app/src/generated/clients/workers-api/client.ts",
+      name: "customInstance",
+    },
+  };
+
+  it("passes client: react-query through to output", () => {
+    const output = createOrvalConfig(MOBILE_OPTIONS)["workers-api"]?.output;
+    expect(output).toMatchObject({ client: "react-query", mode: "tags-split" });
+  });
+
+  it("keeps the customInstance mutator so hooks route through the fetch layer", () => {
+    const output = createOrvalConfig(MOBILE_OPTIONS)["workers-api"]?.output;
+    expect(output).toMatchObject({
+      override: {
+        mutator: {
+          path: "/repo/mobile/app/src/generated/clients/workers-api/client.ts",
+          name: "customInstance",
+        },
+      },
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Complete shape assertion (workers variant)
 // ---------------------------------------------------------------------------
 

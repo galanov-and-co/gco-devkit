@@ -102,7 +102,8 @@ async function afterAdd(
 
 /**
  * Map a component type to the DB type it can bind to.
- * Workers bind D1; go services bind postgres; frontends bind nothing.
+ * Workers bind D1; go services bind postgres; frontends and mobile apps bind
+ * nothing (mobile is a pure API consumer via the OpenAPI `calls:` graph).
  */
 function bindableDbType(componentType: ComponentType): DatabaseType | null {
   if (componentType === 'worker') return 'd1';
@@ -223,6 +224,7 @@ export function formatUnboundNotice(
  * | frontend | main          | frontend/main              |
  * | worker   | notifications | edge/workers/notifications |
  * | go       | payments      | server/payments            |
+ * | mobile   | app           | mobile/app                 |
  */
 export function resolveComponentPath(type: ComponentType, name: string): string {
   switch (type) {
@@ -232,6 +234,8 @@ export function resolveComponentPath(type: ComponentType, name: string): string 
       return `edge/workers/${name}`;
     case 'go':
       return `server/${name}`;
+    case 'mobile':
+      return `mobile/${name}`;
   }
 }
 

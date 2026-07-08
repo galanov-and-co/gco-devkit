@@ -22,7 +22,10 @@ jobs:
   upload-release-artifacts:
     name: Upload Release Artifacts (${{ matrix.path }})
     needs: release
-    if: needs.release.outputs.releases_created == 'true'
+    # Mobile apps have no release archive/image — the store binary is built by
+    # EAS on a manual deploy (design §5.12), and they auto-detect as `node`
+    # here, so they must be excluded from the artifact + staging matrices.
+    if: needs.release.outputs.releases_created == 'true' && !startsWith(matrix.path, 'mobile/')
     strategy:
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
@@ -61,7 +64,8 @@ jobs:
     if: >-
       always() &&
       needs.release.outputs.releases_created == 'true' &&
-      needs.upload-release-artifacts.result == 'success'<%= d1Databases.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
+      needs.upload-release-artifacts.result == 'success' &&
+      !startsWith(matrix.path, 'mobile/')<%= d1Databases.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
     strategy:
       fail-fast: false
       matrix:

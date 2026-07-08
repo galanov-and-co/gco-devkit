@@ -1,0 +1,107 @@
+import {
+  baseJsConfig,
+  createTestConfig,
+  createTsConfig,
+  prettierConfig,
+} from '@galanov-and-co/config-eslint';
+import localPlugin from '@galanov-and-co/eslint-rules';
+import { defineConfig } from 'eslint/config';
+import expoConfig from 'eslint-config-expo/flat.js';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import globals from 'globals';
+
+// eslint-config-expo registers `import` and `@typescript-eslint` plugin
+// instances that are NOT object-identical to the ones the shared strict config
+// registers (ESM default import vs expo's normalized objects). ESLint flat
+// config throws "Cannot redefine plugin" when one name maps to two different
+// objects. The shared config is the strict-TS authority, so the shared config
+// is made the SOLE registrant of those two namespaces: we strip both the plugin
+// keys AND every rule that references them from expo's config objects (an
+// orphaned `import/*` rule with no `import` plugin in scope is itself a load
+// error). `react-hooks` is single-instance and expo-only, so it is left
+// un-re-registered. Design §5.2.
+const OWNED_NAMESPACES = ['import', '@typescript-eslint'];
+
+function ruleNamespace(ruleName) {
+  const slash = ruleName.lastIndexOf('/');
+  return slash === -1 ? null : ruleName.slice(0, slash);
+}
+
+const expoDeduped = expoConfig.map((cfg) => {
+  const next = { ...cfg };
+  if (cfg.plugins) {
+    const plugins = { ...cfg.plugins };
+    for (const ns of OWNED_NAMESPACES) delete plugins[ns];
+    next.plugins = plugins;
+  }
+  if (cfg.rules) {
+    next.rules = Object.fromEntries(
+      Object.entries(cfg.rules).filter(([name]) => {
+        const ns = ruleNamespace(name);
+        return !(ns !== null && OWNED_NAMESPACES.includes(ns));
+      }),
+    );
+  }
+  return next;
+});
+
+// Computed once so the test-file block can widen `test-filename-pattern`
+// (to allow `.tsx`) while preserving the shared config's other test rules.
+const testConfig = createTestConfig(
+  localPlugin,
+  { ...globals.browser, ...globals.jest },
+  import.meta.dirname,
+);
+
+export default defineConfig([
+  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts', 'env.d.ts'] },
+
+  // 1. Expo's flat config FIRST (import + @typescript-eslint stripped; keeps expo/react/react-hooks)
+  ...expoDeduped,
+
+  // 2. Node config files (metro/babel/prettier/eslint) — node globals + shared JS rules
+  {
+    ...baseJsConfig,
+    files: ['*.config.{js,cjs,mjs}'],
+  },
+
+  // 3. Shared strict type-aware TypeScript config (owns import + @typescript-eslint)
+  {
+    ...createTsConfig({ ...globals.browser }, import.meta.dirname),
+    files: ['**/*.{ts,tsx}'],
+  },
+
+  // 4. jsx-a11y accessibility rules
+  jsxA11y.flatConfigs.recommended,
+
+  // 5. Modulith boundary enforcement — barrel-only cross-module imports
+  //    (design §5.5). Scoped to production source, NOT test files. The Jest
+  //    architecture fitness test additionally catches cycles.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { local: localPlugin },
+    rules: {
+      // allowedInfraModules: [] -- add cross-cutting infra modules here
+      'local/module-boundary': ['error', { allowedInfraModules: [] }],
+    },
+  },
+
+  // 6. Test files: shared config + local test-filename-pattern rule.
+  //    Mobile ships React component tests as `.unit.test.tsx` (design §5.3);
+  //    the shared rule's default pattern omits `tsx`, so widen it via the
+  //    rule's own `pattern` option (the other shared test rules are preserved).
+  {
+    ...testConfig,
+    files: ['**/*.test.{ts,tsx}', '**/__tests__/**/*.{ts,tsx}'],
+    rules: {
+      ...testConfig.rules,
+      'local/test-filename-pattern': [
+        'error',
+        { pattern: '^.+\\.(unit|integration|e2e)\\.test\\.(ts|tsx)$' },
+      ],
+    },
+  },
+
+  // 7. Prettier conflict resolution LAST
+  prettierConfig,
+]);

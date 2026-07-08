@@ -42,6 +42,13 @@ Curated human entrypoint for the universal GCO documentation corpus. AI agents d
 - [Testing](./rules/go/testing.md)
 - [Modulith](./rules/go/modulith.md)
 
+### Mobile
+
+- [Tech Stack](./rules/mobile/tech-stack.md)
+- [Code Quality](./rules/mobile/code-quality.md)
+- [Testing](./rules/mobile/testing.md)
+- [Security](./rules/mobile/security.md)
+
 ### Workers
 
 - [Tech Stack](./rules/workers/tech-stack.md)
@@ -77,6 +84,12 @@ Curated human entrypoint for the universal GCO documentation corpus. AI agents d
 ### Frontend
 
 - [Frontend Modes](./how-to/frontend/frontend-modes.md)
+
+### Mobile
+
+- [Dev Setup](./how-to/mobile/dev-setup.md)
+- [Release](./how-to/mobile/release.md)
+- [SDK Upgrade](./how-to/mobile/sdk-upgrade.md)
 
 ### AI
 

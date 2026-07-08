@@ -1,0 +1,34 @@
+<% const hasPackages = it.hasComponentType && (it.hasComponentType.worker || it.hasComponentType.go); -%>
+name: <%= it.componentName %> - Mobile CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '<%= it.componentPath %>/**'
+<% if (hasPackages) { -%>
+      - 'packages/**'
+<% } -%>
+      - '.github/workflows/<%= it.workflowFileName %>'
+  pull_request:
+    paths:
+      - '<%= it.componentPath %>/**'
+<% if (hasPackages) { -%>
+      - 'packages/**'
+<% } -%>
+      - '.github/workflows/<%= it.workflowFileName %>'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-<%= it.componentName %>-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: galanov-and-co/gco-devkit/.github/workflows/common/mobile/ci.yml@v1
+    with:
+      service-path: <%= it.componentPath %>
+      service-name: <%= it.componentName %>

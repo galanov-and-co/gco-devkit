@@ -171,6 +171,21 @@ function workItemsFor(scenario: Scenario): {
         id: `go:${comp.name}`,
         relDir: `server/${comp.name}`,
       });
+    } else if (comp.type === 'mobile') {
+      // mobile `lint:tsc` (`tsc --noEmit`) is the empirical backstop for the
+      // §5.1 tsconfig composition (`@galanov-and-co/config-typescript/base` +
+      // `expo/tsconfig.base`). Its tsconfig `include` is `**/*.{ts,tsx}`, so any
+      // hand-written source is genuinely compiled; `src/utils/env.ts` is an
+      // always-present source and the Phase-3 mutation target. This is the ONLY
+      // tier that typechecks mobile — `lint:tsc` is deliberately NOT duplicated
+      // in T3 (t3-mobile-checks covers format/lint/test only).
+      tsWorkspaces.push({
+        id: `mobile:${comp.name}`,
+        relDir: `mobile/${comp.name}`,
+        script: 'lint:tsc',
+        emitsDist: false,
+        mutationTarget: 'src/utils/env.ts',
+      });
     }
   }
 
@@ -604,10 +619,10 @@ describe('T2 — install + typecheck (shared scaffolds) [T2]', () => {
     }
     // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
     //  - root-only: 1 e2e ts ws, 0 go, 0 d1
-    //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 d1 ts ws = 7 ts,
-    //    2 go, 2 d1
-    // Total: 8 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
-    expect(tsCount).toBeGreaterThanOrEqual(7);
+    //  - full-multi-stack: 1 e2e + 2 frontend + 2 worker + 2 mobile + 2 d1 ts
+    //    ws = 9 ts, 2 go, 2 d1
+    // Total: 10 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
+    expect(tsCount).toBeGreaterThanOrEqual(9);
     expect(goCount).toBeGreaterThanOrEqual(2);
     expect(d1Count).toBeGreaterThanOrEqual(2);
     console.log(

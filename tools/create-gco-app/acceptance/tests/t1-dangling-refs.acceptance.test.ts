@@ -64,8 +64,13 @@ async function countBuildDockerfiles(projectDir: string): Promise<number> {
   return dockerfiles.size;
 }
 
-/** Scenarios whose compose has NO buildable services (traefik image only). */
-const NO_BUILD_SCENARIOS = new Set(['root-only']);
+/**
+ * Scenarios whose compose has NO buildable services (traefik image only).
+ * `mobile-only` joins `root-only` here: mobile is a compose opt-out (design
+ * §5.17), so a mobile-only project's compose.yaml carries only `traefik` and
+ * no `build:` blocks — the same build-less shape as root-only.
+ */
+const NO_BUILD_SCENARIOS = new Set(['root-only', 'mobile-only']);
 
 describe('T1 — no dangling Dockerfile COPY refs (all scenarios) [T1]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();

@@ -10,6 +10,15 @@ export interface ApiBlock {
   prefix: string;
 }
 
+/**
+ * Orval client flavour generated for a consumer's `calls` edges.
+ *
+ * - `fetch` (default) — plain fetch functions + a `customInstance` mutator.
+ * - `react-query` — TanStack Query hooks over the same mutator; opt-in for
+ *   client apps (mobile) that want caching / dedup / retry from the generator.
+ */
+export type ClientMode = "fetch" | "react-query";
+
 /** A single component in the graph. */
 export interface ComponentConfig {
   /** Canonical component identifier, referenced by calls. */
@@ -20,6 +29,11 @@ export interface ComponentConfig {
   api?: ApiBlock;
   /** Component names whose APIs this component consumes. */
   calls?: string[];
+  /**
+   * Orval client flavour for THIS component's generated `calls` clients.
+   * Omitted → `fetch` (the historical default; frontend/worker rely on it).
+   */
+  clientMode?: ClientMode;
 }
 
 /** Root structure of config.yaml. */

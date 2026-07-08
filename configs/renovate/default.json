@@ -60,6 +60,11 @@
       "description": "Label GitHub Actions updates",
       "matchManagers": ["github-actions"],
       "addLabels": ["ci"]
+    },
+    {
+      "description": "Freeze the Expo-coupled mobile catalog. Expo SDK packages (expo, expo-*, @expo/*), react, react-native, and the SDK-managed native community packages version in lockstep; the real compatibility mapping lives in Expo's own tooling and is invisible to Renovate, and an incompatible bump typically crashes at runtime rather than failing the build (design §5.15). Live apps take SDK upgrades deliberately (expo install expo@latest -> expo install --fix -> expo-doctor), never on Renovate's schedule. ALL update types are disabled (not just majors) because react-native and other 0.x packages treat a semver-minor bump as breaking. The devkit repo's own renovate.json re-enables and groups these as a single 'expo-sdk' PR; scaffolded apps keep them frozen. Pure-JS mobile deps live in the default catalog and ride the normal cadence.",
+      "matchDepTypes": ["pnpm.catalog.mobile"],
+      "enabled": false
     }
   ],
   "customManagers": [

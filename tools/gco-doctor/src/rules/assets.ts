@@ -24,6 +24,16 @@ const PLACEHOLDER_ASSET_HASHES: Record<string, string> = {
   'web-app-manifest-512x512.png': '7f5b4d754ebb6a28970fc3d3ce6e817c12b4e0a7b97fa0ce68a57fa6d8773154',
 };
 
+/**
+ * SHA256 of the mobile template placeholder assets under `assets/`. Both the app
+ * icon and the splash image ship as the same placeholder PNG. Regenerate with
+ * `shasum -a 256 <file>` if the template placeholders change.
+ */
+const MOBILE_PLACEHOLDER_ASSET_HASHES: Record<string, string> = {
+  'icon.png': '62e43c71133d136078476c8ad65c9b54dc19b2eff50c4035a43d5e9c98aac47a',
+  'splash-icon.png': '62e43c71133d136078476c8ad65c9b54dc19b2eff50c4035a43d5e9c98aac47a',
+};
+
 async function sha256File(filePath: string): Promise<string> {
   const data = await readFile(filePath);
   return createHash('sha256').update(data).digest('hex');
@@ -68,14 +78,49 @@ async function checkAssets(componentDir: string, resource: string): Promise<Rule
   return results;
 }
 
+/** Flag missing or placeholder app icon / splash in a mobile component. */
+async function checkMobileAssets(componentDir: string, resource: string): Promise<RuleResult[]> {
+  const results: RuleResult[] = [];
+  const assetsDir = path.join(componentDir, 'assets');
+
+  for (const [filename, expectedHash] of Object.entries(MOBILE_PLACEHOLDER_ASSET_HASHES)) {
+    const filePath = path.join(assetsDir, filename);
+
+    if (!existsSync(filePath)) {
+      results.push({
+        resource,
+        file: `assets/${filename}`,
+        message: 'Asset file is missing',
+        action: `Add ${filename} to the assets/ directory`,
+      });
+      continue;
+    }
+
+    if ((await sha256File(filePath)) === expectedHash) {
+      const assetType = filename.startsWith('splash') ? 'splash image' : 'app icon';
+      results.push({
+        resource,
+        file: `assets/${filename}`,
+        message: `Still using template placeholder ${assetType}`,
+        action: `Replace ${filename} with your project ${assetType}`,
+      });
+    }
+  }
+
+  return results;
+}
+
 export const assetsRule: Rule = {
   name: 'assets',
   async run(projectRoot, manifest) {
     const results: RuleResult[] = [];
     for (const component of manifest.spec.components) {
-      if (component.type !== 'frontend') continue;
       const componentDir = path.join(projectRoot, component.path);
-      results.push(...(await checkAssets(componentDir, component.path)));
+      if (component.type === 'frontend') {
+        results.push(...(await checkAssets(componentDir, component.path)));
+      } else if (component.type === 'mobile') {
+        results.push(...(await checkMobileAssets(componentDir, component.path)));
+      }
     }
     return results;
   },

@@ -1,4 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"]
+  "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
+  "packageRules": [
+    {
+      "description": "Devkit-local override: re-enable the Expo-coupled mobile catalog that the shared preset freezes for scaffolded apps, and group it into a single 'expo-sdk' PR. This keeps the create-gco-app template on the latest Expo SDK — the acceptance suite is the merge gate (green -> the next release scaffolds the new SDK; red -> a human finishes the template migration). Targets the template dependency catalog, which Renovate's npm manager tracks natively (design §5.15). Later packageRules win, so this overrides the shared preset's freeze for this repo only.",
+      "matchDepTypes": ["pnpm.catalog.mobile"],
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "enabled": true,
+      "groupName": "expo-sdk",
+      "groupSlug": "expo-sdk"
+    }
+  ]
 }

@@ -1,0 +1,160 @@
+<% const mobileComps = (it.components || []).filter((c) => c.type === 'mobile'); -%>
+<% const defaultPath = mobileComps[0] ? mobileComps[0].path : 'mobile/app'; -%>
+name: Mobile - Deploy
+
+# Manual-only (design §5.12 "manual production promotion"). Store releases are
+# the DEFAULT path (§10.3); OTA (EAS Update) is an explicit opt-in for urgent
+# JS/asset-only fixes. Per-type workflow — one file serves every mobile app in
+# the project (choose via the service-path input), mirroring worker/go deploys.
+#
+# Binaries build on EAS infrastructure (§5.12) — this workflow needs the
+# EXPO_TOKEN secret; the Sentry steps need SENTRY_AUTH_TOKEN / SENTRY_ORG /
+# SENTRY_PROJECT. Production store submission uses EAS Submit (--auto-submit).
+
+on:
+  workflow_dispatch:
+    inputs:
+      service-path:
+        description: 'Mobile app directory (e.g., mobile/app)'
+        required: true
+        type: string
+        default: '<%= defaultPath %>'
+      environment:
+        description: 'Target environment'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      version:
+        description: 'Released marketing version (e.g., 1.2.0). Must match a release-please tag.'
+        required: true
+        type: string
+      publish-ota:
+        description: 'OTA update (JS/assets only) instead of a store build. Store release is the default — leave unchecked unless shipping an urgent JS-only fix.'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never cancel an in-flight deploy (cicd.md §12).
+  group: mobile-deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  store-release:
+    name: Store build & submit
+    if: ${{ !inputs.publish-ota }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: pnpm
+
+      # staging → `preview` profile, internal distribution (TestFlight / Play
+      # internal track). production → `production` profile + `--auto-submit` to
+      # both stores (design §5.12). The Sentry Expo plugin uploads native + JS
+      # source maps during the build automatically.
+      - name: EAS build (and submit on production)
+        env:
+          # `inputs.*` go through env (never interpolated inline into the shell)
+          # so the workflow is not a shell-injection sink (GHA hardening).
+          ENVIRONMENT: ${{ inputs.environment }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ "$ENVIRONMENT" = "production" ]; then
+            eas build --platform all --profile production --non-interactive --auto-submit
+          else
+            eas build --platform all --profile preview --non-interactive
+          fi
+
+      # Sentry release names may not contain '/', so derive a slash-free id
+      # from the service path (e.g. mobile/app → mobile-app).
+      - name: Compute Sentry release name
+        id: sentry
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          VERSION: ${{ inputs.version }}
+        run: echo "release=${SERVICE_PATH//\//-}@${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Sentry release
+        uses: getsentry/action-release@v1
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        with:
+          version: ${{ steps.sentry.outputs.release }}
+          environment: ${{ inputs.environment }}
+          finalize: true
+
+  ota-update:
+    name: OTA update (EAS Update)
+    if: ${{ inputs.publish-ota }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: pnpm
+
+      # OTA only patches JS/assets and must not materially change app behavior
+      # (store-policy constraint, §5.14). The channel maps to the environment.
+      - name: Publish OTA update
+        env:
+          # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
+          ENVIRONMENT: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
+
+      # EAS Update source maps are NOT uploaded by the build plugin (design
+      # §5.16 gotcha) — upload them here so OTA'd code is symbolicated in Sentry.
+      # `sentry-expo` is archived; on @sentry/react-native < 8.9.0 the modern
+      # path is the bundled `sentry-expo-upload-sourcemaps` bin (the standalone
+      # @sentry/expo-upload-sourcemaps package lands in 8.9.0). Run it via
+      # `pnpm exec` against the pinned, already-installed SDK — no network fetch,
+      # no version drift. `dist` is the default `eas update` export directory.
+      - name: Upload EAS Update source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: pnpm exec sentry-expo-upload-sourcemaps dist

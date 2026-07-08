@@ -32,6 +32,13 @@ export interface GoRequire {
 
 export interface TemplateDependencies {
   catalog: Record<string, string>;
+  /**
+   * pnpm named catalogs (`catalogs:` in pnpm-workspace.yaml). Keyed by catalog
+   * name (e.g. `mobile`). Members reference them via `catalog:<name>`. Isolated
+   * from the default catalog so a package can pin a version that conflicts with
+   * the default (e.g. mobile's ESLint 9 vs the monorepo's ESLint 10).
+   */
+  catalogs: Record<string, Record<string, string>>;
   go: {
     version: string;
     requires: GoRequire[];
@@ -41,15 +48,18 @@ export interface TemplateDependencies {
 
 interface SourceWorkspace {
   catalog?: Record<string, string>;
+  catalogs?: Record<string, Record<string, string>>;
 }
 
 let cachedSources: Promise<TemplateDependencies> | undefined;
 
-async function loadCatalog(): Promise<Record<string, string>> {
+async function loadCatalogs(): Promise<
+  Pick<TemplateDependencies, 'catalog' | 'catalogs'>
+> {
   const workspacePath = path.join(DEPENDENCIES_DIR, 'pnpm', 'pnpm-workspace.yaml');
   const content = await readFile(workspacePath, 'utf-8');
   const parsed = yaml.parse(content) as SourceWorkspace;
-  return parsed.catalog ?? {};
+  return { catalog: parsed.catalog ?? {}, catalogs: parsed.catalogs ?? {} };
 }
 
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
@@ -86,13 +96,14 @@ function requireCatalogVersion(catalog: Record<string, string>, packageName: str
 }
 
 async function loadDependencySources(): Promise<TemplateDependencies> {
-  const [catalog, go] = await Promise.all([
-    loadCatalog(),
+  const [{ catalog, catalogs }, go] = await Promise.all([
+    loadCatalogs(),
     loadGoSource(),
   ]);
 
   return {
     catalog,
+    catalogs,
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };

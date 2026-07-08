@@ -5,7 +5,7 @@ export type DatabaseType = 'd1' | 'postgres';
 
 export interface Component {
   name: string;
-  type: 'frontend' | 'worker' | 'go';
+  type: 'frontend' | 'worker' | 'go' | 'mobile';
   path: string;
 }
 

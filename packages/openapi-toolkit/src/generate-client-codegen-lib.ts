@@ -15,7 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Options } from "orval";
 
-import type { ComponentConfig, Config } from "./config-types.js";
+import type { ClientMode, ComponentConfig, Config } from "./config-types.js";
 import { createOrvalConfig } from "./create-orval-config.js";
 
 // ---------------------------------------------------------------------------
@@ -41,6 +41,11 @@ export interface BuildClientOrvalConfigParams {
   openapiDistDir: string;
   /** The called component (must have an `api` block). */
   called: ComponentConfig;
+  /**
+   * Client flavour for this edge, taken from the CALLER's `clientMode`.
+   * Omitted → `fetch` (historical default; frontend/worker unchanged).
+   */
+  clientMode?: ClientMode;
 }
 
 /** Parameters for building the client.ts template string. */
@@ -104,7 +109,8 @@ export function resolveCallsEdges(config: Config): CallsEdge[] {
  *
  * - input: absolute path to `packages/openapi/dist/{called.api.openapi}`
  * - output: `{callerAbsPath}/src/generated/clients/{called.name}/` (directory)
- * - client: 'fetch', mode: 'tags-split' (one file per tag + barrel index.ts)
+ * - client: the caller's `clientMode` ('fetch' default, or 'react-query'),
+ *   mode: 'tags-split' (one file per tag + barrel index.ts)
  * - mutator: points to the generated client.ts (written before Orval runs)
  *
  * @returns Record<string, Options> suitable for passing to `generate()` from orval.
@@ -112,7 +118,12 @@ export function resolveCallsEdges(config: Config): CallsEdge[] {
 export function buildClientOrvalConfig(
   params: BuildClientOrvalConfigParams,
 ): Record<string, Options> {
-  const { callerAbsPath, openapiDistDir, called } = params;
+  const {
+    callerAbsPath,
+    openapiDistDir,
+    called,
+    clientMode = "fetch",
+  } = params;
 
   if (!called.api) {
     throw new Error(
@@ -144,7 +155,7 @@ export function buildClientOrvalConfig(
     inputPath: specAbsPath,
     output: outputAbsPath,
     mode: "tags-split",
-    client: "fetch",
+    client: clientMode,
     mutator: { path: mutatorAbsPath, name: "customInstance" },
   });
 }

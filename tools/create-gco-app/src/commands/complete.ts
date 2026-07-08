@@ -5,7 +5,7 @@ export const COMPLETE_SUBCOMMAND = '__complete';
 
 const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
-const ADD_VERBS = ['frontend', 'worker', 'go', 'database', 'schema', 'binding'];
+const ADD_VERBS = ['frontend', 'worker', 'go', 'mobile', 'database', 'schema', 'binding'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const CREATE_FLAGS = [
   '--org',
@@ -13,6 +13,7 @@ const CREATE_FLAGS = [
   '--frontend',
   '--worker',
   '--go',
+  '--mobile',
   '--d1',
   '--postgres',
   '--no-install',

@@ -58,6 +58,7 @@ export interface CreateOptions {
     frontend?: string[];
     worker?: string[];
     go?: string[];
+    mobile?: string[];
   };
   databases: {
     d1?: string[];
@@ -403,6 +404,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
+    ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
 
   const databaseEntries: [DatabaseType, string][] = [

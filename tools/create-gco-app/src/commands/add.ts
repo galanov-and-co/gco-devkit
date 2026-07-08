@@ -9,7 +9,7 @@ import {
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
 
-const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go'];
+const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
 
 export function registerAdd(program: Command): void {

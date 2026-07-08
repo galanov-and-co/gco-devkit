@@ -10,7 +10,8 @@
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",
     "lint:all": "pnpm lint:code && pnpm lint:tsc",
-    "lint:code": "eslint .",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "lint:tsc": "tsc --noEmit",
     "quality:local": "pnpm format:check && pnpm lint:all"
   },

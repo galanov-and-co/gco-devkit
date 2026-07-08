@@ -503,6 +503,15 @@ export async function updateCompose(
       }
       break;
     }
+
+    case 'mobile': {
+      // First compose-opt-out component type (design §5.17). Metro and device
+      // simulators don't containerize, so a mobile app ships NO compose
+      // service — it *consumes* the local stack (dev API base URL points at
+      // the compose Traefik endpoint). Explicit no-op so the omission is
+      // structural, not an accidental fall-through.
+      break;
+    }
   }
 
   await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');

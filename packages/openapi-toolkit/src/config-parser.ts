@@ -38,7 +38,10 @@ interface RawComponent {
   path?: unknown;
   api?: unknown;
   calls?: unknown;
+  clientMode?: unknown;
 }
+
+const CLIENT_MODES = ["fetch", "react-query"] as const;
 
 interface RawConfig {
   components?: unknown;
@@ -96,6 +99,18 @@ function validateComponent(raw: RawComponent, index: number): ComponentConfig {
       }
     }
     component.calls = raw.calls as string[];
+  }
+
+  if (raw.clientMode !== undefined && raw.clientMode !== null) {
+    if (
+      typeof raw.clientMode !== "string" ||
+      !(CLIENT_MODES as readonly string[]).includes(raw.clientMode)
+    ) {
+      throw new Error(
+        `Component ${label}: clientMode must be one of ${CLIENT_MODES.map((m) => `"${m}"`).join(", ")}`,
+      );
+    }
+    component.clientMode = raw.clientMode as (typeof CLIENT_MODES)[number];
   }
 
   return component;

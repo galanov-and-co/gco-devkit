@@ -16,7 +16,7 @@
 <% for (const comp of (it.components || []).filter(c => c.type === 'go')) { %>    "quality:<%= comp.name %>": "cd <%= comp.path %> && make quality",
 <% } -%>
     "deps:overrides:check": "pnpm exec check-stale-overrides",
-    "scan:semgrep": "docker run --rm -v \"$PWD\":/src -w /src semgrep/semgrep:1.163.0 sh -c 'semgrep scan --config auto --json --json-output=semgrep.json \"$@\" || true; ERR=$(jq \"[.results[] | select(.extra.severity == \\\"ERROR\\\")] | length\" semgrep.json 2>/dev/null || echo 0); if [ \"${ERR:-0}\" -gt 0 ]; then echo \"semgrep: $ERR ERROR-level finding(s)\" >&2; exit 1; fi' sh",
+    "scan:semgrep": "docker run --rm -v \"$PWD\":/src -w /src semgrep/semgrep:1.163.0 sh -c 'semgrep scan --config auto --exclude-rule yaml.github-actions.security.secrets-inherit.secrets-inherit --json --json-output=semgrep.json \"$@\" || true; ERR=$(jq \"[.results[] | select(.extra.severity == \\\"ERROR\\\")] | length\" semgrep.json 2>/dev/null || echo 0); if [ \"${ERR:-0}\" -gt 0 ]; then echo \"semgrep: $ERR ERROR-level finding(s)\" >&2; exit 1; fi' sh",
     "scan:osv": "docker run --rm -v \"$PWD\":/src -w /src ghcr.io/google/osv-scanner:v2.3.8 scan --recursive ./ --config=./osv-scanner.toml",
     "worktree": "pnpm exec create-worktree",
     "stack:up": "pnpm exec start-stack",

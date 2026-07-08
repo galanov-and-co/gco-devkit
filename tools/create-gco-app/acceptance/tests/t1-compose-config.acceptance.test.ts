@@ -49,6 +49,12 @@ function expectedServiceKeys(scenario: Scenario): string[] {
   const keys = new Set<string>(['traefik']);
 
   for (const comp of scenario.components) {
+    // Mobile is a compose OPT-OUT (design §5.17): a native Expo client has no
+    // container in the local stack, so `updateCompose` adds NO service for it.
+    // Because this set is asserted for EXACT equality, omitting mobile here is
+    // itself the compose-opt-out guard — if the scaffolder ever emitted a
+    // `mobile-<name>` service, the set-equality assertion would FAIL.
+    if (comp.type === 'mobile') continue;
     keys.add(`${comp.type}-${comp.name}`);
   }
 

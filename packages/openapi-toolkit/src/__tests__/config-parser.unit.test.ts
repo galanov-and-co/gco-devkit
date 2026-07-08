@@ -541,6 +541,63 @@ components:
 });
 
 // ---------------------------------------------------------------------------
+// clientMode (per-component orval client flavour, Path B)
+// ---------------------------------------------------------------------------
+
+describe("parseConfig — clientMode", () => {
+  const CLIENT_MODE_YAML = (mode: string): string =>
+    `
+components:
+  - name: workers-api
+    path: cloudflare/workers/api
+    api:
+      openapi: edge.yaml
+      prefix: /edge
+
+  - name: mobile-app
+    path: mobile/app
+    clientMode: ${mode}
+    calls: [workers-api]
+`.trim();
+
+  function writeClientModeConfig(mode: string): string {
+    touchSpec("edge.yaml");
+    return writeTmp("config.yaml", CLIENT_MODE_YAML(mode));
+  }
+
+  test("parses clientMode: react-query on a consumer", () => {
+    const configPath = writeClientModeConfig("react-query");
+    const { components } = parseConfig(configPath, tmpDir);
+    const mobile = components.find((c) => c.name === "mobile-app");
+    expect(mobile?.clientMode).toBe("react-query");
+    expect(mobile?.calls).toEqual(["workers-api"]);
+  });
+
+  test("parses clientMode: fetch explicitly", () => {
+    const configPath = writeClientModeConfig("fetch");
+    const { components } = parseConfig(configPath, tmpDir);
+    expect(components.find((c) => c.name === "mobile-app")?.clientMode).toBe(
+      "fetch",
+    );
+  });
+
+  test("clientMode is undefined when omitted (default fetch behaviour)", () => {
+    const configPath = writeValidConfig();
+    const { components } = parseConfig(configPath, tmpDir);
+    for (const c of components) {
+      expect(c.clientMode).toBeUndefined();
+    }
+  });
+
+  test("rejects an unknown clientMode value", () => {
+    const configPath = writeClientModeConfig("swr");
+    expect(() => parseConfig(configPath, tmpDir)).toThrow(
+      /clientMode must be one of/,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Type re-export sanity check
 // ---------------------------------------------------------------------------
 

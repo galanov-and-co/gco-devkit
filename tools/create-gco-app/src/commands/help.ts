@@ -15,6 +15,7 @@ COMMANDS
       --frontend <name>      Add frontend component (repeatable)
       --worker <name>        Add worker component (repeatable)
       --go <name>            Add Go server component (repeatable)
+      --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
       --postgres <name>      Add Postgres database (repeatable)
       --no-install           Skip pnpm install
@@ -27,6 +28,7 @@ COMMANDS
       add frontend <name>                 Astro/React frontend at frontend/<name>/
       add worker   <name>                 Cloudflare Worker at edge/workers/<name>/
       add go       <name>                 Go service at server/<name>/
+      add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database with a public schema
       add schema   <db-name> <schema>     New schema in an existing database
       add binding  <component> <db>       Bind a worker→d1 or go→postgres

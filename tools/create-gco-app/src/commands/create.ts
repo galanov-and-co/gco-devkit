@@ -13,6 +13,7 @@ export function registerCreate(program: Command): void {
     .option('--frontend <name>', 'Add frontend component (repeatable)', collect, [])
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
+    .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--postgres <name>', 'Add Postgres database (repeatable)', collect, [])
     .option('--no-install', 'Skip pnpm install')
@@ -30,6 +31,7 @@ export function registerCreate(program: Command): void {
       let frontendNames: string[];
       let workerNames: string[];
       let goNames: string[];
+      let mobileNames: string[];
       let d1Names: string[];
       let postgresNames: string[];
 
@@ -48,6 +50,7 @@ export function registerCreate(program: Command): void {
         frontendNames = opts.frontend ?? [];
         workerNames = opts.worker ?? [];
         goNames = opts.go ?? [];
+        mobileNames = opts.mobile ?? [];
         d1Names = opts.d1 ?? [];
         postgresNames = opts.postgres ?? [];
       } else {
@@ -106,6 +109,7 @@ export function registerCreate(program: Command): void {
             { value: 'frontend', label: 'Frontend (Astro/React)' },
             { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
             { value: 'go', label: 'Go server' },
+            { value: 'mobile', label: 'Mobile (Expo/React Native)' },
             { value: 'd1', label: 'D1 (Cloudflare D1 database)' },
             { value: 'postgres', label: 'Postgres database' },
           ],
@@ -132,6 +136,10 @@ export function registerCreate(program: Command): void {
           ? await promptComponentNames('go', opts.go)
           : (opts.go ?? []);
 
+        mobileNames = selectedTypes.includes('mobile')
+          ? await promptComponentNames('mobile', opts.mobile)
+          : (opts.mobile ?? []);
+
         d1Names = selectedTypes.includes('d1')
           ? await promptComponentNames('d1', opts.d1)
           : (opts.d1 ?? []);
@@ -156,6 +164,7 @@ export function registerCreate(program: Command): void {
             frontend: frontendNames.length > 0 ? frontendNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
             go: goNames.length > 0 ? goNames : undefined,
+            mobile: mobileNames.length > 0 ? mobileNames : undefined,
           },
           databases: {
             d1: d1Names.length > 0 ? d1Names : undefined,
@@ -191,6 +200,7 @@ interface CliOptions {
   frontend?: string[];
   worker?: string[];
   go?: string[];
+  mobile?: string[];
   d1?: string[];
   postgres?: string[];
   install?: boolean;
@@ -209,6 +219,7 @@ function hasAnyComponent(opts: CliOptions): boolean {
     (opts.frontend?.length ?? 0) > 0 ||
     (opts.worker?.length ?? 0) > 0 ||
     (opts.go?.length ?? 0) > 0 ||
+    (opts.mobile?.length ?? 0) > 0 ||
     (opts.d1?.length ?? 0) > 0 ||
     (opts.postgres?.length ?? 0) > 0
   );
@@ -259,6 +270,8 @@ function defaultNameFor(type: string): string {
       return 'api';
     case 'go':
       return 'api';
+    case 'mobile':
+      return 'app';
     case 'd1':
       return 'main';
     case 'postgres':

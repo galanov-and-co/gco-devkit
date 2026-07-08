@@ -1,0 +1,42 @@
+# Expo / Metro
+.expo/
+dist/
+web-build/
+expo-env.d.ts.bak
+
+# Continuous Native Generation output — regenerated from app.config.ts + config
+# plugins, never hand-edited or committed (design §4).
+/ios/
+/android/
+
+# Native / build
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# Debug / logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+
+# Env (the .example is committed; real values are not)
+.env
+.env*.local
+
+# NOTE: the generated OpenAPI react-query client under src/generated/ is
+# COMMITTED (design §5.8 / Path B) — like every other `calls` consumer, it is
+# produced on the central codegen path and the root `openapi:codegen:check`
+# drift gate diffs the committed output against a fresh regen. It is excluded
+# from lint (eslint.config.mjs) and coverage (jest), not from git.
+
+# Coverage
+coverage/

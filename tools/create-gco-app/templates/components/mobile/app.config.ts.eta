@@ -1,0 +1,87 @@
+<%
+// Reverse-DNS identity segments. Each segment must start with a letter (Android
+// package rule; iOS/scheme happier the same way), so a leading digit after
+// sanitizing is prefixed with `a`. Fixed `co.galanov` root (design §5.9); org is
+// not part of the identifier.
+const sanitizeSeg = (s) => {
+  const cleaned = String(s).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  return /^[0-9]/.test(cleaned) ? `a${cleaned}` : cleaned;
+};
+const projectSeg = sanitizeSeg(it.projectName);
+const componentSeg = sanitizeSeg(it.componentName);
+const bundleId = `co.galanov.${projectSeg}.${componentSeg}`;
+const scheme = `${projectSeg}${componentSeg}`;
+-%>
+import type { ExpoConfig } from 'expo/config';
+
+import pkg from './package.json';
+
+// App identity is resolved from scaffold context (project + component).
+// `version` follows package.json (release-please bumps it — design §5.13);
+// EAS `autoIncrement` owns per-build iOS buildNumber / Android versionCode.
+//
+// PLACEHOLDER MARKERS (gco-doctor `scaffold` rule flags these until configured):
+//   extra.eas.projectId + updates.url + the Sentry plugin org/project — set by
+//   `eas init`, `eas update:configure`, and first Sentry setup respectively.
+const config: ExpoConfig = {
+  name: '<%= it.componentName %>',
+  slug: '<%= it.componentName %>',
+  version: pkg.version,
+  scheme: '<%= scheme %>',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: '<%= bundleId %>',
+  },
+  android: {
+    package: '<%= bundleId %>',
+  },
+  // OTA (EAS Update, design §5.14): channels map to deploy environments in
+  // eas.json; `appVersion` runtime-version policy means an update only reaches
+  // binaries whose native layer matches this marketing version — the rail that
+  // stops JS calling native code an installed app doesn't have. Store releases
+  // are still the default path (§10.3); OTA is the urgent-JS-fix lane.
+  runtimeVersion: {
+    policy: 'appVersion',
+  },
+  updates: {
+    // PLACEHOLDER — `eas update:configure` sets the real projectId in this URL.
+    url: 'https://u.expo.dev/REPLACE_WITH_EAS_PROJECT_ID',
+  },
+  plugins: [
+    'expo-router',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash-icon.png',
+        resizeMode: 'contain',
+        backgroundColor: '#2D3748',
+      },
+    ],
+    [
+      // Crash reporting (design §5.16). Uploads native + JS source maps during
+      // EAS Build automatically; the OTA deploy job uploads EAS Update source
+      // maps explicitly (that step is NOT automatic). org/project are set on
+      // first Sentry setup; the auth token comes from the SENTRY_AUTH_TOKEN
+      // EAS secret. gco-doctor flags the placeholders.
+      '@sentry/react-native/expo',
+      {
+        organization: 'REPLACE_WITH_SENTRY_ORG',
+        project: 'REPLACE_WITH_SENTRY_PROJECT',
+      },
+    ],
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+  extra: {
+    eas: {
+      // PLACEHOLDER — run `eas init` to populate. gco-doctor flags this value.
+      projectId: 'REPLACE_WITH_EAS_PROJECT_ID',
+    },
+  },
+};
+
+export default config;
