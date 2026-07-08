@@ -206,8 +206,19 @@ stay frozen until Phase 6 (freeze-then-remove).
   `plan-reviewer` — 2026-07-08
   Re-approved after amendments (gco-wiki-mcp rename; wiki/ + wiki-mcp/ two-dir layout; validation gating via
   shared-scanner validator + lefthook/CI): all amendment-review findings fixed; CLEAN verdict.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-08
+  Validator brought into `wiki-mcp/src/validator` sharing the scanner (unified gray-matter parse; 60 server tests
+  intact). Two-level structure profile (core first-class; planning-under-core = error); `docs([...])` → error in prose
+  + fenced blocks with `<!-- docs-validate-ignore -->` opt-out; `gco-wiki-mcp validate` subcommand; `wiki/**` lefthook
+  + CI. 3.6: 15 refs re-pathed, 3 opted out, frontmatter added to the two devkit docs. 99 tests. Commit `b2186d6`
+  (wiki) — pre-commit validator ran live on this commit and passed.
+- [x] Reviewed
+  `review-agent` — 2026-07-08
+  PASS — no Must/Should Fix; re-ran 99 tests + validate + injected-violation + lefthook + adversarial opt-out probe.
+  Suggestions for triage: (a) `validate.ts` unresolved-ref hint says `core/core/...` for already-prefixed typo'd refs;
+  (b) opt-out block-edge hardening; (c) add eslint/prettier to wiki CI; (d) exempt `## Table of Contents` from the
+  rules-heading heuristic (the 6 advisory warns). 6 advisory warnings deferred to Phase 4.
 
 ### Phase 4: Content rewrites and drift fixes
 
