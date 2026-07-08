@@ -92,8 +92,16 @@ Devkit copies are left in place (frozen) until Phase 6.
   `plan-reviewer` — 2026-07-08
   Re-approved after amendments (gco-wiki-mcp rename; wiki/ + wiki-mcp/ two-dir layout; validation gating via
   shared-scanner validator + lefthook/CI): all amendment-review findings fixed; CLEAN verdict.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-08
+  Wiki corpus migrated (`wiki/core` + `wiki/devkit`), INDEX/backlog seeded, README/AGENTS + CLAUDE symlink, links and
+  folded-prompts bare-paths fixed, devkit README frozen. Recursive diffs clean; 18 `docs([...])` refs deferred to 3.6.
+  Commit `7c4b6bd` (wiki).
+- [x] Reviewed
+  `review-agent` — 2026-07-08
+  PASS — no Must/Should Fix. Carry-forward: **(3.6)** add frontmatter to `wiki/devkit/how-to/update-acceptance-suite.md`
+  **and** `wiki/devkit/overview/repository-structure.md` (both lack it); **(4.7)** extend the stale-ref sweep to include
+  `docs/gco` (historical bare strings in devkit planning artifacts).
 
 ### Phase 2: Move gco-mcp into the wiki and refactor to single-root model
 

@@ -8,6 +8,10 @@ Shared developer tooling packages, presets, and automation for Galanov & Co proj
 See [Repository Structure](docs/devkit/overview/repository-structure.md) for where configs, reusable packages, tools, GitHub
 automation, and devkit docs belong.
 
+> **Docs frozen — moved to gco-wiki.** The `docs/gco` corpus and the `docs/devkit` docs have been migrated to the
+> centralized [`galanov-and-co/gco-wiki`](https://github.com/galanov-and-co/gco-wiki) knowledge hub and are **frozen**
+> here pending removal in the migration's cleanup phase. Make knowledge edits in `gco-wiki`, not in these directories.
+
 ## Published Packages
 
 | Package                                  | Path                             | Description                                                |
