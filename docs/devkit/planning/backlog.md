@@ -7,6 +7,14 @@
 - explore introducing consolidated doctor check for devkit similar to how we did it for gco apps
 - explore whether renovate can run on internal packages to avoid separate sync scripts
 
+mobile / RN template follow-ups:
+- mobile iOS E2E: run Maestro flows on macOS (simulator) or a self-hosted mac runner — deferred by design (§5.11), currently documented-manual only
+- run the full non-mobile T3 acceptance under docker (frontend/worker/e2e + compose checks are capability-gated off when the daemon is down)
+- fix chronic PR CI (`ci.yml` Build & Test is red on every PR): provide `NODE_AUTH_TOKEN` so `cli.e2e`'s temp-project install can auth to GitHub Packages; raise the `add.integration` 5000ms timeout / reduce vitest parallelism
+- widen the shared eslint `test-filename-pattern` DEFAULT_PATTERN to include `tsx`/`jsx` so React component types get it for free (drop mobile's per-config override)
+- renovate: migrate the `customManagers` `fileMatch` → `managerFilePatterns` (pre-existing deprecation warning)
+- mobile account-gated verification (EAS build/submit, live deploy, Sentry DSN, store setup) — checklist in planning/20260705-react-native-template/plan.md Phase 9
+
 pnpm -C tools/create-gco-app test:acceptance \
 --reporter=verbose --reporter=json --outputFile=/tmp/t3.json \
 2>&1 | tee /tmp/t3-full.log
