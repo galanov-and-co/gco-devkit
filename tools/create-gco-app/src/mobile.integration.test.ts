@@ -288,6 +288,42 @@ describe('addComponent — mobile parity with create', () => {
     expect(appConfig).toContain("package: 'co.galanov.a3dmaps.app'");
     expect(appConfig).toContain("scheme: 'a3dmapsapp'");
   });
+
+  it('add flow: re-renders the openapi config mobile edge + renders the mobile CI workflow', async () => {
+    // Root-only, then `add worker api` (emits the openapi package + config.yaml),
+    // then `add mobile app`. The mobile add re-renders config.yaml ONLY because a
+    // worker surface is now present (the `add.ts` re-render trigger) — this guards
+    // that path plus the add-path workflow parity the create-only tests miss.
+    const dir = makeTargetDir();
+    tempDirs.push(dir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir: dir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+    await addComponent('worker', 'api', { projectRoot: dir, skipInstall: true });
+    await addComponent('mobile', 'app', { projectRoot: dir, skipInstall: true });
+
+    // config.yaml re-rendered with the mobile edge (react-query client + calls).
+    const cfg = parseYaml(
+      await readText(path.join(dir, 'packages', 'openapi', 'config.yaml')),
+    ) as { components: { name: string; path: string; clientMode?: string; calls?: string[] }[] };
+    const mobile = cfg.components.find((c) => c.name === 'mobile-app');
+    expect(mobile).toBeDefined();
+    expect(mobile?.path).toBe('mobile/app');
+    expect(mobile?.clientMode).toBe('react-query');
+    expect(mobile?.calls).toEqual(['worker-api']);
+
+    // Add-path workflow parity: the per-instance mobile CI workflow rendered.
+    expect(
+      await fileExists(path.join(dir, '.github', 'workflows', 'mobile-app-ci.yml')),
+    ).toBe(true);
+  });
 });
 
 // ─── lefthook mobile hooks (§5.10) ───────────────────────────────────────────

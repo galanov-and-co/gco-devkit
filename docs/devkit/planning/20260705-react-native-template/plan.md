@@ -332,8 +332,12 @@ No coverage of native builds / Maestro E2E / store operations (documented exempt
 - [x] Planned
   `plan-reviewer` — 2026-07-05
   Holistic plan review (all phases together): APPROVE after 1 fix cycle — 4 Should Fix (workflow path convention, Phase 6 parallel-safe, silent-gate audit step 1.5, locked-design escalation guard) + 6 suggestions applied and delta-verified.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  Orchestrator + `review-p1` — 2026-07-08
+  Aggregate quality gates (orchestrator-run): create-gco-app `tsc --noEmit` clean + unit **270** (add-path parity test added); gco-doctor **32**; `renovate-config-validator` valid on both configs; mobile acceptance T1 100 + mobile T3 48 + t3-mobile-checks 14/14; frontend/worker/e2e check-only lint direct-verified (full non-mobile T3 is docker-gated → devkit CI). Known pre-existing `cli.e2e` flake (not this work) — green on re-run.
+- [x] Reviewed
+  `review-p1` — 2026-07-08
+  Holistic cross-phase review of the whole branch (`main...HEAD`): **APPROVE for PR**. No cross-phase correctness/design defect across all 6 dimensions (create/add symmetry holds by code; catalog↔ESLint-dedupe §5.2 intact; workflow↔script mapping complete incl. P8 lint change; docs↔emitted reality consistent; §5.2/§5.8/§5.9/§7 amendments honored; no leftovers — backlog note nets to zero). 1 Should Fix (add-path parity test-coverage gap) + 2 Suggestions (workflow add-path parity; document check-only convention) → all applied pre-PR (add-path parity test + `code-style.md` lint-convention directive). No Must Fix.
 
 ## Added scope (user-directed, 2026-07-06/07)
 
