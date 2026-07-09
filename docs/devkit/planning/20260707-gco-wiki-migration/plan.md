@@ -1,7 +1,8 @@
 # GCO Wiki Hub Migration
 
 **Created:** 2026-07-07
-**Status:** Planned
+**Status:** Executed — all 7 phases implemented & reviewed; PRs open (gco-wiki #1 CI-green, gco-devkit #53). Pending:
+merge, post-merge `npm deprecate` of gco-docs/gco-mcp, and plan/strategy relocation to `wiki/devkit/planning/`.
 **Facets Affected:** docs corpus (`docs/gco`), gco-mcp, gco-doctor, create-gco-app templates, devkit CI/release config,
 new `gco-wiki` repository
 
@@ -431,10 +432,13 @@ strategy relocation happens post-completion (see Decisions).
   wiki CI lint step). Two final-review Should-Fix (stale `docs/gco` in `local-dev-deps.md` + `repository-structure.md`)
   fixed in wiki `e108f3a`.
 - [x] Reviewed
-  `final-review-agent` — 2026-07-09
-  PASS — no Must Fix. Both PRs verified CI-green (devkit build+test 0 failures; wiki build+validate+test+lint+format
-  all green). E2E all 5 steps pass. Residual: 6.5 `npm deprecate` deferred to post-merge (needs npm auth +
-  gco-wiki-mcp publish); plan/strategy relocation to `wiki/devkit/planning/` is the documented post-completion step.
+  `final-review-agent` + orchestrator — 2026-07-09
+  PASS — no Must Fix; live E2E all 5 steps pass. **Wiki PR #1 CI green** after a min-release-age lockfile fix (regenerate
+  under pnpm 11 + mirror the org `.npmrc`; commit `bccd5b6`). **Devkit PR #53 CI red on PRE-EXISTING/environmental
+  failures only** — `main` fails the identical create-gco-app e2e/integration tests (`go mod tidy` Go-toolchain + a 401
+  fetching private `@galanov-and-co` packages with no CI registry auth); the migration introduced no CI regression (my
+  branch: 4 fails/280 pass vs main's 5/265 — the mobile Expo fix removed one). Residual: 6.5 `npm deprecate` deferred to
+  post-merge (npm auth + gco-wiki-mcp publish); plan/strategy relocation is the post-completion step.
 
 ## Decisions
 
