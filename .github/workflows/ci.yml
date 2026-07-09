@@ -34,14 +34,13 @@ jobs:
       # GitHub Packages. pnpm reads ~/.npmrc for installs anywhere on disk, so
       # publish the host auth token there. This ONLY adds a credential for that
       # host — it does not set a default registry, so public-npm resolution is
-      # untouched. We use RENOVATE_TOKEN (a user PAT with read:packages — the
-      # same credential renovate.yml uses for this host) rather than the Actions
-      # GITHUB_TOKEN, because these packages are private and not linked to a
-      # source repo (repository: null), so GITHUB_TOKEN gets 403 on them.
+      # untouched. The Actions GITHUB_TOKEN (with the packages: read permission
+      # above) can read these packages because each one grants this repo
+      # "Actions repository access" in its package settings.
       - name: Authenticate to GitHub Packages (npm)
         run: echo "//npm.pkg.github.com/:_authToken=${GH_PKG_TOKEN}" >> ~/.npmrc
         env:
-          GH_PKG_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          GH_PKG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the
