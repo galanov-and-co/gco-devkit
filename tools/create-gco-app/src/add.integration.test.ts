@@ -8,9 +8,21 @@ import { mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
 import { createProject } from './create.js';
+
+// Isolation: createProject seeds the wiki when a checkout is reachable, and the
+// GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
+// the whole file so these scaffolds never pollute the authoritative wiki.
+const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
+beforeAll(() => {
+  delete process.env['GCO_WIKI_PATH'];
+});
+afterAll(() => {
+  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
+  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
+});
 
 /** Minimal fixture package.json (project name + npm metadata only) */
 const FIXTURE_PACKAGE_JSON = {

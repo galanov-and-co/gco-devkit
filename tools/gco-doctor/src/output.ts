@@ -10,7 +10,7 @@ export function formatResults(
   const resourceOrder: string[] = [
     ...manifest.spec.components.map((c) => c.path),
     ...manifest.spec.databases.map((d) => d.path),
-    'docs',
+    'project',
   ];
   for (const resource of resourceOrder) {
     byResource.set(resource, []);

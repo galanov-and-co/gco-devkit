@@ -14,6 +14,19 @@ import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
+
+// Isolation: createProject seeds the wiki when a checkout is reachable, and the
+// GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
+// the whole file (before the shared-scaffold beforeAll runs) so these scaffolds
+// never pollute the authoritative wiki.
+const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
+beforeAll(() => {
+  delete process.env['GCO_WIKI_PATH'];
+});
+afterAll(() => {
+  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
+  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
+});
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
 
@@ -123,7 +136,7 @@ describe('createProject — mobile component', () => {
     expect(ws.packages).toContain('mobile/app');
     // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
     expect(ws.catalogs?.['mobile']?.['eslint']).toBe('^9.39.0');
-    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.2');
+    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.1');
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);

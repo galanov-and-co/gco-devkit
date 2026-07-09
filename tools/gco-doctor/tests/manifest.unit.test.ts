@@ -1,0 +1,81 @@
+/**
+ * Unit tests for readManifest — `name` identity enforcement (Phase 5.3).
+ *
+ * `.gco.spec.json` is the single source of truth for project identity. A
+ * missing/empty `name` is a hard error; a present `name` is returned verbatim.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readManifest } from '../src/manifest.js';
+
+let tmpRoot: string;
+
+beforeEach(() => {
+  tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-manifest-'));
+});
+
+afterEach(() => {
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+});
+
+function writeSpec(spec: unknown): void {
+  fs.writeFileSync(path.join(tmpRoot, '.gco.spec.json'), JSON.stringify(spec, null, 2));
+}
+
+describe('readManifest — name enforcement', () => {
+  it('reads name from .gco.spec.json', async () => {
+    writeSpec({
+      name: 'my-project',
+      org: 'test-org',
+      domain: 'test.dev',
+      components: [],
+      databases: [],
+    });
+
+    const manifest = await readManifest(tmpRoot);
+    expect(manifest.name).toBe('my-project');
+    expect(manifest.spec.org).toBe('test-org');
+  });
+
+  it('hard-errors when name is absent', async () => {
+    writeSpec({
+      org: 'test-org',
+      domain: 'test.dev',
+      components: [],
+      databases: [],
+    });
+
+    await expect(readManifest(tmpRoot)).rejects.toThrow(/"name" is required/);
+  });
+
+  it('hard-errors when name is an empty string', async () => {
+    writeSpec({
+      name: '',
+      org: 'test-org',
+      domain: 'test.dev',
+      components: [],
+      databases: [],
+    });
+
+    await expect(readManifest(tmpRoot)).rejects.toThrow(/"name" is required/);
+  });
+
+  it('hard-errors when name is a non-string', async () => {
+    writeSpec({
+      name: 123,
+      org: 'test-org',
+      domain: 'test.dev',
+      components: [],
+      databases: [],
+    });
+
+    await expect(readManifest(tmpRoot)).rejects.toThrow(/"name" is required/);
+  });
+
+  it('throws a clear error when .gco.spec.json is missing', async () => {
+    await expect(readManifest(tmpRoot)).rejects.toThrow(/No .gco.spec.json found/);
+  });
+});

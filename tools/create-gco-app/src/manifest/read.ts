@@ -25,8 +25,9 @@ export interface ProjectManifest {
 }
 
 /**
- * Read the project manifest: `.gco.spec.json` for scaffold state and
- * `package.json` for the project name.
+ * Read the project manifest from `.gco.spec.json` — the single source of truth
+ * for scaffold state and project identity (`name`). Falls back to
+ * `package.json`'s `name` only when the spec predates the `name` field.
  */
 export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
   const specPath = path.join(projectRoot, SPEC_FILENAME);
@@ -46,12 +47,17 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
   const components = (spec['components'] as Component[] | undefined) ?? [];
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
 
-  const pkgPath = path.join(projectRoot, 'package.json');
-  const pkgContent = await readFile(pkgPath, 'utf-8');
-  const pkg = JSON.parse(pkgContent) as Record<string, unknown>;
+  const specName = spec['name'];
+  let name = typeof specName === 'string' && specName.length > 0 ? specName : '';
+  if (name.length === 0) {
+    const pkgPath = path.join(projectRoot, 'package.json');
+    const pkgContent = await readFile(pkgPath, 'utf-8');
+    const pkg = JSON.parse(pkgContent) as Record<string, unknown>;
+    name = (pkg['name'] as string | undefined) ?? '';
+  }
 
   return {
-    name: (pkg['name'] as string | undefined) ?? '',
+    name,
     spec: { org, domain, components, databases },
   };
 }

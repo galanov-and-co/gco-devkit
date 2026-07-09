@@ -49,7 +49,7 @@ describe('T1 — CI-lint hardening: check-only lint:code + lint:fix (Phase 8) [T
 
   // Every ESLint surface: the two frontends, the two workers, the two mobile
   // apps, and the e2e workspace.
-  const eslintDirs: Array<{ label: string; dir: string }> = [
+  const eslintDirs: { label: string; dir: string }[] = [
     { label: 'frontend/main', dir: frontendDir('main') },
     { label: 'frontend/admin', dir: frontendDir('admin') },
     { label: 'worker/api', dir: workerDir('api') },

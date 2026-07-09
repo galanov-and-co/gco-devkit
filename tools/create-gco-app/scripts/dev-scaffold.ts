@@ -140,6 +140,9 @@ export async function regenerateDevScaffold(
     databases: config.databases,
     install: false,
     git: false,
+    // Never seed a throwaway dev-app into the real gco-wiki corpus — the dev
+    // loop often runs with GCO_WIKI_PATH set / a wiki checkout reachable.
+    seedWiki: false,
   });
 
   // F15: surface worker/go components left unbound by an ambiguous DB spec.
@@ -185,8 +188,6 @@ async function buildDevkitPackages(): Promise<void> {
     'pnpm',
     [
       '-r',
-      '--filter',
-      './docs/gco',
       '--filter',
       './packages/*',
       '--filter',

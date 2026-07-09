@@ -162,7 +162,7 @@ async function collectLinkedOverrides(projectDir: string): Promise<{
  * `.git`/`.turbo` are pure noise (VCS metadata + turbo cache).
  *
  * We deliberately KEEP `dist/`, `build/`, `.astro/` etc. — many linked
- * packages (e.g. `@galanov-and-co/d1-migrate`, `@galanov-and-co/gco-mcp`)
+ * packages (e.g. `@galanov-and-co/d1-migrate`, `@galanov-and-co/gco-doctor`)
  * ship `dist/<cli>.js` as the published entry point. Excluding `dist`
  * makes their `bin`/`main`/`exports` paths point at non-existent files
  * and the consumer fails at RUNTIME (Cannot find module .../dist/...).

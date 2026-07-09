@@ -10,9 +10,8 @@
  *      multi-schema-d1, mobile-only, full-stack
  *
  *    T1 is essentially free (scaffold-only), so broad scenario coverage there
- *    catches per-shape conditional-generation bugs (the root-only audit
- *    surfaced several of these — see docs/devkit/tmp/create-gco-app-root-only-
- *    parity-review-2026-05-21.md).
+ *    catches per-shape conditional-generation bugs (a root-only parity audit
+ *    surfaced several of these).
  *
  *  - T2/T3 (install + execution, minutes-slow per scaffold) collapse to a
  *    **2-scenario set**: `root-only` (the absence sentinel — catches "scaffold

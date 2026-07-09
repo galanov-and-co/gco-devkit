@@ -1,8 +1,8 @@
 # GCO Doctor
 #
 # Thin caller of the shared workflow in gco-devkit. Runs the project health
-# check (`gco-doctor`) — scaffold conformance, asset/SEO readiness, database
-# structure, and documentation conventions — on every PR and main push.
+# check (`gco-doctor`) — scaffold conformance, asset/SEO readiness, and
+# database structure — on every PR and main push.
 
 name: Common - GCO Doctor
 

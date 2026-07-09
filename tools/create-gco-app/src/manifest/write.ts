@@ -13,8 +13,10 @@ async function writeManifest(
 ): Promise<void> {
   const specPath = path.join(projectRoot, SPEC_FILENAME);
 
+  // Re-emit the FIXED spec shape. `name` MUST be included here (first), or every
+  // manifest rewrite would silently strip the project's identity field.
   const { org, domain, components, databases } = manifest.spec;
-  const spec = { org, domain, components, databases };
+  const spec = { name: manifest.name, org, domain, components, databases };
 
   await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 }

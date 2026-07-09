@@ -42,6 +42,7 @@ import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { seedProjectWiki } from './scaffold/wiki-seed.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -68,6 +69,13 @@ export interface CreateOptions {
   install: boolean;
   /** Run git init + initial commit */
   git: boolean;
+  /**
+   * Seed the project's section into a reachable `gco-wiki` checkout (default:
+   * true). Set false for throwaway scaffolds (e.g. the dev-scaffold script) so a
+   * disposable `dev-app` is never written into the real corpus under a
+   * `GCO_WIKI_PATH` / workspace walk-up.
+   */
+  seedWiki?: boolean;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -156,7 +164,14 @@ async function writeRootManifest(
   const pkgContent = await renderTemplate(pkgTemplatePath, context);
   await writeFile(path.join(targetDir, 'package.json'), pkgContent, 'utf-8');
 
+  // `name` is the project identity — the project (directory) name. The CLI
+  // derives `targetDir` from `projectName` (`path.resolve(cwd, projectName)`),
+  // so this equals the directory name in normal use while staying consistent
+  // with `package.json`'s `name`. It is the authoritative identity field
+  // (gco-doctor hard-errors when absent), so it must be emitted here and
+  // survive every `writeManifest` round-trip.
   const spec = {
+    name: options.projectName,
     org: options.org,
     domain: options.domain,
     components: [],
@@ -371,6 +386,7 @@ export interface CreateProjectResult {
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
+  const seedWiki = options.seedWiki ?? true;
 
   // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
@@ -501,6 +517,22 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.
+
+  // 9.5 Seed the project's wiki section when a `gco-wiki` checkout is reachable
+  // (a sibling under a shared workspace root); otherwise print setup guidance.
+  // Skipped for throwaway scaffolds (seedWiki: false) so a disposable dev-app is
+  // never written into the real corpus.
+  if (seedWiki) {
+    const wiki = seedProjectWiki({ targetDir, name: projectName, org });
+    if (wiki.seeded) {
+      console.log(
+        `Seeded wiki section: ${path.relative(process.cwd(), wiki.docPath ?? '')} ` +
+          `(in ${wiki.checkout})`,
+      );
+    } else if (wiki.instructions) {
+      console.log(wiki.instructions);
+    }
+  }
 
   // 10. pnpm install
   if (install) {

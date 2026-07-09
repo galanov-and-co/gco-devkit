@@ -5,7 +5,7 @@
 
 /* Design tokens - single source of truth for colors, spacing, typography, etc.
    Available as: Tailwind utilities (bg-primary), CSS variables (var(--color-primary)), and via theme() function */
-/* Project aesthetics direction lives in docs/product/rules/frontend-aesthetics.md; map that contract to tokens here. */
+/* Project aesthetics direction lives in the project's gco-wiki section (<project>/rules/frontend-aesthetics.md); map that contract to tokens here. */
 @theme {
   --color-primary: #0049d6;
   --color-primary-content: #fff;
