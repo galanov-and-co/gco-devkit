@@ -6,6 +6,12 @@ on:
       - main
   pull_request:
 
+# Least privilege: the job only reads the repo and reads @galanov-and-co/*
+# packages from GitHub Packages (needed by the create-gco-app e2e install test).
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   ci:
     name: Build & Test
@@ -22,6 +28,29 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # The create-gco-app e2e tests scaffold a project into a temp dir (/tmp)
+      # and run `pnpm install` there; that project pulls @galanov-and-co/* from
+      # GitHub Packages. pnpm reads ~/.npmrc for installs anywhere on disk, so
+      # publish the host auth token there. This ONLY adds a credential for that
+      # host — it does not set a default registry, so public-npm resolution is
+      # untouched. GITHUB_TOKEN can read packages published from this repo.
+      - name: Authenticate to GitHub Packages (npm)
+        run: echo "//npm.pkg.github.com/:_authToken=${GH_TOKEN}" >> ~/.npmrc
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pin Go to the version the scaffolded services declare
+      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the
+      # scaffolder tests' `go mod tidy` never triggers a slow GOTOOLCHAIN
+      # download, and cache the Go module cache to speed subsequent runs.
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          # go.sum here is an untracked byproduct; key the module cache on the
+          # tracked go.mod so the path always resolves in CI.
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

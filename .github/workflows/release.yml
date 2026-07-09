@@ -2,8 +2,11 @@ name: Release
 
 # Orchestrator. Runs release-please, classifies each released path by
 # artifact type (presence of Dockerfile vs. package.json), then fans out to
-# the per-artifact reusable workflows under .github/workflows/common/. Adding
-# a new release-please-tracked package needs ZERO changes here — auto-
+# the per-artifact reusable workflows publish-npm.yml / publish-docker.yml.
+# Those live at the top level of .github/workflows/ (NOT under common/) because
+# the local `./` reusable-workflow reference syntax GitHub requires here only
+# resolves files at the top level — subdirectories are rejected at compile time.
+# Adding a new release-please-tracked package needs ZERO changes here — auto-
 # classification picks it up by file presence.
 
 on:
@@ -73,7 +76,7 @@ jobs:
       fail-fast: false
       matrix:
         path: ${{ fromJson(needs.classify.outputs.npm) }}
-    uses: ./.github/workflows/common/publish-npm.yml
+    uses: ./.github/workflows/publish-npm.yml
     with:
       path: ${{ matrix.path }}
     secrets: inherit
@@ -86,7 +89,7 @@ jobs:
       fail-fast: false
       matrix:
         path: ${{ fromJson(needs.classify.outputs.docker) }}
-    uses: ./.github/workflows/common/publish-docker.yml
+    uses: ./.github/workflows/publish-docker.yml
     with:
       path: ${{ matrix.path }}
     secrets: inherit

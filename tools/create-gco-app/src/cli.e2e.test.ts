@@ -226,8 +226,10 @@ describe('6.3 create — frontend-only minimal project', () => {
 
 // ─── 6.4 create install test ──────────────────────────────────────────────────
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
-// from NODE_AUTH_TOKEN (CI) or the developer's ~/.npmrc `_authToken` (local) —
-// run unconditionally so local and CI have testing parity.
+// from the `//npm.pkg.github.com/:_authToken` line in ~/.npmrc — written from
+// GITHUB_TOKEN in CI (see .github/workflows/ci.yml "Authenticate to GitHub
+// Packages") or the developer's PAT locally — run unconditionally so local and
+// CI have testing parity.
 
 describe('6.4 create — pnpm install succeeds', () => {
   it('runs pnpm install and produces node_modules/', async () => {
