@@ -1,0 +1,35 @@
+This repo (`gco-devkit`) is one member of the GCO portfolio — shared developer tooling packages,
+presets, and the `create-gco-app` scaffolder. Its shared knowledge lives in the `gco-wiki` corpus,
+served by the `gco-wiki-mcp` MCP server — the source of truth for all development work. Always use the
+MCP tools before relying on your own knowledge or reading files directly.
+
+In the corpus, `core/` holds universal standards and each portfolio member has its own section
+(`devkit/`, `iam/`, `infra/`, …) for member-specific rules, how-tos, and overviews. This repo maps to
+the **`devkit/`** section (a member's rule overrides `core/` for that member).
+
+## Start Here
+
+Call `orient()` at the start of every task unless it's already been called. It returns a lean,
+portfolio-aware orientation: the corpus model, a per-task discovery protocol, a one-line member index,
+and the always-on `core/` rule paths to load via `docs()`. Then discover and load what the task needs:
+
+- `docsIndex("devkit")` — scope the catalog to `core` (always first) plus this member's section.
+- `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
+  (e.g. `docs(["core/rules/ai/workflow.md", "devkit/how-to/..."])`).
+
+Discovery flow: `orient()` → `docsIndex("devkit")` → `docs()`.
+
+## Workflow
+
+Follow the universal workflow in `core/rules/ai/workflow.md` (surfaced via `gco-wiki-mcp` from the
+`gco-wiki` corpus). Call `docs(["core/rules/ai/workflow.md"])` or `orient()` for the full protocol.
+
+## Guardrails
+
+- Never implement without reading the `core/` and relevant `devkit/` rules for the affected scopes first
+- Never commit without running quality gates (discover from package.json/Makefile)
+- Never skip planning for multi-file changes or new features
+- Always verify work: tests, visual validation, journey walkthroughs where applicable
+- If MCP tools are unavailable, read the `gco-wiki` corpus on disk directly: start from
+  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/core/rules/ai/workflow.md` (clone
+  `galanov-and-co/gco-wiki` beside this repo if the checkout is missing)

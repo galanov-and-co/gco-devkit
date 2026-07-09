@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "gco-wiki-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@galanov-and-co/gco-wiki-mcp"
+      ]
+    },
+    "cloudflare-documentation": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "https://docs.mcp.cloudflare.com/mcp"
+      ]
+    }
+  }
+}
