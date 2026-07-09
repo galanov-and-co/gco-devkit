@@ -136,7 +136,7 @@ describe('createProject — mobile component', () => {
     expect(ws.packages).toContain('mobile/app');
     // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
     expect(ws.catalogs?.['mobile']?.['eslint']).toBe('^9.39.0');
-    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.2');
+    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.1');
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
