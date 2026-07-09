@@ -1,4 +1,5 @@
-import { rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
 import {
@@ -8,9 +9,11 @@ import {
   resolveDevOutDir,
 } from './dev-scaffold.js';
 
-// Isolation: regenerateDevScaffold → createProject seeds the wiki when a checkout
-// is reachable, and the GCO_WIKI_PATH fallback would point at the developer's REAL
-// corpus. Unset it for the whole file so this scaffold never pollutes the wiki.
+// Isolation: the dev scaffold passes `seedWiki: false` to createProject so a
+// throwaway `dev-app` is never written into the real corpus — even when a
+// checkout is reachable via walk-up or GCO_WIKI_PATH. We still unset the env for
+// the whole file as belt-and-suspenders; the dedicated "never seeds" test below
+// re-sets it locally to prove the guard holds.
 const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
 beforeAll(() => {
   delete process.env['GCO_WIKI_PATH'];
@@ -132,5 +135,33 @@ describe('dev scaffold regeneration', () => {
     expect(await exists(path.join(outDir, 'frontend'))).toBe(false);
     expect(await exists(path.join(outDir, 'server'))).toBe(false);
     expect(await exists(path.join(outDir, 'e2e'))).toBe(true);
+  });
+
+  it('never seeds the wiki even when a checkout is reachable (seedWiki: false guard)', async () => {
+    const outDir = resolveDevOutDir();
+    generatedDirs.push(outDir);
+
+    // A reachable wiki checkout (contains wiki/) that the seeder WOULD write into
+    // if the guard were absent. Point GCO_WIKI_PATH at it for this test only.
+    const checkout = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-wiki-'));
+    generatedDirs.push(checkout);
+    await mkdir(path.join(checkout, 'wiki'), { recursive: true });
+    process.env['GCO_WIKI_PATH'] = checkout;
+
+    try {
+      await regenerateDevScaffold({
+        projectName: 'dev-app',
+        outDir,
+        components: { frontend: [], worker: ['api'], go: [], mobile: [] },
+        databases: { d1: [], postgres: [] },
+        watch: false,
+        published: false,
+      });
+
+      // The guard must have prevented a `dev-app` section in the corpus.
+      expect(await exists(path.join(checkout, 'wiki', 'dev-app'))).toBe(false);
+    } finally {
+      delete process.env['GCO_WIKI_PATH'];
+    }
   });
 });

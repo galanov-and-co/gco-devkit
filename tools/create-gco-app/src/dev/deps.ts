@@ -31,7 +31,6 @@ export interface UsePublishedDepsResult {
 }
 
 const DEVKIT_PACKAGE_ROOTS = ['configs', 'packages', 'tools'] as const;
-const DEVKIT_SINGLE_PACKAGE_PATHS = ['docs/gco'] as const;
 const INTERNAL_SCOPE = '@galanov-and-co/';
 
 export async function findConsumerRoot(startDir: string): Promise<string> {
@@ -150,10 +149,7 @@ export async function discoverDevkitPackages(devkitRoot: string): Promise<Devkit
     throw new Error(`Invalid devkit root: missing ${createGcoAppDir}.`);
   }
 
-  const packageDirs = [
-    ...(await collectPackageDirs(resolvedRoot)),
-    ...DEVKIT_SINGLE_PACKAGE_PATHS.map((relPath) => path.join(resolvedRoot, relPath)),
-  ];
+  const packageDirs = await collectPackageDirs(resolvedRoot);
 
   const packages: DevkitPackage[] = [];
   for (const dir of packageDirs) {
@@ -173,7 +169,7 @@ export async function discoverDevkitPackages(devkitRoot: string): Promise<Devkit
 
   if (packages.length === 0) {
     throw new Error(
-      `Invalid devkit root: found no ${INTERNAL_SCOPE} packages under configs/*, docs/gco, packages/*, or tools/*.`,
+      `Invalid devkit root: found no ${INTERNAL_SCOPE} packages under configs/*, packages/*, or tools/*.`,
     );
   }
 

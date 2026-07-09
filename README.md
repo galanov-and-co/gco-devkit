@@ -5,12 +5,13 @@ Shared developer tooling packages, presets, and automation for Galanov & Co proj
 
 ## Structure
 
-See [Repository Structure](docs/devkit/overview/repository-structure.md) for where configs, reusable packages, tools, GitHub
-automation, and devkit docs belong.
+Configs, reusable packages, tools, and GitHub automation live under `configs/`, `packages/`, `tools/`, and `.github/`.
+The repository-structure reference and all shared knowledge now live in the centralized
+[`galanov-and-co/gco-wiki`](https://github.com/galanov-and-co/gco-wiki) knowledge hub — see its `wiki/devkit/` section.
 
-> **Docs frozen — moved to gco-wiki.** The `docs/gco` corpus and the `docs/devkit` docs have been migrated to the
-> centralized [`galanov-and-co/gco-wiki`](https://github.com/galanov-and-co/gco-wiki) knowledge hub and are **frozen**
-> here pending removal in the migration's cleanup phase. Make knowledge edits in `gco-wiki`, not in these directories.
+> **Knowledge lives in gco-wiki.** The former `docs/gco` corpus and `docs/devkit` docs have been migrated to
+> [`galanov-and-co/gco-wiki`](https://github.com/galanov-and-co/gco-wiki). Make knowledge edits there, served in each
+> project by the `@galanov-and-co/gco-wiki-mcp` server.
 
 ## Published Packages
 
@@ -28,9 +29,7 @@ automation, and devkit docs belong.
 | `@galanov-and-co/start-stack`            | `tools/start-stack/`             | Docker Compose stack orchestration                         |
 | `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |
 | `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
-| `@galanov-and-co/gco-mcp`                | `tools/gco-mcp/`                 | Local MCP server for project documentation                 |
 | `@galanov-and-co/gco-doctor`             | `tools/gco-doctor/`              | Project compliance and production-readiness checker        |
-| `@galanov-and-co/gco-docs`               | `docs/gco/`                      | Universal GCO documentation corpus                         |
 
 ## Publishing Initial Versions
 

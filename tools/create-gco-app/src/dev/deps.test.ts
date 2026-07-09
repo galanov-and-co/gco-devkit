@@ -26,7 +26,6 @@ describe('dev dependency helpers', () => {
     expect(packages.map((pkg) => pkg.name)).toEqual([
       '@galanov-and-co/config-typescript',
       '@galanov-and-co/create-gco-app',
-      '@galanov-and-co/gco-docs',
       '@galanov-and-co/workers-logging',
     ]);
   });
@@ -59,7 +58,7 @@ describe('dev dependency helpers', () => {
     const result = await useLocalDeps({ consumerRoot, devkitRoot });
     const packageJson = await readFile(path.join(consumerRoot, 'package.json'), 'utf-8');
 
-    expect(result.linked).toHaveLength(4);
+    expect(result.linked).toHaveLength(3);
     expect(packageJson.indexOf('"esbuild"')).toBeLessThan(
       packageJson.indexOf('"@galanov-and-co/config-typescript"'),
     );
@@ -110,16 +109,12 @@ async function createFixtureDevkit(): Promise<string> {
   const devkitRoot = path.join(parent, 'gco-devkit');
 
   await mkdir(path.join(devkitRoot, 'configs', 'typescript'), { recursive: true });
-  await mkdir(path.join(devkitRoot, 'docs', 'gco'), { recursive: true });
   await mkdir(path.join(devkitRoot, 'packages', 'workers-logging'), { recursive: true });
   await mkdir(path.join(devkitRoot, 'tools', 'create-gco-app'), { recursive: true });
   await writeFile(path.join(devkitRoot, 'pnpm-workspace.yaml'), 'packages: []\n');
 
   await writeJson(path.join(devkitRoot, 'configs', 'typescript', 'package.json'), {
     name: '@galanov-and-co/config-typescript',
-  });
-  await writeJson(path.join(devkitRoot, 'docs', 'gco', 'package.json'), {
-    name: '@galanov-and-co/gco-docs',
   });
   await writeJson(path.join(devkitRoot, 'packages', 'workers-logging', 'package.json'), {
     name: '@galanov-and-co/workers-logging',

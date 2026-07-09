@@ -69,6 +69,13 @@ export interface CreateOptions {
   install: boolean;
   /** Run git init + initial commit */
   git: boolean;
+  /**
+   * Seed the project's section into a reachable `gco-wiki` checkout (default:
+   * true). Set false for throwaway scaffolds (e.g. the dev-scaffold script) so a
+   * disposable `dev-app` is never written into the real corpus under a
+   * `GCO_WIKI_PATH` / workspace walk-up.
+   */
+  seedWiki?: boolean;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -379,6 +386,7 @@ export interface CreateProjectResult {
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
+  const seedWiki = options.seedWiki ?? true;
 
   // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
@@ -512,14 +520,18 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
 
   // 9.5 Seed the project's wiki section when a `gco-wiki` checkout is reachable
   // (a sibling under a shared workspace root); otherwise print setup guidance.
-  const wiki = seedProjectWiki({ targetDir, name: projectName, org });
-  if (wiki.seeded) {
-    console.log(
-      `Seeded wiki section: ${path.relative(process.cwd(), wiki.docPath ?? '')} ` +
-        `(in ${wiki.checkout})`,
-    );
-  } else if (wiki.instructions) {
-    console.log(wiki.instructions);
+  // Skipped for throwaway scaffolds (seedWiki: false) so a disposable dev-app is
+  // never written into the real corpus.
+  if (seedWiki) {
+    const wiki = seedProjectWiki({ targetDir, name: projectName, org });
+    if (wiki.seeded) {
+      console.log(
+        `Seeded wiki section: ${path.relative(process.cwd(), wiki.docPath ?? '')} ` +
+          `(in ${wiki.checkout})`,
+      );
+    } else if (wiki.instructions) {
+      console.log(wiki.instructions);
+    }
   }
 
   // 10. pnpm install

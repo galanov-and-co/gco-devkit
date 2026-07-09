@@ -1,12 +1,8 @@
 import type { ProjectManifest } from './manifest.js';
 
-export interface RuleOptions {
-  docsPath?: string;
-}
-
 /** A single compliance issue found by a rule. */
 export interface RuleResult {
-  /** Resource path, e.g. "edge/workers/api", "edge/d1/main", "docs". */
+  /** Resource path, e.g. "edge/workers/api", "edge/d1/main", "project". */
   resource: string;
   file: string;
   line?: number;
@@ -18,5 +14,5 @@ export interface RuleResult {
 /** A named compliance rule. */
 export interface Rule {
   name: string;
-  run(projectRoot: string, manifest: ProjectManifest, options?: RuleOptions): Promise<RuleResult[]>;
+  run(projectRoot: string, manifest: ProjectManifest): Promise<RuleResult[]>;
 }
