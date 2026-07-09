@@ -29,6 +29,15 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      # Persist ffmpeg-static's on-disk binary cache across runs so neither this
+      # repo's install nor the scaffolder e2e install has to re-download the
+      # ffmpeg binary from GitHub releases (see the pre-warm step below).
+      - name: Cache ffmpeg-static binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ffmpeg-static-nodejs
+          key: ffmpeg-static-nodejs-${{ runner.os }}
+
       # The create-gco-app e2e tests scaffold a project into a temp dir (/tmp)
       # and run `pnpm install` there; that project pulls @galanov-and-co/* from
       # GitHub Packages. pnpm reads ~/.npmrc for installs anywhere on disk, so
@@ -56,6 +65,25 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # capture-animation → ffmpeg-static downloads an ffmpeg binary from GitHub
+      # releases in a postinstall; that download is flaky (transient CDN / rate
+      # limit) and otherwise fails the create-gco-app e2e install (6.4). Warm
+      # ffmpeg-static's shared on-disk cache here, with retries, so the
+      # scaffolder's install resolves the binary from cache instead of the
+      # network. This is reliability hardening, not a mute: the e2e test still
+      # runs a full `pnpm install` and asserts on node_modules.
+      - name: Pre-warm ffmpeg-static binary cache
+        run: |
+          js=$(find node_modules/.pnpm -maxdepth 4 -path '*/ffmpeg-static/install.js' 2>/dev/null | head -1)
+          if [ -z "$js" ]; then
+            echo "ffmpeg-static install.js not found; skipping warm"; exit 0
+          fi
+          for i in 1 2 3 4 5; do
+            if node "$js"; then echo "ffmpeg-static binary cached"; exit 0; fi
+            echo "ffmpeg-static download attempt $i failed; retrying in 5s"; sleep 5
+          done
+          echo "::warning title=ffmpeg-static::Could not pre-warm ffmpeg-static after 5 attempts"
 
       - name: Check create-gco-app internal deps are in sync
         run: |
