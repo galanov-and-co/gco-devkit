@@ -379,8 +379,20 @@ immediately once the migrated system (through Phase 5) is confirmed working, per
   `plan-reviewer` — 2026-07-08
   Re-approved after amendments (gco-wiki-mcp rename; wiki/ + wiki-mcp/ two-dir layout; validation gating via
   shared-scanner validator + lefthook/CI): all amendment-review findings fixed; CLEAN verdict.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-09
+  Removed `docs/gco`, `tools/gco-mcp`, migrated `docs/devkit` (kept only the 2 active planning dirs); dropped `docs/gco`
+  from `pnpm-workspace.yaml`. gco-doctor: docs rule + all wiring + unused `gray-matter`/`zod` removed; warn-only
+  `project-profile` rule added (8 tests). release-please + README drop `gco-mcp`/`gco-docs`. Swept couplings (dev deps,
+  dev-scaffold `--filter`, README link) + `seedWiki:false` guard (Phase-5 carry-forward). Commit `0826ec9`. **6.5
+  (`npm deprecate`) DEFERRED** to post-merge (needs npm auth + gco-wiki-mcp publish); exact commands captured.
+- [x] Reviewed
+  `review-agent` — 2026-07-09
+  PASS — no Must/Should Fix. Verified: no dead code after docs-rule + dep removal (`tsc` clean), project-profile
+  all-warn by construction, `seedWiki` guard prevents corpus pollution, release config valid, no functional dangling
+  refs (only a benign README historical note), both retained planning dirs intact. Build green across 16 packages;
+  gco-doctor 19 tests, `--list` shows `project-profile` not `docs`. Only red: pre-existing mobile Expo-pin
+  (`57.0.2`-vs-`57.0.1`) — reconcile in Phase 7 Boy-Scout triage so the devkit PR CI is green.
 
 ### Phase 7: Final Review
 
