@@ -325,8 +325,22 @@ then runs last, in Phase 6.
   `plan-reviewer` — 2026-07-08
   Re-approved after amendments (gco-wiki-mcp rename; wiki/ + wiki-mcp/ two-dir layout; validation gating via
   shared-scanner validator + lefthook/CI): all amendment-review findings fixed; CLEAN verdict.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  `impl-agent` + orchestrator — 2026-07-09 (1 review-fix cycle)
+  Wiki-native scaffolder: `docs/` skeleton removed, `name` in `.gco.spec.json` (round-trip safe), wiki-section seeding
+  on walk-up, all four assistant configs on `gco-wiki-mcp` + `../gco-wiki` roots (codex `workspace-write`), warn-not-fail
+  session hooks, gco-doctor `name` hard-error from spec. Phase-ordering risk was a non-issue (docs rule already returns
+  `[]` when `docs/` absent — verified). Fix cycle: GCO_WIKI_PATH test isolation (real-corpus pollution eliminated,
+  verified clean), seed write-failure downgraded to warning, frontend-template `docs/` sweep completed, seeder
+  precedence aligned to server, codex `sandbox_mode`. Commit `3b3eecb`.
+- [x] Reviewed
+  `review-agent` — 2026-07-09
+  PASS. **Part B acceptance methodology confirmed compliant** (structural facts → T1; gco-doctor negative is the
+  documented unit-test exemption). 3 Should-Fix batched + fixed. Gates green: create-gco-app lint/tsc + 282 tests
+  (1 pre-existing mobile Expo-pin fail, outside diff), gco-doctor 37 tests. Acceptance suite's 6 frontend format/VRT
+  failures independently confirmed pre-existing/environment (diff touches zero frontend files). Carry-forward to Phase
+  6: `scripts/dev-scaffold.ts` can seed `dev-app` into the corpus under `GCO_WIKI_PATH` — fold a no-seed guard into the
+  6.6 dev-scaffold edit.
 
 ### Phase 6: Devkit cleanup
 
