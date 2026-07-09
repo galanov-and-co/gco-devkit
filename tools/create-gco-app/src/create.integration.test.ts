@@ -9,8 +9,20 @@ import { mkdir, rm, readFile, stat, lstat, readlink } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
+
+// Isolation: createProject seeds the wiki when a checkout is reachable, and the
+// GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
+// the whole file so these scaffolds never pollute the authoritative wiki.
+const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
+beforeAll(() => {
+  delete process.env['GCO_WIKI_PATH'];
+});
+afterAll(() => {
+  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
+  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
+});
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -82,9 +94,56 @@ describe('createProject — full create (all component types)', () => {
     expect(pkg['gco-scaffold']).toBeUndefined();
 
     const spec = await readJson(path.join(targetDir, '.gco.spec.json')) as Record<string, unknown>;
+    // `name` is the project identity — the project name (== dir name in real use).
+    expect(spec['name']).toBe('my-product');
     expect(spec['org']).toBe('test-org');
     expect(spec['domain']).toBe('my-product.dev');
     expect(Array.isArray(spec['components'])).toBe(true);
+
+    // Wiki-native: no local docs corpus is scaffolded.
+    expect(await dirExists(path.join(targetDir, 'docs'))).toBe(false);
+  });
+
+  it('registers gco-wiki-mcp and the ../gco-wiki writable roots across assistant configs', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const mcp = await readJson(path.join(targetDir, '.mcp.json')) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(mcp.mcpServers['gco-wiki-mcp']).toBeDefined();
+    expect(mcp.mcpServers['gco-mcp']).toBeUndefined();
+
+    const aiMcp = await readJson(path.join(targetDir, '.ai', 'mcp', 'mcp.json')) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(aiMcp.mcpServers['gco-wiki-mcp']).toBeDefined();
+
+    const settings = await readJson(path.join(targetDir, '.claude', 'settings.json')) as {
+      enabledMcpjsonServers: string[];
+      permissions?: { additionalDirectories?: string[] };
+    };
+    expect(settings.enabledMcpjsonServers).toContain('gco-wiki-mcp');
+    expect(settings.enabledMcpjsonServers).not.toContain('gco-mcp');
+    expect(settings.permissions?.additionalDirectories).toContain('../gco-wiki');
+
+    const codex = await readText(path.join(targetDir, '.codex', 'config.toml'));
+    expect(codex).toContain('[mcp_servers.gco-wiki-mcp]');
+    expect(codex).not.toContain('gco-mcp]');
+    expect(codex).toContain('writable_roots = ["../gco-wiki"]');
+    // workspace-write mode is required for the writable_roots grant to be honored.
+    expect(codex).toContain('sandbox_mode = "workspace-write"');
   });
 
   it('creates root config files', async () => {

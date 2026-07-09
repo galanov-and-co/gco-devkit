@@ -1,12 +1,24 @@
 import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
 import {
   parseComponents,
   parseDevScaffoldArgs,
   regenerateDevScaffold,
   resolveDevOutDir,
 } from './dev-scaffold.js';
+
+// Isolation: regenerateDevScaffold → createProject seeds the wiki when a checkout
+// is reachable, and the GCO_WIKI_PATH fallback would point at the developer's REAL
+// corpus. Unset it for the whole file so this scaffold never pollutes the wiki.
+const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
+beforeAll(() => {
+  delete process.env['GCO_WIKI_PATH'];
+});
+afterAll(() => {
+  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
+  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
+});
 
 const generatedDirs: string[] = [];
 

@@ -29,13 +29,15 @@ export interface ProjectManifest {
 }
 
 /**
- * Read a GCO project manifest from `<projectRoot>/.gco.spec.json` and
- * `<projectRoot>/package.json`. The spec is produced by `create-gco-app`, so
- * its shape is trusted; only light coercion is applied.
+ * Read a GCO project manifest from `<projectRoot>/.gco.spec.json` — the single
+ * source of truth for project identity and scaffold state.
+ *
+ * `name` is the authoritative project identity (emitted by `create-gco-app`).
+ * A missing/empty `name` is a hard error: it signals a spec that predates the
+ * identity model or was hand-edited, which downstream rules cannot trust.
  */
 export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
   const specPath = path.join(projectRoot, '.gco.spec.json');
-  const pkgPath = path.join(projectRoot, 'package.json');
 
   let specRaw: string;
   try {
@@ -45,8 +47,13 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
   }
   const spec = JSON.parse(specRaw) as Record<string, unknown>;
 
-  const pkg = JSON.parse(await readFile(pkgPath, 'utf-8')) as Record<string, unknown>;
-  const name = typeof pkg['name'] === 'string' ? pkg['name'] : 'unknown';
+  const name = spec['name'];
+  if (typeof name !== 'string' || name.length === 0) {
+    throw new Error(
+      `"name" is required in ${specPath}. Add the project identity field ` +
+        `(e.g. the project directory name) and re-run.`,
+    );
+  }
 
   return {
     name,

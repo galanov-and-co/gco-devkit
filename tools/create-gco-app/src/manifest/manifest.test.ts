@@ -93,6 +93,72 @@ describe('readManifest — databases field', () => {
   });
 });
 
+// ─── name identity field ───────────────────────────────────────────────────────
+
+describe('readManifest — name identity', () => {
+  it('reads name from the spec (identity source) over package.json', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      name: 'spec-name',
+      org: 'my-org',
+      domain: 'example.com',
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'pkg-name');
+
+    const manifest = await readManifest(dir);
+    expect(manifest.name).toBe('spec-name');
+  });
+
+  it('falls back to package.json name when the spec omits name', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      org: 'my-org',
+      domain: 'example.com',
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'pkg-name');
+
+    const manifest = await readManifest(dir);
+    expect(manifest.name).toBe('pkg-name');
+  });
+
+  it('survives a writeManifest round-trip (append)', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      name: 'round-trip',
+      org: 'my-org',
+      domain: 'example.com',
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'round-trip');
+
+    const manifest = await readManifest(dir);
+    await appendDatabase(dir, manifest, {
+      type: 'd1',
+      name: 'main',
+      path: 'db/main',
+      schemas: [],
+    });
+
+    // The rewritten spec must still carry the identity field.
+    const persisted = (await readSpec(dir)) as { name?: string };
+    expect(persisted.name).toBe('round-trip');
+  });
+});
+
 // ─── appendDatabase ───────────────────────────────────────────────────────────
 
 describe('appendDatabase', () => {

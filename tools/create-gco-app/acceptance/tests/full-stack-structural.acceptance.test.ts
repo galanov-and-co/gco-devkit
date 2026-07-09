@@ -18,6 +18,8 @@
  * `full-stack` = frontend:main + worker:api + go:api + d1:main.
  */
 
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assertComposeServices,
@@ -26,6 +28,7 @@ import {
   findDanglingCopyRefs,
   generateViaCreate,
   getScenario,
+  readJsonFile,
   requireCapabilities,
   scaffoldHas,
   type GeneratedScaffold,
@@ -69,6 +72,50 @@ describe('acceptance proof-of-life — full-stack [T1]', () => {
     // The manifest is the marker of a complete scaffold.
     expect(await scaffoldHas(scaffold.projectDir, '.gco.spec.json')).toBe(true);
     expect(await scaffoldHas(scaffold.projectDir, 'compose.yaml')).toBe(true);
+  });
+
+  it('T1 — wiki-native shape: name in manifest, no docs/ corpus', async () => {
+    // Identity field is emitted and defaults to the project directory name.
+    const spec = (await readJsonFile(scaffold.projectDir, '.gco.spec.json')) as {
+      name?: unknown;
+    };
+    expect(typeof spec.name).toBe('string');
+    expect(spec.name).toBe(path.basename(scaffold.projectDir));
+
+    // Wiki-native: the old local docs corpus is gone.
+    expect(await scaffoldHas(scaffold.projectDir, 'docs')).toBe(false);
+    expect(await scaffoldHas(scaffold.projectDir, 'docs/INDEX.md')).toBe(false);
+  });
+
+  it('T1 — assistant configs register gco-wiki-mcp + ../gco-wiki roots', async () => {
+    const mcp = (await readJsonFile(scaffold.projectDir, '.mcp.json')) as {
+      mcpServers: Record<string, { args?: string[] }>;
+    };
+    expect(mcp.mcpServers['gco-wiki-mcp']).toBeDefined();
+    expect(mcp.mcpServers['gco-mcp']).toBeUndefined();
+    expect(mcp.mcpServers['gco-wiki-mcp']?.args).toContain('@galanov-and-co/gco-wiki-mcp');
+
+    const aiMcp = (await readJsonFile(scaffold.projectDir, '.ai/mcp/mcp.json')) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(aiMcp.mcpServers['gco-wiki-mcp']).toBeDefined();
+
+    const settings = (await readJsonFile(scaffold.projectDir, '.claude/settings.json')) as {
+      enabledMcpjsonServers: string[];
+      permissions?: { additionalDirectories?: string[] };
+    };
+    expect(settings.enabledMcpjsonServers).toContain('gco-wiki-mcp');
+    expect(settings.enabledMcpjsonServers).not.toContain('gco-mcp');
+    expect(settings.permissions?.additionalDirectories).toContain('../gco-wiki');
+
+    const codex = await readFile(
+      path.join(scaffold.projectDir, '.codex/config.toml'),
+      'utf-8',
+    );
+    expect(codex).toContain('[mcp_servers.gco-wiki-mcp]');
+    expect(codex).not.toContain('gco-mcp]');
+    expect(codex).toContain('writable_roots = ["../gco-wiki"]');
+    expect(codex).toContain('sandbox_mode = "workspace-write"');
   });
 
   it('T1 — frontend Dockerfile has no dangling COPY source (F4 class)', async () => {

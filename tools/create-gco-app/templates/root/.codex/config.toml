@@ -1,9 +1,20 @@
+# Codex sandbox: `workspace-write` lets agents edit this project. The
+# `[sandbox_workspace_write]` grants below (notably the sibling `gco-wiki`
+# checkout) are ONLY honored in this mode — under the default `read-only` mode
+# they are inert.
+sandbox_mode = "workspace-write"
+
 [features]
 codex_hooks = true
 
-[mcp_servers.gco-mcp]
+# The sibling `gco-wiki` checkout holds this project's knowledge corpus. Grant it
+# as a writable root so agents can seed and edit the project's wiki section.
+[sandbox_workspace_write]
+writable_roots = ["../gco-wiki"]
+
+[mcp_servers.gco-wiki-mcp]
 command = "npx"
-args = ["-y", "@galanov-and-co/gco-mcp"]
+args = ["-y", "@galanov-and-co/gco-wiki-mcp"]
 
 [mcp_servers.context7]
 command = "npx"

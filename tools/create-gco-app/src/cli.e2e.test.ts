@@ -40,13 +40,18 @@ interface RunCliOptions {
 async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResult> {
   const { cwd = tmpdir(), timeout = 60_000 } = opts;
 
+  // Isolation: the spawned `create` inherits our env; strip GCO_WIKI_PATH so its
+  // wiki-seed step can never write into the developer's real corpus.
+  const childEnv = { ...process.env };
+  delete childEnv['GCO_WIKI_PATH'];
+
   return new Promise((resolve) => {
     let resolvedExitCode: number | null = null;
 
     const child = execFile(
       TSX_BIN,
       [ENTRYPOINT_PATH, ...args],
-      { cwd, timeout },
+      { cwd, timeout, env: childEnv },
       (error, stdout, stderr) => {
         // Prefer the exit code captured from 'close', fall back to error.code
         const exitCodeFromError = typeof (error as { code?: unknown })?.code === 'number'

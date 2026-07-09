@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "gco-mcp": {
+    "gco-wiki-mcp": {
       "command": "npx",
       "args": [
         "-y",
-        "@galanov-and-co/gco-mcp"
+        "@galanov-and-co/gco-wiki-mcp"
       ]
     },
     "cloudflare-documentation": {

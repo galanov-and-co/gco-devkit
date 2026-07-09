@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'REQUIRED: Call projectGuide() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling projectGuide() first.'",
+            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this project so gco-wiki-mcp and the on-disk fallback resolve: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"REQUIRED: Call projectGuide() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling projectGuide() first.\"'",
             "timeout": 5
           }
         ]

@@ -6,12 +6,14 @@ A production-ready monorepo for <%= it.org %>.
 
 ## Documentation
 
-For all rules, how-tos, overviews, and documentation discovery, see [`docs/INDEX.md`](docs/INDEX.md).
+Project knowledge lives in the centralized `gco-wiki` corpus, served via the `gco-wiki-mcp` MCP server. AI agents
+discover it through `projectGuide()` / `docsIndex()`. Humans browse the checkout at `../gco-wiki/wiki/` — this
+project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
 ## Production Readiness
 
 ```bash
-pnpm exec gco-doctor    # Scan for placeholder config, assets, SEO markers, DB structure, and docs conventions
+pnpm exec gco-doctor    # Scan for placeholder config, assets, SEO markers, and DB structure
 ```
 
 ## Dev Stack

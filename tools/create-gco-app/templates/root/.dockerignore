@@ -34,8 +34,7 @@ dist/
 .visual-validation/
 .lefthook/
 
-# Planning and docs (not needed in images)
-docs/
+# Assistant configs (not needed in images)
 .claude/
 
 # Test and E2E
