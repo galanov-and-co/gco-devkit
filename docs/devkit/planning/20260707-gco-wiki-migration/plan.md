@@ -423,8 +423,18 @@ strategy relocation happens post-completion (see Decisions).
   `plan-reviewer` — 2026-07-07
   Approved in holistic plan review after 3 cycles: 2 Must Fix + 10 Should Fix fixed across cycles (accuracy verified
   against both repos' code); DoD/QA confirmed concrete and achievable.
-- [ ] Implemented
-- [ ] Reviewed
+- [x] Implemented
+  orchestrator + `final-review-agent` — 2026-07-09
+  Comprehensive cross-repo review + live E2E walkthrough (scaffold → `gco-wiki-mcp` serves projectGuide/docs/docsIndex
+  with the seeded section → in-progress plan detection → validate 0/0 → gco-doctor exit 0, no docs rule). Boy-Scout
+  triage landed (mobile Expo fix → devkit CI green; wiki GCO_WIKI_PATH warn, ref-hint, ToC heuristic → validate 0/0;
+  wiki CI lint step). Two final-review Should-Fix (stale `docs/gco` in `local-dev-deps.md` + `repository-structure.md`)
+  fixed in wiki `e108f3a`.
+- [x] Reviewed
+  `final-review-agent` — 2026-07-09
+  PASS — no Must Fix. Both PRs verified CI-green (devkit build+test 0 failures; wiki build+validate+test+lint+format
+  all green). E2E all 5 steps pass. Residual: 6.5 `npm deprecate` deferred to post-merge (needs npm auth +
+  gco-wiki-mcp publish); plan/strategy relocation to `wiki/devkit/planning/` is the documented post-completion step.
 
 ## Decisions
 
@@ -546,4 +556,4 @@ _Both former open questions are resolved:_
 - `overview/local-dev-mcp.md` — current MCP architecture (pre-migration)
 - `docs/devkit/prompts/update-acceptance-suite.md` — acceptance-suite methodology for Phase 5 (becomes
   `devkit/how-to/update-acceptance-suite.md` in the wiki after Phase 1)
-- [Repository Structure](../../overview/repository-structure.md) — devkit layout being slimmed in Phase 6
+- Repository Structure (`devkit/overview/repository-structure.md` in the `gco-wiki` repo) — devkit layout slimmed in Phase 6
