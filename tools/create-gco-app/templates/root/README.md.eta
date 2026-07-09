@@ -6,9 +6,11 @@ A production-ready monorepo for <%= it.org %>.
 
 ## Documentation
 
-Project knowledge lives in the centralized `gco-wiki` corpus, served via the `gco-wiki-mcp` MCP server. AI agents
-discover it through `projectGuide()` / `docsIndex()`. Humans browse the checkout at `../gco-wiki/wiki/` — this
-project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
+This project is one member of the GCO portfolio. Its knowledge lives in the centralized `gco-wiki` corpus, served
+via the `gco-wiki-mcp` MCP server: `core/` holds universal standards and this project has its own
+`<%= it.projectName %>/` section for project-specific rules, how-tos, and overviews. AI agents orient with
+`orient()`, then discover and load knowledge via `docsIndex("<%= it.projectName %>")` → `docs()`. Humans browse the
+checkout at `../gco-wiki/wiki/` — this project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
 ## Production Readiness
 

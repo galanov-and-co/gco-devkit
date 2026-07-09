@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this project so gco-wiki-mcp and the on-disk fallback resolve: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"REQUIRED: Call projectGuide() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling projectGuide() first.\"'"
+            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this project so gco-wiki-mcp and the on-disk fallback resolve: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"REQUIRED: Call orient() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling orient() first.\"'"
           }
         ]
       },
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'REQUIRED: Context was compacted. Call projectGuide() NOW to reload project rules and workflows. Do NOT continue without re-orienting first.'"
+            "command": "echo 'REQUIRED: Context was compacted. Call orient() NOW to reload the portfolio model, workflow, and knowledge catalog. Do NOT continue without re-orienting first.'"
           }
         ]
       }
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Reminder: if you updated project ensure the change is aligned with the internal rules system and relevant how-tos. If alignment is already verified, proceed. If not, call docsIndex() to discover relevant rules, how-tos, and overviews for affected areas, then load them via docs() and verify compliance before finishing.'"
+            "command": "echo 'Reminder: if you changed anything, ensure it aligns with the corpus rules and relevant how-tos. If alignment is already verified, proceed. If not, call docsIndex(<project>) to discover relevant core + project rules, how-tos, and overviews for affected areas, then load them via docs() and verify compliance before finishing.'"
           }
         ]
       }

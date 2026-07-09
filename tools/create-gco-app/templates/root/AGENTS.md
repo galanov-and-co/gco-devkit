@@ -1,21 +1,33 @@
-This project uses an MCP server (`gco-wiki-mcp`) as the primary resource for
-guiding all development work. Always use MCP tools before relying on your own knowledge
-or reading files directly — the wiki corpus it serves is the source of truth for this project.
+This project is one member of the GCO portfolio. Its shared knowledge lives in the `gco-wiki` corpus,
+served by the `gco-wiki-mcp` MCP server — the source of truth for all development work. Always use the
+MCP tools before relying on your own knowledge or reading files directly.
+
+In the corpus, `core/` holds universal standards and each portfolio member has its own section
+(`devkit/`, `iam/`, `infra/`, …) for member-specific rules, how-tos, and overviews. This project maps
+to its own section — named after the project (`orient()` reports it as the detected member) — where its
+project-specific knowledge lives (a member's rule overrides `core/` for that member).
 
 ## Start Here
 
-Call `projectGuide()` at the start of every task unless it's already been called. It returns project context, workflow
-rules, and a knowledge catalog with paths for `docs()`. Use `docs(paths)` to learn about the project — load rules,
-how-tos, overviews in a single call. Use `docsIndex()` to rediscover available rules, how-tos, and overviews — e.g., when verifying compliance after implementation.
+Call `orient()` at the start of every task unless it's already been called. It returns a lean,
+portfolio-aware orientation: the corpus model, a per-task discovery protocol, a one-line member index,
+and the always-on `core/` rule paths to load via `docs()`. Then discover and load what the task needs:
+
+- `docsIndex(<project>)` — scope the catalog to `core` (always first) plus this project's section
+  (use the project's own name, reported by `orient()`).
+- `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
+  (e.g. `docs(["core/rules/ai/workflow.md", "core/rules/git.md"])`).
+
+Discovery flow: `orient()` → `docsIndex(<project>)` → `docs()`.
 
 ## Workflow
 
-Follow the project workflow defined in `core/rules/ai/workflow.md` (universal, surfaced via `gco-wiki-mcp` from the
-`gco-wiki` corpus). Call `docs(["core/rules/ai/workflow.md"])` or `projectGuide()` for the full protocol.
+Follow the universal workflow in `core/rules/ai/workflow.md` (surfaced via `gco-wiki-mcp` from the
+`gco-wiki` corpus). Call `docs(["core/rules/ai/workflow.md"])` or `orient()` for the full protocol.
 
 ## Guardrails
 
-- Never implement without reading rules for affected scopes first
+- Never implement without reading the `core/` and relevant project rules for the affected scopes first
 - Never commit without running quality gates (discover from package.json/Makefile)
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
