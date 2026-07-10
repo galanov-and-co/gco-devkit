@@ -44,3 +44,7 @@ yarn-error.*
 
 # Coverage
 coverage/
+
+# Visual validation — screenshots captured by the mobile validate-ui how-to
+# (core/how-to/mobile/validate-mobile-ui.md) are local, on-demand artifacts.
+.visual-validation/

@@ -763,6 +763,78 @@ export async function mutateMobileTestUnit(
   );
 }
 
+/**
+ * mobile `lint:code` (thin-route import restriction) ← a route file that imports
+ * a FORBIDDEN deep module path. The mobile ESLint config's `no-restricted-imports`
+ * block (eslint.config.mjs.eta section 6 — error-level, scoped to "src/app/**")
+ * forbids routes from reaching past a module barrel (a deep "@/modules/<m>/<x>"
+ * path) or importing the generated API client ("@/generated/..."), turning
+ * "routes are a thin composition layer" into a hard gate and closing the
+ * coverage inversion (audit §2.3 rec 2a).
+ *
+ * We inject a DEEP module import ("@/modules/orders/internal"), NOT a bare
+ * "@/generated/..." one: `full-multi-stack` mobile instances (`rider`/`driver`)
+ * declare no `calls:` edge, so `src/generated/` is never produced — a generated
+ * import would fail as an UNRESOLVED-import error, not the restricted-imports
+ * rule, and vacuously pass the assertion for the WRONG reason.
+ * `no-restricted-imports` matches the import SOURCE STRING with gitignore globs,
+ * so the deep-module pattern fires deterministically whether or not the module
+ * resolves — making `no-restricted-imports` the rule that trips.
+ */
+export async function mutateMobileRestrictedImport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const route = path.join(
+    projectDir,
+    mobileDir(name),
+    'src',
+    'app',
+    'index.tsx',
+  );
+  await patchFile(
+    route,
+    (content) =>
+      '// T3 Phase-3 negative — forbidden deep module import (no-restricted-imports).\n' +
+      "import '@/modules/orders/internal';\n" +
+      content,
+  );
+}
+
+/**
+ * mobile `lint:code` (color-literal ban) ← a component styled with a hardcoded
+ * color. The mobile ESLint config's `no-restricted-syntax` block
+ * (eslint.config.mjs.eta §7 — error-level, scoped to `src/**`) bans color
+ * literals (`#hex`/`rgb(`/`hsl(`) in `style` objects AND Tailwind arbitrary-value
+ * color classes (`text-[#...]`/`bg-[rgb(...)]`) in `className` — the RN
+ * replacement for the Stylelint token enforcement the platform switch dropped
+ * (audit §2.3 rec 2b). We inject a `text-[#ff0000]` arbitrary-value class as the
+ * FIRST class in the Welcome screen's root `className`; the class string is
+ * otherwise lint-clean, so the ONLY violation is the color rule — the failure is
+ * attributable to `no-restricted-syntax`, not an incidental error.
+ *
+ * The anchor is the JSX attribute opener `className="` (never a token name like
+ * `bg-background`, which ALSO appears in the file's doc comment — replacing that
+ * would inject the class into a COMMENT, where it is not linted and the negative
+ * would vacuously pass). `className="` appears only in real JSX (comments use a
+ * backtick-quoted `className`), so the mutation always lands in linted code.
+ */
+export async function mutateMobileColorLiteral(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const screen = path.join(
+    projectDir,
+    mobileDir(name),
+    'src',
+    'app',
+    'index.tsx',
+  );
+  await patchFile(screen, (content) =>
+    content.replace('className="', 'className="text-[#ff0000] '),
+  );
+}
+
 // ─── Go checks ───────────────────────────────────────────────────────────────
 
 /** Go `fmt-check` ← an unformatted `.go` file (bad indentation gofmt rejects). */
