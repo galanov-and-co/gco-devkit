@@ -2,6 +2,7 @@
 // The app lives at `mobile/<name>` — two levels below the workspace root.
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
+const { withUniwindConfig } = require('uniwind/metro');
 
 const projectRoot = __dirname;
 const monorepoRoot = path.resolve(projectRoot, '../..');
@@ -18,4 +19,11 @@ config.resolver.nodeModulesPaths = [
   path.resolve(monorepoRoot, 'node_modules'),
 ];
 
-module.exports = config;
+// 3. Uniwind is the styling engine — a build-time Metro plugin (no Babel step).
+//    It reads the Tailwind token config from `cssEntryFile` and auto-generates
+//    className typings at `dtsFile`. Must be the OUTERMOST wrapper, applied
+//    after the monorepo resolver settings above are in place.
+module.exports = withUniwindConfig(config, {
+  cssEntryFile: './src/global.css',
+  dtsFile: './src/uniwind-types.d.ts',
+});

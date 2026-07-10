@@ -20,6 +20,10 @@ expo-env.d.ts.bak
 # Metro
 .metro-health-check*
 
+# Uniwind — className typings are regenerated on every Metro build. The static
+# `uniwind-env.d.ts` reference IS committed; only the generated file is ignored.
+src/uniwind-types.d.ts
+
 # Debug / logs
 npm-debug.*
 yarn-debug.*

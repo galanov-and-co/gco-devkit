@@ -54,7 +54,18 @@ const testConfig = createTestConfig(
 );
 
 export default defineConfig([
-  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts', 'env.d.ts'] },
+  {
+    ignores: [
+      'src/generated/**',
+      '.expo/**',
+      'expo-env.d.ts',
+      'env.d.ts',
+      // Uniwind: the static ambient reference + the Metro-generated className
+      // typings (regenerated each build) are not hand-authored source.
+      'uniwind-env.d.ts',
+      'src/uniwind-types.d.ts',
+    ],
+  },
 
   // 1. Expo's flat config FIRST (import + @typescript-eslint stripped; keeps expo/react/react-hooks)
   ...expoDeduped,

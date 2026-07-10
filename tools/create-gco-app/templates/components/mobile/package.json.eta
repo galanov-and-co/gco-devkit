@@ -37,7 +37,8 @@
     "react-native": "catalog:mobile",
     "react-native-safe-area-context": "catalog:mobile",
     "react-native-screens": "catalog:mobile",
-    "react-native-web": "catalog:mobile"
+    "react-native-web": "catalog:mobile",
+    "uniwind": "catalog:"
   },
   "devDependencies": {
     "@galanov-and-co/config-eslint": "catalog:",
@@ -63,6 +64,7 @@
     "orval": "catalog:",
     "prettier": "catalog:",
     "react-test-renderer": "catalog:mobile",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:"
   }

@@ -110,6 +110,7 @@ describe('createProject — mobile component', () => {
       'metro.config.js',
       'babel.config.js',
       'css.d.ts',
+      'uniwind-env.d.ts',
       'expo-env.d.ts',
       '.env.example',
       '.gitignore',
@@ -117,7 +118,7 @@ describe('createProject — mobile component', () => {
       'assets/splash-icon.png',
       'src/app/_layout.tsx',
       'src/app/index.tsx',
-      'src/theme/index.ts',
+      'src/global.css',
       'src/utils/env.ts',
     ]) {
       expect(await fileExists(path.join(base, f)), `missing: ${f}`).toBe(true);
@@ -199,6 +200,23 @@ describe('createProject — mobile component', () => {
     expect(devDeps['eslint-plugin-import']).toBe('catalog:');
     const deps = pkg['dependencies'] as Record<string, string>;
     expect(deps['expo']).toBe('catalog:mobile');
+    // Uniwind styling stack: the engine is a runtime dep; tailwindcss is the
+    // build-time token compiler. Both ride the default (non-Expo-SDK) catalog.
+    expect(deps['uniwind']).toBe('catalog:');
+    expect(devDeps['tailwindcss']).toBe('catalog:');
+  });
+
+  it('catalogues uniwind in the default (non-Expo-SDK) catalog', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // Uniwind + tailwindcss are NOT Expo-SDK-coupled — they ride the default
+    // catalog (normal Renovate cadence), not the frozen `mobile` catalog.
+    expect(ws.catalog?.['uniwind']).toBeDefined();
+    expect(ws.catalog?.['tailwindcss']).toBeDefined();
+    expect(ws.catalogs?.['mobile']?.['uniwind']).toBeUndefined();
   });
 });
 

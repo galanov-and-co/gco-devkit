@@ -1,0 +1,73 @@
+/*
+ * Uniwind theme config — the single source of truth for this app's design
+ * tokens (mobile/styling.md §2). Every color, spacing, type-scale, and radius
+ * value is defined here ONCE and consumed as a Tailwind utility class
+ * (`bg-background`, `p-md`, `text-title`, `rounded-md`); components never
+ * hardcode a value or use an arbitrary class (`text-[#fff]`, `p-[13px]`).
+ *
+ * Metro wires this file via `withUniwindConfig({ cssEntryFile })` in
+ * metro.config.js — it is NOT imported by app code.
+ *
+ * These are the TEMPLATE's working DEFAULTS so a freshly scaffolded app renders.
+ * A project replaces the values in its own design pass — the visual values live
+ * in the project's `mobile-aesthetics.md` (styling.md §5), edited here.
+ */
+@import 'tailwindcss';
+@import 'uniwind';
+
+/*
+ * Static token scales (identical in light and dark): type scale, spacing scale,
+ * and radii. Tailwind v4 generates the matching utilities (`text-title`,
+ * `p-md`, `gap-lg`, `rounded-md`, …) from these `@theme` variables.
+ */
+@theme {
+  /* Type scale */
+  --text-caption: 13px;
+  --text-body: 16px;
+  --text-subtitle: 20px;
+  --text-title: 28px;
+
+  /* Spacing scale */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}
+
+/*
+ * Color roles — the VALUES switch by color scheme, the utility names
+ * (`bg-background`, `text-foreground`, `border-border`, …) stay the same.
+ * Uniwind resolves `light`/`dark` automatically from the OS; there is no
+ * ThemeProvider and no manual `useColorScheme` switch (styling.md §4).
+ *
+ * Keep light and dark in lockstep: every `--color-*` role defined for one
+ * scheme is defined for the other (styling.md §4).
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #ffffff;
+      --color-foreground: #11181c;
+      --color-muted: #687076;
+      --color-surface: #f2f4f5;
+      --color-primary: #2f6f91;
+      --color-border: #e6e8eb;
+    }
+
+    @variant dark {
+      --color-background: #151718;
+      --color-foreground: #ecedee;
+      --color-muted: #9ba1a6;
+      --color-surface: #1f2224;
+      --color-primary: #7cc4e6;
+      --color-border: #2a2d2e;
+    }
+  }
+}
