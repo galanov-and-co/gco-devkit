@@ -156,10 +156,13 @@ export default defineConfig([
             'Hardcoded color literal in a style object. Use a semantic color token class (bg-background, text-foreground, …) defined in src/global.css instead (mobile/styling.md §2).',
         },
         {
+          // The optional `[a-z-]+:` prefix also catches the arbitrary-PROPERTY
+          // form (`text-[color:#fff]`, `bg-[background-color:rgb(…)]`), not just
+          // the arbitrary-VALUE form (`text-[#fff]`).
           selector:
-            "JSXAttribute[name.name='className'] Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]|\\[rgba?\\(|\\[hsla?\\(/i]",
+            "JSXAttribute[name.name='className'] Literal[value=/\\[(?:[a-z-]+:)?(?:#[0-9a-fA-F]{3,8}\\]|rgba?\\(|hsla?\\()/i]",
           message:
-            'Tailwind arbitrary-value color class (text-[#…], bg-[rgb(…)], border-[hsl(…)]). Use a semantic color token class (bg-background, text-foreground, …) defined in src/global.css (mobile/styling.md §2–§3).',
+            'Tailwind arbitrary color class (text-[#…], bg-[rgb(…)], text-[color:#…]). Use a semantic color token class (bg-background, text-foreground, …) defined in src/global.css (mobile/styling.md §2–§3).',
         },
       ],
     },
