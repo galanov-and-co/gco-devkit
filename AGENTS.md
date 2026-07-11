@@ -15,14 +15,14 @@ and the always-on `core/` rule paths to load via `docs()`. Then discover and loa
 
 - `docsIndex("devkit")` — scope the catalog to `core` (always first) plus this member's section.
 - `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
-  (e.g. `docs(["core/rules/ai/workflow.md", "devkit/how-to/..."])`).
+  (e.g. `docs(["core/how-to/ai/dev-workflow.md", "devkit/how-to/..."])`).
 
 Discovery flow: `orient()` → `docsIndex("devkit")` → `docs()`.
 
 ## Workflow
 
-Follow the universal workflow in `core/rules/ai/workflow.md` (surfaced via `gco-wiki-mcp` from the
-`gco-wiki` corpus). Call `docs(["core/rules/ai/workflow.md"])` or `orient()` for the full protocol.
+Follow the universal workflow in `core/how-to/ai/dev-workflow.md` (surfaced via `gco-wiki-mcp` from the
+`gco-wiki` corpus). Call `docs(["core/how-to/ai/dev-workflow.md"])` or `orient()` for the full protocol.
 
 ## Guardrails
 
@@ -31,5 +31,5 @@ Follow the universal workflow in `core/rules/ai/workflow.md` (surfaced via `gco-
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
 - If MCP tools are unavailable, read the `gco-wiki` corpus on disk directly: start from
-  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/core/rules/ai/workflow.md` (clone
+  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/core/how-to/ai/dev-workflow.md` (clone
   `galanov-and-co/gco-wiki` beside this repo if the checkout is missing)
