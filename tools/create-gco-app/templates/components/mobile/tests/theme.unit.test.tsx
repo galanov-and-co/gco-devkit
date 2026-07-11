@@ -2,18 +2,52 @@
  * Theme-token contract test. Tokens live in the Uniwind config
  * (`src/global.css`), the single source of truth (mobile/styling.md §2), so this
  * test reads that file rather than a TS token module. It proves the template
- * ships a working default theme and that light/dark color roles stay in lockstep
- * (styling.md §4) — every `--color-*` role defined for one scheme is defined for
- * the other.
+ * ships gluestack-ui's semantic token vocabulary as working defaults, that
+ * light/dark color roles stay in lockstep (styling.md §4) — every role defined
+ * for one scheme is defined for the other — and that each role is exposed as a
+ * Tailwind color utility.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const globalCss = readFileSync(path.resolve(__dirname, '../src/global.css'), 'utf-8');
 
-/** Pull the `--color-*` role names declared inside a `@variant <scheme>` block. */
+/**
+ * gluestack-ui's 17 semantic color roles. The `@variant` blocks define them as
+ * un-prefixed RGB channel triplets (`--primary: 23 23 23`); `@theme inline` maps
+ * each to a `--color-*` utility (`rgb(var(--primary))`) so `bg-primary`,
+ * `text-muted-foreground`, and alpha modifiers like `bg-primary/90` resolve.
+ */
+const GLUESTACK_ROLES = [
+  'accent',
+  'accent-foreground',
+  'background',
+  'border',
+  'card',
+  'destructive',
+  'foreground',
+  'input',
+  'muted',
+  'muted-foreground',
+  'popover',
+  'popover-foreground',
+  'primary',
+  'primary-foreground',
+  'ring',
+  'secondary',
+  'secondary-foreground',
+].sort();
+
+/** Pull the un-prefixed role names declared inside a `@variant <scheme>` block. */
 function colorRolesForScheme(scheme: 'light' | 'dark'): string[] {
   const block = new RegExp(`@variant ${scheme}\\s*\\{([\\s\\S]*?)\\}`).exec(globalCss);
+  if (!block) return [];
+  return [...block[1]!.matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]!).sort();
+}
+
+/** Pull the `--color-*` utility names mapped in the `@theme inline` block. */
+function mappedColorUtilities(): string[] {
+  const block = /@theme inline\s*\{([\s\S]*?)\}/.exec(globalCss);
   if (!block) return [];
   return [...block[1]!.matchAll(/--color-([\w-]+)\s*:/g)].map((m) => m[1]!).sort();
 }
@@ -31,12 +65,16 @@ describe('theme token config (src/global.css)', () => {
     expect(globalCss).toContain('--radius-md:');
   });
 
-  it('defines color roles for both light and dark', () => {
-    expect(colorRolesForScheme('light').length).toBeGreaterThan(0);
-    expect(colorRolesForScheme('dark').length).toBeGreaterThan(0);
+  it("ships gluestack-ui's 17 semantic color roles in both schemes", () => {
+    expect(colorRolesForScheme('light')).toEqual(GLUESTACK_ROLES);
+    expect(colorRolesForScheme('dark')).toEqual(GLUESTACK_ROLES);
   });
 
   it('keeps light and dark color roles in lockstep (same role names)', () => {
     expect(colorRolesForScheme('dark')).toEqual(colorRolesForScheme('light'));
+  });
+
+  it('maps every role to a Tailwind color utility via @theme inline', () => {
+    expect(mappedColorUtilities()).toEqual(GLUESTACK_ROLES);
   });
 });

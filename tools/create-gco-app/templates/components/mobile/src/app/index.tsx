@@ -9,8 +9,8 @@ import { apiBaseUrl } from '@/utils/env';
  * to the theme tokens in `src/global.css` — no `StyleSheet`, no hardcoded
  * colors or spacing (mobile/styling.md §1–§2). Light and dark resolve
  * automatically: the semantic color tokens here (`bg-background`,
- * `text-foreground`, `text-muted`, `text-primary`) switch VALUES by OS color
- * scheme through the `@variant light`/`dark` blocks in `src/global.css`, so
+ * `text-foreground`, `text-muted-foreground`, `text-primary`) switch VALUES by OS
+ * color scheme through the `@variant light`/`dark` blocks in `src/global.css`, so
  * there is no ThemeProvider and no manual `useColorScheme` switch (styling.md
  * §4). Edge insets use Uniwind's safe-area utility (`p-safe-offset-lg` = the
  * device safe inset + the `lg` spacing token); those insets are fed to Uniwind
@@ -27,10 +27,10 @@ export default function HomeScreen() {
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
       <Text className="text-title font-semibold text-foreground">Welcome</Text>
-      <Text className="text-body text-center text-muted">
+      <Text className="text-body text-center text-muted-foreground">
         Edit <Text className="text-primary">src/app/index.tsx</Text> to get started.
       </Text>
-      <Text className="text-caption text-muted">API: {apiBaseUrl}</Text>
+      <Text className="text-caption text-muted-foreground">API: {apiBaseUrl}</Text>
     </View>
   );
 }
