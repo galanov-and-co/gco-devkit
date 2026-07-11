@@ -9,7 +9,11 @@
  *  |--------------|----------------------------------------|-----------------------|
  *  | format:check | runs; matched >0 files (not "No files")| mis-indented file     |
  *  | lint:code    | files-linted > 0 (ESLint composition   | no-unused-vars;       |
- *  |              | loads — §5.2 plugin-collision guard)   | + test-filename rule  |
+ *  |              | loads — §5.2 plugin-collision guard)   | + test-filename rule; |
+ *  |              |                                        | + no-restricted-      |
+ *  |              |                                        | imports (thin routes);|
+ *  |              |                                        | + no-restricted-syntax|
+ *  |              |                                        | (color literals)      |
  *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test     |
  *  |              | fitness test rides along)              |                       |
  *
@@ -36,7 +40,13 @@
  *  - lint:code → `mutateMobileLintCode` (non-fixable no-unused-vars) AND
  *    `mutateMobileTestFilename` (a misnamed `*.test.ts` that fires the
  *    `local/test-filename-pattern` rule — the backstop against Jest silently
- *    skipping a test whose filename lacks the `.unit`/`.integration` infix).
+ *    skipping a test whose filename lacks the `.unit`/`.integration` infix) AND
+ *    `mutateMobileRestrictedImport` (a route importing a forbidden deep module
+ *    path — fires `no-restricted-imports`, the thin-route guard, audit §2.3 rec
+ *    2a) AND `mutateMobileColorLiteral` (a `text-[#…]` arbitrary color class —
+ *    fires `no-restricted-syntax`, the token-discipline guard, audit §2.3 rec
+ *    2b). Each new mutation's assertion pins the specific rule name in the
+ *    ESLint output so it cannot vacuously pass on an unrelated error.
  *  - test:unit → `mutateMobileTestUnit` (a deliberately-failing Jest test).
  *
  * ─────────────────────────────────────────────────────────────────────────────
@@ -249,6 +259,67 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
           `the failure must be the local/test-filename-pattern rule:\n` +
             result.output.slice(-2000),
         ).toContain('test-filename-pattern');
+      },
+      10 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'lint:code — fails on a forbidden route import (no-restricted-imports) [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateMobileRestrictedImport(copy, name);
+            return runCommand('pnpm', ['run', 'lint:code'], {
+              cwd: path.join(copy, mobileDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `mobile-${name}-import-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `mobile ${name} lint:code must FAIL on a route importing a forbidden ` +
+            `deep module path (thin-route import restriction)`,
+        ).not.toBe(0);
+        // Pin the specific rule — a bare non-zero could be an unrelated error
+        // (e.g. import/no-unresolved). The failure MUST be the restriction rule.
+        expect(
+          result.output,
+          `the failure must be the no-restricted-imports rule:\n` +
+            result.output.slice(-2000),
+        ).toContain('no-restricted-imports');
+      },
+      10 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'lint:code — fails on a hardcoded color literal (no-restricted-syntax) [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateMobileColorLiteral(copy, name);
+            return runCommand('pnpm', ['run', 'lint:code'], {
+              cwd: path.join(copy, mobileDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `mobile-${name}-color-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `mobile ${name} lint:code must FAIL on a hardcoded color literal ` +
+            `(token-discipline ban)`,
+        ).not.toBe(0);
+        // Pin the specific rule — the failure MUST be the color-literal ban.
+        expect(
+          result.output,
+          `the failure must be the no-restricted-syntax rule:\n` +
+            result.output.slice(-2000),
+        ).toContain('no-restricted-syntax');
       },
       10 * 60_000,
     );

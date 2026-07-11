@@ -205,6 +205,79 @@ async function assertMobileInstance(
   }
 }
 
+/**
+ * (8) gluestack-ui bake-in (mobile/styling.md §2–§4) — a mobile scaffold ships
+ * gluestack as a first-class part: the runtime deps as catalog references (the JS
+ * set on the default catalog, the native/SDK-coupled modules on the frozen
+ * `catalog:mobile`), a provider that DEFAULTS `mode` to "system" (OS light/dark,
+ * not a forced theme — the shipped gluestack default is 'dark'), that provider
+ * MOUNTED `mode="system"` in the root layout, and `src/global.css` carrying
+ * gluestack's semantic token roles in BOTH color schemes.
+ */
+async function assertGluestackBakeIn(
+  scaffold: GeneratedScaffold,
+  name: string,
+): Promise<void> {
+  const { projectDir, mode } = scaffold;
+  const appRel = (rel: string): string => path.join('mobile', name, rel);
+  const appAbs = (rel: string): string => path.join(projectDir, 'mobile', name, rel);
+
+  // (a) gluestack runtime deps present as catalog references.
+  const pkg = (await readJsonFile(projectDir, appRel('package.json'))) as {
+    dependencies?: Record<string, string>;
+  };
+  const deps = pkg.dependencies ?? {};
+  expect(deps['@gluestack-ui/core'], `${mode}: @gluestack-ui/core dep`).toBe('catalog:');
+  expect(deps['@gluestack-ui/utils'], `${mode}: @gluestack-ui/utils dep`).toBe('catalog:');
+  // Native/SDK-coupled modules ride the FROZEN mobile catalog.
+  expect(
+    deps['react-native-reanimated'],
+    `${mode}: react-native-reanimated must ride catalog:mobile`,
+  ).toBe('catalog:mobile');
+  expect(
+    deps['react-native-worklets'],
+    `${mode}: react-native-worklets must ride catalog:mobile`,
+  ).toBe('catalog:mobile');
+  expect(
+    deps['react-native-svg'],
+    `${mode}: react-native-svg must ride catalog:mobile`,
+  ).toBe('catalog:mobile');
+
+  // (b) the committed provider DEFAULTS mode to "system" (not just the mount) —
+  // the shipped gluestack default is 'dark', which would force dark (§4).
+  const provider = await readFile(
+    appAbs('src/components/ui/gluestack-ui-provider/index.tsx'),
+    'utf-8',
+  );
+  expect(
+    provider,
+    `${mode}: gluestack provider must DEFAULT mode to "system"`,
+  ).toMatch(/mode\s*=\s*'system'/);
+
+  // (c) the root layout MOUNTS <GluestackUIProvider mode="system">.
+  const layout = await readFile(appAbs('src/app/_layout.tsx'), 'utf-8');
+  expect(
+    layout,
+    `${mode}: _layout.tsx must mount <GluestackUIProvider mode="system">`,
+  ).toMatch(/<GluestackUIProvider\s+mode="system">/);
+
+  // (d) global.css defines gluestack's semantic roles in BOTH schemes.
+  const css = await readFile(appAbs('src/global.css'), 'utf-8');
+  const rolesFor = (scheme: 'light' | 'dark'): string[] => {
+    const block = new RegExp(`@variant ${scheme}\\s*\\{([\\s\\S]*?)\\}`).exec(css);
+    return block ? [...block[1]!.matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]!) : [];
+  };
+  for (const scheme of ['light', 'dark'] as const) {
+    const roles = rolesFor(scheme);
+    for (const role of ['primary', 'muted-foreground', 'border', 'card']) {
+      expect(
+        roles,
+        `${mode}: global.css @variant ${scheme} missing --${role}`,
+      ).toContain(role);
+    }
+  }
+}
+
 describe('T1 — mobile structural (mobile-only, create + add) [T1]', () => {
   let created: GeneratedScaffold;
   let added: GeneratedScaffold;
@@ -252,6 +325,10 @@ describe('T1 — mobile structural (mobile-only, create + add) [T1]', () => {
 
       it('mobile "app" — per-instance CI, release, workspace, identity, hooks', async () => {
         await assertMobileInstance(get(), 'app');
+      });
+
+      it('mobile "app" — gluestack baked in (deps, provider default, mount, tokens)', async () => {
+        await assertGluestackBakeIn(get(), 'app');
       });
     });
   }

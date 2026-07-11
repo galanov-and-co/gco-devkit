@@ -25,7 +25,10 @@ catalog:
   '@galanov-and-co/postgres-migrate': ^1.0.0
   '@galanov-and-co/start-stack': ^1.0.0
   '@galanov-and-co/workers-logging': ^1.0.0
+  '@gluestack-ui/core': ^5.0.15
+  '@gluestack-ui/utils': ^5.0.6
   '@hono/zod-validator': ^0.7.6
+  '@legendapp/motion': ^2.5.3
   '@lhci/cli': ^0.15.1
   '@playwright/cli': ^0.1.11
   '@playwright/test': 1.59.1
@@ -74,7 +77,9 @@ catalog:
   prettier: ^3.8.3
   prettier-plugin-astro: ^0.14.1
   react: ^19.2.5
+  react-aria: ^3.50.0
   react-dom: ^19.2.5
+  react-stately: ^3.48.0
   rollup-plugin-visualizer: ^7.0.1
   satori: ^0.26.0
   satori-html: ^0.3.2
@@ -90,6 +95,7 @@ catalog:
   tsx: ^4.21.0
   typescript: ^6.0.3
   typescript-eslint: ^8.59.1
+  uniwind: ^1.10.0
   vite: ^7.3.2
   vitest: ^4.1.5
   wrangler: ^4.87.0
@@ -113,12 +119,19 @@ catalogs:
     expo-status-bar: '~57.0.0'
     expo-system-ui: '~57.0.0'
     expo-updates: '~57.0.0'
+    # Pure-JS, but Expo versions it per SDK (major tracks the SDK), so it rides
+    # the frozen mobile catalog with the other Expo deps (not bundledNativeModules,
+    # so bump it explicitly during the SDK upgrade). gluestack-ui uses it on web.
+    '@expo/html-elements': '57.0.0'
     react: '19.2.3'
     react-dom: '19.2.3'
     react-native: '0.86.0'
+    react-native-reanimated: '4.5.0'
     react-native-safe-area-context: '~5.7.0'
     react-native-screens: '4.25.2'
+    react-native-svg: '15.15.4'
     react-native-web: '~0.21.0'
+    react-native-worklets: '0.10.0'
     '@sentry/react-native': '~7.2.0'
     babel-preset-expo: '~57.0.1'
     eslint: '^9.39.0'

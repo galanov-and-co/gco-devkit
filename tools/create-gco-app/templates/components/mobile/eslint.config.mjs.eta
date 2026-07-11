@@ -54,7 +54,18 @@ const testConfig = createTestConfig(
 );
 
 export default defineConfig([
-  { ignores: ['src/generated/**', '.expo/**', 'expo-env.d.ts', 'env.d.ts'] },
+  {
+    ignores: [
+      'src/generated/**',
+      '.expo/**',
+      'expo-env.d.ts',
+      'env.d.ts',
+      // Uniwind: the static ambient reference + the Metro-generated className
+      // typings (regenerated each build) are not hand-authored source.
+      'uniwind-env.d.ts',
+      'src/uniwind-types.d.ts',
+    ],
+  },
 
   // 1. Expo's flat config FIRST (import + @typescript-eslint stripped; keeps expo/react/react-hooks)
   ...expoDeduped,
@@ -86,7 +97,78 @@ export default defineConfig([
     },
   },
 
-  // 6. Test files: shared config + local test-filename-pattern rule.
+  // 6. Thin route files (src/app/**) — expo-router routes are a composition
+  //    layer only (mobile/code-quality.md §3, §5): they wire navigation and
+  //    compose module barrels (`@/modules/*`), shared utils (`@/utils/*`), and
+  //    expo/react libraries; they must NOT reach into a module's internals or
+  //    the generated API client. Forbid-by-PATTERN (not allowlist-everything)
+  //    so external framework/styling imports (`uniwind`,
+  //    `react-native-safe-area-context`, `expo-*`, `react-native`) are never
+  //    touched and the rule cannot fight the framework. Closes the coverage
+  //    inversion — logic dumped into routes to dodge the `src/modules`+
+  //    `src/utils` coverage gate now trips lint instead (audit §2.3 rec 2a).
+  //    `no-restricted-imports` is core ESLint (no extra plugin) and matches the
+  //    import source with gitignore-style globs, so it fires on the source
+  //    string alone — deterministic even when the target does not resolve.
+  {
+    files: ['src/app/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Generated API clients belong to modules, never to routes.
+              group: ['@/generated', '@/generated/*', '@/generated/**'],
+              message:
+                'Route files must not import the generated API client (@/generated/*). Consume it inside a module (@/modules/<module>) and render that module from the route.',
+            },
+            {
+              // Barrel-only: routes get `@/modules/<module>`, never internals.
+              group: ['@/modules/*/*', '@/modules/*/**'],
+              message:
+                'Route files may import module barrels only (@/modules/<module>), never a deep module path. Export the symbol from the module barrel and import that.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 7. Token-only color discipline (mobile/styling.md §2–§3) — the React Native
+  //    replacement for the Stylelint token enforcement the platform switch
+  //    dropped (audit §2.3 rec 2b). Config-only: core `no-restricted-syntax`
+  //    with esquery selectors, NO extra plugin. Bans hardcoded color literals
+  //    (`#hex`, `rgb(`/`rgba(`, `hsl(`/`hsla(`) in `style` object properties AND
+  //    Tailwind arbitrary-value color classes (`text-[#…]`, `bg-[rgb(…)]`,
+  //    `border-[hsl(…)]`) in `className`; colors must flow through the theme
+  //    tokens defined once in `src/global.css`. `global.css` is not linted
+  //    TS/TSX, so the token definitions themselves are unaffected.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "JSXAttribute[name.name='style'] Literal[value=/#[0-9a-fA-F]{3,8}|rgba?\\(|hsla?\\(/i]",
+          message:
+            'Hardcoded color literal in a style object. Use a semantic color token class (bg-background, text-foreground, …) defined in src/global.css instead (mobile/styling.md §2).',
+        },
+        {
+          // The optional `[a-z-]+:` prefix also catches the arbitrary-PROPERTY
+          // form (`text-[color:#fff]`, `bg-[background-color:rgb(…)]`), not just
+          // the arbitrary-VALUE form (`text-[#fff]`).
+          selector:
+            "JSXAttribute[name.name='className'] Literal[value=/\\[(?:[a-z-]+:)?(?:#[0-9a-fA-F]{3,8}\\]|rgba?\\(|hsla?\\()/i]",
+          message:
+            'Tailwind arbitrary color class (text-[#…], bg-[rgb(…)], text-[color:#…]). Use a semantic color token class (bg-background, text-foreground, …) defined in src/global.css (mobile/styling.md §2–§3).',
+        },
+      ],
+    },
+  },
+
+  // 8. Test files: shared config + local test-filename-pattern rule.
   //    Mobile ships React component tests as `.unit.test.tsx` (design §5.3);
   //    the shared rule's default pattern omits `tsx`, so widen it via the
   //    rule's own `pattern` option (the other shared test rules are preserved).
@@ -102,6 +184,6 @@ export default defineConfig([
     },
   },
 
-  // 7. Prettier conflict resolution LAST
+  // 9. Prettier conflict resolution LAST
   prettierConfig,
 ]);

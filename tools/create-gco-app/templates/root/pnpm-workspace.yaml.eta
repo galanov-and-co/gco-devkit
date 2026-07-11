@@ -18,6 +18,12 @@ allowBuilds:
   msw: true
   protobufjs: true
   sharp: true
+  # Native builds for react-native-reanimated 4 + its worklets runtime, baked in
+  # with gluestack-ui (drives Overlay/Toast animations via @legendapp/motion).
+  # Approved so `pnpm install` doesn't stall on the native build; harmless/unused
+  # when no mobile app is present.
+  react-native-reanimated: true
+  react-native-worklets: true
   # Native Rust resolver pulled in transitively by eslint-config-expo's
   # eslint-plugin-import-x (mobile component type). Harmless/unused when no
   # mobile app is present.
