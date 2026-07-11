@@ -1,12 +1,11 @@
 'use client';
 /*
- * Vendored gluestack-ui Button (baked in — mobile/styling.md §3). gluestack's
- * `tva()` style helper returns `any`, so the strict type-aware
- * `no-unsafe-assignment` rule flags every `className={tva(...)}`. `lint:tsc`
- * still type-checks this file in full; we waive only that one library-imposed
- * rule for the vendored UI kit (mobile/code-quality.md §1).
+ * Vendored gluestack-ui Button (baked in — mobile/styling.md §3) with two owned
+ * fixups for our strict gates (gluestack develops against a looser config):
+ * `useStyleContext()` is asserted to `ButtonCtx` (the library types it `any`),
+ * and `ButtonSpinner` forwards `size` to the element (see below). Nothing here is
+ * lint-disabled or tsc-excluded.
  */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment -- vendored gluestack tva() returns any */
 import { createButton } from '@gluestack-ui/core/button/creator';
 import { UIIcon as _UIIcon } from '@gluestack-ui/core/icon/creator';
 import {
@@ -130,6 +129,13 @@ const buttonGroupStyle = tva({
     },
   },
 });
+// gluestack's `useStyleContext()` returns `any` (no generic to type it). Assert
+// the real parent-context shape so the `parentVariants` reads stay type-safe
+// (keeps `no-unsafe-assignment` live for the rest of the file — no waiver).
+interface ButtonCtx {
+  size?: VariantProps<typeof buttonStyle>['size'];
+  variant?: VariantProps<typeof buttonStyle>['variant'];
+}
 type IButtonProps = Omit<React.ComponentPropsWithoutRef<typeof UIButton>, 'context'> &
   VariantProps<typeof buttonStyle> & { className?: string };
 const Button = React.forwardRef<React.ElementRef<typeof UIButton>, IButtonProps>(
@@ -148,7 +154,7 @@ type IButtonTextProps = React.ComponentPropsWithoutRef<typeof UIButton.Text> &
   VariantProps<typeof buttonTextStyle> & { className?: string };
 const ButtonText = React.forwardRef<React.ElementRef<typeof UIButton.Text>, IButtonTextProps>(
   ({ className, size, ...props }, ref) => {
-    const { size: parentSize, variant: parentVariant } = useStyleContext(SCOPE);
+    const { size: parentSize, variant: parentVariant } = useStyleContext(SCOPE) as ButtonCtx;
     return (
       <UIButton.Text
         ref={ref}
@@ -169,10 +175,12 @@ const ButtonSpinner = React.forwardRef<
   React.ElementRef<typeof UIButton.Spinner>,
   React.ComponentPropsWithoutRef<typeof UIButton.Spinner>
 >(({ className, ...props }, ref) => {
-  const { size: parentSize } = useStyleContext(SCOPE);
-  // Vendored fixup (strict tsconfig): the ActivityIndicator `size` prop
-  // (number|'small'|'large') is forwarded via `...props`, not passed into the
-  // spinner tva (whose size union is 'default'|'sm'|'lg'|'icon').
+  const { size: parentSize } = useStyleContext(SCOPE) as ButtonCtx;
+  // Owned fix — mirrors gluestack `main` (the CLI serves `main-v4-alpha`, which
+  // still ships the bug): forward the ActivityIndicator `size`
+  // (number|'small'|'large') via `...props` instead of into the spinner tva
+  // (size union 'default'|'sm'|'lg'|'icon') — a `main-v4-alpha` type + no-op bug.
+  // A future `gluestack-ui add button` re-vendor may reintroduce it.
   return (
     <UIButton.Spinner
       ref={ref}
@@ -190,7 +198,7 @@ type IButtonIcon = React.ComponentPropsWithoutRef<typeof UIButton.Icon> &
   };
 const ButtonIcon = React.forwardRef<React.ElementRef<typeof UIButton.Icon>, IButtonIcon>(
   ({ className, size, ...props }, ref) => {
-    const { size: parentSize, variant: parentVariant } = useStyleContext(SCOPE);
+    const { size: parentSize, variant: parentVariant } = useStyleContext(SCOPE) as ButtonCtx;
     if (typeof size === 'number') {
       return (
         <UIButton.Icon
