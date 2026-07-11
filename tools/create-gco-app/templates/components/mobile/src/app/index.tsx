@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 
+import { Button, ButtonText } from '@/components/ui/button';
 import { apiBaseUrl } from '@/utils/env';
 
 /**
@@ -17,11 +18,10 @@ import { apiBaseUrl } from '@/utils/env';
  * by the `SafeAreaListener` wired once in `_layout.tsx` (the OSS build does not
  * auto-track them), so this needs no `SafeAreaView` wrapper.
  *
- * For richer UI, compose gluestack-ui components (Box, Button, Input, …)
- * instead of hand-rolling primitives (styling.md §3). gluestack v5 is a
- * copy-paste kit: add it per-app with `npx gluestack-ui@latest init` (choose
- * Uniwind as the styling engine), then `gluestack-ui add <component>` — unused
- * components cost nothing, so the template ships none by default (audit §3.4).
+ * For richer UI, compose the baked-in gluestack-ui components instead of
+ * hand-rolling primitives (styling.md §3) — the `<Button>` below ships by
+ * default. Add more with `gluestack-ui add <component>` (they land in
+ * `@/components/ui`); never run `gluestack-ui init`.
  */
 export default function HomeScreen() {
   return (
@@ -30,6 +30,9 @@ export default function HomeScreen() {
       <Text className="text-body text-center text-muted-foreground">
         Edit <Text className="text-primary">src/app/index.tsx</Text> to get started.
       </Text>
+      <Button>
+        <ButtonText>Get started</ButtonText>
+      </Button>
       <Text className="text-caption text-muted-foreground">API: {apiBaseUrl}</Text>
     </View>
   );

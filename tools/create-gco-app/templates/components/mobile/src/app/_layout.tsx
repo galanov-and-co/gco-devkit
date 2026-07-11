@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaListener } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
+import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
 import { Sentry, initSentry } from '@/utils/sentry';
 
 // Initialize crash reporting before the app renders. No-op (no network) until a
@@ -27,15 +28,19 @@ initSentry();
  * the Uniwind docs. Expo Router already mounts the `SafeAreaProvider` this
  * listener needs.
  *
- * gluestack-ui (opt-in, copy-paste) generates its own provider when added per
- * app via `npx gluestack-ui@latest init` (select Uniwind); mount that generated
- * provider inside `SafeAreaListener` at that point.
+ * gluestack-ui is baked in (styling.md §3): its provider is mounted here inside
+ * `SafeAreaListener` as `<GluestackUIProvider mode="system">`. The provider hosts
+ * overlays/toasts and delegates light/dark to the OS through the engine (it is
+ * NOT a ThemeProvider — styling.md §4). Add more components with `gluestack-ui
+ * add <component>`; never run `gluestack-ui init`.
  */
 function RootLayout() {
   return (
     <SafeAreaListener onChange={({ insets }) => Uniwind.updateInsets(insets)}>
-      <Stack screenOptions={{ headerShown: false }} />
-      <StatusBar style="auto" />
+      <GluestackUIProvider mode="system">
+        <Stack screenOptions={{ headerShown: false }} />
+        <StatusBar style="auto" />
+      </GluestackUIProvider>
     </SafeAreaListener>
   );
 }

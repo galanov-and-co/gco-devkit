@@ -21,7 +21,11 @@
     "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration && pnpm compliance:licenses"
   },
   "dependencies": {
+    "@expo/html-elements": "catalog:mobile",
     "@galanov-and-co/openapi-toolkit": "catalog:",
+    "@gluestack-ui/core": "catalog:",
+    "@gluestack-ui/utils": "catalog:",
+    "@legendapp/motion": "catalog:",
     "@sentry/react-native": "catalog:mobile",
     "@tanstack/react-query": "catalog:",
     "expo": "catalog:mobile",
@@ -33,11 +37,16 @@
     "expo-system-ui": "catalog:mobile",
     "expo-updates": "catalog:mobile",
     "react": "catalog:mobile",
+    "react-aria": "catalog:",
     "react-dom": "catalog:mobile",
     "react-native": "catalog:mobile",
+    "react-native-reanimated": "catalog:mobile",
     "react-native-safe-area-context": "catalog:mobile",
     "react-native-screens": "catalog:mobile",
+    "react-native-svg": "catalog:mobile",
     "react-native-web": "catalog:mobile",
+    "react-native-worklets": "catalog:mobile",
+    "react-stately": "catalog:",
     "uniwind": "catalog:"
   },
   "devDependencies": {

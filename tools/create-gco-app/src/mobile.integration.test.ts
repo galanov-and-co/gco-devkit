@@ -141,6 +141,17 @@ describe('createProject — mobile component', () => {
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
+    // The gluestack bake-in adds react-native-reanimated 4 + its worklets
+    // runtime as native builds (they drive gluestack's Overlay/Toast
+    // animation). Both are build-approved for the same reason, and ride the
+    // frozen `mobile` catalog with the other Expo-SDK-coupled native modules.
+    expect(ws.allowBuilds?.['react-native-reanimated']).toBe(true);
+    expect(ws.allowBuilds?.['react-native-worklets']).toBe(true);
+    expect(ws.catalogs?.['mobile']?.['react-native-reanimated']).toBeTruthy();
+    expect(ws.catalogs?.['mobile']?.['react-native-worklets']).toBeTruthy();
+    // react-native-svg is prebuilt (no allowBuilds needed) but is Expo-SDK
+    // coupled, so it also rides the frozen mobile catalog.
+    expect(ws.catalogs?.['mobile']?.['react-native-svg']).toBeTruthy();
   });
 
   it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
