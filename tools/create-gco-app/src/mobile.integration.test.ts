@@ -454,7 +454,7 @@ describe('lefthook — mobile pre-commit hooks', () => {
 
 interface WorkflowDoc {
   on?: Record<string, unknown>;
-  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown> }>;
+  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown>; secrets?: Record<string, unknown> }>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
 }
 
@@ -500,7 +500,7 @@ describe('mobile workflows — rendering', () => {
   it('CI thin caller targets the reusable workflow with the right service path', async () => {
     const ci = await readWorkflow(dir, 'mobile-rider-ci.yml');
     expect(ci.jobs?.['ci']?.uses).toBe(
-      'galanov-and-co/gco-devkit/.github/workflows/common/mobile/ci.yml@v1',
+      'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-ci.yml@v1',
     );
     expect(ci.jobs?.['ci']?.with?.['service-path']).toBe('mobile/rider');
     expect(ci.concurrency?.['cancel-in-progress']).toBe(true);
@@ -517,14 +517,24 @@ describe('mobile workflows — rendering', () => {
     expect(inputs['environment']?.options).toEqual(['staging', 'production']);
     // Never cancel an in-flight deploy (cicd.md §12).
     expect(deploy.concurrency?.['cancel-in-progress']).toBe(false);
-    // Two jobs gated on the OTA toggle.
-    expect(deploy.jobs?.['store-release']?.if).toContain('!inputs.publish-ota');
-    expect(deploy.jobs?.['ota-update']?.if).toContain('inputs.publish-ota');
+    // Thin caller delegates to the shared reusable — the OTA-gated store-release
+    // / ota-update jobs now live inside gco-mobile-deploy.yml. The caller maps
+    // the dispatch input through and passes the store/Sentry secrets explicitly.
+    expect(deploy.jobs?.['deploy']?.uses).toBe(
+      'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
+    );
+    expect(deploy.jobs?.['deploy']?.with?.['publish-ota']).toBe('${{ inputs.publish-ota }}');
+    expect(deploy.jobs?.['deploy']?.secrets).toBeDefined();
+    expect(deploy.jobs?.['deploy']?.secrets?.['EXPO_TOKEN']).toBe('${{ secrets.EXPO_TOKEN }}');
   });
 
   it('E2E is nightly + manual, non-blocking', async () => {
     const e2e = await readWorkflow(dir, 'mobile-rider-e2e-android.yml');
     expect(Object.keys(e2e.on ?? {}).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    // Thin caller delegates the Android E2E job to the shared reusable.
+    expect(e2e.jobs?.['e2e']?.uses).toBe(
+      'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1',
+    );
   });
 
   it('every rendered mobile workflow is valid YAML', async () => {

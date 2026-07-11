@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   release:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/release.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     secrets:
       RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
 
@@ -29,7 +29,7 @@ jobs:
     strategy:
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/release/upload-artifacts.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
 
@@ -70,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/release/deploy-staging.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-deploy-staging.yml@v1
     with:
       service-path: ${{ matrix.path }}
       environment: staging

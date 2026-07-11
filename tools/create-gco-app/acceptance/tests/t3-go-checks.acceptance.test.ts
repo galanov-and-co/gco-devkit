@@ -49,7 +49,7 @@ const gate = requireTier(Tier.T3);
 
 /**
  * The Go tools the Go CI installs, version-pinned exactly as
- * `.github/workflows/common/go/ci.yml` does — so local ↔ CI ↔ test use the
+ * `.github/workflows/gco-go-ci.yml` does — so local ↔ CI ↔ test use the
  * same versions (§6.8 pinned-versions rule).
  */
 const GO_TOOLS: readonly string[] = [

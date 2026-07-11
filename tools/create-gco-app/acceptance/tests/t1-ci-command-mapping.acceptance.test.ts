@@ -5,7 +5,7 @@
  * THE §2 RULE. "Every check must be auto-invoked somewhere, and is the SAME
  * command in CI and locally." A scaffolded `.github/workflows/*.yml` is a thin
  * caller — its real `run:` steps live in the devkit's reusable workflows
- * (`.github/workflows/common/**`). So a CI job can run `pnpm run lint:tsc` /
+ * (`.github/workflows/gco-*.yml`). So a CI job can run `pnpm run lint:tsc` /
  * `make quality` against a script/target the scaffolder never emitted, and a
  * content-only test of the scaffold would never catch it.
  *

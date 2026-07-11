@@ -35,13 +35,13 @@ jobs:
             name: <%= comp.name %>
 <% } -%>
     name: e2e (${{ matrix.name }})
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/e2e/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
       frontend-path: ${{ matrix.frontend-path }}
 <% } else { -%>
   e2e:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/e2e/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
 <% } -%>

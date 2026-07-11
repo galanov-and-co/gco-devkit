@@ -41,14 +41,14 @@ jobs:
             name: <%= comp.name %>
 <% } -%>
     name: openapi (${{ matrix.name }})
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-openapi-ci.yml@v1
     with:
       has-backend: true
       go-version-file: ${{ matrix.go-version-file }}
       go-cache-dependency-path: ${{ matrix.go-cache-dependency-path }}
 <% } else { -%>
   ci:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/openapi/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-openapi-ci.yml@v1
     with:
       has-backend: false
 <% } -%>

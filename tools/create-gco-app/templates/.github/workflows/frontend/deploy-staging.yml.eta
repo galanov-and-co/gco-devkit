@@ -17,7 +17,7 @@ on:
 
 jobs:
   deploy:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/frontend/deploy-staging.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-deploy-staging.yml@v1
     with:
       version: ${{ inputs.version }}
       frontend-path: <%= it.componentPath %>

@@ -19,6 +19,6 @@ permissions:
 
 jobs:
   cleanup:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/cleanup-storage.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-cleanup-storage.yml@v1
     with:
       artifact-max-age-days: ${{ inputs.artifact-max-age-days || '0' }}

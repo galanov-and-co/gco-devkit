@@ -8,7 +8,7 @@
  *    `expectedServiceKeys` omits mobile, so an erroneous `mobile-<name>` service
  *    would fail set-equality (the compose-opt-out guard, docker-gated).
  *  - `t1-dangling-refs` — `mobile-only` is a documented build-less scenario.
- *  - `t1-ci-command-mapping` — resolves `common/mobile/ci.yml` and asserts every
+ *  - `t1-ci-command-mapping` — resolves `gco-mobile-ci.yml` and asserts every
  *    mobile CI project-script (`format:check`/`lint:tsc`/`lint:code`/`test:unit`/
  *    `test:integration`/`compliance:licenses`) maps to a real mobile script.
  *

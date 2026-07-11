@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   generate_baselines:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/frontend/generate-vrt-baselines.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-vrt-baselines.yml@v1
     with:
       frontend-path: <%= it.componentPath %>
       reason: ${{ inputs.reason }}

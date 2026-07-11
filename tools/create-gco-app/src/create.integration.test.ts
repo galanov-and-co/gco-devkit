@@ -425,7 +425,7 @@ describe('createProject — full create (all component types)', () => {
 
     const mainWf = await readText(path.join(workflowsDir, 'd1-main-ci.yml'));
     expect(mainWf).toContain(
-      'galanov-and-co/gco-devkit/.github/workflows/common/d1/ci.yml@v1',
+      'galanov-and-co/gco-devkit/.github/workflows/gco-d1-ci.yml@v1',
     );
     expect(mainWf).toContain('database-path: edge/d1/main');
     expect(mainWf).toContain('database-name: main');

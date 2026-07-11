@@ -1,0 +1,99 @@
+name: Reusable Mobile E2E (Android)
+
+# Reusable workflow (workflow_call) for nightly Android E2E via Maestro.
+# Consumed cross-repo by a thin caller (scaffolded from create-gco-app) as
+# galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1.
+#
+# NON-BLOCKING (not a PR gate) until the suite proves stable (design §5.11).
+# The APK is built on the Linux runner via prebuild + Gradle — no macOS, no EAS
+# quota. iOS E2E is a documented-manual pre-release step (§5.11). The caller owns
+# the schedule + workflow_dispatch triggers and the concurrency group.
+
+on:
+  workflow_call:
+    inputs:
+      component-name:
+        description: 'Mobile component name (used in artifact names)'
+        required: true
+        type: string
+      component-path:
+        description: 'Mobile component directory (e.g., mobile/app)'
+        required: true
+        type: string
+      api-level:
+        description: 'Android API level for the emulator'
+        required: false
+        type: string
+        default: '34'
+
+permissions:
+  contents: read
+
+jobs:
+  android-e2e:
+    name: Android E2E (Maestro)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      API_LEVEL: ${{ inputs.api-level }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prebuild Android project (Continuous Native Generation)
+        working-directory: ${{ inputs.component-path }}
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Build debug APK
+        working-directory: ${{ inputs.component-path }}/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Install Maestro CLI
+        # Maestro's only official installer is a curl|bash bootstrap from its
+        # trusted host; nightly, non-blocking E2E job.
+        # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Maestro flows on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          profile: pixel_6
+          working-directory: ${{ inputs.component-path }}
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            maestro test .maestro
+
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.component-name }}-maestro-report
+          path: ${{ inputs.component-path }}/.maestro/**/*.{png,mp4,xml}
+          if-no-files-found: ignore
+          retention-days: 7

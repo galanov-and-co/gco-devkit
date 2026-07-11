@@ -11,4 +11,4 @@ permissions:
 
 jobs:
   check-overrides:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/check-overrides.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-check-overrides.yml@v1

@@ -30,7 +30,7 @@
  * `mobile/*`, and treating mobile as a candidate would be a false §2 violation
  * (mobile has no `build` script — correctly). Mobile's real CI checks are
  * validated through its OWN per-instance caller (`mobile-<name>-ci.yml` →
- * `common/mobile/ci.yml`), which passes a CONCRETE `service-path` and therefore
+ * `gco-mobile-ci.yml`), which passes a CONCRETE `service-path` and therefore
  * maps its scripts (`format:check`/`lint:tsc`/`lint:code`/`test:unit`/
  * `test:integration`/`compliance:licenses`) directly — not via this matrix.
  *

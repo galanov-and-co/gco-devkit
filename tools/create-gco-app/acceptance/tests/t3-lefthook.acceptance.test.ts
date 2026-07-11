@@ -77,7 +77,7 @@ const mobileHookGate = requireCapabilities('node', 'pnpm');
 //
 // `api-quality` runs `make quality`, which invokes `gofmt`, `goimports`,
 // `golangci-lint`, `oapi-codegen`. The CI installs these at pinned versions
-// (`.github/workflows/common/go/ci.yml`); a missing tool would silently mask
+// (`.github/workflows/gco-go-ci.yml`); a missing tool would silently mask
 // the hook as a "could not run" rather than a real BLOCKS. Install on the host
 // (idempotent — `go install` is a no-op when the binary is current) and
 // prepend `$GOPATH/bin` to `PATH` for the duration of the test process so

@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/workers/ci.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-workers-ci.yml@v1
     with:
       service-path: <%= it.componentPath %>
       service-name: <%= it.componentName %>

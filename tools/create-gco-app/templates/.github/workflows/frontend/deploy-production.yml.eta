@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/frontend/deploy-production.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-deploy-production.yml@v1
     with:
       frontend-path: <%= it.componentPath %>
       build-output-dir: dist/<%= it.componentName %>

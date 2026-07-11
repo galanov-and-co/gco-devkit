@@ -4,7 +4,7 @@
  *
  * THE PROBLEM. A scaffolded `.github/workflows/*.yml` is a THIN CALLER — it
  * carries almost no `run:` steps; it `uses:` a reusable workflow in the devkit
- * (`galanov-and-co/gco-devkit/.github/workflows/common/**@v1`). The actual
+ * (`galanov-and-co/gco-devkit/.github/workflows/gco-*.yml@v1`). The actual
  * checks (`pnpm run lint:tsc`, `make quality`, …) live in those reusable
  * workflows. So a CI check can reference a `package.json` script that the
  * scaffolder never emits, and pure-content tests over the scaffold would never
@@ -20,7 +20,7 @@
  * THE PIPELINE (this file):
  *   parse caller workflow
  *     → `extractUses()`        collect every `uses:` reference
- *     → `resolveReusable()`    map a `…/common/**@v1` ref to its file in the
+ *     → `resolveReusable()`    map a `…/gco-*.yml@v1` ref to its file in the
  *                              devkit checkout, recurse (a reusable workflow
  *                              may itself `uses:` another)
  *     → `collectRunSteps()`    read every reachable workflow, gather `run:`
@@ -41,7 +41,7 @@ import { DEVKIT_ROOT } from './generate.js';
 
 /** A `uses:` reference, plus where it was found. */
 export interface UsesRef {
-  /** The raw `uses:` value, e.g. `galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1`. */
+  /** The raw `uses:` value, e.g. `galanov-and-co/gco-devkit/.github/workflows/gco-go-ci.yml@v1`. */
   readonly raw: string;
   /** The workflow file (devkit-relative or scaffold-relative) it appeared in. */
   readonly from: string;
@@ -101,7 +101,7 @@ export interface WorkflowAnalysis {
   /** Reusable-workflow `uses:` that pointed into the devkit and were resolved to a file. */
   readonly resolvedReusables: readonly string[];
   /**
-   * Reusable-workflow `uses:` that pointed into the devkit `common/**` but
+   * Reusable-workflow `uses:` that pointed into the devkit `gco-*.yml` but
    * could NOT be resolved to a file — a dangling reusable-workflow ref, itself
    * a bug the §6.6 test should fail on.
    */
@@ -148,8 +148,8 @@ export function isDevkitAction(raw: string): boolean {
 /**
  * Resolve a devkit reusable-workflow `uses:` to an absolute file path under
  * the devkit checkout. Strips the `owner/repo/` prefix and the `@ref` suffix:
- *   galanov-and-co/gco-devkit/.github/workflows/common/go/ci.yml@v1
- *     → <DEVKIT_ROOT>/.github/workflows/common/go/ci.yml
+ *   galanov-and-co/gco-devkit/.github/workflows/gco-go-ci.yml@v1
+ *     → <DEVKIT_ROOT>/.github/workflows/gco-go-ci.yml
  *
  * Returns `undefined` for a `uses:` that is not a devkit reusable workflow.
  */

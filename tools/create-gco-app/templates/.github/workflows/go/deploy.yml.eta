@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: galanov-and-co/gco-devkit/.github/workflows/common/go/deploy.yml@v1
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-go-deploy.yml@v1
     with:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}
