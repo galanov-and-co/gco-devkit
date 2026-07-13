@@ -44,9 +44,14 @@ Secrets and variables → Actions → **Variables**:
 | Variable | Needed by |
 |---|---|
 | `CLOUDFLARE_PAGES_PROJECT_NAME` | frontend staging deploy |
-| `PROJECT_NAME` | Go service deploy (concurrency grouping) |
+| `PROJECT_NAME` | Go service deploy |
 | `VPS_HOST` / `STAGING_VPS_HOST` | Go + release staging deploys |
 | `SENTRY_ORG` / `SENTRY_PROJECT` | mobile deploy (Sentry release + source maps) |
+| `PREVIEW_URL` | frontend CI (preview-deployment checks) |
+
+An unset variable resolves to an **empty string** and the workflow keeps going with
+a blank value rather than failing — so set each one the components you scaffolded
+actually use.
 
 ### GitHub Packages read access
 
