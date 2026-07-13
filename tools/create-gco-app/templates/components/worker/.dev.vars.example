@@ -1,0 +1,19 @@
+# Local worker runtime secrets — Cloudflare Workers dev (.dev.vars).
+#
+# Copy to `.dev.vars` (gitignored) and set LOCAL development values only.
+# `wrangler dev` loads these into the Worker's env for local runs.
+#
+# These are runtime/user secrets (tier: runtime, see core/rules/secrets.md).
+# In staging/production the values live in Cloudflare Worker secrets
+# (`wrangler secret put <NAME>`), NOT in this file and NOT in wrangler.toml
+# `[vars]` (which is PUBLIC config). Never commit a value here.
+#
+# List each runtime secret this worker reads by NAME only — uncomment and add
+# your local dev value in `.dev.vars`, e.g.:
+#
+#   SERVICE_API_KEY=
+#   SESSION_SIGNING_KEY=
+#
+# This product's secrets — name, tier, where each value lives, and how to
+# regenerate — are recorded (values-free) in its gco-wiki secrets listing,
+# <product>/overview/secrets.md.

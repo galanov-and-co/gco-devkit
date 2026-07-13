@@ -11,6 +11,8 @@ node_modules/
 # Local secrets
 .dev.vars
 .dev.vars.*
+# …but keep the committed, values-free template
+!.dev.vars.example
 
 # Logs
 *.log

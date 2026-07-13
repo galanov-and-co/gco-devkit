@@ -12,6 +12,25 @@ via the `gco-wiki-mcp` MCP server: `core/` holds universal standards and this pr
 `orient()`, then discover and load knowledge via `docsIndex("<%= it.projectName %>")` → `docs()`. Humans browse the
 checkout at `../gco-wiki/wiki/` — this project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
+## Secrets
+
+This project's secrets are catalogued in the centralized `gco-wiki` corpus, never
+committed to this repo (there is no `SECRETS.md`). Before wiring any secret:
+
+1. **Author a values-free secrets listing** at `<%= it.projectName %>/overview/secrets.md`
+   in gco-wiki — one row per secret: name, tier, where the value lives, how to
+   regenerate. Never a value.
+2. **Onboard this project as a wiki member** — its `<%= it.projectName %>/` section plus a
+   `wiki/INDEX.md` entry. `create-gco-app` seeds the section stub when a `gco-wiki`
+   checkout is reachable; add the `overview/secrets.md` listing yourself.
+
+Store values in their native stores, never in git: shared CI secrets in a GitHub
+**organization** Actions secret; per-service runtime secrets in Cloudflare Worker
+secrets (`wrangler secret`); on-device secrets in `expo-secure-store`. Public
+config (`EXPO_PUBLIC_*`, the Sentry DSN, `SENTRY_ORG` / `SENTRY_PROJECT`) is
+committed or set as workflow `env` / `vars.*`. See `core/rules/secrets.md` for
+the full convention.
+
 ## Production Readiness
 
 ```bash
