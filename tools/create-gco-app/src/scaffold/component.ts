@@ -14,6 +14,7 @@ import type { TemplateContext, Component } from '../engine/template.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { existsSync } from 'node:fs';
+import { templateDestPath } from './template-path.js';
 const _candidateDeep = path.resolve(__dirname, '../../templates');
 const TEMPLATES_DIR = existsSync(_candidateDeep)
   ? _candidateDeep
@@ -50,14 +51,6 @@ async function collectFiles(dir: string): Promise<string[]> {
   return results;
 }
 
-/**
- * Strip the `.eta` extension from a filename if present.
- * e.g. `package.json.eta` → `package.json`
- */
-function stripEtaExtension(filePath: string): string {
-  return filePath.endsWith('.eta') ? filePath.slice(0, -4) : filePath;
-}
-
 export interface ScaffoldResult {
   /** Files written to the component directory (relative to project root) */
   componentFiles: string[];
@@ -82,7 +75,7 @@ export async function scaffoldComponent(
 
   for (const relPath of allFiles) {
     const srcPath = path.join(templateDir, relPath);
-    const destRelPath = stripEtaExtension(relPath);
+    const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
@@ -131,7 +124,7 @@ export async function rescaffoldComponentEta(
     if (!relPath.endsWith('.eta')) continue;
 
     const srcPath = path.join(templateDir, relPath);
-    const destRelPath = stripEtaExtension(relPath);
+    const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });

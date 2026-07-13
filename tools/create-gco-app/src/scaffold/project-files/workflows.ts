@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
+import { templateDestPath } from '../template-path.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -47,10 +48,6 @@ async function collectFiles(dir: string): Promise<string[]> {
   return results.sort();
 }
 
-function stripEtaExtension(filePath: string): string {
-  return filePath.endsWith('.eta') ? filePath.slice(0, -4) : filePath;
-}
-
 function hasComponent(
   components: Component[],
   type: Component['type'],
@@ -72,7 +69,7 @@ function componentWorkflowFileName(
   component: Component,
   templateRelPath: string,
 ): string {
-  const baseName = stripEtaExtension(path.basename(templateRelPath));
+  const baseName = templateDestPath(path.basename(templateRelPath));
   return `${component.type}-${component.name}-${baseName}`;
 }
 
@@ -80,7 +77,7 @@ function typeWorkflowFileName(
   type: WorkflowType,
   templateRelPath: string,
 ): string {
-  const baseName = stripEtaExtension(path.basename(templateRelPath));
+  const baseName = templateDestPath(path.basename(templateRelPath));
   return `${type}-${baseName}`;
 }
 
@@ -131,7 +128,7 @@ export async function renderWorkflows(
     }
 
     const srcPath = path.join(commonDir, relPath);
-    const destRelPath = stripEtaExtension(relPath);
+    const destRelPath = templateDestPath(relPath);
     const destPath = path.join(workflowsDestDir, destRelPath);
     const rendered = await renderTemplate(srcPath, {
       ...workflowContext,
@@ -191,7 +188,7 @@ export async function renderWorkflows(
     const d1Dir = path.join(workflowsTemplateDir, 'd1');
     for (const relPath of await collectFiles(d1Dir)) {
       for (const database of d1Databases) {
-        const baseName = stripEtaExtension(path.basename(relPath));
+        const baseName = templateDestPath(path.basename(relPath));
         const destRelPath = `d1-${database.name}-${baseName}`;
         const srcPath = path.join(d1Dir, relPath);
         const destPath = path.join(workflowsDestDir, destRelPath);

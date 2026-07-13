@@ -1,0 +1,80 @@
+/**
+ * Packaging guard — what actually ships in the published tarball.
+ *
+ * The acceptance suite scaffolds from the on-disk `templates/` dir, so it is
+ * structurally blind to publish-time loss: a template can be present in the repo,
+ * pass every test, and still be missing from the package a user installs. This
+ * suite asserts on the tarball itself, which is the only place that bug is visible.
+ *
+ * The bug it exists to prevent: **npm strips any file named `.gitignore` from a
+ * tarball**, unconditionally, whatever `files` says. The ignore templates therefore
+ * ship as `gitignore` and are renamed on copy (`templateDestPath`). If someone
+ * "fixes" a template back to `.gitignore`, every repo scaffolded from the published
+ * package silently loses its ignore rules — `node_modules` becomes committable and,
+ * worse, so does a real `.dev.vars` / `.env` (`core/rules/secrets.md`: runtime
+ * secrets are never committed).
+ */
+
+import { execFile } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { describe, expect, it, beforeAll } from 'vitest';
+
+const execFileAsync = promisify(execFile);
+const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Every path npm would actually publish. */
+async function packedFiles(): Promise<string[]> {
+  const { stdout } = await execFileAsync(
+    'npm',
+    ['pack', '--dry-run', '--json'],
+    { cwd: PKG_ROOT, maxBuffer: 10 * 1024 * 1024 },
+  );
+  const [result] = JSON.parse(stdout) as [{ files: { path: string }[] }];
+  return result.files.map((f) => f.path);
+}
+
+describe('packaging — the published tarball', () => {
+  let files: string[];
+
+  beforeAll(async () => {
+    files = await packedFiles();
+  }, 120_000);
+
+  it('ships an ignore template for every component that needs one', () => {
+    // Named `gitignore` (dotless) precisely so npm does not strip them.
+    const ignores = files.filter((f) => path.basename(f) === 'gitignore');
+    expect(
+      ignores.sort(),
+      'ignore templates missing from the tarball — a scaffold from npm would have no ignore rules',
+    ).toEqual(
+      [
+        'templates/components/frontend/gitignore',
+        'templates/components/go/gitignore',
+        'templates/components/mobile/gitignore',
+        'templates/components/worker/gitignore',
+        'templates/root/e2e/gitignore',
+        'templates/root/gitignore',
+      ].sort(),
+    );
+  });
+
+  it('contains no `.gitignore` template — npm would silently drop it', () => {
+    // The failure mode is invisible: the file exists in the repo, the tests pass,
+    // and it is simply absent from what users install. So we assert the source
+    // shape too, not just the tarball.
+    const dotted = files.filter((f) => path.basename(f) === '.gitignore');
+    expect(dotted, 'npm strips these — rename to `gitignore`').toEqual([]);
+  });
+
+  it('ships the values-free env templates the secrets convention points at', () => {
+    for (const f of [
+      'templates/components/worker/.dev.vars.example',
+      'templates/components/frontend/.env.example',
+      'templates/components/mobile/.env.example',
+    ]) {
+      expect(files, `${f} missing from the tarball`).toContain(f);
+    }
+  });
+});

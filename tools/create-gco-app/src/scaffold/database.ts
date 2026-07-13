@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext } from '../engine/template.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { templateDestPath } from './template-path.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../templates');
@@ -45,14 +46,6 @@ async function collectFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * Strip the `.eta` extension from a filename if present.
- * e.g. `package.json.eta` → `package.json`
- */
-function stripEtaExtension(filePath: string): string {
-  return filePath.endsWith('.eta') ? filePath.slice(0, -4) : filePath;
-}
-
-/**
  * Scaffold from a template directory into a destination directory.
  *
  * - `.gitkeep` files: copied through so the empty `migrations/` directory
@@ -76,7 +69,7 @@ async function scaffoldFromTemplate(
 
   for (const relPath of allFiles) {
     const srcPath = path.join(templateDir, relPath);
-    const destRelPath = stripEtaExtension(relPath);
+    const destRelPath = templateDestPath(relPath);
     const destPath = path.join(destDir, destRelPath);
 
     // Always ensure the parent directory exists.
