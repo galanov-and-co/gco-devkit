@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 concurrency:
   group: d1-<%= it.componentName %>-${{ github.ref }}

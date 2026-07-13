@@ -26,6 +26,14 @@ runs:
         cache-dependency-path: |
           **/pnpm-lock.yaml
 
+    # Authenticate to GitHub Packages so pnpm can read private @galanov-and-co/* deps.
+    # Must run before any install step. Requires `packages: read` in the calling
+    # workflow's permissions — and, for a reusable, in its CALLER's permissions too:
+    # a called workflow can only maintain or reduce the caller's token, never elevate it.
+    - name: Authenticate to GitHub Packages (npm)
+      shell: bash
+      run: echo "//npm.pkg.github.com/:_authToken=${{ github.token }}" >> ~/.npmrc
+
     - name: Print versions
       shell: bash
       run: |

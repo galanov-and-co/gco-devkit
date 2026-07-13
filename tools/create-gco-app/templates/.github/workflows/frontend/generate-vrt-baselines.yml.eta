@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  packages: read  # Required to install @galanov-and-co/* and pull the private ghcr.io VRT runner image
 
 jobs:
   generate_baselines:
@@ -17,4 +18,3 @@ jobs:
     with:
       frontend-path: <%= it.componentPath %>
       reason: ${{ inputs.reason }}
-    secrets: inherit

@@ -6,10 +6,12 @@ name: Reusable Mobile Deploy
 #
 # Store releases are the DEFAULT path (§10.3); OTA (EAS Update) is an explicit
 # opt-in for urgent JS/asset-only fixes. Binaries build on EAS infrastructure
-# (§5.12) — this workflow needs EXPO_TOKEN; the Sentry steps need
-# SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT. Production store submission
-# uses EAS Submit (--auto-submit). The caller owns the workflow_dispatch human
-# input surface and the never-cancel concurrency group.
+# (§5.12) — this workflow needs the EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets.
+# The Sentry org/project are PUBLIC CONFIG (core/rules/secrets.md §2), so they
+# arrive as `sentry-org` / `sentry-project` INPUTS — the caller feeds them from
+# its repo `vars.*` — never as secrets. Production store submission uses EAS
+# Submit (--auto-submit). The caller owns the workflow_dispatch human input
+# surface and the never-cancel concurrency group.
 
 on:
   workflow_call:
@@ -31,18 +33,25 @@ on:
         required: false
         type: boolean
         default: false
+      sentry-org:
+        description: 'Sentry organization slug — public config, declared as an explicit input so the contract is validated and self-documenting (feed it from vars.SENTRY_ORG)'
+        required: true
+        type: string
+      sentry-project:
+        description: 'Sentry project slug — public config, declared as an explicit input so the contract is validated and self-documenting (feed it from vars.SENTRY_PROJECT)'
+        required: true
+        type: string
     secrets:
       EXPO_TOKEN:
         required: true
       SENTRY_AUTH_TOKEN:
         required: true
-      SENTRY_ORG:
-        required: true
-      SENTRY_PROJECT:
-        required: true
 
 permissions:
   contents: read
+  # Required to install private @galanov-and-co/* packages from GitHub Packages.
+  # A called workflow can only reduce the caller's token, so the caller must grant it too.
+  packages: read
 
 jobs:
   store-release:
@@ -102,8 +111,8 @@ jobs:
         uses: getsentry/action-release@v1
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_ORG: ${{ inputs.sentry-org }}
+          SENTRY_PROJECT: ${{ inputs.sentry-project }}
         with:
           version: ${{ steps.sentry.outputs.release }}
           environment: ${{ inputs.environment }}
@@ -155,6 +164,6 @@ jobs:
       - name: Upload EAS Update source maps to Sentry
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_ORG: ${{ inputs.sentry-org }}
+          SENTRY_PROJECT: ${{ inputs.sentry-project }}
         run: pnpm exec sentry-expo-upload-sourcemaps dist

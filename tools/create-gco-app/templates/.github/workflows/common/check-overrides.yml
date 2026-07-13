@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 jobs:
   check-overrides:

@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 <% const goComps = it.components.filter(c => c.type === 'go'); -%>
 jobs:

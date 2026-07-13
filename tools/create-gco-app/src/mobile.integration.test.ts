@@ -454,7 +454,7 @@ describe('lefthook — mobile pre-commit hooks', () => {
 
 interface WorkflowDoc {
   on?: Record<string, unknown>;
-  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown>; secrets?: Record<string, unknown> }>;
+  jobs?: Record<string, { uses?: string; if?: string; with?: Record<string, unknown>; secrets?: Record<string, unknown> | 'inherit' }>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
 }
 
@@ -519,13 +519,19 @@ describe('mobile workflows — rendering', () => {
     expect(deploy.concurrency?.['cancel-in-progress']).toBe(false);
     // Thin caller delegates to the shared reusable — the OTA-gated store-release
     // / ota-update jobs now live inside gco-mobile-deploy.yml. The caller maps
-    // the dispatch input through and passes the store/Sentry secrets explicitly.
+    // the dispatch input through and inherits the shared secrets
+    // (core/rules/secrets.md §4).
     expect(deploy.jobs?.['deploy']?.uses).toBe(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
     expect(deploy.jobs?.['deploy']?.with?.['publish-ota']).toBe('${{ inputs.publish-ota }}');
-    expect(deploy.jobs?.['deploy']?.secrets).toBeDefined();
-    expect(deploy.jobs?.['deploy']?.secrets?.['EXPO_TOKEN']).toBe('${{ secrets.EXPO_TOKEN }}');
+    expect(deploy.jobs?.['deploy']?.secrets).toBe('inherit');
+    // SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG — they travel as inputs fed
+    // from repo `vars.*`, never as secrets (core/rules/secrets.md §2).
+    expect(deploy.jobs?.['deploy']?.with?.['sentry-org']).toBe('${{ vars.SENTRY_ORG }}');
+    expect(deploy.jobs?.['deploy']?.with?.['sentry-project']).toBe(
+      '${{ vars.SENTRY_PROJECT }}',
+    );
   });
 
   it('E2E is nightly + manual, non-blocking', async () => {

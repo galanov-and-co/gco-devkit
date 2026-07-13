@@ -31,6 +31,33 @@ config (`EXPO_PUBLIC_*`, the Sentry DSN, `SENTRY_ORG` / `SENTRY_PROJECT`) is
 committed or set as workflow `env` / `vars.*`. See `core/rules/secrets.md` for
 the full convention.
 
+The emitted workflows are born compliant: they reference each shared secret by
+name (resolved from the organization secret — never redefine one as a repo
+secret), pass secrets to the shared `gco-*` reusables with `secrets: inherit`,
+and carry no values.
+
+### Repository variables to set
+
+Public config reaches CI as an Actions **variable**, not a secret — Settings →
+Secrets and variables → Actions → **Variables**:
+
+| Variable | Needed by |
+|---|---|
+| `CLOUDFLARE_PAGES_PROJECT_NAME` | frontend staging deploy |
+| `PROJECT_NAME` | Go service deploy (concurrency grouping) |
+| `VPS_HOST` / `STAGING_VPS_HOST` | Go + release staging deploys |
+| `SENTRY_ORG` / `SENTRY_PROJECT` | mobile deploy (Sentry release + source maps) |
+
+### GitHub Packages read access
+
+CI installs `@galanov-and-co/*` from GitHub Packages using the built-in
+`GITHUB_TOKEN` — no PAT, no org secret. Workflows that install declare
+`permissions: packages: read`; the token is otherwise scoped to `contents: read`.
+The token only resolves a private package once that package grants this
+repository access: on the package page → **Package settings** → *Manage Actions
+access* → **Add repository** → this repo (role: Read). Do that once per
+`@galanov-and-co/*` package the project consumes, or installs fail with a 403.
+
 ## Production Readiness
 
 ```bash

@@ -19,6 +19,9 @@ on:
 
 permissions:
   contents: read
+  # Required to install private @galanov-and-co/* packages from GitHub Packages.
+  # A called workflow can only reduce the caller's token, so the caller must grant it too.
+  packages: read
 
 concurrency:
   group: frontend-psi-${{ github.ref }}

@@ -283,22 +283,24 @@ describe('T1 — scaffolded reusable-workflow calls honour the caller↔callee c
     ).toBe(true);
   });
 
-  it('interface extraction is real — gco-mobile-deploy declares its 4 inputs + 4 secrets', async () => {
+  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 2 secrets', async () => {
     const iface = await interfaceFor(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
     expect(iface).toBeDefined();
+    // `sentry-org` / `sentry-project` are INPUTS, not secrets: they are public
+    // config (core/rules/secrets.md §2) fed from the caller's `vars.*`.
     expect([...iface!.inputs.keys()].sort()).toEqual([
       'environment',
       'publish-ota',
+      'sentry-org',
+      'sentry-project',
       'service-path',
       'version',
     ]);
     expect(iface!.secrets && [...iface!.secrets.keys()].sort()).toEqual([
       'EXPO_TOKEN',
       'SENTRY_AUTH_TOKEN',
-      'SENTRY_ORG',
-      'SENTRY_PROJECT',
     ]);
   });
 

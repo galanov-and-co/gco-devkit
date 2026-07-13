@@ -49,5 +49,4 @@ jobs:
       version: ${{ inputs.version }}
       migrations-path: ${{ inputs.migrations-path }}
       database-name: ${{ inputs.database-name }}
-    secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    secrets: inherit
