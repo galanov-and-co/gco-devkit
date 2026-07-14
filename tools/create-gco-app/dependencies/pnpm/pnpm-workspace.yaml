@@ -67,7 +67,7 @@ catalog:
   hono: 4.12.18
   jsdom: ^29.0.0
   lefthook: ^2.1.6
-  license-checker-rseidelsohn: ^4.4.2
+  license-checker-rseidelsohn: ^5.0.0
   lighthouse: ^13.2.0
   lightningcss: ^1.32.0
   msw: ^2.14.2
