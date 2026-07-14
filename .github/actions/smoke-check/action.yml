@@ -1,0 +1,29 @@
+name: Smoke Check
+description: Curl a list of URLs after deploy and fail if any does not return 200, retrying to tolerate edge propagation delay
+
+inputs:
+  urls:
+    description: 'Newline-separated list of URLs to check'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Curl endpoints
+      shell: bash
+      env:
+        URLS: ${{ inputs.urls }}
+      run: |
+        set -uo pipefail
+        FAILED=0
+        while IFS= read -r url; do
+          [[ -z "$url" ]] && continue
+          echo "Checking $url"
+          if curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null -w '  -> HTTP %{http_code}\n' "$url"; then
+            echo "OK: $url"
+          else
+            echo "::error::Smoke check failed for $url"
+            FAILED=1
+          fi
+        done <<< "$URLS"
+        exit "$FAILED"

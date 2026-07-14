@@ -1,0 +1,635 @@
+/**
+ * T1 structural — the release deploy reusable routes by CONTENT, not by NAME,
+ * and every deploy step is gated on that routing decision.
+ *
+ * WHY THIS FILE EXISTS. Two bugs lived on the production release path of
+ * `gco-release-deploy-staging.yml` and were invisible to every existing test,
+ * because nothing in this repo executes a workflow:
+ *
+ *   BUG 1 — no deployability guard. `Deploy Workers service` was gated only on
+ *     `steps.type.outputs.type == 'node'`. A released *library* (a `package.json`
+ *     with no `wrangler.toml` — e.g. `packages/iam`) was therefore artifact-
+ *     verified, extracted, and handed to `wrangler deploy`. The release goes red
+ *     on a path that was never meant to deploy.
+ *
+ *   BUG 2 — the frontend predicate assumed a nested path. `Detect frontend mode`
+ *     was gated on `startsWith(inputs.service-path, 'frontend/')`, so a FLAT
+ *     `frontend` skipped mode detection entirely, `mode` came back empty, and
+ *     `mode != 'static'` routed a STATIC Astro site to `deploy-workers`.
+ *
+ * THE TRAP THIS FILE ALSO GUARDS. The obvious fix for bug 1 — "skip when there is
+ * no `wrangler.toml`" — silently breaks every STATIC frontend, which has no
+ * `wrangler.toml` BY DESIGN (`switch-frontend-mode.ts` deletes it in static mode)
+ * and is still deployable via Pages. So the guard below does not merely assert
+ * "a wrangler.toml check exists": it asserts a single classification step emits
+ * `docker | workers | static | skip`, that the frontend probe is by FILE, and that
+ * `wrangler.toml` is consulted only as a FALLBACK after it.
+ *
+ * That last one is a BRANCH-order assertion, read off the `[[ -f … ]]` tests (with
+ * simple `VAR=…` assignments expanded first) — not off where a filename is first
+ * mentioned. A script that hoists `MODE_FILE=…` to the top and then tests
+ * `wrangler.toml` first mentions the mode file earlier while behaving backwards; a
+ * first-mention check passes it, which is a guard that guards nothing.
+ * `REVERSED_BRANCH_SCRIPT` below is exactly that shape, and it must fail.
+ *
+ * Per `devkit/how-to/update-acceptance-suite.md`, a positive without a negative is
+ * the vacuous-pass shape this suite exists to catch — so every guard here is a pure
+ * function, exercised against the REAL devkit reusables (positive) AND against an
+ * inlined reconstruction of the pre-fix workflow (negative). If a guard cannot fail
+ * the old bug, it is not a guard.
+ *
+ * No scaffold generation: these assertions read the devkit reusables straight from
+ * `DEVKIT_ROOT`, so the whole file is a few milliseconds of I/O.
+ */
+
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT } from '../harness/index.js';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface WorkflowStep {
+  readonly name: string;
+  readonly id?: string;
+  readonly if?: string;
+  readonly uses?: string;
+  readonly run?: string;
+}
+
+interface WorkflowInput {
+  readonly required: boolean;
+  readonly default: unknown;
+  readonly type: unknown;
+}
+
+interface Reusable {
+  readonly file: string;
+  readonly raw: string;
+  readonly inputs: ReadonlyMap<string, WorkflowInput>;
+  /** Workflow-level `concurrency:` block, if any. */
+  readonly concurrency?: { group?: string; cancelInProgress?: unknown };
+  /** Steps of every job, flattened, in document order. */
+  readonly steps: readonly WorkflowStep[];
+}
+
+// ─── Parsing ──────────────────────────────────────────────────────────────────
+
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : undefined;
+}
+
+function str(v: unknown): string | undefined {
+  return typeof v === 'string' ? v : undefined;
+}
+
+function parseReusable(file: string, raw: string): Reusable {
+  const doc = asRecord(parseYaml(raw));
+  const wc = asRecord(asRecord(doc?.['on'])?.['workflow_call']);
+
+  const inputs = new Map<string, WorkflowInput>();
+  for (const [name, spec] of Object.entries(asRecord(wc?.['inputs']) ?? {})) {
+    const s = asRecord(spec);
+    inputs.set(name, {
+      required: s?.['required'] === true,
+      default: s?.['default'],
+      type: s?.['type'],
+    });
+  }
+
+  const rawConcurrency = asRecord(doc?.['concurrency']);
+  const concurrency = rawConcurrency
+    ? {
+        group: str(rawConcurrency['group']),
+        cancelInProgress: rawConcurrency['cancel-in-progress'],
+      }
+    : undefined;
+
+  const steps: WorkflowStep[] = [];
+  for (const rawJob of Object.values(asRecord(doc?.['jobs']) ?? {})) {
+    const jobSteps = asRecord(rawJob)?.['steps'];
+    if (!Array.isArray(jobSteps)) continue;
+    for (const rawStep of jobSteps) {
+      const s = asRecord(rawStep);
+      if (!s) continue;
+      steps.push({
+        name: str(s['name']) ?? '(unnamed)',
+        ...(str(s['id']) ? { id: str(s['id'])! } : {}),
+        // Every `if:` in these workflows is an expression string — `if: ${{ … }}`
+        // included. A non-string `if:` would be a bare literal, which no guard here
+        // is about.
+        ...(str(s['if']) !== undefined ? { if: str(s['if'])! } : {}),
+        ...(str(s['uses']) ? { uses: str(s['uses'])! } : {}),
+        ...(str(s['run']) ? { run: str(s['run'])! } : {}),
+      });
+    }
+  }
+
+  return { file, raw, inputs, ...(concurrency ? { concurrency } : {}), steps };
+}
+
+async function loadReusable(fileName: string): Promise<Reusable> {
+  const abs = path.join(DEVKIT_ROOT, '.github', 'workflows', fileName);
+  return parseReusable(fileName, await readFile(abs, 'utf-8'));
+}
+
+// ─── Guards (pure — each is exercised positive AND negative) ───────────────────
+
+/** Bug 2's tombstone: the path predicate must appear in NO `if:` in the file. */
+const SERVICE_PATH_PREDICATE_RE = /startsWith\(\s*inputs\.service-path/;
+
+/** Every `if:` that still routes on the OLD signals instead of the routing step. */
+function staleRoutingPredicates(wf: Reusable): string[] {
+  const stale: string[] = [];
+  for (const step of wf.steps) {
+    const cond = step.if;
+    if (cond === undefined) continue;
+    if (SERVICE_PATH_PREDICATE_RE.test(cond)) {
+      stale.push(`${step.name}: path predicate '${cond}'`);
+    }
+    if (cond.includes('steps.type.outputs.type')) {
+      stale.push(`${step.name}: service-type gate '${cond}'`);
+    }
+    if (cond.includes('steps.frontend-mode.')) {
+      stale.push(`${step.name}: frontend-mode gate '${cond}'`);
+    }
+  }
+  return stale;
+}
+
+/**
+ * Bug 1's tombstone: EVERY step downstream of the routing step must be gated on
+ * the routing decision. A deploy step with no `if:` — or one that never mentions
+ * `steps.route.outputs.target` — is exactly the shape that shipped a library to
+ * `wrangler deploy`.
+ */
+function ungatedStepsAfterRouting(wf: Reusable, routeStepId: string): string[] {
+  const routeIdx = wf.steps.findIndex((s) => s.id === routeStepId);
+  if (routeIdx === -1) return ['(no routing step at all)'];
+  return wf.steps
+    .slice(routeIdx + 1)
+    .filter((s) => !s.if?.includes(`steps.${routeStepId}.outputs.target`))
+    .map((s) => `${s.name}: if=${s.if ?? '(none)'}`);
+}
+
+/**
+ * Expand simple `VAR="…"` assignments so that a `[[ -f "$VAR" ]]` TEST names the file
+ * it probes. Without this, `branchOrder` below would be checking where a variable is
+ * *mentioned* rather than where the branch that uses it *sits* — and a script that
+ * hoists `MODE_FILE=…` to the top would pass the order check no matter which branch
+ * actually runs first. That is a guard that guards nothing.
+ *
+ * `$SERVICE_PATH` comes from the step `env:` and is never assigned in-script, so it
+ * stays literal — harmless, since only the trailing filename is inspected.
+ */
+function expandAssignments(script: string): string {
+  const vars = new Map<string, string>();
+  const out: string[] = [];
+  for (const line of script.split('\n')) {
+    const assignment = /^\s*([A-Za-z_][A-Za-z0-9_]*)="?([^"\n]*)"?\s*$/.exec(line);
+    if (assignment && !line.includes('[[')) {
+      vars.set(assignment[1]!, assignment[2]!);
+      out.push(line);
+      continue;
+    }
+    let expanded = line;
+    for (const [name, value] of vars) {
+      expanded = expanded.split(`"$${name}"`).join(`"${value}"`);
+      expanded = expanded.split(`$${name}`).join(value);
+    }
+    out.push(expanded);
+  }
+  return out.join('\n');
+}
+
+/**
+ * The ORDER OF THE BRANCHES, read off the `[[ -f … ]]` tests themselves — not off the
+ * first textual mention of a filename anywhere in the script.
+ *
+ * Returns one entry per file-existence test, in source order: `'frontend-mode'`,
+ * `'wrangler'`, or `unresolved:<line>` when a test probes something this guard cannot
+ * name (which fails the assertion loudly rather than passing vacuously).
+ */
+function branchOrder(script: string): string[] {
+  const order: string[] = [];
+  for (const line of expandAssignments(script).split('\n')) {
+    if (!/\[\[\s*-f\s/.test(line)) continue;
+    if (line.includes('frontend-mode.ts')) order.push('frontend-mode');
+    else if (line.includes('wrangler.toml')) order.push('wrangler');
+    else order.push(`unresolved:${line.trim()}`);
+  }
+  return order;
+}
+
+/**
+ * The routing script must classify by CONTENT: probe the frontend by file FIRST, fall
+ * back to `wrangler.toml`, and emit all four targets.
+ *
+ * WHY THE ORDER IS LOAD-BEARING — and why this guard must survive a script that no
+ * longer has today's bug. Today a static frontend has NO `wrangler.toml`
+ * (`switch-frontend-mode.ts` deletes it), so a reversed order would classify it `skip`
+ * and stop deploying it. That is an outage. But the order stays load-bearing even after
+ * that stops being true: a static frontend that legitimately KEEPS a `wrangler.toml`
+ * (Pages projects accept one for config) is perfectly legal, and a reversed order would
+ * hand it to `wrangler deploy` instead of Pages. `frontend-mode.ts` is the authority on
+ * how a frontend deploys; `wrangler.toml` is only ever the fallback for a non-frontend.
+ * This is the regression the standing guard exists to catch.
+ */
+function routingScriptProblems(script: string): string[] {
+  const problems: string[] = [];
+  const order = branchOrder(script);
+  const modeIdx = order.indexOf('frontend-mode');
+  const wranglerIdx = order.indexOf('wrangler');
+
+  if (modeIdx === -1) problems.push('never probes src/config/frontend-mode.ts');
+  if (wranglerIdx === -1) problems.push('never probes wrangler.toml');
+  for (const entry of order) {
+    if (entry.startsWith('unresolved:')) {
+      problems.push(
+        `a file-existence test does not name the file it probes (${entry.slice(11)}) — ` +
+          'branch order cannot be verified',
+      );
+    }
+  }
+  if (modeIdx !== -1 && wranglerIdx !== -1 && wranglerIdx < modeIdx) {
+    problems.push(
+      'the wrangler.toml BRANCH is tested BEFORE the frontend-mode.ts branch — a static ' +
+        'frontend would be routed to deploy-workers (or, having no wrangler.toml, dropped ' +
+        'entirely). frontend-mode.ts is the authority; wrangler.toml is the fallback.',
+    );
+  }
+  for (const target of ['docker', 'workers', 'static', 'skip']) {
+    if (!new RegExp(`TARGET=${target}\\b`).test(script)) {
+      problems.push(`never emits TARGET=${target}`);
+    }
+  }
+  if (!script.includes('modes/static')) problems.push('never greps modes/static');
+  if (!script.includes('modes/ssr-workers')) {
+    problems.push('never greps modes/ssr-workers');
+  }
+  if (!/::error::.*[Uu]nknown frontend mode/.test(script)) {
+    problems.push('no ::error:: on an unknown frontend mode');
+  }
+  // 3.3: the static branch is reachable for the first time — an empty project
+  // name must fail HERE, not obscurely inside `wrangler pages deploy`.
+  if (!script.includes('PAGES_PROJECT_NAME') || !script.includes('::error::')) {
+    problems.push('no ::error:: when a static target has an empty pages-project-name');
+  }
+  if (!script.includes('target=$TARGET')) problems.push('never writes the target output');
+  return problems;
+}
+
+// ─── Negative fixture — the pre-fix workflow, reconstructed ────────────────────
+
+/**
+ * `gco-release-deploy-staging.yml` AS IT WAS before this phase (both bugs live).
+ * Every guard above must reject it. This is Phase 3 of the suite's protocol: a
+ * guard that cannot fail the known-bad input is not a guard.
+ */
+const BUGGY_WORKFLOW = `
+name: Shared Release - Deploy Staging
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        required: true
+        type: string
+      pages-project-name:
+        required: false
+        type: string
+        default: ''
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect service type
+        id: type
+        run: echo "type=node" >> "$GITHUB_OUTPUT"
+      - name: Detect frontend mode
+        id: frontend-mode
+        if: steps.type.outputs.type == 'node' && startsWith(inputs.service-path, 'frontend/')
+        run: |
+          if grep -q 'modes/static' "$SERVICE_PATH/src/config/frontend-mode.ts"; then
+            echo "mode=static" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy Workers service
+        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode != 'static'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
+      - name: Deploy static Pages
+        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode == 'static'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
+`;
+
+/**
+ * The NAIVE fix for bug 1 that the phase exists to prevent: guard on
+ * `wrangler.toml` alone, ahead of any frontend probe. It looks correct — and it
+ * silently stops deploying every static frontend.
+ */
+const NAIVE_ROUTING_SCRIPT = `
+if [[ "$SERVICE_TYPE" == "go" ]]; then
+  TARGET=docker
+elif [[ -f "$SERVICE_PATH/wrangler.toml" ]]; then
+  TARGET=workers
+else
+  TARGET=skip
+fi
+echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+`;
+
+/**
+ * The regression this file's order check REALLY guards, and the shape a naive check
+ * cannot see: every probe is present, all four targets are emitted, both filenames are
+ * mentioned near the top — but the `wrangler.toml` BRANCH is tested before the
+ * `frontend-mode.ts` branch. A guard that compares first-mention positions passes this
+ * (both variables are hoisted, mode first). A guard that reads the `[[ -f … ]]` tests
+ * catches it. A static frontend carrying a wrangler.toml for Pages config would be
+ * routed to \`wrangler deploy\` here.
+ */
+const REVERSED_BRANCH_SCRIPT = `
+MODE_FILE="$SERVICE_PATH/src/config/frontend-mode.ts"
+WRANGLER_FILE="$SERVICE_PATH/wrangler.toml"
+if [[ "$SERVICE_TYPE" == "go" ]]; then
+  TARGET=docker
+elif [[ -f "$WRANGLER_FILE" ]]; then
+  TARGET=workers
+elif [[ -f "$MODE_FILE" ]]; then
+  if grep -q 'modes/static' "$MODE_FILE"; then
+    TARGET=static
+  elif grep -q 'modes/ssr-workers' "$MODE_FILE"; then
+    TARGET=workers
+  else
+    echo "::error::Unknown frontend mode in $MODE_FILE"
+    exit 1
+  fi
+else
+  TARGET=skip
+fi
+if [[ "$TARGET" == "static" && -z "$PAGES_PROJECT_NAME" ]]; then
+  echo "::error::pages-project-name is empty"
+  exit 1
+fi
+echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+`;
+
+// ─── Suite ────────────────────────────────────────────────────────────────────
+
+describe('T1 — release deploy routes by content, not by name [T1]', () => {
+  let release: Reusable;
+  let workersDeploy: Reusable;
+  let workersCi: Reusable;
+
+  beforeAll(async () => {
+    release = await loadReusable('gco-release-deploy-staging.yml');
+    workersDeploy = await loadReusable('gco-workers-deploy.yml');
+    workersCi = await loadReusable('gco-workers-ci.yml');
+  });
+
+  it('no-op guard — the three reusables really parsed (steps + inputs found)', () => {
+    expect(release.steps.length).toBeGreaterThan(5);
+    expect(workersDeploy.steps.length).toBeGreaterThan(3);
+    expect(workersCi.steps.length).toBeGreaterThan(5);
+    expect(release.inputs.size).toBeGreaterThan(0);
+  });
+
+  // ── Bug 2 — the path predicate is gone, for good ───────────────────────────
+
+  it('bug 2 tombstone — `startsWith(inputs.service-path` appears nowhere in the file', () => {
+    expect(
+      SERVICE_PATH_PREDICATE_RE.test(release.raw),
+      'gco-release-deploy-staging.yml re-couples routing to a path NAME. A flat ' +
+        '`frontend` (gco-iam) does not match `frontend/`, so a static site would be ' +
+        'routed to deploy-workers. Detect the frontend by FILE.',
+    ).toBe(false);
+  });
+
+  it('bug 2 tombstone — no `if:` routes on service type or the old frontend-mode step', () => {
+    expect(staleRoutingPredicates(release)).toEqual([]);
+  });
+
+  // ── Bug 1 — one classification step, and everything downstream gates on it ──
+
+  it('a single routing step (`id: route`) classifies the released path by content', () => {
+    const route = release.steps.find((s) => s.id === 'route');
+    expect(route, 'no step with `id: route`').toBeDefined();
+    expect(routingScriptProblems(route!.run ?? '')).toEqual([]);
+  });
+
+  it('bug 1 tombstone — every step after routing gates on `steps.route.outputs.target`', () => {
+    expect(
+      ungatedStepsAfterRouting(release, 'route'),
+      'an ungated step downstream of routing is exactly how a released LIBRARY ' +
+        '(package.json, no wrangler.toml) reached `wrangler deploy`',
+    ).toEqual([]);
+  });
+
+  it('each of the four targets owns exactly the right step', () => {
+    const gateOf = (name: string): string | undefined =>
+      release.steps.find((s) => s.name === name)?.if;
+
+    expect(gateOf('Deploy Go service')).toBe("steps.route.outputs.target == 'docker'");
+    expect(gateOf('Deploy Workers service')).toBe(
+      "steps.route.outputs.target == 'workers'",
+    );
+    expect(gateOf('Deploy static Pages')).toBe("steps.route.outputs.target == 'static'");
+    // A `skip` path must run ZERO steps after routing — including metadata derivation.
+    expect(gateOf('Derive release metadata')).toBe("steps.route.outputs.target != 'skip'");
+    // Artifact steps serve BOTH deployable node targets — a static frontend still
+    // needs its dist/ archive before Pages can publish it.
+    for (const step of ['Download and verify artifact', 'Extract artifact']) {
+      const gate = gateOf(step) ?? '';
+      expect(gate, `${step} must run for workers`).toContain(
+        "steps.route.outputs.target == 'workers'",
+      );
+      expect(gate, `${step} must run for static too`).toContain(
+        "steps.route.outputs.target == 'static'",
+      );
+    }
+  });
+
+  // ── 3.3 — pages-project-name stays OPTIONAL ────────────────────────────────
+
+  it('`pages-project-name` is still `required: false` with `default: \'\'`', () => {
+    const input = release.inputs.get('pages-project-name');
+    expect(input, 'the input was removed').toBeDefined();
+    expect(
+      input!.required,
+      'making pages-project-name required breaks EVERY existing worker-only and Go-only ' +
+        '@v1 consumer at workflow-compile time the moment the v1 tag moves. The empty-value ' +
+        'check belongs in the routing step, at runtime, on the one path that needs it.',
+    ).toBe(false);
+    expect(input!.default).toBe('');
+  });
+
+  it('the scaffolded caller passes `pages-project-name` — the static branch is now reachable', async () => {
+    const tpl = await readFile(
+      path.join(
+        DEVKIT_ROOT,
+        'tools/create-gco-app/templates/.github/workflows/common/release.yml.eta',
+      ),
+      'utf-8',
+    );
+    expect(tpl).toContain(
+      "pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}",
+    );
+  });
+
+  // ── 3.5 — smoke-check ──────────────────────────────────────────────────────
+
+  it('both deploy reusables expose `smoke-check-urls` and call the smoke-check action', () => {
+    for (const wf of [release, workersDeploy]) {
+      const input = wf.inputs.get('smoke-check-urls');
+      expect(input, `${wf.file}: no smoke-check-urls input`).toBeDefined();
+      expect(input!.required, `${wf.file}: smoke-check-urls must be optional`).toBe(false);
+      expect(input!.default).toBe('');
+
+      const smoke = wf.steps.find((s) => s.uses?.includes('/.github/actions/smoke-check@'));
+      expect(smoke, `${wf.file}: no smoke-check step`).toBeDefined();
+      expect(
+        smoke!.if,
+        `${wf.file}: the smoke step must be skipped when no URLs are supplied`,
+      ).toContain("inputs.smoke-check-urls != ''");
+    }
+    // The release reusable must ALSO not smoke-test a path it never deployed.
+    const releaseSmoke = release.steps.find((s) =>
+      s.uses?.includes('/.github/actions/smoke-check@'),
+    );
+    expect(releaseSmoke!.if).toContain("steps.route.outputs.target != 'skip'");
+  });
+
+  it('the smoke-check composite exists in devkit and takes a `urls` input', async () => {
+    const action = parseYaml(
+      await readFile(
+        path.join(DEVKIT_ROOT, '.github/actions/smoke-check/action.yml'),
+        'utf-8',
+      ),
+    ) as { inputs?: Record<string, unknown>; runs?: { using?: string } };
+    expect(action.runs?.using).toBe('composite');
+    expect(Object.keys(action.inputs ?? {})).toContain('urls');
+  });
+
+  // ── 3.7 — concurrency ──────────────────────────────────────────────────────
+
+  it('every deploy reusable shares ONE concurrency scheme keyed on service + environment', async () => {
+    // §12 is about the TARGET, not about which workflow got there first. The release path
+    // (`gco-release-deploy-staging.yml`) and the manual dispatch paths (`gco-workers-deploy.yml`,
+    // `gco-go-deploy.yml`) deploy the same service to the same environment with the same
+    // composite action. A workflow-specific prefix (`go-deploy-…` vs `deploy-…`) puts them in
+    // DIFFERENT groups — so a release and a manual dispatch of the same Go service run
+    // concurrently and two `deploy-docker` sessions race the same container on the same VPS.
+    // Identical group strings are the whole mechanism; this asserts they stay identical.
+    const goDeploy = await loadReusable('gco-go-deploy.yml');
+    const groups = new Set<string>();
+
+    for (const wf of [release, workersDeploy, goDeploy]) {
+      const group = wf.concurrency?.group;
+      expect(group, `${wf.file}: no concurrency group (core/rules/devops/cicd.md §12)`).toBeDefined();
+      expect(group).toContain('inputs.service-path');
+      expect(group).toContain('inputs.environment');
+      expect(
+        wf.concurrency?.cancelInProgress,
+        `${wf.file}: an in-progress deploy must never be cancelled`,
+      ).toBe(false);
+      groups.add(group!);
+    }
+
+    expect(
+      [...groups],
+      'the three deploy reusables must produce the SAME group string for the same ' +
+        'service+environment, or they do not serialize against each other',
+    ).toEqual(['deploy-${{ inputs.service-path }}-${{ inputs.environment }}']);
+  });
+
+  // ── 3.6 — the OpenAPI gate ─────────────────────────────────────────────────
+
+  it('`gco-workers-ci.yml` gates `openapi:codegen:check` on `has-openapi` (default true)', () => {
+    const input = workersCi.inputs.get('has-openapi');
+    expect(input, 'no has-openapi input').toBeDefined();
+    expect(input!.type).toBe('boolean');
+    expect(
+      input!.default,
+      'the default MUST stay true — every scaffolded worker ships openapi:codegen:check, ' +
+        'and a false default would silently stop running it for all of them',
+    ).toBe(true);
+    expect(input!.required).toBe(false);
+
+    const generate = workersCi.steps.find((s) => s.name === 'Generate check');
+    expect(generate, 'no `Generate check` step').toBeDefined();
+    expect(generate!.run).toContain('openapi:codegen:check');
+    expect(generate!.if).toContain('inputs.has-openapi');
+  });
+
+  // ── Negatives — every guard must reject the known-bad input ────────────────
+
+  it('negative — the guards reject the PRE-FIX workflow (both bugs)', () => {
+    const buggy = parseReusable('buggy.yml', BUGGY_WORKFLOW);
+
+    expect(SERVICE_PATH_PREDICATE_RE.test(buggy.raw)).toBe(true);
+    expect(staleRoutingPredicates(buggy).length).toBeGreaterThan(0);
+    expect(buggy.steps.find((s) => s.id === 'route')).toBeUndefined();
+    expect(ungatedStepsAfterRouting(buggy, 'route')).toEqual(['(no routing step at all)']);
+    expect(buggy.concurrency).toBeUndefined();
+    expect(buggy.inputs.has('smoke-check-urls')).toBe(false);
+  });
+
+  it('negative — the guards reject the NAIVE `no wrangler.toml ⇒ skip` fix', () => {
+    // This is the fix that trades a misroute for an outage: it would classify every
+    // STATIC frontend (which has no wrangler.toml by design) as not deployable.
+    const problems = routingScriptProblems(NAIVE_ROUTING_SCRIPT);
+    expect(problems).toContain('never probes src/config/frontend-mode.ts');
+    expect(problems.some((p) => p.includes('never emits TARGET=static'))).toBe(true);
+  });
+
+  it('negative — the ORDER check rejects a reversed branch even when both probes exist', () => {
+    // The shape a first-mention check cannot see: both filenames are hoisted to the top
+    // (mode first), every target is emitted, the ::error::s are in place — but the
+    // wrangler.toml BRANCH is tested first. This is the assertion the order guard exists
+    // for; if it ever stops failing here, the guard has gone vacuous.
+    const problems = routingScriptProblems(REVERSED_BRANCH_SCRIPT);
+    expect(
+      problems.some((p) => p.includes('BRANCH is tested BEFORE')),
+      `expected a branch-order violation, got: ${JSON.stringify(problems)}`,
+    ).toBe(true);
+    // …and it must fail for THAT reason alone — no missing probe, no missing target.
+    expect(problems).not.toContain('never probes src/config/frontend-mode.ts');
+    expect(problems).not.toContain('never probes wrangler.toml');
+    expect(problems.some((p) => p.startsWith('never emits'))).toBe(false);
+
+    // The order is read off the `-f` TESTS, not off the hoisted assignments: this script
+    // mentions frontend-mode.ts FIRST (line 1) yet tests wrangler.toml FIRST.
+    expect(REVERSED_BRANCH_SCRIPT.indexOf('frontend-mode.ts')).toBeLessThan(
+      REVERSED_BRANCH_SCRIPT.indexOf('wrangler.toml'),
+    );
+    expect(branchOrder(REVERSED_BRANCH_SCRIPT)).toEqual(['wrangler', 'frontend-mode']);
+  });
+
+  it('the real routing script tests the frontend-mode branch before the wrangler branch', () => {
+    const route = release.steps.find((s) => s.id === 'route');
+    expect(branchOrder(route!.run ?? '')).toEqual(['frontend-mode', 'wrangler']);
+  });
+
+  it('negative — an ungated deploy step is caught even when routing exists', () => {
+    const halfFixed = parseReusable(
+      'half-fixed.yml',
+      `
+jobs:
+  deploy:
+    steps:
+      - name: Detect deploy target
+        id: route
+        run: echo "target=workers" >> "$GITHUB_OUTPUT"
+      - name: Deploy Workers service
+        if: steps.type.outputs.type == 'node'
+        uses: x@v1
+`,
+    );
+    expect(ungatedStepsAfterRouting(halfFixed, 'route')).toEqual([
+      "Deploy Workers service: if=steps.type.outputs.type == 'node'",
+    ]);
+    expect(staleRoutingPredicates(halfFixed).length).toBeGreaterThan(0);
+  });
+});

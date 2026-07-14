@@ -2,7 +2,8 @@ name: Shared Release - Deploy Staging
 
 # Reusable workflow to deploy a single just-released service to staging.
 # Skips artifact/image validation — called immediately after upload-artifacts in the same pipeline.
-# Auto-detects service type and frontend mode to route to the correct deploy action.
+# A single classification step (`route`) decides the deploy target from what the released path
+# ACTUALLY CONTAINS — never from its name. See the `Detect deploy target` step for the rules.
 
 on:
   workflow_call:
@@ -21,7 +22,16 @@ on:
         type: string
         default: ''
       pages-project-name:
-        description: 'Cloudflare Pages project name for static frontend deploys. Leave empty for non-static.'
+        description: >-
+          Cloudflare Pages project name for static frontend deploys. Leave empty for non-static.
+          MUST stay optional: every caller pins @v1, so making it required would fail every
+          worker-only and Go-only consumer at workflow-compile time. A static frontend with an
+          empty value fails loudly in the routing step instead.
+        required: false
+        type: string
+        default: ''
+      smoke-check-urls:
+        description: 'Newline-separated URLs to curl after a successful deploy. Empty (default) skips the check.'
         required: false
         type: string
         default: ''
@@ -33,6 +43,12 @@ on:
 
 permissions:
   contents: read
+
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy.
+concurrency:
+  group: deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -59,8 +75,56 @@ jobs:
             exit 1
           fi
 
+      # Classification, not naming. A released path is deployable iff it CONTAINS the thing that
+      # makes it deployable:
+      #   go.mod                      → docker      (deploy-docker)
+      #   src/config/frontend-mode.ts → static|workers, per the mode it declares (never per its path
+      #                                 shape — a flat `frontend` and a nested `frontend/main` are
+      #                                 both frontends; core/rules/frontend/cicd.md §2)
+      #   wrangler.toml               → workers     (deploy-workers)
+      #   none of the above           → skip        (a plain library: released, never deployed)
+      # A STATIC frontend has NO wrangler.toml by design (switch-frontend-mode.ts deletes it) and is
+      # still deployable — via Pages. So `wrangler.toml` is checked AFTER the frontend probe, never
+      # as a blanket deployability guard.
+      - name: Detect deploy target
+        id: route
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          SERVICE_TYPE: ${{ steps.type.outputs.type }}
+          PAGES_PROJECT_NAME: ${{ inputs.pages-project-name }}
+        run: |
+          MODE_FILE="$SERVICE_PATH/src/config/frontend-mode.ts"
+          if [[ "$SERVICE_TYPE" == "go" ]]; then
+            TARGET=docker
+          elif [[ -f "$MODE_FILE" ]]; then
+            if grep -q 'modes/static' "$MODE_FILE"; then
+              TARGET=static
+            elif grep -q 'modes/ssr-workers' "$MODE_FILE"; then
+              TARGET=workers
+            else
+              echo "::error::Unknown frontend mode in $MODE_FILE — expected modes/static or modes/ssr-workers"
+              exit 1
+            fi
+          elif [[ -f "$SERVICE_PATH/wrangler.toml" ]]; then
+            TARGET=workers
+          else
+            TARGET=skip
+            echo "::notice::$SERVICE_PATH has no go.mod, no wrangler.toml and no src/config/frontend-mode.ts — not deployable, skipping"
+          fi
+
+          # Fail loudly HERE, not obscurely inside `wrangler pages deploy`.
+          if [[ "$TARGET" == "static" && -z "$PAGES_PROJECT_NAME" ]]; then
+            echo "::error::$SERVICE_PATH is a static frontend but pages-project-name is empty. Set the CLOUDFLARE_PAGES_PROJECT_NAME repository variable and pass it to this workflow."
+            exit 1
+          fi
+
+          echo "Deploy target for $SERVICE_PATH: $TARGET"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+
       - name: Derive release metadata
         id: meta
+        if: steps.route.outputs.target != 'skip'
         shell: bash
         env:
           SERVICE_PATH: ${{ inputs.service-path }}
@@ -83,25 +147,10 @@ jobs:
           echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "tag=${COMPONENT}-v${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Detect frontend mode
-        id: frontend-mode
-        if: steps.type.outputs.type == 'node' && startsWith(inputs.service-path, 'frontend/')
-        shell: bash
-        env:
-          SERVICE_PATH: ${{ inputs.service-path }}
-        run: |
-          if grep -q 'modes/static' "$SERVICE_PATH/src/config/frontend-mode.ts"; then
-            echo "mode=static" >> "$GITHUB_OUTPUT"
-          elif grep -q 'modes/ssr-workers' "$SERVICE_PATH/src/config/frontend-mode.ts"; then
-            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
-          fi
-
       # --- Go deploy ---
 
       - name: Deploy Go service
-        if: steps.type.outputs.type == 'go'
+        if: steps.route.outputs.target == 'docker'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-docker@v1
         with:
           project-name: ${{ steps.meta.outputs.component }}
@@ -109,10 +158,10 @@ jobs:
           ssh-host: ${{ inputs.vps-host }}
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
-      # --- Node deploy (workers and SSR frontends) ---
+      # --- Node deploy (workers, SSR frontends, and static frontends) ---
 
       - name: Download and verify artifact
-        if: steps.type.outputs.type == 'node'
+        if: steps.route.outputs.target == 'workers' || steps.route.outputs.target == 'static'
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
         with:
           release-tag: ${{ steps.meta.outputs.tag }}
@@ -122,7 +171,7 @@ jobs:
           github-repository: ${{ github.repository }}
 
       - name: Extract artifact
-        if: steps.type.outputs.type == 'node'
+        if: steps.route.outputs.target == 'workers' || steps.route.outputs.target == 'static'
         env:
           PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
           VERSION: ${{ steps.meta.outputs.version }}
@@ -133,7 +182,7 @@ jobs:
           tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
 
       - name: Deploy Workers service
-        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode != 'static'
+        if: steps.route.outputs.target == 'workers'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.service-path }}
@@ -141,10 +190,16 @@ jobs:
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Deploy static Pages
-        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode == 'static'
+        if: steps.route.outputs.target == 'static'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
         with:
           project-name: ${{ inputs.pages-project-name }}
           directory: ${{ inputs.service-path }}/dist
           environment: ${{ inputs.environment }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Post-deploy smoke check
+        if: inputs.smoke-check-urls != '' && steps.route.outputs.target != 'skip'
+        uses: galanov-and-co/gco-devkit/.github/actions/smoke-check@v1
+        with:
+          urls: ${{ inputs.smoke-check-urls }}

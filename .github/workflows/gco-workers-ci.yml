@@ -16,6 +16,14 @@ on:
         required: false
         type: string
         default: '25'
+      has-openapi:
+        description: >-
+          Whether this worker owns an OpenAPI surface (runs openapi:codegen:check in lint).
+          Default true preserves the behaviour every scaffolded worker relies on; a worker with
+          no OpenAPI surface sets false rather than growing a script it does not need.
+        required: false
+        type: boolean
+        default: true
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -150,6 +158,7 @@ jobs:
         run: pnpm run lint:tsc
 
       - name: Generate check
+        if: ${{ inputs.has-openapi }}
         run: pnpm run openapi:codegen:check
 
       - name: Code lint
