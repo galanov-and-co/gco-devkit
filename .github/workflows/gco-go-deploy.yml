@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       vps-host:
-        description: 'Deploy target VPS hostname or IP (passed explicitly since vars.* do not cross repo boundaries)'
+        description: 'Deploy target VPS hostname or IP — public config, declared as an explicit input so the contract is validated and self-documenting (feed it from vars.VPS_HOST)'
         required: true
         type: string
     secrets:

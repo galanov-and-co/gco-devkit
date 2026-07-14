@@ -16,8 +16,7 @@ permissions:
 jobs:
   release:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
-    secrets:
-      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+    secrets: inherit
 
   upload-release-artifacts:
     name: Upload Release Artifacts (${{ matrix.path }})
@@ -75,6 +74,4 @@ jobs:
       service-path: ${{ matrix.path }}
       environment: staging
       vps-host: ${{ vars.STAGING_VPS_HOST }}
-    secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+    secrets: inherit

@@ -10,9 +10,13 @@ name: Mobile - Deploy
 # JS/asset-only fixes. Per-type workflow — one file serves every mobile app in
 # the project (choose via the service-path input), mirroring worker/go deploys.
 #
-# Binaries build on EAS infrastructure (§5.12) — this workflow needs the
-# EXPO_TOKEN secret; the Sentry steps need SENTRY_AUTH_TOKEN / SENTRY_ORG /
-# SENTRY_PROJECT. Production store submission uses EAS Submit (--auto-submit).
+# Binaries build on EAS infrastructure (§5.12) — the reusable needs the
+# EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets, both shared org secrets reached via
+# `secrets: inherit`. SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG
+# (core/rules/secrets.md §2), so they travel as INPUTS fed from repo `vars.*` —
+# set `SENTRY_ORG` and `SENTRY_PROJECT` under Settings → Secrets and variables →
+# Actions → Variables. Production store submission uses EAS Submit
+# (--auto-submit).
 
 on:
   workflow_dispatch:
@@ -41,6 +45,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 concurrency:
   # Never cancel an in-flight deploy (cicd.md §12).
@@ -55,8 +60,6 @@ jobs:
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
       publish-ota: ${{ inputs.publish-ota }}
-    secrets:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+      sentry-org: ${{ vars.SENTRY_ORG }}
+      sentry-project: ${{ vars.SENTRY_PROJECT }}
+    secrets: inherit

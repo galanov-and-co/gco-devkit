@@ -43,6 +43,7 @@ import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
+import { templateDestPath } from './scaffold/template-path.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -109,11 +110,6 @@ async function collectFiles(dir: string): Promise<string[]> {
 
   await walk(dir, '');
   return results;
-}
-
-/** Strip the `.eta` extension from a path if present. */
-function stripEta(filePath: string): string {
-  return filePath.endsWith('.eta') ? filePath.slice(0, -4) : filePath;
 }
 
 // ─── Files to skip during root scaffold (assembled dynamically) ───────────────
@@ -205,7 +201,7 @@ async function scaffoldRoot(
     if (ROOT_SKIP_ALWAYS.has(relPath)) continue;
     if (relPath.startsWith('packages/openapi/') && !hasOpenapiConsumer) continue;
 
-    const destRelPath = stripEta(relPath);
+    const destRelPath = templateDestPath(relPath);
     const srcPath = path.join(rootTemplateDir, relPath);
     const destPath = path.join(targetDir, destRelPath);
 

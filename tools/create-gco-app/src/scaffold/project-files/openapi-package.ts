@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../../engine/template.js';
 import type { TemplateContext } from '../../engine/template.js';
 import { updateWorkspacePackage } from './workspace.js';
+import { templateDestPath } from '../template-path.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -52,11 +53,6 @@ async function collectFiles(dir: string): Promise<string[]> {
   }
   await walk(dir, '');
   return results.sort();
-}
-
-/** Strip a trailing `.eta` extension. */
-function stripEta(filePath: string): string {
-  return filePath.endsWith('.eta') ? filePath.slice(0, -4) : filePath;
 }
 
 /**
@@ -100,7 +96,7 @@ export async function renderOpenapiPackage(
   const written: string[] = [];
   for (const relPath of await collectFiles(templateDir)) {
     if (path.basename(relPath) === '.gitkeep') continue;
-    const destRelPath = stripEta(relPath);
+    const destRelPath = templateDestPath(relPath);
     // On re-renders, only `config.yaml` is re-emitted; every other file is a
     // component-graph-independent stub and stays untouched.
     if (alreadyRendered && destRelPath !== CONFIG_YAML_REL) continue;

@@ -45,4 +45,3 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-semgrep.yml@v1
     with:
       scan-paths: "<% const scanPaths = it.components.filter(c => c.type === 'frontend' || c.type === 'worker' || c.type === 'mobile').map(c => c.path + '/').join(' ') %><%= scanPaths ? scanPaths + ' ' : '' %>packages/ utils/"
-    secrets: inherit

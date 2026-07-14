@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 concurrency:
   group: mobile-<%= it.componentName %>-${{ github.ref }}

@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 <% const frontendComps = it.components.filter(c => c.type === 'frontend'); -%>
 jobs:

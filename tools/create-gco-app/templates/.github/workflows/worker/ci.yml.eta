@@ -28,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 concurrency:
   group: worker-<%= it.componentName %>-${{ github.ref }}

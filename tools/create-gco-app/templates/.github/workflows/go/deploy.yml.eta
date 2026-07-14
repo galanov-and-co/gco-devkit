@@ -35,5 +35,4 @@ jobs:
       version: ${{ inputs.version }}
       project-name: ${{ vars.PROJECT_NAME || '<%= it.projectName %>' }}
       vps-host: ${{ vars.VPS_HOST }}
-    secrets:
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+    secrets: inherit
