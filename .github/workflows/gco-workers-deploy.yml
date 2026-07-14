@@ -177,6 +177,6 @@ jobs:
 
       - name: Post-deploy smoke check
         if: inputs.smoke-check-urls != ''
-        uses: galanov-and-co/gco-devkit/.github/actions/smoke-check@dd3ee9b59ccebba6c89abceef3b30c53ad8bc096
+        uses: galanov-and-co/gco-devkit/.github/actions/smoke-check@v1
         with:
           urls: ${{ inputs.smoke-check-urls }}
