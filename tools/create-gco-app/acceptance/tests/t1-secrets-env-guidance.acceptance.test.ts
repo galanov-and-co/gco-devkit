@@ -13,7 +13,7 @@
  *    secrets pointed at `expo-secure-store` + the wiki secrets doc.
  *  - worker `.dev.vars.example` — runtime-secret keys by name, no values;
  *    production values noted as Cloudflare Worker secrets + the wiki secrets doc.
- *  - README — guidance to author `<product>/overview/secrets.md` in gco-wiki and
+ *  - README — guidance to author `<product>/overview/config-and-secrets.md` in gco-wiki and
  *    onboard the product as a wiki member.
  *  - NO per-repo `SECRETS.md` is emitted anywhere.
  *  - NO secret VALUES appear in any emitted env template.
@@ -36,7 +36,7 @@ import {
 } from '../harness/index.js';
 
 /** The product-listing pointer every aligned template + the README must carry. */
-const WIKI_SECRETS_POINTER = 'overview/secrets.md';
+const WIKI_SECRETS_POINTER = 'overview/config-and-secrets.md';
 
 /**
  * Active (uncommented) `KEY=value` assignments in an env/dotenv file, as
@@ -158,16 +158,25 @@ describe('T1 — secrets env-template alignment + wiki-catalog guidance [T1]', (
     expect(content).toContain('!.dev.vars.example');
   });
 
-  it('README — guidance to author the product secrets doc in gco-wiki + onboard as a member', async () => {
+  it('README — guidance to author the product config-and-secrets catalog + onboard as a member', async () => {
     const dir = scaffolds.get('frontend-only')!.projectDir;
     const readme = await readFile(path.join(dir, 'README.md'), 'utf-8');
 
-    // Points at the product's own values-free secrets listing (project name is
-    // the wiki section name — the generated scaffold's project is 'acceptance-app').
+    // Points at the product's own values-free catalog (project name is the wiki
+    // section name — the generated scaffold's project is 'acceptance-app').
     expect(readme).toContain(`acceptance-app/${WIKI_SECRETS_POINTER}`);
     // Names the centralized corpus + the wiki-member onboarding.
     expect(readme).toContain('gco-wiki');
     expect(readme.toLowerCase()).toContain('secrets');
+
+    // The catalog covers public config too — one list, sensitivity as a column.
+    // A README that only ever says "secrets" would send the owner back to the
+    // split catalog this convention exists to remove.
+    expect(readme.toLowerCase()).toContain('public config');
+    // The variables an owner must provision are named, split by plane: SENTRY_ORG
+    // is inherited from the org, SENTRY_PROJECT is theirs to set.
+    expect(readme).toContain('SENTRY_ORG');
+    expect(readme).toContain('SENTRY_PROJECT');
   });
 
   it('no per-repo SECRETS.md is emitted in any scaffold', async () => {

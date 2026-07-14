@@ -16,4 +16,4 @@
 #
 # This product's secrets — name, tier, where each value lives, and how to
 # regenerate — are recorded (values-free) in its gco-wiki secrets listing,
-# <product>/overview/secrets.md.
+# <product>/overview/config-and-secrets.md.

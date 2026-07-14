@@ -12,46 +12,64 @@ via the `gco-wiki-mcp` MCP server: `core/` holds universal standards and this pr
 `orient()`, then discover and load knowledge via `docsIndex("<%= it.projectName %>")` → `docs()`. Humans browse the
 checkout at `../gco-wiki/wiki/` — this project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
-## Secrets
+## Config & Secrets
 
-This project's secrets are catalogued in the centralized `gco-wiki` corpus, never
-committed to this repo (there is no `SECRETS.md`). Before wiring any secret:
+Every environment value this project needs — public config **and** secrets — is
+catalogued in one place in the centralized `gco-wiki` corpus, never committed to
+this repo (there is no `SECRETS.md`). Sensitivity is a column in that table, not a
+reason to keep two lists: the question a catalog answers is *what does this need,
+where does the value live, and who provisions it* — which does not depend on how
+secret the answer is.
 
-1. **Author a values-free secrets listing** at `<%= it.projectName %>/overview/secrets.md`
-   in gco-wiki — one row per secret: name, tier, where the value lives, how to
-   regenerate. Never a value.
+1. **Author the catalog** at `<%= it.projectName %>/overview/config-and-secrets.md`
+   in gco-wiki — one row per variable: name, tier (public config / deploy-CI /
+   runtime), store, who provisions it, how to regenerate. **Never a value.**
 2. **Onboard this project as a wiki member** — its `<%= it.projectName %>/` section plus a
    `wiki/INDEX.md` entry. `create-gco-app` seeds the section stub when a `gco-wiki`
-   checkout is reachable; add the `overview/secrets.md` listing yourself.
+   checkout is reachable; add the `overview/config-and-secrets.md` catalog yourself.
+
+The `.env.example` files in this repo are **not** that catalog — they are the
+runtime templates you copy to run the app locally. They cannot be the catalog: a CI
+secret and a `vars.*` never appear in them, and those are precisely the values
+somebody has to go and create by hand.
 
 Store values in their native stores, never in git: shared CI secrets in a GitHub
-**organization** Actions secret; per-service runtime secrets in Cloudflare Worker
-secrets (`wrangler secret`); on-device secrets in `expo-secure-store`. Public
-config (`EXPO_PUBLIC_*`, the Sentry DSN, `SENTRY_ORG` / `SENTRY_PROJECT`) is
-committed or set as workflow `env` / `vars.*`. See `core/rules/secrets.md` for
-the full convention.
+**organization** secret; per-service runtime secrets in Cloudflare Worker secrets
+(`wrangler secret`); on-device secrets in `expo-secure-store`. See
+`core/rules/secrets.md` for the full convention.
 
 The emitted workflows are born compliant: they reference each shared secret by
 name (resolved from the organization secret — never redefine one as a repo
 secret), pass secrets to the shared `gco-*` reusables with `secrets: inherit`,
 and carry no values.
 
-### Repository variables to set
+### Variables to set
 
-Public config reaches CI as an Actions **variable**, not a secret — Settings →
-Secrets and variables → Actions → **Variables**:
+Public config reaches CI as an Actions **variable**, not a secret. The plane
+depends on the *value*, not the name: if every project would set the same value it
+belongs at the organization and you inherit it for free; if it differs per project
+it is yours to set.
+
+**Inherited from the organization — nothing to do** (org → Settings → Secrets and
+variables → Actions → Variables):
+
+| Variable | Why it is shared |
+|---|---|
+| `SENTRY_ORG` | One Sentry org for the whole portfolio |
+
+**Set on this repo** — Settings → Secrets and variables → Actions → **Variables**:
 
 | Variable | Needed by |
 |---|---|
 | `CLOUDFLARE_PAGES_PROJECT_NAME` | frontend staging deploy |
 | `PROJECT_NAME` | Go service deploy |
 | `VPS_HOST` / `STAGING_VPS_HOST` | Go + release staging deploys |
-| `SENTRY_ORG` / `SENTRY_PROJECT` | mobile deploy (Sentry release + source maps) |
+| `SENTRY_PROJECT` | mobile deploy (one Sentry project per app) |
 | `PREVIEW_URL` | frontend CI (preview-deployment checks) |
 
 An unset variable resolves to an **empty string** and the workflow keeps going with
 a blank value rather than failing — so set each one the components you scaffolded
-actually use.
+actually use, and record them all in the catalog above.
 
 ### GitHub Packages read access
 

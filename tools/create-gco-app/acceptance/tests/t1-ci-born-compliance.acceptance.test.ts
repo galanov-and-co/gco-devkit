@@ -11,7 +11,7 @@
  *
  *  (a) SHARED SECRETS BY NAME — every `secrets.<NAME>` an emitted workflow
  *      references is either the built-in `GITHUB_TOKEN` or one of the 8 shared
- *      secrets in the registry (`infra/overview/shared-secrets.md`), resolved
+ *      secrets in the registry (`infra/overview/shared-config-and-secrets.md`), resolved
  *      from the organization secret. No emitted workflow REDEFINES a shared
  *      secret locally (no `on.workflow_call.secrets` naming one, no explicit
  *      `secrets:` mapping into a reusable).
@@ -58,7 +58,7 @@ import {
 // ─── The convention, as data ─────────────────────────────────────────────────
 
 /**
- * The 8 shared secrets of the registry (`infra/overview/shared-secrets.md`).
+ * The 8 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
  * Each becomes ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate. Names are load-bearing — the Phase 6 org-secret
  * cutover is settings-only precisely because these references stay identical.
