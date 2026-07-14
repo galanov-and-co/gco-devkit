@@ -10,19 +10,33 @@
  * catch a violation introduced by conditional template logic:
  *
  *  (a) SHARED SECRETS BY NAME — every `secrets.<NAME>` an emitted workflow
- *      references is either the built-in `GITHUB_TOKEN` or one of the 8 shared
+ *      references is either the built-in `GITHUB_TOKEN` or one of the 9 shared
  *      secrets in the registry (`infra/overview/shared-config-and-secrets.md`), resolved
  *      from the organization secret. No emitted workflow REDEFINES a shared
  *      secret locally (no `on.workflow_call.secrets` naming one, no explicit
  *      `secrets:` mapping into a reusable).
- *  (b) PACKAGES-READ — a workflow whose reachable devkit reusables install
- *      `@galanov-and-co/*` (or pull a private ghcr.io image) declares
- *      `permissions: packages: read`. This is not decoration: GitHub lets a
- *      called workflow only MAINTAIN OR REDUCE the caller's token scopes, never
- *      elevate them, so a caller that omits `packages: read` strips it from the
- *      reusable that runs `pnpm install` and the install 403s. Auth is the
- *      built-in `GITHUB_TOKEN` + the per-package "Manage Actions access" grant
- *      (documented in the emitted README) — never a PAT, never an org secret.
+ *  (b) PACKAGE AUTH IS THE ORGANIZATION SECRET — `@galanov-and-co/*` packages are
+ *      unlinked (`repository: null`), so the built-in `GITHUB_TOKEN` — scoped to
+ *      its own repo — cannot read them at any permission level. Auth is the
+ *      organization secret `PACKAGES_READ_TOKEN` (a classic `read:packages` PAT),
+ *      and it reaches the install by ONE route: the thin caller inherits it, the
+ *      reusable declares it and maps it at workflow-level `env:` as
+ *      `GH_PACKAGES_TOKEN`, and `setup-node-pnpm` reads that from the job env
+ *      (a composite cannot read the `secrets` context). Three sub-properties:
+ *        (b1) npm install — a caller whose reachable reusable declares
+ *             `PACKAGES_READ_TOKEN` MUST pass `secrets: inherit`, and that
+ *             reusable MUST map it at workflow-level `env:`.
+ *        (b2) private GHCR pull — a `docker/login-action` against ghcr.io that
+ *             pulls a `galanov-and-co/*` image (the vrt-runner) MUST authenticate
+ *             with `secrets.PACKAGES_READ_TOKEN`, never `secrets.GITHUB_TOKEN`:
+ *             that image is unlinked too, so it is the same failure in the other
+ *             registry.
+ *        (b3) `packages: read` is now a FAILURE almost everywhere. Exactly ONE
+ *             legitimate case survives: a job that inspects a REPO-LINKED ghcr.io
+ *             image the calling repo itself published (`go/deploy.yml` →
+ *             `gco-go-deploy.yml`), where the built-in token really does work.
+ *             Anywhere else the scope authorizes nothing and violates least
+ *             privilege (`core/rules/devops/cicd.md` §7).
  *  (c) PUBLIC CONFIG IS NOT A SECRET — `SENTRY_ORG` / `SENTRY_PROJECT` (and the
  *      other public-config vars) NEVER appear as `secrets.*`. They are public
  *      config (`core/rules/secrets.md` §2) and reach the mobile deploy reusable
@@ -58,7 +72,7 @@ import {
 // ─── The convention, as data ─────────────────────────────────────────────────
 
 /**
- * The 8 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
+ * The 9 shared secrets of the registry (`infra/overview/shared-config-and-secrets.md`).
  * Each becomes ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate. Names are load-bearing — the Phase 6 org-secret
  * cutover is settings-only precisely because these references stay identical.
@@ -72,10 +86,35 @@ const SHARED_SECRETS = [
   'RELEASE_PLEASE_TOKEN',
   'GOOGLE_PSI_API_KEY',
   'LHCI_GITHUB_APP_TOKEN',
+  'PACKAGES_READ_TOKEN',
 ] as const;
 
 /** The built-in Actions token — auto-provided, never a stored/managed secret. */
 const BUILTIN_TOKEN = 'GITHUB_TOKEN';
+
+/**
+ * The organization secret that authenticates every read of a private
+ * `@galanov-and-co/*` package — npm (`npm.pkg.github.com`) and container
+ * (`ghcr.io`) alike. A classic PAT with `read:packages`; the ONLY credential that
+ * can reach an unlinked (`repository: null`) package.
+ */
+const PACKAGES_SECRET = 'PACKAGES_READ_TOKEN';
+
+/**
+ * The env var the reusables map `PACKAGES_READ_TOKEN` to at workflow level, and
+ * the name `setup-node-pnpm` reads from the inherited job environment. A
+ * composite action cannot read the `secrets` context but does inherit the job's
+ * env — this indirection IS the transport, so its name is a contract.
+ */
+const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
+
+/**
+ * The ONE caller→reusable pair that may still declare `packages: read`: the Go
+ * deploy runs `docker manifest inspect` on a ghcr.io image the CALLING REPO
+ * ITSELF published. That image is repo-linked, so the built-in token legitimately
+ * reads it — no org secret needed, and no unlinked package involved.
+ */
+const REPO_LINKED_GHCR_REUSABLE = 'gco-go-deploy.yml';
 
 /** Public config that must NEVER travel as `secrets.*` (`core/rules/secrets.md` §2). */
 const PUBLIC_CONFIG = [
@@ -149,15 +188,77 @@ function effectivePermissions(doc: unknown, jobKey: string): unknown {
 }
 
 /**
- * Does this devkit file (a reusable workflow or a composite action) pull
- * something from GitHub Packages? Two ways, both needing the token's
- * `packages: read` scope:
- *   - `pnpm install` — the scaffold's `.npmrc` scopes `@galanov-and-co/*` to
- *     npm.pkg.github.com, so ANY install in a scaffolded repo reads Packages.
- *   - a ghcr.io docker login — pulls a private `ghcr.io/galanov-and-co/*` image.
+ * Does this devkit file (a reusable workflow or a composite action) INSTALL from
+ * npm.pkg.github.com? The scaffold's `.npmrc` scopes `@galanov-and-co/*` there,
+ * so ANY `pnpm install` in a scaffolded repo reads private Packages.
+ *
+ * Split from the GHCR predicate below on purpose. The old suite fused the two
+ * into one `readsGitHubPackages()` — which was harmless while both rode the same
+ * built-in token, and is wrong now that they are two different auth paths with
+ * two different failure modes (an npm 403 vs a container-pull 403).
  */
-function readsGitHubPackages(text: string): boolean {
-  return text.includes('pnpm install') || /registry:\s*ghcr\.io/.test(text);
+function installsPrivateNpmPackages(text: string): boolean {
+  return text.includes('pnpm install');
+}
+
+/**
+ * A LITERAL organization-namespaced container image (`ghcr.io/galanov-and-co/vrt-runner`).
+ * Unlinked (`repository: null`) exactly like the npm packages, so the built-in
+ * token cannot read it. Contrast `ghcr.io/${{ github.repository }}/…`, which
+ * names an image the CALLING REPO itself published — repo-linked, and readable
+ * with the built-in token.
+ */
+const PRIVATE_GHCR_IMAGE = /ghcr\.io\/galanov-and-co\/[a-z0-9._-]+/;
+
+/** Does this workflow PUBLISH to GHCR? `packages: write` is the marker. */
+function declaresPackagesWrite(text: string): boolean {
+  return /^\s*packages:\s*write\s*$/m.test(text);
+}
+
+/**
+ * Does this file log in to ghcr.io in order to PULL a private, unlinked
+ * `galanov-and-co/*` image (the vrt-runner)? Three exclusions, each principled:
+ *
+ *   - no `docker/login-action` → not a credentialed pull at all.
+ *     `ghcr.io/google/osv-scanner` is PUBLIC, so a bare `ghcr.io` mention is not
+ *     enough; matching it would over-demand auth.
+ *   - no LITERAL `ghcr.io/galanov-and-co/*` image → the target is
+ *     `ghcr.io/${{ github.repository }}/…`, an image the calling repo published.
+ *     That is repo-linked, so the built-in token legitimately reads it
+ *     (`gco-go-deploy`'s `docker manifest inspect`) and no org secret is wanted.
+ *   - `packages: write` → this is a PUBLISHER (`gco-publish-docker`,
+ *     `gco-release-upload-artifacts`). It PUSHES with the built-in token, and a
+ *     `read:packages` PAT could not push if it tried. Forcing the read token on
+ *     a publisher would break the release path — the read and write credentials
+ *     must not be conflated.
+ */
+function pullsPrivateGhcrImage(text: string): boolean {
+  return (
+    /uses:\s*docker\/login-action/.test(text) &&
+    /registry:\s*ghcr\.io/.test(text) &&
+    PRIVATE_GHCR_IMAGE.test(text) &&
+    !declaresPackagesWrite(text)
+  );
+}
+
+/** Either route into a private `@galanov-and-co/*` artifact. */
+function readsPrivatePackages(text: string): boolean {
+  return installsPrivateNpmPackages(text) || pullsPrivateGhcrImage(text);
+}
+
+/**
+ * The password a `docker/login-action` against ghcr.io presents. Returns the
+ * secret NAME (e.g. `PACKAGES_READ_TOKEN`), or `undefined` when there is no such
+ * login. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
+ * login — the shape that will 403 the moment Phase 7 removes the last
+ * Actions-access grant.
+ */
+function ghcrLoginPassword(text: string): string | undefined {
+  const m =
+    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/.exec(
+      text,
+    );
+  return m?.[1];
 }
 
 /** Resolve a devkit composite-action `uses:` to its `action.yml` on disk. */
@@ -181,24 +282,48 @@ function resolveDevkitAction(raw: string): string | undefined {
 const consumesCache = new Map<string, boolean>();
 
 /**
- * Does the target reusable itself GRANT `packages: read`?
+ * Does the target reusable DECLARE `PACKAGES_READ_TOKEN` under
+ * `on.workflow_call.secrets`?
  *
- * This is the half the caller cannot supply. GitHub lets a called workflow only
- * MAINTAIN OR REDUCE the caller's token — never elevate it — so BOTH ends need
- * the scope: a caller that withholds it strips it from the reusable, and a
- * reusable that declares a narrower block throws away what the caller granted.
- * Asserting only the caller half is what let ten emitted workflows ship unable
- * to install `@galanov-and-co/*`.
+ * This is the callee half of the transport, and the caller cannot supply it: an
+ * undeclared secret is simply not passed, `secrets: inherit` or not. It must be
+ * `required: false` — a `required: true` would fail every caller that does not
+ * inherit and destroy the `github.token` backout.
  */
-const calleeGrantsCache = new Map<string, boolean>();
+const calleeDeclaresCache = new Map<string, boolean>();
 
 /**
- * The pure core of the callee half — kept separate from the disk read so the
- * negative below can prove it REJECTS a reusable that declares only
- * `contents: read` (the exact shape that made ten emitted workflows inert).
+ * Pure core of the callee half — kept separate from the disk read so the negative
+ * below can prove it REJECTS a reusable that installs but declares no secret
+ * (which would leave the composite on the fallback token and 403 once the
+ * per-package grants are gone).
  */
-function declaresPackagesRead(yamlText: string): boolean {
-  return grantsPackagesRead(asRecord(parseYaml(yamlText))?.['permissions']);
+function declaresPackagesSecret(yamlText: string): boolean {
+  const declared = asRecord(
+    asRecord(
+      asRecord(asRecord(parseYaml(yamlText))?.['on'])?.['workflow_call'],
+    )?.['secrets'],
+  );
+  return declared !== undefined && PACKAGES_SECRET in declared;
+}
+
+/**
+ * Does the reusable MAP the secret into the job environment at WORKFLOW level?
+ *
+ * The declaration alone delivers nothing. A composite action cannot read the
+ * `secrets` context, so the secret must become an env var — and it must be at
+ * workflow-level `env:`, the only place in a reusable that admits `secrets`
+ * (`jobs.<id>.with.<input>` does not, which is why this is not a 30-call-site
+ * change). Without this line the composite sees an empty `GH_PACKAGES_TOKEN`,
+ * silently falls back to `github.token`, and 403s on an unlinked package.
+ */
+function mapsPackagesEnv(yamlText: string): boolean {
+  const env = asRecord(asRecord(parseYaml(yamlText))?.['env']);
+  const mapped = env?.[PACKAGES_ENV_VAR];
+  return (
+    typeof mapped === 'string' &&
+    new RegExp(`secrets\\.${PACKAGES_SECRET}\\b`).test(mapped)
+  );
 }
 
 /**
@@ -223,14 +348,16 @@ async function reusableReadsPackages(ref: string): Promise<boolean> {
   let reads = false;
   try {
     const text = await readFile(file, 'utf-8');
-    reads = readsGitHubPackages(text);
+    reads = readsPrivatePackages(text);
     if (!reads) {
-      // The install may hide in a devkit composite action (e.g. build-frontend).
+      // The install may hide in a devkit composite action (e.g. build-frontend,
+      // which is how gco-frontend-vrt-baselines installs without a direct
+      // setup-node-pnpm call site).
       for (const m of text.matchAll(/uses:\s*(\S+)/g)) {
         const actionFile = resolveDevkitAction(m[1]!);
         if (!actionFile) continue;
         try {
-          if (readsGitHubPackages(await readFile(actionFile, 'utf-8'))) {
+          if (readsPrivatePackages(await readFile(actionFile, 'utf-8'))) {
             reads = true;
             break;
           }
@@ -246,38 +373,58 @@ async function reusableReadsPackages(ref: string): Promise<boolean> {
   return reads;
 }
 
-async function reusableGrantsPackagesRead(ref: string): Promise<boolean> {
+async function reusableDeclaresPackagesSecret(ref: string): Promise<boolean> {
   const file = resolveReusable(ref);
   if (!file) return false;
-  const cached = calleeGrantsCache.get(file);
+  const cached = calleeDeclaresCache.get(file);
   if (cached !== undefined) return cached;
 
-  let grants = false;
+  let declares = false;
   try {
-    grants = declaresPackagesRead(await readFile(file, 'utf-8'));
+    declares = declaresPackagesSecret(await readFile(file, 'utf-8'));
   } catch {
-    grants = false;
+    declares = false;
   }
-  calleeGrantsCache.set(file, grants);
-  return grants;
+  calleeDeclaresCache.set(file, declares);
+  return declares;
+}
+
+/** Does the reusable also MAP the declared secret into the job env? */
+async function reusableMapsPackagesEnv(ref: string): Promise<boolean> {
+  const file = resolveReusable(ref);
+  if (!file) return false;
+  try {
+    return mapsPackagesEnv(await readFile(file, 'utf-8'));
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Is the registry CREDENTIAL wired at all? The scope alone authorizes nothing —
- * `setup-node-pnpm` points npm at npm.pkg.github.com, so without an auth line
- * the install is anonymous and 403s on a private package. The devkit composite
- * writes `//npm.pkg.github.com/:_authToken=${{ github.token }}` before install.
+ * Does the composite select the ORGANIZATION SECRET as the registry credential?
+ *
+ * Inverted from the old model, which asserted the auth line was hardcoded to
+ * `github.token`. Three things are load-bearing and all three are asserted:
+ *   - it reads `$GH_PACKAGES_TOKEN` (the org secret, via the job env);
+ *   - it RETAINS a `github.token` fallback — that is the one-step backout, and
+ *     deleting it would strand every consumer the moment the secret is rotated;
+ *   - the fallback ANNOUNCES itself with a `::warning`. An unannounced fallback
+ *     is precisely the failure this plan exists to remove: it turns "the org
+ *     secret is broken" into a silent green tick, because the surviving
+ *     per-package grants let the built-in token succeed anyway.
  */
-function writesRegistryAuthLine(text: string): boolean {
+function selectsPackagesTokenWithFallback(text: string): boolean {
   return (
     text.includes('npm.pkg.github.com/:_authToken') &&
-    text.includes('github.token')
+    text.includes(PACKAGES_ENV_VAR) &&
+    text.includes('github.token') &&
+    text.includes('::warning')
   );
 }
 
 async function registryAuthIsWired(): Promise<boolean> {
   try {
-    return writesRegistryAuthLine(
+    return selectsPackagesTokenWithFallback(
       await readFile(
         path.join(DEVKIT_ROOT, '.github/actions/setup-node-pnpm/action.yml'),
         'utf-8',
@@ -326,8 +473,12 @@ interface ReusableCallerJob {
   readonly permissions: unknown;
   /** True when the TARGET reusable actually consumes a non-built-in secret. */
   readonly calleeConsumesSecrets: boolean;
-  /** True when the TARGET reusable itself installs from GitHub Packages. */
+  /** True when the TARGET reusable reads a private package (npm or GHCR). */
   readonly calleeReadsPackages: boolean;
+  /** True when the TARGET reusable declares `PACKAGES_READ_TOKEN`. */
+  readonly calleeDeclaresPackagesSecret: boolean;
+  /** True when the TARGET reusable maps it at workflow-level `env:`. */
+  readonly calleeMapsPackagesEnv: boolean;
 }
 
 /** Everything the five properties are asserted against, per emitted workflow. */
@@ -392,6 +543,8 @@ async function readEmittedWorkflows(
         permissions: effectivePermissions(doc, jobKey),
         calleeConsumesSecrets: await reusableConsumesSecrets(ref),
         calleeReadsPackages: await reusableReadsPackages(ref),
+        calleeDeclaresPackagesSecret: await reusableDeclaresPackagesSecret(ref),
+        calleeMapsPackagesEnv: await reusableMapsPackagesEnv(ref),
       });
     }
 
@@ -416,7 +569,7 @@ async function readEmittedWorkflows(
     let readsPackages = false;
     for (const f of reachable) {
       try {
-        if (readsGitHubPackages(await readFile(f, 'utf-8'))) {
+        if (readsPrivatePackages(await readFile(f, 'utf-8'))) {
           readsPackages = true;
           break;
         }
@@ -536,73 +689,125 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
 
     // ── (b) packages-read where packages are installed ──────────────────────
 
-    it(`${slug} — (b) the packages-read chain holds END TO END: caller grants, callee grants, credential wired`, async () => {
-      // Every INSTALLING call site, per job — not per workflow. A file like
+    it(`${slug} — (b1) the package-auth chain holds END TO END: caller inherits, callee declares + maps, composite selects`, async () => {
+      // Every call site that reads a private package, per job — not per workflow.
       // `release.yml` calls one reusable that installs and two that only deploy
-      // prebuilt artifacts; only the installer needs (and may have) the scope.
+      // prebuilt artifacts; only the installer needs the credential.
       const installingJobs = (workflows.get(slug) ?? []).flatMap((w) =>
         w.reusableJobs
           .filter((j) => j.calleeReadsPackages)
           .map((j) => ({ file: w.file, job: j })),
       );
 
-      // Half 1 — the CALLER must grant the scope (a callee can never elevate it).
-      const callerOffenders = installingJobs
-        .filter(({ job }) => !grantsPackagesRead(job.permissions))
-        .map(({ file, job }) => `${file}#${job.jobKey}`);
+      // Half 1 — the CALLEE must DECLARE the secret. An undeclared secret is not
+      // passed, `secrets: inherit` or not.
+      const undeclared = installingJobs
+        .filter(({ job }) => !job.calleeDeclaresPackagesSecret)
+        .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
       expect(
-        callerOffenders,
-        `${slug}: reaches an installing reusable but the CALLER withholds packages: read ` +
-          `(the reusable cannot elevate it back): ${callerOffenders.join(', ')}`,
+        undeclared,
+        `${slug}: the CALLEE reads private packages but declares no ${PACKAGES_SECRET}, so ` +
+          `the credential never reaches it: ${undeclared.join('; ')}`,
       ).toEqual([]);
 
-      // Half 2 — the CALLEE must grant it too. A reusable that declares a
-      // narrower `permissions:` block REDUCES the token back down and throws
-      // away what the caller granted, so the caller's grant alone is inert.
-      const calleeOffenders: string[] = [];
-      for (const { file, job } of installingJobs) {
-        if (!(await reusableGrantsPackagesRead(job.ref))) {
-          calleeOffenders.push(`${file}#${job.jobKey} → ${job.ref}`);
-        }
-      }
+      // Half 2 — the CALLEE must MAP it at workflow-level `env:`. Declaring it
+      // and never mapping it leaves the composite with an empty
+      // GH_PACKAGES_TOKEN — it falls back to github.token and 403s on an
+      // unlinked package.
+      const unmapped = installingJobs
+        .filter(({ job }) => !job.calleeMapsPackagesEnv)
+        .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
       expect(
-        calleeOffenders,
-        `${slug}: the CALLEE reusable installs but declares no packages: read, so it ` +
-          `reduces the caller's token and the install 403s: ${calleeOffenders.join('; ')}`,
+        unmapped,
+        `${slug}: the CALLEE declares ${PACKAGES_SECRET} but never maps it to ` +
+          `${PACKAGES_ENV_VAR} at workflow-level env: — a composite cannot read the ` +
+          `secrets context, so the credential is inert: ${unmapped.join('; ')}`,
       ).toEqual([]);
 
-      // No-op guard: this scenario really does exercise an installing call site.
+      // Half 3 — the CALLER must INHERIT. Without `secrets: inherit` the declared
+      // secret arrives empty. This is the property the templates must satisfy.
+      const notInherited = installingJobs
+        .filter(({ job }) => job.secrets !== 'inherit')
+        .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
+      expect(
+        notInherited,
+        `${slug}: the CALLER reaches a reusable that reads private packages but does not ` +
+          `pass 'secrets: inherit', so ${PACKAGES_SECRET} arrives empty and the install ` +
+          `403s: ${notInherited.join('; ')}`,
+      ).toEqual([]);
+
+      // No-op guard: this scenario really does exercise a package-reading call site.
       expect(
         installingJobs.length,
-        `${slug}: no installing reusable is called — (b) would be vacuous`,
+        `${slug}: no package-reading reusable is called — (b1) would be vacuous`,
       ).toBeGreaterThan(0);
 
-      // Half 3 — the CREDENTIAL. The scope authorizes; it does not authenticate.
-      // Without the npmrc auth line the install is anonymous and 403s anyway.
+      // Half 4 — the COMPOSITE must select the org secret (with an announced
+      // fallback). The transport delivers the token; this is what USES it.
       expect(
         await registryAuthIsWired(),
-        'setup-node-pnpm does not write the GitHub Packages auth line — the scope is ' +
-          'granted but no credential is presented, so private installs 403 regardless',
+        `setup-node-pnpm does not select $${PACKAGES_ENV_VAR} for the GitHub Packages auth ` +
+          'line, or has lost its announced github.token fallback — the credential is ' +
+          'delivered but never presented, so private installs 403 regardless',
       ).toBe(true);
     });
 
-    it(`${slug} — (b) packages auth is the built-in GITHUB_TOKEN, never a PAT`, () => {
-      // A PAT would surface as some other secret name bound to npm/registry
-      // auth. The only token an emitted workflow may use for Packages is the
-      // built-in one — assert no NODE_AUTH_TOKEN/npm auth is wired to a
-      // non-built-in secret.
-      const offenders = (workflows.get(slug) ?? []).flatMap((w) =>
-        [
+    it(`${slug} — (b3) 'packages: read' survives ONLY on the repo-linked GHCR inspect`, () => {
+      // The built-in token cannot read an unlinked package at ANY scope, so a
+      // `packages: read` declaration now authorizes nothing — except on the Go
+      // deploy, which inspects an image THIS repo published (repo-linked).
+      // Anywhere else it is dead scope and violates least privilege
+      // (core/rules/devops/cicd.md §7).
+      const offenders = (workflows.get(slug) ?? [])
+        .filter((w) => grantsPackagesRead(asRecord(w.doc)?.['permissions']))
+        .filter(
+          (w) =>
+            // `packages: write` (release.yml) is a PUBLISH scope, not a read scope.
+            asRecord(asRecord(w.doc)?.['permissions'])?.['packages'] !== 'write',
+        )
+        .filter(
+          (w) =>
+            !w.reusableJobs.some((j) =>
+              j.ref.includes(REPO_LINKED_GHCR_REUSABLE),
+            ),
+        )
+        .map((w) => w.file);
+      expect(
+        offenders,
+        `${slug}: declares 'packages: read' but reaches no repo-linked GHCR inspect — the ` +
+          `built-in token cannot read unlinked @galanov-and-co/* packages at any scope, so ` +
+          `this grants nothing and must go: ${offenders.join(', ')}`,
+      ).toEqual([]);
+    });
+
+    it(`${slug} — (b) one-store rule: no repo-local duplicate of ${PACKAGES_SECRET}`, () => {
+      // core/rules/secrets.md §3. A repo-level secret of the same name SHADOWS
+      // the organization one, silently defeating rotate-once-propagate. A
+      // scaffolded repo must consume the org secret by inheritance only: never
+      // declare it as its own `workflow_call` interface, never map it explicitly
+      // into a reusable, and never bind npm auth to any OTHER secret.
+      const offenders = (workflows.get(slug) ?? []).flatMap((w) => [
+        ...w.declaredCallSecrets
+          .filter((n) => n === PACKAGES_SECRET)
+          .map((n) => `${w.file}: declares workflow_call secret '${n}'`),
+        ...w.reusableJobs
+          .filter(
+            (j) => j.secrets instanceof Set && j.secrets.has(PACKAGES_SECRET),
+          )
+          .map((j) => `${w.file}#${j.jobKey}: maps ${PACKAGES_SECRET} explicitly`),
+        // npm auth bound to anything other than the one organization secret.
+        ...[
           ...w.text.matchAll(
             /(NODE_AUTH_TOKEN|NPM_TOKEN|_authToken)\s*[:=]\s*\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g,
           ),
         ]
-          .filter((m) => m[2] !== BUILTIN_TOKEN)
+          .filter((m) => m[2] !== PACKAGES_SECRET)
           .map((m) => `${w.file}: ${m[1]} ← secrets.${m[2]}`),
-      );
+      ]);
       expect(
         offenders,
-        `${slug}: GitHub Packages auth bound to a non-built-in token: ${offenders.join(', ')}`,
+        `${slug}: ${PACKAGES_SECRET} duplicated, re-plumbed, or npm auth bound to another ` +
+          `secret (core/rules/secrets.md §3 one-store rule): ${offenders.join('; ')}`,
       ).toEqual([]);
     });
 
@@ -730,47 +935,142 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
     }
   });
 
+  // ── (b2) the private GHCR pull rides the SAME organization secret ──────────
+
+  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses PACKAGES_READ_TOKEN', async () => {
+    // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE, UNLINKED container
+    // package — the same failure as the npm packages, in the other registry. It
+    // survives on GITHUB_TOKEN today only because an Actions-access grant still
+    // covers each repo, and Phase 7 removes those grants. A regression to
+    // `secrets.GITHUB_TOKEN` here would 403 frontend VRT in every repo the day
+    // the last grant goes, so this is a standing guard, not a one-off check.
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const files = (await readdir(wfDir)).filter((f) => f.endsWith('.yml'));
+
+    const logins: { file: string; password: string | undefined }[] = [];
+    for (const f of files) {
+      const text = await readFile(path.join(wfDir, f), 'utf-8');
+      if (!pullsPrivateGhcrImage(text)) continue;
+      logins.push({ file: f, password: ghcrLoginPassword(text) });
+    }
+
+    // No-op guard: the two frontend reusables really do log in to ghcr.io.
+    expect(
+      logins.map((l) => l.file).sort(),
+      'no devkit reusable logs in to ghcr.io — (b2) would be vacuous',
+    ).toEqual(['gco-frontend-ci.yml', 'gco-frontend-vrt-baselines.yml']);
+
+    const offenders = logins
+      .filter((l) => l.password !== PACKAGES_SECRET)
+      .map((l) => `${l.file}: password ← secrets.${l.password ?? '<none>'}`);
+    expect(
+      offenders,
+      `a private ghcr.io pull authenticates with something other than ${PACKAGES_SECRET}. ` +
+        'The built-in token reaches the vrt-runner image only through a per-package ' +
+        `Actions-access grant, which Phase 7 removes: ${offenders.join('; ')}`,
+    ).toEqual([]);
+  });
+
   // ── Negatives — each predicate rejects the violation it claims to catch ────
 
-  it('negative — the packages-read chain rejects a callee that drops the scope', async () => {
-    // The bug this suite once passed over: the CALLEE declared only
-    // `contents: read`, silently reducing the token the caller had granted.
-    // Prove the callee-side predicate actually rejects that shape.
+  it('negative — the package-auth chain rejects a callee that declares or maps nothing', async () => {
+    // Every reusable a scaffolded repo can reach that reads private packages
+    // must BOTH declare the secret and map it. Assert on the real files.
     const installing = [
       'galanov-and-co/gco-devkit/.github/workflows/gco-workers-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1',
+      // Installs only THROUGH the build-frontend composite — no direct
+      // setup-node-pnpm call site. The one the transitive walk exists to catch.
+      'galanov-and-co/gco-devkit/.github/workflows/gco-frontend-vrt-baselines.yml@v1',
     ];
     for (const ref of installing) {
       expect(
-        await reusableGrantsPackagesRead(ref),
-        `${ref} installs but does not grant packages: read`,
+        await reusableDeclaresPackagesSecret(ref),
+        `${ref} reads private packages but does not declare ${PACKAGES_SECRET}`,
+      ).toBe(true);
+      expect(
+        await reusableMapsPackagesEnv(ref),
+        `${ref} declares ${PACKAGES_SECRET} but does not map it to ${PACKAGES_ENV_VAR}`,
       ).toBe(true);
     }
-    // A reusable that grants nothing must be rejected.
+
+    // The one reusable that legitimately keeps `packages: read` needs NEITHER —
+    // it never installs and never pulls an unlinked image.
+    const goDeploy =
+      'galanov-and-co/gco-devkit/.github/workflows/gco-go-deploy.yml@v1';
+    expect(await reusableReadsPackages(goDeploy)).toBe(false);
+
+    // A reusable that declares nothing must be rejected.
     expect(
-      await reusableGrantsPackagesRead(
+      await reusableDeclaresPackagesSecret(
         'galanov-and-co/gco-devkit/.github/workflows/does-not-exist.yml@v1',
       ),
     ).toBe(false);
   });
 
   it('negative — the predicates reject the violations they guard against', () => {
-    // (b) a caller that withholds packages: read.
+    // (b3) permission-scope extraction is real.
     expect(grantsPackagesRead({ contents: 'read' })).toBe(false);
     expect(grantsPackagesRead({ contents: 'read', packages: 'read' })).toBe(true);
     expect(grantsPackagesRead({ packages: 'write' })).toBe(true);
     expect(grantsPackagesRead(undefined)).toBe(false);
 
-    // (b) a reusable that installs / pulls a private image is detected.
-    expect(readsGitHubPackages('      - run: pnpm install --frozen-lockfile')).toBe(true);
-    expect(readsGitHubPackages('        with:\n          registry: ghcr.io')).toBe(true);
-    expect(readsGitHubPackages('      - run: go build ./...')).toBe(false);
+    // (b) the two package-read routes are told APART, not fused. `pnpm install`
+    // is an npm read; a docker/login-action against ghcr.io is a container read.
+    // A bare `ghcr.io` mention is NEITHER — `ghcr.io/google/osv-scanner` is
+    // public and needs no credential, so matching it would over-demand auth.
+    expect(installsPrivateNpmPackages('      - run: pnpm install --frozen-lockfile')).toBe(true);
+    expect(installsPrivateNpmPackages('      - run: go build ./...')).toBe(false);
+    expect(pullsPrivateGhcrImage('      - run: pnpm install')).toBe(false);
 
-    // (b) THE CALLEE HALF — the bug this suite missed the first time. A reusable
-    // that declares only `contents: read` REDUCES the caller's token back down,
-    // so the caller's grant is inert and the install 403s. It must be rejected.
-    const calleeWithoutScope = [
+    const login = [
+      '      - uses: docker/login-action@v3',
+      '        with:',
+      '          registry: ghcr.io',
+    ].join('\n');
+    expect(
+      pullsPrivateGhcrImage('        image: ghcr.io/google/osv-scanner:v2'),
+      'a bare ghcr.io reference with no docker login is a PUBLIC pull and needs no credential',
+    ).toBe(false);
+    expect(
+      pullsPrivateGhcrImage(`${login}\n      - run: docker pull ghcr.io/galanov-and-co/vrt-runner:1\n`),
+      'a credentialed pull of the UNLINKED org image is exactly what needs the org secret',
+    ).toBe(true);
+    expect(
+      pullsPrivateGhcrImage(
+        `${login}\n      - run: docker manifest inspect ghcr.io/\${{ github.repository }}/api:1\n`,
+      ),
+      'an image the CALLING REPO published is repo-linked — the built-in token reads it, ' +
+        'so this must NOT be forced onto the org secret',
+    ).toBe(false);
+    expect(
+      pullsPrivateGhcrImage(
+        `permissions:\n  packages: write\n${login}\n      - run: docker push ghcr.io/galanov-and-co/vrt-runner:1\n`,
+      ),
+      'a PUBLISHER pushes with the built-in token — a read:packages PAT cannot push, so ' +
+        'the read and write credentials must not be conflated',
+    ).toBe(false);
+
+    // (b2) a ghcr.io login on the BUILT-IN token must be rejected — that is the
+    // shape that 403s the moment Phase 7 removes the last Actions-access grant.
+    const ghcrLogin = (secret: string) =>
+      [
+        '      - uses: docker/login-action@v3',
+        '        with:',
+        '          registry: ghcr.io',
+        '          username: ${{ github.actor }}',
+        `          password: \${{ secrets.${secret} }}`,
+      ].join('\n');
+    expect(ghcrLoginPassword(ghcrLogin('GITHUB_TOKEN'))).toBe(BUILTIN_TOKEN);
+    expect(ghcrLoginPassword(ghcrLogin(PACKAGES_SECRET))).toBe(PACKAGES_SECRET);
+    expect(ghcrLoginPassword('      - run: pnpm install')).toBeUndefined();
+
+    // (b1) THE CALLEE HALVES. A reusable that installs but declares no secret —
+    // or declares it and never maps it — leaves the composite with an empty
+    // GH_PACKAGES_TOKEN, silently on the github.token fallback, and 403s on an
+    // unlinked package. Both shapes must be REJECTED.
+    const calleeBare = [
       'on:',
       '  workflow_call:',
       'permissions:',
@@ -780,23 +1080,39 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       '    steps:',
       '      - run: pnpm install --frozen-lockfile',
     ].join('\n');
-    const calleeWithScope = calleeWithoutScope.replace(
-      '  contents: read',
-      '  contents: read\n  packages: read',
+    const calleeDeclaresOnly = calleeBare.replace(
+      '  workflow_call:',
+      `  workflow_call:\n    secrets:\n      ${PACKAGES_SECRET}:\n        required: false`,
+    );
+    const calleeDeclaresAndMaps = calleeDeclaresOnly.replace(
+      'permissions:',
+      `env:\n  ${PACKAGES_ENV_VAR}: \${{ secrets.${PACKAGES_SECRET} }}\npermissions:`,
     );
     expect(
-      declaresPackagesRead(calleeWithoutScope),
-      'a reusable that installs but declares only `contents: read` must be REJECTED',
+      declaresPackagesSecret(calleeBare),
+      'a reusable that installs but declares no PACKAGES_READ_TOKEN must be REJECTED',
     ).toBe(false);
-    expect(declaresPackagesRead(calleeWithScope)).toBe(true);
-    // `packages: write` subsumes read.
+    expect(declaresPackagesSecret(calleeDeclaresOnly)).toBe(true);
     expect(
-      declaresPackagesRead('permissions:\n  packages: write\n'),
-    ).toBe(true);
+      mapsPackagesEnv(calleeDeclaresOnly),
+      'declaring the secret without mapping it to GH_PACKAGES_TOKEN leaves it INERT — a ' +
+        'composite cannot read the secrets context — and must be REJECTED',
+    ).toBe(false);
+    expect(mapsPackagesEnv(calleeDeclaresAndMaps)).toBe(true);
+    // A JOB-level env mapping does not count: `secrets` is available there, but
+    // the workflow-level block is what the convention pins, and job-level would
+    // have to be repeated per job (and silently missed on a new one).
+    expect(
+      mapsPackagesEnv(
+        `on:\n  workflow_call:\njobs:\n  ci:\n    env:\n      ${PACKAGES_ENV_VAR}: \${{ secrets.${PACKAGES_SECRET} }}\n`,
+      ),
+    ).toBe(false);
 
-    // (b) THE CREDENTIAL HALF — the scope authorizes but does not authenticate.
-    // A setup composite with no npmrc auth line leaves the install anonymous.
-    const compositeWithoutAuth = [
+    // (b1) THE COMPOSITE HALF — the transport delivers the token; this USES it.
+    // Three regressions must all be rejected: no auth line at all; an auth line
+    // still hardcoded to github.token (the OLD model); and a fallback that does
+    // not announce itself (which turns a broken org secret into a silent pass).
+    const compositeBase = [
       'runs:',
       '  using: "composite"',
       '  steps:',
@@ -804,14 +1120,32 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       '      with:',
       '        registry-url: https://npm.pkg.github.com',
     ].join('\n');
-    const compositeWithAuth =
-      compositeWithoutAuth +
+    const compositeOldModel =
+      compositeBase +
       '\n    - shell: bash\n      run: echo "//npm.pkg.github.com/:_authToken=${{ github.token }}" >> ~/.npmrc\n';
+    const compositeSilentFallback =
+      compositeBase +
+      `\n    - shell: bash\n      run: |\n        TOKEN="\${${PACKAGES_ENV_VAR}:-\${{ github.token }}}"\n        echo "//npm.pkg.github.com/:_authToken=\${TOKEN}" >> ~/.npmrc\n`;
+    const compositeNew =
+      compositeSilentFallback.replace(
+        'echo "//npm.pkg.github.com',
+        'echo "::warning title=GitHub Packages auth::falling back"\n        echo "//npm.pkg.github.com',
+      );
     expect(
-      writesRegistryAuthLine(compositeWithoutAuth),
+      selectsPackagesTokenWithFallback(compositeBase),
       'a setup action that points npm at GitHub Packages but binds no credential must be REJECTED',
     ).toBe(false);
-    expect(writesRegistryAuthLine(compositeWithAuth)).toBe(true);
+    expect(
+      selectsPackagesTokenWithFallback(compositeOldModel),
+      'the OLD model — auth hardcoded to github.token — cannot read an unlinked package ' +
+        'and must be REJECTED',
+    ).toBe(false);
+    expect(
+      selectsPackagesTokenWithFallback(compositeSilentFallback),
+      'a fallback that does not ::warning masks a broken org secret behind a green tick — ' +
+        'the exact failure this plan exists to remove — and must be REJECTED',
+    ).toBe(false);
+    expect(selectsPackagesTokenWithFallback(compositeNew)).toBe(true);
 
     // (a)/(c) secret-reference extraction is real.
     expect(secretRefs('token: ${{ secrets.EXPO_TOKEN }}')).toEqual(['EXPO_TOKEN']);

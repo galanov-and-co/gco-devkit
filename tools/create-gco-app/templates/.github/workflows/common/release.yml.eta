@@ -31,6 +31,9 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
+    # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the
+    # registry read — separate from the `packages: write` above, which pushes the image.
+    secrets: inherit
 
 <% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
 <% if (d1Databases.length > 0) { -%>

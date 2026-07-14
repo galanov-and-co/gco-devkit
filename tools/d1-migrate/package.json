@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "D1 migration runner: discovers compliant schema directories and applies migrations via wrangler.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/d1-migrate"
+  },
   "main": "dist/cli.js",
   "bin": {
     "d1-migrate": "./dist/cli.js"

@@ -6,11 +6,11 @@ on:
       - main
   pull_request:
 
-# Least privilege: the job only reads the repo and reads @galanov-and-co/*
-# packages from GitHub Packages (needed by the create-gco-app e2e install test).
+# Least privilege: the job only reads the repo. Reading @galanov-and-co/* packages no
+# longer needs a `packages:` scope on the built-in token — it authenticates with the
+# PACKAGES_READ_TOKEN organization secret (see the auth step below).
 permissions:
   contents: read
-  packages: read
 
 jobs:
   ci:
@@ -43,13 +43,29 @@ jobs:
       # GitHub Packages. pnpm reads ~/.npmrc for installs anywhere on disk, so
       # publish the host auth token there. This ONLY adds a credential for that
       # host — it does not set a default registry, so public-npm resolution is
-      # untouched. The Actions GITHUB_TOKEN (with the packages: read permission
-      # above) can read these packages because each one grants this repo
-      # "Actions repository access" in its package settings.
+      # untouched.
+      #
+      # The credential is the PACKAGES_READ_TOKEN organization secret (a classic PAT
+      # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
+      # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
+      #
+      # Same contract as the setup-node-pnpm composite: an absent secret interpolates to
+      # the EMPTY STRING, so branch on -z and never write a bare `_authToken=` line (that
+      # turns a 403 into an anonymous 401 buried in the pnpm log). The github.token
+      # fallback is the backout, and it announces itself.
       - name: Authenticate to GitHub Packages (npm)
-        run: echo "//npm.pkg.github.com/:_authToken=${GH_PKG_TOKEN}" >> ~/.npmrc
         env:
-          GH_PKG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PKG_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          TOKEN="${GH_PKG_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::PACKAGES_READ_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          else
+            echo "Authenticating to npm.pkg.github.com with PACKAGES_READ_TOKEN."
+          fi
+          echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc
 
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the

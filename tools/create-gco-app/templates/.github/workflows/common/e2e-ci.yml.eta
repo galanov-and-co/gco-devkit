@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 <% const frontendComps = it.components.filter(c => c.type === 'frontend'); -%>
 jobs:
@@ -40,9 +39,15 @@ jobs:
     with:
       e2e-path: e2e
       frontend-path: ${{ matrix.frontend-path }}
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit
 <% } else { -%>
   e2e:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit
 <% } -%>

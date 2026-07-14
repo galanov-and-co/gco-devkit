@@ -2,6 +2,11 @@
   "name": "@galanov-and-co/config-typescript",
   "version": "1.0.0",
   "description": "Shared TypeScript configuration for monorepo projects",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "configs/typescript"
+  },
   "main": "base.json",
   "types": "index.d.ts",
   "files": [

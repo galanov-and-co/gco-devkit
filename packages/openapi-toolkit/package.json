@@ -2,6 +2,11 @@
   "name": "@galanov-and-co/openapi-toolkit",
   "version": "1.0.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/openapi-toolkit"
+  },
   "files": [
     "bin",
     "src",

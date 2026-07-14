@@ -33,7 +33,11 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to inspect GHCR images
+  # The ONLY surviving `packages: read` in the portfolio. `docker manifest inspect`
+  # targets ghcr.io/{owner}/{repo}/* images the CALLING REPO ITSELF published — those are
+  # repo-linked, so the built-in token legitimately reads them. This workflow never runs
+  # an npm install and never pulls an unlinked package, so it needs no PACKAGES_READ_TOKEN.
+  packages: read
 
 concurrency:
   group: go-deploy-${{ inputs.service-path }}-${{ inputs.environment }}

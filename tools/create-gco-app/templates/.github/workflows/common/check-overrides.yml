@@ -8,8 +8,10 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 jobs:
   check-overrides:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-check-overrides.yml@v1
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit

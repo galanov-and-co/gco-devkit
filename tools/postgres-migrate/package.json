@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Postgres migration runner: discovers compliant schema directories and applies migrations via goose.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/postgres-migrate"
+  },
   "main": "dist/cli.js",
   "bin": {
     "postgres-migrate": "./dist/cli.js"

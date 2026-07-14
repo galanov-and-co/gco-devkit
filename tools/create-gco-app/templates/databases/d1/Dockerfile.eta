@@ -16,7 +16,12 @@ COPY packages/ packages/
 COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
 
 # Install filtered dependencies
+# The lockfile pins @galanov-and-co/* to npm.pkg.github.com, and a `docker build` sees
+# neither the runner's ~/.npmrc nor any Actions secret — so mount the credential as a
+# BuildKit secret (visible only to this RUN; never in a layer, a build arg, or
+# `docker history`). compose.yaml supplies it from $HOME/.npmrc.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter "@d1/<%= it.dbName %>"
 
 # Mirror the worker Dockerfile: run as `node` and pre-create the shared

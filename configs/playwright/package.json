@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Shared Playwright configuration for monorepo E2E and VRT test suites",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "configs/playwright"
+  },
   "main": "index.js",
   "types": "index.d.ts",
   "files": [

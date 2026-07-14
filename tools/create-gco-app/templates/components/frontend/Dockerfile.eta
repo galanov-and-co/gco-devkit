@@ -26,7 +26,14 @@ COPY packages/ ./packages/
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json
 
 # Install all workspace dependencies
-RUN pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+# The lockfile pins every @galanov-and-co/* tarball to npm.pkg.github.com, and a
+# `docker build` sees NEITHER the runner's ~/.npmrc NOR any Actions secret — so this
+# install is otherwise anonymous and 401s on a private package. Mount the credential
+# as a BuildKit secret: it is visible only to this RUN, never lands in a layer, and
+# never shows up in `docker history` or a build arg. compose.yaml supplies it from
+# $HOME/.npmrc (the same file setup-node-pnpm writes on a CI runner).
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
 # --- Dev stage: run Astro dev server with HMR ---
 FROM base AS dev
@@ -34,7 +41,8 @@ FROM base AS dev
 COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
 
 # Re-link node_modules after source copy (fast — packages already in store from base)
-RUN pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
 WORKDIR /app/<%= it.componentPath %>
 
@@ -51,7 +59,8 @@ CMD ["pnpm", "dev", "--host"]
 FROM base AS build
 
 COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
-RUN pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
 WORKDIR /app/<%= it.componentPath %>
 

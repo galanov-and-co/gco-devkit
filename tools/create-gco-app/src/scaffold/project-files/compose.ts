@@ -31,6 +31,46 @@ function ensureVolumesMap(doc: yaml.Document): yaml.YAMLMap {
   return volumes as yaml.YAMLMap;
 }
 
+/**
+ * The BuildKit secret every pnpm-installing image build mounts as its `~/.npmrc`.
+ *
+ * A `docker build` sees neither the runner's `~/.npmrc` nor any Actions secret, but the
+ * lockfile pins every `@galanov-and-co/*` tarball to npm.pkg.github.com — so without this
+ * the in-image `pnpm install --frozen-lockfile` is anonymous and 401s. `$HOME/.npmrc` is
+ * the right source in both places it is built: a developer's machine (already
+ * authenticated, or they could not have installed the repo) and a CI runner (where
+ * setup-node-pnpm writes exactly this file from the PACKAGES_READ_TOKEN org secret).
+ */
+const NPMRC_SECRET = 'npmrc';
+
+/** Build config for a service whose image runs `pnpm install`. */
+function buildWithNpmrcSecret(
+  build: Record<string, unknown>,
+): Record<string, unknown> {
+  return { ...build, secrets: [NPMRC_SECRET] };
+}
+
+function ensureSecretsMap(doc: yaml.Document): yaml.YAMLMap {
+  let secrets = doc.get('secrets');
+  if (!secrets || !(secrets instanceof yaml.YAMLMap)) {
+    doc.set('secrets', new yaml.YAMLMap());
+    secrets = doc.get('secrets');
+  }
+  return secrets as yaml.YAMLMap;
+}
+
+/** Declare the `npmrc` build secret once, at the top level of compose.yaml. */
+function ensureNpmrcSecret(doc: yaml.Document): void {
+  const secrets = ensureSecretsMap(doc);
+  if (secrets.has(NPMRC_SECRET)) return;
+  secrets.add(
+    new yaml.Pair(
+      new yaml.Scalar(NPMRC_SECRET),
+      toNode({ file: '${NPMRC_PATH:-${HOME}/.npmrc}' }),
+    ),
+  );
+}
+
 function getMapKey(pair: yaml.Pair): string {
   if (pair.key instanceof yaml.Scalar) return String(pair.key.value);
   return String(pair.key);
@@ -82,11 +122,11 @@ function postgresDevUrl(dbName: string): string {
 function buildFrontendService(component: Component): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
   return {
-    build: {
+    build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${component.path}/Dockerfile`,
       target: 'dev',
-    },
+    }),
     labels: [
       'traefik.enable=true',
       `traefik.http.routers.${routerKey}.rule=Host(\`localhost\`) && PathPrefix(\`/${component.name}\`)`,
@@ -125,11 +165,11 @@ function buildWorkerService(
     ? 'wrangler-state:/app/edge/.wrangler'
     : `wrangler-state:/app/edge/.wrangler/${component.name}`;
   const service: Record<string, unknown> = {
-    build: {
+    build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${component.path}/Dockerfile`,
       target: 'dev',
-    },
+    }),
     labels: [
       'traefik.enable=true',
       `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/edge/${component.name}\`)`,
@@ -322,10 +362,10 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
 
 function buildD1MigrateService(db: DatabaseResource): Record<string, unknown> {
   return {
-    build: {
+    build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${db.path}/Dockerfile`,
-    },
+    }),
     // Shared D1 persist dir (F1): the d1-migrate container writes local D1
     // state here and every worker bound to a D1 mounts the same path, so
     // migrations applied here are visible to those workers at runtime.
@@ -335,10 +375,10 @@ function buildD1MigrateService(db: DatabaseResource): Record<string, unknown> {
 
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {
   return {
-    build: {
+    build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${db.path}/Dockerfile`,
-    },
+    }),
     environment: {
       DB_URL: postgresDevUrl(db.name),
     },
@@ -426,6 +466,7 @@ export async function updateCompose(
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);
+  ensureNpmrcSecret(doc);
 
   const serviceKey = serviceKeyFor(component);
 
@@ -531,6 +572,7 @@ export async function updateComposeForComponent(
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);
+  ensureNpmrcSecret(doc);
 
   const serviceKey = serviceKeyFor(component);
 
@@ -571,6 +613,7 @@ export async function updateComposeForDatabase(
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
   const volumes = ensureVolumesMap(doc);
+  ensureNpmrcSecret(doc);
 
   if (db.type === 'd1') {
     if (!serviceKeyExists(volumes, 'wrangler-state')) {

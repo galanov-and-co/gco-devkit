@@ -179,6 +179,36 @@ describe('T1 — secrets env-template alignment + wiki-catalog guidance [T1]', (
     expect(readme).toContain('SENTRY_PROJECT');
   });
 
+  it('README — packages auth is the org secret; NO per-package grant instructions', async () => {
+    const dir = scaffolds.get('frontend-only')!.projectDir;
+    const readme = await readFile(path.join(dir, 'README.md'), 'utf-8');
+
+    // The README must NAME the credential. A new repo reads @galanov-and-co/*
+    // through the inherited organization secret and needs zero package wiring.
+    expect(
+      readme,
+      'the emitted README does not name PACKAGES_READ_TOKEN — an owner hitting a 403 has ' +
+        'nothing to look for',
+    ).toContain('PACKAGES_READ_TOKEN');
+
+    // And it must NOT send the owner back to the retired per-package grant. That
+    // instruction was the whole cost this model removes: `packages × repos`
+    // manual clicks, paid again for every new repo. Leaving it in the README
+    // would have every new project owner dutifully re-doing work that no longer
+    // does anything.
+    const retired = [
+      'Manage Actions access',
+      'Actions repository access',
+      'Add repository',
+    ].filter((phrase) => readme.includes(phrase));
+    expect(
+      retired,
+      `the emitted README still instructs the owner to grant per-package Actions access ` +
+        `(${retired.join(', ')}) — that model is retired; CI reads Packages via the ` +
+        'inherited organization secret',
+    ).toEqual([]);
+  });
+
   it('no per-repo SECRETS.md is emitted in any scaffold', async () => {
     for (const scaffold of scaffolds.values()) {
       const files = await listScaffoldFiles(scaffold.projectDir);

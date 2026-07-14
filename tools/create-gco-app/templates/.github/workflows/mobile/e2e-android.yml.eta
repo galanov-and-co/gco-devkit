@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 concurrency:
   group: mobile-<%= it.componentName %>-e2e-${{ github.ref }}
@@ -28,3 +27,6 @@ jobs:
     with:
       component-name: <%= it.componentName %>
       component-path: <%= it.componentPath %>
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit

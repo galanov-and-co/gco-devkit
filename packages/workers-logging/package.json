@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Shared structured logging helper for Cloudflare Workers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/workers-logging"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Shared ESLint configuration for strict TypeScript projects",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "configs/eslint"
+  },
   "main": "index.js",
   "types": "index.d.ts",
   "files": [
