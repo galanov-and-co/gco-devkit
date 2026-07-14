@@ -56,7 +56,16 @@ runs:
         else
           echo "Authenticating to npm.pkg.github.com with PACKAGES_READ_TOKEN."
         fi
-        echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc
+        # WHERE the credential goes is not obvious, and getting it wrong fails silently.
+        # actions/setup-node's `registry-url` (set above) REDIRECTS npm's userconfig to a
+        # temp file via NPM_CONFIG_USERCONFIG, seeding it with a ${NODE_AUTH_TOKEN}
+        # placeholder. pnpm then reads THAT file and never looks at ~/.npmrc — so writing
+        # to ~/.npmrc authenticates nothing, public deps still install, and only the private
+        # @galanov-and-co/* tarballs 401. Write to the file pnpm actually reads, and append:
+        # npm takes the LAST occurrence of a key, so our concrete token beats the placeholder.
+        NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+        echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> "$NPMRC_PATH"
+        echo "Wrote the GitHub Packages credential to $NPMRC_PATH"
 
     - name: Print versions
       shell: bash
