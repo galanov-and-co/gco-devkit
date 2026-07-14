@@ -418,7 +418,31 @@ function selectsPackagesTokenWithFallback(text: string): boolean {
     text.includes('npm.pkg.github.com/:_authToken') &&
     text.includes(PACKAGES_ENV_VAR) &&
     text.includes('github.token') &&
-    text.includes('::warning')
+    text.includes('::warning') &&
+    writesCredentialWherePnpmReadsIt(text)
+  );
+}
+
+/**
+ * A credential written to the WRONG FILE authenticates nothing — and fails in the most
+ * expensive way available: public deps still install, so the job runs for minutes and
+ * only the private `@galanov-and-co/*` tarballs 401.
+ *
+ * `actions/setup-node`'s `registry-url` (which this composite sets) redirects npm's
+ * userconfig to a temp file via `NPM_CONFIG_USERCONFIG`, seeding it with a
+ * `${NODE_AUTH_TOKEN}` placeholder. pnpm reads THAT file, never `~/.npmrc`. Writing to
+ * `~/.npmrc` — the obvious thing, and what this composite originally did — is therefore
+ * a silent no-op for every consumer that actually fetches from the registry.
+ *
+ * It shipped because nothing in devkit's own CI fetches these packages (they resolve as
+ * workspace links), so only a freshly scaffolded repo could catch it. Hence this guard.
+ */
+function writesCredentialWherePnpmReadsIt(text: string): boolean {
+  return (
+    text.includes('NPM_CONFIG_USERCONFIG') &&
+    // The redirect must be honoured on the SAME line that writes the token, not merely
+    // mentioned in a comment somewhere in the file.
+    /_authToken=.*>>\s*"?\$\{?NPMRC/.test(text)
   );
 }
 
@@ -1145,7 +1169,24 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       'a fallback that does not ::warning masks a broken org secret behind a green tick — ' +
         'the exact failure this plan exists to remove — and must be REJECTED',
     ).toBe(false);
-    expect(selectsPackagesTokenWithFallback(compositeNew)).toBe(true);
+    // The wrong-file shape: everything above is correct — org secret, fallback, warning —
+    // but the credential lands in ~/.npmrc, which pnpm never reads once setup-node's
+    // registry-url has redirected the userconfig. This SHIPPED, and only a freshly
+    // scaffolded repo caught it: 424 public packages installed, then every private
+    // @galanov-and-co/* tarball 401'd.
+    expect(
+      selectsPackagesTokenWithFallback(compositeNew),
+      'a composite that writes the credential to ~/.npmrc authenticates NOTHING — ' +
+        'setup-node registry-url redirects the userconfig to NPM_CONFIG_USERCONFIG — ' +
+        'and must be REJECTED',
+    ).toBe(false);
+
+    const compositeCorrect = compositeNew.replace(
+      'echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc',
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"\n        ' +
+        'echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> "$NPMRC_PATH"',
+    );
+    expect(selectsPackagesTokenWithFallback(compositeCorrect)).toBe(true);
 
     // (a)/(c) secret-reference extraction is real.
     expect(secretRefs('token: ${{ secrets.EXPO_TOKEN }}')).toEqual(['EXPO_TOKEN']);
