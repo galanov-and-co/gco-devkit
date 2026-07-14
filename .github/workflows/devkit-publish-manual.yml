@@ -1,0 +1,27 @@
+# TEMPORARY — republishes a package whose release-please release already exists but
+# whose publish job failed. Delete once openapi-toolkit 1.1.0 is on the registry.
+#
+# Why this is needed: devkit-release.yml publishes only on the run that release-please
+# creates the release in, and it calls the publish reusable via the local `./` form, which
+# resolves at that run's ref. openapi-toolkit-v1.1.0 was released (tag + GitHub release
+# exist) but its publish job died on the pnpm double-version bug — so a re-run would just
+# re-execute the broken file at the same SHA, and no future push republishes it.
+#
+# The `devkit-` prefix keeps this outside devkit-tag-actions.yml's `gco-*.yml` path filter.
+name: Publish npm (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: 'Package path to publish (e.g. packages/openapi-toolkit)'
+        required: true
+        type: string
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.path }}
+    uses: ./.github/workflows/gco-publish-npm.yml
+    with:
+      path: ${{ inputs.path }}
+    secrets: inherit
