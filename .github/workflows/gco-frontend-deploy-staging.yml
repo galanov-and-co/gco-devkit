@@ -37,7 +37,7 @@ jobs:
       tag-name: ${{ steps.validate.outputs.tag-name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Validate deployment inputs
         id: validate
@@ -78,7 +78,7 @@ jobs:
         working-directory: ${{ inputs.frontend-path }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Detect frontend mode
         id: mode
