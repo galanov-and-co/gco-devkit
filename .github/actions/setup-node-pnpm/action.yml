@@ -64,7 +64,14 @@ runs:
         # @galanov-and-co/* tarballs 401. Write to the file pnpm actually reads, and append:
         # npm takes the LAST occurrence of a key, so our concrete token beats the placeholder.
         NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
-        echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> "$NPMRC_PATH"
+        # LEADING NEWLINE, and printf rather than echo: actions/setup-node writes its npmrc
+        # with NO trailing newline, so a bare `>>` splices this line onto the end of its last
+        # one. That produced, verbatim:
+        #   @galanov-and-co:registry=https://npm.pkg.github.com///npm.pkg.github.com/:_authToken=<token>
+        # — a corrupt scoped-registry URL (404) and no real _authToken line at all, leaving
+        # setup-node's ${NODE_AUTH_TOKEN} placeholder (a literal dummy) as the only credential.
+        # Every private @galanov-and-co/* tarball then 401s while public deps install happily.
+        printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
         echo "Wrote the GitHub Packages credential to $NPMRC_PATH"
 
     - name: Print versions
