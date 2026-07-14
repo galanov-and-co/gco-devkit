@@ -1,5 +1,63 @@
 # Changelog
 
+## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v1.2.0...create-gco-app-v2.0.0) (2026-07-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **devkit:** \`create-gco-app check\` is removed. Use \`gco-doctor\` instead.
+* **create-gco-app:** scaffolded projects no longer have a docs/core/ tree of their own. Existing projects that haven't migrated continue to work by reading their local docs/core/, but newly created projects rely on gco-mcp + gco-docs for universal content.
+
+### Features
+
+* add create-gco-app dev scaffold workflow ([02822a8](https://github.com/galanov-and-co/gco-devkit/commit/02822a84bbce2a4f5a03c4215efca09a86715b52))
+* add production-ready checks to create-gco-app and extend list of template parameters ([0a6fe7e](https://github.com/galanov-and-co/gco-devkit/commit/0a6fe7ec6954e9e3bb17358e48e17228093b7e8e))
+* **ci:** born-compliant CI — public config off secrets, packages-read end to end ([#56](https://github.com/galanov-and-co/gco-devkit/issues/56)) ([8296e30](https://github.com/galanov-and-co/gco-devkit/commit/8296e30316d84318245c546ba03bc9765ddbf78c))
+* **ci:** read GitHub Packages via one organization secret ([#57](https://github.com/galanov-and-co/gco-devkit/issues/57)) ([0a30db3](https://github.com/galanov-and-co/gco-devkit/commit/0a30db3d18ab921ff2c40aff12c2ceb3c9d56f0b))
+* **create-gco-app:** add bash/zsh shell completion ([ecb86b7](https://github.com/galanov-and-co/gco-devkit/commit/ecb86b7952647541f602309a3673e4301ff04575))
+* **create-gco-app:** add comprehensive help command + sync release-please ([6a788d1](https://github.com/galanov-and-co/gco-devkit/commit/6a788d13479b7b025f205bf4782bea699943b71b))
+* **create-gco-app:** add mobile (Expo/React Native) component type ([fd596e1](https://github.com/galanov-and-co/gco-devkit/commit/fd596e1de398f8be76c9f1e4f0c7bbdafc95f639))
+* **create-gco-app:** add mobile (Expo/React Native) component type — plumbing + core template ([13fe836](https://github.com/galanov-and-co/gco-devkit/commit/13fe8367ff33e7d4729380f495ad6aa19f5de561))
+* **create-gco-app:** auto-sync internal dep versions before publish ([1385dbd](https://github.com/galanov-and-co/gco-devkit/commit/1385dbd941f0d4b6d4fbed9b6f083eaa13398d25))
+* **create-gco-app:** close false-confidence gaps in Part 2 acceptance suite ([718f2b0](https://github.com/galanov-and-co/gco-devkit/commit/718f2b0fb0aa2111c52cbb5a21c67a9f574ca41e))
+* **create-gco-app:** emit middleware/openapi-validator.ts in worker template ([0f7ab7c](https://github.com/galanov-and-co/gco-devkit/commit/0f7ab7c97c1bf35413fbe05f28380a9edac6cc5c))
+* **create-gco-app:** emit project-wide lefthook hooks via updateLefthook ([ad1029d](https://github.com/galanov-and-co/gco-devkit/commit/ad1029d9de5b8e173ad7820a113e0e034ad349e5))
+* **create-gco-app:** full parity audit — resolve 43 findings ([dc49619](https://github.com/galanov-and-co/gco-devkit/commit/dc49619b18baf312c12011664970250b2800a800))
+* **create-gco-app:** full parity audit + Part 2 acceptance suite ([2f78f88](https://github.com/galanov-and-co/gco-devkit/commit/2f78f8899053058d84eb46a19b07ff302c2e5301))
+* **create-gco-app:** mobile CI/CD, EAS deploy, OTA, Sentry ([51d3731](https://github.com/galanov-and-co/gco-devkit/commit/51d37312a178efe15cbaf46b50cab4947eaec1bb))
+* **create-gco-app:** mobile OpenAPI react-query client + Renovate freeze + Semgrep ([2dcaae1](https://github.com/galanov-and-co/gco-devkit/commit/2dcaae19a043f49f8a1426390ed718bb3854d405))
+* **create-gco-app:** mobile styling — Uniwind guardrails + gluestack-ui bake-in ([#55](https://github.com/galanov-and-co/gco-devkit/issues/55)) ([59091c9](https://github.com/galanov-and-co/gco-devkit/commit/59091c924cf20f0a1dd0259a2c941d10a8194f89))
+* **create-gco-app:** mobile testing toolchain + git hooks ([59aa8b3](https://github.com/galanov-and-co/gco-devkit/commit/59aa8b340344454eb04c0a00b499bb1cc9394a17))
+* **create-gco-app:** portfolio-aware scaffold template with orient() ([2c5c9b3](https://github.com/galanov-and-co/gco-devkit/commit/2c5c9b3802f9a0a61580a07c2a429c3e7b23a4c9))
+* **create-gco-app:** scaffold renovate dependency updates ([9dc8fb9](https://github.com/galanov-and-co/gco-devkit/commit/9dc8fb9db0eb1d0e8c4004308adcdcef75839892))
+* **create-gco-app:** schema-separated DB resources + follow-up fixes ([164d9a1](https://github.com/galanov-and-co/gco-devkit/commit/164d9a1294127575bb0e25cd4a967c40708f53a1))
+* **create-gco-app:** slim scaffolded docs to project-only, add gco-docs-check ([81f84b2](https://github.com/galanov-and-co/gco-devkit/commit/81f84b2e94fcebfa37384c45f16c8c9ac8fd344c))
+* **create-gco-app:** support local devkit dependencies ([76fe63c](https://github.com/galanov-and-co/gco-devkit/commit/76fe63c49724dc84f69232f2fd8e92981477d754))
+* **create-worktree:** publish worktree CLI and wire it into scaffolds ([816a1c8](https://github.com/galanov-and-co/gco-devkit/commit/816a1c86c29512bd4f42d4fe172499038a36734b))
+* **devkit:** consolidate compliance checks into gco-doctor; extract DB migrate packages ([49f0d42](https://github.com/galanov-and-co/gco-devkit/commit/49f0d428ed6244a8c9a00e6718e527f07b362970))
+* **gco-docs:** migrate universal corpus from create-gco-app templates ([3eba9f7](https://github.com/galanov-and-co/gco-devkit/commit/3eba9f72dfaadf9209425810e2b24d91aaa941e1))
+* migrate corpus + MCP to gco-wiki; wiki-native scaffolder; slim devkit ([#53](https://github.com/galanov-and-co/gco-devkit/issues/53)) ([064cc03](https://github.com/galanov-and-co/gco-devkit/commit/064cc03a8cd024340731372283e3711a0654a22c))
+* **renovate:** enable manual workflow_dispatch runs to override schedule ([a5602db](https://github.com/galanov-and-co/gco-devkit/commit/a5602db721d440a07936ec268255f9e4414b589f))
+
+
+### Bug Fixes
+
+* **ci:** unblock Release compile + green CI e2e auth and Go-scaffold timeouts ([fe2425a](https://github.com/galanov-and-co/gco-devkit/commit/fe2425adf5ab78e9c8024e4f76f0737be6284700))
+* **create-gco-app:** drop leading -- from frontend custom-property-pattern ([025238f](https://github.com/galanov-and-co/gco-devkit/commit/025238fa42d614dca81c9ab589eca4345a4e1a39))
+* **create-gco-app:** fixed compose files by changing the fallback initializer ([677c2f0](https://github.com/galanov-and-co/gco-devkit/commit/677c2f09e65259dc08189fb698da8585208cbb86))
+* **create-gco-app:** pin mobile Expo catalog to mature SDK 57.0.1 releases ([047d5e9](https://github.com/galanov-and-co/gco-devkit/commit/047d5e94a2f4d992364f3d55063fc2186f571cca))
+* **create-gco-app:** preserve scaffold symlinks ([45193d0](https://github.com/galanov-and-co/gco-devkit/commit/45193d00cc89ae7339c3b2e67a6fc3557054be30))
+* **create-gco-app:** re-render openapi config.yaml on every worker/go add ([4e09712](https://github.com/galanov-and-co/gco-devkit/commit/4e097125b865bf2ec22e00d833c5c8938ca8dc03))
+* **create-gco-app:** restore full package.json generation and add missing root templates ([fced32b](https://github.com/galanov-and-co/gco-devkit/commit/fced32ba7c4c7f0bb6fb70e7484f829bf9420df3))
+* **create-gco-app:** run go mod tidy after add-component for go scaffolds ([3300ec2](https://github.com/galanov-and-co/gco-devkit/commit/3300ec2264ac6a7eaa336454852af528764fe121))
+* **create-gco-app:** update root package.json on first worker/go add ([68d9211](https://github.com/galanov-and-co/gco-devkit/commit/68d92113d85217ae49a45bf9dd75b304aada84e4))
+* **create-gco-app:** wire scaffold root tools ([825b667](https://github.com/galanov-and-co/gco-devkit/commit/825b667802e8735ec2f30acc2f36f912704330a2))
+* in create-gco-app dev mode generate new mobile scaffold ([6327b36](https://github.com/galanov-and-co/gco-devkit/commit/6327b36cace2e6749199eed24b301a37538bae9e))
+* **mobile:** resolve 3 regressions caught by the full docker acceptance run ([1b26cd7](https://github.com/galanov-and-co/gco-devkit/commit/1b26cd7f07300506ac26cdbbbe219a40c7bd184a))
+* rename project-guide-mcp to gco-mcp and fix naming for GH actions ([3636250](https://github.com/galanov-and-co/gco-devkit/commit/3636250686798d189048f7970abbf1d01b81edb0))
+* **renovate:** target current repository in workflow ([e44d39c](https://github.com/galanov-and-co/gco-devkit/commit/e44d39c027869fb68746c8315034ceafe4dbd172))
+* return watch import for dev-scaffold.ts ([4c0250b](https://github.com/galanov-and-co/gco-devkit/commit/4c0250b134cf93a90a439049f863c63c4636da5b))
+
 ## 1.2.0 (2026-05-21)
 
 
