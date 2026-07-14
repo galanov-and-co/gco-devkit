@@ -72,7 +72,7 @@ jobs:
       # scaffolder tests' `go mod tidy` never triggers a slow GOTOOLCHAIN
       # download, and cache the Go module cache to speed subsequent runs.
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version-file: tools/create-gco-app/dependencies/go/go.mod
           # go.sum here is an untracked byproduct; key the module cache on the
