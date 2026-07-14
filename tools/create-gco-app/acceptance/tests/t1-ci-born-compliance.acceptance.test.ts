@@ -442,8 +442,27 @@ function writesCredentialWherePnpmReadsIt(text: string): boolean {
     text.includes('NPM_CONFIG_USERCONFIG') &&
     // The redirect must be honoured on the SAME line that writes the token, not merely
     // mentioned in a comment somewhere in the file.
-    /_authToken=.*>>\s*"?\$\{?NPMRC/.test(text)
+    /_authToken=.*>>\s*"?\$\{?NPMRC/.test(text) &&
+    appendsNewlineSafely(text)
   );
+}
+
+/**
+ * The second half of the same bug, and the one that actually bit: `actions/setup-node`
+ * writes its npmrc with **no trailing newline**, so `echo "…" >> "$NPMRC"` SPLICES the
+ * credential onto the end of its last line. Observed in CI, verbatim:
+ *
+ *   @galanov-and-co:registry=https://npm.pkg.github.com///npm.pkg.github.com/:_authToken=<token>
+ *
+ * The result is a corrupt scoped-registry URL (404) and NO real `_authToken` line at all —
+ * so setup-node's `${NODE_AUTH_TOKEN}` placeholder, a literal dummy, stays the only
+ * credential and every private tarball 401s while public deps install happily.
+ *
+ * Only a leading-newline append is safe. `echo` is not enough, and neither is writing to
+ * the right file.
+ */
+function appendsNewlineSafely(text: string): boolean {
+  return /printf\s+'\\n\/\/npm\.pkg\.github\.com\/:_authToken=%s\\n'/.test(text);
 }
 
 async function registryAuthIsWired(): Promise<boolean> {
@@ -1181,10 +1200,26 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         'and must be REJECTED',
     ).toBe(false);
 
-    const compositeCorrect = compositeNew.replace(
+    // Right file, but a bare `echo >>`: setup-node's npmrc has no trailing newline, so this
+    // splices the token onto the end of its last line — corrupting the scoped registry AND
+    // leaving the ${NODE_AUTH_TOKEN} placeholder as the only credential. This is the shape
+    // that actually shipped and 401'd.
+    const compositeSplicedLine = compositeNew.replace(
       'echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc',
       'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"\n        ' +
         'echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> "$NPMRC_PATH"',
+    );
+    expect(
+      selectsPackagesTokenWithFallback(compositeSplicedLine),
+      'appending with `echo` splices the credential onto setup-node\'s unterminated last ' +
+        'line — the placeholder stays the effective token and every private tarball 401s — ' +
+        'so it must be REJECTED',
+    ).toBe(false);
+
+    const compositeCorrect = compositeNew.replace(
+      'echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc',
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"\n        ' +
+        "printf '\\n//npm.pkg.github.com/:_authToken=%s\\n' \"$TOKEN\" >> \"$NPMRC_PATH\"",
     );
     expect(selectsPackagesTokenWithFallback(compositeCorrect)).toBe(true);
 
