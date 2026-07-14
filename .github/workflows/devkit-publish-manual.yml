@@ -18,6 +18,14 @@ on:
         required: true
         type: string
 
+# A called workflow can only MAINTAIN OR REDUCE the caller's token — never elevate it.
+# Without this block the caller gets the repo's default (read-only) token, the reusable's
+# own `packages: write` is silently dropped, and `npm publish` 403s with
+# "permission_denied: write_package".
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   publish:
     name: Publish ${{ inputs.path }}
