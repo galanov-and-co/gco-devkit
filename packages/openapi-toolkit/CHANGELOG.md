@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v1.0.0...openapi-toolkit-v1.1.0) (2026-07-14)
+
+
+### Features
+
+* **ci:** read GitHub Packages via one organization secret ([#57](https://github.com/galanov-and-co/gco-devkit/issues/57)) ([0a30db3](https://github.com/galanov-and-co/gco-devkit/commit/0a30db3d18ab921ff2c40aff12c2ceb3c9d56f0b))
+* **create-gco-app:** add mobile (Expo/React Native) component type ([fd596e1](https://github.com/galanov-and-co/gco-devkit/commit/fd596e1de398f8be76c9f1e4f0c7bbdafc95f639))
+* **create-gco-app:** full parity audit + Part 2 acceptance suite ([2f78f88](https://github.com/galanov-and-co/gco-devkit/commit/2f78f8899053058d84eb46a19b07ff302c2e5301))
+* **create-gco-app:** mobile OpenAPI react-query client + Renovate freeze + Semgrep ([2dcaae1](https://github.com/galanov-and-co/gco-devkit/commit/2dcaae19a043f49f8a1426390ed718bb3854d405))
+
+
+### Bug Fixes
+
+* **mobile:** resolve 3 regressions caught by the full docker acceptance run ([1b26cd7](https://github.com/galanov-and-co/gco-devkit/commit/1b26cd7f07300506ac26cdbbbe219a40c7bd184a))
+* **openapi-toolkit:** emit streamlined module on manual-only surface ([fcb77d4](https://github.com/galanov-and-co/gco-devkit/commit/fcb77d4e5f5d0a21b2c578d07f1a43a9a0ae78fe))
+* **openapi-toolkit:** emit trivial module when worker strict-gen has no operations ([3e03457](https://github.com/galanov-and-co/gco-devkit/commit/3e0345760f2ce400596089bb44ef8c4e89948aeb))
+* **openapi-toolkit:** restore dist after --check regardless of outcome ([210a02d](https://github.com/galanov-and-co/gco-devkit/commit/210a02d4fe0a30d81ce30756674e0934e9d32e6a))
+
 ## 1.0.0 (2026-05-07)
 
 
