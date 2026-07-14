@@ -36,10 +36,11 @@ jobs:
   # BEFORE the fix: the static branch was unreachable for a non-`frontend/`-prefixed path,
   # and an empty project name crashed inside `wrangler pages deploy`. AFTER: routing reaches
   # `static` and fails LOUDLY with ::error:: naming pages-project-name.
-  # Expected to FAIL — continue-on-error keeps the run green; the assertion is the log line.
+  # This job is EXPECTED TO FAIL — that failure IS the assertion. (`continue-on-error` is
+  # not a supported key on a job that calls a reusable workflow, so the run goes red by
+  # design; the harness is deleted before merge.)
   static_without_project_name_must_error:
-    name: 'Case C: static + empty pages-project-name errors at routing'
-    continue-on-error: true
+    name: 'Case C: static + empty pages-project-name errors at routing (EXPECTED FAIL)'
     uses: ./.github/workflows/gco-release-deploy-staging.yml
     with:
       service-path: .tmp-routing-fixture
