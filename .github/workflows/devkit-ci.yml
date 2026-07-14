@@ -33,7 +33,7 @@ jobs:
       # repo's install nor the scaffolder e2e install has to re-download the
       # ffmpeg binary from GitHub releases (see the pre-warm step below).
       - name: Cache ffmpeg-static binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ffmpeg-static-nodejs
           key: ffmpeg-static-nodejs-${{ runner.os }}
