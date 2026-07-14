@@ -10,6 +10,10 @@
 name: Verify Packages Auth (temporary)
 
 on:
+  # pull_request, not workflow_dispatch: a dispatchable workflow must already exist
+  # on the DEFAULT branch to be dispatchable, and this one never will — it is deleted
+  # before this branch merges.
+  pull_request:
   workflow_dispatch:
 
 permissions:
