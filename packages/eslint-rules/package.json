@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Custom ESLint plugin for project-specific rules",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/eslint-rules"
+  },
   "main": "dist/plugin/index.js",
   "types": "dist/plugin/index.d.ts",
   "files": [

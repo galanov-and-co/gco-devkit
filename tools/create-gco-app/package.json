@@ -2,6 +2,11 @@
   "name": "@galanov-and-co/create-gco-app",
   "version": "1.2.0",
   "description": "Scaffold generator CLI for gco projects",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/create-gco-app"
+  },
   "type": "module",
   "bin": {
     "create-gco-app": "./src/index.ts"

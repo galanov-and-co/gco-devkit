@@ -29,12 +29,23 @@ on:
         required: false
         type: string
         default: ''
+      smoke-check-urls:
+        description: 'Newline-separated URLs to curl after a successful deploy. Empty (default) skips the check.'
+        required: false
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
 
 permissions:
   contents: read
+
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy.
+concurrency:
+  group: deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -163,3 +174,9 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Post-deploy smoke check
+        if: inputs.smoke-check-urls != ''
+        uses: galanov-and-co/gco-devkit/.github/actions/smoke-check@v1
+        with:
+          urls: ${{ inputs.smoke-check-urls }}

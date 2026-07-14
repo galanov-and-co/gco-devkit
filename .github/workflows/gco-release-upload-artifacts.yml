@@ -10,10 +10,23 @@ on:
         description: 'Service directory (e.g., server/api, edge/workers/api, frontend/main)'
         required: true
         type: string
+    secrets:
+      PACKAGES_READ_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
 
+# Two distinct credentials, not to be conflated: PACKAGES_READ_TOKEN authenticates the
+# `pnpm install` (this runs inside a CONSUMER repo, which does fetch @galanov-and-co/*
+# from the registry), while `packages: write` on the built-in token pushes the Go service
+# image to GHCR.
 permissions:
   contents: write
   packages: write
+
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
+# read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   upload:

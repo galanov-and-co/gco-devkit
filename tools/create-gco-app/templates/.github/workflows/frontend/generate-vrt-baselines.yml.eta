@@ -10,7 +10,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  packages: read  # Required to install @galanov-and-co/* and pull the private ghcr.io VRT runner image
 
 jobs:
   generate_baselines:
@@ -18,3 +17,7 @@ jobs:
     with:
       frontend-path: <%= it.componentPath %>
       reason: ${{ inputs.reason }}
+    # Both the install AND the private ghcr.io/galanov-and-co/vrt-runner pull authenticate
+    # with the PACKAGES_READ_TOKEN organization secret. Without `inherit` the reusable gets
+    # an empty token and both 403.
+    secrets: inherit

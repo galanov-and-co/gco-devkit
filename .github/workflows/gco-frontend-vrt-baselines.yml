@@ -14,11 +14,21 @@ on:
       reason:
         required: true
         type: string
+    secrets:
+      PACKAGES_READ_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
 
 permissions:
   contents: write
   pull-requests: write
-  packages: read
+
+# This workflow has no direct setup-node-pnpm call site — it installs THROUGH the
+# build-frontend composite, which nests setup-node-pnpm. Env inheritance flows through
+# nested composites, so the same one-line mapping carries the credential. Workflow-level
+# `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   generate_baselines:
@@ -44,15 +54,17 @@ jobs:
           echo "version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
 
       # The vrt:update script runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image. Authenticate the host docker daemon against ghcr.io so the pull
-      # succeeds — GITHUB_TOKEN's `packages:read` scope (declared above) is
-      # enough; no PAT or org secret needed.
+      # image — an UNLINKED (repository: null) container package, so the built-in
+      # GITHUB_TOKEN cannot read it: same problem as the npm packages, other
+      # registry. A classic read:packages PAT authenticates ghcr.io too, so the
+      # pull uses the same organization secret. A step's `with:` admits the
+      # `secrets` context directly.
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.PACKAGES_READ_TOKEN }}
 
       # vrt:update runs inside the pinned ghcr.io/galanov-and-co/vrt-runner
       # image, so generated baselines are the canonical -linux set. No host

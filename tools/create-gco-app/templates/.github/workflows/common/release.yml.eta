@@ -31,15 +31,24 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
+    # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the
+    # registry read — separate from the `packages: write` above, which pushes the image.
+    secrets: inherit
 
 <% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
+<% const workerComponents = (it.components || []).filter(c => c.type === 'worker'); -%>
+<% const migrationPaths = [...d1Databases.map(db => db.path), ...workerComponents.map(c => c.path)]; -%>
+<% const migrationGate = migrationPaths.map(p => "contains(needs.release.outputs.paths_released, '" + p + "')").join(' ||\n      '); -%>
 <% if (d1Databases.length > 0) { -%>
   migrate-d1-staging:
     name: Apply D1 Migrations (staging)
     needs: [release]
+    # Gated on this project's REAL D1 + worker paths — never on a path prefix the scaffolder
+    # happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
+    # correctly.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
-      contains(needs.release.outputs.paths_released, 'edge/')
+      (<%= migrationGate %>)
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 10
@@ -74,4 +83,8 @@ jobs:
       service-path: ${{ matrix.path }}
       environment: staging
       vps-host: ${{ vars.STAGING_VPS_HOST }}
+      # Only consumed when the routing step classifies the released path as a STATIC frontend.
+      # Empty is fine for every other target; a static frontend with an empty value fails loudly
+      # in the reusable's routing step.
+      pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}
     secrets: inherit

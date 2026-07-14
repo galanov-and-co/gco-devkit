@@ -26,7 +26,6 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 <% const goComps = it.components.filter(c => c.type === 'go'); -%>
 jobs:
@@ -47,9 +46,15 @@ jobs:
       has-backend: true
       go-version-file: ${{ matrix.go-version-file }}
       go-cache-dependency-path: ${{ matrix.go-cache-dependency-path }}
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit
 <% } else { -%>
   ci:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-openapi-ci.yml@v1
     with:
       has-backend: false
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit
 <% } -%>

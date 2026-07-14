@@ -283,7 +283,7 @@ describe('T1 — scaffolded reusable-workflow calls honour the caller↔callee c
     ).toBe(true);
   });
 
-  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 2 secrets', async () => {
+  it('interface extraction is real — gco-mobile-deploy declares its 6 inputs + 3 secrets', async () => {
     const iface = await interfaceFor(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
@@ -298,10 +298,62 @@ describe('T1 — scaffolded reusable-workflow calls honour the caller↔callee c
       'service-path',
       'version',
     ]);
+    // PACKAGES_READ_TOKEN joins the interface because this reusable INSTALLS —
+    // it is the organization secret that authenticates the private
+    // @galanov-and-co/* read (the built-in token cannot: those packages are
+    // unlinked).
     expect(iface!.secrets && [...iface!.secrets.keys()].sort()).toEqual([
       'EXPO_TOKEN',
+      'PACKAGES_READ_TOKEN',
       'SENTRY_AUTH_TOKEN',
     ]);
+  });
+
+  it('every INSTALLING reusable declares PACKAGES_READ_TOKEN as required: false', async () => {
+    // The callee half of the transport. `secrets: inherit` cannot be checked
+    // statically against a declared interface (the contract checker skips it by
+    // design), so this covers the other end: the reusable must DECLARE the
+    // secret, or an inheriting caller still delivers nothing.
+    //
+    // `required: false` is not a style choice. A `required: true` would fail
+    // EVERY caller that does not inherit — and destroy the `github.token`
+    // fallback that is this plan's one-step backout.
+    const installing = [
+      'gco-check-overrides.yml',
+      'gco-d1-ci.yml',
+      'gco-doctor.yml',
+      'gco-e2e-ci.yml',
+      'gco-frontend-ci.yml',
+      'gco-frontend-psi.yml',
+      'gco-frontend-vrt-baselines.yml',
+      'gco-mobile-ci.yml',
+      'gco-mobile-deploy.yml',
+      'gco-mobile-e2e-android.yml',
+      'gco-openapi-ci.yml',
+      'gco-release-upload-artifacts.yml',
+      'gco-workers-ci.yml',
+    ];
+
+    for (const file of installing) {
+      const iface = await interfaceFor(
+        `galanov-and-co/gco-devkit/.github/workflows/${file}@v1`,
+      );
+      expect(iface, `${file}: no workflow_call interface`).toBeDefined();
+      const declared = iface!.secrets?.get('PACKAGES_READ_TOKEN');
+      expect(
+        declared,
+        `${file} installs @galanov-and-co/* but does not declare PACKAGES_READ_TOKEN — ` +
+          'an undeclared secret is never passed, `secrets: inherit` or not',
+      ).toBeDefined();
+      expect(
+        declared?.required ?? false,
+        `${file}: PACKAGES_READ_TOKEN must be required: false — a required secret breaks ` +
+          'every non-inheriting caller and removes the github.token backout',
+      ).toBe(false);
+    }
+
+    // No-op guard: the list above really did resolve to real interfaces.
+    expect(installing.length).toBe(13);
   });
 
   it('negative (top-level) — a subdirectory ref fails, a flat ref passes', () => {

@@ -24,7 +24,11 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to inspect GHCR images
+  # The only caller that still needs a `packages:` scope. `docker manifest inspect` reads
+  # a ghcr.io image THIS repo published — repo-linked, so the built-in token works. Every
+  # other caller reads @galanov-and-co/* (unlinked) via the PACKAGES_READ_TOKEN org secret
+  # instead, and declares no `packages:` scope at all.
+  packages: read
 
 jobs:
   deploy:

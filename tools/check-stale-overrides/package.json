@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Check and clean up stale pnpm override entries",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/check-stale-overrides"
+  },
   "main": "dist/index.js",
   "bin": {
     "check-stale-overrides": "./dist/index.js"

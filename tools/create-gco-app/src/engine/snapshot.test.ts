@@ -95,6 +95,50 @@ describe('root templates', () => {
     // gco-devkit action refs are always hardcoded (devkit owner, not user org)
     expect(output).toContain('galanov-and-co/gco-devkit');
     expect(output).toContain('Release');
+    // The static-frontend deploy branch of gco-release-deploy-staging.yml is only
+    // reachable when the caller supplies a Pages project name — an empty one now
+    // fails loudly in the reusable's routing step.
+    expect(output).toContain(
+      "pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}",
+    );
+  });
+
+  it("gates migrate-d1-staging on the project's REAL d1/worker paths, not an 'edge/' prefix", async () => {
+    // A project is free to keep its edge code anywhere. The gate must name the paths
+    // this project actually has — the hardcoded `contains(paths_released, 'edge/')`
+    // was the scaffolder's own convention leaking into the emitted repo, and it never
+    // fires for a repo that uses a different prefix (gco-iam uses `cloudflare/`).
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/common/release.yml.eta');
+    const output = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      components: [
+        { name: 'main', type: 'frontend', path: 'frontend/main' },
+        { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
+        { name: 'svc', type: 'go', path: 'server/svc' },
+      ],
+      databases: [
+        { type: 'd1', name: 'main', path: 'cloudflare/d1/main', schemas: [] },
+        // A postgres DB never triggers a D1 migration job.
+        { type: 'postgres', name: 'core', path: 'server/db/core', schemas: [] },
+      ],
+    });
+
+    assertNoUnprocessedTags(output, '.github/workflows/common/release.yml.eta');
+    expect(output).toContain('migrate-d1-staging');
+    expect(output).toContain(
+      "contains(needs.release.outputs.paths_released, 'cloudflare/d1/main')",
+    );
+    expect(output).toContain(
+      "contains(needs.release.outputs.paths_released, 'cloudflare/workers/api')",
+    );
+    // Tombstone: no scaffolder-convention prefix, and no non-d1/non-worker path.
+    expect(output).not.toContain("paths_released, 'edge/'");
+    expect(output).not.toContain(
+      "contains(needs.release.outputs.paths_released, 'server/db/core')",
+    );
+    expect(output).not.toContain(
+      "contains(needs.release.outputs.paths_released, 'server/svc')",
+    );
   });
 
   it('renders release-please-config.json.eta', async () => {

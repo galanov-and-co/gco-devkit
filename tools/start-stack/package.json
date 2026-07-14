@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Docker Compose stack orchestration with automatic port conflict resolution",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/start-stack"
+  },
   "main": "dist/index.js",
   "bin": {
     "start-stack": "./dist/index.js"

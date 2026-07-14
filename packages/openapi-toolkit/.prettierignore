@@ -2,3 +2,9 @@ node_modules
 coverage
 pnpm-lock.yaml
 *.md
+
+# Test fixtures mirror what the generator actually emits — the suite typechecks them
+# (`tsc --noEmit -p fixtures/manual-only`) as a stand-in for real generated code.
+# Prettifying them would silently decouple the fixture from generator output, so the
+# tests would start vouching for a shape the generator never produces.
+src/__tests__/fixtures/

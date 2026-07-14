@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "GCO project compliance and production-readiness checker.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/gco-doctor"
+  },
   "main": "dist/cli.js",
   "bin": {
     "gco-doctor": "./dist/cli.js"

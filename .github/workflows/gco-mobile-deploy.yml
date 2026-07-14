@@ -46,12 +46,21 @@ on:
         required: true
       SENTRY_AUTH_TOKEN:
         required: true
+      PACKAGES_READ_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
 
 permissions:
   contents: read
-  # Required to install private @galanov-and-co/* packages from GitHub Packages.
-  # A called workflow can only reduce the caller's token, so the caller must grant it too.
-  packages: read
+
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
+# read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+#
+# NOTE: this reaches the install that runs ON THE RUNNER. `eas build` (cloud) installs on
+# Expo's servers, which see no GitHub secret — that path needs an EAS environment secret.
+# See infra/overview/shared-config-and-secrets.md.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   store-release:

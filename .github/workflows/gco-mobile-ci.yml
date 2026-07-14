@@ -21,12 +21,18 @@ on:
         required: false
         type: string
         default: '25'
+    secrets:
+      PACKAGES_READ_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
 
 permissions:
   contents: read
-  # Required to install private @galanov-and-co/* packages from GitHub Packages.
-  # A called workflow can only reduce the caller's token, so the caller must grant it too.
-  packages: read
+
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
+# read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 jobs:
   lint:

@@ -73,13 +73,23 @@ actually use, and record them all in the catalog above.
 
 ### GitHub Packages read access
 
-CI installs `@galanov-and-co/*` from GitHub Packages using the built-in
-`GITHUB_TOKEN` — no PAT, no org secret. Workflows that install declare
-`permissions: packages: read`; the token is otherwise scoped to `contents: read`.
-The token only resolves a private package once that package grants this
-repository access: on the package page → **Package settings** → *Manage Actions
-access* → **Add repository** → this repo (role: Read). Do that once per
-`@galanov-and-co/*` package the project consumes, or installs fail with a 403.
+**Nothing to do.** CI installs `@galanov-and-co/*` from GitHub Packages with the
+organization secret `PACKAGES_READ_TOKEN`, which every repo in the organization
+inherits. The thin callers pass it down with `secrets: inherit`; the shared
+`gco-*` reusables hand it to the `setup-node-pnpm` composite, which writes the
+registry credential before installing. This repo needs **no** per-package wiring
+and **no** repo secret of its own — never redefine `PACKAGES_READ_TOKEN` here, as a
+repo secret shadows the organization one and defeats rotate-once-propagate.
+
+The built-in `GITHUB_TOKEN` cannot do this job: these packages are unlinked
+(`repository: null`), and a repo-scoped token has no route to them. That is why no
+workflow declares `permissions: packages: read` for an install — the only surviving
+`packages: read` is on the Go deploy caller, which inspects a GHCR image *this* repo
+published.
+
+Troubleshooting: a 403 on install means this repo is not covered by the organization
+secret's visibility, or a caller lost its `secrets: inherit`. See
+`devkit/how-to/read-github-packages-in-ci.md` in the wiki.
 
 ## Production Readiness
 

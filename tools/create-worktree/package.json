@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Create a git worktree with local .env files copied over and optional IntelliJ launch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/create-worktree"
+  },
   "main": "dist/index.js",
   "bin": {
     "create-worktree": "./dist/index.js"

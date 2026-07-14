@@ -14,8 +14,10 @@ on:
 
 permissions:
   contents: read
-  packages: read  # Required to install @galanov-and-co/* from GitHub Packages
 
 jobs:
   checks:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1
+    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
+    # organization secret. `inherit` is the transport — the reusable declares it.
+    secrets: inherit
