@@ -1,0 +1,49 @@
+# TEMPORARY — plan 20260714-ci-package-auth Phase 3 QA. Delete before merge.
+#
+# The two routing bugs live on the production release path and are invisible to unit
+# tests, so the plan requires exercising the fix for real: "inspection is not sufficient".
+#
+# Reusable BODIES are reachable from a branch via the local `./` form (unlike composites,
+# which pin @v1 — hence the temporary SHA pin on the smoke-check `uses:` in the reusables
+# themselves, since the runner resolves every `uses:` at Set up job, before any `if:`).
+#
+# The `devkit-` prefix keeps this file outside devkit-tag-actions.yml's `gco-*.yml` path
+# filter, so it can never move the v1 tag.
+name: Verify Deploy Routing (temporary)
+
+on:
+  pull_request:
+
+jobs:
+  # CASE A — bug 1. A released LIBRARY (no go.mod, no wrangler.toml, no frontend-mode.ts).
+  # configs/typescript is devkit's own released package and is the exact `packages/iam` shape.
+  # BEFORE the fix: type=node → it would download an artifact and call `wrangler deploy` on a
+  # library. AFTER: target=skip and every deploy step is skipped.
+  library-must-skip:
+    name: 'Case A: a library routes to skip'
+    uses: ./.github/workflows/gco-release-deploy-staging.yml
+    with:
+      service-path: configs/typescript
+      environment: staging
+    secrets:
+      # Unused: every step that consumes it is skipped on the `skip` route. Present only
+      # because the reusable declares it `required: true`.
+      CLOUDFLARE_API_TOKEN: unused-on-the-skip-route
+
+  # CASE C — bug 2. A STATIC frontend (frontend-mode.ts says modes/static, and — per
+  # switch-frontend-mode.ts — it therefore has NO wrangler.toml) with an empty
+  # pages-project-name.
+  # BEFORE the fix: the static branch was unreachable for a non-`frontend/`-prefixed path,
+  # and an empty project name crashed inside `wrangler pages deploy`. AFTER: routing reaches
+  # `static` and fails LOUDLY with ::error:: naming pages-project-name.
+  # Expected to FAIL — continue-on-error keeps the run green; the assertion is the log line.
+  static_without_project_name_must_error:
+    name: 'Case C: static + empty pages-project-name errors at routing'
+    continue-on-error: true
+    uses: ./.github/workflows/gco-release-deploy-staging.yml
+    with:
+      service-path: .tmp-routing-fixture
+      environment: staging
+      pages-project-name: ''
+    secrets:
+      CLOUDFLARE_API_TOKEN: unused-routing-fails-first
