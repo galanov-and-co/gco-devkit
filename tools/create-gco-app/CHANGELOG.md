@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.0...create-gco-app-v2.0.1) (2026-07-14)
+
+
+### Bug Fixes
+
+* **create-gco-app:** republish with resolvable dependency specifiers ([#69](https://github.com/galanov-and-co/gco-devkit/issues/69)) ([becd898](https://github.com/galanov-and-co/gco-devkit/commit/becd898102e0e9bb2257ac4b28acd2a57213c9bd))
+
 ## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v1.2.0...create-gco-app-v2.0.0) (2026-07-14)
 
 
