@@ -10,7 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { parseConfig } from "./config-parser.js";
-import { run } from "./run.js";
+import { runRedocly } from "./redocly.js";
 
 interface SpecEntry {
   /** Spec filename relative to packageDir (e.g. "server.yaml"). */
@@ -145,5 +145,5 @@ export async function lintSpecs(packageDir: string): Promise<void> {
   await checkOperationIdCollisions(specs, packageDir);
 
   const filesToLint = ["common.yaml", ...specs.map((s) => s.filename)];
-  await run("redocly", ["lint", ...filesToLint], packageDir);
+  await runRedocly(["lint", ...filesToLint], packageDir);
 }

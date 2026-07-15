@@ -1,6 +1,5 @@
-#!/usr/bin/env tsx
 /**
- * Entry point for the openapi-build binary.
+ * Implementation of the openapi-build binary (bin/openapi-build.mjs).
  *
  * Usage:
  *   openapi-build --package-dir <path>          — lint → clean → bundle
@@ -13,9 +12,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { bundleSpecs } from "../src/bundle-specs.js";
-import { cleanDist } from "../src/clean-dist.js";
-import { lintSpecs } from "../src/lint-specs.js";
+import { bundleSpecs } from "./bundle-specs.js";
+import { cleanDist } from "./clean-dist.js";
+import { lintSpecs } from "./lint-specs.js";
 
 // ---------------------------------------------------------------------------
 // Argument parsing

@@ -4,7 +4,7 @@
 import path from "node:path";
 
 import { parseConfig } from "./config-parser.js";
-import { run } from "./run.js";
+import { runRedocly } from "./redocly.js";
 
 export async function bundleSpecs(packageDir: string): Promise<void> {
   const configPath = path.join(packageDir, "config.yaml");
@@ -23,6 +23,6 @@ export async function bundleSpecs(packageDir: string): Promise<void> {
       "--ext",
       "yaml",
     ];
-    await run("redocly", args, packageDir);
+    await runRedocly(args, packageDir);
   }
 }
