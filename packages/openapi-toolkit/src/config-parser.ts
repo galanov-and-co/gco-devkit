@@ -305,11 +305,11 @@ export function parseConfig(configPath: string, openapiDir?: string): Config {
     throw new Error(`Invalid config.yaml: root must be an object`);
   }
 
-  // Rule 1: components exists and is non-empty
-  if (!Array.isArray(parsed.components) || parsed.components.length === 0) {
-    throw new Error(
-      `Invalid config.yaml: "components" must be a non-empty array`,
-    );
+  // Rule 1: components must be an array. It MAY be empty — a zero-spec /
+  // clean-slate config (no components, or none with an api block) is valid;
+  // the build and codegen pipelines no-op cleanly on an empty component set.
+  if (!Array.isArray(parsed.components)) {
+    throw new Error(`Invalid config.yaml: "components" must be an array`);
   }
 
   const components: ComponentConfig[] = parsed.components.map(

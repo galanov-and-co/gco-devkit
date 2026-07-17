@@ -135,19 +135,18 @@ describe("parseConfig — happy path", () => {
 // parseConfig — Rule 1: components non-empty
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — Rule 1: components exists and is non-empty", () => {
+describe("parseConfig — Rule 1: components is an array", () => {
   test("throws when components key is missing", () => {
     const p = writeTmp("config.yaml", "foo: bar\n");
     expect(() => parseConfig(p, tmpDir)).toThrow(
-      /"components" must be a non-empty array/,
+      /"components" must be an array/,
     );
   });
 
-  test("throws when components is an empty array", () => {
+  test("accepts an empty components array (zero-spec / clean-slate config)", () => {
     const p = writeTmp("config.yaml", "components: []\n");
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /"components" must be a non-empty array/,
-    );
+    const config = parseConfig(p, tmpDir);
+    expect(config.components).toEqual([]);
   });
 
   test("throws when config root is not an object", () => {
