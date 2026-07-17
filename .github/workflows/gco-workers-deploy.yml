@@ -102,7 +102,10 @@ jobs:
             exit 1
           fi
 
-          ARTIFACT_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARTIFACT_NAME="${SAFE_NAME}-${VERSION}.tar.gz"
           if ! gh release view "$TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name' | grep -q "$ARTIFACT_NAME"; then
             echo "::error::Artifact $ARTIFACT_NAME not found in release $TAG"
             echo "Available assets:"
@@ -162,7 +165,10 @@ jobs:
           VERSION: ${{ inputs.version }}
           SERVICE_PATH: ${{ inputs.service-path }}
         run: |
-          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARCHIVE_NAME="${SAFE_NAME}-${VERSION}.tar.gz"
           mkdir -p "$SERVICE_PATH/dist"
           tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
           echo "Extracted $ARCHIVE_NAME to $SERVICE_PATH/dist/"

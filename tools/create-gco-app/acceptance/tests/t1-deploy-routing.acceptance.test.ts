@@ -544,6 +544,37 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
     ).toEqual(['deploy-${{ inputs.service-path }}-${{ inputs.environment }}']);
   });
 
+  it('the frontend + mobile deploy reusables also declare a §12 never-cancel concurrency group', async () => {
+    // §12 requires EVERY deploy reusable to serialize per service+environment. The frontend
+    // reusables have no `environment` input (each targets a fixed environment), so their group
+    // keys on `frontend-path` + the literal environment; mobile keys on `service-path` +
+    // `environment` exactly like workers/release. All use `cancel-in-progress: false`.
+    const cases: { file: string; group: string }[] = [
+      {
+        file: 'gco-frontend-deploy-staging.yml',
+        group: 'deploy-${{ inputs.frontend-path }}-staging',
+      },
+      {
+        file: 'gco-frontend-deploy-production.yml',
+        group: 'deploy-${{ inputs.frontend-path }}-production',
+      },
+      {
+        file: 'gco-mobile-deploy.yml',
+        group: 'deploy-${{ inputs.service-path }}-${{ inputs.environment }}',
+      },
+    ];
+    for (const { file, group } of cases) {
+      const wf = await loadReusable(file);
+      expect(wf.concurrency?.group, `${file}: missing §12 concurrency group`).toBe(
+        group,
+      );
+      expect(
+        wf.concurrency?.cancelInProgress,
+        `${file}: an in-progress deploy must never be cancelled`,
+      ).toBe(false);
+    }
+  });
+
   // ── 3.6 — the OpenAPI gate ─────────────────────────────────────────────────
 
   it('`gco-workers-ci.yml` gates `openapi:codegen:check` on `has-openapi` (default true)', () => {
