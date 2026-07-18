@@ -12,7 +12,7 @@
  *  2. Remove old dependencies
  *  3. Swap frontend-mode.ts re-export
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
- *  5. Create/remove wrangler.toml from template (rendered with project defaults)
+ *  5. Create wrangler.toml from the mode-specific template (rendered with project defaults)
  *  6. Create/remove public/.assetsignore
  *  7. Update package.json preview/deploy scripts
  */
@@ -150,6 +150,16 @@ export function renderWranglerTomlTemplate(
 }
 
 /**
+ * Returns the wrangler template filename for the given mode. Both modes generate a
+ * wrangler.toml; only the template shape differs.
+ * Static mode: assets-only Workers Static Assets config (no `main`).
+ * SSR mode:    Worker script (`main`) + assets config.
+ */
+export function wranglerTemplateFilename(mode: Mode): string {
+  return mode === 'static' ? 'wrangler.static.template.toml' : 'wrangler.template.toml';
+}
+
+/**
  * Returns the list of dependencies to install and remove for the given mode.
  */
 export function getDependencyChanges(mode: Mode): { install: string[]; remove: string[] } {
@@ -260,8 +270,9 @@ export function resolveDependencyOperations(
 
 /**
  * Returns the updated scripts object for the given mode.
- * Static mode: only `preview`; no deploy scripts.
- * SSR mode: `preview`, `deploy:staging`, `deploy:production`.
+ * Both modes deploy via `wrangler deploy` (static serves assets-only, ssr runs the
+ * Worker), so both get `deploy:staging` / `deploy:production`. Only `preview` differs:
+ * static uses `astro preview`, ssr uses `wrangler dev`.
  */
 export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): PackageJsonScripts {
   // Remove all mode-specific keys first so we can re-add only the correct ones
@@ -270,19 +281,24 @@ export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): Pa
     Object.entries(current).filter(([key]) => !modeSpecificKeys.has(key)),
   ) as PackageJsonScripts;
 
+  const deployScripts = {
+    'deploy:staging': 'pnpm build && wrangler deploy --env staging',
+    'deploy:production': 'pnpm build && wrangler deploy --env production',
+  };
+
   if (mode === 'static') {
     return {
       ...rest,
       preview: 'astro preview',
+      ...deployScripts,
     };
   }
 
-  // SSR mode: restore wrangler-based scripts
+  // SSR mode: wrangler-based preview + deploy scripts
   return {
     ...rest,
     preview: 'wrangler dev --port 4321',
-    'deploy:staging': 'pnpm build && wrangler deploy --env staging',
-    'deploy:production': 'pnpm build && wrangler deploy --env production',
+    ...deployScripts,
   };
 }
 
@@ -363,23 +379,22 @@ async function switchOgEndpoint(mode: Mode): Promise<void> {
   await fs.writeFile(targetPath, content, 'utf8');
 }
 
-/** Step 5: Create or remove wrangler.toml. */
+/** Step 5: Create wrangler.toml from the mode-specific template. */
 async function switchWranglerToml(mode: Mode): Promise<void> {
+  console.log('[5/7] Creating wrangler.toml from template');
   const wranglerPath = path.join(FRONTEND_ROOT, 'wrangler.toml');
-  if (mode === 'ssr') {
-    console.log('[5/7] Creating wrangler.toml from template');
-    const templatePath = path.join(FRONTEND_ROOT, 'src/config/templates/wrangler.template.toml');
-    const template = await fs.readFile(templatePath, 'utf8');
-    const pkg = await readPackageJson();
-    const workerName =
-      typeof pkg['name'] === 'string' ? sanitizeWorkerName(pkg['name']) : DEFAULT_WORKER_NAME;
-    const compatibilityDate = formatCompatibilityDate(new Date());
-    const wranglerToml = renderWranglerTomlTemplate(template, { workerName, compatibilityDate });
-    await fs.writeFile(wranglerPath, wranglerToml, 'utf8');
-  } else {
-    console.log('[5/7] Removing wrangler.toml (static mode)');
-    await removeFileSilent(wranglerPath);
-  }
+  const templatePath = path.join(
+    FRONTEND_ROOT,
+    'src/config/templates',
+    wranglerTemplateFilename(mode),
+  );
+  const template = await fs.readFile(templatePath, 'utf8');
+  const pkg = await readPackageJson();
+  const workerName =
+    typeof pkg['name'] === 'string' ? sanitizeWorkerName(pkg['name']) : DEFAULT_WORKER_NAME;
+  const compatibilityDate = formatCompatibilityDate(new Date());
+  const wranglerToml = renderWranglerTomlTemplate(template, { workerName, compatibilityDate });
+  await fs.writeFile(wranglerPath, wranglerToml, 'utf8');
 }
 
 /** Step 6: Create or remove public/.assetsignore. */
