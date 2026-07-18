@@ -62,7 +62,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle (with cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Prebuild Android project (Continuous Native Generation)
         working-directory: ${{ inputs.component-path }}
