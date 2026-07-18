@@ -21,7 +21,7 @@ describe('dependency sources', () => {
     expect(sources.go.version).toBe('1.26.2');
     expect(sources.go.requires).toContainEqual({
       module: 'github.com/jackc/pgx/v5',
-      version: 'v5.9.2',
+      version: 'v5.10.0',
     });
   });
 
