@@ -16,6 +16,10 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
 
+# Least-privilege: the job only reads the repo + downloads release assets (gh release download).
+permissions:
+  contents: read
+
 # core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. This reusable always targets staging (no environment input), so the
 # environment segment is the literal `staging`.
