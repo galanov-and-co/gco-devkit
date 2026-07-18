@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Detect service type
         id: type
@@ -177,7 +177,10 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           SERVICE_PATH: ${{ inputs.service-path }}
         run: |
-          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARCHIVE_NAME="${SAFE_NAME}-${VERSION}.tar.gz"
           mkdir -p "$SERVICE_PATH/dist"
           tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
 

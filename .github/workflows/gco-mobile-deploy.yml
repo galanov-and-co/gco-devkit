@@ -11,7 +11,9 @@ name: Reusable Mobile Deploy
 # arrive as `sentry-org` / `sentry-project` INPUTS — the caller feeds them from
 # its repo `vars.*` — never as secrets. Production store submission uses EAS
 # Submit (--auto-submit). The caller owns the workflow_dispatch human input
-# surface and the never-cancel concurrency group.
+# surface; this reusable declares its own never-cancel deploy concurrency group
+# (§12), matching the workers/release deploy reusables — the caller keeps its
+# own dispatch-level group, which is a separate, differently-named lock.
 
 on:
   workflow_call:
@@ -53,6 +55,13 @@ on:
 permissions:
   contents: read
 
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy. Keyed identically to the workers/release deploy reusables so a mobile
+# deploy serialises per app + environment.
+concurrency:
+  group: deploy-${{ inputs.service-path }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
 #
@@ -74,7 +83,7 @@ jobs:
         working-directory: ${{ inputs.service-path }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
@@ -83,7 +92,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v8
+        uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
@@ -117,7 +126,7 @@ jobs:
         run: echo "release=${SERVICE_PATH//\//-}@${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Create Sentry release
-        uses: getsentry/action-release@v1
+        uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ inputs.sentry-org }}
@@ -138,7 +147,7 @@ jobs:
         working-directory: ${{ inputs.service-path }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
@@ -147,7 +156,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v8
+        uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}

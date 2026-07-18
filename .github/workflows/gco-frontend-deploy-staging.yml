@@ -26,6 +26,13 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
 
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy. This reusable always targets staging (no environment input), so the
+# environment segment is the literal `staging`.
+concurrency:
+  group: deploy-${{ inputs.frontend-path }}-staging
+  cancel-in-progress: false
+
 jobs:
   validate-inputs:
     name: Validate Deployment Inputs
@@ -37,7 +44,7 @@ jobs:
       tag-name: ${{ steps.validate.outputs.tag-name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Validate deployment inputs
         id: validate
@@ -78,7 +85,7 @@ jobs:
         working-directory: ${{ inputs.frontend-path }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Detect frontend mode
         id: mode
@@ -103,7 +110,10 @@ jobs:
           VERSION: ${{ needs.validate-inputs.outputs.version }}
           GH_REPO: ${{ github.repository }}
         run: |
-          ARCHIVE_NAME="$PACKAGE_NAME-$VERSION.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARCHIVE_NAME="$SAFE_NAME-$VERSION.tar.gz"
           CHECKSUM_FILE="$ARCHIVE_NAME.sha256"
           echo "Downloading $ARCHIVE_NAME from release $TAG_NAME"
 

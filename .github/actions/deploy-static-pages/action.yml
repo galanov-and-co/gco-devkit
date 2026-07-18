@@ -32,7 +32,7 @@ runs:
         fi
 
     - name: Deploy to Cloudflare Pages
-      uses: cloudflare/wrangler-action@v3
+      uses: cloudflare/wrangler-action@v4
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
         command: pages deploy ${{ inputs.directory }} --project-name=${{ inputs.project-name }}
