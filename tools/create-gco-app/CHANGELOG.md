@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.1...create-gco-app-v2.0.2) (2026-07-18)
+
+
+### Bug Fixes
+
+* **ci:** append the registry credential on its own line ([#74](https://github.com/galanov-and-co/gco-devkit/issues/74)) ([5581232](https://github.com/galanov-and-co/gco-devkit/commit/5581232562887b09e4763b6f1bca5659c96da234))
+* **ci:** concurrency on frontend/mobile deploys, scoped-name archives, mobile release exclusion ([#102](https://github.com/galanov-and-co/gco-devkit/issues/102)) ([c23c040](https://github.com/galanov-and-co/gco-devkit/commit/c23c0402abec68306f019f432e94da3bab40578e))
+* **ci:** write the registry credential where pnpm actually reads it ([#72](https://github.com/galanov-and-co/gco-devkit/issues/72)) ([0fd227b](https://github.com/galanov-and-co/gco-devkit/commit/0fd227b10cbb41deee1879ef8beceba75f9e096e))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.0...create-gco-app-v2.0.1) (2026-07-14)
 
 
