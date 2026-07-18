@@ -37,6 +37,13 @@ on:
 permissions:
   contents: read
 
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy. This reusable always targets production (no environment input), so the
+# environment segment is the literal `production`.
+concurrency:
+  group: deploy-${{ inputs.frontend-path }}-production
+  cancel-in-progress: false
+
 jobs:
   validate-inputs:
     name: Validate Frontend Release
@@ -103,8 +110,11 @@ jobs:
           VERSION: ${{ needs.validate-inputs.outputs.version }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
           if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            ARTIFACT_NAME="$PACKAGE_NAME-$VERSION.tar.gz"
+            ARTIFACT_NAME="$SAFE_NAME-$VERSION.tar.gz"
             if gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json assets | jq -r '.assets[].name' | grep -q "$ARTIFACT_NAME"; then
               echo "release-exists=true" >> $GITHUB_OUTPUT
             else
@@ -157,8 +167,11 @@ jobs:
           PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
           FRONTEND_PATH: ${{ inputs.frontend-path }}
         run: |
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
           mkdir -p ${FRONTEND_PATH}/dist
-          tar -xzf "$PACKAGE_NAME-$VERSION.tar.gz" -C ${FRONTEND_PATH}/dist/
+          tar -xzf "$SAFE_NAME-$VERSION.tar.gz" -C ${FRONTEND_PATH}/dist/
 
       - name: Deploy to production (SSR Workers mode)
         if: steps.mode.outputs.mode == 'ssr-workers'

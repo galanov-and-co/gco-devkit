@@ -44,13 +44,21 @@ runs:
       run: |
         echo "📦 Creating archives for $PACKAGE_NAME v$VERSION"
         
+        # A scoped npm name (@scope/pkg) carries a `/` that tar cannot write as a filename.
+        # Sanitize to a filesystem-safe stem — drop a leading `@`, turn each `/` into `-`
+        # (@scope/pkg → scope-pkg). Every downstream consumer that rebuilds this archive
+        # filename (upload-release-assets, verify-artifact-integrity, the release reusables'
+        # extract/download steps) applies the identical transform, or the file is not found.
+        SAFE_NAME="${PACKAGE_NAME#@}"
+        SAFE_NAME="${SAFE_NAME//\//-}"
+
         # Create versioned archive
-        VERSIONED_ARCHIVE="$PACKAGE_NAME-$VERSION.tar.gz"
+        VERSIONED_ARCHIVE="$SAFE_NAME-$VERSION.tar.gz"
         tar -czf "$OUTPUT_DIR/$VERSIONED_ARCHIVE" -C . .
         echo "✅ Created: $VERSIONED_ARCHIVE"
         
         # Create latest archive
-        LATEST_ARCHIVE="$PACKAGE_NAME-latest.tar.gz"
+        LATEST_ARCHIVE="$SAFE_NAME-latest.tar.gz"
         tar -czf "$OUTPUT_DIR/$LATEST_ARCHIVE" -C . .
         echo "✅ Created: $LATEST_ARCHIVE"
         

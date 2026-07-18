@@ -103,6 +103,35 @@ describe('root templates', () => {
     );
   });
 
+  it('excludes mobile paths from the release matrices via matrix.exclude, not a job-level if', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/common/release.yml.eta');
+    const withMobile = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      components: [
+        { name: 'api', type: 'worker', path: 'edge/workers/api' },
+        { name: 'rider', type: 'mobile', path: 'mobile/rider' },
+      ],
+      databases: [],
+    });
+
+    assertNoUnprocessedTags(withMobile, '.github/workflows/common/release.yml.eta');
+    // Tombstone: `matrix` is unavailable in a job-level `if:`, so the old
+    // `!startsWith(matrix.path, 'mobile/')` predicate silently never fired. The
+    // exclusion now lives in the matrix, where it actually applies.
+    expect(withMobile).not.toContain("!startsWith(matrix.path, 'mobile/')");
+    expect(withMobile).toContain('exclude:');
+    expect(withMobile).toContain('- path: mobile/rider');
+
+    // With NO mobile component, no `exclude:` block is emitted (never an empty one).
+    const noMobile = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      components: [{ name: 'api', type: 'worker', path: 'edge/workers/api' }],
+      databases: [],
+    });
+    expect(noMobile).not.toContain('exclude:');
+    expect(noMobile).not.toContain("!startsWith(matrix.path, 'mobile/')");
+  });
+
   it("gates migrate-d1-staging on the project's REAL d1/worker paths, not an 'edge/' prefix", async () => {
     // A project is free to keep its edge code anywhere. The gate must name the paths
     // this project actually has — the hardcoded `contains(paths_released, 'edge/')`
