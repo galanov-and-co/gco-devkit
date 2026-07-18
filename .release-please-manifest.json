@@ -7,7 +7,7 @@
   "packages/eslint-rules": "1.0.0",
   "packages/openapi-toolkit": "2.0.1",
   "tools/license-check": "1.0.0",
-  "tools/start-stack": "1.0.0",
+  "tools/start-stack": "2.0.1",
   "tools/check-stale-overrides": "1.0.0",
   "tools/capture-animation": "2.0.1",
   "tools/create-worktree": "1.0.0",
