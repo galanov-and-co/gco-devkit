@@ -12,7 +12,7 @@
   "tools/capture-animation": "2.0.1",
   "tools/create-worktree": "1.0.0",
   "tools/create-gco-app": "2.0.1",
-  "tools/gco-doctor": "1.0.0",
+  "tools/gco-doctor": "2.0.1",
   "tools/d1-migrate": "1.0.0",
   "tools/postgres-migrate": "1.0.0",
   "packages/vrt-runner": "0.1.0"
