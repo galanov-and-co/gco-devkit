@@ -99,8 +99,4 @@ jobs:
       service-path: ${{ matrix.path }}
       environment: staging
       vps-host: ${{ vars.STAGING_VPS_HOST }}
-      # Only consumed when the routing step classifies the released path as a STATIC frontend.
-      # Empty is fine for every other target; a static frontend with an empty value fails loudly
-      # in the reusable's routing step.
-      pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}
     secrets: inherit

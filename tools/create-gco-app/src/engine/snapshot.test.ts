@@ -95,12 +95,6 @@ describe('root templates', () => {
     // gco-devkit action refs are always hardcoded (devkit owner, not user org)
     expect(output).toContain('galanov-and-co/gco-devkit');
     expect(output).toContain('Release');
-    // The static-frontend deploy branch of gco-release-deploy-staging.yml is only
-    // reachable when the caller supplies a Pages project name — an empty one now
-    // fails loudly in the reusable's routing step.
-    expect(output).toContain(
-      "pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}",
-    );
   });
 
   it('excludes mobile paths from the release matrices via matrix.exclude, not a job-level if', async () => {
