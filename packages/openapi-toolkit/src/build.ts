@@ -48,9 +48,22 @@ function parseArgs(argv: string[]): { packageDir: string; check: boolean } {
 // Copy helpers (used in --check mode)
 // ---------------------------------------------------------------------------
 
+function isENOENT(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+}
+
 async function copyDir(source: string, target: string): Promise<void> {
   await fs.mkdir(target, { recursive: true });
-  const entries = await fs.readdir(source, { withFileTypes: true });
+
+  let entries;
+  try {
+    entries = await fs.readdir(source, { withFileTypes: true });
+  } catch (error) {
+    // A missing source is the empty set, not a failure: a zero-spec config
+    // legitimately produces no dist/, so the snapshot is simply an empty dir.
+    if (isENOENT(error)) return;
+    throw error;
+  }
 
   await Promise.all(
     entries.map(async (entry) => {
@@ -68,7 +81,15 @@ async function copyDir(source: string, target: string): Promise<void> {
 }
 
 async function listFiles(dir: string, base: string = dir): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    // A missing dir/ is an empty file set: on a zero-spec config both sides of
+    // the diff can be absent, and empty == empty must pass rather than throw.
+    if (isENOENT(error)) return [];
+    throw error;
+  }
   const files: string[] = [];
 
   for (const entry of entries) {
