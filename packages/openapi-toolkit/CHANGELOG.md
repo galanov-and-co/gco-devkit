@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.1...openapi-toolkit-v2.0.2) (2026-07-18)
+
+
+### Bug Fixes
+
+* **openapi-toolkit:** no-op build/--check on a zero-spec config ([#101](https://github.com/galanov-and-co/gco-devkit/issues/101)) ([6740bfc](https://github.com/galanov-and-co/gco-devkit/commit/6740bfc12dae7bf8adadda5161d4bc09eff03341))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v1.1.0...openapi-toolkit-v2.0.1) (2026-07-15)
 
 
