@@ -19,7 +19,7 @@ runs:
   using: 'composite'
   steps:
     - name: Apply D1 migrations (${{ inputs.database-name }} -> ${{ inputs.environment }})
-      uses: cloudflare/wrangler-action@v3
+      uses: cloudflare/wrangler-action@v4
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
         workingDirectory: ${{ inputs.migrations-path }}
