@@ -307,7 +307,7 @@ importers:
   tools/license-check:
     dependencies:
       license-checker-rseidelsohn:
-        specifier: ^4.0.0
+        specifier: ^4.0.0 || ^5.0.0
         version: 4.4.2
     devDependencies:
       '@galanov-and-co/config-typescript':
