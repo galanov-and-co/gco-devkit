@@ -39,11 +39,16 @@ runs:
       run: |
         echo "📤 Uploading build artifacts to release $RELEASE_TAG"
         
+        # Match the filesystem-safe stem create-release-archives wrote (@scope/pkg → scope-pkg):
+        # drop a leading `@`, turn each `/` into `-`. Must stay identical or the files aren't found.
+        SAFE_NAME="${PACKAGE_NAME#@}"
+        SAFE_NAME="${SAFE_NAME//\//-}"
+
         # Define expected asset files
-        VERSIONED_ARCHIVE="$PACKAGE_NAME-$VERSION.tar.gz"
-        VERSIONED_CHECKSUM="$PACKAGE_NAME-$VERSION.tar.gz.sha256"
-        LATEST_ARCHIVE="$PACKAGE_NAME-latest.tar.gz"
-        LATEST_CHECKSUM="$PACKAGE_NAME-latest.tar.gz.sha256"
+        VERSIONED_ARCHIVE="$SAFE_NAME-$VERSION.tar.gz"
+        VERSIONED_CHECKSUM="$SAFE_NAME-$VERSION.tar.gz.sha256"
+        LATEST_ARCHIVE="$SAFE_NAME-latest.tar.gz"
+        LATEST_CHECKSUM="$SAFE_NAME-latest.tar.gz.sha256"
         RELEASE_MANIFEST="release-manifest.json"
         
         # Verify all expected files exist

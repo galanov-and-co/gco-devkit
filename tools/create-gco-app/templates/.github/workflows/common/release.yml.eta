@@ -14,6 +14,7 @@ permissions:
   packages: write  # Required to push Docker images to GHCR
 
 jobs:
+<% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
   release:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     secrets: inherit
@@ -24,10 +25,19 @@ jobs:
     # Mobile apps have no release archive/image — the store binary is built by
     # EAS on a manual deploy (design §5.12), and they auto-detect as `node`
     # here, so they must be excluded from the artifact + staging matrices.
-    if: needs.release.outputs.releases_created == 'true' && !startsWith(matrix.path, 'mobile/')
+    if: needs.release.outputs.releases_created == 'true'
     strategy:
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
+<% if (mobileComponents.length > 0) { -%>
+        # The `matrix` context is unavailable in a job-level `if:`, so the mobile exclusion
+        # must live IN the matrix — a job-level predicate on matrix.path silently never fires.
+        # A `path` that is not in `paths_released` this run excludes nothing.
+        exclude:
+<% for (const m of mobileComponents) { -%>
+          - path: <%= m.path %>
+<% } -%>
+<% } -%>
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
@@ -72,12 +82,18 @@ jobs:
     if: >-
       always() &&
       needs.release.outputs.releases_created == 'true' &&
-      needs.upload-release-artifacts.result == 'success' &&
-      !startsWith(matrix.path, 'mobile/')<%= d1Databases.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
+      needs.upload-release-artifacts.result == 'success'<%= d1Databases.length > 0 ? " &&\n      (needs.migrate-d1-staging.result == 'success' || needs.migrate-d1-staging.result == 'skipped')" : '' %>
     strategy:
       fail-fast: false
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
+<% if (mobileComponents.length > 0) { -%>
+        # Mobile is excluded via the matrix, not a job-level `if:` (where `matrix` is unavailable).
+        exclude:
+<% for (const m of mobileComponents) { -%>
+          - path: <%= m.path %>
+<% } -%>
+<% } -%>
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-deploy-staging.yml@v1
     with:
       service-path: ${{ matrix.path }}
