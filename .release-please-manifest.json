@@ -15,5 +15,5 @@
   "tools/gco-doctor": "2.0.1",
   "tools/d1-migrate": "2.0.1",
   "tools/postgres-migrate": "2.0.1",
-  "packages/vrt-runner": "0.1.0"
+  "packages/vrt-runner": "2.0.1"
 }
