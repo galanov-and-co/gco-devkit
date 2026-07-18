@@ -10,7 +10,7 @@
   "tools/start-stack": "2.0.1",
   "tools/check-stale-overrides": "1.0.0",
   "tools/capture-animation": "2.0.1",
-  "tools/create-worktree": "1.0.0",
+  "tools/create-worktree": "2.0.1",
   "tools/create-gco-app": "2.0.1",
   "tools/gco-doctor": "2.0.1",
   "tools/d1-migrate": "1.0.0",
