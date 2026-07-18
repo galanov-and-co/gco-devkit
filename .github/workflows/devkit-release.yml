@@ -44,7 +44,7 @@ jobs:
       docker: ${{ steps.sort.outputs.docker }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Sort each released path into npm / docker
         id: sort

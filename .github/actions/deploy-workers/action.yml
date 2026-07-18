@@ -27,7 +27,7 @@ runs:
         ls -la dist/ | head -20
 
     - name: Deploy to ${{ inputs.environment }}
-      uses: cloudflare/wrangler-action@v3
+      uses: cloudflare/wrangler-action@v4
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
         workingDirectory: ${{ inputs.service-path }}
