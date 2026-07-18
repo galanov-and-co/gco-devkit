@@ -24,6 +24,4 @@ jobs:
     with:
       version: ${{ inputs.version }}
       frontend-path: <%= it.componentPath %>
-      build-output-dir: dist/<%= it.componentName %>
-      project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}
     secrets: inherit
