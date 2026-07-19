@@ -185,11 +185,11 @@ describe('createProject — mobile component', () => {
     expect(ws.minimumReleaseAge).toBe(10080);
 
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // Emitted list == the first-party wildcard + the source-derived Expo-coupled
-    // set, verbatim. Drift-free: an Expo SDK bump regenerates the coupled set, so
+    // Emitted list == the first-party wildcard + the source-derived exemption
+    // set, verbatim. Drift-free: an Expo SDK bump regenerates the exemption, so
     // this assertion never goes stale on a version bump.
-    const coupled = (await getDependencySources()).expoCoupledPackages;
-    expect(exclude).toEqual(['@galanov-and-co/*', ...coupled]);
+    const exemptions = (await getDependencySources()).expoCoupledExemptions;
+    expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
 
     // Containment invariant #1: exactly ONE wildcard leaves the scaffolder — the
     // pre-existing first-party `@galanov-and-co/*`. No `react-native-*` (or any
@@ -207,6 +207,16 @@ describe('createProject — mobile component', () => {
       'react-test-renderer',
     ]) {
       expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    }
+
+    // Containment invariant #3: react/react-dom are Expo-coupled but ALSO in the
+    // default catalog; pnpm's exclude is global by package name, so exempting
+    // them would strip the buffer from the default catalog's copy. They must NOT
+    // be exempt (they are exact-pinned, so this is a no-op for the mobile app).
+    for (const shared of ['react', 'react-dom']) {
+      expect(exclude, `${shared} must stay gated (shared with default catalog)`).not.toContain(
+        shared,
+      );
     }
 
     // Spot-check the tricky coupled members are present (incl. the one that is in

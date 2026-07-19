@@ -1,7 +1,7 @@
 /**
- * Derivation of the "Expo-coupled" subset of the `catalog:mobile` dependency
- * set — the packages that are exempt from the scaffolded app's supply-chain
- * maturity gate (`minimumReleaseAge`).
+ * Derivation of the maturity-gate exemption for the Expo-coupled subset of
+ * `catalog:mobile` — the packages that are exempt from the scaffolded app's
+ * supply-chain maturity gate (`minimumReleaseAge`).
  *
  * WHY: scaffolded mobile apps ship a 7-day maturity gate, but their CI runs
  * `expo-doctor`, which demands the absolute-latest Expo patch set. For ~7 days
@@ -24,12 +24,14 @@
  * `@sentry/react-native`). This reproduces the authoritative set exactly for the
  * shipped catalog (verified against `expo@57`'s real `bundledNativeModules.json`).
  * Because it re-derives from the catalog at scaffold / update time, a future SDK
- * bump regenerates the exclude list in lockstep with no manual edits.
+ * bump regenerates the exemption in lockstep with no manual edits.
  *
  * CONTAINMENT: this runs ONLY over `catalog:mobile` keys and emits EXACT package
  * names — never a wildcard. The `react-native-*` selector is an INTERNAL filter
  * over that closed set; it is never emitted, so a community `react-native-<x>`
- * an app adds later is NOT exempted and keeps the maturity buffer.
+ * an app adds later is NOT exempted and keeps the maturity buffer. And any key
+ * that also lives in the default `catalog:` is dropped from the exemption (see
+ * `deriveExpoCoupledExemptions`), so the ENTIRE default catalog keeps its buffer.
  */
 
 /**
@@ -53,6 +55,16 @@ const GATED_TOOLING: ReadonlySet<string> = new Set([
  * Native modules that `bundledNativeModules.json` blesses but whose names carry
  * no Expo / React-Native prefix. Cross-SDK-stable (React core + Sentry's RN
  * SDK), so this is a fixed classifier input, not per-SDK maintenance.
+ *
+ * KNOWN CLASSIFIER BLIND SPOT (documented, no live gap): `bundledNativeModules`
+ * also blesses scoped / suffixed natives whose names carry no Expo / RN prefix —
+ * `@react-native-async-storage/*`, `@react-native-community/*`,
+ * `@react-native-picker/picker`, `@shopify/react-native-skia`,
+ * `@stripe/stripe-react-native`, `lottie-react-native` (suffix), … None ship in
+ * `catalog:mobile` today. If a future SDK adds one to the catalog, the name
+ * classifier treats it as gated and the partition test (`expo-coupled.test.ts`)
+ * fails loudly — the fix is to add that name HERE (bundledNativeModules is the
+ * arbiter of what is coupled), never to `GATED_TOOLING`.
  */
 const NON_NAMESPACED_NATIVES: ReadonlySet<string> = new Set([
   'react',
@@ -83,15 +95,26 @@ function isExpoCoupled(name: string): boolean {
 }
 
 /**
- * The sorted, EXACT package names from `catalog:mobile` that are Expo-coupled
- * and therefore exempt from the maturity gate. Wildcard-free by construction —
- * the emitted `minimumReleaseAgeExclude` list adds these to the first-party
- * `@galanov-and-co/*` entry.
+ * The sorted, EXACT package names to exempt from the `minimumReleaseAge` gate:
+ * the Expo-coupled `catalog:mobile` keys that are NOT also present in the default
+ * `catalog:`. Wildcard-free by construction.
+ *
+ * The default-catalog subtraction is a CONTAINMENT guarantee. pnpm's
+ * `minimumReleaseAgeExclude` matches by package NAME across the whole workspace,
+ * so exempting a name that also lives in the default catalog (`react` / `react-dom`
+ * are pinned there for the frontend) would strip the 7-day buffer from the
+ * default catalog too. Dropping shared keys keeps the ENTIRE default catalog
+ * gated. Those keys are exact-pinned in `catalog:mobile`, so omitting them from
+ * the exemption is a no-op for the mobile app — an exact mature pin is never
+ * gate-blocked, and expo-doctor sees the SDK-blessed version regardless.
  */
-export function deriveExpoCoupledPackages(
+export function deriveExpoCoupledExemptions(
   mobileCatalog: Record<string, string> | undefined,
+  defaultCatalog: Record<string, string> | undefined,
 ): string[] {
+  const sharedWithDefault = new Set(Object.keys(defaultCatalog ?? {}));
   return Object.keys(mobileCatalog ?? {})
     .filter(isExpoCoupled)
+    .filter((name) => !sharedWithDefault.has(name))
     .sort();
 }

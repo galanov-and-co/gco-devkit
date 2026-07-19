@@ -81,15 +81,15 @@ describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, 
         expect(ws?.minimumReleaseAge, `${mode}: gate must not be relaxed`).toBe(10080);
       });
 
-      it('exclude == first-party wildcard + source-derived Expo-coupled set', async () => {
+      it('exclude == first-party wildcard + source-derived exemption set', async () => {
         const ws = (await readYamlFile(
           get().projectDir,
           'pnpm-workspace.yaml',
         )) as WorkspaceMaturity | null;
-        const coupled = (await getDependencySources()).expoCoupledPackages;
+        const exemptions = (await getDependencySources()).expoCoupledExemptions;
         expect(ws?.minimumReleaseAgeExclude).toEqual([
           '@galanov-and-co/*',
-          ...coupled,
+          ...exemptions,
         ]);
       });
 
@@ -110,6 +110,19 @@ describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, 
         const exclude = ws?.minimumReleaseAgeExclude ?? [];
         for (const gated of GATED) {
           expect(exclude, `${mode}: ${gated} must stay gated`).not.toContain(gated);
+        }
+      });
+
+      it('react/react-dom (shared with default catalog) are NOT exempt', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        const exclude = ws?.minimumReleaseAgeExclude ?? [];
+        // Exempting them by name would strip the buffer from the default catalog
+        // too (pnpm's exclude is global by package name).
+        for (const shared of ['react', 'react-dom']) {
+          expect(exclude, `${mode}: ${shared} must stay gated (shared)`).not.toContain(shared);
         }
       });
 
