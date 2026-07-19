@@ -5,7 +5,7 @@
  * Also checks for cross-spec path collisions: two specs sharing the same layer prefix
  * must not define the same route path, as they would conflict at runtime
  */
-import yaml from "js-yaml";
+import { load } from "js-yaml";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -37,7 +37,7 @@ async function checkPathCollisions(
   for (const spec of specs) {
     const specPath = path.join(packageDir, spec.filename);
     const raw = await fs.readFile(specPath, "utf8");
-    const doc = yaml.load(raw) as OpenApiDoc;
+    const doc = load(raw) as OpenApiDoc;
 
     for (const routePath of Object.keys(doc.paths ?? {})) {
       const normalized = routePath.startsWith("/")
@@ -106,7 +106,7 @@ async function checkOperationIdCollisions(
   for (const spec of specs) {
     const specPath = path.join(packageDir, spec.filename);
     const raw = await fs.readFile(specPath, "utf8");
-    const doc = yaml.load(raw) as OpenApiDoc;
+    const doc = load(raw) as OpenApiDoc;
 
     for (const pathItem of Object.values(doc.paths ?? {})) {
       if (!pathItem || typeof pathItem !== "object") {

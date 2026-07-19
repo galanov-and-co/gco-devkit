@@ -111,7 +111,8 @@ describe("loadComponents", () => {
 
   test("throws when config is empty", () => {
     const p = writeTmp("packages/openapi/config.yaml", "");
-    expect(() => loadComponents(p)).toThrow(/Invalid config\.yaml/);
+    // js-yaml v5 throws on an empty document; parseConfig wraps it as a parse failure.
+    expect(() => loadComponents(p)).toThrow(/Failed to parse config\.yaml/);
   });
 
   test("returns empty array when all components have no api block", () => {
