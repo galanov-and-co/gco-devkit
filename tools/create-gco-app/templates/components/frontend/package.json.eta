@@ -16,7 +16,7 @@
     "format:write": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:all": "pnpm lint:css && pnpm lint:code && pnpm lint:tsc && pnpm lint:astro && pnpm lint:svelte",
-    "lint:css": "stylelint \"src/**/*.{css,astro,html,mdx}\" --cache --max-warnings 0",
+    "lint:css": "stylelint \"src/**/*.{css,astro,html,mdx,svelte}\" --cache --max-warnings 0",
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "lint:tsc": "tsc --noEmit",

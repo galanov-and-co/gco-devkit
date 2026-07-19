@@ -10,7 +10,9 @@ import astro from 'eslint-plugin-astro';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
+import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
+import svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
 
 const frontendTsConfig = createTsConfig(globals.browser, import.meta.dirname, {
@@ -44,7 +46,11 @@ export default defineConfig([
   // Module boundary enforcement (modulith architecture)
   // ============================================================================
   {
-    files: ['src/**/*.{ts,tsx,astro}'],
+    // `.svelte` is included alongside `.astro`: the shared `local/module-boundary`
+    // rule is a parser-agnostic ESTree visitor (ImportDeclaration / Export*), so
+    // the `svelte-eslint-parser` set on `.svelte` files below feeds it standard
+    // import nodes -- no shared-package change is required.
+    files: ['src/**/*.{ts,tsx,astro,svelte}'],
     plugins: { local: rules },
     rules: {
       // allowedInfraModules: [] -- add infrastructure modules here
@@ -124,6 +130,36 @@ export default defineConfig([
       'jsx-a11y/no-redundant-roles': 'error',
       'jsx-a11y/role-has-required-aria-props': 'error',
       'jsx-a11y/role-supports-aria-props': 'error',
+    },
+  },
+
+  // ============================================================================
+  // Svelte islands (recommended rules + compiler a11y promoted to errors)
+  // ============================================================================
+  ...svelte.configs.recommended,
+  {
+    files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
+    languageOptions: {
+      // svelte-eslint-parser owns the `.svelte` file; delegate `<script lang="ts">`
+      // to the TS parser and register `.svelte` as a TS-recognized extension so
+      // type-aware tooling resolves island imports (@/modules, @/generated, ...).
+      parser: svelteParser,
+      parserOptions: {
+        parser: tseslint.parser,
+        extraFileExtensions: ['.svelte'],
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+      globals: { ...globals.browser },
+    },
+    rules: {
+      // Promote the Svelte compiler's `a11y_*` warnings to gating lint errors.
+      // eslint-plugin-svelte ships no a11y rule category -- in Svelte, a11y is the
+      // compiler's job, and `svelte/valid-compile` surfaces those warnings here.
+      // This is the Svelte analog of the `jsx-a11y` block above. Coverage is
+      // static-only (dynamic attribute expressions are skipped); axe-core in the
+      // Playwright E2E layer remains the runtime a11y net.
+      'svelte/valid-compile': 'error',
     },
   },
 
