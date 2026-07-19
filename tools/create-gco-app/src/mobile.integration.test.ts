@@ -29,6 +29,7 @@ afterAll(() => {
 });
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
+import { getDependencySources } from './dependencies/sources.js';
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -131,13 +132,31 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       packages: string[];
+      catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
       allowBuilds?: Record<string, boolean>;
     };
     expect(ws.packages).toContain('mobile/app');
     // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
-    expect(ws.catalogs?.['mobile']?.['eslint']).toBe('^9.39.0');
-    expect(ws.catalogs?.['mobile']?.['expo']).toBe('57.0.1');
+    // Drift-free: assert the scaffolder propagates the source-of-truth `mobile`
+    // catalog VERBATIM, so an Expo SDK bump (`dependencies/pnpm/pnpm-workspace.yaml`
+    // is the single source of truth) needs NO edit here — this test can never go
+    // stale on a version bump.
+    const sourceMobileCatalog = (await getDependencySources()).catalogs['mobile'];
+    expect(ws.catalogs?.['mobile']).toEqual(sourceMobileCatalog);
+    // Then pin the one invariant that is a RULE, not a version: the mobile catalog
+    // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
+    // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
+    // core/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
+    // stealth bump to 10, which must be a deliberate rule change.
+    expect(
+      ws.catalogs?.['mobile']?.['eslint'],
+      'mobile catalog must stay on ESLint 9',
+    ).toMatch(/^[\^~]?9\./);
+    expect(
+      ws.catalogs?.['mobile']?.['eslint'],
+      'mobile ESLint must diverge from the default catalog (ESLint 10)',
+    ).not.toBe(ws.catalog?.['eslint']);
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);

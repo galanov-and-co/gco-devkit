@@ -16,6 +16,8 @@
  *  |              |                                        | (color literals)      |
  *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test     |
  *  |              | fitness test rides along)              |                       |
+ *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
+ *  | (expo export)| (>0 .hbc; Metro/babel/Uniwind assemble)| (Metro resolve error) |
  *
  * §6.4 NO-OP RULES applied here:
  *  - lint:code is check-only (`eslint . --max-warnings 0`); the P2 proof runs
@@ -48,6 +50,9 @@
  *    2b). Each new mutation's assertion pins the specific rule name in the
  *    ESLint output so it cannot vacuously pass on an unrelated error.
  *  - test:unit → `mutateMobileTestUnit` (a deliberately-failing Jest test).
+ *  - build → `mutateMobileBuild` (an unresolvable import in the home route
+ *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
+ *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * §6.7 DOCUMENTED EXEMPTIONS — mobile checks NOT covered here, each with its
@@ -84,9 +89,11 @@
  *    §6.6 CI step is mapping-verified). Re-running the GPL-dependency triad per
  *    component type adds cost without new coverage.
  *
- *  - Native builds (`eas build` / `expo prebuild`), Maestro E2E
+ *  - NATIVE builds (`eas build` / `expo prebuild`), Maestro E2E
  *    (`maestro test .maestro`), and store submission / OTA publish
  *    (`mobile-deploy.yml`) — EXEMPT: external services (EAS/App Store/Play) +
+ *    (the JS-level `expo export` build IS covered in the triad above; only the
+ *    NATIVE compile/submit steps are exempt)
  *    a macOS host + a device emulator, with no pinned-container path (unlike
  *    the frontend VRT Playwright image). Proven in the generated project's own
  *    nightly E2E job + deploy workflow, and exercised in Phase 9 (account-gated,
@@ -95,6 +102,8 @@
  */
 
 import path from 'node:path';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countEslintFiles,
@@ -381,6 +390,107 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
         ).not.toBe(0);
       },
       12 * 60_000,
+    );
+
+    // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────
+    it.skipIf(gate.skip)(
+      'build — expo export emits a Hermes bundle [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        const appDir = path.join(scaffold.projectDir, mobileDir(name));
+        // The JS "build": `expo export` runs Metro over the `expo-router/entry`
+        // graph (babel-preset-expo + `react-native-worklets/plugin` + Uniwind's
+        // Metro transform) and emits a Hermes bundle. DETERMINISTIC + OFFLINE
+        // (no live registry — unlike the exempt `expo-doctor` below), so it
+        // belongs in the acceptance tier: this is the gate that catches an Expo
+        // SDK bump breaking the entry point / babel / metro / plugin graph.
+        // The output BUNDLE goes to an OS-temp dir (never written into the shared
+        // scaffold); any incidental Metro/.expo cache Metro drops in the app dir
+        // is a tolerated idempotent artifact per the read-only contract — the
+        // same as the sibling format/lint/test:unit Phase-2 checks, which also
+        // run in place against the shared app dir.
+        const outDir = await mkdtemp(
+          path.join(tmpdir(), `cga-mobile-${name}-export-`),
+        );
+        try {
+          const result = await runCommand(
+            'pnpm',
+            [
+              'exec',
+              'expo',
+              'export',
+              '--platform',
+              'ios',
+              '--output-dir',
+              outDir,
+            ],
+            { cwd: appDir, timeout: 10 * 60_000 },
+          );
+          expect(
+            result.exitCode,
+            `mobile ${name} expo export failed:\n` + result.output.slice(-3000),
+          ).toBe(0);
+          // §6.4 no-op proof — a real Hermes bundle must exist. An export that
+          // silently emitted nothing (bad entry / empty graph) would exit 0 and
+          // vacuously pass without this.
+          const iosBundles = await readdir(
+            path.join(outDir, '_expo', 'static', 'js', 'ios'),
+          ).catch(() => [] as string[]);
+          expect(
+            iosBundles.some((f) => f.endsWith('.hbc')),
+            `mobile ${name} expo export emitted no Hermes bundle — no-op (§6.4)`,
+          ).toBe(true);
+        } finally {
+          await rm(outDir, { recursive: true, force: true });
+        }
+      },
+      12 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'build — fails on an unresolvable import [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateMobileBuild(copy, name);
+            const outDir = await mkdtemp(
+              path.join(tmpdir(), `cga-mobile-${name}-export-neg-`),
+            );
+            try {
+              return await runCommand(
+                'pnpm',
+                [
+                  'exec',
+                  'expo',
+                  'export',
+                  '--platform',
+                  'ios',
+                  '--output-dir',
+                  outDir,
+                ],
+                { cwd: path.join(copy, mobileDir(name)), timeout: 10 * 60_000 },
+              );
+            } finally {
+              await rm(outDir, { recursive: true, force: true });
+            }
+          },
+          { label: `mobile-${name}-build-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `mobile ${name} expo export must FAIL on an unresolvable import`,
+        ).not.toBe(0);
+        // Pin the failure — a bare non-zero could be unrelated. Metro reports an
+        // "Unable to resolve module" error for the injected broken import.
+        expect(
+          result.output,
+          `the failure must be Metro's unable-to-resolve error:\n` +
+            result.output.slice(-2000),
+        ).toMatch(/Unable to resolve module/i);
+      },
+      14 * 60_000,
     );
   });
 }
