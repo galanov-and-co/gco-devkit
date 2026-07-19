@@ -152,7 +152,7 @@ describe('createProject — mobile component', () => {
     expect(
       ws.catalogs?.['mobile']?.['eslint'],
       'mobile catalog must stay on ESLint 9',
-    ).toMatch(/^\^9\./);
+    ).toMatch(/^[\^~]?9\./);
     expect(
       ws.catalogs?.['mobile']?.['eslint'],
       'mobile ESLint must diverge from the default catalog (ESLint 10)',

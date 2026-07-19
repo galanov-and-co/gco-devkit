@@ -404,8 +404,11 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
         // (no live registry — unlike the exempt `expo-doctor` below), so it
         // belongs in the acceptance tier: this is the gate that catches an Expo
         // SDK bump breaking the entry point / babel / metro / plugin graph.
-        // Exported to an OS-temp dir so the shared scaffold is never written to
-        // (read-only contract).
+        // The output BUNDLE goes to an OS-temp dir (never written into the shared
+        // scaffold); any incidental Metro/.expo cache Metro drops in the app dir
+        // is a tolerated idempotent artifact per the read-only contract — the
+        // same as the sibling format/lint/test:unit Phase-2 checks, which also
+        // run in place against the shared app dir.
         const outDir = await mkdtemp(
           path.join(tmpdir(), `cga-mobile-${name}-export-`),
         );
