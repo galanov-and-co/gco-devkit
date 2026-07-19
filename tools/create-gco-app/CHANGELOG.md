@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.1.0...create-gco-app-v2.1.1) (2026-07-19)
+
+
+### Bug Fixes
+
+* **create-gco-app:** align mobile Expo catalog to mature SDK 57.0.4 ([#108](https://github.com/galanov-and-co/gco-devkit/issues/108)) ([e461a70](https://github.com/galanov-and-co/gco-devkit/commit/e461a70c7f0cab2274878eca156700917b2a765c))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.2...create-gco-app-v2.1.0) (2026-07-18)
 
 
