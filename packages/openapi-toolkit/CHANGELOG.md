@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.2...openapi-toolkit-v2.0.3) (2026-07-19)
+
+
+### Bug Fixes
+
+* **openapi-toolkit:** migrate to js-yaml v5 ([#89](https://github.com/galanov-and-co/gco-devkit/issues/89)) ([d7ff052](https://github.com/galanov-and-co/gco-devkit/commit/d7ff052552f1cffb246f6fc6d5b0907fef27651b))
+
 ## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.1...openapi-toolkit-v2.0.2) (2026-07-18)
 
 
