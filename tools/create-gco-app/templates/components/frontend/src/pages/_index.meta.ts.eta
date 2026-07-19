@@ -1,0 +1,6 @@
+import type { PageMeta } from '@/utils/og-image-options.ts';
+
+export const meta = {
+  title: '<%= it.componentName %>',
+  description: '__PLACEHOLDER_SITE_DESCRIPTION__',
+} satisfies PageMeta;

@@ -7,10 +7,12 @@ import satori from 'satori';
 import { html } from 'satori-html';
 
 import pkg from '#pkg';
+import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_WIDTH } from '@/og/shared/og-config.ts';
 import { loadBundledFonts } from '@/og/shared/og-fonts.ts';
 import { buildOGImageHTML } from '@/og/shared/og-template.ts';
-import { type Page, getOGPageMetadata } from '@/utils/og-image-options.ts';
+import { routeKeyFromGlobKey } from '@/og/shared/resolve-page-key.ts';
+import { type PageMetaSource, getOGPageMetadata } from '@/utils/og-image-options.ts';
 
 /**
  * Load the logo from public/ as a base64 data URL for use in satori.
@@ -28,40 +30,35 @@ function loadLogoDataUrl(): string {
 }
 
 /**
- * Eagerly load all pages at module level to build a list for getStaticPaths.
- * Keys are glob paths like "/src/pages/index.astro", "/src/pages/about.astro", etc.
+ * Eagerly load page metadata sources at module level: co-located
+ * `_<page>.meta.ts` modules (for `.astro` pages) plus native `.md`/`.mdx`
+ * frontmatter. Keys look like "/src/pages/_index.meta.ts" or "/src/pages/guide.md".
  */
-const pages = import.meta.glob<Page>('/src/pages/**/*.{astro,md,mdx}', { eager: true });
+const metaModules = import.meta.glob<PageMetaSource>('/src/pages/**/*.meta.ts', { eager: true });
+const mdModules = import.meta.glob<PageMetaSource>('/src/pages/**/*.{md,mdx}', { eager: true });
+const sources: Record<string, PageMetaSource> = { ...metaModules, ...mdModules };
+
+// Build-time invariant: fail the build if any `.astro` page lacks a sibling meta.
+// Keys only (lazy glob) — the `.astro` modules are never imported here.
+assertEveryAstroPageHasMeta(
+  Object.keys(import.meta.glob('/src/pages/**/*.{astro,md,mdx}')),
+  Object.keys(metaModules),
+);
 
 export const getStaticPaths: GetStaticPaths = () => {
-  return Object.entries(pages).map(([globKey, page]) => {
-    // Strip leading "/" and "src/pages/" prefix, and the file extension
-    const withoutLeadingSlash = globKey.replace(/^\//, '');
-    // e.g. "src/pages/index.astro" -> "index"
-    // e.g. "src/pages/blog/post.astro" -> "blog/post"
-    const route = withoutLeadingSlash
-      .replace(/^src\/pages\//, '')
-      .replace(/\.(astro|md|mdx)$/, '')
-      // directory index.astro -> strip "/index" suffix
-      .replace(/\/index$/, '')
-      // handle bare "index" (home page)
-      .replace(/^index$/, 'index');
-
+  return Object.entries(sources).map(([globKey, source]) => {
+    const route = routeKeyFromGlobKey(globKey);
     return {
       params: { route },
-      props: { page, globKey },
+      props: { source, route },
     };
   });
 };
 
 export const GET: APIRoute = async ({ props }) => {
-  const { page, globKey } = props as { page: Page; globKey: string };
+  const { source, route } = props as { source: PageMetaSource; route: string };
 
-  // Strip leading "/" from glob key before getOGPageMetadata
-  // (which expects "src/pages/index.astro" without leading slash)
-  const cleanGlobKey = globKey.replace(/^\//, '');
-
-  const metadata = getOGPageMetadata(cleanGlobKey, page, pkg.config);
+  const metadata = getOGPageMetadata(route, source, pkg.config);
 
   // Load logo as a base64 data URL (avoids network fetch at build time)
   const logoUrl = loadLogoDataUrl();

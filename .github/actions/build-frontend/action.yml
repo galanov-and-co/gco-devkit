@@ -5,7 +5,7 @@ inputs:
   node-version:
     description: 'Node.js version to use'
     required: false
-    default: '25'
+    default: '26.5.0'
   frontend-path:
     description: 'Path to the frontend workspace'
     required: false

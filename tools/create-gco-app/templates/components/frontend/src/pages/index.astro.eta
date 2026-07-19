@@ -1,15 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-
-export const frontmatter = {
-  title: '<%= it.componentName %>',
-  description: '__PLACEHOLDER_SITE_DESCRIPTION__',
-};
+import { meta } from './_index.meta.ts';
 ---
 
 <BaseLayout
-  title={frontmatter.title}
-  description={frontmatter.description}
+  title={meta.title}
+  description={meta.description}
   structuredData="WebPage"
 >
   <main class="mx-auto max-w-4xl p-8">

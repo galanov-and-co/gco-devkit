@@ -15,7 +15,7 @@ on:
         description: 'Node.js version'
         required: false
         type: string
-        default: '25'
+        default: '26.5.0'
       has-openapi:
         description: >-
           Whether this worker owns an OpenAPI surface (runs openapi:codegen:check in lint).

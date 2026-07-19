@@ -20,7 +20,7 @@ on:
         description: 'Node.js version'
         required: false
         type: string
-        default: '25'
+        default: '26.5.0'
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'

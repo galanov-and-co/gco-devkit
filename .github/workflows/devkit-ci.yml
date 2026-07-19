@@ -26,7 +26,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26.5.0
           cache: pnpm
 
       # Persist ffmpeg-static's on-disk binary cache across runs so neither this

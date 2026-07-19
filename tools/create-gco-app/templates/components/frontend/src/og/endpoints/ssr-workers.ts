@@ -3,11 +3,12 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 
 import pkg from '#pkg';
+import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_WIDTH } from '@/og/shared/og-config.ts';
 import { buildOGImageHTML } from '@/og/shared/og-template.ts';
 import { resolvePageKey } from '@/og/shared/resolve-page-key.ts';
 import { resolveSiteOrigin } from '@/og/shared/resolve-site-origin.ts';
-import { type Page, getOGPageMetadata } from '@/utils/og-image-options.ts';
+import { type PageMetaSource, getOGPageMetadata } from '@/utils/og-image-options.ts';
 
 // SPIKE CAVEAT: The ?arraybuffer Vite import suffix for bundling fonts in SSR Workers
 // is not verified to work with @astrojs/cloudflare. If it fails at runtime, use
@@ -20,10 +21,19 @@ const LOGO_PATH = '/logo.png';
 type CloudflareCacheStorage = CacheStorage & { default?: Cache };
 
 /**
- * Eagerly load all pages at module level to build a lookup map for OG metadata.
- * Keys are glob paths like "/src/pages/index.astro", "/src/pages/about.astro", etc.
+ * Eagerly load page metadata sources at module level to build a lookup map for
+ * OG metadata: co-located `_<page>.meta.ts` modules (for `.astro` pages) plus
+ * native `.md`/`.mdx` frontmatter. Keys look like "/src/pages/_index.meta.ts".
  */
-const pages = import.meta.glob<Page>('/src/pages/**/*.{astro,md,mdx}', { eager: true });
+const metaModules = import.meta.glob<PageMetaSource>('/src/pages/**/*.meta.ts', { eager: true });
+const mdModules = import.meta.glob<PageMetaSource>('/src/pages/**/*.{md,mdx}', { eager: true });
+const sources: Record<string, PageMetaSource> = { ...metaModules, ...mdModules };
+
+// Same build-time invariant as the static endpoint (keys only; lazy glob).
+assertEveryAstroPageHasMeta(
+  Object.keys(import.meta.glob('/src/pages/**/*.{astro,md,mdx}')),
+  Object.keys(metaModules),
+);
 
 export const GET: APIRoute = async ({ params, request, site }) => {
   // Cache rendered OG responses by full request URL to avoid repeated expensive
@@ -52,14 +62,10 @@ export const GET: APIRoute = async ({ params, request, site }) => {
 
   const route = params['route'] ?? 'index';
 
-  // Resolve glob key to find the page at runtime
-  const result = resolvePageKey(route, pages);
+  // Resolve the route to its page metadata source at runtime.
+  const result = resolvePageKey(route, sources);
 
-  // Strip leading "/" from glob key before getOGPageMetadata
-  // (which expects "src/pages/index.astro" without leading slash)
-  const cleanGlobKey = result ? result.globKey.replace(/^\//, '') : route;
-
-  const metadata = getOGPageMetadata(cleanGlobKey, result?.page ?? {}, pkg.config);
+  const metadata = getOGPageMetadata(route, result?.source ?? {}, pkg.config);
 
   // Load Roboto fonts from Google Fonts (cached by workers-og via Cache API)
   const [robotoRegular, robotoBold] = await Promise.all([

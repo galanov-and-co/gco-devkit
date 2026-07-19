@@ -348,17 +348,21 @@ export async function mutateFrontendA11y(
  * FE `seo:check` ← break a `<title>` / meta tag. The SEO validator flags a
  * placeholder/too-short title. We replace the index page title with a
  * placeholder pattern the validator rejects (`untitled`).
+ *
+ * The title now lives in the page's co-located `_index.meta.ts` module
+ * (`.astro` pages no longer export frontmatter), so the placeholder must be
+ * injected there for the built HTML `<title>` to change.
  */
 export async function mutateFrontendSeo(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = path.join(
+  const meta = path.join(
     projectDir,
     frontendDir(name),
-    'src/pages/index.astro',
+    'src/pages/_index.meta.ts',
   );
-  await patchFile(page, (content) =>
+  await patchFile(meta, (content) =>
     content.replace(/title: '[^']*'/, "title: 'untitled'"),
   );
 }

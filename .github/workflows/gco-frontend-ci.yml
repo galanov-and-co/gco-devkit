@@ -10,7 +10,7 @@ on:
       node-version:
         required: false
         type: string
-        default: '25'
+        default: '26.5.0'
       enable-performance:
         required: false
         type: boolean

@@ -579,6 +579,8 @@ describe('createProject — frontend ported parity files', () => {
       'src/og/shared/og-template.ts',
       'src/og/shared/resolve-page-key.ts',
       'src/og/shared/resolve-site-origin.ts',
+      'src/og/shared/assert-page-meta.ts',
+      'src/pages/_index.meta.ts',
       'src/pages/og/[...route].png.ts',
       'src/config/templates/wrangler.template.toml',
       'src/assets/brand/logo.svg',
