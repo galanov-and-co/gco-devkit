@@ -93,13 +93,23 @@ describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, 
         ]);
       });
 
-      it('CONTAINMENT — exactly one wildcard (@galanov-and-co/*), no glob leaks', async () => {
+      it('CONTAINMENT — wildcards are only first-party publisher namespaces; no react-native-* glob', async () => {
         const ws = (await readYamlFile(
           get().projectDir,
           'pnpm-workspace.yaml',
         )) as WorkspaceMaturity | null;
         const exclude = ws?.minimumReleaseAgeExclude ?? [];
-        expect(exclude.filter((e) => e.includes('*'))).toEqual(['@galanov-and-co/*']);
+        // `@galanov-and-co/*` (our org) + the Expo org's `@expo/*` / `expo-*`
+        // (which cover expo + its transitive closure). Nothing else globbed.
+        expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
+          '@expo/*',
+          '@galanov-and-co/*',
+          'expo-*',
+        ]);
+        // Community-open react-native prefix is NEVER globbed.
+        expect(exclude, `${mode}: react-native-* must not be globbed`).not.toContain(
+          'react-native-*',
+        );
       });
 
       it('gated tooling/test packages are NOT exempt', async () => {
@@ -126,21 +136,19 @@ describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, 
         }
       });
 
-      it('exempts the tricky Expo-coupled members (incl. @sentry/react-native)', async () => {
+      it('exempts the Expo publisher globs + EXACT coupled names outside them', async () => {
         const ws = (await readYamlFile(
           get().projectDir,
           'pnpm-workspace.yaml',
         )) as WorkspaceMaturity | null;
         const exclude = ws?.minimumReleaseAgeExclude ?? [];
-        for (const name of [
-          'expo',
-          'expo-router',
-          'react-native',
-          'jest-expo',
-          '@sentry/react-native',
-        ]) {
+        // Publisher globs (cover expo + transitive) + exact names for the coupled
+        // packages outside the Expo namespaces (RN family, @sentry, *-expo tooling).
+        for (const name of ['expo', '@expo/*', 'expo-*', 'react-native', 'jest-expo', '@sentry/react-native']) {
           expect(exclude, `${mode}: ${name} must be exempt`).toContain(name);
         }
+        // expo-* satellites ride the glob, not a literal entry.
+        expect(exclude, `${mode}: expo-router rides the glob`).not.toContain('expo-router');
       });
     });
   }

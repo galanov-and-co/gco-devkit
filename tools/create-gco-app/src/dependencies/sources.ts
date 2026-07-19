@@ -41,15 +41,17 @@ export interface TemplateDependencies {
    */
   catalogs: Record<string, Record<string, string>>;
   /**
-   * EXACT package names from `catalog:mobile` that are Expo-coupled AND unique to
-   * the mobile catalog, exempt from the generated app's `minimumReleaseAge`
-   * supply-chain gate (emitted into `minimumReleaseAgeExclude`). Derived from the
-   * catalogs so an SDK bump regenerates it with no manual edits — see
-   * `deriveExpoCoupledExemptions`. Wildcard-free: the only wildcard in the emitted
-   * exclude list is the first-party `@galanov-and-co/*` template literal. Keys
-   * shared with the default `catalog:` (`react` / `react-dom`) are omitted so the
-   * whole default catalog — and any community / app-added package — keeps the
-   * maturity buffer (pnpm's exclude is global by package name).
+   * The Expo-coupled exemptions emitted into the generated app's
+   * `minimumReleaseAgeExclude` (alongside the first-party `@galanov-and-co/*`
+   * template literal): the fixed Expo publisher-namespace globs (`@expo/*`,
+   * `expo`, `expo-*`, which cover `expo` and its transitive closure) plus EXACT
+   * catalog:mobile names for the Expo-coupled packages outside those namespaces
+   * (the React-Native family, `@sentry/react-native`, `*-expo` tooling). Derived
+   * from the catalogs so an SDK bump regenerates it with no manual edits — see
+   * `deriveExpoCoupledExemptions`. The community-open `react-native-*` prefix is
+   * never globbed, and keys shared with the default `catalog:` (`react` /
+   * `react-dom`) are omitted, so the whole default catalog and any community /
+   * app-added package keep the maturity buffer.
    */
   expoCoupledExemptions: string[];
   go: {

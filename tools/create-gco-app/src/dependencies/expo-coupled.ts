@@ -1,38 +1,59 @@
 /**
- * Derivation of the maturity-gate exemption for the Expo-coupled subset of
- * `catalog:mobile` — the packages that are exempt from the scaffolded app's
- * supply-chain maturity gate (`minimumReleaseAge`).
+ * Derivation of the maturity-gate exemption for the Expo-coupled dependency set —
+ * the packages that are exempt from the scaffolded app's supply-chain maturity
+ * gate (`minimumReleaseAge`).
  *
  * WHY: scaffolded mobile apps ship a 7-day maturity gate, but their CI runs
  * `expo-doctor`, which demands the absolute-latest Expo patch set. For ~7 days
  * after any Expo release the gate holds the Expo-coupled packages below the
- * latest patch and expo-doctor goes red — even though the catalog is fully
- * SDK-aligned. The fix is to exempt ONLY the Expo-coupled packages from the gate
- * (so they track the latest patch expo-doctor wants) while every other
- * dependency — the whole default catalog and any community / app-added
- * package — keeps the full 7-day buffer.
+ * latest patch and expo-doctor goes red. The fix is to exempt ONLY the
+ * Expo-coupled packages from the gate (so they track the latest patch expo-doctor
+ * wants) while every other dependency — the whole default catalog and any
+ * community / app-added package — keeps the full 7-day buffer.
  *
- * "Expo-coupled" (authoritative) = every key in the installed `expo` package's
- * `bundledNativeModules.json`  ∪  the Expo-published packages (`expo`, `expo-*`,
- * `@expo/*`, `*-expo`). The pnpm workspace is written BEFORE install, so we
- * cannot read `bundledNativeModules.json` from the (not-yet-installed) `expo`
- * package. Instead we classify the CLOSED set of `catalog:mobile` keys by name:
- * the namespaced arm (`expo` / `expo-*` / `@expo/*` / `*-expo`) is fully
- * autonomous, and the non-namespaced native modules that `bundledNativeModules`
- * blesses but that carry no Expo namespace are matched by the React-Native
- * family prefix plus a tiny set of cross-SDK-stable names (`react`, `react-dom`,
- * `@sentry/react-native`). This reproduces the authoritative set exactly for the
- * shipped catalog (verified against `expo@57`'s real `bundledNativeModules.json`).
- * Because it re-derives from the catalog at scaffold / update time, a future SDK
- * bump regenerates the exemption in lockstep with no manual edits.
+ * TWO KINDS OF EXEMPTION, and WHY the namespaced part must be a glob:
  *
- * CONTAINMENT: this runs ONLY over `catalog:mobile` keys and emits EXACT package
- * names — never a wildcard. The `react-native-*` selector is an INTERNAL filter
- * over that closed set; it is never emitted, so a community `react-native-<x>`
- * an app adds later is NOT exempted and keeps the maturity buffer. And any key
- * that also lives in the default `catalog:` is dropped from the exemption (see
- * `deriveExpoCoupledExemptions`), so the ENTIRE default catalog keeps its buffer.
+ * 1. First-party **publisher namespaces** (emitted as globs). Floating `expo` to
+ *    the latest patch pulls its whole TRANSITIVE Expo subtree to that patch too —
+ *    `expo-font`, `expo-asset`, `expo-modules-core`, `@expo/cli`, `@expo/config`,
+ *    … — and those transitive versions are just as fresh as `expo` itself.
+ *    pnpm's `minimumReleaseAgeExclude` is matched **per package name and is NOT
+ *    transitive**, so exempting the exact catalog names alone leaves the fresh
+ *    transitive subtree gated and `pnpm install` hard-fails
+ *    (`ERR_PNPM_NO_MATURE_MATCHING_VERSION` on e.g. `expo-font`). The transitive
+ *    closure cannot be enumerated as fixed exact names (it shifts with every
+ *    floated patch), so we exempt the Expo publisher namespaces wholesale:
+ *    `@expo/*` (a locked npm org scope — only Expo can publish there), `expo`,
+ *    and `expo-*` (Expo's module prefix). This mirrors the existing first-party
+ *    `@galanov-and-co/*` exemption: trusted publishers whose release stream the
+ *    app must track, gate and all.
+ *
+ * 2. SDK-coupled packages OUTSIDE those namespaces (emitted as EXACT names). The
+ *    React-Native family (`react-native`, `react-native-*`), `@sentry/react-native`,
+ *    and the `*-expo` tooling (`babel-preset-expo`, `jest-expo`,
+ *    `eslint-config-expo`) are Expo-coupled but not in an Expo publisher
+ *    namespace. These are emitted as EXACT catalog names — never a
+ *    `react-native-*` glob, because `react-native-*` is a community-open prefix: a
+ *    glob would also exempt a community `react-native-<x>` an app adds later.
+ *
+ * CONTAINMENT: the only wildcards emitted are first-party publisher namespaces
+ * (`@galanov-and-co/*`, `@expo/*`, `expo-*`). The community-open `react-native-*`
+ * prefix is NEVER globbed (its catalog members are listed exact), so community /
+ * app-added packages stay gated — verified: a fresh `react-native-<x>` an app adds
+ * is not exempt. And any key that also lives in the default `catalog:` is dropped
+ * (see `deriveExpoCoupledExemptions`), so the entire default catalog keeps its
+ * buffer. Because the exact part is derived from the catalog at scaffold / update
+ * time, a future SDK bump regenerates it with no manual edits.
  */
+
+/**
+ * First-party Expo publisher-namespace exemptions, emitted as globs. Stable
+ * across SDK majors (Expo's org scope + module prefix + the SDK package itself),
+ * so this is a fixed input, not per-SDK maintenance. Covers `expo` and its entire
+ * transitive `@expo/*` + `expo-*` closure — which pnpm's per-name exclude cannot
+ * reach via exact catalog names.
+ */
+const EXPO_PUBLISHER_GLOBS: readonly string[] = ['@expo/*', 'expo', 'expo-*'];
 
 /**
  * Tooling / test packages that live in `catalog:mobile` for version-isolation
@@ -72,6 +93,11 @@ const NON_NAMESPACED_NATIVES: ReadonlySet<string> = new Set([
   '@sentry/react-native',
 ]);
 
+/** True when `name` is already covered by an Expo publisher-namespace glob. */
+function isExpoPublisherNamespaced(name: string): boolean {
+  return name === 'expo' || name.startsWith('expo-') || name.startsWith('@expo/');
+}
+
 /**
  * Classify a single `catalog:mobile` key as Expo-coupled. Not exported: the
  * classifier is only sound over the closed, template-controlled catalog key
@@ -80,14 +106,7 @@ const NON_NAMESPACED_NATIVES: ReadonlySet<string> = new Set([
 function isExpoCoupled(name: string): boolean {
   if (GATED_TOOLING.has(name)) return false;
   // Expo-published packages.
-  if (
-    name === 'expo' ||
-    name.startsWith('expo-') ||
-    name.startsWith('@expo/') ||
-    name.endsWith('-expo')
-  ) {
-    return true;
-  }
+  if (isExpoPublisherNamespaced(name) || name.endsWith('-expo')) return true;
   // React-Native core + native modules (react-native-svg, -reanimated, …).
   if (name === 'react-native' || name.startsWith('react-native-')) return true;
   // Non-namespaced natives (react, react-dom, @sentry/react-native).
@@ -95,26 +114,35 @@ function isExpoCoupled(name: string): boolean {
 }
 
 /**
- * The sorted, EXACT package names to exempt from the `minimumReleaseAge` gate:
- * the Expo-coupled `catalog:mobile` keys that are NOT also present in the default
- * `catalog:`. Wildcard-free by construction.
+ * The sorted exemption list emitted into `minimumReleaseAgeExclude` (alongside
+ * the first-party `@galanov-and-co/*` template literal):
+ *
+ * - the fixed Expo publisher-namespace globs (`@expo/*`, `expo`, `expo-*`), which
+ *   cover `expo` and its entire transitive Expo closure; plus
+ * - EXACT names for the Expo-coupled `catalog:mobile` keys that are NOT in an Expo
+ *   publisher namespace (the React-Native family, `@sentry/react-native`, the
+ *   `*-expo` tooling) AND not also present in the default `catalog:`.
  *
  * The default-catalog subtraction is a CONTAINMENT guarantee. pnpm's
  * `minimumReleaseAgeExclude` matches by package NAME across the whole workspace,
  * so exempting a name that also lives in the default catalog (`react` / `react-dom`
  * are pinned there for the frontend) would strip the 7-day buffer from the
  * default catalog too. Dropping shared keys keeps the ENTIRE default catalog
- * gated. Those keys are exact-pinned in `catalog:mobile`, so omitting them from
- * the exemption is a no-op for the mobile app — an exact mature pin is never
- * gate-blocked, and expo-doctor sees the SDK-blessed version regardless.
+ * gated; those keys are exact-pinned in `catalog:mobile`, so omitting them is a
+ * no-op for the mobile app (an exact mature pin is never gate-blocked).
  */
 export function deriveExpoCoupledExemptions(
   mobileCatalog: Record<string, string> | undefined,
   defaultCatalog: Record<string, string> | undefined,
 ): string[] {
+  const mobileKeys = Object.keys(mobileCatalog ?? {});
   const sharedWithDefault = new Set(Object.keys(defaultCatalog ?? {}));
-  return Object.keys(mobileCatalog ?? {})
+  const exactNames = mobileKeys
     .filter(isExpoCoupled)
-    .filter((name) => !sharedWithDefault.has(name))
-    .sort();
+    .filter((name) => !isExpoPublisherNamespaced(name)) // covered by the globs
+    .filter((name) => !sharedWithDefault.has(name)); // containment
+  // Emit the publisher globs only when the catalog actually ships Expo-published
+  // packages (so a non-Expo catalog gets no Expo exemption).
+  const globs = mobileKeys.some(isExpoPublisherNamespaced) ? EXPO_PUBLISHER_GLOBS : [];
+  return [...globs, ...exactNames].sort();
 }

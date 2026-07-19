@@ -191,10 +191,18 @@ describe('createProject — mobile component', () => {
     const exemptions = (await getDependencySources()).expoCoupledExemptions;
     expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
 
-    // Containment invariant #1: exactly ONE wildcard leaves the scaffolder — the
-    // pre-existing first-party `@galanov-and-co/*`. No `react-native-*` (or any
-    // other) glob, so a community react-native-<x> an app adds stays gated.
-    expect(exclude.filter((e) => e.includes('*'))).toEqual(['@galanov-and-co/*']);
+    // Containment invariant #1: the ONLY wildcards are first-party publisher
+    // namespaces — `@galanov-and-co/*` (our org) and the Expo org's `@expo/*` /
+    // `expo-*` (which cover expo + its transitive closure). NO `react-native-*`
+    // glob, so a community react-native-<x> an app adds stays gated.
+    expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
+      '@expo/*',
+      '@galanov-and-co/*',
+      'expo-*',
+    ]);
+    expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
+      'react-native-*',
+    );
 
     // Containment invariant #2: the gated tooling/test packages that sit in
     // catalog:mobile are NOT exempt — they keep the maturity buffer.
@@ -219,11 +227,13 @@ describe('createProject — mobile component', () => {
       );
     }
 
-    // Spot-check the tricky coupled members are present (incl. the one that is in
-    // bundledNativeModules but not name-classifiable).
-    for (const name of ['expo', 'expo-router', 'react-native', 'jest-expo', '@sentry/react-native']) {
+    // Spot-check the exemption shape: the Expo publisher globs + EXACT names for
+    // the coupled packages outside those namespaces. expo-* satellites (e.g.
+    // expo-router) ride the glob, not a literal entry.
+    for (const name of ['expo', '@expo/*', 'expo-*', 'react-native', 'jest-expo', '@sentry/react-native']) {
       expect(exclude, `${name} must be exempt`).toContain(name);
     }
+    expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
 
     // The `expo` catalog pin floats on a tilde so patch currency self-advances
     // within the SDK; the exemption above lets it reach the latest patch.
