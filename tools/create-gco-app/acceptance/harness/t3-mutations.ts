@@ -764,6 +764,26 @@ export async function mutateMobileTestUnit(
 }
 
 /**
+ * mobile `build` (`expo export`) ← a build-breaking import. `expo export` bundles
+ * the app with Metro (babel-preset-expo + the `react-native-worklets/plugin` +
+ * Uniwind's Metro transform) into a Hermes bundle; an import of a non-existent
+ * module makes Metro fail to resolve and the export exit non-zero. Appended to
+ * the always-present home route `src/app/index.tsx` — guaranteed to sit in the
+ * `expo-router/entry` module graph, so the broken edge is actually traversed.
+ */
+export async function mutateMobileBuild(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const index = path.join(projectDir, mobileDir(name), 'src/app/index.tsx');
+  await appendOrThrow(
+    index,
+    '\n// T3 Phase-3 negative — build-breaking import (unresolvable module).\n' +
+      "import './this-module-does-not-exist';\n",
+  );
+}
+
+/**
  * mobile `lint:code` (thin-route import restriction) ← a route file that imports
  * a FORBIDDEN deep module path. The mobile ESLint config's `no-restricted-imports`
  * block (eslint.config.mjs.eta section 6 — error-level, scoped to "src/app/**")
