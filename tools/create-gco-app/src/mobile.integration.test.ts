@@ -173,6 +173,53 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['mobile']?.['react-native-svg']).toBeTruthy();
   });
 
+  it('exempts ONLY the Expo-coupled catalog from the maturity gate', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      minimumReleaseAge?: number;
+      minimumReleaseAgeExclude?: string[];
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // The real 7-day supply-chain gate is KEPT — the fix narrows what is
+    // exempt, it does not relax the gate.
+    expect(ws.minimumReleaseAge).toBe(10080);
+
+    const exclude = ws.minimumReleaseAgeExclude ?? [];
+    // Emitted list == the first-party wildcard + the source-derived Expo-coupled
+    // set, verbatim. Drift-free: an Expo SDK bump regenerates the coupled set, so
+    // this assertion never goes stale on a version bump.
+    const coupled = (await getDependencySources()).expoCoupledPackages;
+    expect(exclude).toEqual(['@galanov-and-co/*', ...coupled]);
+
+    // Containment invariant #1: exactly ONE wildcard leaves the scaffolder — the
+    // pre-existing first-party `@galanov-and-co/*`. No `react-native-*` (or any
+    // other) glob, so a community react-native-<x> an app adds stays gated.
+    expect(exclude.filter((e) => e.includes('*'))).toEqual(['@galanov-and-co/*']);
+
+    // Containment invariant #2: the gated tooling/test packages that sit in
+    // catalog:mobile are NOT exempt — they keep the maturity buffer.
+    for (const gated of [
+      'eslint',
+      'jest',
+      '@types/jest',
+      '@types/react',
+      '@testing-library/react-native',
+      'react-test-renderer',
+    ]) {
+      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    }
+
+    // Spot-check the tricky coupled members are present (incl. the one that is in
+    // bundledNativeModules but not name-classifiable).
+    for (const name of ['expo', 'expo-router', 'react-native', 'jest-expo', '@sentry/react-native']) {
+      expect(exclude, `${name} must be exempt`).toContain(name);
+    }
+
+    // The `expo` catalog pin floats on a tilde so patch currency self-advances
+    // within the SDK; the exemption above lets it reach the latest patch.
+    expect(ws.catalogs?.['mobile']?.['expo']).toMatch(/^~/);
+  });
+
   it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const compose = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {

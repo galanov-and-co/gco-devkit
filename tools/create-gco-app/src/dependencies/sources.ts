@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
+import { deriveExpoCoupledPackages } from './expo-coupled.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEPENDENCIES_DIR = resolveDependenciesDir();
@@ -39,6 +40,16 @@ export interface TemplateDependencies {
    * the default (e.g. mobile's ESLint 9 vs the monorepo's ESLint 10).
    */
   catalogs: Record<string, Record<string, string>>;
+  /**
+   * EXACT package names from `catalog:mobile` that are Expo-coupled and thus
+   * exempt from the generated app's `minimumReleaseAge` supply-chain gate
+   * (emitted into `minimumReleaseAgeExclude`). Derived from the catalog so an
+   * SDK bump regenerates it with no manual edits — see `deriveExpoCoupledPackages`.
+   * Wildcard-free: the only wildcard in the emitted exclude list is the
+   * first-party `@galanov-and-co/*` template literal, so community / app-added
+   * packages and the whole default catalog keep the maturity buffer.
+   */
+  expoCoupledPackages: string[];
   go: {
     version: string;
     requires: GoRequire[];
@@ -104,6 +115,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
   return {
     catalog,
     catalogs,
+    expoCoupledPackages: deriveExpoCoupledPackages(catalogs['mobile']),
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };

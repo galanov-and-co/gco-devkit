@@ -1,0 +1,134 @@
+/**
+ * T1 structural — the pnpm-workspace maturity gate + its Expo-coupled exemption
+ * (execution plan §6.2, §6.4; design §9 T1 row).
+ *
+ * The scaffolded workspace ships a 7-day supply-chain maturity gate
+ * (`minimumReleaseAge: 10080`) with a narrow `minimumReleaseAgeExclude`. This
+ * file asserts the emitted exclude list is EXACTLY the first-party wildcard plus
+ * the source-derived Expo-coupled catalog subset — the whole point of the
+ * exemption:
+ *
+ *  1. the real gate is kept (`minimumReleaseAge: 10080`), not relaxed;
+ *  2. the exclude list == `['@galanov-and-co/*', ...expoCoupledPackages]`, so it
+ *     tracks the source catalog and regenerates on an SDK bump with no edits;
+ *  3. CONTAINMENT — exactly ONE wildcard leaves the scaffolder (the pre-existing
+ *     `@galanov-and-co/*`); no `react-native-*` (or any) glob, so a community
+ *     `react-native-<x>` an app adds later stays gated;
+ *  4. the gated tooling/test packages that sit in `catalog:mobile` (eslint, jest,
+ *     the React types, RTL, react-test-renderer) are NOT exempt.
+ *
+ * Asserted on BOTH `create` and `add` entry points (the exclude block is a
+ * root-config emission — add-path parity guards against a divergent root
+ * re-render). STRUCTURAL only (Phase 1 generate, no install) — cheap, always-run.
+ *
+ * The expected coupled set is read from the SAME source-of-truth the scaffolder
+ * renders from (`getDependencySources().expoCoupledPackages`), so this test can
+ * never go stale on an Expo SDK version bump — it validates propagation, not a
+ * frozen literal.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  cleanupDir,
+  generateViaAdd,
+  generateViaCreate,
+  getScenario,
+  readYamlFile,
+  type GeneratedScaffold,
+} from '../harness/index.js';
+import { getDependencySources } from '../../src/dependencies/sources.js';
+
+// Tooling/test packages that live in catalog:mobile for version-isolation but
+// are NOT Expo-coupled — they MUST keep the maturity buffer.
+const GATED = [
+  'eslint',
+  'jest',
+  '@types/jest',
+  '@types/react',
+  '@testing-library/react-native',
+  'react-test-renderer',
+];
+
+interface WorkspaceMaturity {
+  minimumReleaseAge?: number;
+  minimumReleaseAgeExclude?: string[];
+}
+
+describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, create + add) [T1]', () => {
+  let created: GeneratedScaffold;
+  let added: GeneratedScaffold;
+
+  beforeAll(async () => {
+    const scenario = getScenario('mobile-only');
+    created = await generateViaCreate(scenario, { generateLockfile: false });
+    added = await generateViaAdd(scenario, { generateLockfile: false });
+  }, 6 * 60_000);
+
+  afterAll(async () => {
+    if (created) await cleanupDir(created.scenarioDir);
+    if (added) await cleanupDir(added.scenarioDir);
+  });
+
+  for (const mode of ['create', 'add'] as const) {
+    describe(`${mode}-built`, () => {
+      const get = () => (mode === 'create' ? created : added);
+
+      it('keeps the real 7-day maturity gate (minimumReleaseAge: 10080)', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        expect(ws?.minimumReleaseAge, `${mode}: gate must not be relaxed`).toBe(10080);
+      });
+
+      it('exclude == first-party wildcard + source-derived Expo-coupled set', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        const coupled = (await getDependencySources()).expoCoupledPackages;
+        expect(ws?.minimumReleaseAgeExclude).toEqual([
+          '@galanov-and-co/*',
+          ...coupled,
+        ]);
+      });
+
+      it('CONTAINMENT — exactly one wildcard (@galanov-and-co/*), no glob leaks', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        const exclude = ws?.minimumReleaseAgeExclude ?? [];
+        expect(exclude.filter((e) => e.includes('*'))).toEqual(['@galanov-and-co/*']);
+      });
+
+      it('gated tooling/test packages are NOT exempt', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        const exclude = ws?.minimumReleaseAgeExclude ?? [];
+        for (const gated of GATED) {
+          expect(exclude, `${mode}: ${gated} must stay gated`).not.toContain(gated);
+        }
+      });
+
+      it('exempts the tricky Expo-coupled members (incl. @sentry/react-native)', async () => {
+        const ws = (await readYamlFile(
+          get().projectDir,
+          'pnpm-workspace.yaml',
+        )) as WorkspaceMaturity | null;
+        const exclude = ws?.minimumReleaseAgeExclude ?? [];
+        for (const name of [
+          'expo',
+          'expo-router',
+          'react-native',
+          'jest-expo',
+          '@sentry/react-native',
+        ]) {
+          expect(exclude, `${mode}: ${name} must be exempt`).toContain(name);
+        }
+      });
+    });
+  }
+});
