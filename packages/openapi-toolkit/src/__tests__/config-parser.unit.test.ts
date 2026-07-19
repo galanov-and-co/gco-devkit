@@ -156,7 +156,11 @@ describe("parseConfig — Rule 1: components is an array", () => {
 
   test("throws when file is empty", () => {
     const p = writeTmp("config.yaml", "");
-    expect(() => parseConfig(p, tmpDir)).toThrow(/root must be an object/);
+    // js-yaml v5 throws on an empty document (v4 returned undefined), so an
+    // empty file now surfaces via parseConfig's parse-failure wrapper.
+    expect(() => parseConfig(p, tmpDir)).toThrow(
+      /Failed to parse config\.yaml/,
+    );
   });
 });
 

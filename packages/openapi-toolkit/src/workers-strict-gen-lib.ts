@@ -11,7 +11,7 @@
  * - Supports `default` and non-2xx/422 response codes (maps to ErrorResponse)
  */
 
-import jsYaml from "js-yaml";
+import { load } from "js-yaml";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -129,7 +129,7 @@ function parseResponseCode(code: string): ResponseCode {
  * Throws a descriptive error for any unsupported shape.
  */
 export function parseOperations(specContent: string): ParseResult {
-  const spec = jsYaml.load(specContent) as OpenApiSpec;
+  const spec = load(specContent) as OpenApiSpec;
   const paths = spec?.paths ?? {};
   const entries: OperationEntry[] = [];
   const manualEntries: ManualOperationEntry[] = [];

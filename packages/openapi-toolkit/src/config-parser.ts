@@ -4,7 +4,7 @@
  * Exported for use by build pipeline and codegen scripts.
  */
 
-import jsYaml from "js-yaml";
+import { load } from "js-yaml";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -296,7 +296,7 @@ export function parseConfig(configPath: string, openapiDir?: string): Config {
   const raw = fs.readFileSync(configPath, "utf8");
   let parsed: RawConfig;
   try {
-    parsed = jsYaml.load(raw) as RawConfig;
+    parsed = load(raw) as RawConfig;
   } catch (err) {
     throw new Error(`Failed to parse config.yaml: ${String(err)}`);
   }
