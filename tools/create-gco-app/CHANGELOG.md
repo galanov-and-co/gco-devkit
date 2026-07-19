@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.2...create-gco-app-v2.1.0) (2026-07-18)
+
+
+### Features
+
+* **frontend:** unify frontend hosting on Workers Static Assets ([#104](https://github.com/galanov-and-co/gco-devkit/issues/104)) ([692dd4b](https://github.com/galanov-and-co/gco-devkit/commit/692dd4bb05482bae5c980c9d218dee8f29ef4ae9))
+
 ## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.0.1...create-gco-app-v2.0.2) (2026-07-18)
 
 
