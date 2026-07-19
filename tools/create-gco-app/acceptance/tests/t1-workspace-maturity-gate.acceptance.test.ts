@@ -9,11 +9,11 @@
  * exemption:
  *
  *  1. the real gate is kept (`minimumReleaseAge: 10080`), not relaxed;
- *  2. the exclude list == `['@galanov-and-co/*', ...expoCoupledPackages]`, so it
+ *  2. the exclude list == `['@galanov-and-co/*', ...expoCoupledExemptions]`, so it
  *     tracks the source catalog and regenerates on an SDK bump with no edits;
- *  3. CONTAINMENT — exactly ONE wildcard leaves the scaffolder (the pre-existing
- *     `@galanov-and-co/*`); no `react-native-*` (or any) glob, so a community
- *     `react-native-<x>` an app adds later stays gated;
+ *  3. CONTAINMENT — the only wildcards emitted are first-party publisher
+ *     namespaces (`@galanov-and-co/*`, `@expo/*`, `expo-*`); no `react-native-*`
+ *     glob, so a community `react-native-<x>` an app adds later stays gated;
  *  4. the gated tooling/test packages that sit in `catalog:mobile` (eslint, jest,
  *     the React types, RTL, react-test-renderer) are NOT exempt.
  *
@@ -21,8 +21,8 @@
  * root-config emission — add-path parity guards against a divergent root
  * re-render). STRUCTURAL only (Phase 1 generate, no install) — cheap, always-run.
  *
- * The expected coupled set is read from the SAME source-of-truth the scaffolder
- * renders from (`getDependencySources().expoCoupledPackages`), so this test can
+ * The expected exemption set is read from the SAME source-of-truth the scaffolder
+ * renders from (`getDependencySources().expoCoupledExemptions`), so this test can
  * never go stale on an Expo SDK version bump — it validates propagation, not a
  * frozen literal.
  */
