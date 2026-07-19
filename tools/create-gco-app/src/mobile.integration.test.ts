@@ -173,6 +173,73 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['mobile']?.['react-native-svg']).toBeTruthy();
   });
 
+  it('exempts ONLY the Expo-coupled catalog from the maturity gate', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      minimumReleaseAge?: number;
+      minimumReleaseAgeExclude?: string[];
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // The real 7-day supply-chain gate is KEPT — the fix narrows what is
+    // exempt, it does not relax the gate.
+    expect(ws.minimumReleaseAge).toBe(10080);
+
+    const exclude = ws.minimumReleaseAgeExclude ?? [];
+    // Emitted list == the first-party wildcard + the source-derived exemption
+    // set, verbatim. Drift-free: an Expo SDK bump regenerates the exemption, so
+    // this assertion never goes stale on a version bump.
+    const exemptions = (await getDependencySources()).expoCoupledExemptions;
+    expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
+
+    // Containment invariant #1: the ONLY wildcards are first-party publisher
+    // namespaces — `@galanov-and-co/*` (our org) and the Expo org's `@expo/*` /
+    // `expo-*` (which cover expo + its transitive closure). NO `react-native-*`
+    // glob, so a community react-native-<x> an app adds stays gated.
+    expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
+      '@expo/*',
+      '@galanov-and-co/*',
+      'expo-*',
+    ]);
+    expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
+      'react-native-*',
+    );
+
+    // Containment invariant #2: the gated tooling/test packages that sit in
+    // catalog:mobile are NOT exempt — they keep the maturity buffer.
+    for (const gated of [
+      'eslint',
+      'jest',
+      '@types/jest',
+      '@types/react',
+      '@testing-library/react-native',
+      'react-test-renderer',
+    ]) {
+      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    }
+
+    // Containment invariant #3: react/react-dom are Expo-coupled but ALSO in the
+    // default catalog; pnpm's exclude is global by package name, so exempting
+    // them would strip the buffer from the default catalog's copy. They must NOT
+    // be exempt (they are exact-pinned, so this is a no-op for the mobile app).
+    for (const shared of ['react', 'react-dom']) {
+      expect(exclude, `${shared} must stay gated (shared with default catalog)`).not.toContain(
+        shared,
+      );
+    }
+
+    // Spot-check the exemption shape: the Expo publisher globs + EXACT names for
+    // the coupled packages outside those namespaces. expo-* satellites (e.g.
+    // expo-router) ride the glob, not a literal entry.
+    for (const name of ['expo', '@expo/*', 'expo-*', 'react-native', 'jest-expo', '@sentry/react-native']) {
+      expect(exclude, `${name} must be exempt`).toContain(name);
+    }
+    expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
+
+    // The `expo` catalog pin floats on a tilde so patch currency self-advances
+    // within the SDK; the exemption above lets it reach the latest patch.
+    expect(ws.catalogs?.['mobile']?.['expo']).toMatch(/^~/);
+  });
+
   it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const compose = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {

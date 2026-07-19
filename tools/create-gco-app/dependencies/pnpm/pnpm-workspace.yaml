@@ -111,7 +111,14 @@ catalog:
 # catalog above and ride the normal cadence.
 catalogs:
   mobile:
-    expo: '57.0.4'
+    # Floats patch currency within SDK 57; the maturity-gate exemption (derived
+    # via minimumReleaseAgeExclude, see create-gco-app's expo-coupled.ts) lets it
+    # reach the latest patch expo-doctor wants. Majors/minors stay a deliberate
+    # SDK bump. The exact native pins below match bundledNativeModules and change
+    # only on that deliberate bump — this stays expo-doctor-green only while those
+    # blessed native versions hold constant across the 57.0.x series (verified for
+    # 57.0.4→57.0.7); a mid-series native bump needs a deliberate catalog bump.
+    expo: '~57.0.4'
     expo-constants: '~57.0.2'
     expo-linking: '~57.0.1'
     expo-router: '~57.0.2'

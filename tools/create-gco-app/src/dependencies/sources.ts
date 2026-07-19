@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
+import { deriveExpoCoupledExemptions } from './expo-coupled.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEPENDENCIES_DIR = resolveDependenciesDir();
@@ -39,6 +40,20 @@ export interface TemplateDependencies {
    * the default (e.g. mobile's ESLint 9 vs the monorepo's ESLint 10).
    */
   catalogs: Record<string, Record<string, string>>;
+  /**
+   * The Expo-coupled exemptions emitted into the generated app's
+   * `minimumReleaseAgeExclude` (alongside the first-party `@galanov-and-co/*`
+   * template literal): the fixed Expo publisher-namespace globs (`@expo/*`,
+   * `expo`, `expo-*`, which cover `expo` and its transitive closure) plus EXACT
+   * catalog:mobile names for the Expo-coupled packages outside those namespaces
+   * (the React-Native family, `@sentry/react-native`, `*-expo` tooling). Derived
+   * from the catalogs so an SDK bump regenerates it with no manual edits — see
+   * `deriveExpoCoupledExemptions`. The community-open `react-native-*` prefix is
+   * never globbed, and keys shared with the default `catalog:` (`react` /
+   * `react-dom`) are omitted, so the whole default catalog and any community /
+   * app-added package keep the maturity buffer.
+   */
+  expoCoupledExemptions: string[];
   go: {
     version: string;
     requires: GoRequire[];
@@ -104,6 +119,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
   return {
     catalog,
     catalogs,
+    expoCoupledExemptions: deriveExpoCoupledExemptions(catalogs['mobile'], catalog),
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };

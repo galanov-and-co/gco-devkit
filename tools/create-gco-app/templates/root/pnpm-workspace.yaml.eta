@@ -49,3 +49,6 @@ catalogs:
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@galanov-and-co/*'
+<% for (const name of it.dependencies.expoCoupledExemptions) { -%>
+  - '<%= name %>'
+<% } -%>
