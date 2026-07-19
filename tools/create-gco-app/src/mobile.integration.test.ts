@@ -557,11 +557,29 @@ describe('mobile workflows — rendering', () => {
     }
   });
 
-  it('excludes mobile paths from the release auto-staging matrix (manual-only, store-first)', async () => {
+  it('excludes mobile paths from the release auto-staging matrix via strategy.matrix.exclude', async () => {
     // release.yml is rendered for worker/go/mobile projects; mobile must be
-    // filtered out of the artifact + staging deploy matrices.
-    const release = await readText(path.join(dir, '.github', 'workflows', 'release.yml'));
-    expect(release).toContain("!startsWith(matrix.path, 'mobile/')");
+    // filtered out of the artifact + staging deploy matrices. The exclusion lives
+    // IN the matrix (`strategy.matrix.exclude`), NOT a job-level `if:` — the
+    // `matrix` context is unavailable in a job-level `if:`, so the old
+    // `!startsWith(matrix.path, 'mobile/')` predicate silently never fired.
+    const raw = await readText(path.join(dir, '.github', 'workflows', 'release.yml'));
+    expect(raw).not.toContain("!startsWith(matrix.path, 'mobile/')");
+
+    const doc = parseYaml(raw) as {
+      jobs?: Record<
+        string,
+        { strategy?: { matrix?: { exclude?: { path?: string }[] } } }
+      >;
+    };
+    for (const job of ['upload-release-artifacts', 'deploy-staging']) {
+      const excluded = (doc.jobs?.[job]?.strategy?.matrix?.exclude ?? []).map(
+        (e) => e.path,
+      );
+      expect(excluded, `${job} must exclude both mobile paths`).toEqual(
+        expect.arrayContaining(['mobile/rider', 'mobile/driver']),
+      );
+    }
   });
 });
 

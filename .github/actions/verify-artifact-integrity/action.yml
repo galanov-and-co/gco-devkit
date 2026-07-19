@@ -42,8 +42,13 @@ runs:
         VERSION: ${{ inputs.version }}
         GITHUB_REPO: ${{ inputs.github-repository }}
       run: |
-        ARTIFACT_FILE="$PACKAGE_NAME-$VERSION.tar.gz"
-        CHECKSUM_FILE="$PACKAGE_NAME-$VERSION.tar.gz.sha256"
+        # Match the filesystem-safe stem the release archive was written with
+        # (@scope/pkg → scope-pkg): drop a leading `@`, turn each `/` into `-`.
+        SAFE_NAME="${PACKAGE_NAME#@}"
+        SAFE_NAME="${SAFE_NAME//\//-}"
+
+        ARTIFACT_FILE="$SAFE_NAME-$VERSION.tar.gz"
+        CHECKSUM_FILE="$SAFE_NAME-$VERSION.tar.gz.sha256"
         
         echo "📦 Downloading verified artifact: $ARTIFACT_FILE"
         echo "🔐 Downloading checksum: $CHECKSUM_FILE"

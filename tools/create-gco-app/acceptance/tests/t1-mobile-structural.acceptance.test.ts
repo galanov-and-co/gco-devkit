@@ -186,6 +186,39 @@ async function assertMobileInstance(
   // The fixed `co.galanov` root must NOT embed the org (design §5.9).
   expect(bundleId.startsWith('co.galanov.')).toBe(true);
 
+  // (7b) release.yml excludes this mobile path from the artifact + staging
+  // matrices via `strategy.matrix.exclude` — NOT a job-level `if:`, where the
+  // `matrix` context is unavailable and `!startsWith(matrix.path, 'mobile/')`
+  // silently never fires (a native Expo app has no build artifact; it ships via
+  // EAS/store from mobile-deploy.yml).
+  const releaseRaw = await readFile(
+    path.join(projectDir, '.github', 'workflows', 'release.yml'),
+    'utf-8',
+  );
+  expect(
+    releaseRaw.includes("!startsWith(matrix.path, 'mobile/')"),
+    `${scaffold.mode}: release.yml gates mobile in a job-level if — the matrix ` +
+      `context is unavailable there, so the exclusion never fires`,
+  ).toBe(false);
+  const releaseDoc = (await readYamlFile(
+    projectDir,
+    '.github/workflows/release.yml',
+  )) as {
+    jobs?: Record<
+      string,
+      { strategy?: { matrix?: { exclude?: { path?: string }[] } } }
+    >;
+  };
+  for (const job of ['upload-release-artifacts', 'deploy-staging']) {
+    const excluded = (
+      releaseDoc.jobs?.[job]?.strategy?.matrix?.exclude ?? []
+    ).map((e) => e.path);
+    expect(
+      excluded,
+      `${scaffold.mode}: release.yml job "${job}" must exclude mobile/${name}`,
+    ).toContain(`mobile/${name}`);
+  }
+
   // (7) lefthook glob sanity — the 4 mobile pre-commit hooks each match ≥1 file.
   const lefthook = await readYamlFile(projectDir, 'lefthook.yml');
   const globHooks = collectPreCommitGlobHooks(lefthook);

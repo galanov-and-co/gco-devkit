@@ -12,19 +12,20 @@ on:
         required: false
         type: string
         default: 'frontend'
-      project-name:
-        description: 'Cloudflare Pages project name (used for static Pages deployments)'
-        required: false
-        type: string
-        default: ''
-      build-output-dir:
-        description: 'Build output directory relative to frontend-path (the site root handed to the deploy action)'
-        required: false
-        type: string
-        default: 'dist'
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+
+# Least-privilege: the job only reads the repo + downloads release assets (gh release download).
+permissions:
+  contents: read
+
+# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# an in-progress deploy. This reusable always targets staging (no environment input), so the
+# environment segment is the literal `staging`.
+concurrency:
+  group: deploy-${{ inputs.frontend-path }}-staging
+  cancel-in-progress: false
 
 jobs:
   validate-inputs:
@@ -37,7 +38,7 @@ jobs:
       tag-name: ${{ steps.validate.outputs.tag-name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Validate deployment inputs
         id: validate
@@ -78,22 +79,7 @@ jobs:
         working-directory: ${{ inputs.frontend-path }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Detect frontend mode
-        id: mode
-        working-directory: . # Override job-level defaults.run.working-directory — grep path is repo-root relative
-        env:
-          FRONTEND_PATH: ${{ inputs.frontend-path }}
-        run: |
-          if grep -q 'modes/static' "$FRONTEND_PATH/src/config/frontend-mode.ts"; then
-            echo "mode=static" >> "$GITHUB_OUTPUT"
-          elif grep -q 'modes/ssr-workers' "$FRONTEND_PATH/src/config/frontend-mode.ts"; then
-            echo "mode=ssr-workers" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Unknown frontend mode in frontend-mode.ts"
-            exit 1
-          fi
+        uses: actions/checkout@v7
 
       - name: Download release artifacts
         env:
@@ -103,7 +89,10 @@ jobs:
           VERSION: ${{ needs.validate-inputs.outputs.version }}
           GH_REPO: ${{ github.repository }}
         run: |
-          ARCHIVE_NAME="$PACKAGE_NAME-$VERSION.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARCHIVE_NAME="$SAFE_NAME-$VERSION.tar.gz"
           CHECKSUM_FILE="$ARCHIVE_NAME.sha256"
           echo "Downloading $ARCHIVE_NAME from release $TAG_NAME"
 
@@ -127,20 +116,10 @@ jobs:
           echo "Build artifacts verified:"
           ls -la dist/
 
-      - name: Deploy to staging (SSR Workers mode)
-        if: steps.mode.outputs.mode == 'ssr-workers'
+      - name: Deploy to staging
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.frontend-path }}
-          environment: staging
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-
-      - name: Deploy to staging (static Pages mode)
-        if: steps.mode.outputs.mode == 'static'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
-        with:
-          project-name: ${{ inputs.project-name }}
-          directory: ${{ inputs.frontend-path }}/${{ inputs.build-output-dir }}
           environment: staging
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 

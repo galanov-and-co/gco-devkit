@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/config-eslint",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "type": "module",
   "description": "Shared ESLint configuration for strict TypeScript projects",
   "repository": {

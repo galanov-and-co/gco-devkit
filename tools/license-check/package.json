@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/license-check",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "type": "module",
   "description": "License compliance checker for commercial-use safety",
   "repository": {
@@ -28,7 +28,7 @@
     "prepare": "pnpm build"
   },
   "peerDependencies": {
-    "license-checker-rseidelsohn": "^4.0.0"
+    "license-checker-rseidelsohn": "^4.0.0 || ^5.0.0"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",

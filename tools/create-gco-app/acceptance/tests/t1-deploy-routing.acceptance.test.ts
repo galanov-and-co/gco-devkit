@@ -14,16 +14,21 @@
  *
  *   BUG 2 — the frontend predicate assumed a nested path. `Detect frontend mode`
  *     was gated on `startsWith(inputs.service-path, 'frontend/')`, so a FLAT
- *     `frontend` skipped mode detection entirely, `mode` came back empty, and
- *     `mode != 'static'` routed a STATIC Astro site to `deploy-workers`.
+ *     `frontend` (gco-iam's shape) skipped mode detection entirely and was
+ *     classified by NAME rather than by what the path CONTAINS. Routing must key on
+ *     the presence of `src/config/frontend-mode.ts`, never on the path's shape.
  *
- * THE TRAP THIS FILE ALSO GUARDS. The obvious fix for bug 1 — "skip when there is
- * no `wrangler.toml`" — silently breaks every STATIC frontend, which has no
- * `wrangler.toml` BY DESIGN (`switch-frontend-mode.ts` deletes it in static mode)
- * and is still deployable via Pages. So the guard below does not merely assert
- * "a wrangler.toml check exists": it asserts a single classification step emits
- * `docker | workers | static | skip`, that the frontend probe is by FILE, and that
- * `wrangler.toml` is consulted only as a FALLBACK after it.
+ * THE TRAP THIS FILE ALSO GUARDS. Every frontend now carries a `wrangler.toml`
+ * (`switch-frontend-mode.ts` generates one for BOTH modes), and static and
+ * ssr-workers frontends deploy the same way — a single `wrangler deploy --env <env>`
+ * via `deploy-workers`. So the routing collapsed to three targets: the classification
+ * step emits `docker | workers | skip` (there is no separate `static` target). But
+ * `frontend-mode.ts` stays the AUTHORITATIVE frontend classifier — probed by FILE,
+ * BEFORE `wrangler.toml` — because it is what validates the declared mode (an unknown
+ * mode must `::error::`, not deploy silently). `wrangler.toml` is consulted only as a
+ * FALLBACK, for a non-frontend worker. So the guard below does not merely assert
+ * "a wrangler.toml check exists": it asserts the frontend probe is by FILE and comes
+ * FIRST.
  *
  * That last one is a BRANCH-order assertion, read off the `[[ -f … ]]` tests (with
  * simple `VAR=…` assignments expanded first) — not off where a filename is first
@@ -226,17 +231,17 @@ function branchOrder(script: string): string[] {
 
 /**
  * The routing script must classify by CONTENT: probe the frontend by file FIRST, fall
- * back to `wrangler.toml`, and emit all four targets.
+ * back to `wrangler.toml`, and emit the three targets (`docker | workers | skip`).
  *
- * WHY THE ORDER IS LOAD-BEARING — and why this guard must survive a script that no
- * longer has today's bug. Today a static frontend has NO `wrangler.toml`
- * (`switch-frontend-mode.ts` deletes it), so a reversed order would classify it `skip`
- * and stop deploying it. That is an outage. But the order stays load-bearing even after
- * that stops being true: a static frontend that legitimately KEEPS a `wrangler.toml`
- * (Pages projects accept one for config) is perfectly legal, and a reversed order would
- * hand it to `wrangler deploy` instead of Pages. `frontend-mode.ts` is the authority on
- * how a frontend deploys; `wrangler.toml` is only ever the fallback for a non-frontend.
- * This is the regression the standing guard exists to catch.
+ * WHY THE ORDER IS LOAD-BEARING. Every frontend now carries a `wrangler.toml` (both modes
+ * generate one) and both deploy the same way (`wrangler deploy --env <env>` via
+ * `deploy-workers`) — so the wrangler.toml FALLBACK would also classify a frontend as
+ * `workers`, the same target. The order still matters because `frontend-mode.ts` is what
+ * VALIDATES the declared mode: probed first, an unknown/corrupt mode `::error::`s and
+ * stops the release; reached only via the wrangler.toml fallback, that same broken
+ * frontend would deploy silently, unvalidated. `frontend-mode.ts` is the authority on a
+ * frontend; `wrangler.toml` is only ever the fallback for a NON-frontend worker. This is
+ * the regression the standing guard exists to catch.
  */
 function routingScriptProblems(script: string): string[] {
   const problems: string[] = [];
@@ -256,12 +261,14 @@ function routingScriptProblems(script: string): string[] {
   }
   if (modeIdx !== -1 && wranglerIdx !== -1 && wranglerIdx < modeIdx) {
     problems.push(
-      'the wrangler.toml BRANCH is tested BEFORE the frontend-mode.ts branch — a static ' +
-        'frontend would be routed to deploy-workers (or, having no wrangler.toml, dropped ' +
-        'entirely). frontend-mode.ts is the authority; wrangler.toml is the fallback.',
+      'the wrangler.toml BRANCH is tested BEFORE the frontend-mode.ts branch — a frontend ' +
+        '(which now always carries a wrangler.toml) would be classified via the fallback ' +
+        'without validating its declared mode, so an unknown/corrupt mode would deploy ' +
+        'silently instead of ::error::-ing. frontend-mode.ts is the authority; wrangler.toml ' +
+        'is the fallback.',
     );
   }
-  for (const target of ['docker', 'workers', 'static', 'skip']) {
+  for (const target of ['docker', 'workers', 'skip']) {
     if (!new RegExp(`TARGET=${target}\\b`).test(script)) {
       problems.push(`never emits TARGET=${target}`);
     }
@@ -272,11 +279,6 @@ function routingScriptProblems(script: string): string[] {
   }
   if (!/::error::.*[Uu]nknown frontend mode/.test(script)) {
     problems.push('no ::error:: on an unknown frontend mode');
-  }
-  // 3.3: the static branch is reachable for the first time — an empty project
-  // name must fail HERE, not obscurely inside `wrangler pages deploy`.
-  if (!script.includes('PAGES_PROJECT_NAME') || !script.includes('::error::')) {
-    problems.push('no ::error:: when a static target has an empty pages-project-name');
   }
   if (!script.includes('target=$TARGET')) problems.push('never writes the target output');
   return problems;
@@ -297,10 +299,6 @@ on:
       service-path:
         required: true
         type: string
-      pages-project-name:
-        required: false
-        type: string
-        default: ''
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -320,15 +318,14 @@ jobs:
       - name: Deploy Workers service
         if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode != 'static'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
-      - name: Deploy static Pages
-        if: steps.type.outputs.type == 'node' && steps.frontend-mode.outputs.mode == 'static'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
 `;
 
 /**
  * The NAIVE fix for bug 1 that the phase exists to prevent: guard on
- * `wrangler.toml` alone, ahead of any frontend probe. It looks correct — and it
- * silently stops deploying every static frontend.
+ * `wrangler.toml` alone, with no frontend probe at all. It looks correct — every
+ * frontend has a wrangler.toml, so it even routes them to `workers`. But it never
+ * probes `frontend-mode.ts`, so it never validates the declared mode: an unknown or
+ * corrupt mode deploys silently instead of `::error::`-ing.
  */
 const NAIVE_ROUTING_SCRIPT = `
 if [[ "$SERVICE_TYPE" == "go" ]]; then
@@ -343,12 +340,13 @@ echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
 /**
  * The regression this file's order check REALLY guards, and the shape a naive check
- * cannot see: every probe is present, all four targets are emitted, both filenames are
+ * cannot see: every probe is present, all three targets are emitted, both filenames are
  * mentioned near the top — but the `wrangler.toml` BRANCH is tested before the
  * `frontend-mode.ts` branch. A guard that compares first-mention positions passes this
  * (both variables are hoisted, mode first). A guard that reads the `[[ -f … ]]` tests
- * catches it. A static frontend carrying a wrangler.toml for Pages config would be
- * routed to \`wrangler deploy\` here.
+ * catches it. A frontend (which now always carries a wrangler.toml) would be classified
+ * `workers` via the fallback here — never reaching the frontend-mode probe that validates
+ * its declared mode, so an unknown mode would deploy silently.
  */
 const REVERSED_BRANCH_SCRIPT = `
 MODE_FILE="$SERVICE_PATH/src/config/frontend-mode.ts"
@@ -358,9 +356,7 @@ if [[ "$SERVICE_TYPE" == "go" ]]; then
 elif [[ -f "$WRANGLER_FILE" ]]; then
   TARGET=workers
 elif [[ -f "$MODE_FILE" ]]; then
-  if grep -q 'modes/static' "$MODE_FILE"; then
-    TARGET=static
-  elif grep -q 'modes/ssr-workers' "$MODE_FILE"; then
+  if grep -q 'modes/static' "$MODE_FILE" || grep -q 'modes/ssr-workers' "$MODE_FILE"; then
     TARGET=workers
   else
     echo "::error::Unknown frontend mode in $MODE_FILE"
@@ -368,10 +364,6 @@ elif [[ -f "$MODE_FILE" ]]; then
   fi
 else
   TARGET=skip
-fi
-if [[ "$TARGET" == "static" && -z "$PAGES_PROJECT_NAME" ]]; then
-  echo "::error::pages-project-name is empty"
-  exit 1
 fi
 echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 `;
@@ -427,7 +419,7 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
     ).toEqual([]);
   });
 
-  it('each of the four targets owns exactly the right step', () => {
+  it('each of the three targets owns exactly the right step', () => {
     const gateOf = (name: string): string | undefined =>
       release.steps.find((s) => s.name === name)?.if;
 
@@ -435,37 +427,35 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
     expect(gateOf('Deploy Workers service')).toBe(
       "steps.route.outputs.target == 'workers'",
     );
-    expect(gateOf('Deploy static Pages')).toBe("steps.route.outputs.target == 'static'");
+    // There is no `static` deploy step anymore — both static and ssr frontends deploy
+    // via the single `workers` target (deploy-workers).
+    expect(release.steps.find((s) => s.name === 'Deploy static Pages')).toBeUndefined();
     // A `skip` path must run ZERO steps after routing — including metadata derivation.
     expect(gateOf('Derive release metadata')).toBe("steps.route.outputs.target != 'skip'");
-    // Artifact steps serve BOTH deployable node targets — a static frontend still
-    // needs its dist/ archive before Pages can publish it.
+    // Artifact steps serve the one deployable node target — a frontend (static or ssr)
+    // needs its dist/ archive before deploy-workers can publish it.
     for (const step of ['Download and verify artifact', 'Extract artifact']) {
       const gate = gateOf(step) ?? '';
       expect(gate, `${step} must run for workers`).toContain(
         "steps.route.outputs.target == 'workers'",
       );
-      expect(gate, `${step} must run for static too`).toContain(
-        "steps.route.outputs.target == 'static'",
+      expect(gate, `${step} must NOT reference a retired static target`).not.toContain(
+        "'static'",
       );
     }
   });
 
-  // ── 3.3 — pages-project-name stays OPTIONAL ────────────────────────────────
+  // ── the retired Pages plumbing must not creep back ─────────────────────────
 
-  it('`pages-project-name` is still `required: false` with `default: \'\'`', () => {
-    const input = release.inputs.get('pages-project-name');
-    expect(input, 'the input was removed').toBeDefined();
+  it('the release reusable no longer declares a `pages-project-name` input', () => {
     expect(
-      input!.required,
-      'making pages-project-name required breaks EVERY existing worker-only and Go-only ' +
-        '@v1 consumer at workflow-compile time the moment the v1 tag moves. The empty-value ' +
-        'check belongs in the routing step, at runtime, on the one path that needs it.',
+      release.inputs.has('pages-project-name'),
+      'pages-project-name was retired with the Pages deploy path — a frontend now deploys ' +
+        'via deploy-workers reading its own wrangler.toml, so no project-name is passed.',
     ).toBe(false);
-    expect(input!.default).toBe('');
   });
 
-  it('the scaffolded caller passes `pages-project-name` — the static branch is now reachable', async () => {
+  it('the scaffolded release caller passes no Pages project name', async () => {
     const tpl = await readFile(
       path.join(
         DEVKIT_ROOT,
@@ -473,9 +463,8 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
       ),
       'utf-8',
     );
-    expect(tpl).toContain(
-      "pages-project-name: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME || '' }}",
-    );
+    expect(tpl).not.toContain('pages-project-name');
+    expect(tpl).not.toContain('CLOUDFLARE_PAGES_PROJECT_NAME');
   });
 
   // ── 3.5 — smoke-check ──────────────────────────────────────────────────────
@@ -544,6 +533,37 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
     ).toEqual(['deploy-${{ inputs.service-path }}-${{ inputs.environment }}']);
   });
 
+  it('the frontend + mobile deploy reusables also declare a §12 never-cancel concurrency group', async () => {
+    // §12 requires EVERY deploy reusable to serialize per service+environment. The frontend
+    // reusables have no `environment` input (each targets a fixed environment), so their group
+    // keys on `frontend-path` + the literal environment; mobile keys on `service-path` +
+    // `environment` exactly like workers/release. All use `cancel-in-progress: false`.
+    const cases: { file: string; group: string }[] = [
+      {
+        file: 'gco-frontend-deploy-staging.yml',
+        group: 'deploy-${{ inputs.frontend-path }}-staging',
+      },
+      {
+        file: 'gco-frontend-deploy-production.yml',
+        group: 'deploy-${{ inputs.frontend-path }}-production',
+      },
+      {
+        file: 'gco-mobile-deploy.yml',
+        group: 'deploy-${{ inputs.service-path }}-${{ inputs.environment }}',
+      },
+    ];
+    for (const { file, group } of cases) {
+      const wf = await loadReusable(file);
+      expect(wf.concurrency?.group, `${file}: missing §12 concurrency group`).toBe(
+        group,
+      );
+      expect(
+        wf.concurrency?.cancelInProgress,
+        `${file}: an in-progress deploy must never be cancelled`,
+      ).toBe(false);
+    }
+  });
+
   // ── 3.6 — the OpenAPI gate ─────────────────────────────────────────────────
 
   it('`gco-workers-ci.yml` gates `openapi:codegen:check` on `has-openapi` (default true)', () => {
@@ -576,12 +596,15 @@ describe('T1 — release deploy routes by content, not by name [T1]', () => {
     expect(buggy.inputs.has('smoke-check-urls')).toBe(false);
   });
 
-  it('negative — the guards reject the NAIVE `no wrangler.toml ⇒ skip` fix', () => {
-    // This is the fix that trades a misroute for an outage: it would classify every
-    // STATIC frontend (which has no wrangler.toml by design) as not deployable.
+  it('negative — the guards reject the NAIVE `wrangler.toml only, no frontend probe` fix', () => {
+    // It routes frontends to `workers` (they all have a wrangler.toml now) but never
+    // probes frontend-mode.ts, so it never validates the declared mode — an unknown mode
+    // would deploy silently instead of ::error::-ing.
     const problems = routingScriptProblems(NAIVE_ROUTING_SCRIPT);
     expect(problems).toContain('never probes src/config/frontend-mode.ts');
-    expect(problems.some((p) => p.includes('never emits TARGET=static'))).toBe(true);
+    expect(problems).toContain('never greps modes/static');
+    expect(problems).toContain('never greps modes/ssr-workers');
+    expect(problems.some((p) => p.includes('unknown frontend mode'))).toBe(true);
   });
 
   it('negative — the ORDER check rejects a reversed branch even when both probes exist', () => {

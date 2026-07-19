@@ -1,10 +1,10 @@
 catalog:
   '@astrojs/check': ^0.9.9
-  '@astrojs/cloudflare': ^13.3.0
-  '@astrojs/react': ^5.0.4
+  '@astrojs/cloudflare': ^14.0.0
+  '@astrojs/react': ^6.0.0
   '@astrojs/sitemap': ^3.7.2
   '@axe-core/playwright': ^4.11.3
-  '@cloudflare/vitest-pool-workers': ^0.16.0
+  '@cloudflare/vitest-pool-workers': ^0.18.0
   '@cloudflare/workers-types': ^5.0.0
   '@commitlint/cli': ^21.0.0
   '@commitlint/config-conventional': ^21.0.0
@@ -27,11 +27,11 @@ catalog:
   '@galanov-and-co/workers-logging': ^1.0.0
   '@gluestack-ui/core': ^5.0.15
   '@gluestack-ui/utils': ^5.0.6
-  '@hono/zod-validator': ^0.7.6
+  '@hono/zod-validator': ^0.8.0
   '@legendapp/motion': ^2.5.3
   '@lhci/cli': ^0.15.1
   '@playwright/cli': ^0.1.11
-  '@playwright/test': 1.59.1
+  '@playwright/test': 1.61.1
   '@redocly/cli': ^2.30.4
   '@resvg/resvg-js': ^2.6.2
   '@tailwindcss/vite': ^4.2.4
@@ -45,7 +45,7 @@ catalog:
   '@vitest/coverage-istanbul': ^4.1.5
   '@vitest/runner': ^4.1.5
   '@vitest/snapshot': ^4.1.5
-  astro: ^6.2.1
+  astro: ^7.0.0
   astro-seo: ^1.1.0
   browserslist: ^4.28.2
   browserslist-config-baseline: ^0.5.0
@@ -64,16 +64,16 @@ catalog:
   eslint-plugin-react-hooks: ^7.1.1
   execa: ^9.6.1
   globals: ^17.6.0
-  hono: 4.12.18
+  hono: 4.12.28
   jsdom: ^29.0.0
   lefthook: ^2.1.6
-  license-checker-rseidelsohn: ^4.4.2
+  license-checker-rseidelsohn: ^5.0.0
   lighthouse: ^13.2.0
   lightningcss: ^1.32.0
   msw: ^2.14.2
   openapi-typescript: ^7.13.0
   orval: ^8.9.1
-  playwright-core: 1.59.1
+  playwright-core: 1.61.1
   prettier: ^3.8.3
   prettier-plugin-astro: ^0.14.1
   react: ^19.2.5

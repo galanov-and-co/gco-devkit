@@ -21,15 +21,6 @@ on:
         required: false
         type: string
         default: ''
-      pages-project-name:
-        description: >-
-          Cloudflare Pages project name for static frontend deploys. Leave empty for non-static.
-          MUST stay optional: every caller pins @v1, so making it required would fail every
-          worker-only and Go-only consumer at workflow-compile time. A static frontend with an
-          empty value fails loudly in the routing step instead.
-        required: false
-        type: string
-        default: ''
       smoke-check-urls:
         description: 'Newline-separated URLs to curl after a successful deploy. Empty (default) skips the check.'
         required: false
@@ -58,7 +49,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Detect service type
         id: type
@@ -78,29 +69,28 @@ jobs:
       # Classification, not naming. A released path is deployable iff it CONTAINS the thing that
       # makes it deployable:
       #   go.mod                      → docker      (deploy-docker)
-      #   src/config/frontend-mode.ts → static|workers, per the mode it declares (never per its path
-      #                                 shape — a flat `frontend` and a nested `frontend/main` are
-      #                                 both frontends; core/rules/frontend/cicd.md §2)
+      #   src/config/frontend-mode.ts → workers     (deploy-workers; both static AND ssr-workers
+      #                                 modes deploy via `wrangler deploy --env <env>` — never per
+      #                                 its path shape, a flat `frontend` and a nested
+      #                                 `frontend/main` are both frontends; core/rules/frontend/cicd.md §2)
       #   wrangler.toml               → workers     (deploy-workers)
       #   none of the above           → skip        (a plain library: released, never deployed)
-      # A STATIC frontend has NO wrangler.toml by design (switch-frontend-mode.ts deletes it) and is
-      # still deployable — via Pages. So `wrangler.toml` is checked AFTER the frontend probe, never
-      # as a blanket deployability guard.
+      # Every frontend now carries a wrangler.toml (both modes generate one), so the frontend-mode.ts
+      # probe is the authoritative frontend classifier and `wrangler.toml` is the fallback only for a
+      # non-frontend worker. wrangler.toml is checked AFTER the frontend probe so a frontend always
+      # classifies by its declared mode.
       - name: Detect deploy target
         id: route
         shell: bash
         env:
           SERVICE_PATH: ${{ inputs.service-path }}
           SERVICE_TYPE: ${{ steps.type.outputs.type }}
-          PAGES_PROJECT_NAME: ${{ inputs.pages-project-name }}
         run: |
           MODE_FILE="$SERVICE_PATH/src/config/frontend-mode.ts"
           if [[ "$SERVICE_TYPE" == "go" ]]; then
             TARGET=docker
           elif [[ -f "$MODE_FILE" ]]; then
-            if grep -q 'modes/static' "$MODE_FILE"; then
-              TARGET=static
-            elif grep -q 'modes/ssr-workers' "$MODE_FILE"; then
+            if grep -q 'modes/static' "$MODE_FILE" || grep -q 'modes/ssr-workers' "$MODE_FILE"; then
               TARGET=workers
             else
               echo "::error::Unknown frontend mode in $MODE_FILE — expected modes/static or modes/ssr-workers"
@@ -111,12 +101,6 @@ jobs:
           else
             TARGET=skip
             echo "::notice::$SERVICE_PATH has no go.mod, no wrangler.toml and no src/config/frontend-mode.ts — not deployable, skipping"
-          fi
-
-          # Fail loudly HERE, not obscurely inside `wrangler pages deploy`.
-          if [[ "$TARGET" == "static" && -z "$PAGES_PROJECT_NAME" ]]; then
-            echo "::error::$SERVICE_PATH is a static frontend but pages-project-name is empty. Set the CLOUDFLARE_PAGES_PROJECT_NAME repository variable and pass it to this workflow."
-            exit 1
           fi
 
           echo "Deploy target for $SERVICE_PATH: $TARGET"
@@ -158,10 +142,10 @@ jobs:
           ssh-host: ${{ inputs.vps-host }}
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
-      # --- Node deploy (workers, SSR frontends, and static frontends) ---
+      # --- Node deploy (workers, plus static and SSR frontends — all via deploy-workers) ---
 
       - name: Download and verify artifact
-        if: steps.route.outputs.target == 'workers' || steps.route.outputs.target == 'static'
+        if: steps.route.outputs.target == 'workers'
         uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
         with:
           release-tag: ${{ steps.meta.outputs.tag }}
@@ -171,13 +155,16 @@ jobs:
           github-repository: ${{ github.repository }}
 
       - name: Extract artifact
-        if: steps.route.outputs.target == 'workers' || steps.route.outputs.target == 'static'
+        if: steps.route.outputs.target == 'workers'
         env:
           PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
           VERSION: ${{ steps.meta.outputs.version }}
           SERVICE_PATH: ${{ inputs.service-path }}
         run: |
-          ARCHIVE_NAME="${PACKAGE_NAME}-${VERSION}.tar.gz"
+          # Match the filesystem-safe archive stem (@scope/pkg → scope-pkg).
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          ARCHIVE_NAME="${SAFE_NAME}-${VERSION}.tar.gz"
           mkdir -p "$SERVICE_PATH/dist"
           tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
 
@@ -186,15 +173,6 @@ jobs:
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.service-path }}
-          environment: ${{ inputs.environment }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-
-      - name: Deploy static Pages
-        if: steps.route.outputs.target == 'static'
-        uses: galanov-and-co/gco-devkit/.github/actions/deploy-static-pages@v1
-        with:
-          project-name: ${{ inputs.pages-project-name }}
-          directory: ${{ inputs.service-path }}/dist
           environment: ${{ inputs.environment }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 

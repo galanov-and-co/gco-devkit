@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.1...openapi-toolkit-v2.0.2) (2026-07-18)
+
+
+### Bug Fixes
+
+* **openapi-toolkit:** no-op build/--check on a zero-spec config ([#101](https://github.com/galanov-and-co/gco-devkit/issues/101)) ([6740bfc](https://github.com/galanov-and-co/gco-devkit/commit/6740bfc12dae7bf8adadda5161d4bc09eff03341))
+
+## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v1.1.0...openapi-toolkit-v2.0.1) (2026-07-15)
+
+
+### Bug Fixes
+
+* **create-gco-app:** republish with resolvable dependency specifiers ([#69](https://github.com/galanov-and-co/gco-devkit/issues/69)) ([becd898](https://github.com/galanov-and-co/gco-devkit/commit/becd898102e0e9bb2257ac4b28acd2a57213c9bd))
+* **openapi-toolkit:** declare runtime deps so the published package stands alone ([#100](https://github.com/galanov-and-co/gco-devkit/issues/100)) ([ce2a529](https://github.com/galanov-and-co/gco-devkit/commit/ce2a5296ecd25d63837ae941f4b548bd5d1b7c39))
+
 ## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v1.0.0...openapi-toolkit-v1.1.0) (2026-07-14)
 
 

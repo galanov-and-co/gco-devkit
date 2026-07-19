@@ -16,6 +16,5 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-deploy-production.yml@v1
     with:
       frontend-path: <%= it.componentPath %>
-      build-output-dir: dist/<%= it.componentName %>
       release_tag: ${{ inputs.release_tag }}
     secrets: inherit
