@@ -27,6 +27,10 @@ on:
         required: false
         type: boolean
         default: true
+      svelte:
+        required: false
+        type: boolean
+        default: false
     secrets:
       LHCI_GITHUB_APP_TOKEN:
         required: false
@@ -185,6 +189,14 @@ jobs:
 
       - name: Astro lint
         run: pnpm run lint:astro
+
+      # Gated on the `svelte` input (default false) so existing projects — which
+      # consume this reusable via the moving `v1` tag and pass no `svelte` input —
+      # skip the step and stay green. Regenerated thin callers pass `svelte: true`
+      # (see decisions.md §9).
+      - name: Svelte lint
+        if: inputs.svelte
+        run: pnpm run lint:svelte
 
   license_scan:
     name: License Scan
