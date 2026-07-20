@@ -570,6 +570,63 @@ export async function mutateFrontendSvelteA11y(
   );
 }
 
+/**
+ * FE architecture fitness ← a `src/shared/` file that imports from `@/modules/`.
+ * The scaffolded `src/architecture.unit.test.ts` shared-isolation check fails
+ * when any `src/shared/**` file depends on a domain module (dependency must
+ * flow downward only — modules may use shared infrastructure, never the
+ * reverse). We write the violation into a `.svelte` file: WITHOUT the scanner's
+ * `.svelte` extension it is INVISIBLE (`scanSourceFiles` skips it, `sharedFiles`
+ * stays empty, the isolation check returns early and passes vacuously) — so
+ * this negative doubles as the load-bearing proof that the scanner covers
+ * `.svelte`. The probe is an ORPHAN (no test imports it), so the ONLY
+ * `test:unit` failure is the fitness test's shared-isolation `expect.fail`,
+ * never an incidental compile/module-resolution error — which keeps the
+ * negative attributable to the fitness gate.
+ *
+ * Throws if the scaffold no longer emits the fitness test itself: without it
+ * nothing scans `src/shared/`, and the negative would pass vacuously.
+ */
+export async function mutateFrontendArchitectureFitness(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const fitnessTest = path.join(
+    projectDir,
+    frontendDir(name),
+    'src',
+    'architecture.unit.test.ts',
+  );
+  if (!(await isFile(fitnessTest))) missing(fitnessTest);
+
+  const probe = path.join(
+    projectDir,
+    frontendDir(name),
+    'src',
+    'shared',
+    'components',
+    'T3SharedIslandProbe.svelte',
+  );
+  await mkdir(path.dirname(probe), { recursive: true });
+  await writeFile(
+    probe,
+    [
+      '<!-- T3 Phase-3 negative -- a src/shared/ island reaching into a domain',
+      '     module. Shared infrastructure must not depend on modules',
+      '     (architecture fitness: shared-infrastructure isolation). Authored as',
+      '     .svelte so it also proves the fitness scanner covers .svelte. -->',
+      '<script lang="ts">',
+      "  import { Counter } from '@/modules/counter';",
+      '  const probe = Counter;',
+      '</script>',
+      '',
+      '{probe}',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
 // ─── worker checks ───────────────────────────────────────────────────────────
 
 /** worker `build` (wrangler dry-run) ← a build-breaking import. */

@@ -18,6 +18,8 @@
  *  |                           |                              | coverage-drop     |
  *  | test:unit (svelte island) | ISLAND-FILE tests > 0        | broken island     |
  *  |                           | (file-attributed, not suite) | assertion         |
+ *  | test:unit (arch fitness)  | FITNESS-FILE tests > 0       | shared→modules    |
+ *  |                           | (file-attributed, green)     | `.svelte` import  |
  *  | test:integration          | tests > 0                    | failing test      |
  *  | a11y                      | runs vs dist/                | `<img>` no alt    |
  *  | seo:check                 | runs                         | break a <title>   |
@@ -39,6 +41,16 @@
  *    decisions §2/§8, so its repeatable proof is MANDATORY (a11y keep-or-drop:
  *    KEPT, upgraded from optional; it costs one extra mutated-copy run but is
  *    the only static a11y coverage `.svelte` has).
+ *
+ * ARCHITECTURE FITNESS. The scaffold ships an always-on
+ * `src/architecture.unit.test.ts` — the ONLY automated gate for circular
+ * dependencies + `src/shared/`→`@/modules/` isolation (`local/module-boundary`
+ * does barrel-only enforcement, no cycle detection). Its scanner covers
+ * `.ts`/`.tsx`/`.svelte`. Proved here under `test:unit`: the positive attributes
+ * the reporter count to the FITNESS FILE (green against the shipped `counter`);
+ * the negative injects a `src/shared/` `.svelte` island importing `@/modules/` —
+ * a violation a `.svelte`-blind scanner would miss, so it doubles as the
+ * scanner's `.svelte`-coverage proof.
  *
  * §6.3 flags `performance:lighthouse` as positive+no-op only (threshold /
  * environment sensitive) — no Phase-3 mutation. `vrt:check` runs in the pinned
@@ -85,6 +97,15 @@ import {
  */
 const SVELTE_ISLAND_TEST_SUFFIX =
   'src/modules/counter/components/Counter.unit.test.ts';
+
+/**
+ * Reported-path suffix of the scaffolded architecture fitness test. Attributing
+ * the reporter's per-file test count to THIS file proves the always-on fitness
+ * gate is actually collected and green against the shipped `counter` module — a
+ * suite-wide `numTotalTests > 0` cannot distinguish "fitness test ran green"
+ * from "fitness test silently dropped, other tests carried the total".
+ */
+const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 
 /**
  * The acceptance harness links the current devkit checkout into each scaffold
@@ -509,6 +530,86 @@ function frontendChecks(
           /Count: 999/.test(result.output),
           `the failure must be the broken island render assertion (expected ` +
             `button text "Count: 999"):\n` + result.output.slice(-2000),
+        ).toBe(true);
+      },
+      12 * 60_000,
+    );
+
+    // ── test:unit — architecture fitness (scaffolded, always-on) ─────────
+    // The fitness test (`src/architecture.unit.test.ts`) is the ONLY automated
+    // gate for circular dependencies + shared→modules isolation (the ESLint
+    // `local/module-boundary` rule does NO cycle detection). Its scanner covers
+    // `.ts`/`.tsx`/`.svelte`. Positive: the file is collected and GREEN against
+    // the shipped `counter` module (file-attributed, not suite-wide — a
+    // suite-wide total is vacuous w.r.t. whether the fitness file ran).
+    it.skipIf(gate.skip)(
+      'test:unit — the architecture fitness test is collected & green; file tests > 0 [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await runCommand(
+          'pnpm',
+          [
+            'exec',
+            'vitest',
+            'run',
+            '--config',
+            'vitest.unit.config.ts',
+            '--reporter=json',
+          ],
+          { cwd: feDir(scaffold), timeout: 8 * 60_000 },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
+        ).toBe(0);
+        // §6.4 no-op proof — the ARCHITECTURE FITNESS file itself must
+        // contribute > 0 tests. If it were silently not collected (renamed /
+        // dropped from the scaffold) the scaffold would ship no cycle /
+        // shared-isolation gate at all, yet a suite-wide total stays green.
+        expect(
+          countTestsForFile(result, ARCH_FITNESS_TEST_SUFFIX),
+          `frontend ${name} test:unit did not collect the architecture fitness ` +
+            `test (${ARCH_FITNESS_TEST_SUFFIX}) — the scaffold's always-on ` +
+            `cycle / shared-isolation gate is missing:\n` +
+            result.output.slice(-1500),
+        ).toBeGreaterThan(0);
+      },
+      10 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'test:unit — fails on an architecture fitness violation (shared → modules .svelte import) [Phase 3 architecture-fitness]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendArchitectureFitness(copy, name);
+            return runCommand('pnpm', ['run', 'test:unit'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `fe-${name}-arch-fitness-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} test:unit must FAIL when a src/shared/ .svelte ` +
+            `file imports from @/modules/ (architecture fitness: shared ` +
+            `isolation):\n` + result.output.slice(-2000),
+        ).not.toBe(0);
+        // Attribute the failure to the fitness test's shared-isolation
+        // assertion, not an incidental one. Because the violation lives in a
+        // `.svelte` file, this also pins the scanner's `.svelte` coverage: a
+        // `.svelte`-blind scanner would leave `sharedFiles` empty and the gate
+        // would pass vacuously.
+        expect(
+          /Shared infrastructure files must not depend on domain modules|architectural fitness: shared infrastructure isolation/i.test(
+            result.output,
+          ),
+          `the failure must be the architecture fitness shared-isolation check ` +
+            `firing on the .svelte file (not an unrelated error):\n` +
+            result.output.slice(-2000),
         ).toBe(true);
       },
       12 * 60_000,
