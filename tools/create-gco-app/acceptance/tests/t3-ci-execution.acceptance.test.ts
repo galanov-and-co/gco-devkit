@@ -70,6 +70,14 @@ const SKIP_CHECKS = new Set<string>([
   'lint:code',
   'lint:css',
   'lint:astro',
+  // Covered three-phase by t3-frontend-checks (positive + no-op proof +
+  // Phase-3 negative); re-running here duplicates cost without new coverage.
+  // The shared scaffold's frontend CI genuinely INCLUDES this step — its thin
+  // caller passes `svelte: true`, so the `if: inputs.svelte` gate in
+  // gco-frontend-ci.yml is active — so SKIP_CHECKS here + the T1
+  // ci-command-mapping pairing together give full coverage without the
+  // duplicate execution.
+  'lint:svelte',
   'build',
   'openapi:codegen:check',
   'compliance:licenses',

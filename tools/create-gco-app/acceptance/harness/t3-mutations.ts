@@ -459,6 +459,117 @@ async function addDependency(
   return JSON.stringify(pkg, null, 2) + '\n';
 }
 
+// ─── frontend Svelte-island checks ───────────────────────────────────────────
+
+/**
+ * Path to the removable example island's `.svelte` source in a frontend.
+ * (`src/modules/counter/components/Counter.svelte` — the Phase-3 example.)
+ */
+function svelteIsland(projectDir: string, name: string): string {
+  return path.join(
+    projectDir,
+    frontendDir(name),
+    'src/modules/counter/components/Counter.svelte',
+  );
+}
+
+/** Path to the example island's co-located `@testing-library/svelte` unit test. */
+function svelteIslandTest(projectDir: string, name: string): string {
+  return path.join(
+    projectDir,
+    frontendDir(name),
+    'src/modules/counter/components/Counter.unit.test.ts',
+  );
+}
+
+/**
+ * FE `lint:svelte` ← a `svelte-check` type error inside the example island.
+ * `lint:svelte` runs `svelte-check --tsconfig ./tsconfig.json`, which deep-
+ * typechecks the island's `<script lang="ts">`. Annotating `count` as `number`
+ * while initializing it from `$state('...')` (a `string`) is a TS2322 that
+ * svelte-check reports as an ERROR → non-zero exit. `count` stays referenced
+ * (template + `increment`), so the ONLY diagnostic is the initializer mismatch,
+ * making the failure attributable to the type gate rather than an incidental
+ * unused-symbol error.
+ */
+export async function mutateFrontendSvelteLint(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(svelteIsland(projectDir, name), (content) =>
+    content.replace(
+      'let count = $state(0);',
+      "let count: number = $state('T3 Phase-3 negative -- not a number');",
+    ),
+  );
+}
+
+/**
+ * FE Svelte unit test ← break the co-located `@testing-library/svelte`
+ * assertion. `test:unit` collects `Counter.unit.test.ts` (a `.svelte` island
+ * test); flipping the expected button text to an impossible value makes the
+ * render assertion fail → vitest exits non-zero. The negative partner to the
+ * file-attributed Phase-2 positive: it proves the `.svelte` island test is
+ * actually EXECUTED, not merely present in a suite whose other tests pass.
+ */
+export async function mutateFrontendSvelteTest(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(svelteIslandTest(projectDir, name), (content) =>
+    content.replace("'Count: 0'", "'Count: 999'"),
+  );
+}
+
+/**
+ * FE `lint:code` (`local/module-boundary`) ← a deep cross-module import inside a
+ * `.svelte` file. The modulith rule forbids reaching past a module barrel;
+ * `@/modules/orders/internal` is a deep cross-module path. The rule matches the
+ * import SOURCE STRING (not module resolution — mirroring
+ * `mutateMobileRestrictedImport`), so it fires deterministically whether or not
+ * `orders` exists. This guards the plan's highest-risk SILENT HOLE: if the
+ * `.svelte` ESLint block's parser / `files` glob were mis-scoped, the boundary
+ * rule would pass vacuously on zero `.svelte` files. A side-effect import has no
+ * binding, so `no-unused-vars` never pre-empts it — the ONLY error is
+ * `module-boundary`.
+ */
+export async function mutateFrontendSvelteBoundary(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(svelteIsland(projectDir, name), (content) =>
+    content.replace(
+      "import type { CounterProps } from '../types';",
+      "import type { CounterProps } from '../types';\n" +
+        '  // T3 Phase-3 negative -- forbidden deep cross-module import (module-boundary).\n' +
+        "  import '@/modules/orders/internal';",
+    ),
+  );
+}
+
+/**
+ * FE `lint:code` (`svelte/valid-compile`) ← a static a11y violation in a
+ * `.svelte` file. eslint-plugin-svelte ships NO a11y rule category; per
+ * decisions §8 the ENTIRE static a11y net for `.svelte` is the Svelte
+ * compiler's `a11y_*` warnings, promoted to gating errors by
+ * `svelte/valid-compile: error` in the `.svelte` ESLint block. An `<img>` with
+ * no `alt` triggers `a11y_missing_attribute` → `lint:code` exits non-zero.
+ * This is the sole repeatable proof that the `.svelte` static-a11y gate fires.
+ */
+export async function mutateFrontendSvelteA11y(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(svelteIsland(projectDir, name), (content) =>
+    content.replace(
+      '</button>',
+      '</button>\n\n' +
+        '<!-- T3 Phase-3 negative -- <img> without alt (a11y_missing_attribute). -->\n' +
+        '<img src="/logo.svg" />',
+    ),
+  );
+}
+
 // ─── worker checks ───────────────────────────────────────────────────────────
 
 /** worker `build` (wrangler dry-run) ← a build-breaking import. */

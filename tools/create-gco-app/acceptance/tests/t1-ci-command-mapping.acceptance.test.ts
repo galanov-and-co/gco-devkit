@@ -141,6 +141,37 @@ describe('T1 — CI command ⇒ scaffolded command mapping (§6.6 / §2) [T1]', 
             `'unknown' — it may be an unchecked project script`,
         ).toEqual([]);
       });
+
+      // Phase 4 — the input-gated `pnpm run lint:svelte` step in
+      // gco-frontend-ci.yml (conditional on the `svelte` workflow input) must
+      // still MAP to each scaffolded frontend's lint:svelte script. The §2 "no
+      // violations" assertion above cannot catch a step the analyzer silently
+      // DROPPED — an unmapped-but-uncollected step produces no violation (a
+      // silent hole). So assert the pairing POSITIVELY: a `lint:svelte` hit is
+      // present for every frontend instance, proving the analyzer collected the
+      // `if: inputs.svelte`-gated run step AND the scaffold emits the script.
+      const frontends = scenario.components.filter(
+        (c) => c.type === 'frontend',
+      );
+      if (frontends.length > 0) {
+        it('the input-gated lint:svelte CI step maps to each frontend lint:svelte script', () => {
+          const report = reports.get(scenario.slug)!;
+          for (const fe of frontends) {
+            const dir = `frontend/${fe.name}`;
+            const hit = report.hits.find(
+              (h) => h.check === 'lint:svelte' && h.dir === dir,
+            );
+            expect(
+              hit,
+              `${scenario.slug}: the conditional \`pnpm run lint:svelte\` step ` +
+                `in gco-frontend-ci.yml did not map to ${dir}/package.json — ` +
+                `either the analyzer dropped the \`if: inputs.svelte\`-gated ` +
+                `run step (a silent hole) or the scaffold stopped emitting the ` +
+                `lint:svelte script.`,
+            ).toBeDefined();
+          }
+        });
+      }
     });
   }
 

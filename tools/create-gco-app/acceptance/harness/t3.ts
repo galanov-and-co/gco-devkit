@@ -119,6 +119,30 @@ function extractJsonArray(text: string): unknown[] {
 }
 
 /**
+ * Count the files a `svelte-check` (the scaffolded `lint:svelte`) run
+ * type-checked — the §6.4 "did real work" denominator for the Svelte island
+ * type gate. svelte-check 4.x, when its stdout is NOT a TTY (every harness
+ * spawn), emits a machine-style summary line:
+ *   `<ms> COMPLETED <files> FILES <errors> ERRORS <warnings> WARNINGS <n> FILES_WITH_PROBLEMS`
+ * The `<files>` figure is the total number of files svelte-check inspected. A
+ * fallback matches the human summary (`... in N files`). Returns 0 when neither
+ * form is present — itself the no-op signal (svelte-check inspected nothing).
+ */
+export function countSvelteCheckFiles(result: CommandResult): number {
+  const machine = /COMPLETED\s+(\d+)\s+FILES\b/i.exec(result.output);
+  if (machine?.[1]) {
+    const n = Number.parseInt(machine[1], 10);
+    if (Number.isFinite(n)) return n;
+  }
+  const human = /\bin\s+(\d+)\s+files?\b/i.exec(result.output);
+  if (human?.[1]) {
+    const n = Number.parseInt(human[1], 10);
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
+}
+
+/**
  * Count the Go files / packages a `golangci-lint run` inspected. golangci-lint
  * does not print a per-file inventory on a clean run; its `--out-format json`
  * (or `json` output) carries a `Report.Linters` block but not a file count.
@@ -139,6 +163,42 @@ export function golangciLintRan(result: CommandResult): boolean {
 // stdout (Jest writes its human summary + coverage table to stderr, so stdout is
 // the clean JSON document). Verified against `jest --json` on the mobile scaffold
 // in `t3-mobile-checks`. No Jest-specific counter is therefore needed.
+
+/**
+ * Count the tests a SPECIFIC test file contributed to a vitest/Jest JSON
+ * reporter run. Unlike `countTotalTests` (a suite-wide `numTotalTests`), this
+ * attributes the count to the one file whose reported path ends with
+ * `fileSuffix`.
+ *
+ * This is the §6.4 no-op proof for a check whose vacuity hides INSIDE an
+ * otherwise-green suite: a suite-wide `numTotalTests > 0` stays true even when
+ * one file is silently never collected. The `.svelte` island's co-located unit
+ * test is exactly that case — if `@testing-library/svelte` / the vitest svelte
+ * plugin stops picking up `.svelte` component tests, the suite still reports
+ * dozens of tests while the island test contributes zero. Reads
+ * `testResults[].name` (absolute path) + `assertionResults[]`. Returns 0 when
+ * the file is absent from the report (not collected — the no-op signal).
+ */
+export function countTestsForFile(
+  result: CommandResult,
+  fileSuffix: string,
+): number {
+  const parsed = extractJson(result.stdout);
+  if (!parsed || typeof parsed !== 'object') return 0;
+  const testResults = (parsed as { testResults?: unknown }).testResults;
+  if (!Array.isArray(testResults)) return 0;
+  let count = 0;
+  for (const entry of testResults) {
+    if (!entry || typeof entry !== 'object') continue;
+    const name = (entry as { name?: unknown }).name;
+    if (typeof name !== 'string') continue;
+    if (!name.replace(/\\/g, '/').endsWith(fileSuffix)) continue;
+    const assertions = (entry as { assertionResults?: unknown })
+      .assertionResults;
+    if (Array.isArray(assertions)) count += assertions.length;
+  }
+  return count;
+}
 
 /**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The

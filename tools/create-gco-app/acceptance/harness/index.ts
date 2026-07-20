@@ -174,6 +174,8 @@ export {
   mobileDir,
   countEslintFiles,
   countStylelintFiles,
+  countSvelteCheckFiles,
+  countTestsForFile,
   golangciLintRan,
   countPlaywrightTests,
   countLicensesScanned,

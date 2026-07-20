@@ -8,16 +8,37 @@
  *  | build (astro)             | `dist/` non-empty            | breaking import   |
  *  | format:check              | runs                         | mis-indented file |
  *  | lint:css                  | runs; files-linted > 0       | stylelint rule    |
- *  | lint:code                 | runs; files-linted > 0       | no-debugger rule  |
+ *  | lint:code                 | runs; files-linted > 0       | no-debugger rule; |
+ *  |                           |                              | deep `.svelte`    |
+ *  |                           |                              | boundary import;  |
+ *  |                           |                              | `.svelte` a11y    |
  *  | lint:astro                | runs                         | astro type error  |
+ *  | lint:svelte               | svelte-check files > 0       | `.svelte` type err|
  *  | test:unit (+coverage)     | tests > 0                    | failing test;     |
  *  |                           |                              | coverage-drop     |
+ *  | test:unit (svelte island) | ISLAND-FILE tests > 0        | broken island     |
+ *  |                           | (file-attributed, not suite) | assertion         |
  *  | test:integration          | tests > 0                    | failing test      |
  *  | a11y                      | runs vs dist/                | `<img>` no alt    |
  *  | seo:check                 | runs                         | break a <title>   |
  *  | performance:build:budgets | runs vs dist/                | bloat a bundle    |
  *  | performance:lighthouse    | runs — POSITIVE+NO-OP ONLY   | (no clean neg)    |
  *  | compliance:licenses       | packages-scanned > 0         | a GPL dependency  |
+ *
+ * SVELTE ISLANDS (Phase 4). The `lint:svelte` gate + the `.svelte` compile
+ * path of the existing checks are proved non-vacuously here:
+ *  - `lint:svelte` positive parses svelte-check's files-checked count (> 0) and
+ *    its negative injects a `.svelte` TS error → non-zero exit.
+ *  - the Svelte unit-test positive attributes the reporter count to the island
+ *    test FILE (a suite-wide `numTotalTests > 0` is VACUOUS w.r.t. `.svelte`
+ *    collection); its negative breaks the island assertion.
+ *  - two `lint:code` negatives prove existing gates are NOT vacuous on
+ *    `.svelte`: a deep cross-module import fires `local/module-boundary` (the
+ *    mandatory silent-hole guard), and an `<img>` without `alt` fires
+ *    `svelte/valid-compile` — the ENTIRE static a11y net for `.svelte` per
+ *    decisions §2/§8, so its repeatable proof is MANDATORY (a11y keep-or-drop:
+ *    KEPT, upgraded from optional; it costs one extra mutated-copy run but is
+ *    the only static a11y coverage `.svelte` has).
  *
  * §6.3 flags `performance:lighthouse` as positive+no-op only (threshold /
  * environment sensitive) — no Phase-3 mutation. `vrt:check` runs in the pinned
@@ -41,6 +62,8 @@ import {
   countFilesRecursive,
   countLicensesScanned,
   countStylelintFiles,
+  countSvelteCheckFiles,
+  countTestsForFile,
   countTotalTests,
   DEVKIT_ROOT,
   frontendDir,
@@ -53,6 +76,15 @@ import {
   withMutatedCopy,
   type GeneratedScaffold,
 } from '../harness/index.js';
+
+/**
+ * Reported-path suffix of the removable example island's co-located unit test.
+ * `countTestsForFile` attributes the reporter's per-file test count to THIS
+ * file — a `.svelte`-collection proof that a suite-wide `numTotalTests > 0`
+ * cannot give (see the `test:unit (svelte island)` block below).
+ */
+const SVELTE_ISLAND_TEST_SUFFIX =
+  'src/modules/counter/components/Counter.unit.test.ts';
 
 /**
  * The acceptance harness links the current devkit checkout into each scaffold
@@ -349,6 +381,187 @@ function frontendChecks(
       );
       expect(result.exitCode).not.toBe(0);
     }, 10 * 60_000);
+
+    // ── lint:svelte (svelte-check on .svelte islands) ────────────────────
+    // The one NEW emitted check (Phase 1). Positive parses svelte-check's own
+    // files-checked count (§6.4 no-op proof); negative injects a `.svelte` TS
+    // error the type gate must catch.
+    it.skipIf(gate.skip)(
+      'lint:svelte — passes; svelte-check files-checked > 0 [Phase 2]',
+      async () => {
+        const result = await feScript(getScaffold(), name, 'lint:svelte');
+        expect(
+          result.exitCode,
+          `frontend ${name} lint:svelte failed on a clean scaffold:\n` +
+            result.output.slice(-2500),
+        ).toBe(0);
+        // §6.4 no-op proof — svelte-check must have inspected > 0 files. A
+        // mis-scoped tsconfig/`svelte-check` invocation that checks nothing
+        // exits 0 vacuously; this parses its COMPLETED summary.
+        expect(
+          countSvelteCheckFiles(result),
+          `frontend ${name} lint:svelte checked 0 files — no-op (§6.4):\n` +
+            result.output.slice(-1500),
+        ).toBeGreaterThan(0);
+      },
+      8 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'lint:svelte — fails on a .svelte type error [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendSvelteLint(copy, name);
+            return runCommand('pnpm', ['run', 'lint:svelte'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `fe-${name}-svelte-lint-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} lint:svelte must FAIL on a .svelte type error`,
+        ).not.toBe(0);
+      },
+      10 * 60_000,
+    );
+
+    // ── test:unit — Svelte island file (file-attributed, NOT suite-wide) ──
+    // The `.svelte` compile path of the existing Vitest check. A suite-wide
+    // `numTotalTests > 0` (asserted in the block below) stays true even if the
+    // island's `.svelte` test is silently never collected — so this positive
+    // attributes the reporter's per-file count to the island test FILE.
+    it.skipIf(gate.skip)(
+      'test:unit — the .svelte island unit test is collected; file tests > 0 [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await runCommand(
+          'pnpm',
+          [
+            'exec',
+            'vitest',
+            'run',
+            '--config',
+            'vitest.unit.config.ts',
+            '--reporter=json',
+          ],
+          { cwd: feDir(scaffold), timeout: 8 * 60_000 },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
+        ).toBe(0);
+        // §6.4 no-op proof — the ISLAND test file itself must contribute > 0
+        // tests. This is the non-vacuous `.svelte`-collection proof: a
+        // suite-wide total cannot distinguish "island test ran" from "island
+        // test silently dropped, other tests carried the total".
+        expect(
+          countTestsForFile(result, SVELTE_ISLAND_TEST_SUFFIX),
+          `frontend ${name} test:unit did not collect the .svelte island test ` +
+            `(${SVELTE_ISLAND_TEST_SUFFIX}) — @testing-library/svelte / the ` +
+            `vitest svelte plugin is not picking up .svelte component tests:\n` +
+            result.output.slice(-1500),
+        ).toBeGreaterThan(0);
+      },
+      10 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'test:unit — fails on a broken .svelte island assertion [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendSvelteTest(copy, name);
+            return runCommand('pnpm', ['run', 'test:unit'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `fe-${name}-svelte-test-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} test:unit must FAIL when the .svelte island test's ` +
+            `assertion is broken`,
+        ).not.toBe(0);
+      },
+      12 * 60_000,
+    );
+
+    // ── lint:code — .svelte silent-hole negatives (existing gates) ────────
+    // These prove EXISTING gates newly extended to `.svelte` are not vacuous.
+    // Both run the real `lint:code` (`eslint .`) and each asserts the failure
+    // is attributable to the intended rule, not an incidental error.
+    it.skipIf(gate.skip)(
+      'lint:code — fails on a deep cross-module .svelte import [Phase 3 module-boundary]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendSvelteBoundary(copy, name);
+            return runCommand('pnpm', ['run', 'lint:code'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `fe-${name}-svelte-boundary-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} lint:code must FAIL on a deep cross-module ` +
+            `.svelte import (the highest-risk silent hole):\n` +
+            result.output.slice(-2000),
+        ).not.toBe(0);
+        // Attribute the failure to `module-boundary`, not an incidental error.
+        expect(
+          /module-boundary|barrel import/i.test(result.output),
+          `the failure must be the module-boundary rule firing on the .svelte ` +
+            `file (not an unrelated error):\n` + result.output.slice(-2000),
+        ).toBe(true);
+      },
+      10 * 60_000,
+    );
+
+    // MANDATORY (decisions §2/§8): `svelte/valid-compile` is the ENTIRE static
+    // a11y net for `.svelte` (no eslint-plugin-svelte a11y category; hand-rolled
+    // a11y, no headless lib) — its repeatable proof must live here.
+    it.skipIf(gate.skip)(
+      'lint:code — fails on a .svelte a11y violation [Phase 3 svelte/valid-compile]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendSvelteA11y(copy, name);
+            return runCommand('pnpm', ['run', 'lint:code'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `fe-${name}-svelte-a11y-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} lint:code must FAIL on a .svelte a11y violation ` +
+            `(svelte/valid-compile promotes compiler a11y_* warnings to errors):\n` +
+            result.output.slice(-2000),
+        ).not.toBe(0);
+        // Attribute the failure to the compiler-a11y gate, not an incidental error.
+        expect(
+          /valid-compile|a11y|alt attribute/i.test(result.output),
+          `the failure must be the svelte/valid-compile a11y gate firing:\n` +
+            result.output.slice(-2000),
+        ).toBe(true);
+      },
+      10 * 60_000,
+    );
 
     // ── test:unit (+coverage) ────────────────────────────────────────────
     it.skipIf(gate.skip)(
