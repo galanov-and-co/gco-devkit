@@ -10,14 +10,16 @@ the **`devkit/`** section (a member's rule overrides `core/` for that member).
 ## Start Here
 
 Call `orient()` at the start of every task unless it's already been called. It returns a lean,
-portfolio-aware orientation: the corpus model, a per-task discovery protocol, a one-line member index,
-and the always-on `core/` rule paths to load via `docs()`. Then discover and load what the task needs:
+portfolio-aware orientation: the corpus model, a per-task discovery protocol, and a one-line member
+index. Then discover and load what the task needs:
 
 - `docsIndex("devkit")` — scope the catalog to `core` (always first) plus this member's section.
 - `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
   (e.g. `docs(["core/how-to/ai/dev-workflow.md", "devkit/how-to/..."])`).
 
 Discovery flow: `orient()` → `docsIndex("devkit")` → `docs()`.
+
+Report a **Discovery Log** — what you scoped and what you loaded, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `core/how-to/ai/dev-workflow.md` §1.
 
 ## Workflow
 

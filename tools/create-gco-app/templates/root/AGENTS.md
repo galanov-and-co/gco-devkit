@@ -10,8 +10,8 @@ project-specific knowledge lives (a member's rule overrides `core/` for that mem
 ## Start Here
 
 Call `orient()` at the start of every task unless it's already been called. It returns a lean,
-portfolio-aware orientation: the corpus model, a per-task discovery protocol, a one-line member index,
-and the always-on `core/` rule paths to load via `docs()`. Then discover and load what the task needs:
+portfolio-aware orientation: the corpus model, a per-task discovery protocol, and a one-line member
+index. Then discover and load what the task needs:
 
 - `docsIndex(<project>)` — scope the catalog to `core` (always first) plus this project's section
   (use the project's own name, reported by `orient()`).
@@ -19,6 +19,8 @@ and the always-on `core/` rule paths to load via `docs()`. Then discover and loa
   (e.g. `docs(["core/how-to/ai/dev-workflow.md", "core/rules/git.md"])`).
 
 Discovery flow: `orient()` → `docsIndex(<project>)` → `docs()`.
+
+Report a **Discovery Log** — what you scoped and what you loaded, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `core/how-to/ai/dev-workflow.md` §1.
 
 ## Workflow
 
