@@ -53,7 +53,9 @@ export function createFrontendTestConfig(options: FrontendTestConfigOptions): Vi
     // `@astrojs/svelte` integration is Astro-only and NOT a Vitest-usable Vite
     // plugin. `svelteTesting()` (from `@testing-library/svelte`) adds the jsdom
     // `browser` resolve condition Svelte 5 needs to mount client-side and wires
-    // per-test auto-cleanup. Both are no-ops for suites with no `.svelte` files.
+    // per-test auto-cleanup. It registers both unconditionally (a global
+    // `browser` resolve condition + an `afterEach` cleanup), so it has no
+    // *observable* effect for suites without `.svelte` files.
     plugins: [svelte(), svelteTesting()],
     test: {
       environment: 'jsdom',

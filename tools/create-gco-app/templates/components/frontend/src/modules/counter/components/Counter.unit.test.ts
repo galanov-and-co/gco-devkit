@@ -18,4 +18,10 @@ describe('Counter island', () => {
 
     expect(button).toHaveTextContent('Count: 1');
   });
+
+  it('renders a custom label prop', () => {
+    render(Counter, { label: 'Score' });
+
+    expect(screen.getByRole('button')).toHaveTextContent('Score: 0');
+  });
 });

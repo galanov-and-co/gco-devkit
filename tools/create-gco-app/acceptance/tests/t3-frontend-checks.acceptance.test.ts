@@ -426,6 +426,16 @@ function frontendChecks(
           result.exitCode,
           `frontend ${name} lint:svelte must FAIL on a .svelte type error`,
         ).not.toBe(0);
+        // Attribute the failure to the svelte-check type error, not an
+        // incidental one. The mutator annotates `count: number` while
+        // initializing it from `$state('...')` (a string) — a TS2322
+        // "Type 'string' is not assignable to type 'number'" the type gate
+        // must report. A wrong grep would false-FAIL this negative.
+        expect(
+          /TS2322|is not assignable/i.test(result.output),
+          `the failure must be the svelte-check type error (number annotation ` +
+            `initialized from a string):\n` + result.output.slice(-2000),
+        ).toBe(true);
       },
       10 * 60_000,
     );
@@ -490,6 +500,16 @@ function frontendChecks(
           `frontend ${name} test:unit must FAIL when the .svelte island test's ` +
             `assertion is broken`,
         ).not.toBe(0);
+        // Attribute the failure to the flipped island assertion, not an
+        // incidental one. The mutator flips the expected button text to
+        // `Count: 999`, so the render assertion fails against the real
+        // `Count: 0`; the injected value surfaces in the reporter's diff. A
+        // wrong grep would false-FAIL this negative.
+        expect(
+          /Count: 999/.test(result.output),
+          `the failure must be the broken island render assertion (expected ` +
+            `button text "Count: 999"):\n` + result.output.slice(-2000),
+        ).toBe(true);
       },
       12 * 60_000,
     );
