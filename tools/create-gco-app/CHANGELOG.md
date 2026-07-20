@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.1.1...create-gco-app-v2.2.0) (2026-07-19)
+
+
+### Features
+
+* **create-gco-app:** exempt Expo-coupled deps from the mobile maturity gate ([#110](https://github.com/galanov-and-co/gco-devkit/issues/110)) ([278cd04](https://github.com/galanov-and-co/gco-devkit/commit/278cd041c859ee215f8f25c5657901bea9c889a0))
+
 ## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.1.0...create-gco-app-v2.1.1) (2026-07-19)
 
 
