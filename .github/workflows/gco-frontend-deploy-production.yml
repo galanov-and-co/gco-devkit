@@ -12,6 +12,9 @@ on:
         description: 'Frontend release tag to deploy (e.g., frontend-template-v1.3.0)'
         required: true
         type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
       frontend-path:
