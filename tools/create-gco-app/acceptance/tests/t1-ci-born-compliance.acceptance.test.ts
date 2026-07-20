@@ -273,8 +273,8 @@ function resolveDevkitAction(raw: string): string | undefined {
  * is why this cannot be read off the declared interface alone:
  *   - it declares `on.workflow_call.secrets`, or
  *   - it references `${{ secrets.X }}` for a NON-built-in X without declaring
- *     it (e.g. `gco-frontend-deploy-production` reads `secrets.CLOUDFLARE_API_TOKEN`
- *     with no `secrets:` block — that resolves ONLY under `secrets: inherit`).
+ *     it — X then resolves ONLY under `secrets: inherit`, so a caller that omits
+ *     `inherit` silently passes nothing.
  * The built-in `GITHUB_TOKEN` is always available to a called workflow, so it
  * never forces inheritance.
  */
