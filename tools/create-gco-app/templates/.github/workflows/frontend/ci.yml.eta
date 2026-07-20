@@ -26,4 +26,5 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-ci.yml@v1
     with:
       frontend-path: <%= it.componentPath %>
+      svelte: true
     secrets: inherit

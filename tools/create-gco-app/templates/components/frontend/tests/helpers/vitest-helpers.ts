@@ -1,3 +1,5 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelteTesting } from '@testing-library/svelte/vite';
 import type { ViteUserConfig } from 'vitest/config';
 
 /**
@@ -47,6 +49,14 @@ export interface FrontendTestConfigOptions {
 export function createFrontendTestConfig(options: FrontendTestConfigOptions): ViteUserConfig {
   return {
     resolve: { alias: PROJECT_ALIASES },
+    // `svelte()` compiles `.svelte` island imports pulled into a test; the
+    // `@astrojs/svelte` integration is Astro-only and NOT a Vitest-usable Vite
+    // plugin. `svelteTesting()` (from `@testing-library/svelte`) adds the jsdom
+    // `browser` resolve condition Svelte 5 needs to mount client-side and wires
+    // per-test auto-cleanup. It registers both unconditionally (a global
+    // `browser` resolve condition + an `afterEach` cleanup), so it has no
+    // *observable* effect for suites without `.svelte` files.
+    plugins: [svelte(), svelteTesting()],
     test: {
       environment: 'jsdom',
       include: options.include,
@@ -67,6 +77,12 @@ export function createFrontendTestConfig(options: FrontendTestConfigOptions): Vi
           // (`import` at the top of the `---` block). They are covered by
           // integration / e2e tests, never vitest unit coverage.
           'src/**/*.astro',
+          // Svelte islands compile via the Svelte compiler, not as plain JS —
+          // the istanbul instrumenter cannot parse `.svelte` single-file
+          // components either. They are behaviorally unit-tested via
+          // @testing-library/svelte but excluded from the istanbul measure,
+          // mirroring the `.astro` precedent above.
+          'src/**/*.svelte',
           ...(options.coverageExclude ?? []),
         ],
         ...(options.coverageThresholds && { thresholds: options.coverageThresholds }),

@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /* Explicitly scan these files for Tailwind utility usage (enables tree-shaking) */
-@source './src/**/*.{astro,tsx,ts,jsx,js,mdx}';
+@source './src/**/*.{astro,svelte,tsx,ts,jsx,js,mdx}';
 
 /* Design tokens - single source of truth for colors, spacing, typography, etc.
    Available as: Tailwind utilities (bg-primary), CSS variables (var(--color-primary)), and via theme() function */

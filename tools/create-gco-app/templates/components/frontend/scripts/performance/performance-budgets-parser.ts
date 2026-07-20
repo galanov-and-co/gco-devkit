@@ -290,12 +290,7 @@ function convertLighthouseBudget(budgetItem: LighthouseBudgetItem): PageBudgetCo
     } else {
       // Handle asset categories (html, javascript, css, images, fonts, other)
       const assetCategory = category as
-        | 'html'
-        | 'javascript'
-        | 'css'
-        | 'images'
-        | 'fonts'
-        | 'other';
+        'html' | 'javascript' | 'css' | 'images' | 'fonts' | 'other';
       config[assetCategory] = { maxSize: sizeInBytes };
     }
   }

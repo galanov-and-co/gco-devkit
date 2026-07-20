@@ -7,6 +7,36 @@
  *  - HTML file size
  *  - Referenced external assets (JavaScript, CSS, images, etc.)
  *  - Per-page budgets with fallback to defaults
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * ISLAND HYDRATION JS IS NOT MEASURED HERE — and why the `script` budget in
+ * performance-budgets.json is intentionally NOT ratcheted to Svelte size.
+ *
+ * This checker discovers assets by parsing the built HTML for `<script src>` and
+ * a fixed set of `<link>` rels (stylesheet/preload/modulepreload/icon/...).  Astro
+ * islands (`client:visible` et al.) do NOT ship their component/renderer code that
+ * way: the JS is loaded via a runtime `import()` off the `<astro-island>` element's
+ * `component-url` / `renderer-url` attributes, and Astro emits no modulepreload hint
+ * for it.  So this checker reports `javascript: 0 B` for an island page regardless
+ * of the framework behind it.
+ *
+ * Measured on the default scaffold (Phase 6.1, Astro 7 / Vite 8, gzip):
+ *   - Svelte counter island page → ~11.5 KB gzip / ~28.2 KB raw client JS
+ *   - equivalent React counter island page → ~59.2 KB gzip / ~187.7 KB raw client JS
+ *   - delta ≈ 47.8 KB gzip (~159 KB raw) SAVED per island by defaulting to Svelte
+ * Both pages nonetheless report `javascript: 0 B` through this build-time check.
+ *
+ * DECISION (Phase 6.2 — keep, do not ratchet): the Svelte-primary perf win is
+ * structural and realized-by-default (smaller island runtime), not something this
+ * `script` budget can enforce — it cannot see island JS at all.  A ratchet toward
+ * the ~11 KB Svelte footprint would also false-fail a sanctioned rare React-fallback
+ * island (per decisions.md §2/§3, React stays a legitimate fallback), whose page
+ * ships ~188 KB raw of framework JS.  The `script: 100 KB` default is kept so it
+ * still guards genuine `<script src>` bundles without penalizing sanctioned islands.
+ * (The runtime Lighthouse path also loads this file as `collect.settings.budgets`,
+ * but the lhci config adds no `performance-budget` assertion, so it is reported
+ * there, not gated either.)
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'fs';

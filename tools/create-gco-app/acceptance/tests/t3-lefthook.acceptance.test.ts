@@ -313,6 +313,37 @@ const CLEAN_ASTRO_PAGE = [
   '',
 ].join('\n');
 
+/**
+ * Svelte component with a `<script lang="ts">` type error (a `: number`
+ * assigned a string literal). `svelte-check` runs tsc against `.svelte`
+ * script blocks, so this is the svelte analogue of `BAD_ASTRO_PAGE` — a pure
+ * TS2322 that blocks. Svelte 5 runes only (matches the scaffold's
+ * `Counter.svelte` convention — no legacy `export let` / `$:`).
+ */
+const BAD_SVELTE_COMPONENT = [
+  '<script lang="ts">',
+  '  // Pure svelte-check TS2322 — string is not assignable to number.',
+  '  const t3SvelteProbe: number = "not a number";',
+  '</script>',
+  '',
+  '<p>{t3SvelteProbe}</p>',
+  '',
+].join('\n');
+
+/** A clean svelte component — Svelte 5 runes, no script type errors. */
+const CLEAN_SVELTE_COMPONENT = [
+  '<script lang="ts">',
+  '  // T3 lefthook svelte probe — runes only, no type errors.',
+  '  let count = $state(0);',
+  '  function increment(): void {',
+  '    count += 1;',
+  '  }',
+  '</script>',
+  '',
+  '<button type="button" onclick={increment}>{count}</button>',
+  '',
+].join('\n');
+
 /** A failing vitest unit test (passes the related-files match by living in src). */
 const FAILING_UNIT_TEST = [
   "import { describe, expect, it } from 'vitest';",
@@ -565,6 +596,23 @@ const HOOKS: readonly HookSpec[] = [
       violatingContent: BAD_ASTRO_PAGE,
       nonMatching: 'docs/t3-astro-noop.md',
       nonMatchingContent: '# t3 astro no-op\n',
+    },
+  },
+  {
+    name: 'main-lint-svelte',
+    kind: 'pre-commit',
+    description: 'frontend svelte-check',
+    fixture: {
+      // Glob is `frontend/main/src/*.svelte` (gobwas — `*` crosses `/`), so a
+      // probe co-located with the scaffold's `Counter.svelte` under
+      // `modules/counter/components/` matches. svelte-check scans the whole
+      // component, so a clean probe passes and a TS2322 probe blocks.
+      matching:
+        'frontend/main/src/modules/counter/components/T3SvelteProbe.svelte',
+      cleanContent: CLEAN_SVELTE_COMPONENT,
+      violatingContent: BAD_SVELTE_COMPONENT,
+      nonMatching: 'docs/t3-svelte-noop.md',
+      nonMatchingContent: '# t3 svelte no-op\n',
     },
   },
   {

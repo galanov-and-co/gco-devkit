@@ -1,17 +1,23 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { Counter } from '@/modules/counter';
 import { meta } from './_index.meta.ts';
 ---
 
-<BaseLayout
-  title={meta.title}
-  description={meta.description}
-  structuredData="WebPage"
->
+<BaseLayout title={meta.title} description={meta.description} structuredData="WebPage">
   <main class="mx-auto max-w-4xl p-8">
     <div class="mb-8 text-center">
       <h1 class="mb-4 text-5xl font-bold"><%= it.componentName %></h1>
       <p class="text-xl opacity-70">Your application is ready. Start building here.</p>
+    </div>
+
+    {/* Removable reference example — a Svelte island hydrated with `client:visible`. */}
+    {/* See `src/modules/counter/index.ts` for the island ROI gate. To remove the example, */}
+    {/* delete ALL THREE: (a) the `src/modules/counter/` directory, (b) the */}
+    {/* `import { Counter } from '@/modules/counter';` line in the frontmatter above, and */}
+    {/* (c) this mount <div>. */}
+    <div class="text-center">
+      <Counter client:visible label="Count" />
     </div>
   </main>
 </BaseLayout>

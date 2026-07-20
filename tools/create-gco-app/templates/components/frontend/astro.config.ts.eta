@@ -1,5 +1,6 @@
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
+import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import browserslist from 'browserslist';
@@ -35,7 +36,7 @@ export default defineConfig({
   base: '/<%= it.componentName %>',
   outDir: 'dist/<%= it.componentName %>/',
   ...modeConfig.astro,
-  integrations: [react(), sitemap()],
+  integrations: [svelte(), react(), sitemap()],
   vite: mergeConfig(
     {
       resolve: {
