@@ -30,7 +30,7 @@ on:
       svelte:
         required: false
         type: boolean
-        default: false
+        default: true
     secrets:
       LHCI_GITHUB_APP_TOKEN:
         required: false
@@ -190,10 +190,9 @@ jobs:
       - name: Astro lint
         run: pnpm run lint:astro
 
-      # Gated on the `svelte` input (default false) so existing projects — which
-      # consume this reusable via the moving `v1` tag and pass no `svelte` input —
-      # skip the step and stay green. Regenerated thin callers pass `svelte: true`
-      # (see decisions.md §9).
+      # Gated on the `svelte` input (default true): Svelte is the primary island
+      # provider, so callers run this step by default. A React-only frontend with
+      # no Svelte toolchain opts out by passing `svelte: false` (see decisions.md §9).
       - name: Svelte lint
         if: inputs.svelte
         run: pnpm run lint:svelte
