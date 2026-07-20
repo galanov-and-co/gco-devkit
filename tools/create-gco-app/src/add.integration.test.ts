@@ -172,6 +172,7 @@ describe('add frontend main', () => {
     expect(content).toContain('main-test-unit');
     expect(content).toContain('main-lint-tsc');
     expect(content).toContain('main-lint-astro');
+    expect(content).toContain('main-lint-svelte');
   });
 
   it('appends component to components list in .gco.spec.json', async () => {

@@ -14,24 +14,24 @@ function buildFrontendHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,css,html,mdx,json,yaml,yml}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte,css,html,mdx,json,yaml,yml}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-lint-css`]: {
       root: p,
-      glob: `${p}/src/*.{css,astro,html,mdx}`,
+      glob: `${p}/src/*.{css,astro,svelte,html,mdx}`,
       run: 'pnpm stylelint {staged_files} --cache --max-warnings 0',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro}`,
+      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte}`,
       run: 'pnpm test:unit',
     },
     [`${n}-lint-tsc`]: {
@@ -43,6 +43,11 @@ function buildFrontendHooks(component: Component): Record<string, unknown> {
       root: p,
       glob: `${p}/src/*.astro`,
       run: 'pnpm lint:astro',
+    },
+    [`${n}-lint-svelte`]: {
+      root: p,
+      glob: `${p}/src/*.svelte`,
+      run: 'pnpm lint:svelte',
     },
   };
 }
