@@ -39,6 +39,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildBudgetBreachingMarkup,
   cleanupDir,
   cleanupGitScaffold,
   copyScaffold,
@@ -168,12 +169,12 @@ interface HookSpec {
      * Optional companion files written next to `matching` on the write-paths
      * that stage the probe (FIRES + BLOCKS), keyed by worktree-relative path →
      * file content. Needed when the hook validates the WHOLE project rather
-     * than only the staged file: `main-performance-budgets` runs `pnpm run
+     * than only the staged file: `main-page-weight` runs `pnpm run
      * build`, whose astro OG endpoint enforces a build-time invariant
      * (`assertEveryAstroPageHasMeta`, `src/og/shared/assert-page-meta.ts`) that
      * THROWS for any `src/pages/*.astro` page lacking a co-located
      * `_<page>.meta.ts` sibling. Without the sibling the build short-circuits
-     * at the OG-meta gate and the performance-budget assertion never runs. The
+     * at the OG-meta gate and the page-weight assertion never runs. The
      * companion files are written to the worktree (the astro build globs the
      * filesystem via `import.meta.glob`), not staged.
      */
@@ -505,15 +506,16 @@ components:
 `;
 
 /**
- * Oversized Astro page that breaches the performance budget (rendered HTML
- * document size). Mirrors `mutateFrontendPerfBudget` shape; small enough to
- * stay tractable but well past the per-page budget (~300 KB).
+ * Oversized Astro page that breaches the page-weight budget (rendered HTML
+ * document size). Shares `buildBudgetBreachingMarkup` with
+ * `mutateFrontendPerfBudget` so both negatives are sized the same way: against
+ * the live `/*` total budget, in the gzip -9 unit the gate actually compares,
+ * with the generator measuring its own output. See `perf-budget-breach.ts` for
+ * why a repeated paragraph — what this used to emit — breached nothing once the
+ * checker moved to transfer size.
  */
 function buildPerfBudgetBreachingPage(): string {
-  const para =
-    '<p>T3 lefthook performance-budget negative — oversized inline ' +
-    'document repeated to exceed the per-page total budget.</p>\n';
-  const bloat = para.repeat(6000);
+  const bloat = buildBudgetBreachingMarkup();
   return [
     '---',
     'const t3PerfProbe = "bloat";',
@@ -541,7 +543,7 @@ function buildPerfBudgetBreachingPage(): string {
  * page, so it satisfies the `PageMeta` shape (`{ title, description }`). Written
  * next to the probe page on the FIRES + BLOCKS write-paths (via
  * `fixture.siblings`) so the build's OG-meta gate clears and the
- * performance-budget assertion actually runs.
+ * page-weight assertion actually runs.
  */
 const PERF_PROBE_META_TS = [
   "import type { PageMeta } from '@/utils/og-image-options.ts';",
@@ -549,7 +551,7 @@ const PERF_PROBE_META_TS = [
   'export const meta = {',
   "  title: 'T3 perf probe',",
   "  description:",
-  "    'T3 lefthook performance-budget probe page — co-located OG metadata " +
+  "    'T3 lefthook page-weight probe page — co-located OG metadata " +
     "sibling so the astro build OG-meta gate clears and the budget assertion " +
     "runs.',",
   '} satisfies PageMeta;',
@@ -796,11 +798,11 @@ const HOOKS: readonly HookSpec[] = [
     // missing Makefile target.
     blocksOutputAssert: { mustContain: ['make: ***'] },
   },
-  // ── frontend pre-push: performance budgets ─────────────────────────────────
+  // ── frontend pre-push: page weight budgets ────────────────────────────────
   {
-    name: 'main-performance-budgets',
+    name: 'main-page-weight',
     kind: 'pre-push',
-    description: 'frontend performance budgets',
+    description: 'frontend page weight budgets',
     fixture: {
       matching: 'frontend/main/src/pages/t3-perf-probe.astro',
       cleanContent: CLEAN_ASTRO_PAGE,
@@ -811,7 +813,7 @@ const HOOKS: readonly HookSpec[] = [
       // `assertEveryAstroPageHasMeta` invariant throws for any `src/pages`
       // `.astro` page without a co-located `_<page>.meta.ts` sibling. Ship the
       // sibling so the build clears the OG-meta gate and reaches the
-      // `pnpm performance:build:budgets` assertion this hook exists to test.
+      // `pnpm performance:page-weight` assertion this hook exists to test.
       siblings: {
         'frontend/main/src/pages/_t3-perf-probe.meta.ts': PERF_PROBE_META_TS,
       },
@@ -1185,7 +1187,7 @@ function hookProtocol(mode: GenerationMode): void {
  * worktree. Used on the write-paths that stage the probe (FIRES + BLOCKS) so a
  * hook whose command validates the WHOLE project — not just the staged file —
  * sees the extra files it needs. The lone consumer today is
- * `main-performance-budgets`, whose `pnpm run build` fails the astro OG-meta
+ * `main-page-weight`, whose `pnpm run build` fails the astro OG-meta
  * invariant unless the probe page ships its `_<page>.meta.ts` sibling. A no-op
  * for every fixture that declares no siblings.
  */
@@ -1238,7 +1240,7 @@ function registerGlobbedHookTests(
         content = fixture.cleanContent;
       }
       await writeWorktreeFile(worktree, fixture.matching, content);
-      // Some hooks (e.g. `main-performance-budgets`) build the whole project;
+      // Some hooks (e.g. `main-page-weight`) build the whole project;
       // ship any declared companion files so the build's OG-meta gate clears.
       await writeFixtureSiblings(worktree, fixture);
       await gitStage(worktree, [fixture.matching]);

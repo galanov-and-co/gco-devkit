@@ -191,6 +191,13 @@ export {
 // §6.3 — Phase-3 negative-fixture mutations for the T3 tier.
 export * as mutations from './t3-mutations.js';
 
+// §6.3 — the incompressible payload both `performance:page-weight` negatives
+// breach the budget with (the lefthook fixture builds its page directly).
+export {
+  buildBudgetBreachingMarkup,
+  totalTransferBudgetBytes,
+} from './perf-budget-breach.js';
+
 // §6.5 — real-git-repo helpers for the lefthook hook test protocol.
 export {
   git,

@@ -24,6 +24,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { buildBudgetBreachingMarkup } from './perf-budget-breach.js';
 import { isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
@@ -368,26 +369,26 @@ export async function mutateFrontendSeo(
 }
 
 /**
- * FE `performance:build:budgets` ← bloat the HTML document past budget. The
- * budget checker measures each built page's HTML document size against the
- * `document` budget in `performance-budgets.json` (30 KB). Inlining a large
- * block of static markup directly into the page makes the RENDERED HTML
- * document itself exceed that budget — a deterministic, base-path-independent
- * breach (an external asset would resolve against the Astro `base` and might
- * not be measured).
+ * FE `performance:page-weight` ← bloat the HTML document past budget.
+ *
+ * The checker gates on TRANSFER size (gzip -9 for compressible types), so the
+ * payload must be incompressible or the mutation is vacuous — see
+ * `perf-budget-breach.ts` for the full account of how the previous
+ * repeated-prose fixture stopped breaching anything. `buildBudgetBreachingMarkup`
+ * sizes itself against the live `/*` total budget and measures its own gzip -9
+ * output, so this breaches the TOTAL budget (and, being all document bytes, the
+ * `document` budget many times over) whatever the budgets are re-baselined to.
+ *
+ * Inlining the payload directly into the page is deliberate: the rendered HTML
+ * document is measured unconditionally, whereas an external asset resolves
+ * against the Astro `base` and might not be discovered at all.
  */
 export async function mutateFrontendPerfBudget(
   projectDir: string,
   name: string,
 ): Promise<void> {
   const fe = path.join(projectDir, frontendDir(name));
-  // ~600 KB of inline markup — well past the 300 KB per-page TOTAL budget so
-  // the breach is unambiguous regardless of which resourceType bucket the
-  // checker assigns inline HTML to.
-  const para =
-    '<p>T3 Phase-3 performance-budget negative — oversized inline ' +
-    'document content repeated to exceed the per-page total budget.</p>\n';
-  const bloat = para.repeat(6000);
+  const bloat = buildBudgetBreachingMarkup();
   const page = path.join(fe, 'src/pages/index.astro');
   await patchFile(page, (content) =>
     content.replace('</main>', `  ${bloat}</main>`),

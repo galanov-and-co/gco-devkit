@@ -260,14 +260,14 @@ jobs:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
-      - name: Run performance budgets check
-        run: pnpm run performance:build:budgets
+      - name: Run page weight budgets check
+        run: pnpm run performance:page-weight
 
-      - name: Upload performance budgets report
+      - name: Upload page weight report
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: performance-budgets-assertion-results-${{ needs.setup.outputs.artifact-suffix }}
+          name: page-weight-report-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.performance
           if-no-files-found: warn
           include-hidden-files: true

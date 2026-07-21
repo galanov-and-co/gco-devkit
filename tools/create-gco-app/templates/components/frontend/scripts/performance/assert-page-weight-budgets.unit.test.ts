@@ -20,6 +20,9 @@ import { dirname, join } from 'path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  analyzePage,
+  buildReportFileName,
+  clampEstimatesToBudget,
   computeViolations,
   extractExternalAssets,
   extractIslands,
@@ -31,8 +34,8 @@ import {
   walkJsImportGraph,
   type AssetInfo,
   type PageAssets,
-} from './assert-build-performance-budgets.ts';
-import { getPageBudget, type PageBudgetConfig } from './performance-budgets-parser.ts';
+} from './assert-page-weight-budgets.ts';
+import { type PageBudgetConfig } from './performance-budgets-parser.ts';
 
 const KB = 1024;
 
@@ -277,32 +280,26 @@ describe('getUnifiedAssetInfo() — external assets', () => {
 });
 
 describe('getFallbackTransferEstimate()', () => {
-  /**
-   * The binding constraint: an estimate is what an UNMEASURABLE asset contributes,
-   * so if it exceeds the budget of the category it lands in, that asset fails the
-   * gate on its own with no real payload behind it. Read against the live budgets
-   * file rather than hard-coded, so a re-baseline re-checks the invariant instead
-   * of silently invalidating it.
+  /*
+   * NOTE — deliberately no assertion here relating an estimate to a budget.
+   *
+   * `performance-budgets.json` is project-owned data: any project may set
+   * `image: 150` for hero photos or `other: 2` for a lean page, and a shipped
+   * template test that read the live file would then fail inside code the project
+   * did not write. It would also break the documented one-file backout, because
+   * `quality:local` runs `test:all` BEFORE `performance:page-weight`.
+   *
+   * The property those assertions were reaching for — an unmeasurable asset must
+   * not fail the gate on a guess alone — is enforced structurally instead, by
+   * `clampEstimatesToBudget`, and tested below against SYNTHETIC budgets. That
+   * makes it true for every extension and every budget rather than for the
+   * handful an `it.each` table happened to enumerate.
    */
-  const budget: PageBudgetConfig = getPageBudget('/');
-
-  it.each([
-    ['https://cdn.example.com/lib.js', 'javascript'],
-    ['https://cdn.example.com/theme.css', 'css'],
-    ['https://cdn.example.com/icon.svg', 'images'],
-    ['https://cdn.example.com/thing.unknown', 'other'],
-  ] as const)('estimates %s below its own %s budget', (url, category) => {
-    const categoryBudget = budget[category]?.maxSize;
-
-    expect(categoryBudget).toBeDefined();
-    expect(getFallbackTransferEstimate(url)).toBeLessThan(categoryBudget!);
-  });
 
   it('keeps binary estimates at their raw size, which is what they transfer at', () => {
     // Exact values, not relations: these are policy constants, and the point of
-    // the assertion is that re-denominating one by accident is caught. Binaries
-    // are exempt from the budget constraint above — a real 2MB video IS over
-    // budget, and a fallback that said otherwise would hide it.
+    // the assertion is that re-denominating one by accident is caught. There is
+    // no budget relation to assert — the runtime clamp owns that property.
     const binaries: [string, number][] = [
       ['photo.png', 100 * KB],
       ['photo.jpg', 80 * KB],
@@ -323,6 +320,200 @@ describe('getFallbackTransferEstimate()', () => {
   it('falls back to the default estimate for an unknown extension', () => {
     expect(getFallbackTransferEstimate('https://cdn.example.com/thing.unknown')).toBe(
       getFallbackTransferEstimate('https://cdn.example.com/other.alsounknown'),
+    );
+  });
+});
+
+describe('clampEstimatesToBudget()', () => {
+  /**
+   * SYNTHETIC budgets on purpose — never `getPageBudget()`. `performance-budgets.json`
+   * is project-owned data, so a shipped test that read it would fail whenever a
+   * project changed its own budgets, and would break the one-file backout.
+   */
+  const CLAMP_BUDGET: PageBudgetConfig = {
+    totalSize: 300 * KB,
+    javascript: { maxSize: 25 * KB },
+    css: { maxSize: 25 * KB },
+    images: { maxSize: 40 * KB },
+    fonts: { maxSize: 10 * KB },
+    other: { maxSize: 5 * KB },
+  };
+
+  /** An external asset whose size could not be fetched, charged a fallback estimate */
+  function estimated(path: string, type: string, transferSize: number): AssetInfo {
+    return {
+      path,
+      type,
+      rawSize: null,
+      transferSize,
+      brotliSize: null,
+      compressed: false,
+      estimated: true,
+      external: true,
+      discoveredVia: 'html',
+    };
+  }
+
+  /** A real file on disk, measured — never an estimate */
+  function measured(path: string, type: string, transferSize: number): AssetInfo {
+    return {
+      path,
+      type,
+      rawSize: transferSize,
+      transferSize,
+      brotliSize: transferSize,
+      compressed: false,
+      estimated: false,
+      external: false,
+      discoveredVia: 'html',
+    };
+  }
+
+  function categorize(overrides: Partial<PageAssets['externalAssets']>) {
+    return {
+      javascript: [],
+      css: [],
+      images: [],
+      fonts: [],
+      other: [],
+      ...overrides,
+    };
+  }
+
+  it('caps an estimate at the budget of the category it lands in', () => {
+    const clamped = clampEstimatesToBudget(
+      categorize({ images: [estimated('https://cdn.example.com/hero.webp', '.webp', 60 * KB)] }),
+      CLAMP_BUDGET,
+    );
+
+    expect(clamped.images[0]!.transferSize).toBe(40 * KB);
+  });
+
+  it('leaves an estimate that is already inside the budget untouched', () => {
+    // The clamp caps; it must never inflate a small estimate up to the budget.
+    const clamped = clampEstimatesToBudget(
+      categorize({ images: [estimated('https://cdn.example.com/icon.svg', '.svg', 3 * KB)] }),
+      CLAMP_BUDGET,
+    );
+
+    expect(clamped.images[0]!.transferSize).toBe(3 * KB);
+  });
+
+  it('never touches a MEASURED asset, however far over budget it is', () => {
+    // The load-bearing assertion. Clamping measured bytes would cap every real
+    // payload at its budget and make the gate incapable of ever failing.
+    const clamped = clampEstimatesToBudget(
+      categorize({ images: [measured('/dist/hero.png', '.png', 500 * KB)] }),
+      CLAMP_BUDGET,
+    );
+
+    expect(clamped.images[0]!.transferSize).toBe(500 * KB);
+  });
+
+  it('leaves a category with no configured budget alone', () => {
+    const clamped = clampEstimatesToBudget(
+      categorize({ images: [estimated('https://cdn.example.com/hero.webp', '.webp', 60 * KB)] }),
+      { totalSize: 300 * KB },
+    );
+
+    expect(clamped.images[0]!.transferSize).toBe(60 * KB);
+  });
+
+  it('caps every category independently, not just the first', () => {
+    const clamped = clampEstimatesToBudget(
+      categorize({
+        images: [estimated('https://cdn.example.com/hero.png', '.png', 100 * KB)],
+        fonts: [estimated('https://cdn.example.com/body.ttf', '.ttf', 40 * KB)],
+        other: [estimated('https://cdn.example.com/clip.mp4', '.mp4', 2000 * KB)],
+      }),
+      CLAMP_BUDGET,
+    );
+
+    expect(clamped.images[0]!.transferSize).toBe(40 * KB);
+    expect(clamped.fonts[0]!.transferSize).toBe(10 * KB);
+    expect(clamped.other[0]!.transferSize).toBe(5 * KB);
+  });
+
+  /**
+   * The WIRING, not the function: a clamp that is never called from `analyzePage`
+   * is exactly as broken as one that does not exist, and every assertion above
+   * would still pass.
+   *
+   * The expectation is DERIVED from whatever budget the project configured — a
+   * `min()`, which holds for every possible budget — rather than asserting a
+   * relation the project could falsify. That is what makes it safe to ship, and
+   * it is the distinction the deleted `it.each` blocks got wrong.
+   */
+  it('is applied on the real analysis path, not only when called directly', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ENOTFOUND')));
+    const url = 'https://cdn.example.com/hero.webp';
+    const htmlFile = writeFixture(
+      'index.html',
+      `<html><body><img src="${url}" alt="hero" /></body></html>`,
+    );
+
+    const analysis = await analyzePage(htmlFile);
+    const hero = analysis.assets.externalAssets.images[0];
+
+    expect(hero, 'the external image was not discovered at all').toBeDefined();
+    expect(hero!.estimated).toBe(true);
+
+    const expected = Math.min(
+      getFallbackTransferEstimate(url),
+      analysis.budget.images?.maxSize ?? Number.POSITIVE_INFINITY,
+    );
+    expect(hero!.transferSize).toBe(expected);
+    // The totals are summed from the CLAMPED assets, so the table, the report
+    // and the violations cannot disagree about what the page weighs.
+    expect(analysis.assets.totals.transferSize).toBe(analysis.assets.html.transferSize + expected);
+  });
+
+  /**
+   * The property the clamp exists for, stated end-to-end through the gate rather
+   * than as a number: an asset the checker could not size cannot fail the page on
+   * its own, but it consumes the whole category, so any real payload beside it
+   * still does.
+   */
+  it('lets no single unmeasurable asset breach its category, while real payload beside it still does', () => {
+    const hero = estimated('https://cdn.example.com/hero.webp', '.webp', 60 * KB);
+
+    const aloneAssets: PageAssets = {
+      html: { rawSize: 8 * KB, transferSize: 3 * KB, brotliSize: 2 * KB, compressed: true },
+      externalAssets: clampEstimatesToBudget(categorize({ images: [hero] }), CLAMP_BUDGET),
+      totals: {
+        rawSize: 8 * KB,
+        transferSize: 43 * KB,
+        brotliSize: 43 * KB,
+        count: 2,
+        estimatedCount: 1,
+        externalCount: 1,
+      },
+    };
+
+    expect(computeViolations(aloneAssets, CLAMP_BUDGET)).toEqual([]);
+
+    const withRealPayload: PageAssets = {
+      ...aloneAssets,
+      externalAssets: clampEstimatesToBudget(
+        categorize({ images: [hero, measured('/dist/logo.png', '.png', 1 * KB)] }),
+        CLAMP_BUDGET,
+      ),
+    };
+
+    const violations = computeViolations(withRealPayload, CLAMP_BUDGET);
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatch(/^images transfer size:/);
+  });
+});
+
+describe('buildReportFileName()', () => {
+  it('names the report after the check, with a filesystem-safe timestamp', () => {
+    // `core/rules/frontend/performance.md` documents this path; the CI step uploads
+    // the whole `.performance` directory, so a silent rename would surface only as
+    // a stale doc and a reader who cannot find the file.
+    expect(buildReportFileName(new Date('2026-07-21T17:39:46.123Z'))).toBe(
+      'page-weight-2026-07-21T17-39-46.json',
     );
   });
 });
@@ -447,6 +638,48 @@ describe('computeViolations()', () => {
 
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatch(/^Total transfer size:/);
+  });
+
+  it('fails a page whose HTML document breaches the document budget', () => {
+    // The document is page weight like any other byte on the wire, and it is
+    // the row that carries the inlined `astro-island` runtime. `budget.html`
+    // used to be printed in the table but never checked, so the status column
+    // could show a breach while the process exited 0.
+    const assets = pageWithStylesheet(10 * KB, 4 * KB);
+    assets.html = {
+      rawSize: 90 * KB,
+      transferSize: 31 * KB,
+      brotliSize: 24 * KB,
+      compressed: true,
+    };
+    assets.totals = { ...assets.totals, transferSize: 35 * KB, rawSize: 100 * KB };
+
+    // Preconditions: nothing else can produce a violation, so the assertion
+    // below fails the moment the html check is dropped.
+    expect(assets.totals.transferSize).toBeLessThan(BUDGET.totalSize!);
+    expect(assets.externalAssets.css[0]!.transferSize).toBeLessThan(BUDGET.css!.maxSize);
+
+    const violations = computeViolations(assets, BUDGET);
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatch(/^html transfer size:/);
+  });
+
+  it('passes an HTML document over budget raw but inside it on the wire', () => {
+    // The other side of the html check, and the one that pins its UNIT: a 90 KB
+    // document that gzips to 3 KB is inside a 30 KB budget. Comparing `rawSize`
+    // here — the pre-transfer semantics — yields a violation instead of none.
+    const assets = pageWithStylesheet(10 * KB, 4 * KB);
+    assets.html = {
+      rawSize: 90 * KB,
+      transferSize: 3 * KB,
+      brotliSize: 2 * KB,
+      compressed: true,
+    };
+
+    expect(assets.html.rawSize).toBeGreaterThan(BUDGET.html!.maxSize);
+    expect(assets.html.transferSize).toBeLessThan(BUDGET.html!.maxSize);
+    expect(computeViolations(assets, BUDGET)).toEqual([]);
   });
 
   it('checks every category, not just javascript and css', () => {

@@ -389,7 +389,7 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
         'a11y',
         'vrt:check',
         'seo:check',
-        'performance:build:budgets',
+        'performance:page-weight',
         'performance:lighthouse',
         'compliance:licenses',
       ]) {

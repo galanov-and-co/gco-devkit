@@ -23,7 +23,7 @@
  *  | test:integration          | tests > 0                    | failing test      |
  *  | a11y                      | runs vs dist/                | `<img>` no alt    |
  *  | seo:check                 | runs                         | break a <title>   |
- *  | performance:build:budgets | runs vs dist/                | bloat a bundle    |
+ *  | performance:page-weight   | runs vs dist/                | bloat a bundle    |
  *  | performance:lighthouse    | runs — POSITIVE+NO-OP ONLY   | (no clean neg)    |
  *  | compliance:licenses       | packages-scanned > 0         | a GPL dependency  |
  *
@@ -903,20 +903,20 @@ function frontendChecks(
       ).not.toBe(0);
     }, 16 * 60_000);
 
-    // ── performance:build:budgets ────────────────────────────────────────
+    // ── performance:page-weight ────────────────────────────────────────
     it.skipIf(gate.skip)(
-      'performance:build:budgets — passes against the built dist/ [Phase 2]',
+      'performance:page-weight — passes against the built dist/ [Phase 2]',
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt(scaffold);
         const result = await feScript(
           scaffold,
           name,
-          'performance:build:budgets',
+          'performance:page-weight',
         );
         expect(
           result.exitCode,
-          `frontend ${name} performance:build:budgets failed:\n` +
+          `frontend ${name} performance:page-weight failed:\n` +
             result.output.slice(-2500),
         ).toBe(0);
       },
@@ -924,7 +924,7 @@ function frontendChecks(
     );
 
     it.skipIf(gate.skip)(
-      'performance:build:budgets — fails on a bloated bundle [Phase 3]',
+      'performance:page-weight — fails on a bloated bundle [Phase 3]',
       async () => {
         const scaffold = getScaffold();
         const result = await withMutatedCopy(
@@ -938,7 +938,7 @@ function frontendChecks(
             if (built.exitCode !== 0) {
               throw new Error('perf-neg build failed:\n' + built.output);
             }
-            return runCommand('pnpm', ['run', 'performance:build:budgets'], {
+            return runCommand('pnpm', ['run', 'performance:page-weight'], {
               cwd: path.join(copy, frontendDir(name)),
               timeout: 6 * 60_000,
             });
@@ -947,7 +947,7 @@ function frontendChecks(
         );
         expect(
           result.exitCode,
-          `frontend ${name} performance:build:budgets must FAIL on a bundle ` +
+          `frontend ${name} performance:page-weight must FAIL on a bundle ` +
             `bloated past budget`,
         ).not.toBe(0);
       },

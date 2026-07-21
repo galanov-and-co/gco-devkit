@@ -97,9 +97,6 @@
  * fallback estimates used when a size cannot be determined are transfer-denominated
  * for the same reason.
  *
- * NOTE: the numbers in performance-budgets.json have not yet been re-baselined
- * into transfer units.  Until they are, the gate is strictly more permissive than
- * it was when both sides were raw.
  * ─────────────────────────────────────────────────────────────────────────────
  * ISLAND BUDGET POLICY — island JS is measured, and it counts against `script`.
  *
@@ -201,9 +198,36 @@ const COMPRESSIBLE_EXTENSIONS = new Set([
  * These are denominated in the same unit as every other number the checker
  * reports. Text entries are the raw-size guess divided by the compression ratio
  * this stack measures (JS ~2.5x, CSS ~5x, SVG ~3x); already-compressed binaries
- * transfer at their raw size, so their estimates are unchanged. A raw-denominated
- * estimate here would let one unreachable external script blow a transfer budget
- * on its own.
+ * transfer at their raw size, so their estimates are unchanged.
+ *
+ * Each value is a rough p50 for its type and nothing more. It is a stand-in for a
+ * measurement that could not be taken — an external asset whose HEAD/GET failed —
+ * so it must never be the thing that decides pass or fail. That property is NOT a
+ * property of these numbers: it cannot be, because the budgets they are compared
+ * against are project-owned data that any project may change. It is enforced at
+ * runtime instead, by `clampEstimatesToBudget`, which caps every estimate at the
+ * budget of the category it lands in.
+ *
+ * Do not reason about these entries as "under budget" or "over budget". Which
+ * side of a budget an extension falls on is an accident of which extensions
+ * happen to carry a large guess, not a property of the category: `.svg` (3 KB)
+ * and `.avif` `.ico` `.bmp` `.tiff` (via `.default`, 4 KB) share the `images`
+ * budget with `.png` (100 KB); `.eot` and `.otf` share `fonts` with `.ttf`; and
+ * `.webm` `.mov` `.mp3` `.wav` share `other` with `.mp4`. The concrete failure
+ * the clamp removes: an external `hero.webp` that is genuinely 15 KB but
+ * unreachable at build time (CDN blip, network-restricted CI) used to fail the
+ * gate at a fabricated 60 KB against a 40 KB budget, with no real payload behind
+ * the number and nothing the author could do about it.
+ *
+ * What the clamp gives up, stated plainly: a genuinely huge unreachable asset —
+ * a real 2 MB video — now contributes only its category budget instead of the
+ * 2000 KB guess, so a page carrying one can pass. That is the accepted trade. A
+ * build-time checker cannot verify a cross-origin byte count, so the alternative
+ * is a failure built on fiction, which is non-actionable; the `~` marker and the
+ * table legend keep the uncertainty visible instead of pretending to a number.
+ * Keep these values type-realistic anyway: below the clamp they are what a page
+ * is charged, so together with real payload in the same category they still push
+ * it over.
  */
 const FALLBACK_TRANSFER_ESTIMATES = {
   '.js': 20 * BYTES_PER_KB, // ~50KB of typical library JS, gzipped
@@ -218,11 +242,6 @@ const FALLBACK_TRANSFER_ESTIMATES = {
   '.woff2': 25 * BYTES_PER_KB, // 25KB for compressed fonts
   '.ttf': 40 * BYTES_PER_KB, // 40KB for TrueType fonts (never gzipped, per policy)
   '.mp4': 2000 * BYTES_PER_KB, // 2MB for short videos
-  // An unknown extension categorises as `other`, so this estimate MUST stay below
-  // the `other` budget: an asset whose size could not be measured would otherwise
-  // fail the gate on its own, with no real payload behind it — the exact failure
-  // the re-denomination exists to remove (decisions.md §3). The binary entries
-  // above share the shape but not the problem: a real 2MB video IS over budget.
   '.default': 4 * BYTES_PER_KB, // fallback for unknown types — assumed compressible text
 } as const;
 
@@ -1824,6 +1843,52 @@ function categorizeAssets(assets: AssetInfo[]): Record<AssetCategory, AssetInfo[
 }
 
 /**
+ * Cap every fallback ESTIMATE at the budget of the category it lands in
+ *
+ * A fallback estimate is a stand-in for a measurement the checker could not take
+ * (an external asset whose size could not be fetched). Left uncapped, a single
+ * such asset can breach its category budget on its own — a failure with no real
+ * payload behind it, non-actionable because the bytes are cross-origin and
+ * unverifiable, and dependent on nothing but which extension happened to carry a
+ * large guess. Capping at the category budget is the LARGEST value that cannot
+ * breach alone, so it gives up the least possible while removing that class.
+ *
+ * Scope, precisely: one estimated asset can no longer breach its own category.
+ * It still consumes the whole category budget, so any measured asset in the same
+ * category pushes the category over; it still counts toward `total`; and two
+ * estimated assets in one category still breach it. Measured assets — every file
+ * inside `dist/` — are never touched, only `estimated` ones.
+ *
+ * A category with no configured budget has nothing to clamp to and is left alone.
+ *
+ * @param categorized - Assets grouped by category
+ * @param budget - The resolved budget for this page
+ * @returns The same grouping with estimated assets capped
+ */
+export function clampEstimatesToBudget(
+  categorized: Record<AssetCategory, AssetInfo[]>,
+  budget: PageBudgetConfig,
+): Record<AssetCategory, AssetInfo[]> {
+  const clamped = {} as Record<AssetCategory, AssetInfo[]>;
+
+  (Object.keys(categorized) as AssetCategory[]).forEach((category) => {
+    const assets = categorized[category];
+    const maxSize = getBudgetForCategory(budget, category)?.maxSize;
+
+    clamped[category] =
+      maxSize === undefined
+        ? assets
+        : assets.map((asset) =>
+            asset.estimated && asset.transferSize > maxSize
+              ? { ...asset, transferSize: maxSize }
+              : asset,
+          );
+  });
+
+  return clamped;
+}
+
+/**
  * Sum a set of assets into one category total
  *
  * External assets contribute nothing to `rawSize` — their size on disk is
@@ -1855,6 +1920,12 @@ export function sumAssets(assets: AssetInfo[]): CategoryTotals {
  * its transfer figure is compressing well — but it never decides pass or fail,
  * because it is not what a user downloads.
  *
+ * Every budget the table prints is checked here, INCLUDING the document's own
+ * `html` budget. The HTML document is page weight like any other byte on the
+ * wire — it carries the inlined `astro-island` runtime and every scaffolded
+ * page's markup — so a budget that was displayed but never enforced was a
+ * status column that could print ❌ while the process exited 0.
+ *
  * @param assets - The page's measured document and categorized assets
  * @param budget - The resolved budget for this page
  * @returns One human-readable message per breached budget; empty when compliant
@@ -1865,6 +1936,12 @@ export function computeViolations(assets: PageAssets, budget: PageBudgetConfig):
   if (budget.totalSize && assets.totals.transferSize > budget.totalSize) {
     violations.push(
       `Total transfer size: ${formatBytes(assets.totals.transferSize)} > ${formatBytes(budget.totalSize)}`,
+    );
+  }
+
+  if (budget.html?.maxSize && assets.html.transferSize > budget.html.maxSize) {
+    violations.push(
+      `html transfer size: ${formatBytes(assets.html.transferSize)} > ${formatBytes(budget.html.maxSize)}`,
     );
   }
 
@@ -1901,16 +1978,21 @@ async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
   const htmlBuffer = readFileSync(htmlFile);
   const html = measureCompressible(htmlBuffer);
 
+  // Resolved before sizing, because the clamp below needs it.
+  const budget = getPageBudget(pagePath);
+
   // Discover everything the page fetches: markup, CSS url() chains, island
   // entries, and the transitive import graph of every JS entry.
-  const { assets: externalAssets, hydration } = await extractExternalAssets(
+  const { assets: discoveredAssets, hydration } = await extractExternalAssets(
     htmlBuffer.toString('utf-8'),
     htmlFile,
   );
-  const categorizedAssets = categorizeAssets(externalAssets);
+  // Cap fallback estimates here, before anything is summed, so the table, the
+  // JSON report and the violations all report the same number.
+  const categorizedAssets = clampEstimatesToBudget(categorizeAssets(discoveredAssets), budget);
 
   // Calculate totals — the document plus every asset it pulls in
-  const assetTotals = sumAssets(externalAssets);
+  const assetTotals = sumAssets(Object.values(categorizedAssets).flat());
   const totals: CategoryTotals = {
     ...assetTotals,
     rawSize: assetTotals.rawSize + html.rawSize,
@@ -1924,9 +2006,6 @@ async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
     externalAssets: categorizedAssets,
     totals,
   };
-
-  // Get budget for this page
-  const budget = getPageBudget(pagePath);
 
   return {
     pagePath,
@@ -2209,7 +2288,8 @@ function displayTableLegend(analysis: PageAnalysis): void {
   }
   if (totals.estimatedCount > 0) {
     console.log(
-      `   ${CELL_MARKERS.ESTIMATE} transfer size includes a fallback estimate for ${totals.estimatedCount} asset(s) whose size could not be fetched`,
+      `   ${CELL_MARKERS.ESTIMATE} transfer size includes a fallback estimate for ${totals.estimatedCount} asset(s) whose size could not be fetched` +
+        ` — each capped at its category budget, so the figure is a FLOOR, not a measurement`,
     );
   }
 }
@@ -2283,13 +2363,28 @@ function displaySummaryReport(analyses: PageAnalysis[], totalViolations: number)
 }
 
 /**
+ * Name of the JSON report for a run at `now`
+ *
+ * The `page-weight-` prefix is the documented artifact name (`core/rules/frontend/
+ * performance.md`); the CI step uploads the whole `.performance` directory, so a
+ * silent rename here would only surface as a broken doc and a reader who cannot
+ * find the file.
+ *
+ * @param now - Run timestamp
+ * @returns `page-weight-<ISO-8601 with : and . replaced by ->.json`
+ */
+export function buildReportFileName(now: Date): string {
+  const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, -5); // 2024-01-15T10-30-00
+  return `page-weight-${timestamp}.json`;
+}
+
+/**
  * Save performance budget report to disk
  */
 function savePerformanceBudgetReport(analyses: PageAnalysis[]): void {
   const report = generateReport(analyses);
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5); // Format: 2024-01-15T10-30-00
   const reportDir = resolve('.performance');
-  const reportPath = join(reportDir, `build-assertions-result-${timestamp}.json`);
+  const reportPath = join(reportDir, buildReportFileName(new Date()));
 
   try {
     // Create the directory if it doesn't exist
