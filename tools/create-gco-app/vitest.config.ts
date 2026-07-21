@@ -10,5 +10,10 @@ export default defineConfig({
     // still surfaces a genuine hang. Per-test timeouts (e.g. the create/install
     // e2e tests) override this where they need more.
     testTimeout: 60_000,
+    // `testTimeout` does not cover hooks. The e2e suite's `afterEach` removes a
+    // tmpdir holding a fully installed `node_modules`, which routinely exceeds
+    // Vitest's 10s hook default on a loaded machine — surfacing as a flaky
+    // "Hook timed out in 10000ms" with no assertion failure anywhere.
+    hookTimeout: 60_000,
   },
 });

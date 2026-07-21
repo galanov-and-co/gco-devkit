@@ -9,6 +9,59 @@
  *  - Per-page budgets with fallback to defaults
  *
  * ─────────────────────────────────────────────────────────────────────────────
+ * DISCOVERY — what counts as "this page's payload".
+ *
+ * Discovery answers one question: which files does this page make the browser
+ * fetch?  It starts from the built HTML and follows every reference to a fixed
+ * point, deduplicated per page by absolute path:
+ *
+ *   1. Markup      `<script src>`, fetching `<link>` rels (stylesheet, preload,
+ *                  modulepreload, icon, manifest, ...), img/source/video/audio,
+ *                  srcset, inline `<style>` and `style=`, and a few data-*
+ *                  attributes.
+ *   2. CSS         `url()` and `@import` targets, recursively through imported
+ *                  stylesheets — this is how a font or a background image that
+ *                  appears nowhere in the HTML gets counted.
+ *   3. Islands     `<astro-island>` carries `component-url`, and `renderer-url`
+ *                  when the renderer declares a client entrypoint.  Astro also
+ *                  emits `before-hydration-url` when an integration injects a
+ *                  before-hydration script; neither @astrojs/svelte nor
+ *                  @astrojs/react does, so its ABSENCE is the normal case.
+ *                  Island JS ships via a runtime `import()` off those attributes
+ *                  with no `<script src>` and no modulepreload hint, which is why
+ *                  a hydrated page used to report `javascript: 0 B`.
+ *   4. Import graph  Every JS entry from (1) and (3) is lexed with
+ *                  `es-module-lexer` and its import specifiers followed
+ *                  transitively through the emitted chunks.  A page that pulls
+ *                  one 400 B island entry which imports a 27 KB shared framework
+ *                  runtime is charged for both, because the browser fetches both.
+ *
+ * Imports are classified by `ImportType`: a file reachable from an entry through
+ * static `import` statements alone is EAGER; one reachable only after crossing a
+ * dynamic `import()` is DEFERRED.  Both are counted — a user who triggers the
+ * dynamic path downloads it — and the split is reported per page and per island
+ * rather than gated as a second budget.
+ *
+ * KNOWN LIMITATIONS — encoded here rather than hidden:
+ *
+ *  - Computed dynamic specifiers (`import(someVariable)`) cannot be resolved
+ *    statically.  So can bare (`import "pkg"`) and cross-origin specifiers, which
+ *    emitted chunks do not contain.  Every such edge is reported per page under
+ *    `hydration.unresolvedImports` instead of being silently dropped.
+ *  - The inlined `<astro-island>` custom-element runtime is part of the HTML, so
+ *    it lands in `document` and NEVER in `javascript`.  Not all island JS shows up
+ *    under `javascript`; the few KB that hydrate the custom element are counted in
+ *    the document row.
+ *  - SSR mode (`output: 'server'`) emits build-time HTML only for prerendered
+ *    routes, so per-page budgets silently skip everything else.  Covering those
+ *    needs a runtime measurement layer this build-time check does not have.
+ *  - A chunk shared by several pages is counted once PER PAGE, deliberately: a
+ *    visitor landing cold on that page downloads it.  Cross-navigation caching is
+ *    a different question a per-page weight budget does not model.
+ *  - Source maps are excluded — browsers fetch them only with devtools open.
+ *  - Only files inside `dist/` are walked.  A cross-origin `<script src>` is still
+ *    sized over HTTP (see below), but its own imports are not followed.
+ * ─────────────────────────────────────────────────────────────────────────────
  * UNITS — budgets gate on TRANSFER size, not bytes on disk.
  *
  * Every asset carries two numbers:
@@ -48,39 +101,29 @@
  * into transfer units.  Until they are, the gate is strictly more permissive than
  * it was when both sides were raw.
  * ─────────────────────────────────────────────────────────────────────────────
- * ISLAND HYDRATION JS IS NOT MEASURED HERE — and why the `script` budget in
- * performance-budgets.json is intentionally NOT ratcheted to Svelte size.
+ * ISLAND BUDGET POLICY — island JS is measured, and it counts against `script`.
  *
- * This checker discovers assets by parsing the built HTML for `<script src>` and
- * a fixed set of `<link>` rels (stylesheet/preload/modulepreload/icon/...).  Astro
- * islands (`client:visible` et al.) do NOT ship their component/renderer code that
- * way: the JS is loaded via a runtime `import()` off the `<astro-island>` element's
- * `component-url` / `renderer-url` attributes, and Astro emits no modulepreload hint
- * for it.  So this checker reports `javascript: 0 B` for an island page regardless
- * of the framework behind it.
+ * Svelte is the default island framework and React is a rare, rule-sanctioned
+ * fallback.  A React island page ships several times the client JS of a Svelte
+ * one (framework runtime, ~5x gzipped on an equivalent counter), so the `script`
+ * budget is sized for Svelte on purpose: a page that reaches for the React
+ * fallback breaches it and needs an explicit per-page budget entry.  That keeps
+ * the exception legitimate but visible in a diff, instead of silently unmeasured.
  *
- * Measured on the default scaffold (Phase 6.1, Astro 7 / Vite 8, gzip):
- *   - Svelte counter island page → ~11.5 KB gzip / ~28.2 KB raw client JS
- *   - equivalent React counter island page → ~59.2 KB gzip / ~187.7 KB raw client JS
- *   - delta ≈ 47.8 KB gzip (~159 KB raw) SAVED per island by defaulting to Svelte
- * Both pages nonetheless report `javascript: 0 B` through this build-time check.
+ * Per-page overrides are keyed on the real page path — with a configured `base`
+ * that is `/<base>/...`, not `/...`, or the override falls through to the `/*`
+ * default and passes for the wrong reason.
  *
- * DECISION (Phase 6.2 — keep, do not ratchet): the Svelte-primary perf win is
- * structural and realized-by-default (smaller island runtime), not something this
- * `script` budget can enforce — it cannot see island JS at all.  A ratchet toward
- * the ~11 KB Svelte footprint would also false-fail a sanctioned rare React-fallback
- * island (per decisions.md §2/§3, React stays a legitimate fallback), whose page
- * ships ~188 KB raw of framework JS.  The `script: 100 KB` default is kept so it
- * still guards genuine `<script src>` bundles without penalizing sanctioned islands.
- * (The runtime Lighthouse path also loads this file as `collect.settings.budgets`,
- * but the lhci config adds no `performance-budget` assertion, so it is reported
- * there, not gated either.)
+ * (The runtime Lighthouse path also loads performance-budgets.json as
+ * `collect.settings.budgets`, but the lhci config adds no `performance-budget`
+ * assertion, so budgets are reported there, not gated.)
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'fs';
+import { ImportType, initSync, parse, type ImportSpecifier } from 'es-module-lexer';
+import { existsSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'fs';
 import { JSDOM } from 'jsdom';
-import { extname, join, relative, resolve } from 'path';
+import { dirname, extname, join, relative, resolve } from 'path';
 import * as path from 'path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 
@@ -89,6 +132,12 @@ import {
   getPageBudgets,
   type PageBudgetConfig,
 } from './performance-budgets-parser.ts';
+
+// `parse()` throws until the lexer's WASM is initialized. Doing it once at module
+// scope keeps the whole import walk SYNCHRONOUS — an async walk would force
+// `await` through sizing, categorisation and reporting, and would make the pure
+// graph functions far harder to unit-test.
+initSync();
 
 // =============================================================================
 // CONSTANTS
@@ -177,6 +226,40 @@ const FALLBACK_TRANSFER_ESTIMATES = {
   '.default': 4 * BYTES_PER_KB, // fallback for unknown types — assumed compressible text
 } as const;
 
+/**
+ * The `<astro-island>` attributes that name a file the browser fetches to hydrate.
+ *
+ * `component-url` is always emitted. `renderer-url` only when the renderer
+ * declares a client entrypoint, and `before-hydration-url` only when an
+ * integration injects a before-hydration-stage script — neither @astrojs/svelte
+ * nor @astrojs/react does, so an absent attribute is the NORMAL case, never an
+ * error. The remaining attributes (`uid`, `component-export`, `props`, `ssr`,
+ * `client`, `opts`, `await-children`) carry no fetchable URL.
+ */
+const ISLAND_ENTRY_ATTRIBUTES = ['component-url', 'renderer-url', 'before-hydration-url'] as const;
+
+/** Extensions whose contents are ES modules the import walk can lex */
+const JAVASCRIPT_MODULE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs']);
+
+/** Browsers fetch a source map only with devtools open, so it is never page weight */
+const SOURCE_MAP_EXTENSION = '.map';
+
+/**
+ * Import types that make the browser fetch the target as part of loading the
+ * importer — everything else is reached only after a dynamic `import()` runs.
+ *
+ * Confirmed against es-module-lexer's own `ImportType`: `Static = 1`,
+ * `Dynamic = 2`, `ImportMeta = 3`, then the phase variants `StaticSourcePhase = 4`,
+ * `DynamicSourcePhase = 5`, `StaticDeferPhase = 6`, `DynamicDeferPhase = 7`. The
+ * two static phase variants DEFER EVALUATION, not the fetch, so they are eager
+ * here. Reading this set inverted flips the eager/deferred split the report makes.
+ */
+const EAGER_IMPORT_TYPES: ReadonlySet<ImportType> = new Set([
+  ImportType.Static,
+  ImportType.StaticSourcePhase,
+  ImportType.StaticDeferPhase,
+]);
+
 const ASSET_CATEGORIES = {
   javascript: 'javascript',
   css: 'css',
@@ -256,6 +339,18 @@ export interface AssetSizes {
   compressed: boolean;
 }
 
+/**
+ * How the page reaches an asset. An asset reachable several ways records the
+ * first route discovery took, so this reads as "how it was found", not "the only
+ * way it is used".
+ */
+export type DiscoverySource =
+  | 'html' // a markup reference: <script src>, <link>, media, srcset, data-*
+  | 'css-url' // a url() or @import target inside a stylesheet
+  | 'island' // an <astro-island> entry attribute
+  | 'import-eager' // a static import in the JS graph — fetched with its importer
+  | 'import-dynamic'; // reachable only after a dynamic import() runs
+
 export interface AssetInfo {
   path: string;
   type: string;
@@ -268,6 +363,98 @@ export interface AssetInfo {
   estimated: boolean;
   /** Whether the asset is fetched from another origin */
   external: boolean;
+  /** The route discovery took to this asset */
+  discoveredVia: DiscoverySource;
+}
+
+/** Whether the browser fetches a JS file up front or only after a dynamic import */
+export type ImportReach = 'eager' | 'dynamic';
+
+/**
+ * An import edge the walk could not follow. Reported rather than dropped: an
+ * unresolvable specifier is payload the gate cannot see, and hiding it would make
+ * the budget look tighter than it is.
+ */
+export interface UnresolvedImport {
+  /** dist-relative path of the chunk holding the import */
+  from: string;
+  /** The specifier as written, or `null` for a computed expression */
+  specifier: string | null;
+  reason: 'computed' | 'bare' | 'external' | 'outside-dist' | 'missing' | 'parse-error';
+}
+
+/** The outcome of walking the static import graph from a set of JS entries */
+export interface JsGraphWalk {
+  /** Absolute path → whether the page fetches it eagerly or only on a dynamic path */
+  reached: Map<string, ImportReach>;
+  unresolved: UnresolvedImport[];
+}
+
+/** One `<astro-island>` element, as emitted by Astro's `generateHydrateScript` */
+export interface IslandElement {
+  /** Astro's per-island `uid`, or the element's ordinal when the attribute is absent */
+  uid: string;
+  /** The named export Astro hydrates, e.g. `Counter` */
+  componentExport: string | null;
+  /** The `client:*` directive — decides WHEN the browser fetches the entries below */
+  client: string | null;
+  /** Fetchable entry URLs by attribute; absent attributes are simply omitted */
+  entryUrls: { attribute: string; url: string }[];
+}
+
+/**
+ * One file an island needs, as it appears in the report
+ *
+ * Usually a JS chunk, but a chunk may import a non-JS target (a stylesheet, say),
+ * and that is payload the island pulls in too.
+ */
+export interface IslandFile {
+  /** Path relative to dist/ */
+  file: string;
+  reach: ImportReach;
+  transferSize: number;
+  /** Whether another island on the same page needs this file too */
+  shared: boolean;
+}
+
+/** What one island costs the page */
+export interface IslandPayload {
+  uid: string;
+  componentExport: string | null;
+  client: string | null;
+  /** dist-relative entry paths this island hydrates from */
+  entries: string[];
+  rawSize: number;
+  transferSize: number;
+  /** Fetched as soon as the island hydrates */
+  eagerTransferSize: number;
+  /** Fetched only once a dynamic import() inside the island's graph runs */
+  dynamicTransferSize: number;
+  files: IslandFile[];
+}
+
+/**
+ * The page's import-graph payload, plus what each island on it costs.
+ *
+ * The two `walked*` figures are PAGE-WIDE, not island payload: the walk starts
+ * from every entry the page fetches directly — `<script src>` chunks as well as
+ * island entries — and the totals cover every file it reached, including a
+ * non-JS import target such as a stylesheet. On a page carrying both an island
+ * and a bundled `<script src>`, they are strictly larger than the islands.
+ *
+ * Per-island figures live on `islands[]` and are scoped to that island's own
+ * entries. They OVERLAP when islands share a chunk (a Svelte page's framework
+ * runtime is reached from every island on it), so they sum to neither each other
+ * nor the page-wide numbers.
+ */
+export interface HydrationSummary {
+  islandCount: number;
+  /** Page-wide: everything the walk reaches without crossing a dynamic import() */
+  walkedEagerTransferSize: number;
+  /** Page-wide: everything reachable only after a dynamic import() runs */
+  walkedDynamicTransferSize: number;
+  islands: IslandPayload[];
+  unresolvedImports: UnresolvedImport[];
 }
 
 /** Aggregated sizes for one budget category */
@@ -291,6 +478,7 @@ interface PageAnalysis {
   pagePath: string;
   htmlFile: string;
   assets: PageAssets;
+  hydration: HydrationSummary;
   budget: PageBudgetConfig;
   violations: string[];
 }
@@ -302,19 +490,41 @@ interface PageAnalysis {
 const DIST_PATH = resolve('./dist');
 
 /**
+ * Whether a reference points at another origin
+ *
+ * Matches the SCHEME, not a prefix: `http-proxy` and `https-proxy-agent` are
+ * package names that merely begin with "http", and calling either external
+ * mislabels it. Protocol-relative `//host/x.js` is external too.
+ *
+ * @param url - A URL from markup or CSS, or an ESM import specifier
+ * @returns True when the reference is cross-origin
+ */
+function isExternalUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url) || url.startsWith('//');
+}
+
+/**
  * Validate and classify asset URLs into local or external types
  *
- * @param url - The asset URL from HTML/CSS
- * @param basePath - The base path to resolve relative URLs against
+ * A relative URL resolves against the DIRECTORY holding the file that references
+ * it, exactly as a browser resolves it — `url(logo.woff2)` inside
+ * `_astro/index.css` means `_astro/logo.woff2`. Resolving against the referring
+ * file itself would produce `_astro/index.css/logo.woff2`, which exists nowhere
+ * and is silently skipped as a missing asset.
+ *
+ * @param url - The asset URL from HTML, CSS, or an import specifier
+ * @param referrerFile - Absolute path of the FILE the URL was read from
+ * @param distRoot - Directory the resolved path must stay inside
  * @returns Object with path/URL and type classification
- * @throws Error if local path attempts directory traversal or is invalid
+ * @throws Error if local path escapes `distRoot` or is invalid
  */
 function validateAndClassifyAssetUrl(
   url: string,
-  basePath: string,
+  referrerFile: string,
+  distRoot: string = DIST_PATH,
 ): { path: string; isExternal: boolean } {
   // Handle external URLs
-  if (url.startsWith('http') || url.startsWith('//')) {
+  if (isExternalUrl(url)) {
     // Convert protocol-relative URLs to https
     const normalizedUrl = url.startsWith('//') ? `https:${url}` : url;
     return { path: normalizedUrl, isExternal: true };
@@ -326,17 +536,17 @@ function validateAndClassifyAssetUrl(
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const assetPath = localRef.startsWith('/')
     ? // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
-      join(DIST_PATH, localRef.substring(1))
+      join(distRoot, localRef.substring(1))
     : // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
-      resolve(basePath, localRef);
+      resolve(dirname(referrerFile), localRef);
 
   // Normalize the path to resolve any .. segments
   // Safe: Used for path validation to prevent directory traversal
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const normalizedPath = resolve(assetPath);
-  // Safe: Resolving known constant DIST_PATH for comparison
+  // Safe: Resolving a known build output directory for comparison
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
-  const normalizedDistPath = resolve(DIST_PATH);
+  const normalizedDistPath = resolve(distRoot);
 
   // Ensure the resolved path is within the dist directory
   if (
@@ -344,13 +554,21 @@ function validateAndClassifyAssetUrl(
     normalizedPath !== normalizedDistPath
   ) {
     throw new Error(
-      `Path traversal attempt detected for asset URL "${url}" from base "${basePath}". ` +
+      `Path traversal attempt detected for asset URL "${url}" from "${referrerFile}". ` +
         `Resolved path: ${normalizedPath}. ` +
         `Ensure the asset path is within the dist directory or use an absolute ("/") or relative path that does not escape dist/.`,
     );
   }
 
   return { path: normalizedPath, isExternal: false };
+}
+
+/**
+ * Render an absolute path the way the report names files: relative to dist/, with
+ * forward slashes on every platform.
+ */
+function toDistRelative(absolutePath: string, distRoot: string = DIST_PATH): string {
+  return relative(distRoot, absolutePath).split(path.sep).join('/');
 }
 
 /**
@@ -687,11 +905,13 @@ function getAssetInfo(assetPath: string): AssetSizes | null {
  *
  * @param assetPath - Local file path or external URL
  * @param isExternal - Whether this is an external URL
+ * @param discoveredVia - The route discovery took to this asset
  * @returns Promise resolving to asset info or null
  */
 export async function getUnifiedAssetInfo(
   assetPath: string,
   isExternal: boolean,
+  discoveredVia: DiscoverySource,
 ): Promise<AssetInfo | null> {
   const type = getAssetExtension(assetPath, isExternal);
 
@@ -706,13 +926,14 @@ export async function getUnifiedAssetInfo(
       compressed: false,
       estimated: isEstimate,
       external: true,
+      discoveredVia,
     };
   }
 
   const sizes = getAssetInfo(assetPath);
   if (!sizes) return null;
 
-  return { path: assetPath, type, ...sizes, estimated: false, external: false };
+  return { path: assetPath, type, ...sizes, estimated: false, external: false, discoveredVia };
 }
 
 /**
@@ -794,28 +1015,70 @@ function extractCssUrls(cssContent: string): string[] {
 }
 
 /**
+ * Whether a URL names something the browser actually goes and fetches
+ *
+ * Inline (`data:`), scripted (`javascript:`), handler (`mailto:`, `tel:`),
+ * in-memory (`blob:`) and same-document (`#…`) references cost no extra request,
+ * so they are not page weight.
+ *
+ * @param url - A raw attribute or specifier value
+ * @returns The trimmed URL when it is fetchable, else null
+ */
+function toFetchableUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const value = url.trim();
+  if (!value) return null;
+  const lower = value.toLowerCase();
+  if (
+    lower.startsWith('data:') ||
+    lower.startsWith('javascript:') ||
+    lower.startsWith('mailto:') ||
+    lower.startsWith('tel:') ||
+    lower.startsWith('blob:') ||
+    lower.startsWith('about:') ||
+    value.startsWith('#')
+  ) {
+    return null;
+  }
+  return value;
+}
+
+/**
  * Helper function to validate and add URLs to the collection
  */
 function createUrlValidator(urls: Set<string>) {
   return (u: string | null | undefined) => {
-    if (!u) return;
-    const value = u.trim();
-    if (!value) return;
-    const lower = value.toLowerCase();
-    // Skip non-fetchable or inline schemes and anchors
-    if (
-      lower.startsWith('data:') ||
-      lower.startsWith('javascript:') ||
-      lower.startsWith('mailto:') ||
-      lower.startsWith('tel:') ||
-      lower.startsWith('blob:') ||
-      lower.startsWith('about:') ||
-      value.startsWith('#')
-    ) {
-      return;
-    }
-    urls.add(value);
+    const value = toFetchableUrl(u);
+    if (value !== null) urls.add(value);
   };
+}
+
+/**
+ * Read every `<astro-island>` on the page and the entry URLs it hydrates from
+ *
+ * Only `component-url` is always present. A missing `renderer-url` or
+ * `before-hydration-url` is the normal case for @astrojs/svelte and
+ * @astrojs/react — the attribute is simply omitted from the island's entry list.
+ *
+ * @param document - The page's parsed document
+ * @returns One descriptor per island, in document order
+ */
+export function extractIslands(document: Document): IslandElement[] {
+  return Array.from(document.querySelectorAll('astro-island')).map((el, index) => {
+    const entryUrls: { attribute: string; url: string }[] = [];
+
+    for (const attribute of ISLAND_ENTRY_ATTRIBUTES) {
+      const url = toFetchableUrl(el.getAttribute(attribute));
+      if (url !== null) entryUrls.push({ attribute, url });
+    }
+
+    return {
+      uid: el.getAttribute('uid') ?? `island-${index + 1}`,
+      componentExport: el.getAttribute('component-export'),
+      client: el.getAttribute('client'),
+      entryUrls,
+    };
+  });
 }
 
 /**
@@ -993,15 +1256,15 @@ function extractDataAttributeAssets(
  * Extract asset URLs from various HTML patterns
  *
  * Comprehensive extraction of asset references from HTML content using focused
- * sub-functions for different asset categories.
+ * sub-functions for different asset categories. Island entry URLs are NOT here —
+ * they are read separately by `extractIslands`, which keeps each entry attached
+ * to the island that needs it so the report can attribute payload per island.
  *
- * @param htmlContent - Raw HTML content as a string
+ * @param document - The page's parsed document
  * @returns Array of extracted asset URLs
  */
-function extractAssetUrls(htmlContent: string): string[] {
+function extractAssetUrls(document: Document): string[] {
   const urls = new Set<string>();
-  const dom = new JSDOM(htmlContent);
-  const document = dom.window.document;
   const addUrl = createUrlValidator(urls);
 
   // Extract assets from different HTML element types
@@ -1014,98 +1277,508 @@ function extractAssetUrls(htmlContent: string): string[] {
   return Array.from(urls);
 }
 
+// =============================================================================
+// JS IMPORT GRAPH
+// =============================================================================
+
+/** A chunk's lexed imports, or the reason it could not be lexed */
+type LexedChunk = { imports: readonly ImportSpecifier[] } | { error: string };
+
+// Lexing a chunk is pure with respect to its bytes, so the result is cached per
+// absolute path: a runtime chunk shared by every page is read and parsed once per
+// run, not once per page.
+const chunkImportCache = new Map<string, LexedChunk>();
+
+/** One followable edge out of a chunk */
+interface ImportEdge {
+  path: string;
+  reach: ImportReach;
+}
+
+/**
+ * Lex one emitted chunk, caching the result for the rest of the run
+ *
+ * @param file - Absolute path to a JS chunk
+ * @returns Its import specifiers, or the failure that stopped it being read
+ */
+function lexChunk(file: string): LexedChunk {
+  const cached = chunkImportCache.get(file);
+  if (cached) return cached;
+
+  let result: LexedChunk;
+  try {
+    result = { imports: parse(readFileSync(file, 'utf-8'), file)[0] };
+  } catch (error: unknown) {
+    result = { error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+
+  chunkImportCache.set(file, result);
+  return result;
+}
+
+/**
+ * Resolve one import specifier to a local chunk the walk can follow
+ *
+ * @param specifier - One lexed import specifier
+ * @param importer - Absolute path of the chunk holding it
+ * @param distRoot - Directory every resolved path must stay inside
+ * @returns The edge to follow, or why this specifier is not followable
+ */
+function resolveImportEdge(
+  specifier: ImportSpecifier,
+  importer: string,
+  distRoot: string,
+): ImportEdge | { unresolved: Omit<UnresolvedImport, 'from'> } | null {
+  // `import.meta.url` is a property access, not a module request.
+  if (specifier.t === ImportType.ImportMeta) return null;
+
+  // A specifier built at runtime — `import('./' + name)` — has no static value.
+  // This is the documented blind spot, not an error.
+  if (specifier.n === undefined) return { unresolved: { specifier: null, reason: 'computed' } };
+
+  const raw = specifier.n;
+  const reach: ImportReach = EAGER_IMPORT_TYPES.has(specifier.t) ? 'eager' : 'dynamic';
+
+  // Cross-origin first, through the same predicate the resolver uses: a
+  // `https://…` specifier is external, not bare, and the walk cannot follow a
+  // graph it has no files for. Emitted chunks contain neither.
+  if (isExternalUrl(raw)) {
+    return { unresolved: { specifier: raw, reason: 'external' } };
+  }
+
+  // A bare specifier means the chunk was not fully bundled; there is no file in
+  // dist/ to size.
+  if (!raw.startsWith('.') && !raw.startsWith('/')) {
+    return { unresolved: { specifier: raw, reason: 'bare' } };
+  }
+
+  let resolved: { path: string; isExternal: boolean };
+  try {
+    resolved = validateAndClassifyAssetUrl(raw, importer, distRoot);
+  } catch {
+    return { unresolved: { specifier: raw, reason: 'outside-dist' } };
+  }
+
+  // Defensive: the two checks above already caught every external form.
+  if (resolved.isExternal) return { unresolved: { specifier: raw, reason: 'external' } };
+
+  // Source maps are fetched only with devtools open, so they are not page weight.
+  if (extname(resolved.path).toLowerCase() === SOURCE_MAP_EXTENSION) return null;
+
+  if (!existsSync(resolved.path)) return { unresolved: { specifier: raw, reason: 'missing' } };
+
+  return { path: resolved.path, reach };
+}
+
+/**
+ * Every followable edge out of one chunk
+ *
+ * @param file - Absolute path to a JS chunk
+ * @param distRoot - Directory every resolved path must stay inside
+ * @param unresolved - Accumulator for specifiers that could not be followed
+ * @returns The edges to walk next
+ */
+function readImportEdges(
+  file: string,
+  distRoot: string,
+  unresolved: UnresolvedImport[],
+): ImportEdge[] {
+  const lexed = lexChunk(file);
+  const from = toDistRelative(file, distRoot);
+
+  if ('error' in lexed) {
+    unresolved.push({ from, specifier: null, reason: 'parse-error' });
+    return [];
+  }
+
+  const edges: ImportEdge[] = [];
+  for (const specifier of lexed.imports) {
+    const edge = resolveImportEdge(specifier, file, distRoot);
+    if (edge === null) continue;
+    if ('unresolved' in edge) unresolved.push({ from, ...edge.unresolved });
+    else edges.push(edge);
+  }
+
+  return edges;
+}
+
+/**
+ * Walk the ESM import graph of emitted chunks from a set of entries
+ *
+ * Emitted chunks are ESM with relative specifiers (`import{x}from"./chunk.js"`),
+ * so the whole graph is reachable from any entry the page fetches directly —
+ * `<script src>` and `<astro-island>` entry attributes alike.
+ *
+ * The EAGER closure is walked to exhaustion before any dynamic edge, so a chunk
+ * reachable both ways is recorded as eager, which is the conservative reading.
+ * Anything past a dynamic `import()` is marked deferred, including its own static
+ * imports: the browser fetches those only once the dynamic chunk loads.
+ *
+ * Termination: `reached` only ever grows and a file is expanded at most once, so
+ * a cyclic chunk graph (`a.js` ⇄ `b.js`) terminates on the second visit.
+ *
+ * @param entries - Absolute paths of the JS files the page fetches directly
+ * @param distRoot - Directory every resolved path must stay inside
+ * @returns Every reachable file with how it is reached, plus unfollowable edges
+ */
+export function walkJsImportGraph(entries: string[], distRoot: string = DIST_PATH): JsGraphWalk {
+  const reached = new Map<string, ImportReach>();
+  const unresolved: UnresolvedImport[] = [];
+  const deferredFrontier: string[] = [];
+
+  const drain = (queue: string[], reach: ImportReach): void => {
+    while (queue.length > 0) {
+      const file = queue.shift()!;
+      // The visited check: also what terminates a cycle.
+      if (reached.has(file)) continue;
+      reached.set(file, reach);
+
+      // A non-JS file (a `.css` specifier, say) is still payload the page fetches,
+      // so it is recorded and categorised by extension like any other asset — it
+      // just has no ESM to lex.
+      if (!JAVASCRIPT_MODULE_EXTENSIONS.has(extname(file).toLowerCase())) continue;
+
+      for (const edge of readImportEdges(file, distRoot, unresolved)) {
+        if (edge.reach === 'eager') queue.push(edge.path);
+        else deferredFrontier.push(edge.path);
+      }
+    }
+  };
+
+  drain([...entries], 'eager');
+  while (deferredFrontier.length > 0) {
+    drain(deferredFrontier.splice(0, deferredFrontier.length), 'dynamic');
+  }
+
+  return { reached, unresolved };
+}
+
+// =============================================================================
+// PAGE DISCOVERY
+// =============================================================================
+
+/** Mutable state threaded through one page's discovery */
+interface DiscoveryState {
+  /** Absolute paths (and external URLs) already sized, so nothing is counted twice */
+  processed: Set<string>;
+  /** CSS files already scanned for `url()` / `@import` — separate from `processed` */
+  visitedCss: Set<string>;
+  /** Every asset found so far, in discovery order */
+  assets: AssetInfo[];
+  /** Build output directory every resolved path must stay inside */
+  distRoot: string;
+}
+
+/** One reference to follow: the URL, the file it was read from, and how it was found */
+interface AssetReference {
+  url: string;
+  /** Absolute path of the file holding the reference — relative URLs resolve against its directory */
+  referrer: string;
+  source: DiscoverySource;
+}
+
+/** An asset reference already resolved to a path (or external URL) */
+interface ResolvedReference {
+  path: string;
+  isExternal: boolean;
+  source: DiscoverySource;
+}
+
+/**
+ * Size one resolved asset, add it to the page, and follow it if it is CSS
+ *
+ * @param state - The page's discovery state
+ * @param resolved - The asset's absolute path or external URL
+ * @returns The asset's absolute path when it is a countable local file, else null
+ */
+async function addResolvedAsset(
+  state: DiscoveryState,
+  resolved: ResolvedReference,
+): Promise<string | null> {
+  const { path: assetPath, isExternal } = resolved;
+
+  if (state.processed.has(assetPath)) return isExternal ? null : assetPath;
+
+  const assetInfo = await getUnifiedAssetInfo(assetPath, isExternal, resolved.source);
+  if (!assetInfo) return null;
+
+  state.assets.push(assetInfo);
+  state.processed.add(assetPath);
+
+  // Follow imported stylesheets and their url() targets. `visitedCss` is a
+  // SEPARATE set from `processed` on purpose: guarding recursion on the same set
+  // that marks an asset counted makes the guard always true at the call site, and
+  // no CSS url() reference is ever followed.
+  if (!isExternal && extname(assetPath).toLowerCase() === '.css') {
+    await extractCssAssets(assetPath, state);
+  }
+
+  return isExternal ? null : assetPath;
+}
+
+/**
+ * Resolve one referenced URL, then size and follow it
+ *
+ * @param state - The page's discovery state
+ * @param ref - The reference to resolve
+ * @returns The asset's absolute path when it is a countable local file, else null
+ */
+async function recordAsset(state: DiscoveryState, ref: AssetReference): Promise<string | null> {
+  let resolved: { path: string; isExternal: boolean };
+
+  try {
+    resolved = validateAndClassifyAssetUrl(ref.url, ref.referrer, state.distRoot);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.warn(
+      `⚠️  Skipping invalid asset URL "${ref.url}" referenced from ${ref.referrer}: ${message}. ` +
+        `Tip: ensure the URL is within dist/ or use http(s) for external assets.`,
+    );
+    return null;
+  }
+
+  return addResolvedAsset(state, { ...resolved, source: ref.source });
+}
+
 /**
  * Recursively extract assets from CSS files
  *
- * Processes CSS files to extract referenced assets, following @import chains recursively.
- * Uses path validation to prevent directory traversal and maintains a processed paths
- * set to avoid infinite loops and duplicate processing.
+ * Follows `url()` targets and `@import` chains, so fonts and background images
+ * that appear nowhere in the HTML are counted. A CSS cycle
+ * (`a.css` → `b.css` → `a.css`) terminates on `visitedCss`.
  *
  * @param cssPath - Absolute path to the CSS file to process
- * @param processedPaths - Set of already processed file paths for deduplication
- * @param allAssets - Array to accumulate found asset information
+ * @param state - The page's discovery state
  */
-async function extractCssAssets(
-  cssPath: string,
-  processedPaths: Set<string>,
-  allAssets: AssetInfo[],
-): Promise<void> {
-  if (processedPaths.has(cssPath)) {
+async function extractCssAssets(cssPath: string, state: DiscoveryState): Promise<void> {
+  if (state.visitedCss.has(cssPath)) return;
+  state.visitedCss.add(cssPath);
+
+  let cssContent: string;
+  try {
+    cssContent = readFileSync(cssPath, 'utf-8');
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.warn(`⚠️  Could not read stylesheet ${cssPath}: ${message}`);
     return;
   }
 
-  const cssContent = readFileSync(cssPath, 'utf-8');
-  const cssUrls = extractCssUrls(cssContent);
+  for (const url of extractCssUrls(cssContent)) {
+    const fetchable = toFetchableUrl(url);
+    if (fetchable === null) continue;
+    await recordAsset(state, { url: fetchable, referrer: cssPath, source: 'css-url' });
+  }
+}
 
-  for (const url of cssUrls) {
-    try {
-      const { path: assetPath, isExternal } = validateAndClassifyAssetUrl(url, cssPath);
+/** What one page's discovery produced */
+export interface PageDiscovery {
+  assets: AssetInfo[];
+  hydration: HydrationSummary;
+}
 
-      if (!processedPaths.has(assetPath)) {
-        const assetInfo = await getUnifiedAssetInfo(assetPath, isExternal);
-        if (assetInfo) {
-          allAssets.push(assetInfo);
-          processedPaths.add(assetPath);
+/** The page being discovered, plus the state accumulating its assets */
+interface PageContext {
+  document: Document;
+  /** Absolute path of the HTML file — the referrer for every markup URL */
+  htmlFile: string;
+  state: DiscoveryState;
+}
 
-          // Recursively process imported CSS files (only for local files)
-          if (!isExternal && extname(assetPath).toLowerCase() === '.css') {
-            await extractCssAssets(assetPath, processedPaths, allAssets);
-          }
-        }
-      }
-    } catch (error: unknown) {
-      // Skip invalid URLs, log for debugging
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.warn(`⚠️  Skipping invalid CSS asset URL: ${url} - ${message}`);
+/**
+ * Record every `<astro-island>` entry and remember which island needs which file
+ *
+ * @param context - The page being discovered
+ * @returns One entry-path list per island, aligned with the island descriptors
+ */
+async function recordIslandEntries(
+  context: PageContext,
+): Promise<{ island: IslandElement; entryPaths: string[] }[]> {
+  const islands = extractIslands(context.document);
+  const recorded: { island: IslandElement; entryPaths: string[] }[] = [];
+
+  for (const island of islands) {
+    const entryPaths: string[] = [];
+    for (const entry of island.entryUrls) {
+      const assetPath = await recordAsset(context.state, {
+        url: entry.url,
+        referrer: context.htmlFile,
+        source: 'island',
+      });
+      if (assetPath !== null) entryPaths.push(assetPath);
     }
+    recorded.push({ island, entryPaths });
+  }
+
+  return recorded;
+}
+
+/**
+ * Record every `<script src>` and return the local JS among them
+ *
+ * @param context - The page being discovered
+ * @returns Absolute paths of the local JS entries the page fetches directly
+ */
+async function recordScriptEntries(context: PageContext): Promise<string[]> {
+  const entryPaths: string[] = [];
+
+  for (const el of Array.from(context.document.querySelectorAll('script[src]'))) {
+    const url = toFetchableUrl(el.getAttribute('src'));
+    if (url === null) continue;
+
+    const assetPath = await recordAsset(context.state, {
+      url,
+      referrer: context.htmlFile,
+      source: 'html',
+    });
+    if (assetPath !== null && JAVASCRIPT_MODULE_EXTENSIONS.has(extname(assetPath).toLowerCase())) {
+      entryPaths.push(assetPath);
+    }
+  }
+
+  return entryPaths;
+}
+
+/**
+ * Size everything the import walk reached that markup did not already cover
+ *
+ * @param state - The page's discovery state
+ * @param walk - The result of walking the page's JS entries
+ */
+async function recordWalkedAssets(state: DiscoveryState, walk: JsGraphWalk): Promise<void> {
+  for (const [assetPath, reach] of walk.reached) {
+    // The walk already resolved and existence-checked every path, so these skip
+    // URL resolution entirely — they are absolute file paths, not URLs.
+    await addResolvedAsset(state, {
+      path: assetPath,
+      isExternal: false,
+      source: reach === 'eager' ? 'import-eager' : 'import-dynamic',
+    });
   }
 }
 
 /**
- * Extract external asset references from HTML
+ * Attribute the walked payload to the island that pulls it in
  *
- * Main function for extracting and processing all external asset references from
- * an HTML file. Handles path validation, deduplication, and recursive CSS processing.
- * Supports both local and external assets with HTTP size fetching.
+ * Islands that share a chunk each carry its full size, flagged `shared` — the
+ * page downloads it once, but neither island works without it, so neither can be
+ * credited with a smaller payload than it actually needs.
  *
- * @param htmlContent - Raw HTML content as a string
- * @param htmlFile - Absolute path to the HTML file (used for resolving relative paths)
- * @returns Promise resolving to array of processed asset information with paths, sizes, and types
+ * @param recorded - Islands and their entry paths, from `recordIslandEntries`
+ * @param sized - Every asset the page discovered, keyed by absolute path
+ * @param distRoot - Build output directory the reported paths are relative to
+ * @returns One payload summary per island, in document order
  */
-async function extractExternalAssets(htmlContent: string, htmlFile: string): Promise<AssetInfo[]> {
-  const assets: AssetInfo[] = [];
-  const processedPaths = new Set<string>(); // Deduplication
-
-  const assetUrls = extractAssetUrls(htmlContent);
-
-  for (const url of assetUrls) {
-    try {
-      const { path: assetPath, isExternal } = validateAndClassifyAssetUrl(url, htmlFile);
-
-      // Skip if already processed (deduplication)
-      if (processedPaths.has(assetPath)) {
-        continue;
-      }
-
-      const assetInfo = await getUnifiedAssetInfo(assetPath, isExternal);
-      if (assetInfo) {
-        assets.push(assetInfo);
-        processedPaths.add(assetPath);
-
-        // Recursively process CSS files for their imports and assets (only for local files)
-        if (!isExternal && extname(assetPath).toLowerCase() === '.css') {
-          await extractCssAssets(assetPath, processedPaths, assets);
-        }
-      }
-    } catch (error: unknown) {
-      // Skip invalid URLs, log for debugging
-      console.warn(
-        `⚠️  Skipping invalid HTML asset URL in ${htmlFile}: ${url}. Reason: ${error instanceof Error ? error.message : 'Unknown error'}. Tip: ensure the URL is within dist/ or use http(s) for external assets.`,
-      );
+function attributeIslandPayloads(
+  recorded: { island: IslandElement; entryPaths: string[] }[],
+  sized: Map<string, AssetInfo>,
+  distRoot: string,
+): IslandPayload[] {
+  const walks = recorded.map((r) => walkJsImportGraph(r.entryPaths, distRoot));
+  const timesNeeded = new Map<string, number>();
+  for (const walk of walks) {
+    for (const file of walk.reached.keys()) {
+      timesNeeded.set(file, (timesNeeded.get(file) ?? 0) + 1);
     }
   }
 
-  return assets;
+  return recorded.map(({ island, entryPaths }, index) => {
+    const payload: IslandPayload = {
+      uid: island.uid,
+      componentExport: island.componentExport,
+      client: island.client,
+      entries: entryPaths.map((entry) => toDistRelative(entry, distRoot)),
+      rawSize: 0,
+      transferSize: 0,
+      eagerTransferSize: 0,
+      dynamicTransferSize: 0,
+      files: [],
+    };
+
+    for (const [file, reach] of walks[index]!.reached) {
+      const asset = sized.get(file);
+      if (!asset) continue;
+
+      payload.rawSize += asset.rawSize ?? 0;
+      payload.transferSize += asset.transferSize;
+      if (reach === 'eager') payload.eagerTransferSize += asset.transferSize;
+      else payload.dynamicTransferSize += asset.transferSize;
+      payload.files.push({
+        file: toDistRelative(file, distRoot),
+        reach,
+        transferSize: asset.transferSize,
+        shared: (timesNeeded.get(file) ?? 0) > 1,
+      });
+    }
+
+    return payload;
+  });
+}
+
+/**
+ * Discover every asset one page causes the browser to fetch
+ *
+ * Markup first, then island entries, then the transitive import graph of both —
+ * deduplicated by absolute path throughout, so a chunk reached three ways is
+ * sized once.
+ *
+ * @param htmlContent - Raw HTML content as a string
+ * @param htmlFile - Absolute path to the HTML file (used for resolving relative paths)
+ * @param distRoot - Build output directory every resolved path must stay inside
+ * @returns The page's assets and its island payload breakdown
+ */
+export async function extractExternalAssets(
+  htmlContent: string,
+  htmlFile: string,
+  distRoot: string = DIST_PATH,
+): Promise<PageDiscovery> {
+  const state: DiscoveryState = {
+    processed: new Set(),
+    visitedCss: new Set(),
+    assets: [],
+    distRoot,
+  };
+  const context: PageContext = {
+    document: new JSDOM(htmlContent).window.document,
+    htmlFile,
+    state,
+  };
+
+  // JS entries first: they are sized as ordinary markup/island references here,
+  // and are also the roots the import walk starts from below.
+  const scriptEntries = await recordScriptEntries(context);
+  const islandEntries = await recordIslandEntries(context);
+
+  for (const url of extractAssetUrls(context.document)) {
+    await recordAsset(state, { url, referrer: htmlFile, source: 'html' });
+  }
+
+  const entries = [...scriptEntries, ...islandEntries.flatMap((r) => r.entryPaths)];
+  const walk = walkJsImportGraph(entries, distRoot);
+  await recordWalkedAssets(state, walk);
+
+  const sized = new Map(state.assets.filter((a) => !a.external).map((a) => [a.path, a]));
+
+  // PAGE-WIDE totals: `entries` above includes `<script src>` chunks, so these
+  // are the whole page's import-graph payload, not the islands' share of it.
+  let walkedEagerTransferSize = 0;
+  let walkedDynamicTransferSize = 0;
+  for (const [file, reach] of walk.reached) {
+    const asset = sized.get(file);
+    if (!asset) continue;
+    if (reach === 'eager') walkedEagerTransferSize += asset.transferSize;
+    else walkedDynamicTransferSize += asset.transferSize;
+  }
+
+  return {
+    assets: state.assets,
+    hydration: {
+      islandCount: islandEntries.length,
+      walkedEagerTransferSize,
+      walkedDynamicTransferSize,
+      islands: attributeIslandPayloads(islandEntries, sized, distRoot),
+      unresolvedImports: walk.unresolved,
+    },
+  };
 }
 
 /**
@@ -1228,8 +1901,12 @@ async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
   const htmlBuffer = readFileSync(htmlFile);
   const html = measureCompressible(htmlBuffer);
 
-  // Extract external assets (now async)
-  const externalAssets = await extractExternalAssets(htmlBuffer.toString('utf-8'), htmlFile);
+  // Discover everything the page fetches: markup, CSS url() chains, island
+  // entries, and the transitive import graph of every JS entry.
+  const { assets: externalAssets, hydration } = await extractExternalAssets(
+    htmlBuffer.toString('utf-8'),
+    htmlFile,
+  );
   const categorizedAssets = categorizeAssets(externalAssets);
 
   // Calculate totals — the document plus every asset it pulls in
@@ -1255,6 +1932,7 @@ async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
     pagePath,
     htmlFile,
     assets,
+    hydration,
     budget,
     violations: computeViolations(assets, budget),
   };
@@ -1294,6 +1972,8 @@ interface PerformanceBudgetReport {
       html: AssetSizes;
       external: Record<string, CategoryTotals & { files: ReportedAsset[] }>;
     };
+    /** Island payload attributed per island, plus the eager/deferred split */
+    hydration: HydrationSummary;
     budget: PageBudgetConfig;
   }[];
 }
@@ -1307,7 +1987,7 @@ interface PerformanceBudgetReport {
 function toReportedAsset(asset: AssetInfo): ReportedAsset {
   const { path: assetPath, ...rest } = asset;
   return {
-    file: asset.external ? assetPath : relative(DIST_PATH, assetPath).split(path.sep).join('/'),
+    file: asset.external ? assetPath : toDistRelative(assetPath),
     ...rest,
   };
 }
@@ -1354,6 +2034,7 @@ function generateReport(analyses: PageAnalysis[]): PerformanceBudgetReport {
           ]),
         ),
       },
+      hydration: analysis.hydration,
       budget: analysis.budget,
     })),
   };
@@ -1497,6 +2178,7 @@ function displayPageAnalysis(analysis: PageAnalysis): void {
 
   console.log(rule('└', '┴', '┘'));
   displayTableLegend(analysis);
+  displayHydrationBreakdown(analysis.hydration);
 
   // Show violations summary
   if (analysis.violations.length > 0) {
@@ -1528,6 +2210,57 @@ function displayTableLegend(analysis: PageAnalysis): void {
   if (totals.estimatedCount > 0) {
     console.log(
       `   ${CELL_MARKERS.ESTIMATE} transfer size includes a fallback estimate for ${totals.estimatedCount} asset(s) whose size could not be fetched`,
+    );
+  }
+}
+
+/**
+ * Print the page's import-graph payload, what each island costs, and what the
+ * walk could not follow
+ *
+ * The graph line is PAGE-WIDE — it covers `<script src>` chunks as well as
+ * island entries — so it gets its own line rather than being presented as island
+ * payload. Per-island figures below it overlap when islands share a chunk, so
+ * they are shown as what each island needs rather than as a partition of
+ * anything.
+ */
+function displayHydrationBreakdown(hydration: HydrationSummary): void {
+  const { walkedEagerTransferSize, walkedDynamicTransferSize } = hydration;
+
+  if (walkedEagerTransferSize > 0 || walkedDynamicTransferSize > 0) {
+    console.log(
+      `   Import graph (whole page): ${formatBytes(walkedEagerTransferSize)} eager` +
+        ` + ${formatBytes(walkedDynamicTransferSize)} deferred`,
+    );
+  }
+
+  if (hydration.islandCount > 0) {
+    console.log(`   ${hydration.islandCount} island(s), each with everything it needs:`);
+    hydration.islands.forEach((island) => {
+      const name = island.componentExport ?? island.uid;
+      const directive = island.client ? ` [client:${island.client}]` : '';
+      const shared = island.files.filter((f) => f.shared).length;
+      console.log(
+        `     • ${name}${directive} ${formatBytes(island.transferSize)}` +
+          ` across ${island.files.length} file(s)` +
+          ` — eager ${formatBytes(island.eagerTransferSize)},` +
+          ` deferred ${formatBytes(island.dynamicTransferSize)}` +
+          (shared > 0 ? `, ${shared} shared with another island` : ''),
+      );
+    });
+  }
+
+  if (hydration.unresolvedImports.length > 0) {
+    const reasons = new Map<string, number>();
+    hydration.unresolvedImports.forEach((entry) => {
+      reasons.set(entry.reason, (reasons.get(entry.reason) ?? 0) + 1);
+    });
+    const summary = Array.from(reasons)
+      .map(([reason, count]) => `${count} ${reason}`)
+      .join(', ');
+    console.log(
+      `   ⚠️  ${hydration.unresolvedImports.length} import(s) not followed (${summary})` +
+        ` — payload behind them is NOT counted; see the JSON report`,
     );
   }
 }

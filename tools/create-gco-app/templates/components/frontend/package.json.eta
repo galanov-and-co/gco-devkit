@@ -75,6 +75,7 @@
     "daisyui": "catalog:",
     "dotenv": "catalog:",
     "dotenv-cli": "catalog:",
+    "es-module-lexer": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-astro": "catalog:",
