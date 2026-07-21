@@ -524,8 +524,8 @@ function frontendChecks(
         // Attribute the failure to the flipped island assertion, not an
         // incidental one. The mutator flips the expected button text to
         // `Count: 999`, so the render assertion fails against the real
-        // `Count: 0`; the injected value surfaces in the reporter's diff. A
-        // wrong grep would false-FAIL this negative.
+        // `Count: 0`; the injected value surfaces in the reporter's diff.
+        // Matching the wrong string would false-FAIL this negative.
         expect(
           result.output.includes('Count: 999'),
           `the failure must be the broken island render assertion (expected ` +
