@@ -24,12 +24,20 @@ on:
         description: 'Android API level for the emulator — keep it equal to the SDK the app targets'
         required: false
         type: string
-        # MUST track catalog:mobile's Expo SDK targetSdkVersion (SDK 57 → 36).
-        # Android gates its behavior changes on targetSdk >= X AND device OS >= X,
-        # so an emulator below the app's targetSdk silently cannot execute them —
-        # a targetSdk-36 app on an API 34 image never exercises the Android 15/16
-        # opt-in behaviors (edge-to-edge enforcement, window insets, 16 KB pages).
-        # That is a coverage hole, not a slower test. Raise this with the SDK bump.
+        # MUST equal the targetSdk of the pinned React Native, which is declared in
+        # react-native/gradle/libs.versions.toml and re-exported by Expo's root
+        # Gradle plugin. `react-native` is pinned EXACTLY in catalog:mobile at
+        # tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml (NOT the repo-root
+        # pnpm-workspace.yaml, which has no `mobile` catalog).
+        #
+        # Android gates its behavior changes on targetSdk >= X AND device OS >= X, so an
+        # emulator below the app's targetSdk silently cannot execute them — a targetSdk-36
+        # app on an API 34 image never exercises the Android 15/16 opt-in behaviors
+        # (edge-to-edge enforcement, window-inset handling). A coverage hole, not a slower
+        # test.
+        #
+        # Do not hand-sync this: android-api-level.test.ts derives targetSdk from the
+        # pinned RN package and fails when this default drifts from it.
         default: '36'
     secrets:
       PACKAGES_READ_TOKEN:
@@ -61,10 +69,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # JDK 17 is what React Native (0.86, catalog:mobile) and Expo's own
-      # environment setup prescribe for Gradle builds — both warn that HIGHER
-      # JDKs break the build. This is a requirement, not a floor: do not raise
-      # it until the pinned RN/Expo versions ask for it.
+      # JDK 17 is the version the pinned stack is developed and tested against:
+      # React Native's setup docs prescribe 17 and warn you "may encounter problems
+      # using higher JDK versions", and Expo's environment setup installs 17. It is
+      # AGP's floor, not a ceiling — RN 0.86 builds with AGP 8.12 (see
+      # react-native/gradle/libs.versions.toml), which supports JDK 17 as its MINIMUM
+      # and runs on newer JDKs — so a higher JDK is not categorically broken, just
+      # unvalidated here. Keep 17 until the pinned RN/Expo move; do not raise it
+      # unilaterally.
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
