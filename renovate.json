@@ -9,6 +9,12 @@
       "enabled": true,
       "groupName": "expo-sdk",
       "groupSlug": "expo-sdk"
+    },
+    {
+      "description": "DO NOT RE-ENABLE. The `react-native` devDependency in tools/create-gco-app/package.json is not a real dependency of the CLI: it is a MIRROR of the catalog:mobile pin, present only so android-api-level.test.ts can read the authoritative targetSdk (react-native/gradle/libs.versions.toml) offline and assert the E2E emulator's api-level matches it. catalog:mobile is the source of truth and moves only on a deliberate SDK bump, so this mirror must move only with it — by a human, in the same change. Left to the shared preset it matches neither the Expo freeze (matchDepTypes pnpm.catalog.mobile) nor the expo-sdk regrouping above (both scoped to the template's pnpm-workspace.yaml), so it falls through to 'npm non-major dependencies' and Renovate bumps the mirror on its own weekly schedule while the catalog stays frozen — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing it here is the fix; the guard still catches any desync.",
+      "matchFileNames": ["tools/create-gco-app/package.json"],
+      "matchPackageNames": ["react-native"],
+      "enabled": false
     }
   ]
 }

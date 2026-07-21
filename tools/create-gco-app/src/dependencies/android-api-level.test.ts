@@ -35,18 +35,20 @@ const WORKFLOW_PATH = path.join(
 );
 
 /**
- * Locate the installed react-native's Gradle version catalog. Resolved by path
- * rather than `require.resolve` because the file sits outside the package's
+ * Locate the INSTALLED react-native. Resolved by path rather than
+ * `require.resolve` because the Gradle catalog sits outside the package's
  * `exports` map. Missing means the devDependency is gone — fail loudly; a guard
  * that silently skips is worse than no guard.
  */
-function resolveGradleVersionCatalog(): string {
+function resolveReactNativeDir(): string {
   const candidates = [
-    path.join(PACKAGE_ROOT, 'node_modules/react-native/gradle/libs.versions.toml'),
-    path.join(REPO_ROOT, 'node_modules/react-native/gradle/libs.versions.toml'),
+    path.join(PACKAGE_ROOT, 'node_modules/react-native'),
+    path.join(REPO_ROOT, 'node_modules/react-native'),
   ];
 
-  const found = candidates.find((candidate) => existsSync(candidate));
+  const found = candidates.find((candidate) =>
+    existsSync(path.join(candidate, 'gradle/libs.versions.toml')),
+  );
   if (!found) {
     throw new Error(
       'Unable to locate react-native/gradle/libs.versions.toml. The `react-native` ' +
@@ -59,14 +61,31 @@ function resolveGradleVersionCatalog(): string {
   return found;
 }
 
+async function readInstalledReactNativeVersion(): Promise<string> {
+  const content = await readFile(
+    path.join(resolveReactNativeDir(), 'package.json'),
+    'utf-8',
+  );
+  const { version } = JSON.parse(content) as { version?: string };
+
+  if (!version) {
+    throw new Error(
+      `No \`version\` in ${path.join(resolveReactNativeDir(), 'package.json')}.`,
+    );
+  }
+
+  return version;
+}
+
 async function readPinnedTargetSdk(): Promise<string> {
-  const content = await readFile(resolveGradleVersionCatalog(), 'utf-8');
+  const catalogPath = path.join(resolveReactNativeDir(), 'gradle/libs.versions.toml');
+  const content = await readFile(catalogPath, 'utf-8');
   const targetSdk = /^\s*targetSdk\s*=\s*"([^"]+)"/m.exec(content)?.[1];
 
   if (!targetSdk) {
     throw new Error(
-      `No \`targetSdk\` key in ${resolveGradleVersionCatalog()}. React Native moved or ` +
-        'renamed it; re-derive this guard against the new source rather than hardcoding a level.',
+      `No \`targetSdk\` key in ${catalogPath}. React Native moved or renamed it; ` +
+        're-derive this guard against the new source rather than hardcoding a level.',
     );
   }
 
@@ -134,6 +153,18 @@ describe('Android E2E emulator api-level — derived from the pinned React Nativ
       'the local react-native devDependency must equal catalog:mobile — otherwise this ' +
         'guard reads the targetSdk of a version scaffolded apps do not use. On an SDK ' +
         'bump, move both.',
+    ).toBe(catalogPin);
+
+    // Declared == declared proves nothing on its own: the targetSdk below is read
+    // from what is INSTALLED. Without this, bumping the catalog AND the
+    // devDependency together but not reinstalling leaves the guard reading the
+    // previous version's targetSdk, green-lighting an unchanged api-level — a
+    // vacuous pass. CI is immune (`pnpm install --frozen-lockfile`); a developer
+    // running tests over a stale node_modules is not, and is exactly who this helps.
+    expect(
+      await readInstalledReactNativeVersion(),
+      'the INSTALLED react-native must equal catalog:mobile — node_modules is stale, so ' +
+        'the targetSdk assertion below would read the wrong version. Run `pnpm install`.',
     ).toBe(catalogPin);
   });
 
