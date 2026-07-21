@@ -164,6 +164,20 @@ interface HookSpec {
     readonly violatingContent: string;
     readonly nonMatching: string;
     readonly nonMatchingContent: string;
+    /**
+     * Optional companion files written next to `matching` on the write-paths
+     * that stage the probe (FIRES + BLOCKS), keyed by worktree-relative path →
+     * file content. Needed when the hook validates the WHOLE project rather
+     * than only the staged file: `main-performance-budgets` runs `pnpm run
+     * build`, whose astro OG endpoint enforces a build-time invariant
+     * (`assertEveryAstroPageHasMeta`, `src/og/shared/assert-page-meta.ts`) that
+     * THROWS for any `src/pages/*.astro` page lacking a co-located
+     * `_<page>.meta.ts` sibling. Without the sibling the build short-circuits
+     * at the OG-meta gate and the performance-budget assertion never runs. The
+     * companion files are written to the worktree (the astro build globs the
+     * filesystem via `import.meta.glob`), not staged.
+     */
+    readonly siblings?: Readonly<Record<string, string>>;
   };
   /** Whether `stage_fixed: true` re-stages an auto-fixed payload. */
   readonly stageFixed?: boolean;
@@ -517,6 +531,32 @@ function buildPerfBudgetBreachingPage(): string {
 }
 
 /**
+ * The co-located OG-metadata sibling for the `t3-perf-probe.astro` page.
+ *
+ * Mirrors the scaffold template `templates/components/frontend/src/pages/
+ * _index.meta.ts.eta` (an `import type { PageMeta }` then `export const meta =
+ * { title, description } satisfies PageMeta`), with literal strings instead of
+ * `.eta` placeholders. `assertEveryAstroPageHasMeta` only checks the sibling
+ * EXISTS (not its content), but the module is type-checked/built alongside the
+ * page, so it satisfies the `PageMeta` shape (`{ title, description }`). Written
+ * next to the probe page on the FIRES + BLOCKS write-paths (via
+ * `fixture.siblings`) so the build's OG-meta gate clears and the
+ * performance-budget assertion actually runs.
+ */
+const PERF_PROBE_META_TS = [
+  "import type { PageMeta } from '@/utils/og-image-options.ts';",
+  '',
+  'export const meta = {',
+  "  title: 'T3 perf probe',",
+  "  description:",
+  "    'T3 lefthook performance-budget probe page — co-located OG metadata " +
+    "sibling so the astro build OG-meta gate clears and the budget assertion " +
+    "runs.',",
+  '} satisfies PageMeta;',
+  '',
+].join('\n');
+
+/**
  * The hook table — one entry PER hook the full-stack scaffold's
  * `lefthook.yml` emits (per `src/scaffold/project-files/lefthook.ts`).
  *
@@ -767,6 +807,14 @@ const HOOKS: readonly HookSpec[] = [
       violatingContent: buildPerfBudgetBreachingPage(),
       nonMatching: 'docs/t3-perf-noop.md',
       nonMatchingContent: '# t3 perf no-op\n',
+      // The hook runs `pnpm run build`; the astro OG endpoint's build-time
+      // `assertEveryAstroPageHasMeta` invariant throws for any `src/pages`
+      // `.astro` page without a co-located `_<page>.meta.ts` sibling. Ship the
+      // sibling so the build clears the OG-meta gate and reaches the
+      // `pnpm performance:build:budgets` assertion this hook exists to test.
+      siblings: {
+        'frontend/main/src/pages/_t3-perf-probe.meta.ts': PERF_PROBE_META_TS,
+      },
     },
   },
   // ── globless pre-push: gco-doctor ──────────────────────────────────────────
@@ -1133,6 +1181,24 @@ function hookProtocol(mode: GenerationMode): void {
 // ─── Dimension test registrars (§6.5) ────────────────────────────────────────
 
 /**
+ * Write a fixture's optional companion files (`fixture.siblings`) to the
+ * worktree. Used on the write-paths that stage the probe (FIRES + BLOCKS) so a
+ * hook whose command validates the WHOLE project — not just the staged file —
+ * sees the extra files it needs. The lone consumer today is
+ * `main-performance-budgets`, whose `pnpm run build` fails the astro OG-meta
+ * invariant unless the probe page ships its `_<page>.meta.ts` sibling. A no-op
+ * for every fixture that declares no siblings.
+ */
+async function writeFixtureSiblings(
+  worktree: string,
+  fixture: NonNullable<HookSpec['fixture']>,
+): Promise<void> {
+  for (const [relPath, content] of Object.entries(fixture.siblings ?? {})) {
+    await writeWorktreeFile(worktree, relPath, content);
+  }
+}
+
+/**
  * Globbed pre-commit / pre-push hooks: FIRES, BLOCKS, NO-OP-SAFE, optionally
  * STAGE_FIXED. All tests use the SAME `matching` and `nonMatching` paths so the
  * baseline reset (between tests) is the only state-restoring step.
@@ -1172,6 +1238,9 @@ function registerGlobbedHookTests(
         content = fixture.cleanContent;
       }
       await writeWorktreeFile(worktree, fixture.matching, content);
+      // Some hooks (e.g. `main-performance-budgets`) build the whole project;
+      // ship any declared companion files so the build's OG-meta gate clears.
+      await writeFixtureSiblings(worktree, fixture);
       await gitStage(worktree, [fixture.matching]);
 
       // `--force` lets pre-push hooks run without a "files being pushed" diff
@@ -1213,6 +1282,9 @@ function registerGlobbedHookTests(
         // in both modes) something to drift against.
         const content = fixture.violatingContent;
         await writeWorktreeFile(worktree, fixture.matching, content);
+        // Same companion-file concern as FIRES: for whole-project hooks the
+        // build must clear its OG-meta gate to reach the real violation.
+        await writeFixtureSiblings(worktree, fixture);
         await gitStage(worktree, [fixture.matching]);
 
         const result = await lefthookRunForced(

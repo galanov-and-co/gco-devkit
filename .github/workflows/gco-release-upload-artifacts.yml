@@ -179,4 +179,3 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:${{ steps.meta.outputs.version }}
-            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:latest
