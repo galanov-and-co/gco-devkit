@@ -1,7 +1,8 @@
 /**
- * Shared payload generator for the two `performance:page-weight` Phase-3
- * negatives — `mutateFrontendPerfBudget` (t3-frontend-checks) and
- * `buildPerfBudgetBreachingPage` (t3-lefthook).
+ * Shared payload generators for the `performance:page-weight` Phase-3
+ * negatives — `mutateFrontendPerfBudget` (t3-frontend-checks),
+ * `buildPerfBudgetBreachingPage` (t3-lefthook) and, on the island-graph axis,
+ * `mutateFrontendIslandPayload` (t3-frontend-checks).
  *
  * WHY THIS EXISTS. Both negatives used to inflate a page with one identical
  * paragraph repeated 6000 times: 780,000 B / 738,000 B on disk. That breached
@@ -21,13 +22,17 @@
  * byte-identical content and a failure is reproducible.
  *
  * HOW IT IS SIZED. Against the LIVE template budgets, not a hard-coded number:
- * the target is `BREACH_FACTOR x` the `/*` total budget, and the generator
- * measures its own gzip -9 output and grows until it reaches that target. A
- * future re-baseline therefore re-sizes both negatives instead of quietly
- * re-vacuating them, and the breach is true by construction rather than by a
- * comment asserting it. `total` is the right budget to size against because it
- * is the largest — a payload over the total is over every category it lands in
- * as well, including `document`.
+ * the target is `BREACH_FACTOR x` a named `/*` category budget, and the
+ * generator measures its own gzip -9 output and grows until it reaches that
+ * target. A future re-baseline therefore re-sizes every negative instead of
+ * quietly re-vacuating it, and the breach is true by construction rather than by
+ * a comment asserting it.
+ *
+ * WHICH BUDGET EACH PAYLOAD IS SIZED AGAINST. The document payloads use `total`
+ * because it is the largest — a payload over the total is over every category it
+ * lands in as well, including `document`. The island payload uses `script`,
+ * because that negative exists to prove island JS is gated *as javascript*, and
+ * sizing it against `total` would leave which budget caught it ambiguous.
  */
 
 import { readFileSync } from 'node:fs';
@@ -72,23 +77,32 @@ interface LighthouseBudgetFile {
   readonly resourceSizes?: readonly { resourceType: string; budget: number }[];
 }
 
-/** The `/*` total budget in bytes, read from the template budgets file. */
-export function totalTransferBudgetBytes(): number {
+/**
+ * One `/*` default budget in BYTES, read from the template budgets file.
+ *
+ * @param resourceType - a Lighthouse `resourceType` (`total`, `script`, …)
+ */
+export function defaultTransferBudgetBytes(resourceType: string): number {
   const budgets = JSON.parse(
     readFileSync(BUDGETS_FILE, 'utf-8'),
   ) as LighthouseBudgetFile[];
   const defaults = budgets.find((entry) => entry.path === '/*');
-  const total = defaults?.resourceSizes?.find(
-    (size) => size.resourceType === 'total',
+  const budget = defaults?.resourceSizes?.find(
+    (size) => size.resourceType === resourceType,
   )?.budget;
 
-  if (total === undefined) {
+  if (budget === undefined) {
     throw new Error(
-      `No default ("/*") "total" resourceSize in ${BUDGETS_FILE} — the ` +
-        `performance-budget negatives cannot be sized against the real gate.`,
+      `No default ("/*") "${resourceType}" resourceSize in ${BUDGETS_FILE} — ` +
+        `the performance-budget negatives cannot be sized against the real gate.`,
     );
   }
-  return total * KB;
+  return budget * KB;
+}
+
+/** The `/*` total budget in bytes, read from the template budgets file. */
+export function totalTransferBudgetBytes(): number {
+  return defaultTransferBudgetBytes('total');
 }
 
 /** gzip -9: the exact encoding the checker denominates budgets in. */
@@ -133,31 +147,28 @@ function wrapAsParagraphs(payload: string): string {
   return paragraphs.join('\n') + '\n';
 }
 
-let cachedMarkup: string | undefined;
-
 /**
- * Markup whose gzip -9 size is at least `BREACH_FACTOR x` the total page-weight
- * budget. Memoized — both negatives and every repeat call share one payload.
+ * Grow a rendered payload until its own gzip -9 output reaches `target`.
  *
  * The loop measures rather than assumes: base64's compression ratio is stable
  * today, but an encoder change that made it compress better would otherwise
  * shrink the breach without anything failing.
+ *
+ * @param target - required gzip -9 size of the rendered result, in bytes
+ * @param render - wraps `byteCount` PRNG bytes of base64 into the final text
  */
-export function buildBudgetBreachingMarkup(): string {
-  if (cachedMarkup !== undefined) return cachedMarkup;
-
-  const target = totalTransferBudgetBytes() * BREACH_FACTOR;
+function growToTarget(
+  target: number,
+  render: (payload: string) => string,
+): string {
   // base64 inflates 4/3 and gzip reclaims ~3/4 of that, so bytes-in is very
   // close to transfer-bytes-out. One pass normally suffices.
   let byteCount = target;
 
   for (let pass = 0; pass < MAX_SIZING_PASSES; pass += 1) {
-    const markup = wrapAsParagraphs(highEntropyBase64(byteCount));
-    const measured = transferSize(markup);
-    if (measured >= target) {
-      cachedMarkup = markup;
-      return markup;
-    }
+    const text = render(highEntropyBase64(byteCount));
+    const measured = transferSize(text);
+    if (measured >= target) return text;
     byteCount = Math.ceil((byteCount * target * 1.05) / measured);
   }
 
@@ -165,4 +176,66 @@ export function buildBudgetBreachingMarkup(): string {
     `Could not generate a payload reaching ${target} B gzip -9 in ` +
       `${MAX_SIZING_PASSES} passes — the entropy source is compressing.`,
   );
+}
+
+let cachedMarkup: string | undefined;
+
+/**
+ * Markup whose gzip -9 size is at least `BREACH_FACTOR x` the total page-weight
+ * budget. Memoized — both negatives and every repeat call share one payload.
+ */
+export function buildBudgetBreachingMarkup(): string {
+  cachedMarkup ??= growToTarget(
+    totalTransferBudgetBytes() * BREACH_FACTOR,
+    wrapAsParagraphs,
+  );
+  return cachedMarkup;
+}
+
+/**
+ * Name of the payload module the island-graph negative writes into the counter
+ * module, without extension. One constant so the file the mutator WRITES and the
+ * specifier of the dynamic `import()` it INJECTS cannot drift apart.
+ */
+export const ISLAND_PAYLOAD_MODULE = 't3-island-payload';
+
+let cachedIslandModule: string | undefined;
+
+/**
+ * A TypeScript module whose gzip -9 source size is at least `BREACH_FACTOR x`
+ * the `script` budget — the payload the island-graph negative hangs off the
+ * `Counter` island's import graph.
+ *
+ * SIZED AGAINST `script`, NOT `total`. The point of that negative is to prove
+ * island payload is gated *as javascript*, so the breach has to be big enough
+ * to fail the `script` category on its own; sizing against `total` would leave
+ * it ambiguous which budget caught it. `BREACH_FACTOR x` keeps the margin wide
+ * enough that a future re-baseline re-sizes the fixture instead of quietly
+ * re-vacuating it.
+ *
+ * WHY THE PAYLOAD IS A FUNCTION, NOT A BARE CONSTANT. Rollup drops an exported
+ * constant nothing reads. The checksum loop reads every character, so the
+ * literal survives tree-shaking and minification into the emitted chunk.
+ *
+ * Memoized — the growth loop runs once per process.
+ */
+export function buildIslandPayloadModule(): string {
+  cachedIslandModule ??= growToTarget(
+    defaultTransferBudgetBytes('script') * BREACH_FACTOR,
+    (payload) =>
+      [
+        '// Phase-3 negative fixture — high-entropy island payload.',
+        `export const ISLAND_PAYLOAD = ${JSON.stringify(payload)};`,
+        '',
+        'export function islandPayloadChecksum(seed: number): number {',
+        '  let sum = seed;',
+        '  for (let i = 0; i < ISLAND_PAYLOAD.length; i += 1) {',
+        '    sum = (sum + ISLAND_PAYLOAD.charCodeAt(i)) % 997;',
+        '  }',
+        '  return sum;',
+        '}',
+        '',
+      ].join('\n'),
+  );
+  return cachedIslandModule;
 }

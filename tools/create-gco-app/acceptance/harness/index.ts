@@ -183,8 +183,14 @@ export {
   countSemgrepScanned,
   countFilesRecursive,
   isDir,
+  readNewestPageWeightReport,
+  pageWeightPage,
   scenarioCheckMatrix,
   fullCheckMatrix,
+  type PageWeightCategory,
+  type PageWeightIsland,
+  type PageWeightPage,
+  type PageWeightReport,
   type T3Check,
 } from './t3.js';
 
@@ -195,7 +201,10 @@ export * as mutations from './t3-mutations.js';
 // breach the budget with (the lefthook fixture builds its page directly).
 export {
   buildBudgetBreachingMarkup,
+  buildIslandPayloadModule,
+  defaultTransferBudgetBytes,
   totalTransferBudgetBytes,
+  ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
 
 // §6.5 — real-git-repo helpers for the lefthook hook test protocol.
