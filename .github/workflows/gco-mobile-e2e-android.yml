@@ -21,10 +21,16 @@ on:
         required: true
         type: string
       api-level:
-        description: 'Android API level for the emulator'
+        description: 'Android API level for the emulator — keep it equal to the SDK the app targets'
         required: false
         type: string
-        default: '34'
+        # MUST track catalog:mobile's Expo SDK targetSdkVersion (SDK 57 → 36).
+        # Android gates its behavior changes on targetSdk >= X AND device OS >= X,
+        # so an emulator below the app's targetSdk silently cannot execute them —
+        # a targetSdk-36 app on an API 34 image never exercises the Android 15/16
+        # opt-in behaviors (edge-to-edge enforcement, window insets, 16 KB pages).
+        # That is a coverage hole, not a slower test. Raise this with the SDK bump.
+        default: '36'
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -55,6 +61,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # JDK 17 is what React Native (0.86, catalog:mobile) and Expo's own
+      # environment setup prescribe for Gradle builds — both warn that HIGHER
+      # JDKs break the build. This is a requirement, not a floor: do not raise
+      # it until the pinned RN/Expo versions ask for it.
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
@@ -87,6 +97,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # `arch` describes the RUNNER, not the developer's laptop: GitHub-hosted
+      # ubuntu-latest is x86_64, so only an x86_64 image gets KVM acceleration
+      # here. Apple Silicon developers needing arm64-v8a locally is a separate
+      # environment — it is not a reason to change this.
       - name: Run Maestro flows on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
