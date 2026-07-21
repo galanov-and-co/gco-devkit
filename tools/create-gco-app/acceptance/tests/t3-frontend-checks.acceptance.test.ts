@@ -527,7 +527,7 @@ function frontendChecks(
         // `Count: 0`; the injected value surfaces in the reporter's diff. A
         // wrong grep would false-FAIL this negative.
         expect(
-          /Count: 999/.test(result.output),
+          result.output.includes('Count: 999'),
           `the failure must be the broken island render assertion (expected ` +
             `button text "Count: 999"):\n` + result.output.slice(-2000),
         ).toBe(true);

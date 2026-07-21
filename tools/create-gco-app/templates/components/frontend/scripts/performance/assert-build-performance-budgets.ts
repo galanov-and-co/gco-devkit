@@ -4,10 +4,49 @@
  * Per-Page Performance Budget Checker
  *
  * This script checks if individual pages meet performance budgets by analyzing:
- *  - HTML file size
+ *  - HTML document size
  *  - Referenced external assets (JavaScript, CSS, images, etc.)
  *  - Per-page budgets with fallback to defaults
  *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * UNITS — budgets gate on TRANSFER size, not bytes on disk.
+ *
+ * Every asset carries two numbers:
+ *   - `rawSize`      bytes on disk (`null` for external assets, see below)
+ *   - `transferSize` bytes on the wire — what a browser actually downloads
+ *
+ * `transferSize = min(rawSize, gzip -9)` for compressible content types
+ * (.js .css .html .svg .json .xml .txt .webmanifest) and `rawSize` for everything
+ * else — images, fonts and media are already compressed formats that hosts serve
+ * as-is, and an unknown extension is treated as raw so the gate over-counts rather
+ * than under-counts.  The `min()` is not cosmetic: gzip adds ~18-20 B of framing,
+ * so a file below roughly 100 B gets LARGER compressed, and real CDNs apply a
+ * compression min-length threshold for exactly that reason.
+ *
+ * gzip -9 is the reproducible reference encoding, not a worst case: it is the
+ * SMALLEST gzip output, and a host on nginx defaults (level 1) ships measurably
+ * more.  Budget headroom is what absorbs that spread.  brotli -11 is computed as
+ * an informational figure only and never gates anything.
+ *
+ * Compression is decided per content type but budgets are grouped by category,
+ * and the two do not line up: `.svg` lands in `images`, while `.json`, `.xml`,
+ * `.txt` and `.webmanifest` land in `other`.  Those categories — and `total` —
+ * are therefore mixed-unit.
+ *
+ * Each file is compressed independently, mirroring one HTTP response per chunk;
+ * a page total is the sum of per-file transfer sizes, never the compressed size
+ * of the concatenation.  Sizes are cached per absolute path, so a chunk shared by
+ * ten pages is compressed once per run.
+ *
+ * External assets report the fetched `content-length` as `transferSize` and
+ * `rawSize: null` — undici sends `accept-encoding` by default, so that figure is
+ * usually already a transfer size and must not be echoed as a raw one.  The
+ * fallback estimates used when a size cannot be determined are transfer-denominated
+ * for the same reason.
+ *
+ * NOTE: the numbers in performance-budgets.json have not yet been re-baselined
+ * into transfer units.  Until they are, the gate is strictly more permissive than
+ * it was when both sides were raw.
  * ─────────────────────────────────────────────────────────────────────────────
  * ISLAND HYDRATION JS IS NOT MEASURED HERE — and why the `script` budget in
  * performance-budgets.json is intentionally NOT ratcheted to Svelte size.
@@ -43,6 +82,7 @@ import { readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'f
 import { JSDOM } from 'jsdom';
 import { extname, join, relative, resolve } from 'path';
 import * as path from 'path';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 
 import {
   getPageBudget,
@@ -57,9 +97,18 @@ import {
 // Table formatting constants
 const TABLE_COLUMN_WIDTHS = {
   CATEGORY: 12,
-  ACTUAL: 10,
+  RAW: 11,
+  TRANSFER: 11,
   BUDGET: 10,
   STATUS: 8,
+} as const;
+
+// Markers appended to a table cell whose number is not a plain measurement
+const CELL_MARKERS = {
+  /** The transfer total includes a fallback estimate for an unreachable asset */
+  ESTIMATE: '~',
+  /** The category contains external assets, whose size on disk is unknown */
+  EXTERNAL: '*',
 } as const;
 
 // Status indicators for budget compliance
@@ -77,21 +126,55 @@ const ROUNDING_THRESHOLD = 0.1;
 // External asset fetching constants
 const EXTERNAL_ASSET_TIMEOUT_MS = 5000; // 5 second timeout for HTTP requests
 
-// Conservative fallback estimates (in bytes) when HTTP methods fail
-const FALLBACK_SIZE_ESTIMATES = {
-  '.js': 50 * BYTES_PER_KB, // 50KB for typical JS libraries
-  '.css': 50 * BYTES_PER_KB, // 50KB for typical CSS frameworks
+// Compression constants
+const GZIP_LEVEL = 9; // The reproducible reference encoding budgets are denominated in
+const BROTLI_QUALITY = 11; // Informational only — never used for violations
+
+/**
+ * Content types a host serves gzip-encoded. Everything else — images, fonts,
+ * media — is an already-compressed format served as-is, and an unknown extension
+ * is treated the same way so the gate over-counts rather than under-counts.
+ */
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  '.js',
+  '.css',
+  '.html',
+  '.svg',
+  '.json',
+  '.xml',
+  '.txt',
+  '.webmanifest',
+]);
+
+/**
+ * Conservative fallback TRANSFER estimates (in bytes) when HTTP size methods fail.
+ *
+ * These are denominated in the same unit as every other number the checker
+ * reports. Text entries are the raw-size guess divided by the compression ratio
+ * this stack measures (JS ~2.5x, CSS ~5x, SVG ~3x); already-compressed binaries
+ * transfer at their raw size, so their estimates are unchanged. A raw-denominated
+ * estimate here would let one unreachable external script blow a transfer budget
+ * on its own.
+ */
+const FALLBACK_TRANSFER_ESTIMATES = {
+  '.js': 20 * BYTES_PER_KB, // ~50KB of typical library JS, gzipped
+  '.css': 10 * BYTES_PER_KB, // ~50KB of typical framework CSS, gzipped
   '.png': 100 * BYTES_PER_KB, // 100KB for typical images
   '.jpg': 80 * BYTES_PER_KB, // 80KB for typical photos
   '.jpeg': 80 * BYTES_PER_KB, // 80KB for typical photos
   '.webp': 60 * BYTES_PER_KB, // 60KB for optimized images
   '.gif': 200 * BYTES_PER_KB, // 200KB for animated GIFs
-  '.svg': 10 * BYTES_PER_KB, // 10KB for typical SVG icons
+  '.svg': 3 * BYTES_PER_KB, // ~10KB of typical SVG icon markup, gzipped
   '.woff': 30 * BYTES_PER_KB, // 30KB for font files
   '.woff2': 25 * BYTES_PER_KB, // 25KB for compressed fonts
-  '.ttf': 40 * BYTES_PER_KB, // 40KB for TrueType fonts
+  '.ttf': 40 * BYTES_PER_KB, // 40KB for TrueType fonts (never gzipped, per policy)
   '.mp4': 2000 * BYTES_PER_KB, // 2MB for short videos
-  '.default': 50 * BYTES_PER_KB, // 50KB fallback for unknown types
+  // An unknown extension categorises as `other`, so this estimate MUST stay below
+  // the `other` budget: an asset whose size could not be measured would otherwise
+  // fail the gate on its own, with no real payload behind it — the exact failure
+  // the re-denomination exists to remove (decisions.md §3). The binary entries
+  // above share the shape but not the problem: a real 2MB video IS over budget.
+  '.default': 4 * BYTES_PER_KB, // fallback for unknown types — assumed compressible text
 } as const;
 
 const ASSET_CATEGORIES = {
@@ -159,16 +242,49 @@ function getBudgetForCategory(
 // TYPE DEFINITIONS
 // =============================================================================
 
-interface PageAssets {
-  htmlSize: number;
-  externalAssets: Record<AssetCategory, AssetInfo[]>;
-  totalSize: number;
+/**
+ * The two sizes every local asset is measured in, plus the informational third.
+ */
+export interface AssetSizes {
+  /** Bytes on disk */
+  rawSize: number;
+  /** Bytes on the wire — `min(rawSize, gzip -9)` when compressible, else `rawSize` */
+  transferSize: number;
+  /** brotli -11, informational only; `null` when the type is not compressed */
+  brotliSize: number | null;
+  /** Whether gzip actually won — false when the `min()` clamp kept the raw size */
+  compressed: boolean;
 }
 
-interface AssetInfo {
+export interface AssetInfo {
   path: string;
-  size: number;
   type: string;
+  /** Bytes on disk, or `null` for an external asset whose disk size is unknowable */
+  rawSize: number | null;
+  transferSize: number;
+  brotliSize: number | null;
+  compressed: boolean;
+  /** Whether `transferSize` is a fallback estimate rather than a measurement */
+  estimated: boolean;
+  /** Whether the asset is fetched from another origin */
+  external: boolean;
+}
+
+/** Aggregated sizes for one budget category */
+export interface CategoryTotals {
+  /** Sum of the known raw sizes — external assets contribute nothing */
+  rawSize: number;
+  transferSize: number;
+  brotliSize: number;
+  count: number;
+  estimatedCount: number;
+  externalCount: number;
+}
+
+export interface PageAssets {
+  html: AssetSizes;
+  externalAssets: Record<AssetCategory, AssetInfo[]>;
+  totals: CategoryTotals;
 }
 
 interface PageAnalysis {
@@ -335,8 +451,9 @@ function htmlFileToPagePath(htmlFile: string): string {
   return '/' + normalized;
 }
 
-// Cache for asset file reads to avoid duplicate I/O
-const assetCache = new Map<string, { size: number }>();
+// Cache for asset file reads and compression to avoid duplicate I/O and CPU.
+// Keyed by absolute path, so a chunk shared by ten pages is compressed once.
+const assetCache = new Map<string, AssetSizes>();
 
 // Cache for external asset sizes to avoid duplicate HTTP requests
 const externalAssetCache = new Map<string, { size: number; isEstimate: boolean }>();
@@ -433,7 +550,7 @@ async function getExternalAssetSize(url: string): Promise<{ size: number; isEsti
     }
 
     // Fallback: Use conservative estimate
-    const fallbackSize = getFallbackSizeEstimate(url);
+    const fallbackSize = getFallbackTransferEstimate(url);
     const result = { size: fallbackSize, isEstimate: true };
     externalAssetCache.set(url, result);
 
@@ -447,7 +564,7 @@ async function getExternalAssetSize(url: string): Promise<{ size: number; isEsti
     return result;
   } catch (error: unknown) {
     // Network error or timeout - use fallback estimate
-    const fallbackSize = getFallbackSizeEstimate(url);
+    const fallbackSize = getFallbackTransferEstimate(url);
     const result = { size: fallbackSize, isEstimate: true };
     externalAssetCache.set(url, result);
 
@@ -466,16 +583,16 @@ async function getExternalAssetSize(url: string): Promise<{ size: number; isEsti
 }
 
 /**
- * Get fallback size estimate based on file extension
+ * Get fallback transfer estimate based on file extension
  *
  * @param url - The asset URL to estimate size for
- * @returns Conservative size estimate in bytes
+ * @returns Conservative transfer-size estimate in bytes
  */
-function getFallbackSizeEstimate(url: string): number {
+export function getFallbackTransferEstimate(url: string): number {
   const extension = extname(url).toLowerCase();
   return (
-    FALLBACK_SIZE_ESTIMATES[extension as keyof typeof FALLBACK_SIZE_ESTIMATES] ||
-    FALLBACK_SIZE_ESTIMATES['.default']
+    FALLBACK_TRANSFER_ESTIMATES[extension as keyof typeof FALLBACK_TRANSFER_ESTIMATES] ||
+    FALLBACK_TRANSFER_ESTIMATES['.default']
   );
 }
 
@@ -494,23 +611,64 @@ function getAssetExtension(input: string, isExternal: boolean): string {
 }
 
 /**
- * Get asset info with caching to avoid duplicate file reads
- * @param assetPath - Absolute path to the asset file
- * @returns Asset information with size, or null if file doesn't exist or can't be read
+ * Whether a host would serve this content type gzip-encoded
+ *
+ * @param extension - Normalized file extension, including the leading dot
+ * @returns True when the type is compressed on the wire
  */
-function getAssetInfo(assetPath: string): { size: number } | null {
-  if (assetCache.has(assetPath)) {
-    const cached = assetCache.get(assetPath);
-    if (cached) return cached;
-  }
+export function isCompressible(extension: string): boolean {
+  return COMPRESSIBLE_EXTENSIONS.has(extension.toLowerCase());
+}
+
+/**
+ * Measure the transfer sizes of a compressible asset's bytes
+ *
+ * `min()` is load-bearing rather than defensive: gzip adds ~18-20 B of framing, so
+ * a file below roughly 100 B comes out LARGER compressed. Hosts apply a
+ * compression min-length threshold for the same reason, so clamping is both the
+ * realistic model and what keeps `transferSize <= rawSize` true. brotli is clamped
+ * the same way for consistency; it is informational and never gates anything.
+ *
+ * @param contents - The asset's bytes
+ * @returns Raw, transfer and brotli sizes, and whether compression actually won
+ */
+export function measureCompressible(contents: Buffer): AssetSizes {
+  const rawSize = contents.length;
+  const gzipSize = gzipSync(contents, { level: GZIP_LEVEL }).length;
+  const brotliSize = brotliCompressSync(contents, {
+    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY },
+  }).length;
+
+  return {
+    rawSize,
+    transferSize: Math.min(rawSize, gzipSize),
+    brotliSize: Math.min(rawSize, brotliSize),
+    compressed: gzipSize < rawSize,
+  };
+}
+
+/**
+ * Get asset sizes with caching to avoid duplicate file reads and compression
+ *
+ * The file's bytes are read ONLY when its content type is compressible —
+ * otherwise a multi-MB video would be loaded into memory purely to not compress
+ * it. Everything else is sized from `statSync` alone.
+ *
+ * @param assetPath - Absolute path to the asset file
+ * @returns Asset sizes, or null if the file doesn't exist or can't be read
+ */
+function getAssetInfo(assetPath: string): AssetSizes | null {
+  const cached = assetCache.get(assetPath);
+  if (cached) return cached;
 
   try {
-    const stats = statSync(assetPath);
-    const info = {
-      size: stats.size,
-    };
-    assetCache.set(assetPath, info);
-    return info;
+    const rawSize = statSync(assetPath).size;
+    const sizes = isCompressible(extname(assetPath))
+      ? measureCompressible(readFileSync(assetPath))
+      : { rawSize, transferSize: rawSize, brotliSize: null, compressed: false };
+
+    assetCache.set(assetPath, sizes);
+    return sizes;
   } catch (error: unknown) {
     // Log warning for debugging but don't fail the entire process
     if (error instanceof Error && 'code' in error && error.code !== 'ENOENT') {
@@ -523,20 +681,38 @@ function getAssetInfo(assetPath: string): { size: number } | null {
 /**
  * Get asset info for both local and external assets
  *
- * @param path - Local file path or external URL
+ * External assets report `rawSize: null`: the fetched `content-length` describes
+ * what came over the wire (undici sends `accept-encoding` by default), so it is a
+ * transfer size and must not be echoed as a size on disk.
+ *
+ * @param assetPath - Local file path or external URL
  * @param isExternal - Whether this is an external URL
  * @returns Promise resolving to asset info or null
  */
-async function getUnifiedAssetInfo(
-  path: string,
+export async function getUnifiedAssetInfo(
+  assetPath: string,
   isExternal: boolean,
-): Promise<{ size: number } | null> {
+): Promise<AssetInfo | null> {
+  const type = getAssetExtension(assetPath, isExternal);
+
   if (isExternal) {
-    const result = await getExternalAssetSize(path);
-    return { size: result.size };
-  } else {
-    return getAssetInfo(path);
+    const { size, isEstimate } = await getExternalAssetSize(assetPath);
+    return {
+      path: assetPath,
+      type,
+      rawSize: null,
+      transferSize: size,
+      brotliSize: null,
+      compressed: false,
+      estimated: isEstimate,
+      external: true,
+    };
   }
+
+  const sizes = getAssetInfo(assetPath);
+  if (!sizes) return null;
+
+  return { path: assetPath, type, ...sizes, estimated: false, external: false };
 }
 
 /**
@@ -868,11 +1044,7 @@ async function extractCssAssets(
       if (!processedPaths.has(assetPath)) {
         const assetInfo = await getUnifiedAssetInfo(assetPath, isExternal);
         if (assetInfo) {
-          allAssets.push({
-            path: assetPath,
-            size: assetInfo.size,
-            type: getAssetExtension(assetPath, isExternal),
-          });
+          allAssets.push(assetInfo);
           processedPaths.add(assetPath);
 
           // Recursively process imported CSS files (only for local files)
@@ -917,11 +1089,7 @@ async function extractExternalAssets(htmlContent: string, htmlFile: string): Pro
 
       const assetInfo = await getUnifiedAssetInfo(assetPath, isExternal);
       if (assetInfo) {
-        assets.push({
-          path: assetPath,
-          size: assetInfo.size,
-          type: getAssetExtension(assetPath, isExternal),
-        });
+        assets.push(assetInfo);
         processedPaths.add(assetPath);
 
         // Recursively process CSS files for their imports and assets (only for local files)
@@ -983,12 +1151,72 @@ function categorizeAssets(assets: AssetInfo[]): Record<AssetCategory, AssetInfo[
 }
 
 /**
+ * Sum a set of assets into one category total
+ *
+ * External assets contribute nothing to `rawSize` — their size on disk is
+ * unknowable — so a category holding any of them reports a partial raw figure,
+ * which `externalCount` flags.
+ *
+ * @param assets - Assets belonging to one category
+ * @returns Aggregated raw, transfer and brotli sizes plus provenance counts
+ */
+export function sumAssets(assets: AssetInfo[]): CategoryTotals {
+  return assets.reduce<CategoryTotals>(
+    (totals, asset) => ({
+      rawSize: totals.rawSize + (asset.rawSize ?? 0),
+      transferSize: totals.transferSize + asset.transferSize,
+      brotliSize: totals.brotliSize + (asset.brotliSize ?? asset.transferSize),
+      count: totals.count + 1,
+      estimatedCount: totals.estimatedCount + (asset.estimated ? 1 : 0),
+      externalCount: totals.externalCount + (asset.external ? 1 : 0),
+    }),
+    { rawSize: 0, transferSize: 0, brotliSize: 0, count: 0, estimatedCount: 0, externalCount: 0 },
+  );
+}
+
+/**
+ * Check a page's measured sizes against its budgets
+ *
+ * Budgets are compared against `transferSize` and nothing else. `rawSize` is
+ * carried through the report for diagnosis — a category whose raw figure dwarfs
+ * its transfer figure is compressing well — but it never decides pass or fail,
+ * because it is not what a user downloads.
+ *
+ * @param assets - The page's measured document and categorized assets
+ * @param budget - The resolved budget for this page
+ * @returns One human-readable message per breached budget; empty when compliant
+ */
+export function computeViolations(assets: PageAssets, budget: PageBudgetConfig): string[] {
+  const violations: string[] = [];
+
+  if (budget.totalSize && assets.totals.transferSize > budget.totalSize) {
+    violations.push(
+      `Total transfer size: ${formatBytes(assets.totals.transferSize)} > ${formatBytes(budget.totalSize)}`,
+    );
+  }
+
+  // Check category-specific budgets (external assets only)
+  Object.entries(assets.externalAssets).forEach(([category, categoryAssets]) => {
+    const categoryTransfer = sumAssets(categoryAssets).transferSize;
+    const categoryBudget = getBudgetForCategory(budget, category);
+
+    if (categoryBudget?.maxSize && categoryTransfer > categoryBudget.maxSize) {
+      violations.push(
+        `${category} transfer size: ${formatBytes(categoryTransfer)} > ${formatBytes(categoryBudget.maxSize)}`,
+      );
+    }
+  });
+
+  return violations;
+}
+
+/**
  * Analyze a single page for performance budget compliance
  *
  * Comprehensive analysis of a single HTML page including:
- * - HTML file size calculation
+ * - HTML document raw and transfer sizes
  * - External asset extraction and categorization
- * - Budget retrieval and violation checking
+ * - Budget retrieval and violation checking, in transfer units
  * - Performance metrics aggregation
  *
  * @param htmlFile - Absolute path to the HTML file to analyze
@@ -996,51 +1224,39 @@ function categorizeAssets(assets: AssetInfo[]): Record<AssetCategory, AssetInfo[
  */
 async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
   const pagePath = htmlFileToPagePath(htmlFile);
-  const htmlContent = readFileSync(htmlFile, 'utf-8');
-  const htmlSize = Buffer.byteLength(htmlContent, 'utf-8');
+  // Read once as bytes — the sizing compresses them, the parser decodes them.
+  const htmlBuffer = readFileSync(htmlFile);
+  const html = measureCompressible(htmlBuffer);
 
   // Extract external assets (now async)
-  const externalAssets = await extractExternalAssets(htmlContent, htmlFile);
+  const externalAssets = await extractExternalAssets(htmlBuffer.toString('utf-8'), htmlFile);
   const categorizedAssets = categorizeAssets(externalAssets);
 
-  // Calculate totals
-  const externalTotalSize = externalAssets.reduce((sum, asset) => sum + asset.size, 0);
-  const totalSize = htmlSize + externalTotalSize;
+  // Calculate totals — the document plus every asset it pulls in
+  const assetTotals = sumAssets(externalAssets);
+  const totals: CategoryTotals = {
+    ...assetTotals,
+    rawSize: assetTotals.rawSize + html.rawSize,
+    transferSize: assetTotals.transferSize + html.transferSize,
+    brotliSize: assetTotals.brotliSize + (html.brotliSize ?? html.transferSize),
+    count: assetTotals.count + 1,
+  };
 
   const assets: PageAssets = {
-    htmlSize,
+    html,
     externalAssets: categorizedAssets,
-    totalSize,
+    totals,
   };
 
   // Get budget for this page
   const budget = getPageBudget(pagePath);
-
-  // Check violations
-  const violations: string[] = [];
-
-  if (budget.totalSize && totalSize > budget.totalSize) {
-    violations.push(`Total size: ${formatBytes(totalSize)} > ${formatBytes(budget.totalSize)}`);
-  }
-
-  // Check category-specific budgets (external assets only)
-  Object.entries(categorizedAssets).forEach(([category, categoryAssets]) => {
-    const categorySize = categoryAssets.reduce((sum, asset) => sum + asset.size, 0);
-    const categoryBudget = getBudgetForCategory(budget, category);
-
-    if (categoryBudget?.maxSize && categorySize > categoryBudget.maxSize) {
-      violations.push(
-        `${category} size: ${formatBytes(categorySize)} > ${formatBytes(categoryBudget.maxSize)}`,
-      );
-    }
-  });
 
   return {
     pagePath,
     htmlFile,
     assets,
     budget,
-    violations,
+    violations: computeViolations(assets, budget),
   };
 }
 
@@ -1048,25 +1264,52 @@ async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
 // REPORT GENERATION
 // =============================================================================
 
+/** One asset as it appears in the JSON report — local paths relative to dist/ */
+interface ReportedAsset extends Omit<AssetInfo, 'path'> {
+  /** Path relative to dist/ for a local asset, or the absolute URL for an external one */
+  file: string;
+}
+
 interface PerformanceBudgetReport {
   timestamp: string;
+  /** What the numbers below mean — budgets are compared against `transferSize` only */
+  units: {
+    budgets: 'transferSize';
+    transferSize: string;
+    brotliSize: string;
+  };
   summary: {
     totalPages: number;
     pagesWithViolations: number;
     totalViolations: number;
-    combinedSize: number;
+    combinedRawSize: number;
+    combinedTransferSize: number;
   };
   pages: {
     pagePath: string;
     htmlFile: string;
-    totalSize: number;
+    totals: CategoryTotals;
     violations: string[];
     assets: {
-      html: { size: number };
-      external: Record<string, { size: number; count: number }>;
+      html: AssetSizes;
+      external: Record<string, CategoryTotals & { files: ReportedAsset[] }>;
     };
     budget: PageBudgetConfig;
   }[];
+}
+
+/**
+ * Convert an analyzed asset into its report form
+ *
+ * @param asset - The analyzed asset
+ * @returns The same asset with a dist-relative (or external URL) `file` key
+ */
+function toReportedAsset(asset: AssetInfo): ReportedAsset {
+  const { path: assetPath, ...rest } = asset;
+  return {
+    file: asset.external ? assetPath : relative(DIST_PATH, assetPath).split(path.sep).join('/'),
+    ...rest,
+  };
 }
 
 /**
@@ -1074,38 +1317,40 @@ interface PerformanceBudgetReport {
  *
  * Creates a structured JSON report containing performance budget analysis results
  * suitable for CI/CD integration, monitoring dashboards, and historical tracking.
+ * Every asset carries both units, and the estimate/external flags that say how
+ * trustworthy each number is.
  *
  * @param analyses - Array of page analysis results
  * @returns Structured report with summary statistics and detailed page data
  */
 function generateReport(analyses: PageAnalysis[]): PerformanceBudgetReport {
   const totalViolations = analyses.reduce((sum, a) => sum + a.violations.length, 0);
-  const totalSize = analyses.reduce((sum, a) => sum + a.assets.totalSize, 0);
 
   return {
     timestamp: new Date().toISOString(),
+    units: {
+      budgets: 'transferSize',
+      transferSize: `min(rawSize, gzip -${GZIP_LEVEL}) for compressible types, rawSize otherwise`,
+      brotliSize: `brotli -${BROTLI_QUALITY}, informational only`,
+    },
     summary: {
       totalPages: analyses.length,
       pagesWithViolations: analyses.filter((a) => a.violations.length > 0).length,
       totalViolations,
-      combinedSize: totalSize,
+      combinedRawSize: analyses.reduce((sum, a) => sum + a.assets.totals.rawSize, 0),
+      combinedTransferSize: analyses.reduce((sum, a) => sum + a.assets.totals.transferSize, 0),
     },
     pages: analyses.map((analysis) => ({
       pagePath: analysis.pagePath,
       htmlFile: analysis.htmlFile,
-      totalSize: analysis.assets.totalSize,
+      totals: analysis.assets.totals,
       violations: analysis.violations,
       assets: {
-        html: {
-          size: analysis.assets.htmlSize,
-        },
+        html: analysis.assets.html,
         external: Object.fromEntries(
           Object.entries(analysis.assets.externalAssets).map(([category, assets]) => [
             category,
-            {
-              size: assets.reduce((sum, asset) => sum + asset.size, 0),
-              count: assets.length,
-            },
+            { ...sumAssets(assets), files: assets.map(toReportedAsset) },
           ]),
         ),
       },
@@ -1118,40 +1363,97 @@ function generateReport(analyses: PageAnalysis[]): PerformanceBudgetReport {
 // DISPLAY AND REPORTING HELPERS
 // =============================================================================
 
+/** One rendered table row: both units, the budget it is checked against, and provenance */
+interface CategoryRow {
+  name: string;
+  totals: CategoryTotals;
+  budget: { maxSize?: number } | undefined;
+  /** The total row is checked against `totalSize` and never shows a "no budget" warning */
+  isTotal: boolean;
+  /** Whether the row's file count is meaningful (the document row is always one file) */
+  showCount: boolean;
+}
+
+/** The document's own sizes, shaped like any other category so the table stays uniform */
+function documentTotals(html: AssetSizes): CategoryTotals {
+  return {
+    rawSize: html.rawSize,
+    transferSize: html.transferSize,
+    brotliSize: html.brotliSize ?? html.transferSize,
+    count: 1,
+    estimatedCount: 0,
+    externalCount: 0,
+  };
+}
+
 /**
  * Prepare category data for table display
  */
-function prepareCategoryData(analysis: PageAnalysis) {
+function prepareCategoryData(analysis: PageAnalysis): CategoryRow[] {
   return [
     {
       name: 'Total Page',
-      size: analysis.assets.totalSize,
-      budget: {
-        maxSize: analysis.budget.totalSize,
-      },
-      count: undefined,
+      totals: analysis.assets.totals,
+      budget: { maxSize: analysis.budget.totalSize },
       isTotal: true,
+      showCount: false,
     },
     {
       name: 'HTML',
-      size: analysis.assets.htmlSize,
+      totals: documentTotals(analysis.assets.html),
       budget: analysis.budget.html,
-      count: 1,
       isTotal: false,
+      showCount: false,
     },
-    ...Object.keys(analysis.assets.externalAssets).map((category) => {
-      const assets =
-        analysis.assets.externalAssets[category as keyof typeof analysis.assets.externalAssets] ||
-        [];
-      return {
-        name: category,
-        size: assets.reduce((sum, asset) => sum + asset.size, 0),
-        budget: getBudgetForCategory(analysis.budget, category),
-        count: assets.length,
-        isTotal: false,
-      };
-    }),
+    ...Object.entries(analysis.assets.externalAssets).map(([category, assets]) => ({
+      name: category,
+      totals: sumAssets(assets),
+      budget: getBudgetForCategory(analysis.budget, category),
+      isTotal: false,
+      showCount: true,
+    })),
   ];
+}
+
+/**
+ * Render one table row's cells
+ *
+ * The raw column is informational — it is what the budgets used to gate on — so a
+ * category whose raw figure is incomplete (external assets have no size on disk)
+ * is marked rather than silently under-reported.
+ */
+function formatCategoryRow(row: CategoryRow): {
+  category: string;
+  raw: string;
+  transfer: string;
+  budget: string;
+  status: string;
+} {
+  const { totals } = row;
+  // Every asset in the row is external, so nothing contributed a size on disk.
+  // An empty category still reports 0 B rather than "unknown".
+  const rawUnknown = totals.count > 0 && totals.count === totals.externalCount;
+  const rawText = !rawUnknown
+    ? formatBytes(totals.rawSize) + (totals.externalCount > 0 ? CELL_MARKERS.EXTERNAL : '')
+    : '—';
+  const transferText =
+    formatBytes(totals.transferSize) + (totals.estimatedCount > 0 ? CELL_MARKERS.ESTIMATE : '');
+
+  const maxSize = row.budget?.maxSize;
+  let status: string = STATUS_INDICATORS.SUCCESS;
+  if (maxSize !== undefined && totals.transferSize > maxSize) {
+    status = STATUS_INDICATORS.VIOLATION;
+  } else if (maxSize === undefined && !row.isTotal) {
+    status = STATUS_INDICATORS.NO_BUDGET;
+  }
+
+  return {
+    category: row.name + (row.showCount && totals.count > 1 ? ` (${totals.count})` : ''),
+    raw: rawText,
+    transfer: transferText,
+    budget: maxSize !== undefined ? formatBytes(maxSize) : '—',
+    status,
+  };
 }
 
 /**
@@ -1167,55 +1469,34 @@ function displayPageAnalysis(analysis: PageAnalysis): void {
   }
   console.log();
 
-  // Table formatting
-  const headers = ['Category', 'Actual', 'Budget', 'Status'];
+  // Table formatting — budgets are checked against the Transfer column
+  const headers = ['Category', 'Raw', 'Transfer', 'Budget', 'Status'];
   const colWidths = [
     TABLE_COLUMN_WIDTHS.CATEGORY,
-    TABLE_COLUMN_WIDTHS.ACTUAL,
+    TABLE_COLUMN_WIDTHS.RAW,
+    TABLE_COLUMN_WIDTHS.TRANSFER,
     TABLE_COLUMN_WIDTHS.BUDGET,
     TABLE_COLUMN_WIDTHS.STATUS,
   ];
+  const rule = (left: string, mid: string, right: string): string =>
+    left + colWidths.map((w) => '─'.repeat(w)).join(mid) + right;
 
   // Header
-  console.log(
-    `┌${'─'.repeat(colWidths[0]!)}┬${'─'.repeat(colWidths[1]!)}┬${'─'.repeat(colWidths[2]!)}┬${'─'.repeat(colWidths[3]!)}┐`,
-  );
-  console.log(
-    `│${headers[0]!.padEnd(colWidths[0]!)}│${headers[1]!.padEnd(colWidths[1]!)}│${headers[2]!.padEnd(colWidths[2]!)}│${headers[3]!.padEnd(colWidths[3]!)}│`,
-  );
-  console.log(
-    `├${'─'.repeat(colWidths[0]!)}┼${'─'.repeat(colWidths[1]!)}┼${'─'.repeat(colWidths[2]!)}┼${'─'.repeat(colWidths[3]!)}┤`,
-  );
+  console.log(rule('┌', '┬', '┐'));
+  console.log(`│${headers.map((h, i) => h.padEnd(colWidths[i]!)).join('│')}│`);
+  console.log(rule('├', '┼', '┤'));
 
   // Table rows
-  allCategories.forEach(({ name, size, budget, count, isTotal }) => {
-    const actualText = formatBytes(size);
-    const budgetText = budget?.maxSize !== undefined ? formatBytes(budget.maxSize) : '—';
-
-    const hasViolation = budget?.maxSize !== undefined && size > budget.maxSize;
-    const noBudget = budget?.maxSize === undefined;
-
-    let status;
-    if (hasViolation) {
-      status = STATUS_INDICATORS.VIOLATION;
-    } else if (noBudget && !isTotal) {
-      status = STATUS_INDICATORS.NO_BUDGET;
-    } else {
-      status = STATUS_INDICATORS.SUCCESS;
-    }
-
-    const fileInfo = count !== undefined && count > 1 ? ` (${count})` : '';
-    const categoryDisplay = name + fileInfo;
-
-    const centeredStatus = status.padStart(Math.floor(colWidths[3]! / 2) + 1).padEnd(colWidths[3]!);
+  allCategories.forEach((row) => {
+    const { category, raw, transfer, budget, status } = formatCategoryRow(row);
+    const centeredStatus = status.padStart(Math.floor(colWidths[4]! / 2) + 1).padEnd(colWidths[4]!);
     console.log(
-      `│${categoryDisplay.padEnd(colWidths[0]!)}│${actualText.padStart(colWidths[1]!)}│${budgetText.padStart(colWidths[2]!)}│${centeredStatus}│`,
+      `│${category.padEnd(colWidths[0]!)}│${raw.padStart(colWidths[1]!)}│${transfer.padStart(colWidths[2]!)}│${budget.padStart(colWidths[3]!)}│${centeredStatus}│`,
     );
   });
 
-  console.log(
-    `└${'─'.repeat(colWidths[0]!)}┴${'─'.repeat(colWidths[1]!)}┴${'─'.repeat(colWidths[2]!)}┴${'─'.repeat(colWidths[3]!)}┘`,
-  );
+  console.log(rule('└', '┴', '┘'));
+  displayTableLegend(analysis);
 
   // Show violations summary
   if (analysis.violations.length > 0) {
@@ -1224,6 +1505,31 @@ function displayPageAnalysis(analysis: PageAnalysis): void {
   }
 
   console.log('');
+}
+
+/**
+ * Explain the table's markers and print the informational brotli figure
+ *
+ * Only the notes that apply to this page are printed, so a scaffold with no
+ * external assets gets the brotli line and nothing else.
+ */
+function displayTableLegend(analysis: PageAnalysis): void {
+  const { totals } = analysis.assets;
+
+  console.log(
+    `   Budgets gate on Transfer (gzip -${GZIP_LEVEL} for compressible types, raw otherwise).` +
+      ` brotli -${BROTLI_QUALITY}: ${formatBytes(totals.brotliSize)} (informational)`,
+  );
+  if (totals.externalCount > 0) {
+    console.log(
+      `   ${CELL_MARKERS.EXTERNAL} raw size excludes ${totals.externalCount} external asset(s) — only their transfer size is knowable`,
+    );
+  }
+  if (totals.estimatedCount > 0) {
+    console.log(
+      `   ${CELL_MARKERS.ESTIMATE} transfer size includes a fallback estimate for ${totals.estimatedCount} asset(s) whose size could not be fetched`,
+    );
+  }
 }
 
 /**
@@ -1237,8 +1543,10 @@ function displaySummaryReport(analyses: PageAnalysis[], totalViolations: number)
   );
   console.log(`   Total violations: ${totalViolations}`);
 
-  const totalSize = analyses.reduce((sum, a) => sum + a.assets.totalSize, 0);
-  console.log(`   Combined size: ${formatBytes(totalSize)}`);
+  const combinedRaw = analyses.reduce((sum, a) => sum + a.assets.totals.rawSize, 0);
+  const combinedTransfer = analyses.reduce((sum, a) => sum + a.assets.totals.transferSize, 0);
+  console.log(`   Combined raw size: ${formatBytes(combinedRaw)}`);
+  console.log(`   Combined transfer size: ${formatBytes(combinedTransfer)}`);
 }
 
 /**
