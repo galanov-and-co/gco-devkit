@@ -131,16 +131,20 @@ const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 
 /**
  * The acceptance harness links the current devkit checkout into each scaffold
- * via pnpm `link:` overrides, which materialize as ABSOLUTE symlinks to
- * `DEVKIT_ROOT` inside the scaffold's `node_modules` (e.g.
- * `node_modules/@galanov-and-co/config-playwright` → `DEVKIT_ROOT/configs/
- * playwright`). The mount in the scaffold's `vrt:check` script is the
- * scaffold root only, so those external symlinks dangle inside the
- * `vrt-runner` container. Pass an extra `-v` bind mount via
- * `VRT_DOCKER_EXTRA_ARGS` (a shell variable interpolated by the script) so
- * the symlink targets resolve to the same absolute path inside the
- * container as on the host. Real users do NOT need this — their installs
- * come from npm.pkg.github.com (no external symlinks).
+ * via pnpm `link:` overrides. pnpm materializes those as RELATIVE symlinks
+ * whose text climbs out of the project and back down to `DEVKIT_ROOT` — e.g.
+ * `node_modules/@galanov-and-co/config-playwright` →
+ * `../../../../../../../../../../../../Users/…/configs/playwright`. Every
+ * symlink a scaffold ships is relative; none is absolute.
+ *
+ * They still need the mount, for a different reason than "absolute path". The
+ * scaffold's `vrt:check` bind-mounts the project root alone, and inside the
+ * container `..` clamps at the container's `/` exactly as it does on the host —
+ * so the relative text resolves to the same `/Users/…` absolute path in the
+ * container, where nothing is mounted, and the link dangles. Pass an extra `-v`
+ * via `VRT_DOCKER_EXTRA_ARGS` (a shell variable the script interpolates) so
+ * that path exists in the container too. Real users do NOT need this — their
+ * installs come from npm.pkg.github.com, with no link into a sibling checkout.
  */
 const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
@@ -1234,6 +1238,14 @@ function frontendChecks(
               `the React page must fail on \`javascript\`, not on some other ` +
                 `category — otherwise the policy is unproven`,
             ).toMatch(/javascript transfer size:/);
+            // Kept for leg (b): the violation carries BOTH the measured size
+            // and the budget it was measured against ("javascript transfer
+            // size: X > Y"), so re-reading it after the wrongly-keyed override
+            // shows whether that override changed the effective budget. It is a
+            // string produced by this run, never a constant this file knows.
+            const defaultJsViolation = probe!.violations.find((v) =>
+              v.startsWith('javascript transfer size:'),
+            );
             // The React island must be the thing carrying the payload.
             expect(
               probe!.hydration.islands.some(
@@ -1271,6 +1283,31 @@ function frontendChecks(
                 `nothing and the page falls through to \`/*\`:\n` +
                 wrongKey.output.slice(-2500),
             ).not.toBe(0);
+            // Leg (b) stands on its own rather than on the reader tracing the
+            // (a)→(c) chain: a non-zero exit alone would also be produced by
+            // the entry APPLYING and the page breaching some other category.
+            // The page must still be measured against the SAME `javascript`
+            // budget as in (a) — same build, same bytes, so an identical
+            // violation string is exactly "the override matched nothing".
+            // Reads the report `wrongKey` just wrote: the helper picks newest
+            // by mtime, and this run is the most recent to have written one.
+            const wrongKeyReport = await readNewestPageWeightReport(copyFe);
+            const wrongKeyProbe = pageWeightPage(wrongKeyReport, pagePath);
+            expect(
+              wrongKeyProbe,
+              `no ${pagePath} page in the report after the wrongly-keyed ` +
+                `override — pages: ` +
+                wrongKeyReport.pages.map((p) => p.pagePath).join(', '),
+            ).toBeDefined();
+            expect(
+              wrongKeyProbe!.violations.find((v) =>
+                v.startsWith('javascript transfer size:'),
+              ),
+              `the wrongly-keyed entry must leave the page on the DEFAULT ` +
+                `\`javascript\` budget — a different violation here means ` +
+                `\`/react-probe\` matched something and the page failed for ` +
+                `another reason`,
+            ).toBe(defaultJsViolation);
 
             // (c) The real page path — the sanctioned, reviewable exception.
             // (b)'s wrongly-keyed entry is deliberately left in the file: the

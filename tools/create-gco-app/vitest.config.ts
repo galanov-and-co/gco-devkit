@@ -3,7 +3,16 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    // `acceptance/**/*.unit.test.ts` is the harness's OWN fast coverage — the
+    // scaffold-and-execute rows are `*.acceptance.test.ts` and belong to
+    // `vitest.acceptance.config.ts`, which globs only those. A harness
+    // invariant whose only guard is a 20-minute T3 row is effectively
+    // unguarded.
+    include: [
+      'src/**/*.test.ts',
+      'scripts/**/*.test.ts',
+      'acceptance/**/*.unit.test.ts',
+    ],
     // Integration tests shell out to real toolchains — notably `go mod tidy`
     // when scaffolding a Go component, which downloads modules on a cold cache.
     // Vitest's 5s default is too tight for that; 60s is a safe ceiling that

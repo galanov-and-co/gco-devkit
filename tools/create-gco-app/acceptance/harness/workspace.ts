@@ -3,7 +3,8 @@
  *
  * Guarantees:
  *  - one temp dir per scenario (NOT the shared `.scaffolded-dev-app/`);
- *  - one fresh COPY per Phase-3 mutation;
+ *  - one fresh COPY per Phase-3 mutation, resolving its OWN `node_modules`
+ *    rather than the source's (see `copyScaffold` on why that needs saying);
  *  - cleanup on success AND failure.
  *
  * All temp dirs live under a single suite-scoped root so a crashed run leaves
@@ -87,6 +88,33 @@ function sanitizeLabel(label: string): string {
  * `node_modules` is copied too (so a copied + installed scaffold stays
  * runnable); pass `excludeNodeModules` to skip it when the copy will be
  * re-installed or only structurally inspected.
+ *
+ * `verbatimSymlinks: true` is LOAD-BEARING, not a tidiness flag. Without it
+ * `fs.cp` resolves every RELATIVE symlink against the SOURCE directory and
+ * writes it into the copy as an ABSOLUTE path — so all ~7k links in a pnpm
+ * `node_modules` come out pointing back at the scaffold being copied. Two
+ * things follow, both bad:
+ *
+ *  1. The copy is not isolated at all. It executes the SHARED scaffold's
+ *     packages, so a mutation that reinstalls or relinks can reach across.
+ *  2. The first `pnpm <script>` in the copy runs pnpm's dependency
+ *     verification, which re-links the WORKSPACE packages' own
+ *     `node_modules/` (back to the copy) but leaves the virtual store's
+ *     internal links (`.pnpm/<pkg>/node_modules/*`) pointing at the source.
+ *     The tree is then SPLIT: `frontend/<n>/node_modules/react` resolves into
+ *     the copy while `.pnpm/react-dom@…/node_modules/react` resolves into the
+ *     source, giving two evaluated instances of the same react version.
+ *     React's SSR renderer sets its hook dispatcher on one and the island
+ *     component reads it from the other, so any React island page dies at
+ *     prerender with "Invalid hook call … more than one copy of React".
+ *
+ * Copying the link text verbatim keeps the copy's store self-consistent, which
+ * is what `tar`/`cp -R`/`rsync -a` all do. It requires the copy to sit at the
+ * same filesystem DEPTH as its source, because `useLocalDeps` materializes the
+ * `link:`ed devkit packages as relative links that walk up to `/` and back
+ * down. The copy is always `<suiteRoot>/<mkdtemp>/<projectName>`, so that holds
+ * by construction — asserted below so a future layout change fails loudly
+ * instead of resurrecting a silent cross-tree resolution bug.
  */
 export async function copyScaffold(
   sourceProjectDir: string,
@@ -94,16 +122,57 @@ export async function copyScaffold(
 ): Promise<string> {
   const root = await ensureSuiteRoot();
   const label = sanitizeLabel(opts.label ?? 'copy');
+  // BEFORE `mkdtemp`: this throw is outside `withMutatedCopy`'s `try`, so a
+  // directory created first would never be cleaned up.
+  assertCopyableDepth(sourceProjectDir, root);
   const destParent = await mkdtemp(path.join(root, `${label}-`));
   tracked.add(destParent);
   const dest = path.join(destParent, path.basename(sourceProjectDir));
   await cp(sourceProjectDir, dest, {
     recursive: true,
+    verbatimSymlinks: true,
     filter: opts.excludeNodeModules
       ? (src) => path.basename(src) !== 'node_modules'
       : undefined,
   });
   return dest;
+}
+
+/** Number of path segments in an absolute path. */
+function depthOf(absPath: string): number {
+  return path.resolve(absPath).split(path.sep).filter(Boolean).length;
+}
+
+/**
+ * Guard the invariant `copyScaffold`'s verbatim symlink copy depends on: the
+ * source must sit at the copy's own depth, `<suiteRoot>/<mkdtemp>/<name>`.
+ *
+ * The two directions are not symmetric, and the asymmetry is why this is an
+ * equality check rather than a one-sided one:
+ *
+ *  - **Copy DEEPER than the source** — the escaping links carry too few `..` to
+ *    reach `/`, land mid-path, and dangle: every `link:`ed devkit package is
+ *    `ENOENT`. This is the damaging direction, and the realistic regression —
+ *    it is what adding one more path segment under `destParent` would produce.
+ *  - **Copy SHALLOWER than the source** — the links carry too many `..`, but
+ *    `..` clamps at `/`, so they still resolve to the same target. Harmless
+ *    today, yet only because of how path resolution treats the filesystem root,
+ *    which is not a property of this harness. Equality is what the construction
+ *    actually guarantees, so equality is what is asserted.
+ */
+function assertCopyableDepth(source: string, suiteRoot: string): void {
+  // `<suiteRoot>/<mkdtemp>/<projectName>` — the shape `copyScaffold` builds.
+  const copyDepth = depthOf(suiteRoot) + 2;
+  const sourceDepth = depthOf(source);
+  if (sourceDepth !== copyDepth) {
+    throw new Error(
+      `copyScaffold: source depth (${sourceDepth}) must equal the copy's ` +
+        `depth (${copyDepth}) — symlinks are copied verbatim, and the ` +
+        `scaffold's \`link:\`ed devkit packages are relative links that ` +
+        `encode the source's depth. A deeper copy dangles them.\n` +
+        `  source:    ${source}\n  suite root: ${suiteRoot}`,
+    );
+  }
 }
 
 /**
