@@ -21,10 +21,24 @@ on:
         required: true
         type: string
       api-level:
-        description: 'Android API level for the emulator'
+        description: 'Android API level for the emulator — keep it equal to the SDK the app targets'
         required: false
         type: string
-        default: '34'
+        # MUST equal the targetSdk of the pinned React Native, which is declared in
+        # react-native/gradle/libs.versions.toml and re-exported by Expo's root
+        # Gradle plugin. `react-native` is pinned EXACTLY in catalog:mobile at
+        # tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml (NOT the repo-root
+        # pnpm-workspace.yaml, which has no `mobile` catalog).
+        #
+        # Android gates its behavior changes on targetSdk >= X AND device OS >= X, so an
+        # emulator below the app's targetSdk silently cannot execute them — a targetSdk-36
+        # app on an API 34 image never exercises the Android 15/16 opt-in behaviors
+        # (edge-to-edge enforcement, window-inset handling). A coverage hole, not a slower
+        # test.
+        #
+        # Do not hand-sync this: android-api-level.test.ts derives targetSdk from the
+        # pinned RN package and fails when this default drifts from it.
+        default: '36'
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -55,6 +69,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # JDK 17 is the version the pinned stack is developed and tested against:
+      # React Native's setup docs prescribe 17 and warn you "may encounter problems
+      # using higher JDK versions", and Expo's environment setup installs 17. It is
+      # AGP's floor, not a ceiling — RN 0.86 builds with AGP 8.12 (see
+      # react-native/gradle/libs.versions.toml), which supports JDK 17 as its MINIMUM
+      # and runs on newer JDKs — so a higher JDK is not categorically broken, just
+      # unvalidated here. Keep 17 until the pinned RN/Expo move; do not raise it
+      # unilaterally.
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
@@ -87,6 +109,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # `arch` describes the RUNNER, not the developer's laptop: GitHub-hosted
+      # ubuntu-latest is x86_64, so only an x86_64 image gets KVM acceleration
+      # here. Apple Silicon developers needing arm64-v8a locally is a separate
+      # environment — it is not a reason to change this.
       - name: Run Maestro flows on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
