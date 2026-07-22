@@ -82,13 +82,15 @@
     },
     {
       "customType": "regex",
-      "description": "corepack pin in every Node base image — the .eta templates, the scaffolded Dockerfiles they render to, and the toolchain-alignment guard that asserts all of them use one identical line. Node >= 25 no longer bundles corepack, so each image installs it explicitly; it is pinned rather than @latest so a third-party release cannot break every image build. All occurrences MUST move together — the guard fails the build if they diverge — which is why the test file is matched here too. No npm manager sees these: the .eta files are templates, and the version lives inside a Dockerfile RUN line.",
+      "description": "corepack pin for every Node base image, tracked in the two places it can appear. (1) `(^|/)Dockerfile$` — the RENDERED Dockerfiles in scaffolded projects, which carry the literal `corepack@<version>`; this preset is extended by every repo in the portfolio, so this entry is what keeps their images current. (2) `toolchain.ts` — the gco-devkit source of truth, a single `COREPACK_VERSION` constant that the four `Dockerfile.eta` templates render from, so devkit itself holds no `corepack@<version>` literal at all. Node >= 25 no longer bundles corepack, so each image installs it explicitly; it is pinned rather than @latest so a third-party release cannot break every image build. Both matchStrings are single-line and RE2-safe, and neither fires in the other's file. `toolchain-alignment.test.ts` asserts this manager still captures the pin from both paths — if you edit `fileMatch` or `matchStrings`, that guard is what tells you whether Renovate can still see the version.",
       "fileMatch": [
-        "templates/.*Dockerfile\\.eta$",
         "(^|/)Dockerfile$",
-        "tools/create-gco-app/src/toolchain-alignment\\.test\\.ts$"
+        "^tools/create-gco-app/src/dependencies/toolchain\\.ts$"
       ],
-      "matchStrings": ["corepack@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "matchStrings": [
+        "corepack@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+        "export const COREPACK_VERSION = '(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)'"
+      ],
       "datasourceTemplate": "npm",
       "depNameTemplate": "corepack"
     }

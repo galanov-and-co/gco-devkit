@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
 import { deriveExpoCoupledExemptions } from './expo-coupled.js';
+import { COREPACK_VERSION } from './toolchain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEPENDENCIES_DIR = resolveDependenciesDir();
@@ -54,6 +55,12 @@ export interface TemplateDependencies {
    * app-added package keep the maturity buffer.
    */
   expoCoupledExemptions: string[];
+  /**
+   * The corepack version every Node `Dockerfile.eta` installs into its base
+   * image. A toolchain pin for the image builder rather than a project
+   * dependency — see `./toolchain.ts` for why it lives here.
+   */
+  corepackVersion: string;
   go: {
     version: string;
     requires: GoRequire[];
@@ -120,6 +127,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     catalog,
     catalogs,
     expoCoupledExemptions: deriveExpoCoupledExemptions(catalogs['mobile'], catalog),
+    corepackVersion: COREPACK_VERSION,
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),
   };

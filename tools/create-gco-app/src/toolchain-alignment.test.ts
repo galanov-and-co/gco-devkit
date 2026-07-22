@@ -27,19 +27,43 @@
  * found`. The pnpm-acquisition line is therefore asserted to be BYTE-IDENTICAL
  * across every Node template — four Dockerfiles each obtaining pnpm their own
  * way is precisely how this drifted.
+ *
+ * The corepack version itself is no longer written here, or in the templates: it
+ * is declared once as `COREPACK_VERSION` in `src/dependencies/toolchain.ts` and
+ * rendered in. This file imports that constant, so the guard and the templates
+ * cannot disagree by construction. Three guards protect the seams that creates:
+ *
+ * - no-literal — nothing in the tracked tree may reintroduce a second pinned
+ *   copy of the version;
+ * - render-level — Eta stringifies an unknown LEAF property instead of throwing,
+ *   so a typo in `it.dependencies.corepackVersion` would emit
+ *   `corepack@undefined` and break every image build;
+ * - Renovate reachability — the shared preset's own regexes must still capture
+ *   the pin, or bumps stop silently across the whole portfolio.
+ *
+ * The reachability guard reimplements Renovate's matcher in JS RegExp, which
+ * accepts patterns RE2 rejects, so it does not replace running
+ * `renovate-config-validator` against the preset.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { COREPACK_VERSION } from './dependencies/toolchain.js';
+import { renderTemplate } from './engine/template.js';
+import type { TemplateContext } from './engine/template.js';
+import { fixtureContext } from './engine/snapshot.test.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
 const TEMPLATES_DIR = path.join(PKG_ROOT, 'templates');
 /** The gco-devkit repo root — these tests only ever run from the checkout. */
 const DEVKIT_ROOT = path.resolve(PKG_ROOT, '../..');
+/** Repo-relative path of the module that declares the pin. */
+const TOOLCHAIN_REL_PATH = 'tools/create-gco-app/src/dependencies/toolchain.ts';
 
 /**
  * The exact line every Node-based template uses to obtain pnpm. corepack (not a
@@ -47,9 +71,31 @@ const DEVKIT_ROOT = path.resolve(PKG_ROOT, '../..');
  * the single sha512-verified source of truth for the pnpm version — the same
  * thing `pnpm/action-setup` resolves in CI. Pinned, so a third-party release
  * cannot break every image build.
+ *
+ * This is the TEMPLATE form: the version is interpolated from
+ * `COREPACK_VERSION`, so no literal appears here or in the four templates.
  */
 const PNPM_SETUP_LINE =
-  'RUN npm install --global corepack@0.35.0 && corepack enable';
+  'RUN npm install --global corepack@<%= it.dependencies.corepackVersion %> && corepack enable';
+
+/**
+ * A pinned corepack reference — `corepack@` followed by a DIGIT.
+ *
+ * The digit is load-bearing. A bare `corepack@` also matches the post-change
+ * template expression (`corepack@<%= … %>`) and the preset's own capture group
+ * (`corepack@(?<currentValue>…)`), so it would go red on a correct tree. Written
+ * so this file's own source does not match itself: the character after `@` here
+ * is a backslash, not a digit.
+ */
+const PINNED_COREPACK_REF = /corepack@\d/;
+
+/** The four Node templates that render the pnpm-acquisition line. */
+const NODE_DOCKERFILE_TEMPLATES = [
+  'components/frontend/Dockerfile.eta',
+  'components/worker/Dockerfile.eta',
+  'databases/d1/Dockerfile.eta',
+  'databases/postgres/Dockerfile.eta',
+] as const;
 
 const NODE_FROM = /^FROM\s+node:(\S+)/gm;
 const GOLANG_FROM = /^FROM\s+golang:(\S+)/gm;
@@ -195,6 +241,221 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
         `${relPath}: FROM golang:${tag} but dependencies/go/go.mod declares ` +
           `go ${goVersion}`,
       ).toBe(`${goVersion}-alpine`);
+    }
+  });
+});
+
+describe('corepack pin — single source of truth', () => {
+  it('leaves no pinned corepack reference anywhere in the tracked tree', async () => {
+    // Scan `git ls-files`, NOT a directory walk. `.scaffolded-dev-app/` is
+    // gitignored but sits on disk after a `scaffold:dev` run, and it holds
+    // RENDERED Dockerfiles that legitimately carry the literal — a readdir walk
+    // false-positives on them and this guard becomes unrunnable.
+    const tracked = execFileSync('git', ['ls-files', '-z'], {
+      cwd: DEVKIT_ROOT,
+      encoding: 'utf-8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+      .split('\0')
+      .filter((entry) => entry.length > 0);
+
+    // No-op guards (§6.4). The scan must cover files at all, and specifically
+    // the files that WOULD carry a literal if this refactor regressed.
+    expect(tracked.length, 'expected `git ls-files` to list tracked files').toBeGreaterThan(0);
+    for (const rel of NODE_DOCKERFILE_TEMPLATES) {
+      expect(tracked, `the scan must reach templates/${rel}`).toContain(
+        `tools/create-gco-app/templates/${rel}`,
+      );
+    }
+    expect(tracked, 'the scan must reach the constant module').toContain(TOOLCHAIN_REL_PATH);
+
+    // ...and the pattern must actually fire on what it is hunting for. Built at
+    // runtime: writing the reference out literally here would plant it in a
+    // tracked file, which the scan below would then rightly report.
+    expect(
+      PINNED_COREPACK_REF.test(`corepack@${COREPACK_VERSION}`),
+      'the no-literal pattern no longer matches a real pinned reference',
+    ).toBe(true);
+
+    const offenders: string[] = [];
+    for (const rel of tracked) {
+      const contents = await readFile(path.join(DEVKIT_ROOT, rel), 'utf-8').catch(() => '');
+      if (PINNED_COREPACK_REF.test(contents)) {
+        offenders.push(rel);
+      }
+    }
+
+    expect(
+      offenders,
+      `a pinned corepack reference must appear in NO tracked file — the version exists ` +
+        `only as the COREPACK_VERSION value in ${TOOLCHAIN_REL_PATH}, and the templates ` +
+        `render it. Do not satisfy this guard by rewording a comment: the Renovate ` +
+        `manager would then extract from two sites in one file, restoring exactly the ` +
+        `duplication this removed. Offending files: ${offenders.join(', ')}`,
+    ).toEqual([]);
+  });
+});
+
+/**
+ * DB templates are rendered DB-scoped; the component templates take the shared
+ * fixture as-is. `fixtureContext` omits `dependencies` on purpose, so
+ * `renderTemplate()` falls through to the real loader — the same path a scaffold
+ * takes, and the only one that would surface a missing `it.dependencies.*`.
+ */
+function renderContextFor(relPath: string): TemplateContext {
+  if (relPath.startsWith('databases/d1/')) {
+    return { ...fixtureContext, dbName: 'main', dbPath: 'edge/d1/main' };
+  }
+  if (relPath.startsWith('databases/postgres/')) {
+    return { ...fixtureContext, dbName: 'core', dbPath: 'server/postgres/core' };
+  }
+  return fixtureContext;
+}
+
+describe('corepack pin — render level', () => {
+  it('renders the pinned version into all four Node Dockerfile templates', async () => {
+    const rendered = await Promise.all(
+      NODE_DOCKERFILE_TEMPLATES.map(async (relPath) => ({
+        relPath,
+        output: await renderTemplate(
+          path.join(TEMPLATES_DIR, relPath),
+          renderContextFor(relPath),
+        ),
+      })),
+    );
+
+    // No-op guard — a renamed or moved template must not shrink this silently.
+    expect(rendered.length, 'expected 4 Node Dockerfile templates').toBe(4);
+
+    for (const { relPath, output } of rendered) {
+      expect(output, `${relPath}: must render the pinned corepack version`).toContain(
+        `corepack@${COREPACK_VERSION}`,
+      );
+      // Eta stringifies an unknown LEAF property instead of throwing (a missing
+      // PARENT object throws). A typo in `it.dependencies.corepackVersion`
+      // therefore emits `corepack@undefined` — every `docker build` then fails
+      // at `npm install`, in the user's project rather than in our CI.
+      expect(
+        output,
+        `${relPath}: rendered the string 'undefined' — a template expression names ` +
+          `a property the render context does not carry`,
+      ).not.toContain('undefined');
+      expect(output, `${relPath}: unprocessed Eta tag in the output`).not.toContain('<%');
+    }
+  });
+});
+
+/** The subset of a Renovate `customManagers[]` entry this guard reads. */
+interface CustomManager {
+  fileMatch?: string[];
+  managerFilePatterns?: string[];
+  matchStrings?: string[];
+  depNameTemplate?: string;
+}
+
+/**
+ * The manager's file patterns as regexes, reading whichever key the preset uses.
+ *
+ * Renovate 43 auto-migrates `fileMatch` to `managerFilePatterns`. Under the new
+ * key an entry is a GLOB unless wrapped in `/…/`, so a later hand-migration of
+ * `(^|/)Dockerfile$` to a bare string would silently match nothing — and a guard
+ * that read every entry as a regex would keep passing right through it.
+ */
+function filePatternsOf(manager: CustomManager): RegExp[] {
+  const modern = manager.managerFilePatterns;
+  if (modern) {
+    return modern.map((entry) => {
+      const delimited = /^!?\/(.*)\/([gimsuy]*)$/.exec(entry);
+      expect(
+        delimited,
+        `managerFilePatterns entry ${JSON.stringify(entry)} is not /…/-delimited — ` +
+          `Renovate reads a bare entry as a glob, which would not match this path`,
+      ).toBeTruthy();
+      return new RegExp(delimited![1]!, delimited![2]);
+    });
+  }
+
+  const legacy = manager.fileMatch;
+  expect(
+    legacy,
+    'the corepack manager declares neither fileMatch nor managerFilePatterns',
+  ).toBeTruthy();
+  return legacy!.map((entry) => new RegExp(entry));
+}
+
+describe('corepack pin — Renovate reachability', () => {
+  it("the shared preset's own regexes still capture the pin from both paths", async () => {
+    // The preset is extended with NO ref by devkit's own renovate.json and by
+    // the scaffolded `templates/root/renovate.json`, so it resolves from the
+    // default branch: a wrong pattern here stops corepack bumps in EVERY repo in
+    // the portfolio, with no error message anywhere.
+    const presetPath = path.join(DEVKIT_ROOT, 'configs/renovate/default.json');
+    const preset = JSON.parse(await readFile(presetPath, 'utf-8')) as {
+      customManagers?: CustomManager[];
+    };
+
+    const managers = preset.customManagers ?? [];
+    expect(managers.length, `${presetPath}: expected customManagers`).toBeGreaterThan(0);
+
+    const corepackManagers = managers.filter((m) => m.depNameTemplate === 'corepack');
+    expect(
+      corepackManagers.length,
+      `${presetPath}: expected exactly one customManager with depNameTemplate "corepack"`,
+    ).toBe(1);
+
+    const manager = corepackManagers[0]!;
+    const patterns = filePatternsOf(manager);
+    const matchStrings = manager.matchStrings ?? [];
+    expect(patterns.length, 'the corepack manager declares no file patterns').toBeGreaterThan(0);
+    expect(matchStrings.length, 'the corepack manager declares no matchStrings').toBeGreaterThan(0);
+
+    // BOTH subjects are real bytes: `toolchain.ts` is read from disk, and the
+    // Dockerfile is a real render of a real template. A synthetic string would
+    // prove nothing about what Renovate actually reads, and would sail straight
+    // through the silent reformat this guard exists to catch (decisions.md §4) —
+    // matchStrings[1] hardcodes single quotes and the spacing around `=`, and
+    // nothing in this package's gates enforces either.
+    const subjects = [
+      {
+        repoPath: TOOLCHAIN_REL_PATH,
+        contents: await readFile(path.join(DEVKIT_ROOT, TOOLCHAIN_REL_PATH), 'utf-8'),
+      },
+      {
+        repoPath: `${fixtureContext.componentPath!}/Dockerfile`,
+        contents: await renderTemplate(
+          path.join(TEMPLATES_DIR, 'components/worker/Dockerfile.eta'),
+          fixtureContext,
+        ),
+      },
+    ];
+
+    for (const { repoPath, contents } of subjects) {
+      expect(
+        patterns.some((pattern) => pattern.test(repoPath)),
+        `no file pattern of the corepack manager matches ${repoPath} — Renovate would ` +
+          `never open the file, so the pin would silently stop being bumped`,
+      ).toBe(true);
+
+      // `matchStringsStrategy` defaults to "any", so the patterns are
+      // ALTERNATIVES: `toolchain.ts` matches only matchStrings[1] and a rendered
+      // Dockerfile only matchStrings[0]. Requiring every pattern to match every
+      // file would go red against a correct config. Exactly one capture per file
+      // though — a pattern that starts over-matching must not slip through.
+      const captured = matchStrings.flatMap((matchString) =>
+        [...contents.matchAll(new RegExp(matchString, 'g'))].map(
+          (match) => match.groups?.['currentValue'],
+        ),
+      );
+
+      expect(
+        captured,
+        `expected exactly one corepack version captured from ${repoPath}, got ` +
+          `${captured.length} [${captured.join(', ')}]`,
+      ).toHaveLength(1);
+      expect(
+        captured[0],
+        `${repoPath}: the captured version must be COREPACK_VERSION`,
+      ).toBe(COREPACK_VERSION);
     }
   });
 });

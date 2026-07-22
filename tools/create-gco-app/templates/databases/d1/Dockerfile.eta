@@ -3,13 +3,12 @@ FROM node:26-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-# Node 26 no longer bundles corepack (`corepack: not found` on node:26-slim), so install
-# it explicitly — pinned, because an unpinned `latest` would put every image build at the
-# mercy of a moving third party. corepack rather than `npm i -g pnpm@<version>` is
-# deliberate: it resolves pnpm from THIS project's `packageManager` field and verifies its
-# sha512, so the image and `pnpm/action-setup` in CI install the identical pnpm from one
-# source of truth — no second version literal to drift.
-RUN npm install --global corepack@0.35.0 && corepack enable
+# Node >= 25 no longer bundles corepack, so install it explicitly. corepack rather than
+# `npm i -g pnpm@<version>` is deliberate: it resolves pnpm from THIS project's
+# `packageManager` field and verifies its sha512, so the image and `pnpm/action-setup` in
+# CI install the identical pnpm from one source of truth. The version is pinned and
+# declared once, in create-gco-app's `src/dependencies/toolchain.ts`.
+RUN npm install --global corepack@<%= it.dependencies.corepackVersion %> && corepack enable
 
 WORKDIR /app
 

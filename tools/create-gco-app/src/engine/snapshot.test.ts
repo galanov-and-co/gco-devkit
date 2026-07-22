@@ -15,7 +15,16 @@ import type { TemplateContext } from './template.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 
-const fixtureContext: TemplateContext = {
+/**
+ * Exported so `src/toolchain-alignment.test.ts`'s render-level guard renders the
+ * templates against the SAME context these snapshots use, rather than keeping a
+ * second copy that could drift from it.
+ *
+ * It deliberately omits `dependencies`, so `renderTemplate()` falls back to the
+ * real `getDependencySources()` loader — which is exactly the path a scaffold
+ * takes, and the only way a missing `it.dependencies.*` field shows up.
+ */
+export const fixtureContext: TemplateContext = {
   projectName: 'test-project',
   org: 'test-org',
   orgRepo: 'test-org/test-project',
