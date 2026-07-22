@@ -9,9 +9,15 @@ import type { TemplateContext } from './template.js';
  * `snapshot.test.js`, all 37 snapshot tests ran a second time under it. Same
  * definition, one registration.
  *
- * It deliberately omits `dependencies`, so `renderTemplate()` falls back to the
- * real `getDependencySources()` loader — which is exactly the path a scaffold
- * takes, and the only way a missing `it.dependencies.*` field shows up.
+ * DO NOT add a `dependencies` key here. Omitting it is load-bearing: it makes
+ * `renderTemplate()` fall through to the real `getDependencySources()` loader,
+ * which is the path a scaffold actually takes. That is what lets the
+ * render-level guard catch a regression in `loadDependencySources()` itself —
+ * a future refactor dropping `corepackVersion` from the returned object would
+ * render `corepack@undefined` and be caught here. (A typo in a *template* would
+ * surface either way; the loader regression is the case only the real loader
+ * covers, and the one a well-meaning "make the fixture self-contained" edit
+ * would quietly destroy.)
  */
 export const fixtureContext: TemplateContext = {
   projectName: 'test-project',
