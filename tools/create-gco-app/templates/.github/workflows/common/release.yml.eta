@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 <% for (const d1 of d1Databases) { -%>
       - name: Apply migrations (<%= d1.name %>)
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1

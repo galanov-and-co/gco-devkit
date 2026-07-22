@@ -79,6 +79,18 @@
       "datasourceTemplate": "docker",
       "depNameTemplate": "ghcr.io/galanov-and-co/vrt-runner",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "corepack pin in every Node base image — the .eta templates, the scaffolded Dockerfiles they render to, and the toolchain-alignment guard that asserts all of them use one identical line. Node >= 25 no longer bundles corepack, so each image installs it explicitly; it is pinned rather than @latest so a third-party release cannot break every image build. All occurrences MUST move together — the guard fails the build if they diverge — which is why the test file is matched here too. No npm manager sees these: the .eta files are templates, and the version lives inside a Dockerfile RUN line.",
+      "fileMatch": [
+        "templates/.*Dockerfile\\.eta$",
+        "(^|/)Dockerfile$",
+        "tools/create-gco-app/src/toolchain-alignment\\.test\\.ts$"
+      ],
+      "matchStrings": ["corepack@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "corepack"
     }
   ]
 }
