@@ -99,6 +99,21 @@ const NODE_DOCKERFILE_TEMPLATES = [
 
 const NODE_FROM = /^FROM\s+node:(\S+)/gm;
 const GOLANG_FROM = /^FROM\s+golang:(\S+)/gm;
+/**
+ * Non-global twin of `NODE_FROM`, for `.test()` predicates.
+ *
+ * `NODE_FROM` carries the `g` flag, and `RegExp.prototype.test` on a global
+ * regex advances `lastIndex` and resumes from it on the next call. Using one
+ * shared global regex as a `.filter()` predicate therefore SKIPS files whose
+ * match sits before the offset left by the previous file — silently, with the
+ * filter still returning a non-empty list. That is exactly what happened here:
+ * the pnpm-setup assertion below ran against 3 of the 4 Node templates,
+ * skipping `databases/d1/Dockerfile.eta`, so a divergent pnpm line in that one
+ * file passed the guard. Never use a `g` regex as a predicate.
+ */
+const IS_NODE_IMAGE = /^FROM\s+node:\S+/m;
+/** Every Node-based Dockerfile template. Keep in sync with NODE_TEMPLATE_COUNT. */
+const NODE_TEMPLATE_COUNT = 4;
 /** `uses: actions/checkout@v7` → `v7`. */
 const CHECKOUT_USES = /uses:\s*actions\/checkout@(\S+)/g;
 
@@ -203,11 +218,23 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
 
   it('obtains pnpm identically in every node base image', () => {
     const nodeTemplates = dockerfiles.filter((df) =>
-      NODE_FROM.test(df.contents),
+      IS_NODE_IMAGE.test(df.contents),
     );
-    NODE_FROM.lastIndex = 0;
 
-    expect(nodeTemplates.length, 'expected ≥1 node-based template').toBeGreaterThan(0);
+    // No-op guard (§6.4): assert the EXACT count, not merely ≥1. A `≥1` check
+    // cannot tell "all four were inspected" from "one was inspected and three
+    // were silently skipped" — which is precisely how the `g`-flag `lastIndex`
+    // bug hid a missing d1 assertion behind a passing test.
+    expect(
+      nodeTemplates.map((df) => df.relPath).sort(),
+      'expected every Node-based template to be inspected',
+    ).toEqual([
+      'components/frontend/Dockerfile.eta',
+      'components/worker/Dockerfile.eta',
+      'databases/d1/Dockerfile.eta',
+      'databases/postgres/Dockerfile.eta',
+    ]);
+    expect(nodeTemplates).toHaveLength(NODE_TEMPLATE_COUNT);
     for (const df of nodeTemplates) {
       expect(
         df.contents,
