@@ -55,7 +55,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { COREPACK_VERSION } from './dependencies/toolchain.js';
 import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
-import { fixtureContext } from './engine/snapshot.test.js';
+import { fixtureContext } from './engine/template-fixture.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
