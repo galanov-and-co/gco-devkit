@@ -112,8 +112,6 @@ const GOLANG_FROM = /^FROM\s+golang:(\S+)/gm;
  * file passed the guard. Never use a `g` regex as a predicate.
  */
 const IS_NODE_IMAGE = /^FROM\s+node:\S+/m;
-/** Every Node-based Dockerfile template. Keep in sync with NODE_TEMPLATE_COUNT. */
-const NODE_TEMPLATE_COUNT = 4;
 /** `uses: actions/checkout@v7` → `v7`. */
 const CHECKOUT_USES = /uses:\s*actions\/checkout@(\S+)/g;
 
@@ -228,13 +226,12 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     expect(
       nodeTemplates.map((df) => df.relPath).sort(),
       'expected every Node-based template to be inspected',
-    ).toEqual([
-      'components/frontend/Dockerfile.eta',
-      'components/worker/Dockerfile.eta',
-      'databases/d1/Dockerfile.eta',
-      'databases/postgres/Dockerfile.eta',
-    ]);
-    expect(nodeTemplates).toHaveLength(NODE_TEMPLATE_COUNT);
+    // Cross-checked against the ONE list every other corepack guard iterates,
+    // so a fifth Node template extends all of them at once. Enumerating the
+    // paths per-guard would reintroduce, inside the guard, the duplication this
+    // whole change exists to remove: the author would fix the list that failed,
+    // go green, and leave the render and no-literal guards blind to it.
+    ).toEqual([...NODE_DOCKERFILE_TEMPLATES].sort());
     for (const df of nodeTemplates) {
       expect(
         df.contents,
@@ -351,9 +348,11 @@ describe('corepack pin — render level', () => {
       })),
     );
 
-    // No-op guard — a renamed or moved template must not shrink this silently.
-    expect(rendered.length, 'expected 4 Node Dockerfile templates').toBe(4);
-
+    // (No count assertion here: `rendered` is built by mapping over
+    // NODE_DOCKERFILE_TEMPLATES, so its length is that list's length by
+    // construction and could only fail if someone edited the constant. The real
+    // no-op guard is the byte-identity test above, which cross-checks that list
+    // against templates discovered on disk. A rename throws ENOENT here anyway.)
     for (const { relPath, output } of rendered) {
       expect(output, `${relPath}: must render the pinned corepack version`).toContain(
         `corepack@${COREPACK_VERSION}`,
@@ -398,7 +397,12 @@ function filePatternsOf(manager: CustomManager): RegExp[] {
         `managerFilePatterns entry ${JSON.stringify(entry)} is not /…/-delimited — ` +
           `Renovate reads a bare entry as a glob, which would not match this path`,
       ).toBeTruthy();
-      return new RegExp(delimited![1]!, delimited![2]);
+      // Strip `g`: these are used as `.test()` predicates over several subjects,
+      // and `.test()` on a global regex advances `lastIndex` and resumes from it
+      // on the next call — the same defect that made the pnpm-setup guard skip
+      // `databases/d1`. A preset author who hand-migrates and writes `/…/g`
+      // would otherwise make this guard skip subjects silently.
+      return new RegExp(delimited![1]!, (delimited![2] ?? '').replace(/g/g, ''));
     });
   }
 
@@ -407,6 +411,7 @@ function filePatternsOf(manager: CustomManager): RegExp[] {
     legacy,
     'the corepack manager declares neither fileMatch nor managerFilePatterns',
   ).toBeTruthy();
+  // Flagless by construction — `fileMatch` entries carry no delimiters or flags.
   return legacy!.map((entry) => new RegExp(entry));
 }
 
