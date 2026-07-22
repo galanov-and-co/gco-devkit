@@ -24,6 +24,32 @@ import { describe, expect, it, beforeAll } from 'vitest';
 const execFileAsync = promisify(execFile);
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+interface PackResult {
+  files: { path: string }[];
+}
+
+/**
+ * `npm pack --json` reports one entry per packed package, but the SHAPE of that
+ * report changed: npm <= 11 emits an array, npm >= 12 emits an object keyed by
+ * package name. Accept both — this guard must not go red (or, worse, silently
+ * vacuous) just because the local npm and the CI runner's npm disagree.
+ */
+function parsePackReport(stdout: string): PackResult {
+  const parsed: unknown = JSON.parse(stdout);
+  const entries = Array.isArray(parsed)
+    ? (parsed as PackResult[])
+    : Object.values(parsed as Record<string, PackResult>);
+
+  const [result] = entries;
+  if (!result || !Array.isArray(result.files)) {
+    throw new Error(
+      `Unrecognized \`npm pack --json\` output shape — the packaging guard cannot ` +
+        `read the file list, so it would pass vacuously. Raw output: ${stdout.slice(0, 500)}`,
+    );
+  }
+  return result;
+}
+
 /** Every path npm would actually publish. */
 async function packedFiles(): Promise<string[]> {
   const { stdout } = await execFileAsync(
@@ -31,8 +57,7 @@ async function packedFiles(): Promise<string[]> {
     ['pack', '--dry-run', '--json'],
     { cwd: PKG_ROOT, maxBuffer: 10 * 1024 * 1024 },
   );
-  const [result] = JSON.parse(stdout) as [{ files: { path: string }[] }];
-  return result.files.map((f) => f.path);
+  return parsePackReport(stdout).files.map((f) => f.path);
 }
 
 describe('packaging — the published tarball', () => {
