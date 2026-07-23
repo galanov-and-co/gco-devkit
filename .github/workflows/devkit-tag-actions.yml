@@ -17,17 +17,6 @@ jobs:
           fetch-depth: 0
       - name: Create version tags
         run: |
-          # Only this workflow's own tags: v<major>.<minor>.<patch>, digits only.
-          #
-          # The glob alone is not enough and the previous one was not anchored: `v*.*.*`
-          # also matches per-component release tags such as `vrt-runner-v2.0.11` and
-          # `workers-logging-v2.0.1`, because those begin with a literal "v" too. Those
-          # sort above `v1.0.x`, so `tail -1` selected one, `${LATEST#v}` left
-          # `rt-runner-v2.0.11`, and `${VERSION%%.*}` made the major `rt-runner-v2` — so
-          # the job force-pushed `vrt-runner-v2` and never moved `v1`. It reported success
-          # every time while the alias consumers pin sat frozen.
-          #
-          # The grep is the real guard; the glob just narrows the candidate set first.
           LATEST=$(git tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
           if [ -z "$LATEST" ]; then
             NEW_TAG="v1.0.0"
