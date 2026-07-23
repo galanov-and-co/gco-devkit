@@ -117,11 +117,12 @@ jobs:
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
   # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
   # validator (the bin ships inside the renovate npm package; there is no standalone
-  # validator). Pinned to renovate@43, the major `renovatebot/github-action@v46.1.18`
-  # resolves (devkit-renovate.yml), so validation runs against the same major
-  # production does. No `--strict`: the preset deliberately keeps `fileMatch` (Renovate
-  # 43 auto-migrates it correctly — see the corepack decisions doc), and `--strict`
-  # would fail on that deliberate choice.
+  # validator). `renovate@43` MUST match `devkit-renovate.yml`'s explicit
+  # `renovate-version` (the source of truth for the Renovate major that processes this
+  # config in production) — validate against the same major production runs. On a bump,
+  # change both. No `--strict`: the preset deliberately keeps `fileMatch` (Renovate 43
+  # auto-migrates it correctly — see the corepack decisions doc), and `--strict` would
+  # fail on that deliberate choice.
   renovate-config:
     name: Validate Renovate preset
     runs-on: ubuntu-latest
