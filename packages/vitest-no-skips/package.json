@@ -9,23 +9,30 @@
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
     "directory": "packages/vitest-no-skips"
   },
-  "main": "index.js",
-  "types": "index.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./index.d.ts",
-      "default": "./index.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "files": [
-    "index.js",
-    "index.d.ts",
+    "dist",
     "README.md"
   ],
   "scripts": {
-    "test": "vitest run"
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "test": "vitest run --config vitest.config.ts",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }
 }

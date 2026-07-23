@@ -16,26 +16,56 @@
  * breaks the classifier) is itself the silent-vacuous-guard class this gate
  * exists to kill, so the guard must guard itself.
  *
- * @import { TestCase, TestModule } from 'vitest/node';
+ * The vitest test-model shapes the code reads are declared here as small local
+ * structural interfaces (`TestModuleNode`, `TestCaseNode`, `SuiteNode`) rather
+ * than imported from `vitest/node`. This is deliberate — see `onTestRunEnd`:
+ * baking a specific vitest peer's nominal `TestModule` into this package's
+ * public types would clash with a consumer that resolves a different peer.
  */
 
-/**
- * @typedef {object} SkipAllowEntry
- * @property {string} file      Glob matched against the test's absolute module path.
- * @property {string} fullName  Glob matched against the test's `fullName`.
- */
+/** A skip is permitted only when BOTH globs of an allowlist entry match. */
+export interface SkipAllowEntry {
+  /** Glob matched against the test's absolute module path. `*` spans `/`. */
+  file: string;
+  /** Glob matched against the test's `fullName`. `*` spans `/`. */
+  fullName: string;
+}
+
+export interface NoUnexpectedSkipsOptions {
+  /** Skips permitted only when BOTH the `file` and `fullName` globs match. */
+  allow?: SkipAllowEntry[];
+}
+
+export interface Offender {
+  file: string;
+  fullName: string;
+  involuntary: boolean;
+}
 
 /**
- * @typedef {object} NoUnexpectedSkipsOptions
- * @property {SkipAllowEntry[]} [allow]  Skips permitted only when BOTH globs match.
+ * A suite (or module) node on a test's ancestor chain — only `type`, the
+ * optional `state()` reader, and the `parent` link are read.
  */
+export interface SuiteNode {
+  readonly type: string;
+  state?(): string;
+  readonly parent?: SuiteNode;
+}
 
-/**
- * @typedef {object} Offender
- * @property {string} file
- * @property {string} fullName
- * @property {boolean} involuntary
- */
+/** A test module — only its id, run state, and skipped-test iterator are read. */
+export interface TestModuleNode {
+  readonly moduleId: string;
+  state(): string;
+  readonly children: { allTests(filter: 'skipped'): Iterable<TestCaseNode> };
+}
+
+/** A single test case — only the fields the classifier and collector read. */
+export interface TestCaseNode {
+  readonly fullName: string;
+  readonly options: { readonly mode: string };
+  readonly module: TestModuleNode;
+  readonly parent: SuiteNode;
+}
 
 /**
  * Convert a minimal glob into an anchored RegExp. The only metacharacter is
@@ -44,11 +74,8 @@
  * be allowed to span it; the sole file glob used here is `**` / `/`-prefixed,
  * so the same greedy semantics are correct for paths too. Every other
  * character — notably `.` — is escaped, so it never acts as a regex wildcard.
- *
- * @param {string} glob
- * @returns {RegExp}
  */
-export function globToRegExp(glob) {
+export function globToRegExp(glob: string): RegExp {
   const literals = glob
     .split(/\*+/)
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -62,16 +89,12 @@ export function globToRegExp(glob) {
  * or an ancestor suite/module failed — the shape a throwing `beforeAll`
  * produces — as opposed to an authored `it.skip` / `describe.skipIf` /
  * `it.todo` (`mode` `skip`/`todo`).
- *
- * @param {TestCase} test
- * @returns {boolean}
  */
-export function isInvoluntary(test) {
+export function isInvoluntary(test: TestCaseNode): boolean {
   const { mode } = test.options;
   if (mode === 'run' || mode === 'only') return true;
   if (test.module.state() === 'failed') return true;
-  /** @type {any} */
-  let node = test.parent;
+  let node: SuiteNode | undefined = test.parent;
   while (node && node.type === 'suite') {
     if (typeof node.state === 'function' && node.state() === 'failed') return true;
     node = node.parent;
@@ -84,19 +107,17 @@ export function isInvoluntary(test) {
  * matches only when BOTH its `file` glob (the test's module path) and its
  * `fullName` glob match — so a future, un-gated skip added to an allowlisted
  * file still surfaces (dual-key), instead of being silently permitted.
- *
- * @param {ReadonlyArray<TestModule>} testModules
- * @param {SkipAllowEntry[]} [allow]
- * @returns {Offender[]}
  */
-export function findOffenders(testModules, allow = []) {
+export function findOffenders(
+  testModules: readonly TestModuleNode[],
+  allow: SkipAllowEntry[] = [],
+): Offender[] {
   const compiled = allow.map((entry) => ({
     file: globToRegExp(entry.file),
     fullName: globToRegExp(entry.fullName),
   }));
 
-  /** @type {Offender[]} */
-  const offenders = [];
+  const offenders: Offender[] = [];
   for (const mod of testModules) {
     for (const test of mod.children.allTests('skipped')) {
       const file = test.module.moduleId;
@@ -113,11 +134,8 @@ export function findOffenders(testModules, allow = []) {
 
 /**
  * Build the human-readable failure message naming each offender.
- *
- * @param {Offender[]} offenders
- * @returns {string}
  */
-export function formatOffenders(offenders) {
+export function formatOffenders(offenders: Offender[]): string {
   const lines = [
     '',
     `✖ vitest-no-skips: ${offenders.length} unexpected skipped test(s) (not on the allowlist):`,
@@ -140,24 +158,27 @@ export function formatOffenders(offenders) {
   return lines.join('\n');
 }
 
-/**
- * @implements {import('vitest/node').Reporter}
- */
 export class NoUnexpectedSkips {
-  /**
-   * @param {NoUnexpectedSkipsOptions} [options]
-   */
-  constructor(options = {}) {
-    /** @type {SkipAllowEntry[]} */
+  private readonly _allow: SkipAllowEntry[];
+
+  constructor(options: NoUnexpectedSkipsOptions = {}) {
     this._allow = options.allow ?? [];
   }
 
   /**
-   * @param {ReadonlyArray<TestModule>} testModules
-   * @returns {void}
+   * `testModules` is intentionally typed `readonly unknown[]` rather than
+   * vitest's `TestModule[]`: the workspace resolves more than one vitest peer
+   * instance (one per `@types/node` version), so importing `TestModule` into
+   * this shared package's public signature would bake in one instance's nominal
+   * type and clash with a consumer built against another. The looser type stays
+   * structurally assignable to every consumer's own `Reporter`; internally we
+   * narrow to the local `TestModuleNode` shape (only the fields the code reads).
    */
-  onTestRunEnd(testModules) {
-    const offenders = findOffenders(testModules, this._allow);
+  onTestRunEnd(testModules: readonly unknown[]): void {
+    const offenders = findOffenders(
+      testModules as readonly TestModuleNode[],
+      this._allow,
+    );
     if (offenders.length === 0) return;
 
     // eslint-disable-next-line no-console

@@ -5,7 +5,7 @@ import {
   findOffenders,
   globToRegExp,
   isInvoluntary,
-} from './index.js';
+} from '../dist/index.js';
 
 // ---------------------------------------------------------------------------
 // Fake vitest test-model stubs — minimal shapes with only the fields the code
@@ -13,19 +13,32 @@ import {
 // parent chain of { type, state, parent }. Keeping these hand-built means the
 // reporter's logic is tested directly, not through a real vitest run (where
 // every real skip is allowlisted and would give the gate zero signal).
+//
+// The suite imports the BUILT `dist/` output on purpose: the neuter proof
+// (comment out `process.exitCode = 1` in the source, rebuild) only bites when
+// the test exercises the compiled artifact, which is what consumers resolve.
 // ---------------------------------------------------------------------------
+
+interface FakeTestSpec {
+  fullName: string;
+  mode?: string;
+  parent?: unknown;
+}
 
 /**
  * Assemble a module plus its skipped tests. `tests` entries:
  *   { fullName, mode?, parent? }  parent is a suite stub or omitted (→ module).
  */
-function makeScenario(moduleId, tests, moduleState = 'passed') {
-  const mod = {
+function makeScenario(
+  moduleId: string,
+  tests: FakeTestSpec[],
+  moduleState = 'passed',
+): any {
+  const mod: any = {
     type: 'module',
     moduleId,
     state: () => moduleState,
-    /** @type {any[]} */
-    _skipped: [],
+    _skipped: [] as any[],
     children: { allTests: () => mod._skipped },
   };
   mod._skipped = tests.map((t) => ({
@@ -38,8 +51,10 @@ function makeScenario(moduleId, tests, moduleState = 'passed') {
   return mod;
 }
 
-/** @param {any} moduleOrParent @param {{ state?: string, parent?: any }} [opts] */
-function makeSuite(moduleOrParent, opts = {}) {
+function makeSuite(
+  moduleOrParent: any,
+  opts: { state?: string; parent?: any } = {},
+): any {
   const state = opts.state ?? 'passed';
   return {
     type: 'suite',
