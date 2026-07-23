@@ -14,10 +14,10 @@
  *   - a `const` (or never-reassigned `let`) bound to
  *     a regex literal:               `const RE = /…/gm; RE.test(x)`
  *
- * Out of static reach — CONVENTION ONLY (see `core/rules/code-style.md`): a
- * regex built dynamically, `new RegExp(str, flags)`, because `flags` is a
- * runtime string no static tool can resolve. This rule cannot see that shape;
- * it is covered by the portfolio-wide directive and review, not by this rule.
+ * Out of static reach — CONVENTION ONLY: a regex built dynamically,
+ * `new RegExp(str, flags)`, because `flags` is a runtime string no static tool
+ * can resolve. This rule cannot see that shape; strip `g`/`y` from such a
+ * predicate regex by hand — caught only by review, not by this rule.
  *
  * Targets `.test()` ONLY. `.exec()` on a global regex is the legitimate
  * `while ((m = re.exec(s)))` iteration idiom, and `.matchAll()`/`.match()` do
