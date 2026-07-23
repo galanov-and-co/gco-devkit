@@ -10,31 +10,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { renderTemplate } from './template.js';
+import { fixtureContext } from './template-fixture.js';
 import type { TemplateContext } from './template.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 
-const fixtureContext: TemplateContext = {
-  projectName: 'test-project',
-  org: 'test-org',
-  orgRepo: 'test-org/test-project',
-  domain: 'test.dev',
-  componentName: 'api',
-  componentPath: 'edge/workers/api',
-  workflowFileName: 'worker-api-ci.yml',
-  components: [
-    { name: 'frontend', type: 'frontend', path: 'frontend' },
-    { name: 'api', type: 'worker', path: 'edge/workers/api' },
-    { name: 'api', type: 'go', path: 'server/api' },
-  ],
-  databases: [],
-  hasComponentType: {
-    frontend: true,
-    worker: true,
-    go: true,
-  },
-};
 
 function assertNoUnprocessedTags(output: string, templateName: string): void {
   // Check for unprocessed Eta tags (but allow <% in comments or strings)

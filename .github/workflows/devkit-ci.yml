@@ -111,3 +111,26 @@ jobs:
 
       - name: Run tests (if test scripts exist)
         run: pnpm -r --if-present run test
+
+  # Validate the shared Renovate preset that every portfolio repo extends via
+  # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
+  # malformed edit fails at PR time instead of landing portfolio-wide on merge.
+  # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
+  # validator (the bin ships inside the renovate npm package; there is no standalone
+  # validator). `renovate@43` MUST match `devkit-renovate.yml`'s explicit
+  # `renovate-version` (the source of truth for the Renovate major that processes this
+  # config in production) — validate against the same major production runs. On a bump,
+  # change both. No `--strict`: the preset deliberately keeps `fileMatch` (Renovate 43
+  # auto-migrates it correctly — see the corepack decisions doc), and `--strict` would
+  # fail on that deliberate choice.
+  renovate-config:
+    name: Validate Renovate preset
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate configs/renovate/default.json
+        run: npx --yes --package renovate@43 renovate-config-validator configs/renovate/default.json

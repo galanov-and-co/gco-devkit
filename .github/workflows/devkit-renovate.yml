@@ -27,6 +27,12 @@ jobs:
       - name: Run Renovate
         uses: renovatebot/github-action@v46.1.18
         with:
+          # Pin the Renovate major EXPLICITLY (was the action's implicit default). This is
+          # the single source of truth for which Renovate processes this repo's config;
+          # devkit-ci.yml's `renovate-config` job validates the shared preset against the
+          # SAME major, so a bump here is a deliberate, greppable two-line change that keeps
+          # validation and production aligned. Major-only, so it floats to the latest 43.x.
+          renovate-version: "43"
           # Repo/PR access (branches, pull requests). RENOVATE_TOKEN is a fine-grained
           # PAT, which is the right shape for that — and cannot read GitHub Packages at
           # all (fine-grained PATs have no read:packages equivalent), which is why the

@@ -22,6 +22,9 @@ function withEslintTsConfig(base) {
   };
 }
 
+/** Base TS config for the source block, captured so its plugins survive. */
+const sourceBase = withEslintTsConfig(createTsConfig(globals.node, import.meta.dirname));
+
 export default defineConfig([
   {
     ignores: ["node_modules", "dist", "coverage", ".scaffolded-dev-app", "templates/**"],
@@ -31,13 +34,34 @@ export default defineConfig([
   // Source Files (CLI — run via Node.js)
   // ============================================================================
   {
-    ...withEslintTsConfig(createTsConfig(globals.node, import.meta.dirname)),
+    ...sourceBase,
     files: ["**/*.ts"],
     ignores: ["src/__tests__/**"],
+    // Merge (not replace) the base plugins so `promise`/`import` stay registered
+    // alongside `local` — otherwise a future `import/*`/`promise/*` rule here errors.
+    plugins: { ...sourceBase.plugins, local },
     rules: {
       // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API
       // (getTokenOrCommentBefore removed). Disable until plugin is upgraded.
       "import/order": "off",
+      // Importing a *.test.* module executes it, re-registering its suites into
+      // the importer and silently inflating the suite (the d689005 bug). Forbid
+      // it. Both globs are required: the bare specifier and the .test.js ESM form.
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/*.test", "**/*.test.*"],
+              message:
+                "Do not import a *.test.* module — importing it executes it and re-registers its suites into the importer (inflates the suite; see d689005). Move shared values into a plain non-test module (e.g. engine/template-fixture.ts) and import that.",
+            },
+          ],
+        },
+      ],
+      // A `g`/`y`-flagged RegExp reused as a `.test()` predicate carries
+      // `lastIndex` across calls and silently skips subjects (the 5d0f012 bug).
+      "local/no-global-regex-test-predicate": "error",
     },
   },
 

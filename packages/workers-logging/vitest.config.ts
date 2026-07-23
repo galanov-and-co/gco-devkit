@@ -1,3 +1,4 @@
+import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -5,5 +6,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.unit.test.ts'],
     globals: true,
+    reporters: ['default', new NoUnexpectedSkips()],
   },
 });

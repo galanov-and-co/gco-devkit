@@ -1,0 +1,38 @@
+{
+  "name": "@galanov-and-co/vitest-no-skips",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vitest reporter that fails the run on any skipped test not on an explicit allowlist.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/vitest-no-skips"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "test": "vitest run --config vitest.config.ts",
+    "lint:tsc": "tsc --noEmit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0"
+  }
+}
