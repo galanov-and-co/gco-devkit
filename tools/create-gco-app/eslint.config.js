@@ -38,6 +38,21 @@ export default defineConfig([
       // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API
       // (getTokenOrCommentBefore removed). Disable until plugin is upgraded.
       "import/order": "off",
+      // Importing a *.test.* module executes it, re-registering its suites into
+      // the importer and silently inflating the suite (the d689005 bug). Forbid
+      // it. Both globs are required: the bare specifier and the .test.js ESM form.
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/*.test", "**/*.test.*"],
+              message:
+                "Do not import a *.test.* module — importing it executes it and re-registers its suites into the importer (inflates the suite; see d689005). Move shared values into a plain non-test module (e.g. engine/template-fixture.ts) and import that.",
+            },
+          ],
+        },
+      ],
     },
   },
 
