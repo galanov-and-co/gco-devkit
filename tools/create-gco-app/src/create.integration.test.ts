@@ -1371,7 +1371,7 @@ interface LefthookDoc {
 }
 
 describe('createProject — project-wide lefthook hooks', () => {
-  it('frontend + worker: openapi-codegen-check appears exactly once; main-performance-budgets present', async () => {
+  it('frontend + worker: openapi-codegen-check appears exactly once; main-page-weight present', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1397,20 +1397,20 @@ describe('createProject — project-wide lefthook hooks', () => {
       run: 'pnpm openapi:codegen:check',
     });
 
-    // Exactly one main-performance-budgets under pre-push.commands
-    const perfOccurrences = content.match(/main-performance-budgets:/g) ?? [];
+    // Exactly one main-page-weight under pre-push.commands
+    const perfOccurrences = content.match(/main-page-weight:/g) ?? [];
     expect(perfOccurrences).toHaveLength(1);
-    expect(parsed['pre-push'].commands['main-performance-budgets']).toEqual({
+    expect(parsed['pre-push'].commands['main-page-weight']).toEqual({
       root: 'frontend/main',
       glob: 'frontend/main/src/*',
-      run: 'pnpm run build && pnpm performance:build:budgets',
+      run: 'pnpm run build && pnpm performance:page-weight',
     });
 
     // gco-doctor still present
     expect(parsed['pre-push'].commands['gco-doctor']).toBeDefined();
   });
 
-  it('frontend-only: no openapi-codegen-check, but performance-budgets present', async () => {
+  it('frontend-only: no openapi-codegen-check, but page-weight present', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1430,10 +1430,10 @@ describe('createProject — project-wide lefthook hooks', () => {
     ) as LefthookDoc;
 
     expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
-    expect(parsed['pre-push'].commands['main-performance-budgets']).toBeDefined();
+    expect(parsed['pre-push'].commands['main-page-weight']).toBeDefined();
   });
 
-  it('go-only: openapi-codegen-check present, no performance-budgets', async () => {
+  it('go-only: openapi-codegen-check present, no page-weight', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1452,7 +1452,7 @@ describe('createProject — project-wide lefthook hooks', () => {
     const parsed = parseYaml(content) as LefthookDoc;
 
     expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeDefined();
-    expect(content).not.toMatch(/-performance-budgets:/);
+    expect(content).not.toMatch(/-page-weight:/);
   });
 
   it('two workers: openapi-codegen-check appears exactly once (dedup on second add)', async () => {
@@ -1475,7 +1475,7 @@ describe('createProject — project-wide lefthook hooks', () => {
     expect(occurrences).toHaveLength(1);
   });
 
-  it('root-only (no components): no openapi-codegen-check and no performance-budgets', async () => {
+  it('root-only (no components): no openapi-codegen-check and no page-weight', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1492,7 +1492,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 
     const content = await readText(path.join(targetDir, 'lefthook.yml'));
     expect(content).not.toContain('openapi-codegen-check');
-    expect(content).not.toMatch(/-performance-budgets:/);
+    expect(content).not.toMatch(/-page-weight:/);
     // gco-doctor present from template
     expect(content).toContain('gco-doctor');
   });

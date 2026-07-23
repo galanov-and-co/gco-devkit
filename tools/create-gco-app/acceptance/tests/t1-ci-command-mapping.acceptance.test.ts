@@ -38,12 +38,94 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   checkCiMapping,
+  classifyRunStep,
   cleanupDir,
   generateViaCreate,
+  readPackageScripts,
   SCENARIOS,
+  workspacePackageDirs,
   type CiMappingReport,
   type GeneratedScaffold,
 } from '../harness/index.js';
+
+/** One `pnpm <script>` reference made by an `&&`-chained package.json script. */
+interface CompositeScriptRef {
+  /** Scaffold-relative `package.json` holding the composite script */
+  readonly pkg: string;
+  /** The composite script's own name */
+  readonly script: string;
+  /** The script name it chains to */
+  readonly reference: string;
+  /** Where the reference must resolve — the same package, or a `--filter`ed one */
+  readonly resolvesIn: string;
+}
+
+/**
+ * Every `pnpm <script>` invoked from an `&&`-chained script in any scaffolded
+ * `package.json`, split into those that resolve and those that do not.
+ *
+ * WHY THIS IS NOT COVERED BY THE §2 MAPPING ABOVE. That check classifies steps
+ * invoked from a workflow `run:`. A composite script — `performance:all`,
+ * `quality:local`, `lint:all`, `test:all` — is invoked by a developer, a
+ * lefthook hook, or another script, never directly by CI, so no `run:` step
+ * names it and the analyzer cannot reach it by construction. Renaming a script
+ * without updating the composites that chain it therefore leaves every
+ * structural and CI test green while shipping a scaffold whose `quality:local`
+ * dies with `ERR_PNPM_NO_SCRIPT`.
+ *
+ * `make` segments are deliberately out of scope: the scaffold's only one is
+ * `cd <dir> && make quality`, whose target lives in a Makefile in a DIFFERENT
+ * directory, which a same-package rule cannot model. A `--filter`ed reference is
+ * resolved against the filtered workspace; an unresolvable filter (a glob) is
+ * skipped rather than reported, since it names no single package.
+ */
+async function collectCompositeScriptRefs(
+  projectDir: string,
+): Promise<{ refs: CompositeScriptRef[]; dangling: CompositeScriptRef[] }> {
+  const dirByPackageName = await workspacePackageDirs(projectDir);
+  const dirs = ['.', ...new Set(dirByPackageName.values())];
+  const scriptsByDir = new Map<string, Record<string, string>>();
+  for (const dir of dirs) {
+    scriptsByDir.set(
+      dir,
+      await readPackageScripts(
+        projectDir,
+        dir === '.' ? 'package.json' : `${dir}/package.json`,
+      ),
+    );
+  }
+
+  const refs: CompositeScriptRef[] = [];
+  const dangling: CompositeScriptRef[] = [];
+
+  for (const [dir, scripts] of scriptsByDir) {
+    for (const [script, body] of Object.entries(scripts)) {
+      if (!body.includes('&&')) continue;
+      for (const segment of body.split('&&')) {
+        const { kind, check, pnpmFilter } = classifyRunStep(segment.trim());
+        if (kind !== 'project-script' || check === undefined) continue;
+
+        let resolvesIn = dir;
+        if (pnpmFilter !== undefined) {
+          const filtered = dirByPackageName.get(pnpmFilter);
+          if (filtered === undefined) continue; // a glob, not one package
+          resolvesIn = filtered;
+        }
+
+        const ref: CompositeScriptRef = {
+          pkg: dir === '.' ? 'package.json' : `${dir}/package.json`,
+          script,
+          reference: check,
+          resolvesIn,
+        };
+        refs.push(ref);
+        if (!(check in (scriptsByDir.get(resolvesIn) ?? {}))) dangling.push(ref);
+      }
+    }
+  }
+
+  return { refs, dangling };
+}
 
 describe('T1 — CI command ⇒ scaffolded command mapping (§6.6 / §2) [T1]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
@@ -122,6 +204,38 @@ describe('T1 — CI command ⇒ scaffolded command mapping (§6.6 / §2) [T1]', 
           report.violations,
           `${scenario.slug}: ${report.violations.length} §2 violation(s) — ` +
             `a CI check with no scaffolded local command:\n${detail}`,
+        ).toEqual([]);
+      });
+
+      it('every &&-chained `pnpm <script>` resolves to a script in the same package.json', async () => {
+        const { refs, dangling } = await collectCompositeScriptRefs(
+          scaffolds.get(scenario.slug)!.projectDir,
+        );
+
+        // §6.4 no-op guard — any scaffold with a component ships composite
+        // scripts (`lint:all`, `test:all`, `quality:local`, `performance:all`).
+        // Zero references means the scan stopped seeing them and the assertion
+        // below would pass against nothing.
+        if (scenario.components.length > 0) {
+          expect(
+            refs.length,
+            `${scenario.slug}: no composite \`pnpm <script>\` references found — ` +
+              `the scan is vacuous`,
+          ).toBeGreaterThan(0);
+        }
+
+        const detail = dangling
+          .map(
+            (d) =>
+              `  - ${d.pkg} → "${d.script}" chains \`pnpm ${d.reference}\`, ` +
+              `which is not a script in ${d.resolvesIn}/package.json`,
+          )
+          .join('\n');
+        expect(
+          dangling,
+          `${scenario.slug}: ${dangling.length} composite script reference(s) ` +
+            `point at a script that does not exist — the scaffold ships a ` +
+            `command that dies with ERR_PNPM_NO_SCRIPT:\n${detail}`,
         ).toEqual([]);
       });
 

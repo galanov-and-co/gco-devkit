@@ -26,9 +26,9 @@
     "vrt:check": "docker run --rm --ipc=host --network=host -e CI -e PREVIEW_URL $VRT_DOCKER_EXTRA_ARGS -v \"$(cd ../.. && pwd)\":/work -w \"/work/frontend/<%= it.componentName %>\" ghcr.io/galanov-and-co/vrt-runner:v0 pnpm exec playwright test --config=playwright.vrt.config.ts",
     "vrt:update": "docker run --rm --ipc=host --network=host -e CI -e PREVIEW_URL $VRT_DOCKER_EXTRA_ARGS -v \"$(cd ../.. && pwd)\":/work -w \"/work/frontend/<%= it.componentName %>\" ghcr.io/galanov-and-co/vrt-runner:v0 pnpm exec playwright test --config=playwright.vrt.config.ts --update-snapshots",
     "performance:lighthouse": "dotenv -- lhci autorun --config=.lighthouserc.cjs",
-    "performance:build:budgets": "tsx scripts/performance/assert-build-performance-budgets.ts",
+    "performance:page-weight": "tsx scripts/performance/assert-page-weight-budgets.ts",
     "performance:psi": "dotenv -- tsx scripts/performance/pagespeed-insights.ts",
-    "performance:all": "pnpm performance:lighthouse && pnpm performance:build:budgets && pnpm performance:psi",
+    "performance:all": "pnpm performance:lighthouse && pnpm performance:page-weight && pnpm performance:psi",
     "test:unit": "vitest run --coverage --config vitest.unit.config.ts",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -38,7 +38,7 @@
     "compliance:licenses": "license-check",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm performance:build:budgets"
+    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm performance:page-weight"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
@@ -75,6 +75,7 @@
     "daisyui": "catalog:",
     "dotenv": "catalog:",
     "dotenv-cli": "catalog:",
+    "es-module-lexer": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-astro": "catalog:",

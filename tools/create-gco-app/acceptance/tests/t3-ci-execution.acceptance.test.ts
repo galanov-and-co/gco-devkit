@@ -64,7 +64,9 @@ const SKIP_CHECKS = new Set<string>([
   'test:unit',
   'test:integration',
   'test:e2e',
-  'test:e2e:smoke',
+  // NOTE: no `test:e2e:smoke`. It is a real scaffolded script covered by
+  // t3-e2e-checks, but NO workflow `run:` invokes it, so an entry here would
+  // skip nothing — see the membership assertion below.
   'format:check',
   'lint:tsc',
   'lint:code',
@@ -82,7 +84,7 @@ const SKIP_CHECKS = new Set<string>([
   'openapi:codegen:check',
   'compliance:licenses',
   'bundle-size:check',
-  'performance:build:budgets',
+  'performance:page-weight',
   'seo:check',
   'a11y',
   // Intrinsically environment-bound (documented in the dedicated files):
@@ -98,10 +100,15 @@ const SKIP_CHECKS = new Set<string>([
   'stack:up',
 ]);
 
-/** Resolve the distinct script/make CI steps for a scaffold. */
+/**
+ * Resolve the distinct script/make CI steps for a scaffold.
+ *
+ * Returns the every-check set alongside them: `SKIP_CHECKS` is validated
+ * against it, because an entry naming no real step is INERT.
+ */
 async function ciStepsToRun(
   scaffold: GeneratedScaffold,
-): Promise<CiStepToRun[]> {
+): Promise<{ steps: CiStepToRun[]; ciChecks: Set<string> }> {
   const analysis = await analyzeScaffoldCi(scaffold.projectDir);
   const workspaceByFilter = await workspacePackageDirs(scaffold.projectDir);
   const releasePkgs = await releasePackagePaths(scaffold.projectDir);
@@ -133,7 +140,14 @@ async function ciStepsToRun(
       });
     }
   }
-  return out;
+  return {
+    steps: out,
+    ciChecks: new Set(
+      analysis.projectSteps
+        .map((step) => step.check)
+        .filter((check): check is string => check !== undefined),
+    ),
+  };
 }
 
 /** Shorten an absolute workflow path to its `.github/...` tail. */
@@ -163,12 +177,13 @@ function goEnv(): Record<string, string> {
 describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
   let steps: CiStepToRun[] = [];
+  let ciChecks = new Set<string>();
 
   beforeAll(async () => {
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
-    steps = await ciStepsToRun(scaffold);
+    ({ steps, ciChecks } = await ciStepsToRun(scaffold));
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
     // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
     // of each type; per-component codegen (bare-entry multi-instance
@@ -195,6 +210,30 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
       }
     }
   }, 20 * 60_000);
+
+  it.skipIf(gate.skip)(
+    '§6.6 — every SKIP_CHECKS entry names a real CI step (no inert skips)',
+    () => {
+      // A SKIP_CHECKS entry that matches no CI step skips NOTHING, and nothing
+      // else in the suite notices: the set only ever subtracts, so a stale or
+      // MISTYPED entry silently RE-ENABLES execution of the check it was meant
+      // to exclude — the failure mode is a duplicate run, never an error. This
+      // is the only assertion that ties the set to reality.
+      const inert = [...SKIP_CHECKS].filter((check) => !ciChecks.has(check));
+      expect(
+        inert,
+        `SKIP_CHECKS names ${inert.length} check(s) that no workflow \`run:\` ` +
+          `step invokes: ${inert.join(', ')}. Each skips nothing — remove it, ` +
+          `or fix the typo that broke the pairing.`,
+      ).toEqual([]);
+      // §6.4 no-op guard — an empty analysis would make the filter above pass
+      // only because every entry is "missing" from nothing.
+      expect(
+        ciChecks.size,
+        'no CI checks extracted — the membership assertion is vacuous',
+      ).toBeGreaterThan(0);
+    },
+  );
 
   it.skipIf(gate.skip)(
     `§6.6 — the analyzer extracted script-bearing CI steps (${gate.reason})`,

@@ -4,31 +4,31 @@
     "resourceSizes": [
       {
         "resourceType": "total",
-        "budget": 300
+        "budget": 115
       },
       {
         "resourceType": "document",
-        "budget": 30
+        "budget": 10
       },
       {
         "resourceType": "script",
-        "budget": 100
+        "budget": 25
       },
       {
         "resourceType": "stylesheet",
-        "budget": 100
+        "budget": 25
       },
       {
         "resourceType": "image",
-        "budget": 150
+        "budget": 40
       },
       {
         "resourceType": "font",
-        "budget": 30
+        "budget": 10
       },
       {
         "resourceType": "other",
-        "budget": 20
+        "budget": 5
       }
     ],
     "resourceCounts": [

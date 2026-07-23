@@ -24,6 +24,11 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  buildBudgetBreachingMarkup,
+  buildIslandPayloadModule,
+  ISLAND_PAYLOAD_MODULE,
+} from './perf-budget-breach.js';
 import { isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
@@ -368,30 +373,224 @@ export async function mutateFrontendSeo(
 }
 
 /**
- * FE `performance:build:budgets` ← bloat the HTML document past budget. The
- * budget checker measures each built page's HTML document size against the
- * `document` budget in `performance-budgets.json` (30 KB). Inlining a large
- * block of static markup directly into the page makes the RENDERED HTML
- * document itself exceed that budget — a deterministic, base-path-independent
- * breach (an external asset would resolve against the Astro `base` and might
- * not be measured).
+ * FE `performance:page-weight` ← bloat the HTML document past budget.
+ *
+ * The checker gates on TRANSFER size (gzip -9 for compressible types), so the
+ * payload must be incompressible or the mutation is vacuous — see
+ * `perf-budget-breach.ts` for the full account of how the previous
+ * repeated-prose fixture stopped breaching anything. `buildBudgetBreachingMarkup`
+ * sizes itself against the live `/*` total budget and measures its own gzip -9
+ * output, so this breaches the TOTAL budget (and, being all document bytes, the
+ * `document` budget many times over) whatever the budgets are re-baselined to.
+ *
+ * Inlining the payload directly into the page is deliberate: the rendered HTML
+ * document is measured unconditionally, whereas an external asset resolves
+ * against the Astro `base` and might not be discovered at all.
  */
 export async function mutateFrontendPerfBudget(
   projectDir: string,
   name: string,
 ): Promise<void> {
   const fe = path.join(projectDir, frontendDir(name));
-  // ~600 KB of inline markup — well past the 300 KB per-page TOTAL budget so
-  // the breach is unambiguous regardless of which resourceType bucket the
-  // checker assigns inline HTML to.
-  const para =
-    '<p>T3 Phase-3 performance-budget negative — oversized inline ' +
-    'document content repeated to exceed the per-page total budget.</p>\n';
-  const bloat = para.repeat(6000);
+  const bloat = buildBudgetBreachingMarkup();
   const page = path.join(fe, 'src/pages/index.astro');
   await patchFile(page, (content) =>
     content.replace('</main>', `  ${bloat}</main>`),
   );
+}
+
+/**
+ * FE `performance:page-weight` ← bloat the `Counter` island's IMPORT GRAPH.
+ *
+ * The sibling `mutateFrontendPerfBudget` above breaches through the rendered
+ * HTML document, which the checker has measured since long before this tool
+ * walked any graph. This one breaches through payload the page reaches ONLY by
+ * following `<astro-island component-url>` into an emitted chunk and lexing that
+ * chunk's imports: nothing in the markup references the payload module, and the
+ * HTML document does not grow at all. It is therefore the only negative that
+ * fails if island discovery or the import walk regresses.
+ *
+ * WHY A DYNAMIC `import()`. A static import of the payload gets INLINED into the
+ * island's own entry chunk by Rollup (measured: the entry grows, no new file
+ * appears), which proves island-entry discovery but never exercises the walk. A
+ * dynamic import forces its own chunk, reachable only by lexing the entry — so
+ * the payload lands in `javascript` via `discoveredVia: 'import-dynamic'` and
+ * both mechanisms are covered across the two negatives. Per decisions §5 the
+ * checker counts eager and deferred island payload in one number, so a deferred
+ * chunk is gated exactly like an eager one.
+ *
+ * The mutation asserts nothing itself; it is the check that must fail. Both
+ * `replace` anchors are load-bearing — `patchFile` throws on a no-op transform,
+ * so a template edit that moves either one surfaces loudly instead of leaving a
+ * negative that silently stopped breaching.
+ */
+export async function mutateFrontendIslandPayload(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const fe = path.join(projectDir, frontendDir(name));
+  const islandDir = path.join(fe, 'src/modules/counter/components');
+  await writeFile(
+    path.join(islandDir, `${ISLAND_PAYLOAD_MODULE}.ts`),
+    buildIslandPayloadModule(),
+    'utf-8',
+  );
+  await patchFile(path.join(islandDir, 'Counter.svelte'), (content) =>
+    content.replace(
+      '    count += 1;',
+      '    count += 1;\n' +
+        `    void import('./${ISLAND_PAYLOAD_MODULE}').then((payload) => {\n` +
+        '      if (payload.islandPayloadChecksum(count) < 0) count -= 1;\n' +
+        '    });',
+    ),
+  );
+}
+
+/**
+ * Page path the React-fallback proof's probe page builds to.
+ *
+ * NOT `/react-probe`. Astro is configured with `base: '/<componentName>'` and
+ * `outDir: 'dist/<componentName>/'`, so the checker's `htmlFileToPagePath`
+ * yields `/<componentName>/react-probe`. A per-page budget entry keyed
+ * `/react-probe` matches nothing and falls through to `/*` — decisions §4
+ * requires the override to be keyed on the real path, and the proof exercises
+ * both keys to show the difference is real rather than asserted.
+ */
+export function reactProbePagePath(frontendName: string): string {
+  return `/${frontendName}/react-probe`;
+}
+
+/** Route key of the probe page, used for its `_<page>.meta.ts` sibling. */
+const REACT_PROBE_ROUTE = 'react-probe';
+
+/**
+ * FE `performance:page-weight` ← add a sanctioned React fallback island page.
+ *
+ * The automated evidence for decisions §4: island JS lands in `javascript`
+ * against a Svelte-sized `script` budget, so a React island page FAILS until an
+ * explicit per-page budget entry is added. That policy is the whole reason the
+ * budget was not raised to fit React, and a policy with no regression coverage
+ * decays — Phase 4 checked it by hand once.
+ *
+ * This writes the page only. The budget override is a separate step
+ * (`setPageWeightBudgetOverride`) so one build serves every leg of the proof:
+ * the same bytes fail with no entry, still fail with a wrongly-keyed entry, and
+ * pass with a correctly-keyed one.
+ *
+ * The `_<page>.meta.ts` sibling is mandatory, not decorative: the OG endpoint's
+ * build-time `assertEveryAstroPageHasMeta` invariant throws for any
+ * `src/pages/*.astro` without one, and the build would fail before the gate ran.
+ */
+export async function mutateFrontendReactIsland(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const fe = path.join(projectDir, frontendDir(name));
+  const moduleDir = path.join(fe, 'src/modules/react-probe');
+  await mkdir(moduleDir, { recursive: true });
+  await writeFile(
+    path.join(moduleDir, 'ReactProbe.tsx'),
+    [
+      "import { useState } from 'react';",
+      '',
+      'export function ReactProbe({ label = "Count" }: { label?: string }) {',
+      '  const [count, setCount] = useState(0);',
+      '  return (',
+      '    <button type="button" className="btn btn-primary" onClick={() => setCount(count + 1)}>',
+      '      {label}: {count}',
+      '    </button>',
+      '  );',
+      '}',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+
+  const pagesDir = path.join(fe, 'src/pages');
+  if (!(await isFile(path.join(pagesDir, 'index.astro')))) {
+    missing(path.join(pagesDir, 'index.astro'));
+  }
+  await writeFile(
+    path.join(pagesDir, `_${REACT_PROBE_ROUTE}.meta.ts`),
+    [
+      "import type { PageMeta } from '@/utils/og-image-options.ts';",
+      '',
+      'export const meta = {',
+      "  title: 'react probe',",
+      "  description: 'T3 React-fallback island probe page (decisions §4).',",
+      '} satisfies PageMeta;',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+  await writeFile(
+    path.join(pagesDir, `${REACT_PROBE_ROUTE}.astro`),
+    [
+      '---',
+      "import BaseLayout from '../layouts/BaseLayout.astro';",
+      "import { ReactProbe } from '@/modules/react-probe/ReactProbe.tsx';",
+      `import { meta } from './_${REACT_PROBE_ROUTE}.meta.ts';`,
+      '---',
+      '',
+      '<BaseLayout title={meta.title} description={meta.description}>',
+      '  <main class="mx-auto max-w-4xl p-8">',
+      '    <ReactProbe client:load label="Count" />',
+      '  </main>',
+      '</BaseLayout>',
+      '',
+    ].join('\n'),
+    'utf-8',
+  );
+}
+
+/**
+ * One entry in a `performance-budgets.json` — Lighthouse's budget file format,
+ * as both the checker and `.lighthouserc.cjs` read it. Only the keys this
+ * mutator writes are modelled; entries it does not touch round-trip through
+ * `JSON.parse`/`stringify` untouched.
+ */
+interface LighthouseBudgetEntry {
+  path: string;
+  resourceSizes?: { resourceType: string; budget: number }[];
+}
+
+/**
+ * Add (or replace) a per-page entry in a scaffold's `performance-budgets.json`.
+ *
+ * The sanctioned escape hatch from decisions §4 — an explicit, reviewable budget
+ * entry for a page that legitimately ships more JS. Every budget is supplied by
+ * the caller from what the page actually MEASURED, so the control leg never
+ * hard-codes a byte count and never has to be re-tuned when the React runtime
+ * changes size. That is not hypothetical: the same probe page measures 59 KB of
+ * JS on a frontend-only scaffold and 115 KB on `full-multi-stack`.
+ *
+ * The caller must cover EVERY budget the page exceeds, not only the category it
+ * is nominally about — a page over the `script` budget by enough is usually over
+ * `total` as well, and an entry that lifts one but not the other still fails.
+ *
+ * @param entry - the budget entry's `path` key and its `resourceType` → KB map
+ */
+export async function setPageWeightBudgetOverride(
+  projectDir: string,
+  name: string,
+  entry: { pagePath: string; budgetsKb: Readonly<Record<string, number>> },
+): Promise<void> {
+  const budgetsFile = path.join(
+    projectDir,
+    frontendDir(name),
+    'performance-budgets.json',
+  );
+  await patchFile(budgetsFile, (content) => {
+    const budgets = JSON.parse(content) as LighthouseBudgetEntry[];
+    const kept = budgets.filter((b) => b.path !== entry.pagePath);
+    kept.push({
+      path: entry.pagePath,
+      resourceSizes: Object.entries(entry.budgetsKb).map(
+        ([resourceType, budget]) => ({ resourceType, budget }),
+      ),
+    });
+    return JSON.stringify(kept, null, 2) + '\n';
+  });
 }
 
 /**
