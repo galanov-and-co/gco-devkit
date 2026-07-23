@@ -230,7 +230,7 @@ export interface UpdateLefthookOptions {
  *    components have no per-component pre-commit hooks.
  *
  * 2. Per-component pre-push hooks:
- *      - `<name>-performance-budgets` — for every frontend component
+ *      - `<name>-page-weight` — for every frontend component
  *      - `<name>-quality` (`make quality`, glob-gated to that component's
  *        `*.go` files) — for every go component
  *
@@ -290,14 +290,14 @@ export async function updateLefthook(
     });
   }
 
-  // Per-frontend pre-push hook: performance-budgets
+  // Per-frontend pre-push hook: page-weight budgets
   if (component.type === 'frontend') {
     const prePushCommands = ensureCommandsMap(doc, 'pre-push');
     appendHooks(prePushCommands, {
-      [`${component.name}-performance-budgets`]: {
+      [`${component.name}-page-weight`]: {
         root: component.path,
         glob: `${component.path}/src/*`,
-        run: 'pnpm run build && pnpm performance:build:budgets',
+        run: 'pnpm run build && pnpm performance:page-weight',
       },
     });
   }

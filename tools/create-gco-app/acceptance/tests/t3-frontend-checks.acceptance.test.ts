@@ -23,9 +23,29 @@
  *  | test:integration          | tests > 0                    | failing test      |
  *  | a11y                      | runs vs dist/                | `<img>` no alt    |
  *  | seo:check                 | runs                         | break a <title>   |
- *  | performance:build:budgets | runs vs dist/                | bloat a bundle    |
+ *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
+ *  |                           | attributed, and walked       | document;         |
+ *  |                           | (not a table parse)          | bloat the island  |
+ *  |                           |                              | import graph;     |
+ *  |                           |                              | a React island    |
+ *  |                           |                              | page (decisions   |
+ *  |                           |                              | §4)               |
  *  | performance:lighthouse    | runs — POSITIVE+NO-OP ONLY   | (no clean neg)    |
  *  | compliance:licenses       | packages-scanned > 0         | a GPL dependency  |
+ *
+ * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
+ * `javascript: 0 B` on every hydrated page for its whole life before this plan:
+ * island entries load through a runtime `import()` off `<astro-island>`
+ * attributes, which markup-only discovery never parsed. Its positive therefore
+ * parses the tool's own JSON report — never the printed table, whose columns are
+ * presentation — and asserts island JS was measured, attributed to the island
+ * that pulls it in, charged to the `javascript` budget, and reached through the
+ * import graph. Two negatives split the mechanism: one breaches through the HTML
+ * document (measurable long before any graph walk), one breaches through the
+ * island's own import graph and grows the document by nothing. A third asserts
+ * decisions §4 end to end — a React fallback island page fails the Svelte-sized
+ * `script` budget and passes ONLY with a per-page entry keyed on the real page
+ * path (`/<componentName>/…`).
  *
  * SVELTE ISLANDS (Phase 4). The `lint:svelte` gate + the `.svelte` compile
  * path of the existing checks are proved non-vacuously here:
@@ -81,6 +101,8 @@ import {
   frontendDir,
   loadSharedScaffolds,
   mutations,
+  pageWeightPage,
+  readNewestPageWeightReport,
   requireCapabilities,
   requireTier,
   runCommand,
@@ -109,16 +131,20 @@ const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 
 /**
  * The acceptance harness links the current devkit checkout into each scaffold
- * via pnpm `link:` overrides, which materialize as ABSOLUTE symlinks to
- * `DEVKIT_ROOT` inside the scaffold's `node_modules` (e.g.
- * `node_modules/@galanov-and-co/config-playwright` → `DEVKIT_ROOT/configs/
- * playwright`). The mount in the scaffold's `vrt:check` script is the
- * scaffold root only, so those external symlinks dangle inside the
- * `vrt-runner` container. Pass an extra `-v` bind mount via
- * `VRT_DOCKER_EXTRA_ARGS` (a shell variable interpolated by the script) so
- * the symlink targets resolve to the same absolute path inside the
- * container as on the host. Real users do NOT need this — their installs
- * come from npm.pkg.github.com (no external symlinks).
+ * via pnpm `link:` overrides. pnpm materializes those as RELATIVE symlinks
+ * whose text climbs out of the project and back down to `DEVKIT_ROOT` — e.g.
+ * `node_modules/@galanov-and-co/config-playwright` →
+ * `../../../../../../../../../../../../Users/…/configs/playwright`. Every
+ * symlink a scaffold ships is relative; none is absolute.
+ *
+ * They still need the mount, for a different reason than "absolute path". The
+ * scaffold's `vrt:check` bind-mounts the project root alone, and inside the
+ * container `..` clamps at the container's `/` exactly as it does on the host —
+ * so the relative text resolves to the same `/Users/…` absolute path in the
+ * container, where nothing is mounted, and the link dangles. Pass an extra `-v`
+ * via `VRT_DOCKER_EXTRA_ARGS` (a shell variable the script interpolates) so
+ * that path exists in the container too. Real users do NOT need this — their
+ * installs come from npm.pkg.github.com, with no link into a sibling checkout.
  */
 const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
@@ -903,28 +929,118 @@ function frontendChecks(
       ).not.toBe(0);
     }, 16 * 60_000);
 
-    // ── performance:build:budgets ────────────────────────────────────────
+    // ── performance:page-weight ────────────────────────────────────────
     it.skipIf(gate.skip)(
-      'performance:build:budgets — passes against the built dist/ [Phase 2]',
+      'performance:page-weight — passes and MEASURED island JS [Phase 2]',
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt(scaffold);
         const result = await feScript(
           scaffold,
           name,
-          'performance:build:budgets',
+          'performance:page-weight',
         );
         expect(
           result.exitCode,
-          `frontend ${name} performance:build:budgets failed:\n` +
+          `frontend ${name} performance:page-weight failed:\n` +
             result.output.slice(-2500),
         ).toBe(0);
+
+        // §6.4 no-op proof, from the JSON report rather than the printed table.
+        // Exit 0 alone is what this check looked like for its whole life while
+        // reporting `javascript: 0 B` on every hydrated page — the blind spot
+        // the plan exists to close. So assert what it MEASURED.
+        const report = await readNewestPageWeightReport(feDir(scaffold));
+        expect(
+          report.units.budgets,
+          'the report must state that budgets gate on transferSize',
+        ).toBe('transferSize');
+
+        const page = pageWeightPage(report, `/${name}`);
+        expect(
+          page,
+          `no /${name} page in the report — pages: ` +
+            report.pages.map((p) => p.pagePath).join(', '),
+        ).toBeDefined();
+
+        // (1) Island JS is MEASURED. Pre-Phase-3 this was 0 B: island entries
+        // load via a runtime import() off `<astro-island>` attributes, which the
+        // markup-only discovery never parsed.
+        const javascript = page!.assets.external['javascript'];
+        expect(
+          javascript?.transferSize ?? 0,
+          `javascript transferSize is 0 on a page carrying a hydrated island — ` +
+            `island discovery has regressed to the pre-Phase-3 blind spot`,
+        ).toBeGreaterThan(0);
+
+        // (2) …and ATTRIBUTED to the island that pulls it in. Chunk FILENAMES
+        // are deliberately not asserted: the island's entry chunk is emitted as
+        // `index.<hash>.js` (the island is re-exported through the module
+        // barrel), so a `Counter.*.js` filename match would never hold. The
+        // island's identity in the report is its `component-export`.
+        const counter = page!.hydration.islands.find(
+          (island) => island.componentExport === 'Counter',
+        );
+        expect(
+          counter,
+          `no island attributed to the Counter export — islands: ` +
+            JSON.stringify(page!.hydration.islands.map((i) => i.componentExport)),
+        ).toBeDefined();
+        expect(
+          counter!.entries.length,
+          'the Counter island resolved no entry chunk',
+        ).toBeGreaterThan(0);
+        expect(
+          counter!.transferSize,
+          'the Counter island was found but sized at 0 B',
+        ).toBeGreaterThan(0);
+
+        // (3) Every `.js` file charged to the island is charged to `javascript`
+        // too — the link between "island payload was found" and "island payload
+        // is GATED". Without it the breakdown could be reported beside a budget
+        // it never enters.
+        //
+        // Scoped to `.js` deliberately. An island chunk may pull in a non-JS
+        // target — a stylesheet, say — which the checker correctly charges to
+        // `css`; demanding EVERY island file be `javascript` would fail on a
+        // correct build the day that happens, and the pressure would then be to
+        // relax the assertion rather than fix anything. The count guard below
+        // keeps the narrowing from making it vacuous.
+        const islandJs = counter!.files.filter((f) => f.file.endsWith('.js'));
+        expect(
+          islandJs.length,
+          `the Counter island charges no .js file at all — the budget-category ` +
+            `check below would be vacuous`,
+        ).toBeGreaterThan(0);
+        const jsFiles = new Set(javascript!.files.map((f) => f.file));
+        const unbudgeted = islandJs
+          .map((f) => f.file)
+          .filter((file) => !jsFiles.has(file));
+        expect(
+          unbudgeted,
+          `island .js files absent from the javascript budget category: ` +
+            unbudgeted.join(', '),
+        ).toEqual([]);
+
+        // (4) The static import walk contributed. The island's entry attributes
+        // name two chunks; the shared framework runtime is reached only by
+        // lexing one of them, so a walk that silently stopped working would
+        // leave every file above marked `island` and this empty.
+        const walked = javascript!.files.filter((f) =>
+          f.discoveredVia.startsWith('import-'),
+        );
+        expect(
+          walked.length,
+          `no javascript file was reached through the import graph ` +
+            `(discoveredVia: ${javascript!.files.map((f) => f.discoveredVia).join(', ')}) — ` +
+            `the island entries resolved but their transitive imports did not`,
+        ).toBeGreaterThan(0);
       },
       10 * 60_000,
     );
 
     it.skipIf(gate.skip)(
-      'performance:build:budgets — fails on a bloated bundle [Phase 3]',
+      'performance:page-weight — fails on a bloated document [Phase 3]',
       async () => {
         const scaffold = getScaffold();
         const result = await withMutatedCopy(
@@ -938,7 +1054,7 @@ function frontendChecks(
             if (built.exitCode !== 0) {
               throw new Error('perf-neg build failed:\n' + built.output);
             }
-            return runCommand('pnpm', ['run', 'performance:build:budgets'], {
+            return runCommand('pnpm', ['run', 'performance:page-weight'], {
               cwd: path.join(copy, frontendDir(name)),
               timeout: 6 * 60_000,
             });
@@ -947,11 +1063,272 @@ function frontendChecks(
         );
         expect(
           result.exitCode,
-          `frontend ${name} performance:build:budgets must FAIL on a bundle ` +
+          `frontend ${name} performance:page-weight must FAIL on a bundle ` +
             `bloated past budget`,
         ).not.toBe(0);
       },
       16 * 60_000,
+    );
+
+    // The document negative above breaches through markup the checker has
+    // measured since long before it walked any graph. This one breaches through
+    // payload reachable ONLY via `<astro-island component-url>` → emitted chunk
+    // → that chunk's imports: nothing in the HTML references it and the document
+    // does not grow. It is the only negative that fails if island discovery or
+    // the import walk regresses — i.e. the one that proves island payload is
+    // GATED rather than merely reported.
+    it.skipIf(gate.skip)(
+      'performance:page-weight — fails on a bloated island import graph [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const { result, report } = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const copyFe = path.join(copy, frontendDir(name));
+            await mutations.mutateFrontendIslandPayload(copy, name);
+            const built = await runCommand('pnpm', ['run', 'build'], {
+              cwd: copyFe,
+              timeout: 8 * 60_000,
+            });
+            if (built.exitCode !== 0) {
+              throw new Error('island-neg build failed:\n' + built.output);
+            }
+            const run = await runCommand(
+              'pnpm',
+              ['run', 'performance:page-weight'],
+              { cwd: copyFe, timeout: 6 * 60_000 },
+            );
+            // Read the report HERE: `withMutatedCopy` deletes the copy in its
+            // `finally`, so nothing outside this callback can reach it.
+            return { result: run, report: await readNewestPageWeightReport(copyFe) };
+          },
+          { label: `fe-${name}-island-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} performance:page-weight must FAIL when the ` +
+            `Counter island's import graph is bloated past the script budget:\n` +
+            result.output.slice(-2500),
+        ).not.toBe(0);
+
+        const page = pageWeightPage(report, `/${name}`);
+        expect(
+          page,
+          `no /${name} page in the report — pages: ` +
+            report.pages.map((p) => p.pagePath).join(', '),
+        ).toBeDefined();
+
+        // FAILS FOR THE STATED REASON. A bare non-zero exit also covers a build
+        // error, a missing script, or a document breach — none of which would
+        // prove island JS is gated. Read from THIS page's `violations`, not from
+        // whole-process stdout: stdout carries every page's table, so a
+        // multi-page frontend could satisfy a stdout match on a different page.
+        const violations = page!.violations.join('\n');
+        expect(
+          violations,
+          `the failure must be a \`javascript\` budget violation on /${name} — ` +
+            `island payload gated as JS — not some other category or page:\n` +
+            result.output.slice(-2500),
+        ).toMatch(/javascript transfer size:/);
+        // …and the document did NOT grow. The fixture adds a TS module and one
+        // dynamic import; if it ever starts inflating markup instead, the breach
+        // would survive while the property this test exists for would not.
+        expect(
+          violations,
+          `the island fixture must not breach the document budget — it is ` +
+            `supposed to add JS payload, not markup`,
+        ).not.toMatch(/html transfer size:/);
+
+        // PIN THE ROUTE, not just the breach. The property under test is that
+        // the payload is reachable ONLY by following `<astro-island
+        // component-url>` into a chunk and lexing that chunk's imports. Without
+        // this, a future Astro/Vite that emits a `modulepreload` hint or a
+        // `<script src>` for the chunk — or a Rollup that inlines it, which is
+        // exactly what a STATIC import already does — would leave this negative
+        // exiting non-zero and naming `javascript` while exercising no walk at
+        // all. That silent decay is the failure class this plan exists to fix,
+        // and this is the only proof in the suite covering the walk.
+        const jsFiles = page!.assets.external['javascript']?.files ?? [];
+        const largest = [...jsFiles].sort(
+          (a, b) => b.transferSize - a.transferSize,
+        )[0];
+        expect(
+          largest?.discoveredVia,
+          `the bloat must reach the page through the import graph. Largest ` +
+            `javascript file is ${largest?.file} discovered via ` +
+            `${largest?.discoveredVia} — if that is \`island\` or \`html\` the ` +
+            `payload was inlined into an entry chunk or referenced from markup, ` +
+            `and the walk is no longer under test`,
+        ).toBe('import-dynamic');
+        const counter = page!.hydration.islands.find(
+          (island) => island.componentExport === 'Counter',
+        );
+        expect(
+          counter?.dynamicTransferSize ?? 0,
+          `the bloat must be ATTRIBUTED to the Counter island's deferred ` +
+            `payload — otherwise it reached the budget by some route other ` +
+            `than this island's graph`,
+        ).toBeGreaterThan(0);
+      },
+      16 * 60_000,
+    );
+
+    // ── decisions §4 — the sanctioned React fallback island ────────────────
+    // Island JS lands in `javascript` against a SVELTE-sized `script` budget, so
+    // a React island page fails until someone adds an explicit per-page entry.
+    // That is the entire policy: the exception stays legitimate but becomes
+    // visible in a diff. This is its only automated evidence.
+    //
+    // Three legs on ONE build, so every leg sees byte-identical output and the
+    // only variable is the budget entry:
+    //   (a) no entry            → FAILS
+    //   (b) entry `/react-probe`→ FAILS — that key matches nothing and falls
+    //                              through to `/*`; the page path is
+    //                              `/<componentName>/react-probe` because Astro
+    //                              is configured with `base`/`outDir`. An
+    //                              override that "worked" here would be passing
+    //                              for the wrong reason.
+    //   (c) entry on the real path → PASSES
+    // The (c) budget is derived from what the page MEASURED in (a), so it never
+    // hard-codes a compressed byte count and survives a React-runtime version
+    // bump.
+    it.skipIf(gate.skip)(
+      'performance:page-weight — a React island page fails, and passes only ' +
+        'with a correctly-keyed per-page budget [decisions §4]',
+      async () => {
+        const scaffold = getScaffold();
+        await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const copyFe = path.join(copy, frontendDir(name));
+            const runCheck = () =>
+              runCommand('pnpm', ['run', 'performance:page-weight'], {
+                cwd: copyFe,
+                timeout: 6 * 60_000,
+              });
+
+            await mutations.mutateFrontendReactIsland(copy, name);
+            const built = await runCommand('pnpm', ['run', 'build'], {
+              cwd: copyFe,
+              timeout: 8 * 60_000,
+            });
+            if (built.exitCode !== 0) {
+              throw new Error('react-island build failed:\n' + built.output);
+            }
+
+            const pagePath = mutations.reactProbePagePath(name);
+
+            // (a) No per-page entry — the Svelte-sized budget must reject it.
+            const noEntry = await runCheck();
+            expect(
+              noEntry.exitCode,
+              `a React island page must FAIL the Svelte-sized script budget ` +
+                `(decisions §4 option (a)):\n` + noEntry.output.slice(-2500),
+            ).not.toBe(0);
+
+            const report = await readNewestPageWeightReport(copyFe);
+            const probe = pageWeightPage(report, pagePath);
+            expect(
+              probe,
+              `no ${pagePath} page in the report — pages: ` +
+                report.pages.map((p) => p.pagePath).join(', '),
+            ).toBeDefined();
+            expect(
+              probe!.violations.join('\n'),
+              `the React page must fail on \`javascript\`, not on some other ` +
+                `category — otherwise the policy is unproven`,
+            ).toMatch(/javascript transfer size:/);
+            // Kept for leg (b): the violation carries BOTH the measured size
+            // and the budget it was measured against ("javascript transfer
+            // size: X > Y"), so re-reading it after the wrongly-keyed override
+            // shows whether that override changed the effective budget. It is a
+            // string produced by this run, never a constant this file knows.
+            const defaultJsViolation = probe!.violations.find((v) =>
+              v.startsWith('javascript transfer size:'),
+            );
+            // The React island must be the thing carrying the payload.
+            expect(
+              probe!.hydration.islands.some(
+                (island) => island.componentExport === 'ReactProbe',
+              ),
+              'the probe page reported no ReactProbe island',
+            ).toBe(true);
+
+            const measuredJs =
+              probe!.assets.external['javascript']?.transferSize ?? 0;
+            expect(measuredJs, 'React page measured 0 B of JS').toBeGreaterThan(
+              0,
+            );
+            // Both budgets the page genuinely exceeds, each rounded UP to whole
+            // KB with 50% headroom and DERIVED from this run's measurement — not
+            // a hard-coded compressed byte count. `total` is not optional: React
+            // measures ~59 KB of JS on a frontend-only scaffold but ~115 KB on
+            // full-multi-stack, where a script-only entry still leaves `total`
+            // breached. A real project sanctioning the page has to lift both.
+            const budgetsKb = {
+              script: Math.ceil((measuredJs * 1.5) / 1024),
+              total: Math.ceil((probe!.totals.transferSize * 1.5) / 1024),
+            };
+
+            // (b) The plausible-looking WRONG key. It falls through to `/*`.
+            await mutations.setPageWeightBudgetOverride(copy, name, {
+              pagePath: '/react-probe',
+              budgetsKb,
+            });
+            const wrongKey = await runCheck();
+            expect(
+              wrongKey.exitCode,
+              `a per-page budget keyed \`/react-probe\` must NOT rescue the ` +
+                `page — the real path is \`${pagePath}\`, so this entry matches ` +
+                `nothing and the page falls through to \`/*\`:\n` +
+                wrongKey.output.slice(-2500),
+            ).not.toBe(0);
+            // Leg (b) stands on its own rather than on the reader tracing the
+            // (a)→(c) chain: a non-zero exit alone would also be produced by
+            // the entry APPLYING and the page breaching some other category.
+            // The page must still be measured against the SAME `javascript`
+            // budget as in (a) — same build, same bytes, so an identical
+            // violation string is exactly "the override matched nothing".
+            // Reads the report `wrongKey` just wrote: the helper picks newest
+            // by mtime, and this run is the most recent to have written one.
+            const wrongKeyReport = await readNewestPageWeightReport(copyFe);
+            const wrongKeyProbe = pageWeightPage(wrongKeyReport, pagePath);
+            expect(
+              wrongKeyProbe,
+              `no ${pagePath} page in the report after the wrongly-keyed ` +
+                `override — pages: ` +
+                wrongKeyReport.pages.map((p) => p.pagePath).join(', '),
+            ).toBeDefined();
+            expect(
+              wrongKeyProbe!.violations.find((v) =>
+                v.startsWith('javascript transfer size:'),
+              ),
+              `the wrongly-keyed entry must leave the page on the DEFAULT ` +
+                `\`javascript\` budget — a different violation here means ` +
+                `\`/react-probe\` matched something and the page failed for ` +
+                `another reason`,
+            ).toBe(defaultJsViolation);
+
+            // (c) The real page path — the sanctioned, reviewable exception.
+            // (b)'s wrongly-keyed entry is deliberately left in the file: the
+            // correctly-keyed one has to win with it still present, which is the
+            // state a real project would be in after fixing a bad key.
+            await mutations.setPageWeightBudgetOverride(copy, name, {
+              pagePath,
+              budgetsKb,
+            });
+            const rightKey = await runCheck();
+            expect(
+              rightKey.exitCode,
+              `a per-page budget keyed \`${pagePath}\` ` +
+                `(${JSON.stringify(budgetsKb)} KB) must let the React island ` +
+                `page pass:\n` + rightKey.output.slice(-2500),
+            ).toBe(0);
+          },
+          { label: `fe-${name}-react-island`, excludeNodeModules: false },
+        );
+      },
+      20 * 60_000,
     );
 
     // ── vrt:check ────────────────────────────────────────────────────────

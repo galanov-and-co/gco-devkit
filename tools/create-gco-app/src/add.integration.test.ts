@@ -1154,7 +1154,7 @@ describe('addComponent — project-wide lefthook hooks', () => {
 
     const doc = await readLefthook(dir);
     expect(doc['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
-    expect(doc['pre-push'].commands['main-performance-budgets']).toBeDefined();
+    expect(doc['pre-push'].commands['main-page-weight']).toBeDefined();
   });
 
   it('only introduces openapi-codegen-check on the first add (staged introduction)', async () => {
@@ -1212,7 +1212,7 @@ describe('addComponent — project-wide lefthook hooks', () => {
     // openapi-codegen-check introduced on the first worker
     expect(preCommit['openapi-codegen-check']).toBeDefined();
 
-    // pre-push.main-performance-budgets still there from create
-    expect(after['pre-push'].commands['main-performance-budgets']).toBeDefined();
+    // pre-push.main-page-weight still there from create
+    expect(after['pre-push'].commands['main-page-weight']).toBeDefined();
   });
 });

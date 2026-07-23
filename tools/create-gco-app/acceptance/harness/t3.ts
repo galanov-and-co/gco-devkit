@@ -21,7 +21,7 @@
  * the §6.4 no-op signal — the caller asserts `> 0`.
  */
 
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CommandResult } from './exec.js';
 import { extractJson } from './exec.js';
@@ -331,6 +331,120 @@ export async function isDir(p: string): Promise<boolean> {
   }
 }
 
+// ─── §6.4 no-op proof: performance:page-weight ───────────────────────────────
+
+/** One budget category's totals, as the page-weight report writes them. */
+export interface PageWeightCategory {
+  readonly rawSize: number;
+  readonly transferSize: number;
+  readonly count: number;
+  readonly files: readonly {
+    readonly file: string;
+    readonly transferSize: number;
+    readonly discoveredVia: string;
+  }[];
+}
+
+/** One island's attributed payload, as the page-weight report writes it. */
+export interface PageWeightIsland {
+  readonly componentExport: string | null;
+  readonly client: string | null;
+  readonly entries: readonly string[];
+  readonly transferSize: number;
+  /** Payload reachable only after a dynamic `import()` inside the island runs */
+  readonly dynamicTransferSize: number;
+  readonly files: readonly { readonly file: string }[];
+}
+
+/** One analyzed page in the page-weight report. */
+export interface PageWeightPage {
+  readonly pagePath: string;
+  readonly violations: readonly string[];
+  /** Page-wide totals across every category, including the HTML document. */
+  readonly totals: { readonly rawSize: number; readonly transferSize: number };
+  readonly assets: {
+    // `external` is the checker's key for EVERY asset the page references —
+    // local chunks included; it predates the rename and means "external to the
+    // HTML document", not "cross-origin".
+    readonly external: Record<string, PageWeightCategory>;
+  };
+  readonly hydration: {
+    readonly islandCount: number;
+    readonly walkedEagerTransferSize: number;
+    readonly walkedDynamicTransferSize: number;
+    readonly islands: readonly PageWeightIsland[];
+  };
+}
+
+/**
+ * The JSON report `performance:page-weight` writes under `.performance/`.
+ *
+ * A deliberate STRUCTURAL SUBSET of what the checker emits — it declares only
+ * the fields the acceptance proofs read, so adding a field to the report never
+ * breaks this file and a proof can never quietly depend on one nobody declared.
+ */
+export interface PageWeightReport {
+  readonly units: { readonly budgets: string };
+  readonly pages: readonly PageWeightPage[];
+}
+
+/**
+ * Read the newest `.performance/page-weight-*.json` under a frontend directory.
+ *
+ * The JSON report, never the printed table: the table's columns are presentation
+ * (they changed twice in this plan alone) and parsing them couples a proof to
+ * formatting. The report is the tool's own machine-readable output and carries
+ * the per-island attribution the table only summarizes.
+ *
+ * Newest by MTIME rather than by filename — the filename timestamp has one-second
+ * resolution, so two runs inside the same second would tie.
+ *
+ * @param frontendPath - absolute path of the frontend component directory
+ * @throws when no report exists — a missing report means the check never ran,
+ *   which every caller wants as a loud failure rather than a skipped assertion.
+ */
+export async function readNewestPageWeightReport(
+  frontendPath: string,
+): Promise<PageWeightReport> {
+  const reportDir = path.join(frontendPath, '.performance');
+  let names: string[];
+  try {
+    names = await readdir(reportDir);
+  } catch {
+    names = [];
+  }
+  const candidates = names.filter(
+    (n) => n.startsWith('page-weight-') && n.endsWith('.json'),
+  );
+  if (candidates.length === 0) {
+    throw new Error(
+      `No .performance/page-weight-*.json under ${frontendPath} — ` +
+        `performance:page-weight did not write a report, so any assertion ` +
+        `about what it measured would be vacuous.`,
+    );
+  }
+
+  let newest = '';
+  let newestMs = -1;
+  for (const name of candidates) {
+    const abs = path.join(reportDir, name);
+    const mtimeMs = (await stat(abs)).mtimeMs;
+    if (mtimeMs > newestMs) {
+      newestMs = mtimeMs;
+      newest = abs;
+    }
+  }
+  return JSON.parse(await readFile(newest, 'utf-8')) as PageWeightReport;
+}
+
+/** The report entry for one page path, or `undefined` when it was not analyzed. */
+export function pageWeightPage(
+  report: PageWeightReport,
+  pagePath: string,
+): PageWeightPage | undefined {
+  return report.pages.find((page) => page.pagePath === pagePath);
+}
+
 // ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
 
 /** A single check a scenario exercises at T3. */
@@ -389,7 +503,7 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
         'a11y',
         'vrt:check',
         'seo:check',
-        'performance:build:budgets',
+        'performance:page-weight',
         'performance:lighthouse',
         'compliance:licenses',
       ]) {
