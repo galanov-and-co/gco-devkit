@@ -387,7 +387,7 @@ interface CustomManager {
  * `(^|/)Dockerfile$` to a bare string would silently match nothing — and a guard
  * that read every entry as a regex would keep passing right through it.
  */
-function filePatternsOf(manager: CustomManager): RegExp[] {
+function filePatternsOf(manager: CustomManager, label = 'corepack'): RegExp[] {
   const modern = manager.managerFilePatterns;
   if (modern) {
     return modern.map((entry) => {
@@ -409,7 +409,7 @@ function filePatternsOf(manager: CustomManager): RegExp[] {
   const legacy = manager.fileMatch;
   expect(
     legacy,
-    'the corepack manager declares neither fileMatch nor managerFilePatterns',
+    `the ${label} manager declares neither fileMatch nor managerFilePatterns`,
   ).toBeTruthy();
   // Flagless by construction — `fileMatch` entries carry no delimiters or flags.
   return legacy!.map((entry) => new RegExp(entry));
@@ -488,6 +488,210 @@ describe('corepack pin — Renovate reachability', () => {
         captured[0],
         `${repoPath}: the captured version must be COREPACK_VERSION`,
       ).toBe(COREPACK_VERSION);
+    }
+  });
+});
+
+/**
+ * Repo-relative path of the file that pins all three scanner images.
+ *
+ * This file — not a rendered `package.json` — is the source of truth every
+ * scaffolded project renders from, and the only subject that exists in this
+ * repository today (gco-devkit's own root `package.json` gains the scripts in a
+ * later phase). If Renovate cannot read the pin here, the pin never moves
+ * anywhere.
+ */
+const SCANNER_TEMPLATE_REL_PATH =
+  'tools/create-gco-app/templates/root/package.json.eta';
+
+/**
+ * The three security-scanner images, keyed by the `depNameTemplate` that makes
+ * each one findable in the shared preset.
+ *
+ * One manager per image, not one loose manager for all three: the registries and
+ * version shapes differ (GHCR carries a leading `v`, Docker Hub does not), and a
+ * pattern wide enough to span them would over-match. `occurrences` is the number
+ * of `scan:*` scripts that reference the image — gitleaks appears in all three
+ * `scan:secrets*` scripts, which is why a bare "exactly one capture" assertion
+ * would go red against a correct tree.
+ */
+const SCANNER_IMAGES = [
+  { depName: 'ghcr.io/gitleaks/gitleaks', occurrences: 3 },
+  { depName: 'semgrep/semgrep', occurrences: 1 },
+  { depName: 'ghcr.io/google/osv-scanner', occurrences: 1 },
+] as const;
+
+/**
+ * A pinned container image reference: `<name-with-at-least-one-slash>:<version>`.
+ *
+ * The slash is load-bearing — it keeps `/src/gitleaks.json` and other in-script
+ * paths out of the match set.
+ */
+const PINNED_IMAGE_REF = /\b([a-z0-9][a-z0-9._-]*(?:\/[a-z0-9._-]+)+):(v?\d+\.\d+\.\d+)\b/g;
+
+/**
+ * The shape a captured scanner pin must have — `1.163.0` or `v8.30.1`.
+ *
+ * Renovate reads the version from the `currentValue` named group and from
+ * NOWHERE else. Rename that group, or drop it, and Renovate silently stops
+ * reading the pin while the pattern still matches the file — so a guard that
+ * only counts matches sees `[undefined, undefined, undefined]` and stays green
+ * through exactly the blinding it exists to catch. The corepack guard closes
+ * the same hole by asserting the captured value equals `COREPACK_VERSION`;
+ * a scanner pin has no second source of truth, so the assertion is on shape.
+ */
+const SCANNER_VERSION_SHAPE = /^v?\d+(?:\.\d+){0,2}$/;
+
+/**
+ * The paths each scanner manager must be able to reach.
+ *
+ * Both are load-bearing, which is why every scanner manager carries two
+ * `fileMatch` entries rather than one:
+ *
+ * - the `.eta` template is the source of truth every scaffolded project renders
+ *   from — lose it and new projects scaffold with a stale pin;
+ * - a rendered `package.json` is every already-scaffolded project plus the four
+ *   hand-maintained repos — lose it and none of them is ever bumped.
+ *
+ * `(^|/)package\.json$` is `$`-anchored and cannot reach the template, so one
+ * pattern genuinely cannot cover both.
+ */
+const SCANNER_REACHABLE_PATHS = [
+  // Reference the constant, never a second copy of the literal: the loop below
+  // asserts reachability of this path while `readFile` reads that one, so a
+  // template move that updated only one of them would leave the guard asserting
+  // against a path the pin no longer lives at.
+  SCANNER_TEMPLATE_REL_PATH,
+  'package.json',
+  'some/nested/project/package.json',
+] as const;
+
+/** Read the shared preset's `customManagers[]`. */
+async function readCustomManagers(): Promise<CustomManager[]> {
+  const presetPath = path.join(DEVKIT_ROOT, 'configs/renovate/default.json');
+  const preset = JSON.parse(await readFile(presetPath, 'utf-8')) as {
+    customManagers?: CustomManager[];
+  };
+  const managers = preset.customManagers ?? [];
+  expect(managers.length, `${presetPath}: expected customManagers`).toBeGreaterThan(0);
+  return managers;
+}
+
+describe('scanner image pins — Renovate reachability', () => {
+  it.each(SCANNER_IMAGES)(
+    'the preset captures the $depName pin from the template',
+    async ({ depName, occurrences }) => {
+      const managers = await readCustomManagers();
+      const matching = managers.filter((m) => m.depNameTemplate === depName);
+      expect(
+        matching.length,
+        `expected exactly one customManager with depNameTemplate "${depName}" — ` +
+          `the guard finds each manager by name, as the corepack manager is found`,
+      ).toBe(1);
+
+      const manager = matching[0]!;
+      const patterns = filePatternsOf(manager, depName);
+      const matchStrings = manager.matchStrings ?? [];
+      expect(patterns.length, `the ${depName} manager declares no file patterns`).toBeGreaterThan(0);
+      expect(matchStrings.length, `the ${depName} manager declares no matchStrings`).toBeGreaterThan(0);
+
+      // Both the template AND a rendered manifest must be reachable — see
+      // SCANNER_REACHABLE_PATHS for why one pattern cannot cover both.
+      for (const subject of SCANNER_REACHABLE_PATHS) {
+        expect(
+          patterns.some((pattern) => pattern.test(subject)),
+          `no file pattern of the ${depName} manager matches ${subject} — ` +
+            `Renovate would never open the file, so the pin would silently stop being bumped`,
+        ).toBe(true);
+      }
+
+      // Real bytes, exactly as Renovate reads them. A synthetic string would
+      // sail straight through the silent reformat this guard exists to catch.
+      const contents = await readFile(
+        path.join(DEVKIT_ROOT, SCANNER_TEMPLATE_REL_PATH),
+        'utf-8',
+      );
+      const captured = matchStrings.flatMap((matchString) =>
+        [...contents.matchAll(new RegExp(matchString, 'g'))].map(
+          (match) => match.groups?.['currentValue'],
+        ),
+      );
+
+      expect(
+        captured,
+        `expected ${occurrences} ${depName} pin(s) captured from ` +
+          `${SCANNER_TEMPLATE_REL_PATH}, got ${captured.length} [${captured.join(', ')}]`,
+      ).toHaveLength(occurrences);
+
+      // Counting matches is NOT enough — the count above is satisfied by
+      // `[undefined, …]`, and so is the uniqueness check below. Renovate reads
+      // the version from the `currentValue` named group alone, so a renamed or
+      // deleted group blinds it while the pattern still matches. Assert every
+      // entry is a real, version-shaped value. (See SCANNER_VERSION_SHAPE.)
+      for (const value of captured) {
+        expect(
+          value,
+          `the ${depName} manager matches ${SCANNER_TEMPLATE_REL_PATH} but captured no ` +
+            `\`currentValue\` — Renovate reads the version from that named group and ` +
+            `nowhere else, so it can no longer see the pin`,
+        ).toBeDefined();
+        expect(
+          value,
+          `${depName}: captured ${JSON.stringify(value)} from ${SCANNER_TEMPLATE_REL_PATH}, ` +
+            `which is not a version`,
+        ).toMatch(SCANNER_VERSION_SHAPE);
+      }
+
+      // Every occurrence must be the SAME version. gitleaks is referenced by three
+      // separate scripts; if they ever drift apart, `scan:secrets:staged` and the CI
+      // gate stop being the same scanner — and the pre-commit hook would pass
+      // something the PR gate rejects, or the reverse.
+      expect(
+        [...new Set(captured)],
+        `${depName} is pinned to more than one version in ${SCANNER_TEMPLATE_REL_PATH} — ` +
+          `local and CI would no longer run the same scanner`,
+      ).toHaveLength(1);
+    },
+  );
+
+  it('every pinned scanner image in the scan scripts has a manager', async () => {
+    // The assertion that catches a FOURTH scanner being added without a manager —
+    // the silent-blindness failure, rather than a mutation of an existing pin.
+    const contents = await readFile(
+      path.join(DEVKIT_ROOT, SCANNER_TEMPLATE_REL_PATH),
+      'utf-8',
+    );
+    const scanScriptLines = contents
+      .split('\n')
+      .filter((line) => /^\s*"scan:[^"]*":/.test(line));
+    expect(
+      scanScriptLines.length,
+      `${SCANNER_TEMPLATE_REL_PATH}: expected scan:* scripts`,
+    ).toBeGreaterThan(0);
+
+    const referenced = new Set<string>();
+    for (const line of scanScriptLines) {
+      for (const match of line.matchAll(PINNED_IMAGE_REF)) {
+        referenced.add(match[1]!);
+      }
+    }
+    expect(
+      [...referenced].sort(),
+      'the images referenced by the scan:* scripts changed — add or remove the ' +
+        'matching Renovate customManager in configs/renovate/default.json, then update ' +
+        'SCANNER_IMAGES here',
+    ).toEqual([...SCANNER_IMAGES].map((s) => s.depName).sort());
+
+    const managers = await readCustomManagers();
+    const covered = new Set(
+      managers.map((m) => m.depNameTemplate).filter((n): n is string => Boolean(n)),
+    );
+    for (const image of referenced) {
+      expect(
+        covered.has(image),
+        `${image} is pinned in a scan:* script but no customManager declares ` +
+          `depNameTemplate "${image}" — Renovate cannot see the pin, so it would drift by hand`,
+      ).toBe(true);
     }
   });
 });

@@ -93,6 +93,42 @@
       ],
       "datasourceTemplate": "npm",
       "depNameTemplate": "corepack"
+    },
+    {
+      "customType": "regex",
+      "description": "gitleaks image pinned in the three `scan:secrets*` scripts. Tracked in the two places the pin can appear: (1) `templates/root/package.json.eta` — the create-gco-app source of truth every scaffolded project renders from; (2) `(^|/)package.json$` — the RENDERED package.json in every scaffolded project, plus the hand-maintained copies in gco-devkit, gco-wiki, gco-infra and gco-iam. The `.eta` entry is REQUIRED and is not covered by the second pattern: `(^|/)package\\.json$` is `$`-anchored and does not match `package.json.eta`. One manager per scanner image rather than one loose manager for all three, because the registries and version shapes differ (GHCR with a `v`, Docker Hub without) and a single pattern wide enough for all of them would over-match. `toolchain-alignment.test.ts` asserts this manager still captures the pin — if you edit `fileMatch` or `matchStrings`, that guard is what tells you whether Renovate can still see the version.",
+      "fileMatch": [
+        "^tools/create-gco-app/templates/root/package\\.json\\.eta$",
+        "(^|/)package\\.json$"
+      ],
+      "matchStrings": ["ghcr\\.io/gitleaks/gitleaks:(?<currentValue>v[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/gitleaks/gitleaks",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Semgrep image pinned in the `scan:semgrep` script. Docker Hub, and the tag carries NO leading `v` (`semgrep/semgrep:1.163.0`) — which is why this cannot share a manager with the two GHCR scanners. Same two file paths as the gitleaks manager, for the same reason. Guarded by `toolchain-alignment.test.ts`.",
+      "fileMatch": [
+        "^tools/create-gco-app/templates/root/package\\.json\\.eta$",
+        "(^|/)package\\.json$"
+      ],
+      "matchStrings": ["semgrep/semgrep:(?<currentValue>[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "semgrep/semgrep",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "osv-scanner image pinned in the `scan:osv` script. GHCR, tag carries a leading `v` (`ghcr.io/google/osv-scanner:v2.3.8`). Same two file paths as the gitleaks manager, for the same reason. Guarded by `toolchain-alignment.test.ts`.",
+      "fileMatch": [
+        "^tools/create-gco-app/templates/root/package\\.json\\.eta$",
+        "(^|/)package\\.json$"
+      ],
+      "matchStrings": ["ghcr\\.io/google/osv-scanner:(?<currentValue>v[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/google/osv-scanner",
+      "versioningTemplate": "docker"
     }
   ]
 }
