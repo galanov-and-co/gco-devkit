@@ -6,6 +6,10 @@ packages:
 allowBuilds:
   esbuild: true
   ffmpeg-static: true
+  # lefthook installs the git hooks from its own postinstall. pnpm blocks the
+  # postinstall of any package not listed here, so without this entry the
+  # devDependency alone leaves `lefthook install` unrun and the hooks absent.
+  lefthook: true
 
 catalog:
   "@playwright/test": "^1.59.1"

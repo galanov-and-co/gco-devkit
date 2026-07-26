@@ -1,2 +1,30 @@
 # Refer for explanation to following link:
 # https://lefthook.dev/configuration/
+
+pre-commit:
+  parallel: true
+  commands:
+    # Project-wide, and deliberately without a `glob`: a credential can land in any
+    # file, so any path filter here would let the leaking commit through untouched.
+    #
+    # `scan:secrets:staged` scans the staged diff only and is fail-closed — it runs an
+    # in-container `git rev-parse --git-dir` pre-flight first and aborts saying the scan
+    # did not run, rather than reporting a clean tree, when the repository is not
+    # readable inside the container. That case is not hypothetical: a git worktree's
+    # `.git` is a file holding an absolute path into the main repo, and without the
+    # common-gitdir bind-mount the scan exits 0 having scanned nothing.
+    secret-scan:
+      run: pnpm scan:secrets:staged
+
+commit-msg:
+  commands:
+    # Conventional commit format validation. Not a style preference in this repo:
+    # release-please derives every version bump and CHANGELOG entry from the commit
+    # type, so a malformed message produces a silently wrong release.
+    #
+    # `{1}` is lefthook's own placeholder for the hook's first argument — the path to
+    # the prepared message file. Do not "simplify" it to `$1`: lefthook does not export
+    # hook arguments as shell positionals, so `$1` expands to the empty string and
+    # commitlint is left to guess the file from its own default lookup.
+    commitlint:
+      run: npx commitlint --edit {1}

@@ -1,0 +1,9 @@
+# OSV-Scanner configuration for gco-devkit.
+# Documentation: https://google.github.io/osv-scanner/configuration/
+#
+# No suppressions today — `pnpm scan:osv` is clean against this repo's lockfile.
+#
+# Policy for adding one: an `[[IgnoredVulns]]` entry needs the advisory id, why the
+# vulnerability does not apply here (reachability, dev-only, no exploit path), and the
+# date the judgement was made — an entry without a reason is indistinguishable from
+# someone silencing the scanner. Prefer upgrading the dependency.

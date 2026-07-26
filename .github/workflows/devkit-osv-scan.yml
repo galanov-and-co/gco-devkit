@@ -1,0 +1,55 @@
+# OSV Dependency Vulnerability Scan
+#
+# Thin caller of the shared `gco-osv-scan.yml` reusable — gco-devkit scanning itself.
+#
+# Two manifests are in scope, and the second is easy to miss: this repo's own
+# `pnpm-lock.yaml`, and `tools/create-gco-app/dependencies/go/go.mod` — the Go
+# dependency set every scaffolded Go service inherits, so a CVE there ships to every
+# project the scaffolder creates.
+
+name: Dependency Scan
+
+on:
+  # Weekly, staggered an hour after devkit-semgrep.yml.
+  schedule:
+    - cron: "0 5 * * 2" # Tuesdays 12:00 Bangkok
+
+  workflow_dispatch:
+
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "configs/*/package.json"
+      - "packages/*/package.json"
+      - "tools/*/package.json"
+      - "tools/create-gco-app/dependencies/go/go.mod"
+      - "osv-scanner.toml"
+      - ".github/workflows/devkit-osv-scan.yml"
+
+  push:
+    branches: ["main"]
+    paths:
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "configs/*/package.json"
+      - "packages/*/package.json"
+      - "tools/*/package.json"
+      - "tools/create-gco-app/dependencies/go/go.mod"
+      - "osv-scanner.toml"
+      - ".github/workflows/devkit-osv-scan.yml"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  osv-scan:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-osv-scan.yml@v1
+    with:
+      config-path: osv-scanner.toml
+    # No `secrets: inherit` — gco-osv-scan.yml consumes no secret (core/rules/secrets.md §4).

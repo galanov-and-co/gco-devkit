@@ -1,0 +1,75 @@
+# Semgrep Ignore Rules — gco-devkit
+#
+# Paths excluded from `pnpm scan:semgrep` (and therefore from the devkit-semgrep.yml
+# caller, which delegates to that script).
+
+# =============================================================================
+# GLOBAL PATTERNS
+# =============================================================================
+
+# Common build and dependency directories
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+
+# Minified and bundled files
+**/*.min.js
+**/*.min.css
+**/*.bundle.js
+**/*.bundle.css
+
+# Package manager files (don't need static analysis)
+**/package-lock.json
+**/pnpm-lock.yaml
+**/yarn.lock
+
+# IDE and editor files
+**/.vscode/
+**/.idea/
+**/*.swp
+**/*.swo
+**/*~
+
+# OS files
+**/.DS_Store
+**/Thumbs.db
+
+# =============================================================================
+# SCAFFOLDER TEMPLATES
+# =============================================================================
+
+# create-gco-app's templates are Eta sources, not programs: they are unparseable as
+# the languages they emit (`<% %>` tags inside JS/TS/YAML/Dockerfile bodies), so
+# Semgrep either fails to parse them or matches on template syntax rather than on
+# code.
+#
+# For most of the tree this is scoping rather than a hole: what these templates produce
+# is real code, and it IS scanned. A scaffolded project's `semgrep.yml` caller passes
+# its frontend, worker and mobile component paths plus `packages/` and `utils/`, against
+# the same pinned image and the same ruleset — so `components/frontend/**`,
+# `components/worker/**` and `components/mobile/**` are covered where they become
+# programs, and excluded here only while they are not programs yet.
+#
+# The rest is a known gap, recorded rather than papered over. Nothing scans the rendered
+# output of:
+#
+#   - `root/**` — except `root/packages/openapi/**`, which renders to
+#     `packages/openapi/` (`OPENAPI_PACKAGE_DIR`, src/scaffold/project-files/
+#     openapi-package.ts) and IS covered, since `packages/` is in every scaffolded
+#     `scan-paths`. The rest is not: `root/e2e/**` renders to `e2e/`, `root/.github/**`
+#     to `.github/`, `root/{.ai,.claude,.codex}/**` to their root dot-directories, and
+#     the remaining root-level files (`package.json`, `compose.yaml`, `lefthook.yml`,
+#     `commitlint.config.js`, …) to the project root — none of which a scaffolded
+#     `scan-paths` (`<components>/ packages/ utils/`) reaches;
+#   - `.github/workflows/**` — renders `.github/workflows/`, the same gap the
+#     `root/.github/**` subtree has (gco-devkit scans its own `.github/`, but that
+#     covers the reusables it executes, not the callers a scaffolded repo renders);
+#   - `components/go/**` — the scaffolded caller's `scan-paths` lists only frontend,
+#     worker and mobile components;
+#   - `databases/**` — renders into a spec-supplied `{db.path}`, so whether it lands
+#     inside `scan-paths` depends on where the project puts it.
+tools/create-gco-app/templates/**
+
+# The scaffolder's own test fixtures and generated scratch output.
+tools/create-gco-app/.scaffolded-dev-app/
