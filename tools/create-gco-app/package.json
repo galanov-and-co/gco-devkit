@@ -9,7 +9,8 @@
   },
   "type": "module",
   "bin": {
-    "create-gco-app": "./src/index.ts"
+    "create-gco-app": "./src/index.ts",
+    "check-override-firing": "./scripts/check-override-firing.ts"
   },
   "files": [
     "src",

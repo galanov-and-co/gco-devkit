@@ -110,7 +110,16 @@ pnpm run stack:logs     # Tail compose logs
 pnpm run quality:local  # Run all quality gates across the workspace
 pnpm run format:write   # Auto-format all packages
 pnpm run lint:all       # Lint all packages
+pnpm run scan:osv       # Dependency vulnerabilities + licence allowlist
 ```
+
+`quality:local` ends with `scan:osv`, which needs a running Docker daemon and
+network access — licence data is resolved through an API on every run and has no
+offline mode. Everything before it is offline-capable, so an offline run still
+gets every workspace gate before that step fails. Working offline means running
+the other gates individually; never edit the committed `scan:osv` to get past it.
+See `core/rules/devops/licenses.md` in the gco-wiki corpus for the allowlist, the
+exception ledger in `osv-scanner.toml`, and the offline escape hatch.
 <% if ((it.unboundComponents ?? []).length > 0) { %>
 ## Unbound Components
 

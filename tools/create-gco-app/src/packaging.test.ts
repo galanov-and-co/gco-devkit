@@ -16,6 +16,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -100,6 +101,46 @@ describe('packaging — the published tarball', () => {
       'templates/components/mobile/.env.example',
     ]) {
       expect(files, `${f} missing from the tarball`).toContain(f);
+    }
+  });
+
+  it('ships every declared bin target', async () => {
+    // `gco-devkit`, `gco-wiki`, and every scaffolded project reach
+    // `check-override-firing` as a published bin — a relative path into a devkit
+    // checkout is not something a consuming repo can rely on. A bin whose target
+    // is not in `files` installs as a dangling symlink and fails at run time.
+    const pkg = JSON.parse(
+      await readFile(path.join(PKG_ROOT, 'package.json'), 'utf-8'),
+    ) as { bin: Record<string, string> };
+
+    const targets = Object.values(pkg.bin);
+    expect(targets.length).toBeGreaterThan(1);
+
+    for (const target of targets) {
+      const rel = target.replace(/^\.\//, '');
+      expect(files, `bin target ${rel} missing from the tarball`).toContain(rel);
+    }
+  });
+
+  it('guards each bin against the symlink entrypoint trap', async () => {
+    // npm links a bin as `node_modules/.bin/<name>` -> the real file, so
+    // `process.argv[1]` is the SYMLINK while `import.meta.url` is the target. A
+    // `path.resolve` comparison between them never matches: the CLI exits 0
+    // having done nothing, which for a checker is the exact silent-green failure
+    // it exists to catch. Reproduced against a real `npm install` of the tarball.
+    const pkg = JSON.parse(
+      await readFile(path.join(PKG_ROOT, 'package.json'), 'utf-8'),
+    ) as { bin: Record<string, string> };
+
+    for (const target of Object.values(pkg.bin)) {
+      const source = await readFile(path.join(PKG_ROOT, target), 'utf-8');
+      if (!source.includes('import.meta.url')) continue;
+
+      expect(
+        source.includes('realpathSync'),
+        `${target} compares import.meta.url to argv[1] without realpath — ` +
+          `it will silently no-op when run via node_modules/.bin`,
+      ).toBe(true);
     }
   });
 });
