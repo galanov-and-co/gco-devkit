@@ -35,7 +35,6 @@
     "test:integration:watch": "vitest --config vitest.integration.config.ts",
     "test:all": "pnpm test:unit && pnpm test:integration",
     "seo:check": "tsx scripts/seo/seo-validation-cli.ts",
-    "compliance:licenses": "license-check",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
     "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm performance:page-weight"
@@ -54,7 +53,6 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
-    "@galanov-and-co/license-check": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
     "@playwright/test": "catalog:",
     "@resvg/resvg-js": "catalog:",
@@ -88,7 +86,6 @@
     "execa": "catalog:",
     "globals": "catalog:",
     "jsdom": "catalog:",
-    "license-checker-rseidelsohn": "catalog:",
     "lighthouse": "catalog:",
     "lightningcss": "catalog:",
     "msw": "catalog:",

@@ -141,16 +141,6 @@ name = "caniuse-lite"
 license.ignore = true
 reason = "CC-BY-4.0 on the browser-support dataset, not on code. Correctly reported; browserslist reads it at build time and it ships no licensed content."
 
-[[PackageOverrides]]
-name = "spdx-exceptions"
-license.ignore = true
-reason = "CC-BY-3.0 on the SPDX licence-exception list, a dataset rather than code. Correctly reported and permanent."
-
-[[PackageOverrides]]
-name = "spdx-ranges"
-license.ignore = true
-reason = "Declared (MIT AND CC-BY-3.0): MIT code wrapping the CC-BY-3.0 SPDX dataset. The CC-BY-3.0 half is data, on the same footing as spdx-exceptions."
-
 # Metadata gaps. Each of these carries a real, allowlisted licence in its own
 # LICENSE file but declares it through npm's deprecated `licenses` array
 # instead of the `license` field, which deps.dev does not read — so the scan

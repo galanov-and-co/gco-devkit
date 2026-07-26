@@ -21,7 +21,6 @@ catalog:
   '@galanov-and-co/d1-migrate': ^2.0.1
   '@galanov-and-co/eslint-rules': ^2.0.1
   '@galanov-and-co/gco-doctor': ^2.0.1
-  '@galanov-and-co/license-check': ^2.0.1
   '@galanov-and-co/openapi-toolkit': ^2.0.3
   '@galanov-and-co/postgres-migrate': ^2.0.1
   '@galanov-and-co/start-stack': ^2.0.1
@@ -72,7 +71,6 @@ catalog:
   hono: 4.12.28
   jsdom: ^29.0.0
   lefthook: ^2.1.6
-  license-checker-rseidelsohn: ^5.0.0
   lighthouse: ^13.2.0
   lightningcss: ^1.32.0
   msw: ^2.14.2

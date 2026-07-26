@@ -13,7 +13,6 @@
  *  |                        |                                 | coverage-drop     |
  *  | test:integration       | ≥1 integration test EXISTS      | failing test      |
  *  | bundle-size:check      | reported size > 0               | bloat past MAX    |
- *  | compliance:licenses    | packages-scanned > 0            | a GPL dependency  |
  *
  * §6.4 NO-OP RULES applied here:
  *  - lint:code runs with `--format json` so the no-op proof can count linted
@@ -24,7 +23,6 @@
  *  - openapi:codegen:check populates `src/generated` first (empty-vs-empty is a
  *    false pass) and asserts the dir is non-empty before the diff.
  *  - bundle-size:check parses the reported KB and asserts > 0.
- *  - compliance:licenses parses the scanned-package count.
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
  * `api`, `edge`); both instances assert independently.
@@ -35,7 +33,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countFilesRecursive,
   countEslintFiles,
-  countLicensesScanned,
   countTotalTests,
   loadSharedScaffolds,
   mutations,
@@ -552,50 +549,6 @@ function workerChecks(
       12 * 60_000,
     );
 
-    // ── compliance:licenses ──────────────────────────────────────────────
-    it.skipIf(gate.skip)(
-      'compliance:licenses — passes; packages-scanned > 0 [Phase 2]',
-      async () => {
-        const result = await workerScript(
-          getScaffold(),
-          name,
-          'compliance:licenses',
-        );
-        expect(
-          result.exitCode,
-          `worker ${name} compliance:licenses failed:\n` +
-            result.output.slice(-2000),
-        ).toBe(0);
-        expect(
-          countLicensesScanned(result),
-          `worker ${name} compliance:licenses scanned 0 packages — no-op`,
-        ).toBeGreaterThan(0);
-      },
-      10 * 60_000,
-    );
-
-    it.skipIf(gate.skip)(
-      'compliance:licenses — fails on a GPL dependency [Phase 3]',
-      async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateGplDependency(copy, workerDir(name));
-            return runCommand('pnpm', ['run', 'compliance:licenses'], {
-              cwd: path.join(copy, workerDir(name)),
-              timeout: 6 * 60_000,
-            });
-          },
-          { label: `worker-${name}-gpl-neg`, excludeNodeModules: false },
-        );
-        expect(
-          result.exitCode,
-          `worker ${name} compliance:licenses must FAIL on a GPL dependency`,
-        ).not.toBe(0);
-      },
-      10 * 60_000,
-    );
   });
 }
 

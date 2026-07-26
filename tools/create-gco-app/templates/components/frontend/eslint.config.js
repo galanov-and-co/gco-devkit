@@ -36,7 +36,6 @@ export default defineConfig([
       '.performance',
       '.lighthouseci',
       '.seo',
-      '.compliance-reports',
       '.wrangler',
       'src/generated/**/*',
     ],

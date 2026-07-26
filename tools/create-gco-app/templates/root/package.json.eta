@@ -9,7 +9,6 @@
     "openapi:manifest:check": "pnpm exec openapi-manifest-check",
 <% } -%>
     "quality:local": "pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
-    "compliance:licenses": "pnpm -r --workspace-concurrency=2 run --if-present compliance:licenses",
     "format:write": "pnpm -r --workspace-concurrency=2 run --if-present format:write",
     "format:check": "pnpm -r --workspace-concurrency=2 run --if-present format:check",
     "lint:all": "pnpm -r --workspace-concurrency=2 run --if-present lint:all",

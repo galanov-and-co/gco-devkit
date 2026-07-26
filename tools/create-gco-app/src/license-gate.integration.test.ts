@@ -176,9 +176,9 @@ describe('osv-scanner.toml — generated first-party ledger', () => {
       .filter((name) => name.startsWith(FIRST_PARTY_SCOPE))
       .sort();
 
-    // Set diff, deliberately not a count: the catalog moves (Phase 3 removes
-    // @galanov-and-co/license-check from it) and the generator must follow it
-    // without this test being edited. A count would pass on a swap.
+    // Set diff, deliberately not a count: the catalog moves — removing
+    // @galanov-and-co/license-check from it took this 15 -> 14 with no edit
+    // here — and the generator must follow it. A count would pass on a swap.
     const missing = catalogNames.filter((n) => !renderedNames.includes(n));
     const extra = renderedNames.filter((n) => !catalogNames.includes(n));
 
