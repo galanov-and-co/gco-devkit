@@ -181,6 +181,8 @@ export {
   countLicensesScanned,
   parseBundleSizeKb,
   countSemgrepScanned,
+  countGitleaksCommitsScanned,
+  withoutCommandEcho,
   countFilesRecursive,
   isDir,
   readNewestPageWeightReport,
@@ -211,6 +213,7 @@ export {
 export {
   git,
   initGitScaffold,
+  initGitHistory,
   cleanupGitScaffold,
   lefthookRun,
   lefthookRunCommand,

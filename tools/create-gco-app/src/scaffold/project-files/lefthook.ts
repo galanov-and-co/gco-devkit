@@ -216,10 +216,19 @@ export interface UpdateLefthookOptions {
 /**
  * Add hooks for a newly-added component to `lefthook.yml`.
  *
- * `updateLefthook` is the SOLE source of truth for every per-component and
- * project-wide hook. `lefthook.yml.eta` is only a static skeleton (empty
- * `pre-commit`, `pre-push: gco-doctor`, `commit-msg: commitlint`). Both the
- * `create` flow (which scaffolds components via `addComponent`) and the
+ * `updateLefthook` is the SOLE source of truth for every CONDITIONAL hook — one
+ * that exists only because of what the project contains. That is every
+ * per-component hook, plus the project-wide `openapi-codegen-check`, which
+ * appears only once a worker or go service does.
+ *
+ * The distinction is conditional vs UNCONDITIONAL, not per-component vs
+ * project-wide. `lefthook.yml.eta` is the static skeleton and owns the
+ * unconditional hooks — the ones every project has from birth whatever it
+ * contains: `secret-scan` (pre-commit), `gco-doctor` (pre-push) and `commitlint`
+ * (commit-msg). Two of those three are project-wide, so "project-wide ⇒ this
+ * function" was never the rule.
+ *
+ * Both the `create` flow (which scaffolds components via `addComponent`) and the
  * standalone `add` command run this function, so create-time and add-time
  * components can no longer drift.
  *
@@ -237,8 +246,9 @@ export interface UpdateLefthookOptions {
  * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
  *
- * The skeleton's `gco-doctor` (pre-push) and `commitlint` (commit-msg) are
- * static — never per-component — and stay in the `.eta`.
+ * The skeleton's `secret-scan` (pre-commit), `gco-doctor` (pre-push) and
+ * `commitlint` (commit-msg) are unconditional — never introduced by a component —
+ * and stay in the `.eta`.
  *
  * Introduce-on-add contract: each hook is added exactly once on the introducing call.
  * Dedup-by-name in `appendHooks` then preserves user edits/deletions on later calls —

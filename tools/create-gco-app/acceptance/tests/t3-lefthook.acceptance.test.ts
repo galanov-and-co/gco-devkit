@@ -14,7 +14,16 @@
  *                    errored (lefthook reports "skip … no files for inspection").
  *  4. STAGE_FIXED  — for the `--fix` hooks (`-format`, `-lint-code`), the
  *                    auto-fixed file is re-staged after the hook runs.
- *  5. COMMIT-MSG   — a non-conventional message fails; a conventional one passes.
+ *  5. COMMIT-MSG   — a non-conventional message fails; a conventional one passes;
+ *                    and a non-conventional MERGE message fails, which is the one
+ *                    case where lefthook's `{1}` and a bare `$1` diverge (see
+ *                    `registerCommitMsgMergeTest`).
+ *
+ * GLOBLESS HOOKS. Three hooks carry no `glob:` — `secret-scan` (pre-commit),
+ * `gco-doctor` (pre-push) and `commitlint` (commit-msg) — and for all three
+ * NO-OP-SAFE is not applicable rather than skipped: there is no "path this hook
+ * does not match" to construct. `registerGloblessPreCommitTests` records the
+ * exemption in full, including what T1 does and does not cover in exchange.
  *
  * §6.5 explicitly demands the FULL hook suite run on a `create`-built scaffold
  * AND an `add`-built one — D7 drift (`updateLefthook` being the single source of
@@ -35,7 +44,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -53,11 +62,13 @@ import {
   initGitScaffold,
   isStaged,
   lefthookRunCommand,
+  mutations,
   requireCapabilities,
   requireTier,
   runCommand,
   stagedContent,
   Tier,
+  withoutCommandEcho,
   writeWorktreeFile,
   type GeneratedScaffold,
   type GenerationMode,
@@ -213,6 +224,12 @@ interface HookSpec {
     /** A trivially clean staged probe file (path + content) for the commit. */
     readonly probePath: string;
     readonly probeContent: string;
+    /**
+     * A non-conventional MERGE message. Merges are the one case where the two
+     * argument forms diverge, so this drives its own test — see
+     * `registerCommitMsgMergeTest`.
+     */
+    readonly badMerge: string;
   };
   /**
    * For globless pre-push hooks (`gco-doctor`): the hook is presumed to BLOCK
@@ -220,6 +237,12 @@ interface HookSpec {
    * glob → always runs); NO-OP-SAFE is not applicable.
    */
   readonly globlessPrePush?: boolean;
+  /**
+   * For globless PRE-COMMIT hooks (`secret-scan`). FIRES and BLOCKS are asserted
+   * against a staged file; NO-OP-SAFE is not applicable — see
+   * `registerGloblessPreCommitTests` for the exemption in full.
+   */
+  readonly globlessPreCommit?: boolean;
   /**
    * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
@@ -819,6 +842,13 @@ const HOOKS: readonly HookSpec[] = [
       },
     },
   },
+  // ── globless pre-commit: secret-scan ───────────────────────────────────────
+  {
+    name: 'secret-scan',
+    kind: 'pre-commit',
+    description: 'gitleaks staged-diff scan (globless)',
+    globlessPreCommit: true,
+  },
   // ── globless pre-push: gco-doctor ──────────────────────────────────────────
   {
     name: 'gco-doctor',
@@ -836,6 +866,7 @@ const HOOKS: readonly HookSpec[] = [
       good: 'docs: add a t3 commitlint probe file',
       probePath: 'docs/t3-commitlint-probe.md',
       probeContent: '# t3 commitlint probe\n',
+      badMerge: 'merging the t3 branch, which is not conventional at all',
     },
   },
 ];
@@ -923,11 +954,15 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
  * - pre-commit / pre-push with a glob: FIRES + BLOCKS + NO-OP-SAFE
  *   (+ STAGE_FIXED when `stageFixed`)
  * - pre-push globless (gco-doctor): FIRES + BLOCKS (NO-OP-SAFE is N/A)
- * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass — 2 tests)
+ * - pre-commit globless (secret-scan): FIRES + BLOCKS (NO-OP-SAFE is N/A)
+ * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass / bad MERGE — 3)
  */
 function dimensionsFor(spec: HookSpec): readonly string[] {
-  if (spec.kind === 'commit-msg') return ['commit-msg-bad', 'commit-msg-good'];
+  if (spec.kind === 'commit-msg') {
+    return ['commit-msg-bad', 'commit-msg-good', 'commit-msg-bad-merge'];
+  }
   if (spec.globlessPrePush) return ['fires', 'blocks'];
+  if (spec.globlessPreCommit) return ['fires', 'blocks'];
   const dims = ['fires', 'blocks', 'no-op-safe'];
   if (spec.stageFixed) dims.push('stage_fixed');
   return dims;
@@ -1146,8 +1181,11 @@ function hookProtocol(mode: GenerationMode): void {
 
         if (spec.kind === 'commit-msg' && spec.commitMsg) {
           registerCommitMsgTests(() => worktree, spec, spec.commitMsg);
+          registerCommitMsgMergeTest(() => worktree, spec, spec.commitMsg);
         } else if (spec.globlessPrePush) {
           registerGloblessPrePushTests(() => worktree, spec);
+        } else if (spec.globlessPreCommit) {
+          registerGloblessPreCommitTests(() => worktree, spec);
         } else if (spec.fixture) {
           registerGlobbedHookTests(
             () => worktree,
@@ -1484,6 +1522,142 @@ function registerGloblessPrePushTests(
 }
 
 /**
+ * Globless PRE-COMMIT hook (`secret-scan` → `pnpm scan:secrets:staged`).
+ *
+ * §6.5 NO-OP-SAFE EXEMPTION — the THIRD of its kind, after `gco-doctor` and
+ * `commitlint`, and recorded here with the rigour
+ * `devkit/how-to/update-acceptance-suite.md` demands rather than skipped. Counted
+ * separately from the four exemptions that how-to lists (`performance:lighthouse`,
+ * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a §6.4 PHASE-3 NEGATIVE,
+ * which this hook has — a real staged credential, asserted red. What is exempted
+ * here is only the §6.5 NO-OP-SAFE dimension, and only because the hook is
+ * deliberately globless. Verified against the emitted `lefthook.yml`: `secret-scan`,
+ * `gco-doctor` and `commitlint` are the only three globless commands a scaffold
+ * ships, in every shape from root-only to full-multi-stack.
+ *
+ * NO-OP-SAFE asks: with a staged file the hook's `glob:` does NOT match, does the
+ * hook SKIP rather than error? That question is unaskable here, because the hook
+ * deliberately has no `glob:` — and the absence is the control, not an oversight.
+ * A credential can land in any file, so any path filter would let the leaking
+ * commit through untouched; there is no "non-matching path" to construct, and a
+ * fixture claiming to be one would be asserting something the hook does not
+ * promise. The same reasoning already exempts the two other globless hooks
+ * (`gco-doctor`, `commitlint`), whose `dimensionsFor` entries say so.
+ *
+ * The exemption has a cost and the cost is paid elsewhere: `collectGlobHooks` in
+ * `t1-lefthook-globs` skips glob-less commands outright (it filters on
+ * `typeof glob === 'string' && glob.length > 0`), so T1 never sees this hook at
+ * all. FIRES + BLOCKS below are therefore its ONLY coverage, and BLOCKS is the one
+ * that matters: it stages a real randomised credential and requires the hook to
+ * stop the commit.
+ *
+ *  - FIRES: a clean staged file → the command runs and exits 0.
+ *  - BLOCKS: a staged file carrying the scan-contract.md §6 fixture → non-zero,
+ *    and demonstrably because gitleaks DETECTED it (not because the script's
+ *    fail-closed pre-flight aborted, which is the opposite failure and exits
+ *    non-zero too).
+ */
+function registerGloblessPreCommitTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+): void {
+  const PROBE = 'docs/t3-secret-scan-probe.txt';
+
+  it.skipIf(gate.skip)(
+    'FIRES on a clean staged file (no glob; always runs)',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(
+        worktree,
+        PROBE,
+        '# t3 secret-scan probe — carries no credential.\n',
+      );
+      await gitStage(worktree, [PROBE]);
+
+      const result = await lefthookRunForced(worktree, 'pre-commit', spec.name);
+      expect(
+        result.output.includes(spec.name),
+        `${spec.name} did not appear in lefthook output:\n${result.output.slice(-1500)}`,
+      ).toBe(true);
+      expect(
+        result.exitCode,
+        `a clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
+      ).toBe(0);
+    },
+    12 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'BLOCKS a real `git commit` staging the scan-contract §6 credential fixture',
+    async () => {
+      const worktree = getWorktree();
+      const secret = mutations.generateSecretFixture();
+      await writeWorktreeFile(
+        worktree,
+        PROBE,
+        mutations.secretProbeContent(secret),
+      );
+      await gitStage(worktree, [PROBE]);
+
+      // A REAL `git commit`, not `lefthook run`: what this hook exists to do is
+      // stop the commit, and only the commit path proves the hook is wired into
+      // git at all. `lefthook run` would prove the command exits non-zero while
+      // saying nothing about whether git ever calls it.
+      const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      const commit = await gitCommit(
+        worktree,
+        'test: attempt to commit a t3 secret-scan fixture',
+        10 * 60_000,
+      );
+      expect(
+        commit.exitCode,
+        `${spec.name} should have BLOCKED the commit of a staged credential:\n${commit.output.slice(-2000)}`,
+      ).not.toBe(0);
+
+      // The commit really did not land — an exit code alone would not tell us.
+      const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      expect(after, `HEAD moved despite the hook "blocking"`).toBe(before);
+
+      // ANTI-VACUITY. `scan:secrets:staged` is fail-CLOSED: it also exits
+      // non-zero when it could not read the repository inside the container.
+      // That is the opposite failure and a bare exit-code check cannot tell the
+      // two apart, so name the detection explicitly and reject the abort.
+      //
+      // Against the ECHO-STRIPPED output. lefthook prints the command before
+      // running it, and this script's body contains every one of its own error
+      // strings — so a `not.toContain('the scan did not run')` against the raw
+      // output could never pass, however well the hook worked.
+      const emitted = withoutCommandEcho(commit.output);
+      expect(
+        emitted,
+        `the commit must have been blocked by a DETECTION, not by the ` +
+          `fail-closed pre-flight aborting:\n${emitted.slice(-2000)}`,
+      ).toMatch(/leaks found: [1-9]/);
+      for (const needle of [
+        'the scan did not run',
+        'ERR_PNPM_NO_SCRIPT',
+        'Command "',
+      ]) {
+        expect(
+          emitted,
+          `${spec.name} BLOCKS output must NOT contain ${JSON.stringify(needle)} — ` +
+            `that is a could-not-run exit, not a detection:\n${emitted.slice(-1500)}`,
+        ).not.toContain(needle);
+      }
+
+      // `--redact` (scan-contract.md §4): the finding IS the credential, so the
+      // hook must never echo it into a terminal, a CI log, or a PR comment.
+      expect(
+        commit.output.includes(secret),
+        `${spec.name} printed the matched credential verbatim — --redact is ` +
+          `not in effect`,
+      ).toBe(false);
+    },
+    14 * 60_000,
+  );
+}
+
+/**
  * Commit-msg hook (`commitlint`). The hook fires on EVERY commit (no glob), so
  * the BLOCKS / FIRES axes collapse into the bad/good message pair.
  *
@@ -1523,6 +1697,173 @@ function registerCommitMsgTests(
       ).toBe(0);
     },
     10 * 60_000,
+  );
+}
+
+/** The argument form the scaffolded `commit-msg` hook must ship. */
+const COMMITLINT_FIXED_FORM = 'npx commitlint --edit {1}';
+/** The form it used to ship, and the one this proof blinds the gate with. */
+const COMMITLINT_BROKEN_FORM = 'npx commitlint --edit $1';
+
+/**
+ * The MERGE-COMMIT half of the commit-msg gate — and the blinding proof for it.
+ *
+ * WHY A MERGE, AND NOT A PLAIN COMMIT. Lefthook substitutes `{1}`, not `$1`: it
+ * does not export hook arguments as shell positionals, so under `$1` commitlint
+ * receives NOTHING and falls back to its own lookup of `COMMIT_EDITMSG`
+ * (`@commitlint/read` lstats `.git`, follows the `gitdir:` pointer when it is a
+ * file, and throws on ENOENT — it does not silently pass, and an earlier reading
+ * that said otherwise was wrong). On an ordinary commit git nominates that SAME
+ * file, so both forms lint the same bytes and the gate works either way.
+ *
+ * On a MERGE git nominates `.git/MERGE_MSG` instead. Under `$1` commitlint never
+ * sees it and lints the STALE `COMMIT_EDITMSG` — the previous, valid message —
+ * so every local merge commit's message goes unchecked while the hook reports
+ * green. Measured, both forms run INSIDE the hook as it fires:
+ *
+ * | git-nominated `$1`                    | `$1` form | `{1}` form |
+ * |---------------------------------------|-----------|------------|
+ * | `.git/COMMIT_EDITMSG`, bad message    | exit 1    | exit 1     |
+ * | `.git/MERGE_MSG`, bad merge message   | **exit 0**| exit 1     |
+ *
+ * A plain-commit negative therefore cannot distinguish the two forms and would
+ * pass against the broken config — proving nothing. Hence the merge.
+ *
+ * WHY THE PROOF RUNS BOTH LEGS. The `$1` leg is not decoration: it is the
+ * "observe the negative failing first" discipline, executed rather than asserted.
+ * It re-introduces the exact defect into the scaffold copy's `lefthook.yml` and
+ * requires the merge to SUCCEED — if it did not, this test would be green for a
+ * reason unrelated to the argument form (a merge that fails for any other reason,
+ * a commitlint that rejects everything) and the `{1}` leg would prove nothing.
+ * Post-hoc inspection cannot substitute: git DELETES `MERGE_MSG` once the merge
+ * completes, so the only place to measure is inside the firing hook.
+ */
+function registerCommitMsgMergeTest(
+  getWorktree: () => string,
+  spec: HookSpec,
+  commitMsg: NonNullable<HookSpec['commitMsg']>,
+): void {
+  it.skipIf(gate.skip)(
+    'COMMIT-MSG — a non-conventional MERGE message is blocked under `{1}` and ' +
+      'SLIPS THROUGH under `$1` (the shipped-form blinding proof)',
+    async () => {
+      const worktree = getWorktree();
+      const lefthookPath = path.join(worktree, 'lefthook.yml');
+      const baseline = (
+        await git(worktree, ['rev-parse', 'HEAD'])
+      ).stdout.trim();
+
+      const SOURCE_BRANCH = 't3-merge-source';
+
+      /**
+       * Rebuild a two-branch divergence from the baseline under one argument
+       * form and attempt the merge. Returns the merge's result.
+       */
+      const mergeLeg = async (
+        form: string,
+      ): Promise<Awaited<ReturnType<typeof git>>> => {
+        // Back to a known state — the previous leg may have landed a merge.
+        await git(worktree, ['checkout', 'main']);
+        await git(worktree, ['reset', '--hard', baseline]);
+        await git(worktree, ['clean', '-fd']);
+        await git(worktree, ['branch', '-D', SOURCE_BRANCH]); // may not exist
+
+        // Swap the argument form INTO the working tree (never committed, so the
+        // reset above always restores the shipped text).
+        const shipped = await readFile(lefthookPath, 'utf-8');
+        if (!shipped.includes(COMMITLINT_FIXED_FORM)) {
+          throw new Error(
+            `lefthook.yml no longer ships \`${COMMITLINT_FIXED_FORM}\` — this ` +
+              `proof has no subject. Found:\n${shipped}`,
+          );
+        }
+        await writeFile(
+          lefthookPath,
+          shipped.replace(COMMITLINT_FIXED_FORM, form),
+          'utf-8',
+        );
+
+        // A commit on a side branch…
+        const branch = await git(worktree, ['checkout', '-b', SOURCE_BRANCH]);
+        if (branch.exitCode !== 0) {
+          throw new Error(`could not branch: ${branch.output}`);
+        }
+        await writeWorktreeFile(
+          worktree,
+          'docs/t3-merge-source.md',
+          '# t3 merge source\n',
+        );
+        await gitStage(worktree, ['docs/t3-merge-source.md']);
+        const sourceCommit = await gitCommit(
+          worktree,
+          'docs: add a t3 merge source file',
+        );
+        if (sourceCommit.exitCode !== 0) {
+          throw new Error(
+            `pre-condition failed: the conventional side-branch commit must ` +
+              `land (exit ${sourceCommit.exitCode}):\n${sourceCommit.output.slice(-1500)}`,
+          );
+        }
+
+        // …and a divergent commit on main, so the merge is a genuine one.
+        await git(worktree, ['checkout', 'main']);
+        await writeWorktreeFile(
+          worktree,
+          'docs/t3-merge-target.md',
+          '# t3 merge target\n',
+        );
+        await gitStage(worktree, ['docs/t3-merge-target.md']);
+        const targetCommit = await gitCommit(
+          worktree,
+          'docs: add a t3 merge target file',
+        );
+        if (targetCommit.exitCode !== 0) {
+          throw new Error(
+            `pre-condition failed: the conventional main commit must land ` +
+              `(exit ${targetCommit.exitCode}):\n${targetCommit.output.slice(-1500)}`,
+          );
+        }
+
+        // The merge. `--no-ff` forces a merge COMMIT, which is what makes git
+        // nominate `.git/MERGE_MSG` and run `commit-msg` (git >= 2.24).
+        return git(
+          worktree,
+          ['merge', '--no-ff', SOURCE_BRANCH, '-m', commitMsg.badMerge],
+          10 * 60_000,
+        );
+      };
+
+      // ── Leg 1: the BROKEN form. The bad merge message must slip through. ──
+      const broken = await mergeLeg(COMMITLINT_BROKEN_FORM);
+      expect(
+        broken.exitCode,
+        `BLINDING PROOF FAILED: under \`${COMMITLINT_BROKEN_FORM}\` the bad ` +
+          `merge message was expected to SLIP THROUGH (exit 0) — that is the ` +
+          `defect step 3.11 exists to close. It did not, so the \`{1}\` leg ` +
+          `below cannot attribute its own result to the argument form:\n` +
+          broken.output.slice(-2000),
+      ).toBe(0);
+
+      // ── Leg 2: the SHIPPED form. The same message must be rejected. ────────
+      const fixed = await mergeLeg(COMMITLINT_FIXED_FORM);
+      expect(
+        fixed.exitCode,
+        `${spec.name}: a non-conventional MERGE message must FAIL under ` +
+          `\`${COMMITLINT_FIXED_FORM}\`:\n${fixed.output.slice(-2000)}`,
+      ).not.toBe(0);
+      expect(
+        fixed.output,
+        `the merge must have been rejected BY COMMITLINT, not by a merge ` +
+          `conflict or a missing binary:\n${fixed.output.slice(-2000)}`,
+      ).toMatch(/subject may not be empty|type may not be empty|✖|commitlint/i);
+
+      // Leave the worktree on the baseline for whatever runs next.
+      await git(worktree, ['checkout', 'main']);
+      await git(worktree, ['reset', '--hard', baseline]);
+      await git(worktree, ['clean', '-fd']);
+      await git(worktree, ['branch', '-D', SOURCE_BRANCH]);
+    },
+    20 * 60_000,
   );
 }
 

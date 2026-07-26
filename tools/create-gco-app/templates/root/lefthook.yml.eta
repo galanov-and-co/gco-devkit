@@ -2,15 +2,30 @@
 # to match .ts files in frontend/src we should use frontend/src/*.{ts}
 glob_matcher: gobwas
 
-# Static skeleton only. All per-component and project-wide hook definitions are
-# the single responsibility of `updateLefthook` (src/scaffold/project-files/lefthook.ts),
-# which appends them as components are scaffolded — at both `create` and `add` time.
-# Do NOT add per-component hooks here: that reintroduces create-vs-add drift.
+# Static skeleton. It carries exactly the UNCONDITIONAL hooks — the ones every project has
+# from birth, whatever components it does or does not gain: `secret-scan` (pre-commit),
+# `gco-doctor` (pre-push) and `commitlint` (commit-msg).
+#
+# Everything CONDITIONAL is the single responsibility of `updateLefthook`
+# (src/scaffold/project-files/lefthook.ts), which appends it as components are scaffolded —
+# at both `create` and `add` time. That covers every per-component hook AND the project-wide
+# openapi codegen-drift hook, which exists only once a worker or go service does.
+# Do NOT add a per-component hook here: that reintroduces create-vs-add drift.
 
 pre-commit:
   parallel: true
-  # Per-component pre-commit hooks are appended by `updateLefthook`.
   commands:
+    # Project-wide, and deliberately WITHOUT a `glob`: a credential can land in any file,
+    # so any path filter here would let the leaking commit through untouched.
+    #
+    # `scan:secrets:staged` scans the staged diff only and is fail-closed — it runs an
+    # in-container `git rev-parse --git-dir` pre-flight first and aborts saying the scan
+    # did not run, rather than reporting a clean tree, when the repository is not readable
+    # inside the container. That case is not hypothetical: a git worktree's `.git` is a
+    # file holding an absolute path into the main repo, and without the common-gitdir
+    # bind-mount the scan exits 0 having scanned nothing.
+    secret-scan:
+      run: pnpm scan:secrets:staged
 
 pre-push:
   parallel: true
@@ -20,6 +35,17 @@ pre-push:
 
 commit-msg:
   commands:
-    # Conventional commit format validation
+    # Conventional commit format validation. Not a style preference: release-please derives
+    # every version bump and CHANGELOG entry from the commit type, so a malformed message
+    # produces a silently wrong release.
+    #
+    # `{1}` is lefthook's own placeholder for the hook's first argument — the path to the
+    # message file git nominated. Do NOT "simplify" it to `$1`: lefthook does not export
+    # hook arguments as shell positionals, so `$1` expands to the empty string and
+    # commitlint falls back to its own lookup of `.git/COMMIT_EDITMSG`. On an ordinary
+    # commit those are the same file and the gate still works — but on a MERGE git
+    # nominates `.git/MERGE_MSG`, so under `$1` the merge message is never linted and the
+    # stale previous message is linted in its place, green. Measured with a
+    # non-conventional merge message: `$1` exits 0, `{1}` exits 1.
     commitlint:
-      run: npx commitlint --edit $1
+      run: npx commitlint --edit {1}
