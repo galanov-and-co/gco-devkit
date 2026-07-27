@@ -20,9 +20,12 @@
  *
  * READ-ONLY CONTRACT: tests must NOT mutate the shared scaffolds directly.
  * Phase 2 positives read the installed state; Phase 3 negatives COPY the
- * scaffold via `withMutatedCopy` and mutate the copy. Build artifacts
- * (`dist/`, codegen output) under the shared scaffold are tolerated — they're
- * idempotent — but tests must not edit sources, configs, or package.json.
+ * scaffold via `withMutatedCopy` and mutate the copy. The contract is ENFORCED,
+ * not merely stated: `setup()` digests each scaffold's PROTECTED SET (sources,
+ * configs, `package.json`, lockfiles, `pnpm-workspace.yaml` — everything but
+ * the artifacts the suite writes by design) into the fixture, and `teardown()`
+ * re-digests and fails the run naming every file that moved. The enumerated
+ * exclusion list lives in `harness/integrity.ts`.
  *
  * COST: ~12 min `pnpm install --frozen-lockfile` per scaffold (the dominant
  * acceptance-suite cost), run in parallel via Promise.all so wall-clock is
@@ -35,11 +38,21 @@
  * fail loudly with "fixture missing" rather than silently no-op.
  */
 
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
+import {
+  digestProtectedSet,
+  emptyDigestError,
+  finishIntegrityCheck,
+  formatProtectedSetViolations,
+  unverifiableFixtureError,
+  type ProtectedSetDigest,
+  type ProtectedSetVerification,
+  type VerifiableEntry,
+} from './harness/integrity.js';
 import { cleanupAll } from './harness/workspace.js';
 import { getScenario } from './scenarios.js';
 
@@ -53,6 +66,12 @@ interface FixtureEntry {
   readonly slug: string;
   readonly projectDir: string;
   readonly scenarioDir: string;
+  /**
+   * Per-file digest of the scaffold's protected set, taken once the scaffold is
+   * built. `teardown()` re-digests and diffs against it. Optional so a fixture
+   * written by an older run still parses.
+   */
+  readonly protectedSet?: ProtectedSetDigest;
 }
 
 interface Fixture {
@@ -110,20 +129,89 @@ export async function setup(): Promise<void> {
     buildSharedScaffold('full-multi-stack'),
   ]);
 
-  const fixture: Fixture = { rootOnly, fullMultiStack };
+  // Seal the read-only contract: digest each scaffold's protected set NOW, so
+  // `teardown()` can prove nothing wrote into it during the run. An EMPTY
+  // digest is rejected here rather than carried — two empty digests diff clean,
+  // so it would buy a green run that proved nothing.
+  const fixture: Fixture = {
+    rootOnly: { ...rootOnly, protectedSet: await digestProtectedSet(rootOnly.projectDir) },
+    fullMultiStack: {
+      ...fullMultiStack,
+      protectedSet: await digestProtectedSet(fullMultiStack.projectDir),
+    },
+  };
+  for (const entry of [fixture.rootOnly, fixture.fullMultiStack]) {
+    const err = emptyDigestError(entry.slug, entry.protectedSet ?? {});
+    if (err) throw new Error(err);
+  }
   await writeFile(FIXTURE_PATH, JSON.stringify(fixture, null, 2));
   console.log(
     `[globalSetup] shared scaffolds ready in ${Math.round((Date.now() - start) / 1000)}s ` +
-      `→ fixture written to ${FIXTURE_PATH}`,
+      `→ fixture written to ${FIXTURE_PATH} ` +
+      `(protected set: ${Object.keys(fixture.rootOnly.protectedSet ?? {}).length} + ` +
+      `${Object.keys(fixture.fullMultiStack.protectedSet ?? {}).length} files)`,
   );
 }
 
+/** Read the fixture back, or `undefined` when it is missing/unparseable. */
+async function readFixtureEntries(): Promise<VerifiableEntry[] | undefined> {
+  try {
+    const fixture = JSON.parse(await readFile(FIXTURE_PATH, 'utf-8')) as Fixture;
+    return [fixture.rootOnly, fixture.fullMultiStack].filter(Boolean);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Re-digest both scaffolds and compare against the digests `setup()` sealed
+ * into the fixture. Returns the failure report, or `undefined` when the
+ * contract held.
+ *
+ * An unverifiable fixture is itself a failure unless the run asked to skip the
+ * shared scaffolds: "nothing to compare" must never read as "nothing changed".
+ */
+async function verifyProtectedSets(): Promise<string | undefined> {
+  const entries = await readFixtureEntries();
+  const unverifiable = unverifiableFixtureError(
+    entries,
+    process.env['GCO_SKIP_SHARED_SCAFFOLDS'] === '1',
+  );
+  if (unverifiable) return unverifiable;
+  if (!entries) return undefined; // Skip requested — nothing was built.
+
+  const verifications: ProtectedSetVerification[] = [];
+  for (const entry of entries) {
+    if (!entry.protectedSet) continue; // Already reported by `unverifiable`.
+    verifications.push({
+      slug: entry.slug,
+      before: entry.protectedSet,
+      after: await digestProtectedSet(entry.projectDir),
+    });
+  }
+  return formatProtectedSetViolations(verifications);
+}
+
 export async function teardown(): Promise<void> {
-  // `cleanupAll` removes the suite-root that globalSetup's `makeScenarioDir`
-  // calls created (each process has its OWN tracked set / suite root — test
-  // worker forks clean their own roots via `setupFiles`).
-  await cleanupAll();
-  await rm(FIXTURE_PATH, { force: true });
+  // Verify BEFORE cleanup — `cleanupAll` deletes the very trees being checked.
+  let violations: string | undefined;
+  try {
+    violations = await verifyProtectedSets();
+  } catch (err) {
+    violations = `[acceptance] the read-only contract could not be verified: ${
+      (err as Error).message
+    }`;
+  }
+  // `finishIntegrityCheck` sets `process.exitCode` before running cleanup, so a
+  // cleanup failure cannot convert a violation into a green run — see its
+  // docstring for why each half is load-bearing.
+  await finishIntegrityCheck(violations, async () => {
+    // `cleanupAll` removes the suite-root that globalSetup's `makeScenarioDir`
+    // calls created (each process has its OWN tracked set / suite root — test
+    // worker forks clean their own roots via `setupFiles`).
+    await cleanupAll();
+    await rm(FIXTURE_PATH, { force: true });
+  });
 }
 
 /**

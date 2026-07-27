@@ -204,6 +204,7 @@ export async function generateViaCreate(
     databases: groupDatabases(scenario),
     install: false,
     git: false,
+    seedWiki: false,
   });
 
   const { hasLockfile } = await finalize(projectDir, opts);
@@ -238,6 +239,7 @@ export async function generateViaAdd(
     databases: {},
     install: false,
     git: false,
+    seedWiki: false,
   });
 
   // Step 2: add databases incrementally.
@@ -319,6 +321,16 @@ export async function generateViaCli(
   const result: CommandResult = await runCommand(TSX_BIN, args, {
     cwd: scenarioDir,
     timeout: 3 * 60_000,
+    // The CLI has no `--no-seed-wiki` flag, so the programmatic
+    // `seedWiki: false` the other two entry points pass is unavailable here.
+    // Blanking `GCO_WIKI_PATH` mirrors `src/cli.e2e.test.ts` — but it is a
+    // PARTIAL guard, not an equivalent: `findWikiCheckout`
+    // (`src/scaffold/wiki-seed.ts`) tries a workspace WALK-UP first and only
+    // then reads the env var, so this closes the env branch alone. Under a
+    // TMPDIR with a `gco-wiki` ancestor the walk-up would still seed the real
+    // corpus. Currently latent — nothing under `acceptance/` calls this — and
+    // closing it properly needs a CLI flag, which is scaffolder surface.
+    env: { GCO_WIKI_PATH: '' },
   });
   if (result.exitCode !== 0) {
     throw new Error(

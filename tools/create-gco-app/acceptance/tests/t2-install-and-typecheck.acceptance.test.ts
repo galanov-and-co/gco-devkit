@@ -40,7 +40,10 @@
  *  - `go build` — proof is "the package has ≥1 `.go` source" (`countGoSources`).
  *  - d1 `db:check` — `drizzle-kit check` on ZERO migrations is vacuous
  *    ("Everything's fine"), so the positive FIRST generates real migrations
- *    (`db:generate`) and proves ≥1 snapshot exists before checking.
+ *    (`db:generate`) and proves ≥1 snapshot exists before checking. Generating
+ *    writes, so this positive runs on a COPY — generation AND check together,
+ *    or the check reads the shared scaffold's empty `migrations/` and passes
+ *    vacuously.
  *
  * PHASE-3 MUTATIONS:
  *  - TS typecheck — append `const x: string = 1;` (exported, so `noUnusedLocals`
@@ -59,7 +62,8 @@
  *
  * COST: zero per-file install cost — globalSetup pays ONCE for both shared
  * scaffolds. Phase 3 negatives still copy the scaffold via `withMutatedCopy`
- * and mutate the copy, never the shared canonical scaffold.
+ * and mutate the copy, never the shared canonical scaffold; so does the d1
+ * `db:check` positive, which has to write to have anything to check.
  */
 
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -78,6 +82,7 @@ import {
   requireTier,
   runCheck,
   runCommand,
+  withMutatedCopy,
   Tier,
   getScenario,
   type CheckSpec,
@@ -281,9 +286,13 @@ async function runD1Generate(d1Dir: string, attempt: number): Promise<void> {
  * Ensure a d1 package has AT LEAST `target` migration snapshots, generating
  * more if needed, and return the schema's `meta/` directory.
  *
+ * WRITES — a column into `public/schema.ts`, plus a migration, a snapshot and a
+ * journal. Every caller therefore points it at a THROWAWAY COPY (the Phase-2
+ * positive and the Phase-3 negative each make their own); pointing it at a
+ * shared scaffold breaks the read-only contract `global-setup.ts` enforces.
+ *
  * Idempotent and order-independent — safe whether the d1 package already has
- * migrations (e.g. inherited by a Phase-3 copy after the Phase-2 positive
- * generated some) or none. Each extra migration is produced by appending a
+ * migrations or none. Each extra migration is produced by appending a
  * column with a UNIQUE name to the scaffolded `example` table, so:
  *  - drizzle-kit always sees a real schema delta (a no-change `db:generate`
  *    writes no snapshot), and
@@ -557,29 +566,74 @@ describe('T2 — install + typecheck (shared scaffolds) [T2]', () => {
           `${d1.id} — db:check passes over REAL migrations [Phase 2]`,
           async () => {
             const scaffold = scaffolds.get(scenario.slug)!;
-            const d1Dir = path.join(scaffold.projectDir, d1.relDir);
 
             // `drizzle-kit check` on ZERO migrations is vacuous ("Everything's
-            // fine"). §6.4: generate REAL migrations first, then check — so the
-            // positive validates actual snapshots, not an empty folder.
-            const metaDir = await ensureD1Migrations(d1Dir, 1);
-            const snapshots = (await readdir(metaDir)).filter((f) =>
-              f.endsWith('_snapshot.json'),
-            );
-            expect(
-              snapshots.length,
-              `${scenario.slug}/${d1.id}: db:generate produced no snapshots — ` +
-                `db:check would be a no-op`,
-            ).toBeGreaterThan(0);
+            // fine"). §6.4 wants REAL migrations checked — but generating them
+            // WRITES: a column into `public/schema.ts`, a migration, a snapshot
+            // and a journal. So the whole positive runs on a COPY; the shared
+            // scaffold is read-only and every later test reads it.
+            //
+            // BOTH halves move together. Generating in the copy while checking
+            // the shared scaffold would be worse than the pollution it
+            // replaces: `positiveCheck` resolves its cwd from
+            // `scaffold.projectDir` (`harness/phases.ts`), so the check would
+            // inspect the shared scaffold's still-EMPTY `migrations/`, print
+            // "Everything's fine", exit 0 — a vacuous pass wearing the snapshot
+            // assertion's evidence.
+            await withMutatedCopy(
+              scaffold.projectDir,
+              async (copyProjectDir) => {
+                // Same scaffold, re-pointed at the copy — `positiveCheck`
+                // resolves `spec.relDir` against `projectDir`, so this is what
+                // moves the check into the directory the migrations live in.
+                const copied: GeneratedScaffold = {
+                  ...scaffold,
+                  projectDir: copyProjectDir,
+                };
+                const d1Dir = path.join(copyProjectDir, d1.relDir);
 
-            const result = await positiveCheck(scaffold, spec, () => true);
-            expect(result.exitCode).toBe(0);
-            // Proof the check actually inspected this schema's folder.
-            expect(
-              /drizzle-kit check/i.test(result.output),
-              `${scenario.slug}/${d1.id}: db:check produced no drizzle-kit ` +
-                `output — it may not have run`,
-            ).toBe(true);
+                const metaDir = await ensureD1Migrations(d1Dir, 1);
+                const snapshots = (await readdir(metaDir)).filter((f) =>
+                  f.endsWith('_snapshot.json'),
+                );
+                expect(
+                  snapshots.length,
+                  `${scenario.slug}/${d1.id}: db:generate produced no ` +
+                    `snapshots — db:check would be a no-op`,
+                ).toBeGreaterThan(0);
+
+                // `did real work` = the wrapper discovered ≥1 schema. It exits 1
+                // with "No schema directories found" otherwise, and prints this
+                // line per schema BEFORE invoking drizzle-kit
+                // (`tools/d1-migrate/src/cli.ts`) — so it proves discovery, NOT
+                // that anything was validated. The cwd assertion below is what
+                // proves that.
+                const result = await positiveCheck(copied, spec, (r) =>
+                  /drizzle-kit check/i.test(r.output),
+                );
+                expect(result.exitCode).toBe(0);
+
+                // THE load-bearing assertion. `drizzle-kit check` over an empty
+                // `migrations/` prints "Everything's fine" and exits 0, so every
+                // other assertion here is satisfiable with the check running in
+                // the WRONG tree: the snapshots exist (in the copy), the
+                // wrapper announced itself, the exit code is 0 — and nothing was
+                // validated. Comparing against `d1Dir` rather than
+                // `copyProjectDir` is deliberate: `d1Dir` is where the snapshots
+                // were counted, so this ties the count and the check to one
+                // directory. Reverting `positiveCheck(copied, …)` to
+                // `positiveCheck(scaffold, …)` — decisions.md §7's exact
+                // regression — fails HERE and nowhere else.
+                expect(
+                  result.cwd,
+                  `${scenario.slug}/${d1.id}: db:check ran in ${result.cwd}, ` +
+                    `but the ${snapshots.length} snapshot(s) it claims to ` +
+                    `validate are in ${d1Dir}. A check over an empty ` +
+                    `migrations/ exits 0 — this positive would be vacuous.`,
+                ).toBe(d1Dir);
+              },
+              { label: `${spec.id}-pos` },
+            );
           },
         );
 

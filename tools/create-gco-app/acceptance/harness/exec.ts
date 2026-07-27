@@ -22,6 +22,16 @@ export interface CommandResult {
   readonly timedOut: boolean;
   /** The command + args, for failure messages. */
   readonly command: string;
+  /**
+   * The directory the process actually ran in.
+   *
+   * Load-bearing for any check whose correctness depends on WHERE it ran:
+   * `drizzle-kit check` on an empty `migrations/` prints "Everything's fine"
+   * and exits 0, so a positive that generated migrations in one tree and
+   * checked another passes vacuously. `pnpm run` echoes only `$ <script>` —
+   * never the package dir — so the directory is not recoverable from `output`.
+   */
+  readonly cwd: string;
 }
 
 export interface RunOptions {
@@ -92,6 +102,7 @@ export function runCommand(
         output,
         timedOut,
         command: display,
+        cwd: opts.cwd,
       });
     });
   });
