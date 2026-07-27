@@ -57,8 +57,15 @@ jobs:
         env:
           SCAN_PATHS: ${{ inputs.scan-paths }}
         run: |
+          # `--config.verify-deps-before-run=false`: pnpm 11 installs before running any
+          # script when `node_modules` is absent, and this job never installs. In a repo
+          # with private `@galanov-and-co/*` dependencies that implicit install hits
+          # GitHub Packages unauthenticated and dies with `ERR_PNPM_FETCH_401` before the
+          # scan runs — measured on gco-wiki's `main`. The scan script is pure
+          # `docker run` and needs no dependencies, so skipping the check is the honest
+          # fix rather than handing a scan job an organization token.
           # shellcheck disable=SC2086
-          pnpm scan:semgrep $SCAN_PATHS
+          pnpm --config.verify-deps-before-run=false scan:semgrep $SCAN_PATHS
 
       - name: Create Job Summary
         if: always()
