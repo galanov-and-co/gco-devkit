@@ -116,18 +116,27 @@ code.
 Run it against a FULL-FAT scaffold. A narrower one legitimately fails to install
 some baseline packages and they would be reported as stale.
 
-`--region baseline` checks only the baseline block and says so — it reports
-hand-authored entries as `NOT CHECKED` rather than folding them into the exempt
-count. Use `--region all` on a repo's own ledger, which is the form `gco-devkit`,
-`gco-wiki`, and scaffolded projects want: it adds the hand-authored region that
-`core/rules/devops/licenses.md` §6 requires to fire.
+`--region baseline` checks only the baseline block and says so — it reports the
+other checkable region as `NOT CHECKED` rather than folding it into the exempt
+count.
+
+**Which region depends on how the ledger got there, not on which repo you are in.**
+Use `--region all` on a **hand-maintained** ledger — `gco-devkit`, `gco-wiki`, or a
+hand-migrated project — where the maintainer chose every baseline entry and each
+one is expected to fire. Use `--region hand-authored` on a **generated** ledger, in
+a scaffolded project: the scaffolder emits the baseline half unconditionally so
+that `create` and `add` agree, so a project legitimately carries baseline entries
+it does not trip, and `--region all` would report those correct, unremovable
+entries as stale. See `core/rules/devops/licenses.md` §6 and
+`devkit/how-to/check-override-firing.md`, which is the binding form of this
+guidance.
 
 Repos that are not this one reach it as a published bin, since a relative path
 into a devkit checkout is not something a scaffolded project can rely on:
 
 ```bash
 pnpm dlx --package=@galanov-and-co/create-gco-app check-override-firing \
-  --config ./osv-scanner.toml --log /tmp/scan.log --region all
+  --config ./osv-scanner.toml --log /tmp/scan.log --region all   # hand-maintained ledger
 ```
 
 The script's parsing is unit-tested in CI

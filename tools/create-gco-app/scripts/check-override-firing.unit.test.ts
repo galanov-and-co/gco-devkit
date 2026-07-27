@@ -17,6 +17,7 @@ import {
   parseFiredLines,
   readLedger,
   type Region,
+  summariseCoverage,
 } from './check-override-firing.js';
 
 // Verbatim osv-scanner v2.3.8 output.
@@ -244,5 +245,50 @@ describe('parseArgs', () => {
 
   it('requires both config and log', () => {
     expect(() => parseArgs(['--config', 'a.toml'])).toThrow(/Usage/);
+  });
+});
+
+describe('summariseCoverage', () => {
+  const entry = (region: string) => ({ name: 'p-' + region, region }) as never;
+  const ledger = [
+    entry('generated-first-party'),
+    entry('generated-first-party'),
+    entry('baseline'),
+    entry('hand-authored'),
+    entry('hand-authored'),
+  ];
+
+  it('names BASELINE as skipped when only hand-authored was asked for', () => {
+    const notes = summariseCoverage(ledger, ['hand-authored']).join('; ');
+    // The bug this guards: reporting the skipped half as "hand-authored"
+    // regardless of which half it actually was.
+    expect(notes).toContain('1 baseline NOT CHECKED');
+    expect(notes).not.toContain('hand-authored NOT CHECKED');
+    expect(notes).toContain('--region baseline');
+  });
+
+  it('names HAND-AUTHORED as skipped when only baseline was asked for', () => {
+    const notes = summariseCoverage(ledger, ['baseline']).join('; ');
+    expect(notes).toContain('2 hand-authored NOT CHECKED');
+    expect(notes).toContain('--region hand-authored');
+  });
+
+  it('never suggests --region all, which is wrong for a generated ledger', () => {
+    for (const regions of [['baseline'], ['hand-authored']] as const) {
+      expect(summariseCoverage(ledger, [...regions]).join('; ')).not.toContain(
+        '--region all',
+      );
+    }
+  });
+
+  it('reports no non-coverage when both regions were checked', () => {
+    const notes = summariseCoverage(ledger, ['baseline', 'hand-authored']);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('2 generated first-party exempt');
+  });
+
+  it('counts first-party as exempt, never as unchecked', () => {
+    const notes = summariseCoverage(ledger, ['baseline', 'hand-authored']).join('; ');
+    expect(notes).not.toContain('generated-first-party NOT CHECKED');
   });
 });

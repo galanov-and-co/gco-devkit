@@ -251,6 +251,40 @@ export function parseArgs(argv: string[]): {
   return { config, log, regions };
 }
 
+/**
+ * Describe what the run covered and, just as importantly, what it did NOT.
+ *
+ * Exported so the wording is testable: folding non-coverage into the exempt
+ * count, or naming the wrong region as skipped, both claim coverage that was
+ * never performed — the exact failure this script exists to catch, in its own
+ * reporting. The remedy names the skipped region rather than always suggesting
+ * `--region all`, which is wrong for a generated ledger whose baseline half is
+ * over-emitted by design.
+ */
+export function summariseCoverage(
+  entries: readonly LedgerEntry[],
+  regions: readonly Region[],
+): string[] {
+  const exempt = entries.filter(
+    (entry) => entry.region === 'generated-first-party',
+  ).length;
+  const skipped = entries.filter(
+    (entry): entry is LedgerEntry & { region: Region } =>
+      entry.region !== 'generated-first-party' &&
+      !regions.includes(entry.region),
+  );
+  const skippedRegions = [...new Set(skipped.map((entry) => entry.region))].sort();
+
+  const notes = [`${exempt} generated first-party exempt (over-emitted by design)`];
+  if (skipped.length > 0) {
+    notes.push(
+      `${skipped.length} ${skippedRegions.join(' + ')} NOT CHECKED ` +
+        `(pass --region ${skippedRegions.join(' or --region ')} to include)`,
+    );
+  }
+  return notes;
+}
+
 async function main(): Promise<void> {
   const { config, log, regions } = parseArgs(process.argv.slice(2));
 
@@ -281,18 +315,13 @@ async function main(): Promise<void> {
   // both into one "exempt" count claims coverage that was never performed: under
   // `--region baseline`, hand-authored entries are skipped because they were not
   // ASKED for, not because anything proves them correct.
-  const exempt = entries.filter(
-    (entry) => entry.region === 'generated-first-party',
-  ).length;
-  const unchecked = entries.filter(
-    (entry) =>
-      entry.region !== 'generated-first-party' && !regions.includes(entry.region),
-  ).length;
-
-  const notes = [`${exempt} generated first-party exempt (over-emitted by design)`];
-  if (unchecked > 0) {
-    notes.push(`${unchecked} hand-authored NOT CHECKED (pass --region all)`);
-  }
+  // Name the regions actually skipped rather than assuming which one it was. The
+  // skipped region is whichever was not asked for, and under `--region baseline`
+  // that is hand-authored while under `--region hand-authored` it is baseline --
+  // reporting one as the other claims coverage of the wrong half. The remedy names
+  // those regions rather than always suggesting `--region all`, which is wrong for
+  // a generated ledger (its baseline half is over-emitted by design).
+  const notes = summariseCoverage(entries, regions);
 
   console.log(
     `Checked ${checked.length} override(s) in region(s) ${regions.join(', ')} ` +
