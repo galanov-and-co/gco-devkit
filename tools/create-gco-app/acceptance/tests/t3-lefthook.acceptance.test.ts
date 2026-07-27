@@ -1264,6 +1264,21 @@ function hookProtocol(mode: GenerationMode): void {
             spec,
             spec.fixture,
           );
+        } else {
+          // A spec matching NO branch registered ZERO tests while still counting
+          // toward `totalDimensions` below — so the meta-assertion could not see
+          // it and the suite reported the same green with the hook unexercised.
+          // That is step 7.9's own named hazard, one level up: the registrar is
+          // itself a gate, and a gate that silently does nothing is the defect
+          // class this suite exists to catch. Throw at COLLECTION time so the
+          // failure is loud and cannot be mistaken for a passing file.
+          throw new Error(
+            `t3-lefthook: HookSpec "${spec.name}" (kind ${spec.kind}) matches no ` +
+              `registrar — it declares none of commitMsg / branchGuard / ` +
+              `globlessPrePush / globlessPreCommit / fixture, so it would ` +
+              `register ZERO tests while still counting toward totalDimensions. ` +
+              `Give it a protocol, or add a registrar for its shape.`,
+          );
         }
       });
     }
