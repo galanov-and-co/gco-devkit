@@ -1,0 +1,50 @@
+# Canonical gitleaks configuration for every GCO repository.
+#
+# gitleaks discovers this file automatically: the config precedence is
+# --config/-c > GITLEAKS_CONFIG > GITLEAKS_CONFIG_TOML > <target path>/.gitleaks.toml.
+# Every `scan:secrets*` script scans a target whose root is this directory, so no
+# `--config` flag is needed anywhere — verified against v8.30.1: scanning with and
+# without the explicit flag produced identical findings.
+#
+# Policy (decisions.md §6): findings are suppressed HERE, in a reviewable allowlist
+# that carries a reason. Never with `.gitleaksignore` fingerprints or a baseline file —
+# an opaque hash records that someone silenced something, not what or why.
+
+[extend]
+# Inherit the upstream ruleset. The portfolio has no custom rules today; when the first
+# genuinely portfolio-wide rule appears, revisit decision 4 (config distribution).
+useDefault = true
+
+# ---------------------------------------------------------------------------------
+# Allowlist path regexes are written `(^|/)…`, never `^…`.
+#
+# Measured, v8.30.1: the `File` field is repo-relative in `git` mode (`allowed/creds.txt`)
+# but carries the container mount prefix in `dir` mode when the target is given as an
+# absolute path (`/src/allowed/creds.txt`). A `^`-anchored regex therefore suppresses in
+# `git` mode and silently fails to suppress in `dir` mode — a divergence between the two
+# modes that reads as a false positive in one of them. `(^|/)` matches under both.
+# ---------------------------------------------------------------------------------
+
+[[allowlists]]
+description = """
+Environment templates. These files exist to be copied to a real `.env` and carry
+placeholder values by design; a placeholder shaped like a credential is the point of the
+file, not a leak. The real files they seed are gitignored and never scanned.
+"""
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.[^/]+\.example$''',
+  '''(^|/)\.dev\.vars\.example$''',
+]
+
+# Dependency lockfiles need NO entry here — `useDefault = true` already covers them.
+#
+# Measured against v8.30.1 with no config at all: an identical payload carrying an
+# `aws-access-token` and a `generic-api-key` produced 2 findings in `control.yaml` and
+# 0 in each of `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `go.sum`, and in a
+# nested `sub/pnpm-lock.yaml`. The upstream ruleset allowlists all four, at any depth.
+#
+# An entry here would therefore suppress nothing while reading as though it did — the
+# next person to see a lockfile false positive would edit a block that was never in the
+# path. `Cargo.lock` IS the exception upstream misses (2 findings), and is deliberately
+# omitted: no GCO repo ships Rust. Add it in the repo that first does, not here.

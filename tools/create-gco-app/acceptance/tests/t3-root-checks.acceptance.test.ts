@@ -15,6 +15,9 @@
  *                             VULNERABILITY half stays positive+no-op only —
  *                             it is bound to the live CVE DB, so any pinned
  *                             negative fixture decays (§6.3).
+ *  - `scan:secrets:history` — scans the committed graph; >0 commits scanned.
+ *                             Negative: a randomised `ghp_` credential COMMITTED
+ *                             into the scaffold's history.
  *  - `gco-doctor`           — the placeholder LIFECYCLE: a fresh scaffold ERRORS
  *                             (un-replaced `__PLACEHOLDER__`s); after the
  *                             placeholders are replaced it PASSES. §6.3 says
@@ -39,8 +42,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  countGitleaksCommitsScanned,
   countSemgrepScanned,
   describeLicenseOutcome,
+  initGitHistory,
   licenseResolutionRan,
   loadSharedScaffolds,
   mutations,
@@ -50,6 +55,7 @@ import {
   runCommand,
   Tier,
   withMutatedCopy,
+  withoutCommandEcho,
   type GeneratedScaffold,
 } from '../harness/index.js';
 
@@ -139,7 +145,15 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
   it.skipIf(gate.skip)(
     'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [Phase 2]',
     async () => {
-      const result = await runCommand('pnpm', ['run', 'scan:semgrep'], {
+      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
+      // tree — semgrep with no positional target defaults to the working
+      // directory — but only this form executes the string the emitted caller
+      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
+      // With the bare form, the evidence that the shipped value is born green
+      // rests on semgrep's default-target behaviour never changing, which is a
+      // dependency on a vendor default that nothing in this repo would notice
+      // breaking.
+      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
         cwd: scaffold.projectDir,
         timeout: 10 * 60_000,
       });
@@ -172,6 +186,10 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         scaffold.projectDir,
         async (copy) => {
           await mutations.mutateSemgrepEval(copy);
+          // Bare form here, deliberately, while the positive leg above passes `.`
+          // literally. This leg's subject is the wrapper's ERROR gate, not the
+          // shipped scan-paths value, and the `eval()` mutation lands in a
+          // component subtree that `.` and the cwd default cover identically.
           return runCommand('pnpm', ['run', 'scan:semgrep'], {
             cwd: copy,
             timeout: 10 * 60_000,
@@ -253,6 +271,138 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       ).not.toContain(mutations.COPYLEFT_PROBE.name);
     },
     14 * 60_000,
+  );
+
+  // ── scan:secrets:history ────────────────────────────────────────────────
+  //
+  // WHY `scan:secrets:history` AND NOT `scan:secrets`. The scaffold ships three
+  // secret-scan scripts and only one of them is a gate. `scan:secrets` is `dir`
+  // mode — a working-tree scan, local convenience only; `scan:secrets:history` is
+  // what every CI caller runs (`secret-scan.yml` passes `scan-mode: history`
+  // explicitly) and what the `main` ruleset requires. scan-contract.md §2 measured
+  // the difference on the most common real leak — a credential committed and then
+  // removed in the next commit, which is what a developer does on noticing:
+  // `dir` exits 0, `git` exits 1. Covering only `dir` here would be covering the
+  // one mode that is not a gate.
+  //
+  // WHY EACH LEG BUILDS ITS OWN REPO. Acceptance scaffolds are not git repos
+  // unless a test makes them one, and `scan:secrets:history` is fail-closed: on a
+  // non-repo its in-container `git rev-parse --git-dir` pre-flight aborts saying
+  // THE SCAN DID NOT RUN. So a naive positive would "fail" for a reason that looks
+  // identical to a real detection. Both legs therefore run on a `withMutatedCopy`
+  // copy — never the shared scaffold, which the read-only contract forbids
+  // mutating and into which `git init` would write a `.git` every later test
+  // inherits.
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — scans the committed history of a clean scaffold [Phase 2]',
+    async () => {
+      const { result, report } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          await initGitHistory(copy);
+          const run = await runCommand(
+            'pnpm',
+            ['run', 'scan:secrets:history'],
+            { cwd: copy, timeout: 6 * 60_000 },
+          );
+          // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
+          // deletes the copy the moment the body returns.
+          const raw = await readFile(
+            path.join(copy, 'gitleaks.json'),
+            'utf-8',
+          ).catch(() => undefined);
+          return { result: run, report: raw };
+        },
+        { label: 'secret-scan-history-pos', excludeNodeModules: true },
+      );
+
+      expect(
+        result.exitCode,
+        `scan:secrets:history should pass on a clean scaffold's history:\n` +
+          result.output.slice(-2000),
+      ).toBe(0);
+
+      // §6.4 no-op proof, part 1 — the scan wrote its report. A missing report
+      // means the container never got far enough to produce one.
+      expect(
+        report,
+        `scan:secrets:history wrote no gitleaks.json — the scan produced no ` +
+          `report, so any claim about what it found is vacuous`,
+      ).toBeDefined();
+      expect(
+        JSON.parse(report!),
+        `a clean scaffold's report must be an empty finding array`,
+      ).toEqual([]);
+
+      // §6.4 no-op proof, part 2 — and it traversed real commits. `[]` alone
+      // proves nothing: it is exactly what a scan that reached NO commits writes.
+      expect(
+        countGitleaksCommitsScanned(result),
+        `gitleaks reported no commits scanned — the scan was a no-op (§6.4):\n` +
+          result.output.slice(-2000),
+      ).toBeGreaterThan(0);
+    },
+    10 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — fails on a credential committed into history [Phase 3]',
+    async () => {
+      const { result, secret } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          await initGitHistory(copy);
+          const planted = await mutations.mutateCommittedSecret(copy);
+          const run = await runCommand(
+            'pnpm',
+            ['run', 'scan:secrets:history'],
+            { cwd: copy, timeout: 6 * 60_000 },
+          );
+          return { result: run, secret: planted };
+        },
+        { label: 'secret-scan-history-neg', excludeNodeModules: true },
+      );
+
+      expect(
+        result.exitCode,
+        `scan:secrets:history must FAIL on a credential committed into the ` +
+          `history:\n` + result.output.slice(-2000),
+      ).not.toBe(0);
+
+      // ANTI-VACUITY. A bare non-zero is not enough here — this script is
+      // fail-CLOSED by design, so it also exits non-zero when it could not read
+      // the repository at all. Those two failures are the opposite of each other
+      // and a plain exit-code assertion cannot tell them apart, which is exactly
+      // how a broken fixture would read as a working gate.
+      //
+      // Asserted against the ECHO-STRIPPED output: `pnpm run` prints the script
+      // before running it, and the script's body contains every one of its own
+      // error strings — so `not.toContain('the scan did not run')` against the raw
+      // output can never pass, however well the scan worked.
+      const emitted = withoutCommandEcho(result.output);
+      expect(
+        emitted,
+        `the failure must be a DETECTION (gitleaks reporting leaks), not the ` +
+          `fail-closed pre-flight aborting:\n` + emitted.slice(-2000),
+      ).toMatch(/leaks found: [1-9]/);
+      expect(
+        emitted,
+        `"the scan did not run" means the pre-flight aborted — the negative ` +
+          `would then pass without gitleaks ever inspecting the fixture`,
+      ).not.toContain('the scan did not run');
+
+      // The `--redact` half of the contract (scan-contract.md §4): for a secret
+      // scanner the finding IS the credential, so the scan must never echo it.
+      // Checked on the RAW output, not the stripped one — a credential leaking
+      // anywhere at all is the failure, including into a command echo.
+      expect(
+        result.output.includes(secret),
+        `scan:secrets:history printed the matched credential verbatim — ` +
+          `--redact is not in effect, and every CI surface downstream of this ` +
+          `script publishes its output`,
+      ).toBe(false);
+    },
+    12 * 60_000,
   );
 
   it.skipIf(gate.skip)(

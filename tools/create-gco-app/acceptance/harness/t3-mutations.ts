@@ -30,6 +30,7 @@ import {
   buildIslandPayloadModule,
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
+import { git } from './git.js';
 import { isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
@@ -121,6 +122,131 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
     ].join('\n'),
     'utf-8',
   );
+}
+
+// ─── secret-scan fixture (scan-contract.md §6) ───────────────────────────────
+
+/**
+ * Worktree-relative path the planted credential is written to.
+ *
+ * A plain `.txt` at the project root, chosen against BOTH suppression surfaces:
+ * the scaffolded `.gitignore` (a gitignored path is never staged, and `scan:secrets`
+ * runs in `dir` mode, which respects `.gitignore`) and the scaffolded
+ * `.gitleaks.toml`, whose only allowlist covers `*.example` environment templates.
+ * A fixture under either would make every proof below pass for the wrong reason.
+ */
+export const SECRET_PROBE_FILE = 't3-secret-probe.txt';
+
+/**
+ * Generate the secret-scan fixture: `ghp_` + 36 random alphanumerics, freshly
+ * generated on every call.
+ *
+ * BOTH properties are load-bearing, and `scan-contract.md` §6 records why the
+ * obvious alternative proves the OPPOSITE of what it claims. Measured against
+ * `ghcr.io/gitleaks/gitleaks:v8.30.1`:
+ *
+ * | Fixture                                        | gitleaks |
+ * |------------------------------------------------|----------|
+ * | `AKIAIOSFODNN7EXAMPLE` + the AWS example secret | exit 0 — ALLOWLISTED by the default ruleset |
+ * | randomised `ghp_` + 36 alphanumerics            | exit 1 — detected (`github-pat`) |
+ *
+ * So a vendor's canonical example key is not a weaker fixture, it is an INVERTED
+ * one: a gate that never fires reads as a gate that passed. Randomising also keeps
+ * the literal out of the repository, where committing it would put a
+ * credential-shaped string into the very history the portfolio scans.
+ */
+export function generateSecretFixture(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let suffix = '';
+  for (let i = 0; i < 36; i++) {
+    suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `ghp_${suffix}`;
+}
+
+/** The file body a planted fixture is written into. */
+export function secretProbeContent(secret: string): string {
+  return [
+    '# T3 Phase-3 negative — a planted credential (scan-contract.md §6).',
+    '# Randomised at test time; never a vendor example value, which the default',
+    '# gitleaks ruleset allowlists.',
+    `GITHUB_TOKEN=${secret}`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * `scan:secrets:history` ← a credential COMMITTED into the scaffold's history.
+ *
+ * COMMITTED, not merely written. `scan:secrets:history` runs `gitleaks git`, which
+ * traverses the commit graph and never looks at the working tree — a fixture left
+ * unstaged would leave the check green and the negative vacuous. It is the same
+ * asymmetry `scan-contract.md` §2 measures in the other direction: on a branch that
+ * commits a credential and removes it in the next commit — what a developer does on
+ * noticing — `dir` exits 0 and `git` exits 1. History is the gate.
+ *
+ * Throws unless the target is already a git repo (`initGitHistory`), and again
+ * unless the fixture is readable from `HEAD` afterwards. Both are guards against a
+ * silently-vacuous negative: an acceptance scaffold is NOT a git repo unless a test
+ * makes it one, so without the first check this mutator would happily write a file
+ * into a non-repo and the check would then abort on its own pre-flight — failing for
+ * the wrong reason, which reads identically to failing for the right one.
+ *
+ * @returns the planted credential, so the caller can assert it never appears in the
+ *   scan's output — the `--redact` half of the contract.
+ */
+export async function mutateCommittedSecret(
+  projectDir: string,
+): Promise<string> {
+  const probe = await git(projectDir, ['rev-parse', '--git-dir']);
+  if (probe.exitCode !== 0) {
+    throw new Error(
+      `Phase-3 mutation precondition failed: ${projectDir} is not a git ` +
+        `repository, so a committed-credential fixture cannot exist. Call ` +
+        `initGitHistory() first — otherwise scan:secrets:history aborts on its ` +
+        `own pre-flight and the negative passes for the wrong reason.`,
+    );
+  }
+
+  const secret = generateSecretFixture();
+  await writeFile(
+    path.join(projectDir, SECRET_PROBE_FILE),
+    secretProbeContent(secret),
+    'utf-8',
+  );
+
+  const add = await git(projectDir, ['add', SECRET_PROBE_FILE]);
+  if (add.exitCode !== 0) {
+    throw new Error(
+      `Phase-3 mutation failed: git add ${SECRET_PROBE_FILE} (exit ` +
+        `${add.exitCode}):\n${add.output}`,
+    );
+  }
+  // `--no-verify`: the scaffold's own pre-commit `secret-scan` hook would block
+  // this commit, which is the hook working correctly — but here the hook is not
+  // the subject, the history-mode CI gate is.
+  const commit = await git(projectDir, [
+    'commit',
+    '--no-verify',
+    '-m',
+    'test: plant a t3 secret-scan fixture',
+  ]);
+  if (commit.exitCode !== 0) {
+    throw new Error(
+      `Phase-3 mutation failed: git commit (exit ${commit.exitCode}):\n` +
+        commit.output,
+    );
+  }
+
+  const show = await git(projectDir, ['show', `HEAD:${SECRET_PROBE_FILE}`]);
+  if (show.exitCode !== 0 || !show.stdout.includes(secret)) {
+    throw new Error(
+      `Phase-3 mutation no-op: the fixture is not readable from HEAD, so it is ` +
+        `not in the history \`gitleaks git\` traverses and the negative would be ` +
+        `vacuous (exit ${show.exitCode}):\n${show.output}`,
+    );
+  }
+  return secret;
 }
 
 /**

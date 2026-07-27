@@ -1,0 +1,73 @@
+# Semgrep Static Analysis
+#
+# Thin caller of the shared `gco-semgrep.yml` reusable — gco-devkit scanning itself.
+#
+# gco-devkit is the highest-value Semgrep target in the portfolio: it ships the
+# templates and packages every other repo renders and consumes, so a defect here
+# propagates rather than staying local.
+#
+# The Eta templates under `tools/create-gco-app/templates/` are excluded in
+# `.semgrepignore`, not here — see that file for which of them are covered by the
+# scaffolded repos' own runs, and which are a known gap.
+
+name: Static Code Analysis
+
+on:
+  # Deliberately unfiltered, for the same reason `scan-paths` below is `.`: the scan
+  # covers the whole repository, so any changed file can introduce or clear a finding,
+  # and a `paths:` filter here would only decide which of those changes go unscanned.
+  # A filter narrower than the scan is how the two drift apart.
+  pull_request:
+
+  push:
+    branches: ["main"]
+
+  # Weekly, staggered an hour after devkit-secret-scan.yml.
+  schedule:
+    - cron: "0 4 * * 2" # Tuesdays 11:00 Bangkok
+
+  workflow_dispatch: {}
+
+# Auto-cancel superseded runs (core/rules/devops/cicd.md §6). Load-bearing here rather
+# than a formality: the triggers above carry no `paths:` filter, so every push to a PR
+# branch queues a whole-repo scan, and nothing else would cancel the one it supersedes.
+# The sibling scans get this from their reusables (`gco-secret-scan.yml`,
+# `gco-osv-scan.yml` both declare a group); `gco-semgrep.yml` declares none, so this
+# caller must. It is declared here and not there deliberately — `gco-semgrep.yml` is
+# already consumed at `@v1` by other repos, and decision 2 keeps the pre-existing
+# reusables untouched so no edit propagates when `devkit-tag-actions.yml` moves the tag.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # Declared because `gco-semgrep.yml` declares it at workflow level and a caller may not
+  # grant less than the workflow it calls. NOT used: that reusable uploads no SARIF and
+  # references no codeql-action — it reports via Job Summary, PR comment and artifact.
+  # Dropping it from the reusable is a least-privilege fix (cicd.md §7) tracked in the
+  # backlog, not something a caller can do alone.
+  security-events: write
+  # Required for workflows in private repositories
+  actions: read
+  # Required for commenting on pull requests
+  pull-requests: write
+
+jobs:
+  semgrep:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-semgrep.yml@v1
+    with:
+      # The whole repository. `gco-semgrep.yml` passes this straight through as
+      # semgrep's positional targets (`pnpm scan:semgrep $SCAN_PATHS`), and the local
+      # `pnpm scan:semgrep` passes none — which semgrep defaults to `.`. Passing `.`
+      # explicitly is therefore byte-identical to the local run by construction, rather
+      # than by an enumeration of directories that has to be kept in step with the repo
+      # layout. Anything not worth scanning is excluded in `.semgrepignore`, where the
+      # exclusion is reviewable and carries a reason; this input is not the place.
+      #
+      # `.github/` matters most here and is the reason an enumeration was wrong: devkit's
+      # reusable workflows and composite actions are executed by every repo in the
+      # portfolio, and no other repo scans them — a consuming repo renders a thin caller,
+      # never the reusable's body. If devkit does not scan them, nobody does.
+      scan-paths: "."
+    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (core/rules/secrets.md §4).

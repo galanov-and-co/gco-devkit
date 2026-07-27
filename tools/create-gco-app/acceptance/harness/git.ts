@@ -83,6 +83,34 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
   return { worktree, bareRemote };
 }
 
+/**
+ * Turn a scaffold copy into a real git repo carrying ONE baseline commit — and
+ * nothing else.
+ *
+ * Deliberately NOT `initGitScaffold`. That one additionally creates a bare
+ * `origin` (so `pre-push` has a target) and runs `pnpm exec lefthook install`,
+ * which needs the scaffold's `node_modules`. A check whose subject is the
+ * COMMITTED GRAPH rather than the hooks — `scan:secrets:history`, the mode every
+ * CI secret-scan gate runs — needs neither, so it can run against a copy made
+ * WITHOUT `node_modules`. That is what keeps its Phase-2/Phase-3 pair affordable:
+ * `full-multi-stack`'s `node_modules` is by far the largest thing in the tree.
+ *
+ * The baseline commit is `--no-verify` for the same reason `initGitScaffold`'s
+ * is: hooks must not decide whether the fixture repo can be built at all.
+ */
+export async function initGitHistory(worktree: string): Promise<void> {
+  await mustSucceed(git(worktree, ['init', '--initial-branch=main']));
+  await mustSucceed(git(worktree, ['config', 'user.name', 'Acceptance Suite']));
+  await mustSucceed(
+    git(worktree, ['config', 'user.email', 'acceptance@local.test']),
+  );
+  await mustSucceed(git(worktree, ['config', 'commit.gpgsign', 'false']));
+  await mustSucceed(git(worktree, ['add', '-A']));
+  await mustSucceed(
+    git(worktree, ['commit', '--no-verify', '-m', 'chore: baseline scaffold']),
+  );
+}
+
 /** Clean up a git scaffold's bare remote (the worktree is its caller's copy). */
 export async function cleanupGitScaffold(scaffold: GitScaffold): Promise<void> {
   await rm(scaffold.bareRemote, { recursive: true, force: true });

@@ -1,0 +1,69 @@
+# Semgrep Ignore Rules — gco-devkit
+#
+# Paths excluded from `pnpm scan:semgrep` (and therefore from the devkit-semgrep.yml
+# caller, which delegates to that script).
+
+# =============================================================================
+# GLOBAL PATTERNS
+# =============================================================================
+
+# Common build and dependency directories
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+
+# Minified and bundled files
+**/*.min.js
+**/*.min.css
+**/*.bundle.js
+**/*.bundle.css
+
+# Package manager files (don't need static analysis)
+**/package-lock.json
+**/pnpm-lock.yaml
+**/yarn.lock
+
+# IDE and editor files
+**/.vscode/
+**/.idea/
+**/*.swp
+**/*.swo
+**/*~
+
+# OS files
+**/.DS_Store
+**/Thumbs.db
+
+# Scan report artifacts (the same three .gitignore lists). `scan:semgrep` targets `.`,
+# so without these the scan reads its OWN previous report — and the scanned-file count
+# then depends on whether a report happened to be lying around.
+gitleaks.json
+semgrep.json
+osv-scan.log
+
+# =============================================================================
+# SCAFFOLDER TEMPLATES
+# =============================================================================
+
+# create-gco-app's templates are Eta sources, not programs: they are unparseable as
+# the languages they emit (`<% %>` tags inside JS/TS/YAML/Dockerfile bodies), so
+# Semgrep either fails to parse them or matches on template syntax rather than on
+# code.
+#
+# This is scoping rather than a hole. What these templates produce is real code, and it
+# IS scanned: a scaffolded project's own `semgrep.yml` caller passes `scan-paths: "."`
+# against the same pinned image and the same ruleset, so every destination the scaffolder
+# writes — component subtrees, `packages/`, `e2e/`, the project's own `.github/`, the
+# root-level files, and a database at whatever `{db.path}` its spec chose — is covered
+# once it stops being a template and becomes a program. They are excluded here only
+# while they are not programs yet.
+#
+# The residual is one of TIMING, not of reach: a template defect is caught by the first
+# project scaffolded from it, not by the run that introduced it. devkit-ci DOES render
+# templates — the create-gco-app unit tests scaffold into temp dirs — but that output
+# lands nowhere this repository's Semgrep run scans, so no run here scans template OUTPUT.
+tools/create-gco-app/templates/**
+
+# The scaffolder's own test fixtures and generated scratch output.
+tools/create-gco-app/.scaffolded-dev-app/

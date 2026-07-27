@@ -409,6 +409,74 @@ export function countSemgrepScanned(reportJson: unknown): number {
   return Array.isArray(scanned) ? scanned.length : 0;
 }
 
+// ─── Command-echo hygiene ────────────────────────────────────────────────────
+
+/**
+ * Drop the runner's echo of the command from combined output, keeping only what
+ * the command actually EMITTED.
+ *
+ * `pnpm run <script>` and lefthook both print the command they are about to run on
+ * a line starting with `$ `. For most checks that is harmless noise. For the
+ * `scan:*` scripts it is actively misleading, because the script's whole body — its
+ * `grep` pattern and every one of its error strings — is inside that line. Two
+ * assertions were written against the raw output and BOTH read the echo instead of
+ * the result:
+ *
+ *  - `/(\d+)\s+commits scanned/` matched `0 commits scanned` from the echoed
+ *    `echo "…the scan did not run - 0 commits scanned"`, so a scan that really
+ *    traversed 1 commit parsed as a no-op.
+ *  - `expect(output).not.toContain('the scan did not run')` could never pass: the
+ *    phrase is in the echoed script on every run, successful or not.
+ *
+ * Both are the same trap — a needle that appears in the command as well as in the
+ * output — and it is invisible until the assertion is actually executed, which is
+ * why the T3 check is worth more than the code review that read past it twice.
+ */
+export function withoutCommandEcho(output: string): string {
+  return output
+    .split('\n')
+    .filter((line) => !/^\s*\$ /.test(line))
+    .join('\n');
+}
+
+// ─── §6.4 no-op proof: scan:secrets:history ──────────────────────────────────
+
+/**
+ * Read the number of commits a `gitleaks git` run traversed, from the scan's own
+ * output (`10:35AM INF 277 commits scanned.`).
+ *
+ * This one denominator is NOT read from the report, which is the house rule
+ * everywhere else ([Parse the report, not the table]). `gitleaks.json` is an array
+ * of FINDINGS and nothing more: on a clean repository it is exactly `[]`, which is
+ * indistinguishable from the report a scan that reached no commits would write. The
+ * count of commits traversed exists only on stderr, so the no-op proof has to come
+ * from there — the caller asserts the report parsed AND that this is `> 0`.
+ *
+ * Deliberately NOT a coverage measure. `scan-contract.md` §7 measured the counter
+ * against three references on two repositories and found no equality holds — the
+ * synthetic repo reported 5 while demonstrably traversing commits outside those 5,
+ * and on `gco-devkit` the gap to `rev-list HEAD` is 2. `> 0` is the only assertion
+ * the number supports, and it is the only one made of it.
+ *
+ * Returns 0 when no count line is present — itself the no-op signal.
+ */
+export function countGitleaksCommitsScanned(result: CommandResult): number {
+  // TWO independent defences against reading the command echo instead of the
+  // result (see `withoutCommandEcho`): strip the echo, and anchor on gitleaks'
+  // own `INF` log level. The script's error string `- 0 commits scanned` carries
+  // no `INF`, and its grep pattern `INF [1-9][0-9]* commits scanned` puts a `[`
+  // where the anchor needs a digit — so neither can satisfy this even if the echo
+  // were to survive stripping.
+  const m = /INF\s+(\d+)\s+commits scanned/i.exec(
+    withoutCommandEcho(result.output),
+  );
+  if (m?.[1]) {
+    const n = Number.parseInt(m[1], 10);
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
+}
+
 // ─── §6.4 no-op proof: codegen-check ─────────────────────────────────────────
 
 /**
@@ -597,6 +665,14 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
   checks.push({ id: 'root:deps:overrides:check', family: 'root' });
   checks.push({ id: 'root:scan:semgrep', family: 'root' });
   checks.push({ id: 'root:scan:osv', family: 'root' });
+  // The secret-scan family. The check `t3-root-checks` actually EXECUTES is
+  // `scan:secrets:history` — the mode every CI gate runs — not `scan:secrets`,
+  // which is `dir` mode and explicitly not a gate (scan-contract.md §2: measured,
+  // `dir` exits 0 on a credential that was committed and removed in the next
+  // commit, which `git` catches). This registry is consumed by
+  // `t3-scenario-matrix` for SHAPE assertions only; it makes nothing execute, so
+  // it is bookkeeping for that pair, never a substitute for it.
+  checks.push({ id: 'root:scan:secrets', family: 'root' });
   checks.push({ id: 'root:gco-doctor', family: 'root' });
   checks.push({ id: 'root:commitlint', family: 'root' });
   if (hasWorkerOrGo) {

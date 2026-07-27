@@ -29,6 +29,17 @@ node_modules/
 # Build artifacts and reports
 dist/
 
+# Scanner report artifacts, written at the repo root and read by the gco-* reusables
+# (for the Job Summary, the PR comment and the uploaded artifact). `gitleaks.json` and
+# `semgrep.json` are written by the `scan:*` scripts themselves; `osv-scan.log` is not —
+# `gco-osv-scan.yml` produces it by piping `pnpm scan:osv` through `tee`. They must never
+# be committed: `scan:secrets` runs in `dir` mode, which respects .gitignore, so an
+# un-ignored report would be scanned by the next run — and a report can name a finding's
+# file and line.
+gitleaks.json
+semgrep.json
+osv-scan.log
+
 # Go
 coverage.out
 bin/

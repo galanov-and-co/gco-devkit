@@ -696,6 +696,145 @@ describe('scanner image pins — Renovate reachability', () => {
   });
 });
 
+/**
+ * gco-infra's three linter images, keyed by the `depNameTemplate` that makes each
+ * findable in the shared preset, with a reference tag in the exact shape the pin takes.
+ *
+ * These are NOT scanners and they are not in this repository. gco-infra has no
+ * `package.json` template to render from — it is not scaffolded — so the pins exist in
+ * exactly one file in the portfolio, `gco-infra/package.json`, which this test cannot
+ * read: a different repository, with no checkout guaranteed beside this one.
+ *
+ * That is the honest limit of this guard, and it is why it is a SEPARATE block rather
+ * than another entry in `SCANNER_IMAGES`. The scanner guard above reads real bytes and
+ * would catch a silent reformat of the file it reads; this one cannot, and does not
+ * claim to. What it does catch is every failure that lives in the PRESET itself, which
+ * is where all three pins are reached from:
+ *
+ * - the manager being deleted, renamed, or duplicated (`depNameTemplate` lookup);
+ * - `fileMatch` no longer reaching a repo-root `package.json`;
+ * - `matchStrings` losing the `currentValue` group, which blinds Renovate while the
+ *   pattern still matches — the vacuity the Phase 1 review found in the scanner guard;
+ * - a pattern widening until it captures a SIBLING image's tag. That last one is a real
+ *   risk here and not merely theoretical: two of these three share both a registry and a
+ *   version shape (`pipelinecomponents/*`, no leading `v`), which is the whole reason
+ *   they get one manager each instead of one loose manager for all three.
+ */
+const INFRA_LINTER_IMAGES = [
+  { depName: 'pipelinecomponents/ansible-lint', ref: 'pipelinecomponents/ansible-lint:0.79.35' },
+  { depName: 'pipelinecomponents/yamllint', ref: 'pipelinecomponents/yamllint:0.35.13' },
+  { depName: 'koalaman/shellcheck', ref: 'koalaman/shellcheck:v0.11.0' },
+] as const;
+
+/**
+ * The paths an infra-linter manager must reach.
+ *
+ * One `fileMatch` entry suffices here, unlike the scanner managers' two: there is no
+ * `.eta` template carrying these pins, so a template pattern would reach nothing. The
+ * nested path is included because `(^|/)package\.json$` must keep matching at any depth
+ * — a hand-migration to a `$`-anchored `^package\.json$` would still pass a root-only
+ * assertion.
+ */
+const INFRA_LINTER_REACHABLE_PATHS = ['package.json', 'some/nested/package.json'] as const;
+
+describe('gco-infra linter image pins — Renovate reachability', () => {
+  it.each(INFRA_LINTER_IMAGES)(
+    'the preset captures the $depName pin, and only that pin',
+    async ({ depName, ref }) => {
+      const managers = await readCustomManagers();
+      const matching = managers.filter((m) => m.depNameTemplate === depName);
+      expect(
+        matching.length,
+        `expected exactly one customManager with depNameTemplate "${depName}" — ` +
+          `the guard finds each manager by name, as the scanner managers are found`,
+      ).toBe(1);
+
+      const manager = matching[0]!;
+      const patterns = filePatternsOf(manager, depName);
+      const matchStrings = manager.matchStrings ?? [];
+      expect(patterns.length, `the ${depName} manager declares no file patterns`).toBeGreaterThan(0);
+      expect(matchStrings.length, `the ${depName} manager declares no matchStrings`).toBeGreaterThan(0);
+
+      for (const subject of INFRA_LINTER_REACHABLE_PATHS) {
+        expect(
+          patterns.some((pattern) => pattern.test(subject)),
+          `no file pattern of the ${depName} manager matches ${subject} — Renovate would ` +
+            `never open gco-infra's package.json, so the pin would silently stop being bumped`,
+        ).toBe(true);
+      }
+
+      // Counting matches is NOT enough: Renovate reads the version from the
+      // `currentValue` named group and nowhere else, so a renamed or deleted group
+      // blinds it while the pattern still matches. Assert the captured value exists and
+      // is version-shaped. (Same hole the Phase 1 review closed in the scanner guard.)
+      const captured = matchStrings.flatMap((matchString) =>
+        [...ref.matchAll(new RegExp(matchString, 'g'))].map((m) => m.groups?.['currentValue']),
+      );
+      expect(
+        captured,
+        `expected exactly one ${depName} version captured from ${ref}, got ` +
+          `${captured.length} [${captured.join(', ')}]`,
+      ).toHaveLength(1);
+      expect(
+        captured[0],
+        `the ${depName} manager matches ${ref} but captured no \`currentValue\` — Renovate ` +
+          `reads the version from that named group and nowhere else, so it can no longer ` +
+          `see the pin`,
+      ).toBeDefined();
+      // Equality against the reference tag, NOT merely `SCANNER_VERSION_SHAPE`. The
+      // shape check is what the scanner guard has to settle for, because those three
+      // images disagree about the leading `v` and it has no second source of truth. Here
+      // there is one — `ref` — and the stronger assertion closes a hole the shape check
+      // leaves open: measured, widening `…shellcheck:(?<currentValue>v[0-9]…` to
+      // `…shellcheck:v?(?<currentValue>[0-9]…` captures `0.11.0` from a `v0.11.0` tag,
+      // passes the shape check, and makes Renovate propose `koalaman/shellcheck:0.11.1`
+      // — a tag that does not exist. Equality catches it; shape does not.
+      expect(
+        captured[0],
+        `${depName}: captured ${JSON.stringify(captured[0])} from ${ref} — the capture must ` +
+          `be the WHOLE tag, including or omitting a leading "v" exactly as the tag does, ` +
+          `or Renovate will write back a reference that does not resolve`,
+      ).toBe(ref.slice(ref.lastIndexOf(':') + 1));
+
+      // Over-match: the manager must see its own image and NO sibling's. Without this,
+      // widening `pipelinecomponents/ansible-lint` to `pipelinecomponents/[a-z-]+` keeps
+      // every assertion above green while Renovate starts attributing yamllint's tag to
+      // ansible-lint.
+      for (const other of INFRA_LINTER_IMAGES) {
+        if (other.depName === depName) continue;
+        for (const matchString of matchStrings) {
+          expect(
+            new RegExp(matchString).test(other.ref),
+            `the ${depName} manager also matches ${other.ref} — Renovate would attribute ` +
+              `one image's tag to the other`,
+          ).toBe(false);
+        }
+      }
+    },
+  );
+
+  it('each infra linter manager is distinct from every scanner manager', async () => {
+    // The failure this catches is a FOURTH image being added by copying a scanner
+    // manager and forgetting to change `depNameTemplate` — which leaves two managers
+    // claiming one name, so the `.toBe(1)` lookups above go red on the wrong image and
+    // the real one silently loses its manager. (Reproduced once while authoring this
+    // change: the shellcheck entry shipped with osv-scanner's depNameTemplate.)
+    const managers = await readCustomManagers();
+    const names = managers.map((m) => m.depNameTemplate).filter((n): n is string => Boolean(n));
+    expect(
+      names.length,
+      'every customManager must declare a depNameTemplate — the guard finds them by name',
+    ).toBe(managers.length);
+    expect(
+      [...new Set(names)].sort(),
+      'two customManagers declare the same depNameTemplate',
+    ).toEqual([...names].sort());
+    for (const { depName } of INFRA_LINTER_IMAGES) {
+      expect(names, `${depName} has no customManager in the shared preset`).toContain(depName);
+    }
+  });
+});
+
 describe('toolchain alignment — scaffolded workflow action pins', () => {
   it('pins actions/checkout to one version across every workflow template', async () => {
     const workflows = await collectTemplates(

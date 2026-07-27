@@ -318,6 +318,26 @@ describe('T1 — scaffolded reusable-workflow calls honour the caller↔callee c
     // `required: false` is not a style choice. A `required: true` would fail
     // EVERY caller that does not inherit — and destroy the `github.token`
     // fallback that is this plan's one-step backout.
+    //
+    // THE THREE SECURITY-SCAN REUSABLES ARE DELIBERATELY ABSENT, and the reason
+    // is a property of their bodies rather than a category exemption. The list
+    // enumerates reusables that INSTALL private `@galanov-and-co/*` packages;
+    // `gco-semgrep.yml`, `gco-osv-scan.yml` and `gco-secret-scan.yml` install
+    // nothing. Verified against the files, not inferred: none contains a `pnpm
+    // install` (the npm route, `t1-ci-born-compliance.installsPrivateNpmPackages`)
+    // and none contains a `docker/login-action` (the GHCR route,
+    // `pullsPrivateGhcrImage`) — each delegates its whole scan to a project
+    // `pnpm scan:*` script that runs a pinned public image, so no dependency tree
+    // is ever resolved. `gco-secret-scan.yml` additionally references no
+    // `${{ secrets.* }}` at all, which is why its thin caller correctly omits
+    // `secrets: inherit` (inheriting into a reusable that consumes no secret hands
+    // it every organization secret for nothing — `core/rules/secrets.md` §4, and
+    // the `(d) gratuitous` assertion in `t1-ci-born-compliance`).
+    //
+    // Nothing else in this file needs extending for the new reusable either: the
+    // flat-ref and caller↔callee interface checks above iterate EVERY scaffolded
+    // workflow, so the emitted `secret-scan.yml` is covered the moment the
+    // scaffolder emits it.
     const installing = [
       'gco-check-overrides.yml',
       'gco-d1-ci.yml',

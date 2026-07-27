@@ -129,6 +129,33 @@
       "datasourceTemplate": "docker",
       "depNameTemplate": "ghcr.io/google/osv-scanner",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "ansible-lint image pinned in gco-infra's `lint:ansible` script. Docker Hub, and the tag is the pipeline-components RELEASE version rather than the ansible-lint version — `pipelinecomponents/ansible-lint:0.79.35` ships ansible-lint 26.3.0 — so it carries no leading `v`. ONE fileMatch entry only, unlike the three scanner managers above: this pin lives in gco-infra's root package.json and NOWHERE else in the portfolio. There is no `.eta` template to render it from — gco-infra is not scaffolded, and no other repo lints Ansible, YAML or shell this way — so the second pattern the scanner managers need would reach nothing here. One manager per image rather than one loose manager for all three, because two of the three share BOTH a registry and a version shape, and a pattern wide enough to span all three would over-match. Added in the same change as the images themselves: they did not exist as decisions until gco-infra's toolchain chose them. `toolchain-alignment.test.ts` asserts this manager can still see the pin — if you edit `fileMatch` or `matchStrings`, that guard is what tells you whether Renovate can.",
+      "fileMatch": ["(^|/)package\\.json$"],
+      "matchStrings": ["pipelinecomponents/ansible-lint:(?<currentValue>[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "pipelinecomponents/ansible-lint",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "yamllint image pinned in gco-infra's `lint:yaml` script. Docker Hub, and the tag is again the pipeline-components release version rather than the tool's — `pipelinecomponents/yamllint:0.35.13` ships yamllint 1.37.1 — so it too carries no leading `v`. Same single-fileMatch reasoning as the ansible-lint manager above.",
+      "fileMatch": ["(^|/)package\\.json$"],
+      "matchStrings": ["pipelinecomponents/yamllint:(?<currentValue>[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "pipelinecomponents/yamllint",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "shellcheck image pinned in gco-infra's `lint:shell` script. Docker Hub, first-party, and the ONLY one of the three infra linters whose tag IS the tool version — with a leading `v` (`koalaman/shellcheck:v0.11.0`), which is exactly why it cannot share a pattern with the other two. Same single-fileMatch reasoning as the ansible-lint manager above.",
+      "fileMatch": ["(^|/)package\\.json$"],
+      "matchStrings": ["koalaman/shellcheck:(?<currentValue>v[0-9]+(?:\\.[0-9]+){0,2})"],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "koalaman/shellcheck",
+      "versioningTemplate": "docker"
     }
   ]
 }
