@@ -1674,19 +1674,45 @@ function registerBranchGuardTests(
         await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
         await gitStage(worktree, [PROBE]);
 
-        const result = await lefthookRunForced(worktree, guard.hook, spec.name);
+        // A REAL `git commit` / `git push`, never `lefthook run`. `lefthook run`
+        // proves the command exits non-zero WHEN INVOKED; it says nothing about
+        // whether git invokes it. Measured: delete `.git/hooks/pre-commit` and
+        // the forced-run assertions still pass while a real commit on `main`
+        // LANDS — both guard tests green over a guard that stops nothing. Only
+        // the commit path proves the hook is wired into git, which is the same
+        // reason `registerGloblessPreCommitTests` uses it.
+        const before = (
+          await git(worktree, ['rev-parse', 'HEAD'])
+        ).stdout.trim();
+
+        const attempt =
+          guard.hook === 'pre-commit'
+            ? await gitCommit(worktree, `docs: ${spec.name} probe`)
+            : await gitPush(worktree);
 
         expect(
-          result.exitCode,
-          `${spec.name} did not block on main:\n${result.output.slice(-2000)}`,
+          attempt.exitCode,
+          `${spec.name} did not block a real ${guard.hook === 'pre-commit' ? 'commit' : 'push'} on main:\n${attempt.output.slice(-2000)}`,
         ).not.toBe(0);
 
         // Anti-vacuity: the guard's OWN words, EMITTED — see `bannerEmitted`.
         expect(
-          bannerEmitted(result.output, guard.banner),
-          `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${result.output.slice(-2000)}`,
+          bannerEmitted(attempt.output, guard.banner),
+          `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${attempt.output.slice(-2000)}`,
         ).toBe(true);
+
+        // And the thing it exists to prevent did not happen.
+        if (guard.hook === 'pre-commit') {
+          const after = (
+            await git(worktree, ['rev-parse', 'HEAD'])
+          ).stdout.trim();
+          expect(
+            after,
+            `${spec.name} reported a block but the commit LANDED on main`,
+          ).toBe(before);
+        }
       } finally {
+        await git(worktree, ['reset', '--hard', 'HEAD']);
         await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
       }
     },
@@ -1699,16 +1725,32 @@ function registerBranchGuardTests(
       await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
       await gitStage(worktree, [PROBE]);
 
-      const result = await lefthookRunForced(worktree, guard.hook, spec.name);
+      // Also the real path, so this leg is a genuine differential against the
+      // BLOCKS leg: same payload, same wiring, ONLY the branch differs.
+      const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      const attempt =
+        guard.hook === 'pre-commit'
+          ? await gitCommit(worktree, `docs: ${spec.name} probe`)
+          : await gitPush(worktree);
 
       expect(
-        result.exitCode,
-        `${spec.name} blocked on ${WORK_BRANCH}, but it must only ever block on main:\n${result.output.slice(-2000)}`,
+        attempt.exitCode,
+        `${spec.name} blocked on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
       ).toBe(0);
       expect(
-        bannerEmitted(result.output, guard.banner),
-        `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${result.output.slice(-1500)}`,
+        bannerEmitted(attempt.output, guard.banner),
+        `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${attempt.output.slice(-1500)}`,
       ).toBe(false);
+
+      // The work actually landed — an exit 0 from a hook that never ran would
+      // otherwise satisfy the leg just as well.
+      if (guard.hook === 'pre-commit') {
+        const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+        expect(
+          after,
+          `the commit did not land on ${WORK_BRANCH}, so this leg proved nothing`,
+        ).not.toBe(before);
+      }
     },
   );
 }
