@@ -144,9 +144,14 @@ ruleset_id() {
   printf '%s' "$out"
 }
 
+# The caller already resolved the id, so pass it in as $2: re-deriving it here cost a
+# second list call per repo for an answer the loop was holding. $2 is optional so the
+# function still stands alone.
 live_ruleset() {
-  local repo="$1" id
-  id="$(ruleset_id "$repo")"
+  local repo="$1" id="${2-}"
+  if [ -z "$id" ]; then
+    id="$(ruleset_id "$repo")" || return 1
+  fi
   [ -n "$id" ] || return 1
   # The list endpoint omits `rules`; only the by-id endpoint returns the full object.
   gh api "repos/$OWNER/$repo/rulesets/$id"
@@ -172,7 +177,17 @@ for repo in "${REPOS[@]}"; do
         rc=1
         continue
       fi
-      live_n="$(live_ruleset "$repo" | normalise)"
+      # Same reason as the `ruleset_id` guard above, one level down: a bare
+      # assignment lets `set -e` + `pipefail` abort the WHOLE loop when the by-id
+      # call fails, so a single transient 5xx on the first repo would leave the
+      # other four unreported — measured: zero verdict lines and exit 5. Inside an
+      # `if` condition `set -e` is suspended, so the loop survives and still fails
+      # closed.
+      if ! live_n="$(live_ruleset "$repo" "$id" | normalise)"; then
+        echo "ERROR  $repo — could not read ruleset $id (see above)"
+        rc=1
+        continue
+      fi
       if [ "$live_n" = "$desired_n" ]; then
         echo "ok     $repo"
       else
@@ -186,7 +201,11 @@ for repo in "${REPOS[@]}"; do
       if [ -z "$id" ]; then
         echo "would CREATE  $repo (wave $WAVE)"
       else
-        live_n="$(live_ruleset "$repo" | normalise)"
+        if ! live_n="$(live_ruleset "$repo" "$id" | normalise)"; then
+          echo "ERROR         $repo — could not read ruleset $id (see above)"
+          rc=1
+          continue
+        fi
         if [ "$live_n" = "$desired_n" ]; then
           echo "unchanged     $repo"
         else
