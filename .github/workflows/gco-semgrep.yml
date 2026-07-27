@@ -25,7 +25,10 @@ on:
 
 permissions:
   contents: read
-  # Required for uploading SARIF results to GitHub Security Dashboard
+  # NOT used: this workflow uploads no SARIF and references no codeql-action — it reports
+  # via Job Summary, PR comment and artifact. Kept for now because removing it from a
+  # `@v1` reusable changes the permission floor every caller must grant; least-privilege
+  # removal is tracked in the backlog.
   security-events: write
   # Required for workflows in private repositories
   actions: read

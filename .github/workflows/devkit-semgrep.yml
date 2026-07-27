@@ -42,7 +42,11 @@ concurrency:
 
 permissions:
   contents: read
-  # Required for uploading SARIF results to GitHub Security Dashboard
+  # Declared because `gco-semgrep.yml` declares it at workflow level and a caller may not
+  # grant less than the workflow it calls. NOT used: that reusable uploads no SARIF and
+  # references no codeql-action — it reports via Job Summary, PR comment and artifact.
+  # Dropping it from the reusable is a least-privilege fix (cicd.md §7) tracked in the
+  # backlog, not something a caller can do alone.
   security-events: write
   # Required for workflows in private repositories
   actions: read
