@@ -84,11 +84,6 @@
  *    fitness test; integration wiring is proven by the lefthook `-test-unit`
  *    hook + the frontend/worker integration precedent rather than re-paid here.
  *
- *  - `compliance:licenses` — EXEMPT here by scope (covered exhaustively for the
- *    worker + frontend; mobile reuses the identical `license-check` bin and its
- *    §6.6 CI step is mapping-verified). Re-running the GPL-dependency triad per
- *    component type adds cost without new coverage.
- *
  *  - NATIVE builds (`eas build` / `expo prebuild`), Maestro E2E
  *    (`maestro test .maestro`), and store submission / OTA publish
  *    (`mobile-deploy.yml`) — EXEMPT: external services (EAS/App Store/Play) +

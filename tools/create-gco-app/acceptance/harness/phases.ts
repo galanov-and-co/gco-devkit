@@ -37,6 +37,17 @@ export interface CheckSpec {
   readonly relDir?: string;
   /** Per-check timeout override (ms). */
   readonly timeout?: number;
+  /**
+   * Phase 3 only: copy the scaffold WITHOUT `node_modules`.
+   *
+   * Defaults to copying it, because most mutations target installed code and
+   * the check then needs its dependencies. Set this ONLY for a check that
+   * provably never reads `node_modules` — `scan:osv` is the case that
+   * motivated it: it resolves everything from lockfiles, respects
+   * `.gitignore`, and never walks `node_modules`, so copying it costs ~30
+   * minutes and 1.7 GB per run while changing nothing about the result.
+   */
+  readonly excludeNodeModules?: boolean;
 }
 
 /** Resolve a `CheckSpec`'s working directory against a scaffold. */
@@ -84,6 +95,10 @@ export async function positiveCheck(
  * what it claims to.
  *
  * @param mutate receives the copy's project dir; must apply the violation.
+ *
+ * Copy shape is `spec.excludeNodeModules`, not a parameter of its own —
+ * `core/rules/code-style.md` §1 caps parameters at 3 and `CheckSpec` is
+ * already the options object.
  */
 export async function negativeCheck(
   scaffold: GeneratedScaffold,
@@ -112,7 +127,10 @@ export async function negativeCheck(
       }
       return result;
     },
-    { label: `${spec.id}-neg`, excludeNodeModules: false },
+    {
+      label: `${spec.id}-neg`,
+      excludeNodeModules: spec.excludeNodeModules ?? false,
+    },
   );
 }
 

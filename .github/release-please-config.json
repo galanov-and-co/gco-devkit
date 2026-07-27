@@ -28,11 +28,6 @@
       "component": "workers-logging",
       "changelog-path": "CHANGELOG.md"
     },
-    "tools/license-check": {
-      "release-type": "node",
-      "component": "license-check",
-      "changelog-path": "CHANGELOG.md"
-    },
     "packages/eslint-rules": {
       "release-type": "node",
       "component": "eslint-rules",

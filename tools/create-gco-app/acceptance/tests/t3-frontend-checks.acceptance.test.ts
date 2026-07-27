@@ -31,7 +31,6 @@
  *  |                           |                              | page (decisions   |
  *  |                           |                              | §4)               |
  *  | performance:lighthouse    | runs — POSITIVE+NO-OP ONLY   | (no clean neg)    |
- *  | compliance:licenses       | packages-scanned > 0         | a GPL dependency  |
  *
  * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
  * `javascript: 0 B` on every hydrated page for its whole life before this plan:
@@ -81,7 +80,6 @@
  *  - lint:css / lint:code run with a JSON formatter → files-linted > 0.
  *  - test:unit / test:integration parse the vitest JSON reporter → tests > 0.
  *  - build asserts `dist/` is non-empty.
- *  - compliance:licenses parses the scanned-package count.
  *
  * §6.7 — `multi-frontend` asserts PER-INSTANCE: both `main` and `admin`
  * frontends run their own checks.
@@ -92,7 +90,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countEslintFiles,
   countFilesRecursive,
-  countLicensesScanned,
   countStylelintFiles,
   countSvelteCheckFiles,
   countTestsForFile,
@@ -1446,50 +1443,6 @@ function frontendChecks(
       16 * 60_000,
     );
 
-    // ── compliance:licenses ──────────────────────────────────────────────
-    it.skipIf(gate.skip)(
-      'compliance:licenses — passes; packages-scanned > 0 [Phase 2]',
-      async () => {
-        const result = await feScript(
-          getScaffold(),
-          name,
-          'compliance:licenses',
-        );
-        expect(
-          result.exitCode,
-          `frontend ${name} compliance:licenses failed:\n` +
-            result.output.slice(-2000),
-        ).toBe(0);
-        expect(
-          countLicensesScanned(result),
-          `frontend ${name} compliance:licenses scanned 0 packages — no-op`,
-        ).toBeGreaterThan(0);
-      },
-      10 * 60_000,
-    );
-
-    it.skipIf(gate.skip)(
-      'compliance:licenses — fails on a GPL dependency [Phase 3]',
-      async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateGplDependency(copy, frontendDir(name));
-            return runCommand('pnpm', ['run', 'compliance:licenses'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 6 * 60_000,
-            });
-          },
-          { label: `fe-${name}-gpl-neg`, excludeNodeModules: false },
-        );
-        expect(
-          result.exitCode,
-          `frontend ${name} compliance:licenses must FAIL on a GPL dependency`,
-        ).not.toBe(0);
-      },
-      10 * 60_000,
-    );
   });
 }
 

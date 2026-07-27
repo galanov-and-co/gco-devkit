@@ -80,6 +80,72 @@ Use `--published` to keep registry-backed dependency behavior for release parity
 
 ---
 
+### Verifying the licence exception ledger
+
+`templates/root/osv-scanner.toml.eta` renders a `[[PackageOverrides]]` ledger in
+three regions, each proven a different way. Two of the three are mechanical:
+
+| Region | Proven by |
+|---|---|
+| Generated first-party (`@galanov-and-co/*`) | Name-set equality against the scaffold catalog — `src/license-gate.integration.test.ts`, runs in CI |
+| Baseline third-party | Every entry fired a line on a full-fat `--published` scan — the script below |
+| Hand-authored (below the boundary marker) | Same script; required by `core/rules/devops/licenses.md` §6 |
+
+An override that fires no line suppresses nothing — a typo'd name or a package
+since removed — and sits inert while reading as active policy. The generated
+first-party block is exempt because it is over-emitted on purpose (the whole
+catalog, whatever a project installs), which is what makes the `add` path safe.
+
+Run from `tools/create-gco-app`. `--published` is load-bearing: osv-scanner skips
+`link:`-resolved packages, so a default `scaffold:dev` proves nothing here.
+
+```bash
+pnpm scaffold:dev --published
+(cd .scaffolded-dev-app && pnpm install && pnpm scan:osv) 2>&1 | tee /tmp/scan.log
+
+npx tsx scripts/check-override-firing.ts \
+  --config .scaffolded-dev-app/osv-scanner.toml \
+  --log /tmp/scan.log \
+  --region baseline
+```
+
+`pnpm scan:osv` exits non-zero on known vulnerabilities, which is independent of
+the licence result — read the licence outcome from the check above, not the exit
+code.
+
+Run it against a FULL-FAT scaffold. A narrower one legitimately fails to install
+some baseline packages and they would be reported as stale.
+
+`--region baseline` checks only the baseline block and says so — it reports the
+other checkable region as `NOT CHECKED` rather than folding it into the exempt
+count.
+
+**Which region depends on how the ledger got there, not on which repo you are in.**
+Use `--region all` on a **hand-maintained** ledger — `gco-devkit`, `gco-wiki`, or a
+hand-migrated project — where the maintainer chose every baseline entry and each
+one is expected to fire. Use `--region hand-authored` on a **generated** ledger, in
+a scaffolded project: the scaffolder emits the baseline half unconditionally so
+that `create` and `add` agree, so a project legitimately carries baseline entries
+it does not trip, and `--region all` would report those correct, unremovable
+entries as stale. See `core/rules/devops/licenses.md` §6 and
+`devkit/how-to/check-override-firing.md`, which is the binding form of this
+guidance.
+
+Repos that are not this one reach it as a published bin, since a relative path
+into a devkit checkout is not something a scaffolded project can rely on:
+
+```bash
+pnpm dlx --package=@galanov-and-co/create-gco-app check-override-firing \
+  --config ./osv-scanner.toml --log /tmp/scan.log --region all   # hand-maintained ledger
+```
+
+The script's parsing is unit-tested in CI
+(`scripts/check-override-firing.unit.test.ts`) — notably that it matches Go
+entries (`Go/stdlib/1.26.2`) and not just npm ones, and that an entry outside
+the markers is rejected rather than silently skipped.
+
+---
+
 ### `add` — Add a component to an existing project
 
 Run from inside the project directory (or any subdirectory):
@@ -212,6 +278,7 @@ The following variables are available in `.eta` template files:
 - `commitlint.config.js`
 - `.gitignore`
 - `.github/workflows/` with release, security scan, and utility workflows
+- `osv-scanner.toml` — vulnerability + licence exception ledger, generated
 - `renovate.json`
 - `.github/workflows/renovate.yml`
 - `.github/release-please-config.json`

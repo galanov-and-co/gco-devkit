@@ -1,13 +1,17 @@
-# OSV Dependency Vulnerability Scan
+# OSV Dependency Scan — vulnerabilities and licences
 #
-# Scans the project's dependency manifests / lockfiles for known CVEs against the OSV
-# database.
+# Scans the project's dependency manifests / lockfiles for two independent classes of
+# finding: known CVEs from the OSV database, and licences outside the portfolio
+# allowlist (resolved via the deps.dev API).
 #
 # The actual scan is delegated to the project's `scan:osv` script (a Docker-pinned
-# wrapper — the single source of truth, byte-identical CI <-> local). This workflow keeps
-# only presentation concerns: capturing the scan output into the GitHub Job Summary.
+# wrapper carrying the allowlist — the single source of truth, byte-identical
+# CI <-> local). This workflow keeps only presentation concerns: capturing the scan
+# output into the GitHub Job Summary.
 #
-# `scan:osv` exits non-zero when vulnerabilities are found, which fails the job.
+# `scan:osv` exits non-zero when EITHER class of finding is present, and the exit code
+# does not distinguish them — which is why the summary below points at the output
+# rather than naming a class it cannot determine.
 
 name: Common - Security Scan
 
@@ -55,12 +59,14 @@ jobs:
         if: always()
         run: |
           {
-            echo "## OSV Dependency Vulnerability Scan"
+            echo "## OSV Dependency Scan — vulnerabilities and licences"
             echo ""
             if [ "${{ steps.scan.outcome }}" = "success" ]; then
-              echo "No known vulnerabilities found in scanned dependencies."
+              echo "No known vulnerabilities and no licence-allowlist violations."
             else
-              echo "Vulnerabilities found — review the scan output below."
+              echo "Findings reported — review the scan output below. This covers both"
+              echo "known vulnerabilities and licence-allowlist violations; either one"
+              echo "fails the scan on its own, so check which table is populated."
             fi
             echo ""
             echo '```'
@@ -77,8 +83,10 @@ jobs:
         run: |
           # Re-assert the outcome of `scan:osv` after the summary step.
           if [ "${{ steps.scan.outcome }}" != "success" ]; then
-            echo "OSV scan reported dependency vulnerabilities."
-            echo "Please review and remediate before merging."
+            echo "OSV scan reported findings — known vulnerabilities, licence-allowlist"
+            echo "violations, or both. See the Job Summary for which."
+            echo "Remediate a vulnerability, or record a licence decision as a"
+            echo "[[PackageOverrides]] entry in osv-scanner.toml with a reason."
             exit 1
           fi
-          echo "No dependency vulnerabilities found."
+          echo "No known vulnerabilities and no licence-allowlist violations."

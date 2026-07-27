@@ -1,6 +1,13 @@
 name: Common - Security Scan
 
 # Thin caller of the shared osv-scan workflow in gco-devkit.
+#
+# Deliberately unfiltered: the scan covers vulnerabilities AND the licence
+# allowlist across every ecosystem's lockfile, so a `paths:` filter has to
+# enumerate them all and silently stops scanning the ones it misses (`go.mod`
+# and the mobile lockfile were both absent from the previous filter). `push` on
+# `main` is kept alongside `pull_request` because a repo without branch
+# protection can take a direct push, which no PR trigger would ever see.
 
 on:
   schedule:
@@ -8,28 +15,8 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [ "main" ]
-    paths:
-      - 'pnpm-lock.yaml'
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
-      - '<%= comp.path %>/package.json'
-<% } -%>
-      - 'packages/*/package.json'
-      - 'utils/package.json'
-      - 'package.json'
-      - 'osv-scanner.toml'
-      - '.github/workflows/osv-scan.yml'
   push:
     branches: [ "main" ]
-    paths:
-      - 'pnpm-lock.yaml'
-<% for (const comp of it.components.filter(c => c.type === 'frontend' || c.type === 'worker')) { -%>
-      - '<%= comp.path %>/package.json'
-<% } -%>
-      - 'packages/*/package.json'
-      - 'utils/package.json'
-      - 'package.json'
-      - 'osv-scanner.toml'
-      - '.github/workflows/osv-scan.yml'
 
 permissions:
   contents: read
