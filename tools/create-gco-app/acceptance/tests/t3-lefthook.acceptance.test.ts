@@ -1689,10 +1689,35 @@ function bannerEmitted(output: string, banner: string): boolean {
  * lost it. lefthook's per-command verdict line gives it back without giving up
  * the git-wiring proof, and without weakening `gco-doctor`'s fixture to suit
  * this test — which would trade a real gate for a green one.
+ *
+ * These markers are lefthook's UI, not a contract, and they are ALREADY
+ * path-dependent within one version: measured on 2.1.10, the real git-hook path
+ * prints `🥊 <name>` for a failure while `lefthook run --command` prints
+ * `✗ <name>`. So the assumption can break without a version bump — a change of
+ * invocation path is enough.
+ *
+ * That is why both legs assert POSITIVELY: BLOCKS requires the block marker,
+ * NO-OP requires the pass marker. An assertion whose passing condition is the
+ * ABSENCE of a string is silently satisfied when the string's shape changes,
+ * which is the same family as the `withoutCommandEcho` defect this protocol was
+ * already bitten by. Asserted positively, a marker change turns both legs red
+ * and says so, instead of quietly costing the NO-OP leg half its evidence.
  */
 function lefthookReportedBlock(output: string, command: string): boolean {
+  return lefthookMarker(output, command, '\\u{1F94A}|\\u2717|\\u274C');
+}
+
+function lefthookReportedPass(output: string, command: string): boolean {
+  return lefthookMarker(output, command, '\\u2714\\uFE0F?|\\u2713');
+}
+
+function lefthookMarker(
+  output: string,
+  command: string,
+  markers: string,
+): boolean {
   const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\u{1F94A}\\s*${escaped}\\b`, 'u').test(output);
+  return new RegExp(`(?:${markers})\\s*${escaped}\\b`, 'u').test(output);
 }
 
 function registerBranchGuardTests(
@@ -1786,6 +1811,12 @@ function registerBranchGuardTests(
         lefthookReportedBlock(attempt.output, spec.name),
         `lefthook reported ${spec.name} as blocking on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
       ).toBe(false);
+      // Positively, so a changed marker fails LOUDLY instead of silently
+      // satisfying the negative assertion above — see `lefthookMarker`.
+      expect(
+        lefthookReportedPass(attempt.output, spec.name),
+        `lefthook did not report ${spec.name} as PASSING on ${WORK_BRANCH}; if its output markers changed, this leg has lost an assertion rather than gained a pass:\n${attempt.output.slice(-2000)}`,
+      ).toBe(true);
 
       // The aggregate exit code is only meaningful for pre-commit. A real push
       // runs `gco-doctor` too, which fails by design on a fresh scaffold, so
