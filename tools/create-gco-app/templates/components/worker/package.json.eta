@@ -24,8 +24,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",
     "bundle-size:check": "node ./scripts/check-bundle-size.js",
-    "compliance:licenses": "license-check",
-    "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all && pnpm run compliance:licenses"
+    "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
   },
   "dependencies": {
     "@galanov-and-co/workers-logging": "catalog:",
@@ -44,7 +43,6 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
-    "@galanov-and-co/license-check": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/runner": "catalog:",
@@ -57,7 +55,6 @@
     "eslint-plugin-import": "catalog:",
     "eslint-plugin-promise": "catalog:",
     "globals": "catalog:",
-    "license-checker-rseidelsohn": "catalog:",
     "openapi-typescript": "catalog:",
     "orval": "catalog:",
     "prettier": "catalog:",

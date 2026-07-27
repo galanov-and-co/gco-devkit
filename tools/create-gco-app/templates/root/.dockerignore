@@ -27,7 +27,6 @@ dist/
 .wrangler/
 
 # CI/CD and tooling artifacts
-.compliance-reports/
 .bootstrap/
 .unit-tests/
 .integration-tests/

@@ -33,7 +33,7 @@
  * validated through its OWN per-instance caller (`mobile-<name>-ci.yml` →
  * `gco-mobile-ci.yml`), which passes a CONCRETE `service-path` and therefore
  * maps its scripts (`format:check`/`lint:tsc`/`lint:code`/`test:unit`/
- * `test:integration`/`compliance:licenses`) directly — not via this matrix.
+ * `test:integration`) directly — not via this matrix.
  *
  * A `pnpm --filter <pkg>` whose package does not exist in the scaffold IS a
  * violation — the filter names a workspace that was never scaffolded.

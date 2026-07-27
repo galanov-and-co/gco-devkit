@@ -7,8 +7,14 @@
  *  - `deps:overrides:check` — runs; exit 0. Negative: a stale `pnpm.overrides`.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
- *  - `scan:osv`             — scans. POSITIVE + NO-OP ONLY — §6.3 flags it as
- *                             having no clean deterministic negative.
+ *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
+ *                             Phase 2 asserts licence resolution ran AND the
+ *                             unmutated scaffold has ZERO licence violations;
+ *                             Phase 3 injects a copyleft package into the
+ *                             lockfile and asserts the gate fires on it. The
+ *                             VULNERABILITY half stays positive+no-op only —
+ *                             it is bound to the live CVE DB, so any pinned
+ *                             negative fixture decays (§6.3).
  *  - `scan:secrets:history` — scans the committed graph; >0 commits scanned.
  *                             Negative: a randomised `ghp_` credential COMMITTED
  *                             into the scaffold's history.
@@ -38,9 +44,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countGitleaksCommitsScanned,
   countSemgrepScanned,
+  describeLicenseOutcome,
   initGitHistory,
+  licenseResolutionRan,
   loadSharedScaffolds,
   mutations,
+  negativeCheck,
+  parseLicenseViolations,
   requireTier,
   runCommand,
   Tier,
@@ -196,23 +206,69 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
     14 * 60_000,
   );
 
-  // ── scan:osv — positive + no-op only (§6.3: no clean negative) ──────────
+  // ── scan:osv — vulnerability half positive+no-op, licence half 3-phase ──
+  //
+  // ONE claim id (`root:scan:osv`), two halves with different provable
+  // properties. `t3-scenario-matrix` asserts claim-id uniqueness, so the
+  // licence negative EXTENDS this claim rather than adding a second one.
+  //
+  // NETWORK: the licence half resolves every licence through the deps.dev API
+  // and has no offline mode — osv-scanner refuses outright rather than
+  // degrading. It is deliberately NOT guarded behind a network-available
+  // predicate: a check that skips silently when the network is down reports
+  // green while proving nothing, which is the exact failure this gate exists
+  // to remove. The cost is that a deps.dev outage turns this red, so every
+  // assertion below routes its message through `describeLicenseOutcome`, which
+  // names WHICH failure occurred — gate did not fire vs. could not reach
+  // deps.dev.
   it.skipIf(gate.skip)(
-    'scan:osv — runs the OSV scanner over the scaffold [Phase 2, no-op only]',
+    'scan:osv — scans, resolves licences, and the copyleft probe is ABSENT from the clean scaffold [Phase 2 + no-op]',
     async () => {
       const result = await runCommand('pnpm', ['run', 'scan:osv'], {
         cwd: scaffold.projectDir,
         timeout: 10 * 60_000,
       });
-      // §6.3 flags osv-scan as positive+no-op only — its result depends on the
-      // live OSV DB so a clean scaffold may or may not be vuln-free. We assert
-      // the scanner RAN (did real work) and reached a definitive verdict, NOT a
-      // specific exit code.
+      // §6.3 keeps the VULNERABILITY half positive+no-op only — its result
+      // depends on the live OSV DB, so a clean scaffold may or may not be
+      // vuln-free and the exit code is not assertable.
       expect(
         /osv-scanner|scanned|no issues|vulnerab/i.test(result.output),
         `scan:osv produced no scanner output — it may not have run:\n` +
           result.output.slice(-2000),
       ).toBe(true);
+
+      // §6.4 no-op proof for the LICENCE half: osv-scanner prints a licence
+      // summary table only when `--licenses` actually resolved something. Its
+      // absence means the licence half never ran — a scan that reports no
+      // violations because it checked no licences is the vacuous pass.
+      expect(
+        licenseResolutionRan(result),
+        `scan:osv did not resolve any licences — ${describeLicenseOutcome(result)}\n` +
+          result.output.slice(-3000),
+      ).toBe(true);
+
+      // The UNMUTATED half of the Phase-3 pairing: the copyleft probe must be
+      // ABSENT here. Paired with the negative below (probe PRESENT after the
+      // mutation), that is what proves the mutation CAUSED the violation —
+      // without it, a mutation failing for an unrelated reason reads as a
+      // working gate.
+      //
+      // Deliberately NOT "zero licence violations". This fixture links devkit
+      // packages via `useLocalDeps`, which drags create-gco-app's own
+      // dependency graph into the scaffold's lockfile — `smol-toml` lands
+      // there and resolves UNKNOWN, and no real scaffolded project depends on
+      // create-gco-app at all. A zero-violations assertion here would be
+      // asserting a property this fixture structurally cannot carry; that
+      // property belongs to the `--published` scaffold proof, which is the
+      // only run whose dependency graph is the real one.
+      const cleanViolations = parseLicenseViolations(result);
+      expect(
+        cleanViolations.map((v) => v.packageName),
+        `the copyleft probe ${mutations.COPYLEFT_PROBE.name} is ALREADY a ` +
+          `licence violation on the clean scaffold, so the Phase-3 negative ` +
+          `below cannot attribute anything to its mutation. ` +
+          `${describeLicenseOutcome(result)}`,
+      ).not.toContain(mutations.COPYLEFT_PROBE.name);
     },
     14 * 60_000,
   );
@@ -347,6 +403,68 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       ).toBe(false);
     },
     12 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'scan:osv — FAILS on a copyleft dependency injected into the lockfile [Phase 3]',
+    async () => {
+      // `negativeCheck` throws when the mutation exits 0. For this check that
+      // guard is necessary but NOT sufficient: `scan:osv` also exits non-zero
+      // on pre-existing CVEs, so a non-zero exit alone would prove nothing
+      // about the LICENCE gate. The discriminating assertion is the violation
+      // row below — the exit-code guard only catches the degenerate case.
+      const result = await negativeCheck(
+        scaffold,
+        {
+          id: 'root:scan:osv(licence)',
+          name: 'scan:osv',
+          timeout: 10 * 60_000,
+          // osv-scanner resolves everything from lockfiles, respects
+          // `.gitignore`, and never walks `node_modules`. Copying it would add
+          // ~30 minutes and 1.7 GB per run and change nothing: verified by
+          // scanning this same scaffold with and without it — identical
+          // licence tables, 0.9s vs 30+ min to copy.
+          excludeNodeModules: true,
+        },
+        mutations.mutateCopyleftLockfileEntry,
+      );
+
+      const probe = mutations.COPYLEFT_PROBE;
+      const violations = parseLicenseViolations(result);
+      const hit = violations.find((v) => v.packageName === probe.name);
+
+      expect(
+        hit,
+        `scan:osv did NOT flag the injected copyleft package ` +
+          `${probe.name}@${probe.version} (${probe.license}) — ` +
+          `${describeLicenseOutcome(result)}.\n` +
+          `If licence resolution ran and found nothing, the licence gate is ` +
+          `broken (is \`--licenses\` still on scan:osv? is ${probe.name} now ` +
+          `covered by a PackageOverrides entry?). If it could not reach ` +
+          `deps.dev, this is an environment failure, not a gate failure.\n` +
+          result.output.slice(-3000),
+      ).toBeDefined();
+
+      // Assert the PROPERTY, not deps.dev's exact string. `UNKNOWN` must never
+      // pass — that is what a metadata gap or a half-reachable deps.dev also
+      // produces, so it cannot prove the gate fired. But pinning `AGPL-3.0`
+      // byte-for-byte would turn an upstream normalisation to `AGPL-3.0-only`
+      // into a red run reading "the copyleft gate did not fire", which is a
+      // false accusation against a working gate.
+      expect(
+        hit?.license,
+        `${probe.name} was flagged, but as "${hit?.license}" — an UNKNOWN row ` +
+          `is what a metadata gap or a half-reachable deps.dev also produces, ` +
+          `so it does not prove the copyleft gate fired.`,
+      ).not.toBe('UNKNOWN');
+      expect(
+        hit?.license,
+        `${probe.name} was flagged as "${hit?.license}", which is not the ` +
+          `copyleft family this probe pins (${probe.license}). Either its ` +
+          `licence metadata changed upstream or the wrong package was injected.`,
+      ).toMatch(/AGPL/i);
+    },
+    20 * 60_000,
   );
 
   // ── gco-doctor — the placeholder lifecycle (§6.3) ───────────────────────

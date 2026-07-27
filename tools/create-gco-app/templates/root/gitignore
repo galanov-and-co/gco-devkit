@@ -28,7 +28,6 @@ node_modules/
 
 # Build artifacts and reports
 dist/
-.compliance-reports
 
 # Scanner report artifacts, written at the repo root and read by the gco-* reusables
 # (for the Job Summary, the PR comment and the uploaded artifact). `gitleaks.json` and

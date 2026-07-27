@@ -11,8 +11,10 @@
  * file then surfaces as a loud failure, never a silently vacuous negative.
  *
  * Checks with NO clean deterministic negative (`performance:lighthouse`,
- * `osv-scan`, `gco-doctor`) have NO mutator here — those are positive+no-op
- * only, or (gco-doctor) tested via the placeholder lifecycle.
+ * `gco-doctor`, and the VULNERABILITY half of `scan:osv`) have NO mutator here
+ * — those are positive+no-op only, or (gco-doctor) tested via the placeholder
+ * lifecycle. The LICENCE half of `scan:osv` DOES have one:
+ * `mutateCopyleftLockfileEntry` below.
  */
 
 import {
@@ -20,7 +22,6 @@ import {
   mkdir,
   readdir,
   readFile,
-  rm,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -720,68 +721,105 @@ export async function setPageWeightBudgetOverride(
 }
 
 /**
- * `compliance:licenses` ← a GPL-licensed dependency. The license check fails on
- * a disallowed license. We can't easily add a real registry dep offline, so we
- * instead inject a fake local package with a GPL `license` field into
- * `node_modules` and declare it a dependency — license-check walks installed
- * packages and flags the GPL one.
+ * The copyleft probe the `scan:osv` licence negative injects.
  *
- * Works on a copy that ALREADY has `node_modules` (the T3 copy keeps them).
+ * `pm2@5.4.3` is published, permanently resolvable through deps.dev, and
+ * carries a definite copyleft SPDX identifier (`AGPL-3.0`) rather than
+ * `UNKNOWN`. That distinction is the whole point: an `UNKNOWN` row is what a
+ * metadata gap or a half-reachable deps.dev ALSO looks like, so a probe that
+ * resolved to `UNKNOWN` could not tell a working gate from a broken lookup.
+ * A concrete copyleft identifier can.
+ *
+ * It is deliberately NOT `ffmpeg-static`, the obvious copyleft candidate: the
+ * scaffold's own `osv-scanner.toml` carries a baseline `license.ignore = true`
+ * override for it, so injecting it would produce a mutation that detects
+ * nothing and reports green — the exact false-confidence shape §6.4 exists to
+ * prevent. Before changing this probe, confirm the replacement is absent from
+ * `templates/root/osv-scanner.toml.eta`.
+ *
+ * A published version's licence metadata does not change, so pinning the
+ * version keeps the fixture stable.
  */
-export async function mutateGplDependency(
-  projectDir: string,
-  componentRelDir: string,
-): Promise<void> {
-  const comp = path.join(projectDir, componentRelDir);
-  const fakePkgDir = path.join(comp, 'node_modules', 't3-gpl-probe');
-  await writeFile(
-    path.join(comp, 'package.json'),
-    await addDependency(
-      path.join(comp, 'package.json'),
-      't3-gpl-probe',
-      '1.0.0',
-    ),
-    'utf-8',
-  );
-  await rm(fakePkgDir, { recursive: true, force: true });
-  await (
-    await import('node:fs/promises')
-  ).mkdir(fakePkgDir, { recursive: true });
-  await writeFile(
-    path.join(fakePkgDir, 'package.json'),
-    JSON.stringify(
-      {
-        name: 't3-gpl-probe',
-        version: '1.0.0',
-        license: 'GPL-3.0-only',
-        main: 'index.js',
-      },
-      null,
-      2,
-    ) + '\n',
-    'utf-8',
-  );
-  await writeFile(
-    path.join(fakePkgDir, 'index.js'),
-    'module.exports = {};\n',
-    'utf-8',
-  );
-}
+export const COPYLEFT_PROBE = {
+  name: 'pm2',
+  version: '5.4.3',
+  /**
+   * The identifier deps.dev reported for this exact version. Assertions check
+   * the copyleft FAMILY (`/AGPL/`) and reject `UNKNOWN`, deliberately NOT this
+   * exact string — deps.dev normalising to `AGPL-3.0-only` must not read as a
+   * gate failure.
+   */
+  license: 'AGPL-3.0',
+} as const;
 
-/** Helper: add a dependency to a package.json and return the new text. */
-async function addDependency(
-  pkgPath: string,
-  name: string,
-  version: string,
-): Promise<string> {
-  if (!(await isFile(pkgPath))) missing(pkgPath);
-  const pkg = JSON.parse(await readFile(pkgPath, 'utf-8')) as Record<
-    string,
-    unknown
-  >;
-  const deps = (pkg['dependencies'] ??= {}) as Record<string, string>;
-  deps[name] = version;
-  return JSON.stringify(pkg, null, 2) + '\n';
+/**
+ * `scan:osv` (licence half) ← a copyleft dependency in the LOCKFILE.
+ *
+ * The predecessor of this mutation wrote a fake GPL package into a component's
+ * `node_modules`. That worked against `license-checker-rseidelsohn`, which
+ * walked installed packages, and is **completely inert** against OSV-Scanner:
+ * osv-scanner reads lockfiles and resolves licences through the deps.dev API,
+ * and never looks at `node_modules` at all. Porting the old mechanism verbatim
+ * would have degraded the proof from "the gate fails on a bad licence" to "the
+ * gate runs".
+ *
+ * So the injection point is the lockfile. `pnpm-lock.yaml` v9 declares resolved
+ * packages in two maps — `packages:` (metadata) and `snapshots:` (the resolved
+ * graph) — and osv-scanner reads the `name@version` keys. Adding the probe to
+ * both is enough for it to be scanned; no install is required, and the
+ * `resolution.integrity` value is never verified by the scanner.
+ *
+ * Deliberately NOT `pnpm install --lockfile-only`: the shared scaffolds resolve
+ * first-party packages through `link:` overrides mirrored into
+ * `pnpm-workspace.yaml` (`harness/local-deps.ts`), and `withMutatedCopy` works
+ * on a fresh path, so a re-resolve would have to re-establish those links and
+ * reach the private registry under its 7-day `minimumReleaseAge` gate. A
+ * textual injection needs neither registry auth nor the added runtime.
+ *
+ * Mutates the ROOT lockfile — `scan:osv` runs `--recursive` from the project
+ * root, so one injection covers the whole scan regardless of which components
+ * a scenario selected.
+ */
+export async function mutateCopyleftLockfileEntry(
+  projectDir: string,
+): Promise<void> {
+  const lockPath = path.join(projectDir, 'pnpm-lock.yaml');
+  if (!(await isFile(lockPath))) missing(lockPath);
+  const lock = await readFile(lockPath, 'utf-8');
+
+  const key = `${COPYLEFT_PROBE.name}@${COPYLEFT_PROBE.version}`;
+  if (lock.includes(`\n  ${key}:`)) {
+    throw new Error(
+      `Phase-3 mutation is a no-op: ${key} is ALREADY in the scaffold's ` +
+        `pnpm-lock.yaml, so injecting it proves nothing. Pick a probe the ` +
+        `scaffold does not depend on (see COPYLEFT_PROBE).`,
+    );
+  }
+
+  // Both maps are top-level keys of the v9 lockfile. Insert immediately after
+  // each header so the mutation does not depend on alphabetical placement.
+  const inject = (text: string, section: string, entry: string): string => {
+    const header = `\n${section}:\n`;
+    const at = text.indexOf(header);
+    if (at === -1) {
+      throw new Error(
+        `Phase-3 mutation target missing: no \`${section}:\` section in ` +
+          `${lockPath}. The pnpm lockfile format changed; the licence ` +
+          `negative needs a new injection point.`,
+      );
+    }
+    const after = at + header.length;
+    return text.slice(0, after) + entry + text.slice(after);
+  };
+
+  let mutated = inject(
+    lock,
+    'packages',
+    `\n  ${key}:\n    resolution: {integrity: sha512-t3CopyleftProbe}\n`,
+  );
+  mutated = inject(mutated, 'snapshots', `\n  ${key}: {}\n`);
+
+  await writeFile(lockPath, mutated, 'utf-8');
 }
 
 // ─── frontend Svelte-island checks ───────────────────────────────────────────

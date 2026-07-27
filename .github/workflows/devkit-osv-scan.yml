@@ -1,46 +1,37 @@
-# OSV Dependency Vulnerability Scan
-#
-# Thin caller of the shared `gco-osv-scan.yml` reusable — gco-devkit scanning itself.
-#
-# Two manifests are in scope, and the second is easy to miss: this repo's own
-# `pnpm-lock.yaml`, and `tools/create-gco-app/dependencies/go/go.mod` — the Go
-# dependency set every scaffolded Go service inherits, so a CVE there ships to every
-# project the scaffolder creates.
+name: Security Scan
 
-name: Dependency Scan
+# gco-devkit scanning ITSELF for vulnerabilities and licence-allowlist
+# violations — the repo that publishes `gco-osv-scan.yml` is also a consumer of
+# it.
+#
+# `devkit-` prefix, not `gco-`: this is a triggered workflow, and `gco-` is
+# reserved for `workflow_call` reusables
+# (`devkit/rules/reusable-workflows.md` §4).
+#
+# The reusable is referenced by LOCAL PATH, not `@v1`. `@v1` resolves to the
+# released tag, so a PR that breaks `gco-osv-scan.yml` would sail through
+# devkit's own gate while breaking every downstream caller. The local form makes
+# this repo test the version in the PR — the same reason `devkit-release.yml`
+# calls `gco-publish-npm.yml` locally.
+#
+# Deliberately unfiltered: the scan covers vulnerabilities AND the licence
+# allowlist across every ecosystem's lockfile — pnpm-lock.yaml plus
+# `tools/create-gco-app/dependencies/go/go.mod` — so a `paths:` filter has to
+# enumerate them all and silently stops scanning the ones it misses. `push` on
+# `main` is kept alongside `pull_request` because a direct push is a path no PR
+# trigger would ever see.
 
 on:
-  # Weekly, staggered an hour after devkit-semgrep.yml.
+  # Weekly, staggered an hour after devkit-semgrep.yml. This repo now runs three
+  # weekly scans (secret-scan 03:00, semgrep 04:00, osv 05:00 UTC) and each pulls
+  # its own pinned container, so they are spread rather than contending.
   schedule:
     - cron: "0 5 * * 2" # Tuesdays 12:00 Bangkok
-
   workflow_dispatch:
-
   pull_request:
-    branches: ["main"]
-    paths:
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "package.json"
-      - "configs/*/package.json"
-      - "packages/*/package.json"
-      - "tools/*/package.json"
-      - "tools/create-gco-app/dependencies/go/go.mod"
-      - "osv-scanner.toml"
-      - ".github/workflows/devkit-osv-scan.yml"
-
+    branches: [ "main" ]
   push:
-    branches: ["main"]
-    paths:
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "package.json"
-      - "configs/*/package.json"
-      - "packages/*/package.json"
-      - "tools/*/package.json"
-      - "tools/create-gco-app/dependencies/go/go.mod"
-      - "osv-scanner.toml"
-      - ".github/workflows/devkit-osv-scan.yml"
+    branches: [ "main" ]
 
 permissions:
   contents: read
@@ -49,7 +40,6 @@ permissions:
 
 jobs:
   osv-scan:
-    uses: galanov-and-co/gco-devkit/.github/workflows/gco-osv-scan.yml@v1
+    uses: ./.github/workflows/gco-osv-scan.yml
     with:
       config-path: osv-scanner.toml
-    # No `secrets: inherit` — gco-osv-scan.yml consumes no secret (core/rules/secrets.md §4).

@@ -17,8 +17,7 @@
     "test:unit": "jest --config jest.unit.config.js --coverage",
     "test:integration": "jest --config jest.integration.config.js --passWithNoTests",
     "test:e2e": "maestro test .maestro",
-    "compliance:licenses": "license-check",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration && pnpm compliance:licenses"
+    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration"
   },
   "dependencies": {
     "@expo/html-elements": "catalog:mobile",
@@ -54,7 +53,6 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
-    "@galanov-and-co/license-check": "catalog:",
     "@testing-library/react-native": "catalog:mobile",
     "@types/jest": "catalog:mobile",
     "@types/node": "catalog:",

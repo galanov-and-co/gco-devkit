@@ -11,9 +11,10 @@
  *  - lint  (`eslint`/`stylelint`/`golangci-lint`) — files-linted > 0.
  *  - test  (`vitest`/Playwright)                  — numTotalTests > 0.
  *  - codegen-check                                — generated dir non-empty.
- *  - `compliance:licenses`                        — packages-scanned > 0.
  *  - `bundle-size:check`                          — reported size > 0.
  *  - `semgrep`                                    — files were scanned.
+ *  - `scan:osv` (licence half)                    — a licence summary
+ *    table was produced, i.e. deps.dev actually resolved licences.
  *
  * The parsers here are intentionally tolerant: the checks emit human-readable
  * output AND (where asked) a JSON reporter; each parser tries the structured
@@ -237,29 +238,143 @@ export function countPlaywrightTests(result: CommandResult): number {
   return count;
 }
 
-// ─── §6.4 no-op proof: compliance:licenses ───────────────────────────────────
+// ─── scan:osv licence gate: violation-table parsing ──────────────────────────
 
 /**
- * Parse the count of packages a `license-check` (compliance:licenses) run
- * scanned. The `@galanov-and-co/license-check` bin prints a human summary; the
- * reliable scanned-count signal is a line of the form "N packages" / "Scanned
- * N" / "checked N". Returns 0 when no count is found.
+ * One row of osv-scanner's `LICENSE VIOLATION` table.
  */
-export function countLicensesScanned(result: CommandResult): number {
-  const patterns = [
-    /(\d+)\s+packages?\b/i,
-    /scanned\s+(\d+)/i,
-    /checked\s+(\d+)/i,
-    /(\d+)\s+dependenc/i,
-  ];
-  for (const re of patterns) {
-    const m = re.exec(result.output);
-    if (m?.[1]) {
-      const n = Number.parseInt(m[1], 10);
-      if (Number.isFinite(n) && n > 0) return n;
+export interface LicenseViolation {
+  /** The SPDX identifier (or `UNKNOWN`) that tripped the allowlist. */
+  readonly license: string;
+  readonly ecosystem: string;
+  readonly packageName: string;
+  readonly version: string;
+}
+
+/**
+ * Parse the `LICENSE VIOLATION` rows out of a `scan:osv` run.
+ *
+ * `scan:osv` writes no machine-readable report — the scaffolded script prints
+ * osv-scanner's tables to stdout and nothing else — so this is the
+ * "checks that write nothing" fallback that
+ * `devkit/how-to/update-acceptance-suite.md` sanctions, not a shortcut past a
+ * report file. The parse is anchored on the table's own header rather than on
+ * a bare substring match, so an unrelated mention of a package name elsewhere
+ * in the output cannot satisfy it.
+ *
+ * Returns `[]` for a scan that resolved licences and found no violation. Use
+ * {@link licenseResolutionRan} to tell that apart from a scan whose licence
+ * half never ran at all.
+ */
+export function parseLicenseViolations(
+  result: CommandResult,
+): LicenseViolation[] {
+  const lines = result.output.split('\n');
+  const headerIdx = lines.findIndex(
+    (l) => l.includes('LICENSE VIOLATION') && l.includes('PACKAGE'),
+  );
+  if (headerIdx === -1) return [];
+
+  // Read the column order off the header instead of hardcoding positions. A
+  // reordered osv-scanner table would otherwise mislabel every field silently,
+  // and the licence negative would report a broken gate for a formatting change.
+  const headerCells = splitTableRow(lines[headerIdx] ?? '');
+  const columnOf = (label: string): number =>
+    headerCells.findIndex((c) => c.toUpperCase() === label);
+  const iLicense = columnOf('LICENSE VIOLATION');
+  const iEcosystem = columnOf('ECOSYSTEM');
+  const iPackage = columnOf('PACKAGE');
+  const iVersion = columnOf('VERSION');
+  if (iLicense < 0 || iEcosystem < 0 || iPackage < 0 || iVersion < 0) return [];
+  const widest = Math.max(iLicense, iEcosystem, iPackage, iVersion);
+
+  const rows: LicenseViolation[] = [];
+  for (const line of lines.slice(headerIdx + 1)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('|')) {
+      // Tolerate any non-row line BEFORE the first row — the `+---+` border
+      // between the header and the first row is one. Stop at the first non-row
+      // line AFTER them: that closes the table, and running past it would read
+      // a later table's rows as licence violations.
+      if (rows.length > 0) break;
+      continue;
     }
+    const cells = splitTableRow(trimmed);
+    if (cells.length <= widest) continue;
+    rows.push({
+      license: cells[iLicense] ?? '',
+      ecosystem: cells[iEcosystem] ?? '',
+      packageName: cells[iPackage] ?? '',
+      version: cells[iVersion] ?? '',
+    });
   }
-  return 0;
+  return rows;
+}
+
+/** Split one `| a | b |` table row into its trimmed cells. */
+function splitTableRow(line: string): string[] {
+  return line
+    .trim()
+    .split('|')
+    .slice(1, -1)
+    .map((c) => c.trim());
+}
+
+/**
+ * Did the scan's LICENCE half actually run?
+ *
+ * osv-scanner prints a licence-summary table (`LICENSE | NO. OF PACKAGE
+ * VERSIONS`) whenever `--licenses` resolved anything. Its ABSENCE is the
+ * signal that licence resolution never happened — which is what a deps.dev
+ * outage looks like, and is categorically different from "resolved everything
+ * and found no violation".
+ */
+export function licenseResolutionRan(result: CommandResult): boolean {
+  return /\|\s*LICENSE\s*\|\s*NO\. OF PACKAGE VERSIONS\s*\|/i.test(
+    result.output,
+  );
+}
+
+/**
+ * Does this run look like it failed because it could not reach deps.dev?
+ *
+ * Licence resolution is network-only and is deliberately NOT guarded behind a
+ * network-available predicate — a check that skips when the network is down
+ * reports green while proving nothing. The cost of that decision is that a
+ * network blip surfaces as a red run, so every licence assertion must be able
+ * to say WHICH failure it hit: the gate not firing, or the scan not reaching
+ * deps.dev. This recognises the second.
+ */
+export function looksLikeLicenseNetworkFailure(result: CommandResult): boolean {
+  return /cannot retrieve licenses locally|dial tcp|network is unreachable|no such host|connection refused|i\/o timeout|context deadline exceeded|TLS handshake|deps\.dev.*(?:error|failed|unreachable)/i.test(
+    result.output,
+  );
+}
+
+/**
+ * Render the licence half of a `scan:osv` run for a failure message, so a red
+ * assertion says which of the two failures it hit rather than dumping bytes.
+ */
+export function describeLicenseOutcome(result: CommandResult): string {
+  if (looksLikeLicenseNetworkFailure(result)) {
+    return (
+      'the scan could NOT REACH deps.dev — licence resolution is network-only ' +
+      'and has no offline mode, so this is an environment failure, NOT a ' +
+      'broken gate'
+    );
+  }
+  if (!licenseResolutionRan(result)) {
+    return (
+      'the scan produced NO licence summary table at all — the licence half ' +
+      'did not run (is `--licenses` still on `scan:osv`?), so this proves ' +
+      'nothing either way about the gate'
+    );
+  }
+  const rows = parseLicenseViolations(result);
+  return rows.length === 0
+    ? 'licence resolution RAN and reported ZERO violations — the gate did not fire'
+    : `licence resolution RAN and reported ${rows.length} violation(s): ` +
+        rows.map((r) => `${r.packageName}@${r.version} (${r.license})`).join(', ');
 }
 
 // ─── §6.4 no-op proof: bundle-size:check ─────────────────────────────────────
@@ -581,7 +696,6 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
         'seo:check',
         'performance:page-weight',
         'performance:lighthouse',
-        'compliance:licenses',
       ]) {
         checks.push({ id: `frontend:${i}:${c}`, family: 'frontend', instance: i });
       }
@@ -595,7 +709,6 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
         'test:unit',
         'test:integration',
         'bundle-size:check',
-        'compliance:licenses',
       ]) {
         checks.push({ id: `worker:${i}:${c}`, family: 'worker', instance: i });
       }

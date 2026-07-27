@@ -10,7 +10,7 @@
  *  - `t1-dangling-refs` — `mobile-only` is a documented build-less scenario.
  *  - `t1-ci-command-mapping` — resolves `gco-mobile-ci.yml` and asserts every
  *    mobile CI project-script (`format:check`/`lint:tsc`/`lint:code`/`test:unit`/
- *    `test:integration`/`compliance:licenses`) maps to a real mobile script.
+ *    `test:integration`) maps to a real mobile script.
  *
  * This file adds the mobile-SPECIFIC structural assertions that have no generic
  * home, on BOTH `create` and `add` entry points where the shape is add-path

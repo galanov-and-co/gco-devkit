@@ -178,7 +178,10 @@ export {
   countTestsForFile,
   golangciLintRan,
   countPlaywrightTests,
-  countLicensesScanned,
+  parseLicenseViolations,
+  licenseResolutionRan,
+  looksLikeLicenseNetworkFailure,
+  describeLicenseOutcome,
   parseBundleSizeKb,
   countSemgrepScanned,
   countGitleaksCommitsScanned,
@@ -194,6 +197,7 @@ export {
   type PageWeightPage,
   type PageWeightReport,
   type T3Check,
+  type LicenseViolation,
 } from './t3.js';
 
 // §6.3 — Phase-3 negative-fixture mutations for the T3 tier.

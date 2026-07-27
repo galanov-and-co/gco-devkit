@@ -82,7 +82,6 @@ const SKIP_CHECKS = new Set<string>([
   'lint:svelte',
   'build',
   'openapi:codegen:check',
-  'compliance:licenses',
   'bundle-size:check',
   'performance:page-weight',
   'seo:check',
