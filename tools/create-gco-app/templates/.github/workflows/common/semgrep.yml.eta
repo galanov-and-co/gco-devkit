@@ -1,75 +1,63 @@
-<%
-  // The set of paths this project actually contains and wants analysed. Built once
-  // and used for BOTH the `scan-paths` input and the trigger filters, so the two can
-  // never drift into "scan everything, but only when these directories change".
-  //
-  // EVERY ENTRY MUST EXIST IN THE EMITTED PROJECT. Measured against
-  // `semgrep/semgrep:1.163.0`: a scanning root that is not there is not skipped, it is
-  // fatal — `Invalid scanning root: utils`, exit code 2, `paths.scanned: []`. The
-  // previous expression emitted `utils/` unconditionally (no scaffold shape has ever
-  // contained a top-level `utils/`) and `packages/` unconditionally (it exists only
-  // when a worker or go component does), so every scaffolded project passed semgrep at
-  // least one invalid root. That was invisible because `scan:semgrep` swallowed the
-  // exit code and defaulted its finding count to 0 — the job reported GREEN having
-  // scanned nothing. `scan:semgrep` is now fail-closed, which is what surfaced it.
-  const components = it.components || [];
-  const analysed = components.filter(
-    (c) => c.type === 'frontend' || c.type === 'worker' || c.type === 'go' || c.type === 'mobile',
-  );
-  // Mirrors the scaffolder's own `hasOpenapiConsumer` gate (src/create.ts): the sole
-  // occupant of `packages/` is `packages/openapi`, emitted only for a worker or go.
-  const hasPackages = components.some((c) => c.type === 'worker' || c.type === 'go');
-  // `e2e/` and `.github/` are emitted by every shape — verified across the root-only,
-  // frontend-only, mobile-only, worker-only and go-only scaffolds.
-  const scanPaths = [
-    ...analysed.map((c) => c.path + '/'),
-    ...(hasPackages ? ['packages/'] : []),
-    'e2e/',
-    '.github/',
-  ];
--%>
 # Semgrep Static Analysis
 #
-# Thin caller of the shared semgrep workflow in gco-devkit.
-# Diff-aware scanning on PRs, full scans on main pushes and schedule.
+# Thin caller of the shared `gco-semgrep.yml` reusable in gco-devkit.
 #
-# `.github/` and `e2e/` are in scope. Both were previously unanalysed in every
-# scaffolded project, and `.github/` is the one that matters: a project's own workflow
-# definitions are executable code with access to its secrets. Measured on a
-# frontend+worker+go+mobile+d1 scaffold before widening — `.github/` 24 files, `e2e/`
-# 13, `server/` 32, and ZERO ERROR-severity findings across all three (4 WARNINGs, all
-# `github-actions-mutable-action-tag`, which do not gate: `scan:semgrep` fails on
-# ERROR only). So a project is still born green, which is the whole condition on
-# widening — a project born with a red check teaches its owner to ignore the check.
+# SCANS THE WHOLE PROJECT (`scan-paths: "."`). The alternative is to derive the list
+# from the components the project was scaffolded with. That was tried; two properties
+# of it are why this is `.` instead, and both were bought with a real defect:
 #
-# Go components (`server/<name>/`) are in scope for the same reason: the previous
-# expression filtered to frontend/worker/mobile, so a Go service was never scanned and
-# a go-only project scanned no component code at all.
+#   - A derived list can name a directory the project does not have, and an invalid
+#     scanning root is FATAL to semgrep, not skipped: measured against
+#     `semgrep/semgrep:1.163.0`, `Invalid scanning root: utils`, exit 2,
+#     `paths.scanned: []`. A derivation here emitted `utils/` in every shape, and no
+#     scaffold shape has ever had one. `.` cannot be invalid and cannot go stale.
+#   - A derived list only reaches subtrees somebody remembered to name, and a lot of
+#     a GCO project is not in a subtree at all: `compose.yaml`, `commitlint.config.js`,
+#     `.env.example`, `osv-scanner.toml`, `renovate.json`, `.mcp.json`,
+#     `.dockerignore`, `lefthook.yml` and the agent-adapter files all land at the
+#     project ROOT. `.github/` matters most of all: a project's own workflows are
+#     executable code holding its secrets.
+#
+# Measured on a root-only scaffold: `.` scans 45 files, 0 errors, ZERO ERROR-severity
+# findings — born green, which is the condition on widening at all, since a project
+# born with a red check teaches its owner to ignore the check. Those 45 decompose
+# exactly into the 23 that an `e2e/ .github/` derivation reached, plus 22 root-level
+# files no subtree list reaches at all. The count is stable run-to-run because
+# `.semgrepignore` excludes the scan's own report.
+#
+# Anything genuinely not worth scanning is excluded in `.semgrepignore`, where the
+# exclusion sits next to the reason for it. This input is not the place for that.
 
 name: Common - Static Code Analysis
 
 on:
-  # Scan changed files in PRs (diff-aware scanning)
+  # DELIBERATELY UNFILTERED, for the same reason `scan-paths` is `.`: the scan covers
+  # the whole project, so any changed file can introduce or clear a finding. A `paths:`
+  # filter here would not narrow the scan — it would only decide which changes go
+  # unscanned, and a filter narrower than the scan is exactly how the two drift into
+  # "scan everything, but only when these directories change".
   pull_request:
-    paths:
-<% for (const p of scanPaths) { -%>
-      - '<%= p %>**'
-<% } -%>
+
+  # Pushes to the trunk. PR branches are already covered by `pull_request` above.
+  push:
+    branches: ["main", "master"]
+
+  # Weekly, so existing code is re-scanned against a newer ruleset.
+  schedule:
+    - cron: '0 3 * * 2' # Tuesdays 10:00 Bangkok
 
   # Scan on-demand through the GitHub Actions interface
   workflow_dispatch: {}
 
-  # Scan mainline branches and report all findings
-  push:
-    branches: ["main", "master"]
-    paths:
-<% for (const p of scanPaths) { -%>
-      - '<%= p %>**'
-<% } -%>
-
-  # Schedule weekly scans - Tuesdays at 10:00 Asia/Bangkok (03:00 UTC)
-  schedule:
-    - cron: '0 3 * * 2'
+# Auto-cancel superseded runs (core/rules/devops/cicd.md §6). Load-bearing rather than
+# a formality now that the triggers carry no `paths:` filter: every push to a PR branch
+# queues a whole-project scan, and nothing else would cancel the one it supersedes. The
+# sibling scans inherit a group from their reusables (`gco-secret-scan.yml`,
+# `gco-osv-scan.yml` each declare one); `gco-semgrep.yml` declares none, so the caller
+# must.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -81,4 +69,10 @@ jobs:
   semgrep:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-semgrep.yml@v1
     with:
-      scan-paths: "<%= scanPaths.join(' ') %>"
+      # `gco-semgrep.yml` passes this straight through as semgrep's positional targets
+      # (`pnpm scan:semgrep $SCAN_PATHS`), and a bare local `pnpm scan:semgrep` passes
+      # none — which semgrep defaults to the working directory. Passing `.` makes CI
+      # byte-identical to the local run by construction, not by keeping an enumeration
+      # in step with the project layout.
+      scan-paths: "."
+    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (core/rules/secrets.md §4).

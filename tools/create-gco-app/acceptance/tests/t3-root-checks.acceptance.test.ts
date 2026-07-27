@@ -135,7 +135,15 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
   it.skipIf(gate.skip)(
     'scan:semgrep — scans the scaffold; resolved scan-paths non-empty [Phase 2]',
     async () => {
-      const result = await runCommand('pnpm', ['run', 'scan:semgrep'], {
+      // `.` LITERALLY, not a bare `pnpm run scan:semgrep`. Both scan the same
+      // tree — semgrep with no positional target defaults to the working
+      // directory — but only this form executes the string the emitted caller
+      // actually ships (`scan-paths: "."` → `pnpm scan:semgrep $SCAN_PATHS`).
+      // With the bare form, the evidence that the shipped value is born green
+      // rests on semgrep's default-target behaviour never changing, which is a
+      // dependency on a vendor default that nothing in this repo would notice
+      // breaking.
+      const result = await runCommand('pnpm', ['run', 'scan:semgrep', '.'], {
         cwd: scaffold.projectDir,
         timeout: 10 * 60_000,
       });
@@ -168,6 +176,10 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         scaffold.projectDir,
         async (copy) => {
           await mutations.mutateSemgrepEval(copy);
+          // Bare form here, deliberately, while the positive leg above passes `.`
+          // literally. This leg's subject is the wrapper's ERROR gate, not the
+          // shipped scan-paths value, and the `eval()` mutation lands in a
+          // component subtree that `.` and the cwd default cover identically.
           return runCommand('pnpm', ['run', 'scan:semgrep'], {
             cwd: copy,
             timeout: 10 * 60_000,

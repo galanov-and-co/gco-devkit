@@ -35,6 +35,13 @@
 **/.DS_Store
 **/Thumbs.db
 
+# Scan report artifacts (the same three .gitignore lists). `scan:semgrep` targets `.`,
+# so without these the scan reads its OWN previous report — and the scanned-file count
+# then depends on whether a report happened to be lying around.
+gitleaks.json
+semgrep.json
+osv-scan.log
+
 # =============================================================================
 # SCAFFOLDER TEMPLATES
 # =============================================================================
@@ -44,31 +51,18 @@
 # Semgrep either fails to parse them or matches on template syntax rather than on
 # code.
 #
-# For most of the tree this is scoping rather than a hole: what these templates produce
-# is real code, and it IS scanned. A scaffolded project's `semgrep.yml` caller passes
-# its frontend, worker and mobile component paths plus `packages/` and `utils/`, against
-# the same pinned image and the same ruleset — so `components/frontend/**`,
-# `components/worker/**` and `components/mobile/**` are covered where they become
-# programs, and excluded here only while they are not programs yet.
+# This is scoping rather than a hole. What these templates produce is real code, and it
+# IS scanned: a scaffolded project's own `semgrep.yml` caller passes `scan-paths: "."`
+# against the same pinned image and the same ruleset, so every destination the scaffolder
+# writes — component subtrees, `packages/`, `e2e/`, the project's own `.github/`, the
+# root-level files, and a database at whatever `{db.path}` its spec chose — is covered
+# once it stops being a template and becomes a program. They are excluded here only
+# while they are not programs yet.
 #
-# The rest is a known gap, recorded rather than papered over. Nothing scans the rendered
-# output of:
-#
-#   - `root/**` — except `root/packages/openapi/**`, which renders to
-#     `packages/openapi/` (`OPENAPI_PACKAGE_DIR`, src/scaffold/project-files/
-#     openapi-package.ts) and IS covered, since `packages/` is in every scaffolded
-#     `scan-paths`. The rest is not: `root/e2e/**` renders to `e2e/`, `root/.github/**`
-#     to `.github/`, `root/{.ai,.claude,.codex}/**` to their root dot-directories, and
-#     the remaining root-level files (`package.json`, `compose.yaml`, `lefthook.yml`,
-#     `commitlint.config.js`, …) to the project root — none of which a scaffolded
-#     `scan-paths` (`<components>/ packages/ utils/`) reaches;
-#   - `.github/workflows/**` — renders `.github/workflows/`, the same gap the
-#     `root/.github/**` subtree has (gco-devkit scans its own `.github/`, but that
-#     covers the reusables it executes, not the callers a scaffolded repo renders);
-#   - `components/go/**` — the scaffolded caller's `scan-paths` lists only frontend,
-#     worker and mobile components;
-#   - `databases/**` — renders into a spec-supplied `{db.path}`, so whether it lands
-#     inside `scan-paths` depends on where the project puts it.
+# The residual is one of TIMING, not of reach: a template defect is caught by the first
+# project scaffolded from it, not by the run that introduced it. devkit-ci DOES render
+# templates — the create-gco-app unit tests scaffold into temp dirs — but that output
+# lands nowhere this repository's Semgrep run scans, so no run here scans template OUTPUT.
 tools/create-gco-app/templates/**
 
 # The scaffolder's own test fixtures and generated scratch output.

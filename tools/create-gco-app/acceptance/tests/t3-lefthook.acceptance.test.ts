@@ -1583,6 +1583,29 @@ function registerGloblessPreCommitTests(
         result.exitCode,
         `a clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
       ).toBe(0);
+
+      // §6.4 NO-OP PROOF, and note WHICH assertion carries which half — the two are
+      // easy to conflate, and `no leaks found` alone carries neither.
+      //
+      // `no leaks found` is ALSO the false-pass signature scan-contract.md opens
+      // with: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
+      // exits 0. So this line does not exclude a vacuous scan. What excludes it is
+      // the EXIT CODE: `scan:secrets:staged` is fail-closed, so its in-container
+      // `git rev-parse --git-dir` pre-flight aborts non-zero before gitleaks runs
+      // when the repository is not readable. Exit 0 therefore means the pre-flight
+      // passed; this assertion adds that the script then produced a verdict at all,
+      // excluding a hook lefthook merely SCHEDULED — one whose script was renamed
+      // away, or whose container never started, satisfies exit 0 plus the name.
+      //
+      // Against the ECHO-STRIPPED output, for the same reason the BLOCKS leg below
+      // strips it: `pnpm run` prints the script before running it, and this script's
+      // body contains its own strings, so a raw match proves nothing.
+      const emitted = withoutCommandEcho(result.output);
+      expect(
+        emitted,
+        `${spec.name} exited 0 without gitleaks reporting — a scheduled-but-vacuous ` +
+          `hook looks exactly like this:\n${emitted.slice(-2000)}`,
+      ).toMatch(/no leaks found/i);
     },
     12 * 60_000,
   );

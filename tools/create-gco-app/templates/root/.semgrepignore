@@ -35,6 +35,14 @@
 **/.DS_Store
 **/Thumbs.db
 
+# Scan report artifacts (the same three the project's .gitignore lists). Without
+# these the scan reads its OWN previous report — and the scanned-file count then
+# depends on whether a report happened to be lying around, which makes the no-op
+# denominator non-deterministic between runs.
+gitleaks.json
+semgrep.json
+osv-scan.log
+
 # =============================================================================
 # FRONTEND DOMAIN PATTERNS
 # =============================================================================
