@@ -59,6 +59,9 @@ import {
   gitCommit,
   gitPush,
   gitStage,
+  WORK_BRANCH,
+  gitSwitchToMain,
+  gitSwitchToWorkBranch,
   initGitScaffold,
   isStaged,
   lefthookRunCommand,
@@ -243,6 +246,23 @@ interface HookSpec {
    * `registerGloblessPreCommitTests` for the exemption in full.
    */
   readonly globlessPreCommit?: boolean;
+  /**
+   * For the two UNCONDITIONAL branch guards (`prevent-commit-to-main`,
+   * `prevent-push-to-main`). Their protocol is not FIRES/BLOCKS against a
+   * payload — the guard's subject is the CHECKED-OUT BRANCH, so the two legs
+   * are BLOCKS-ON-MAIN and NO-OP-ON-BRANCH, run from the same fixture with
+   * nothing but `git switch` between them.
+   *
+   * `banner` is the guard's own first line. It is asserted on the BLOCKS leg so
+   * that an unrelated non-zero exit — a missing `git`, a lefthook schema error,
+   * a renamed command — cannot satisfy the assertion. Under dash, the bash
+   * `[[ ]]` form of this guard exits **0** and prints nothing, so a bare
+   * `exitCode !== 0` check would have passed the guard that shipped broken.
+   */
+  readonly branchGuard?: {
+    readonly hook: 'pre-commit' | 'pre-push';
+    readonly banner: string;
+  };
   /**
    * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
@@ -842,6 +862,25 @@ const HOOKS: readonly HookSpec[] = [
       },
     },
   },
+  // ── branch guards (unconditional, from the static skeleton) ───────────────
+  {
+    name: 'prevent-commit-to-main',
+    kind: 'pre-commit',
+    description: 'refuses a commit made directly on main',
+    branchGuard: {
+      hook: 'pre-commit',
+      banner: 'prevent-commit-to-main: refusing to commit directly on main',
+    },
+  },
+  {
+    name: 'prevent-push-to-main',
+    kind: 'pre-push',
+    description: 'refuses a push made while on main',
+    branchGuard: {
+      hook: 'pre-push',
+      banner: 'prevent-push-to-main: refusing to push while on main',
+    },
+  },
   // ── globless pre-commit: secret-scan ───────────────────────────────────────
   {
     name: 'secret-scan',
@@ -955,12 +994,14 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
  *   (+ STAGE_FIXED when `stageFixed`)
  * - pre-push globless (gco-doctor): FIRES + BLOCKS (NO-OP-SAFE is N/A)
  * - pre-commit globless (secret-scan): FIRES + BLOCKS (NO-OP-SAFE is N/A)
+ * - branch guards: BLOCKS-ON-MAIN + NO-OP-ON-BRANCH (the branch IS the subject)
  * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass / bad MERGE — 3)
  */
 function dimensionsFor(spec: HookSpec): readonly string[] {
   if (spec.kind === 'commit-msg') {
     return ['commit-msg-bad', 'commit-msg-good', 'commit-msg-bad-merge'];
   }
+  if (spec.branchGuard) return ['blocks-on-main', 'no-op-on-branch'];
   if (spec.globlessPrePush) return ['fires', 'blocks'];
   if (spec.globlessPreCommit) return ['fires', 'blocks'];
   const dims = ['fires', 'blocks', 'no-op-safe'];
@@ -1158,11 +1199,22 @@ function hookProtocol(mode: GenerationMode): void {
         // Every full-stack scaffold (create OR add) must carry the
         // per-component + project-wide hooks `updateLefthook` appends — D7
         // drift would leave an add-built scaffold short.
+        //
+        // The declaration must be UNCOMMENTED. A substring check on `name:`
+        // is satisfied by `#    prevent-commit-to-main:`, and that is not a
+        // hypothetical shape: it is precisely how both branch guards sat
+        // disabled in gco-iam's lefthook.yml for the repo's whole life, while
+        // reading at a glance as though they were configured. So the assertion
+        // is anchored to a line whose first non-space character is the hook
+        // name itself.
         const expected = HOOKS.map((h) => h.name);
         for (const hook of expected) {
+          const declared = new RegExp(`^[ \\t]*${hook}:[ \\t]*$`, 'm').test(
+            lefthook,
+          );
           expect(
-            lefthook.includes(`${hook}:`),
-            `${mode}-built lefthook.yml is missing hook "${hook}" (D7 drift)`,
+            declared,
+            `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (D7 drift, or the hook is commented out)`,
           ).toBe(true);
         }
       },
@@ -1182,6 +1234,8 @@ function hookProtocol(mode: GenerationMode): void {
         if (spec.kind === 'commit-msg' && spec.commitMsg) {
           registerCommitMsgTests(() => worktree, spec, spec.commitMsg);
           registerCommitMsgMergeTest(() => worktree, spec, spec.commitMsg);
+        } else if (spec.branchGuard) {
+          registerBranchGuardTests(() => worktree, spec, spec.branchGuard);
         } else if (spec.globlessPrePush) {
           registerGloblessPrePushTests(() => worktree, spec);
         } else if (spec.globlessPreCommit) {
@@ -1211,8 +1265,8 @@ function hookProtocol(mode: GenerationMode): void {
         // assertions. We re-state the count here so a careless table edit
         // (removing a hook, forgetting `stageFixed`) shows up as a test-name
         // diff, not a silently-shrunk suite.
-        expect(HOOKS.length).toBeGreaterThanOrEqual(14);
-        expect(totalDimensions).toBeGreaterThanOrEqual(40);
+        expect(HOOKS.length).toBeGreaterThanOrEqual(16);
+        expect(totalDimensions).toBeGreaterThanOrEqual(44);
       },
     );
   });
@@ -1557,6 +1611,97 @@ function registerGloblessPrePushTests(
  *    fail-closed pre-flight aborted, which is the opposite failure and exits
  *    non-zero too).
  */
+/**
+ * §6.5 for the two UNCONDITIONAL branch guards.
+ *
+ * Their subject is the checked-out branch, not a payload, so the protocol is a
+ * pair run from the SAME fixture with nothing but `git switch` between the legs:
+ *
+ *  - BLOCKS-ON-MAIN  — on `main`, the guard exits non-zero AND prints its own
+ *    banner. The banner assertion is the anti-vacuity half and it is not
+ *    decorative: the bash `[[ ]]` form of this guard exits **0** under dash
+ *    (Ubuntu's `/bin/sh`, i.e. every CI runner) while printing `[[: not found`,
+ *    so a bare `exitCode !== 0` check accepts a guard that guards nothing. Any
+ *    other non-zero exit — missing `git`, a lefthook schema error, a renamed
+ *    command — also fails to produce the banner.
+ *  - NO-OP-ON-BRANCH — back on `WORK_BRANCH`, the same invocation exits 0. This
+ *    is what proves the guard is scoped to `main` rather than blocking all work,
+ *    which is the other way this guard can be wrong.
+ *
+ * The fixture is deliberately given NO escape hatch — no env override, no
+ * harness-only exemption. A guard the harness can switch off is a guard the
+ * harness never tests.
+ */
+function registerBranchGuardTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+  guard: NonNullable<HookSpec['branchGuard']>,
+): void {
+  const PROBE = `docs/t3-${spec.name}-probe.md`;
+
+  it.skipIf(gate.skip)(
+    'BLOCKS on main, with its own banner in the output',
+    async () => {
+      const worktree = getWorktree();
+      await mustSwitch(gitSwitchToMain(worktree), 'main');
+      try {
+        await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
+        await gitStage(worktree, [PROBE]);
+
+        const result = await lefthookRunForced(worktree, guard.hook, spec.name);
+
+        expect(
+          result.exitCode,
+          `${spec.name} did not block on main:\n${result.output.slice(-2000)}`,
+        ).not.toBe(0);
+
+        // Anti-vacuity: the guard's OWN words, against the echo-stripped output
+        // (`pnpm`/lefthook echo the command body, which contains these strings).
+        const emitted = withoutCommandEcho(result.output);
+        expect(
+          emitted.includes(guard.banner),
+          `${spec.name} exited non-zero WITHOUT printing its banner, so something other than the guard failed:\n${emitted.slice(-2000)}`,
+        ).toBe(true);
+      } finally {
+        await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
+      }
+    },
+  );
+
+  it.skipIf(gate.skip)(
+    'is a NO-OP on an ordinary feature branch',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
+      await gitStage(worktree, [PROBE]);
+
+      const result = await lefthookRunForced(worktree, guard.hook, spec.name);
+
+      expect(
+        result.exitCode,
+        `${spec.name} blocked on ${WORK_BRANCH}, but it must only ever block on main:\n${result.output.slice(-2000)}`,
+      ).toBe(0);
+      expect(
+        withoutCommandEcho(result.output).includes(guard.banner),
+        `${spec.name} printed its refusal banner on ${WORK_BRANCH}:\n${result.output.slice(-1500)}`,
+      ).toBe(false);
+    },
+  );
+}
+
+/** Fail loudly if a `git switch` the protocol depends on did not take. */
+async function mustSwitch(
+  op: Promise<{ exitCode: number | null; output: string }>,
+  expected: string,
+): Promise<void> {
+  const res = await op;
+  if (res.exitCode !== 0) {
+    throw new Error(
+      `git switch to ${expected} failed — the branch-guard protocol cannot run:\n${res.output.slice(-1000)}`,
+    );
+  }
+}
+
 function registerGloblessPreCommitTests(
   getWorktree: () => string,
   spec: HookSpec,
