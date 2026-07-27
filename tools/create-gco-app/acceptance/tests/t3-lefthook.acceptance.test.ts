@@ -1091,10 +1091,27 @@ async function resetWorktree(worktree: string): Promise<void> {
       `per-hook reset failed: git clean -fd (exit ${clean.exitCode}):\n${clean.output}`,
     );
   }
-  // Also delete anything that origin received in a prior pre-push test — we
-  // never want a pre-push BLOCKS test to land commits on `origin` and then the
-  // next BLOCKS test see "Everything up-to-date" instead of the expected push.
-  // (gitPush's `-u origin HEAD` will re-create the upstream as needed.)
+  // Delete anything origin received in a prior pre-push test. This comment has
+  // been here since the file was written, describing a cleanup THAT WAS NEVER
+  // IMPLEMENTED — there was no code under it. It matters now: a pre-push BLOCKS
+  // leg that finds origin already up to date gets "Everything up-to-date" and
+  // exit 0 from git WITHOUT the pre-push hook ever firing, which reads exactly
+  // like a guard that failed to block.
+  //
+  // Done against the bare repo directly, never `git push --delete`: a delete
+  // push runs the pre-push hook, which is the thing under test.
+  const remote = await git(worktree, ['remote', 'get-url', 'origin']);
+  if (remote.exitCode === 0) {
+    const bare = remote.stdout.trim();
+    const refs = await git(bare, [
+      'for-each-ref',
+      '--format=%(refname)',
+      'refs/heads',
+    ]);
+    for (const ref of refs.stdout.split('\n').map((r) => r.trim())) {
+      if (ref) await git(bare, ['update-ref', '-d', ref]);
+    }
+  }
 }
 
 // ─── Per-entry-point hook protocol ───────────────────────────────────────────
@@ -1658,6 +1675,26 @@ function bannerEmitted(output: string, banner: string): boolean {
   return new RegExp(`^[ \\t]*${escaped}`, 'm').test(output);
 }
 
+/**
+ * Did lefthook report THIS command as the one that failed?
+ *
+ * A real `git push` runs EVERY pre-push hook, and the scaffold's other one —
+ * `gco-doctor` — fails by design on a fresh scaffold (un-replaced placeholders).
+ * So the aggregate exit code of a real push says nothing about the branch guard:
+ * measured, a push from a feature branch exits 1 with the guard reporting
+ * `✔️ prevent-push-to-main` and `gco-doctor` reporting the block.
+ *
+ * That is the attribution the old `lefthook run --command <name>` form bought by
+ * running one command in isolation, and moving to the real git path would have
+ * lost it. lefthook's per-command verdict line gives it back without giving up
+ * the git-wiring proof, and without weakening `gco-doctor`'s fixture to suit
+ * this test — which would trade a real gate for a green one.
+ */
+function lefthookReportedBlock(output: string, command: string): boolean {
+  const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\u{1F94A}\\s*${escaped}\\b`, 'u').test(output);
+}
+
 function registerBranchGuardTests(
   getWorktree: () => string,
   spec: HookSpec,
@@ -1701,6 +1738,12 @@ function registerBranchGuardTests(
           `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${attempt.output.slice(-2000)}`,
         ).toBe(true);
 
+        // …and lefthook attributes the block to THIS command, not a sibling.
+        expect(
+          lefthookReportedBlock(attempt.output, spec.name),
+          `the ${guard.hook} was blocked, but lefthook did not attribute it to ${spec.name}:\n${attempt.output.slice(-2000)}`,
+        ).toBe(true);
+
         // And the thing it exists to prevent did not happen.
         if (guard.hook === 'pre-commit') {
           const after = (
@@ -1733,14 +1776,27 @@ function registerBranchGuardTests(
           ? await gitCommit(worktree, `docs: ${spec.name} probe`)
           : await gitPush(worktree);
 
-      expect(
-        attempt.exitCode,
-        `${spec.name} blocked on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
-      ).toBe(0);
+      // The guard did not object — asserted on the guard itself, twice over: it
+      // emitted no refusal, and lefthook did not report it as a blocker.
       expect(
         bannerEmitted(attempt.output, guard.banner),
         `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${attempt.output.slice(-1500)}`,
       ).toBe(false);
+      expect(
+        lefthookReportedBlock(attempt.output, spec.name),
+        `lefthook reported ${spec.name} as blocking on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
+      ).toBe(false);
+
+      // The aggregate exit code is only meaningful for pre-commit. A real push
+      // runs `gco-doctor` too, which fails by design on a fresh scaffold, so
+      // asserting exit 0 here would fail for a reason that has nothing to do
+      // with this guard.
+      if (guard.hook === 'pre-commit') {
+        expect(
+          attempt.exitCode,
+          `${spec.name} blocked a commit on ${WORK_BRANCH}:\n${attempt.output.slice(-2000)}`,
+        ).toBe(0);
+      }
 
       // The work actually landed — an exit 0 from a hook that never ran would
       // otherwise satisfy the leg just as well.
@@ -1750,6 +1806,16 @@ function registerBranchGuardTests(
           after,
           `the commit did not land on ${WORK_BRANCH}, so this leg proved nothing`,
         ).not.toBe(before);
+        // Drop it again: `resetWorktree` resets to HEAD, not to a baseline, so
+        // a landed commit would otherwise accumulate into every later dimension.
+        await git(worktree, ['reset', '--hard', before]);
+      } else {
+        // And the push was a real one. "Everything up-to-date" is exit 0 with
+        // the hook never firing — the same false green the BLOCKS leg guards.
+        expect(
+          /Everything up-to-date/i.test(attempt.output),
+          `the push was a no-op, so the pre-push hook never fired and this leg proved nothing:\n${attempt.output.slice(-1000)}`,
+        ).toBe(false);
       }
     },
   );
