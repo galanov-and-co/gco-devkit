@@ -1094,7 +1094,7 @@ async function resetWorktree(worktree: string): Promise<void> {
   // Also delete anything that origin received in a prior pre-push test — we
   // never want a pre-push BLOCKS test to land commits on `origin` and then the
   // next BLOCKS test see "Everything up-to-date" instead of the expected push.
-  // (gitPush's `-u origin main` will re-create the upstream as needed.)
+  // (gitPush's `-u origin HEAD` will re-create the upstream as needed.)
 }
 
 // ─── Per-entry-point hook protocol ───────────────────────────────────────────
@@ -1632,6 +1632,32 @@ function registerGloblessPrePushTests(
  * harness-only exemption. A guard the harness can switch off is a guard the
  * harness never tests.
  */
+/**
+ * Did the guard actually EMIT its banner, as opposed to lefthook merely echoing
+ * the command body that contains it?
+ *
+ * `withoutCommandEcho` is not enough here and using it was a real defect: it
+ * strips only `pnpm run`'s `$ ` prefix (`harness/t3.ts`), while lefthook echoes
+ * a multi-line command with a `│` gutter. Measured with lefthook 2.1.10, the two
+ * occurrences are distinguishable by POSITION IN THE LINE, not by content:
+ *
+ *   line 19  `│    echo "prevent-commit-to-main: refusing to commit ..."`  <- echo
+ *   line 28  `prevent-commit-to-main: refusing to commit ...`              <- emitted
+ *
+ * The echo is present on EVERY branch, so a substring check reported the banner
+ * on a feature branch where the guard correctly stayed silent. That made the
+ * NO-OP leg unsatisfiable and — worse — made the BLOCKS leg's anti-vacuity
+ * assertion pass on the echo alone, leaving `exitCode !== 0` as its only real
+ * content: exactly the hole this assertion was added to close.
+ *
+ * Anchoring to the start of a line separates them: the echoed line begins with
+ * lefthook's `│` gutter, which is not whitespace, so it cannot match.
+ */
+function bannerEmitted(output: string, banner: string): boolean {
+  const escaped = banner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^[ \\t]*${escaped}`, 'm').test(output);
+}
+
 function registerBranchGuardTests(
   getWorktree: () => string,
   spec: HookSpec,
@@ -1655,12 +1681,10 @@ function registerBranchGuardTests(
           `${spec.name} did not block on main:\n${result.output.slice(-2000)}`,
         ).not.toBe(0);
 
-        // Anti-vacuity: the guard's OWN words, against the echo-stripped output
-        // (`pnpm`/lefthook echo the command body, which contains these strings).
-        const emitted = withoutCommandEcho(result.output);
+        // Anti-vacuity: the guard's OWN words, EMITTED — see `bannerEmitted`.
         expect(
-          emitted.includes(guard.banner),
-          `${spec.name} exited non-zero WITHOUT printing its banner, so something other than the guard failed:\n${emitted.slice(-2000)}`,
+          bannerEmitted(result.output, guard.banner),
+          `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${result.output.slice(-2000)}`,
         ).toBe(true);
       } finally {
         await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
@@ -1682,8 +1706,8 @@ function registerBranchGuardTests(
         `${spec.name} blocked on ${WORK_BRANCH}, but it must only ever block on main:\n${result.output.slice(-2000)}`,
       ).toBe(0);
       expect(
-        withoutCommandEcho(result.output).includes(guard.banner),
-        `${spec.name} printed its refusal banner on ${WORK_BRANCH}:\n${result.output.slice(-1500)}`,
+        bannerEmitted(result.output, guard.banner),
+        `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${result.output.slice(-1500)}`,
       ).toBe(false);
     },
   );
@@ -1931,7 +1955,12 @@ function registerCommitMsgMergeTest(
         form: string,
       ): Promise<Awaited<ReturnType<typeof git>>> => {
         // Back to a known state — the previous leg may have landed a merge.
-        await git(worktree, ['checkout', 'main']);
+        // The merge TARGET is WORK_BRANCH, never `main`: the scaffold now ships
+        // `prevent-commit-to-main`, which blocks the divergent target commit
+        // below and would abort this proof on its own pre-condition. Nothing in
+        // this test's subject — `{1}` vs `$1` for `commitlint --edit` — needs
+        // `main`, so the guard stays intact and the fixture moves instead.
+        await git(worktree, ['checkout', WORK_BRANCH]);
         await git(worktree, ['reset', '--hard', baseline]);
         await git(worktree, ['clean', '-fd']);
         await git(worktree, ['branch', '-D', SOURCE_BRANCH]); // may not exist
@@ -1973,8 +2002,8 @@ function registerCommitMsgMergeTest(
           );
         }
 
-        // …and a divergent commit on main, so the merge is a genuine one.
-        await git(worktree, ['checkout', 'main']);
+        // …and a divergent commit on the work branch, so the merge is genuine.
+        await git(worktree, ['checkout', WORK_BRANCH]);
         await writeWorktreeFile(
           worktree,
           'docs/t3-merge-target.md',
@@ -2025,8 +2054,11 @@ function registerCommitMsgMergeTest(
           `conflict or a missing binary:\n${fixed.output.slice(-2000)}`,
       ).toMatch(/subject may not be empty|type may not be empty|✖|commitlint/i);
 
-      // Leave the worktree on the baseline for whatever runs next.
-      await git(worktree, ['checkout', 'main']);
+      // Leave the worktree on the baseline AND on WORK_BRANCH for whatever runs
+      // next. `resetWorktree` restores content but never the branch, so leaving
+      // `main` checked out here would hand the next registered hook a fixture
+      // sitting on the one branch the guards block.
+      await git(worktree, ['checkout', WORK_BRANCH]);
       await git(worktree, ['reset', '--hard', baseline]);
       await git(worktree, ['clean', '-fd']);
       await git(worktree, ['branch', '-D', SOURCE_BRANCH]);
