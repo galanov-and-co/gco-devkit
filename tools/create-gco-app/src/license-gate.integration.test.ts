@@ -314,18 +314,10 @@ describe('osv-scanner.toml — ledger shape', () => {
         `${label}: keys must appear in rule §4 order`,
       ).toEqual(['name', 'license', 'reason']);
 
-      if (entry.effectiveUntil !== undefined) {
-        // THE trap: a QUOTED date parses as a string here and makes osv-scanner
-        // reject the entire config, silently disabling every override in it.
-        expect(
-          typeof entry.effectiveUntil,
-          `${label}: effectiveUntil is quoted — osv-scanner rejects the whole config file`,
-        ).not.toBe('string');
-        expect(
-          new Date(entry.effectiveUntil as string | number | Date).getTime(),
-          `${label}: effectiveUntil is not a valid date`,
-        ).not.toBeNaN();
-      }
+      // No quoted-date guard here on purpose: the key-order assertion above
+      // already forbids an `effectiveUntil` key in this region entirely, so a
+      // guard below it could never run. The next test asserts that absence
+      // directly, which is the stronger claim.
     }
   });
 
