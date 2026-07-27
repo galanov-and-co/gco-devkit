@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
     --dry-run)  MODE="dry-run" ;;
     --wave)     shift; WAVE="${1:?--wave needs 1 or 2}" ;;
     --repo)     shift; REPOS+=("${1:?--repo needs a repo name}") ;;
-    -h|--help)  sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -98,12 +98,31 @@ normalise() {
                         dismiss_stale_reviews_on_push,
                         require_code_owner_review,
                         require_last_push_approval,
-                        required_review_thread_resolution
+                        required_review_thread_resolution,
+                        # Availability drift is still drift: a `required_reviewers`
+                        # entry appearing makes EVERY pull request unmergeable, and
+                        # restricting `allowed_merge_methods` changes how work lands.
+                        # Both were invisible to this projection until they were
+                        # measured against a mutation battery.
+                        allowed_merge_methods: (.allowed_merge_methods // [] | sort),
+                        required_reviewers: (.required_reviewers // []),
+                        dismissal_restriction_enabled:
+                          (.dismissal_restriction.enabled // false)
                       } end ),
+    # Compared as objects, not bare context strings. `integration_id` unset is the
+    # LOOSER state — any actor with `statuses: write` can post a success status
+    # under this context — so a value appearing (or a pinned one vanishing) has to
+    # be visible here, whichever direction it moves.
     required_checks: ( [ .rules[] | select(.type=="required_status_checks") ] | first
-                       | .parameters.required_status_checks // [] | map(.context) | sort ),
+                       | .parameters.required_status_checks // []
+                       | map({context, integration_id: (.integration_id // null)})
+                       | sort_by(.context) ),
     strict_checks: ( [ .rules[] | select(.type=="required_status_checks") ] | first
-                     | .parameters.strict_required_status_checks_policy // false )
+                     | .parameters.strict_required_status_checks_policy // false ),
+    # This script COMPOSES do_not_enforce_on_create, so leaving it out made it the
+    # one field the tool writes but cannot verify.
+    do_not_enforce_on_create: ( [ .rules[] | select(.type=="required_status_checks") ] | first
+                                | .parameters.do_not_enforce_on_create // false )
   }'
 }
 
@@ -111,8 +130,18 @@ normalise() {
 # The single quotes are deliberate: $__RULESET_NAME below is a jq env lookup, not a
 # shell variable, and must not be expanded by the shell.
 ruleset_id() {
-  __RULESET_NAME="$RULESET_NAME" gh api "repos/$OWNER/$1/rulesets" \
-    --jq '.[] | select(.name == env.__RULESET_NAME) | .id' 2>/dev/null || true
+  local repo="$1" out
+  # NOT `|| true`: on an unreadable repo `gh api --jq` prints its error JSON to
+  # STDOUT, so swallowing the status made `id` the 404 blob, which was then
+  # spliced into the by-id URL. Failing here with the repo name is the whole
+  # point — otherwise `--verify` aborts on the first unreadable repo and never
+  # reports on the rest.
+  if ! out="$(__RULESET_NAME="$RULESET_NAME" gh api "repos/$OWNER/$repo/rulesets" \
+      --jq '.[] | select(.name == env.__RULESET_NAME) | .id' 2>&1)"; then
+    echo "cannot read rulesets for $OWNER/$repo: $out" >&2
+    return 1
+  fi
+  printf '%s' "$out"
 }
 
 live_ruleset() {
@@ -127,7 +156,14 @@ rc=0
 for repo in "${REPOS[@]}"; do
   desired="$(compose "$repo")"
   desired_n="$(printf '%s' "$desired" | normalise)"
-  id="$(ruleset_id "$repo")"
+  # `|| { ...; continue; }` rather than letting `set -e` abort: one unreadable
+  # repo must not stop the other four from being reported on. It still fails
+  # closed — rc becomes 1 and the repo is named.
+  if ! id="$(ruleset_id "$repo")"; then
+    echo "ERROR  $repo — could not read its rulesets (see above)"
+    rc=1
+    continue
+  fi
 
   case "$MODE" in
     verify)
