@@ -1074,12 +1074,3 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
 
   return checks;
 }
-
-/** Flatten the matrix across every scenario — for the matrix-coverage test. */
-export function fullCheckMatrix(
-  scenarios: readonly Scenario[],
-): Map<string, T3Check[]> {
-  const out = new Map<string, T3Check[]>();
-  for (const s of scenarios) out.set(s.slug, scenarioCheckMatrix(s));
-  return out;
-}

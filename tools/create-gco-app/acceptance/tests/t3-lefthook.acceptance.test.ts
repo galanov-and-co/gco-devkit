@@ -1139,9 +1139,19 @@ async function lefthookRunForced(
 
 // ─── Scaffold install ────────────────────────────────────────────────────────
 
-/** Install a scaffold copy (T3 needs a runnable scaffold for the hooks). */
+/**
+ * Install a scaffold copy (T3 needs a runnable scaffold for the hooks).
+ *
+ * No `excludeNodeModules`: this file's scaffolds come from `generateViaCreate` /
+ * `generateViaAdd`, which call `createProject({ install: false })` and then only
+ * `runLockfileOnly` — so the tree has NO `node_modules` to exclude. The flag
+ * filtered a directory that does not exist, and its only effect was to force the
+ * copy down to tier 3 (a filtered copy cannot use `clonefile(2)`), which made
+ * this file print `tier1=0, tier2=0, tier3=4` and read as a tier-selection
+ * failure. The frozen install below is what makes the copy runnable.
+ */
 async function installCopy(source: string, label: string): Promise<string> {
-  const copy = await copyScaffold(source, { label, excludeNodeModules: true });
+  const copy = await copyScaffold(source, { label });
   const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
     cwd: copy,
     timeout: 12 * 60_000,
@@ -1388,11 +1398,19 @@ function hookProtocol(mode: GenerationMode): void {
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
     //
-    // The floors are the merged ones: `origin/main` added the two unconditional
-    // branch guards, taking the table from 14 hooks / 40 dimensions to 16 / 44.
-    // Both halves of this are load-bearing — the create-only wrapper keeps the
-    // trimmed add block from printing a count it does not run, and the raised
-    // floors keep the table from silently losing the branch guards.
+    // The floors are PINNED TO THE MEASURED TABLE — 19 hooks / 57 dimensions,
+    // read off a real collection, not off the merge. `origin/main` carried
+    // `>= 16` / `>= 44` against the same 19/57 table, and `dimensionsFor`
+    // returns 2 per branch-guard spec, so deleting BOTH branch guards gave
+    // 17/53 and stayed green: the floors could not detect the loss they exist
+    // for. Raised rather than deleted because the failure they DO catch — a
+    // hook or a dimension quietly dropped from the table — has no other cover:
+    // `t3-scenario-matrix` compares the scaffolder's EMITTED hooks against the
+    // skeleton list, not against `HOOKS`, and `t1-lefthook-globs`'s
+    // `expectedCommands` check reports absent commands, never extra ones.
+    // Additions do not redden these (correctly — the interpolated test name is
+    // the mechanism for those, and a `>=` keeps a new hook from failing a
+    // guard about losses).
     if (mode === 'create') {
       const totalDimensions = HOOKS.reduce(
         (acc, h) => acc + dimensionsFor(h).length,
@@ -1405,8 +1423,8 @@ function hookProtocol(mode: GenerationMode): void {
           // assertions. We re-state the count here so a careless table edit
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
-          expect(HOOKS.length).toBeGreaterThanOrEqual(16);
-          expect(totalDimensions).toBeGreaterThanOrEqual(44);
+          expect(HOOKS.length).toBeGreaterThanOrEqual(19);
+          expect(totalDimensions).toBeGreaterThanOrEqual(57);
         },
       );
     }
@@ -2417,7 +2435,8 @@ function mobileHookProtocol(mode: GenerationMode): void {
         `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
         () => {
           expect(MOBILE_HOOKS.length).toBe(4);
-          expect(totalDimensions).toBeGreaterThanOrEqual(12);
+          // 14, the measured table — `>= 12` passed with two dimensions gone.
+          expect(totalDimensions).toBeGreaterThanOrEqual(14);
         },
       );
     }

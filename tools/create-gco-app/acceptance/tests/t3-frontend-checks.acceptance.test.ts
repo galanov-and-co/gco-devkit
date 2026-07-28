@@ -134,6 +134,7 @@ import {
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
+  withoutCommandEcho,
 } from '../harness/index.js';
 
 /**
@@ -953,9 +954,18 @@ function frontendChecks(
         result.exitCode,
         `frontend ${name} a11y failed:\n` + result.output.slice(-2500),
       ).toBe(0);
+      // Against the ECHO-STRIPPED output. `pnpm run` prints `$ tsx
+      // scripts/a11y/check-accessibility.ts` before running it, and that single
+      // line satisfies TWO of the three alternatives below — so against the raw
+      // output this §6.4 no-op proof could not fail, however little the check
+      // did. The how-to's "assert attribution on echo-stripped output" rule
+      // exists for exactly this shape: a needle that appears in the command as
+      // well as in its output.
+      const emitted = withoutCommandEcho(result.output);
       expect(
-        /accessib|axe|a11y/i.test(result.output),
-        `frontend ${name} a11y produced no output — possible no-op`,
+        /accessib|axe|a11y/i.test(emitted),
+        `frontend ${name} a11y produced no output — possible no-op:\n` +
+          emitted.slice(-2000),
       ).toBe(true);
     }, 14 * 60_000);
 

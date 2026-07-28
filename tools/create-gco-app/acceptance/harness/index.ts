@@ -222,7 +222,6 @@ export {
   readNewestPageWeightReport,
   pageWeightPage,
   scenarioCheckMatrix,
-  fullCheckMatrix,
   laterInstanceRows,
   rowGate,
   type InstanceBattery,
