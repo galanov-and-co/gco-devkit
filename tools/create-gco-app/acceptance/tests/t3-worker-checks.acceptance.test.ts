@@ -105,6 +105,35 @@ function workerChecks(
   name: string,
 ): void {
   describe(`worker "${name}"`, () => {
+    /**
+     * This instance's SHARED-scaffold codegen prime, run once for the whole
+     * describe. Both Phase-2 tests below (`lint:tsc`, `openapi:codegen:check`)
+     * need `src/generated` populated in the shared scaffold, and their two
+     * calls were byte-identical — the same `@packages/openapi` build plus the
+     * same worker-local `openapi:codegen`, against a scaffold neither test
+     * otherwise writes to. The second call regenerates exactly what the first
+     * produced: duplicated work, not coverage.
+     *
+     * Memoized per INSTANCE, not per file. Each worker generates into its own
+     * `src/generated`, so a memo shared across `api` and `edge` would leave
+     * the second worker's dir empty and its no-op proof asserting on the
+     * first worker's artifacts. The COPY-side calls stay unmemoized for the
+     * same reason: every `withMutatedCopy` copy needs its own prime.
+     *
+     * The rejection is memoized too — a deliberate divergence from the house
+     * pattern in `harness/workspace.ts` (`ensureSuiteRoot` clears its memo on
+     * rejection so a transient `$TMPDIR` failure cannot poison later calls).
+     * That pattern guards a transient `$TMPDIR` operation, where a retry can
+     * legitimately succeed. This is deterministic in-process work: a broken
+     * codegen fails identically every time, so a cleared memo would buy the
+     * second consumer one identical failure — seconds, not minutes. The case
+     * this actually guards is a codegen that HANGS rather than failing fast:
+     * that pays the 8-minute timeout on every caller that re-runs it.
+     */
+    let primedGenerated: Promise<void> | undefined;
+    const primeSharedGenerated = (): Promise<void> =>
+      (primedGenerated ??= populateWorkerGenerated(getScaffold(), name));
+
     // ── build (wrangler dry-run) ─────────────────────────────────────────
     it.skipIf(gate.skip)(
       `build — produces dist/index.js [Phase 2] (${gate.reason})`,
@@ -233,7 +262,7 @@ function workerChecks(
       'lint:tsc — passes after openapi:codegen; visits worker-local files [Phase 2]',
       async () => {
         const scaffold = getScaffold();
-        await populateWorkerGenerated(scaffold, name);
+        await primeSharedGenerated();
 
         const workerLocalDir = path.join(scaffold.projectDir, workerDir(name));
         // Go through the scaffold's own `lint:tsc` script (templates/
@@ -276,6 +305,25 @@ function workerChecks(
             `shape this test catches.\n` +
             `stdout tail:\n${result.stdout.slice(-1500)}`,
         ).toBeGreaterThanOrEqual(srcFiles);
+
+        // …and the count ALONE is not a proof: `srcFiles` counts whatever
+        // `src/` happens to hold, so with an empty `src/generated` both sides
+        // of the comparison shrink together and the row stays green having
+        // typechecked no generated code at all — measured, not theorised.
+        // Pin the generated dir BY NAME so this row cannot pass when codegen
+        // never ran, which is the erosion the header claims it catches.
+        const generatedDir = path.join(workerLocalDir, 'src', 'generated');
+        const listedGenerated = listedWorkerFiles.filter((line) =>
+          line.startsWith(generatedDir),
+        );
+        expect(
+          listedGenerated.length,
+          `worker ${name} lint:tsc listed ${listedWorkerFiles.length} ` +
+            `worker-local file(s) but NONE under src/generated — so this ` +
+            `row is green without codegen having run, the §6.4 vacuous pass ` +
+            `it exists to catch.\n` +
+            `stdout tail:\n${result.stdout.slice(-1500)}`,
+        ).toBeGreaterThan(0);
       },
       14 * 60_000,
     );
@@ -319,8 +367,10 @@ function workerChecks(
         // §6.4 codegen no-op rule — populate this worker's `src/generated`
         // first via the WORKER's OWN `openapi:codegen` (per-worker — each
         // worker shares the `edge.yaml` surface but generates independently);
-        // an empty-vs-empty drift check is a false pass.
-        await populateWorkerGenerated(scaffold, name);
+        // an empty-vs-empty drift check is a false pass. Shared with the
+        // `lint:tsc` Phase-2 test above via `primeSharedGenerated`, which runs
+        // the prime once per instance whichever test reaches it first.
+        await primeSharedGenerated();
         const generated = await countFilesRecursive(
           path.join(
             scaffold.projectDir,

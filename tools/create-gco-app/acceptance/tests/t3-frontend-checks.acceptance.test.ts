@@ -105,6 +105,7 @@ import {
   runCommand,
   Tier,
   withMutatedCopy,
+  type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
 
@@ -232,15 +233,52 @@ function frontendChecks(
     const feDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, frontendDir(name));
 
-    /** Build the frontend once — many checks (a11y, seo, budgets) need dist/. */
-    const ensureBuilt = async (scaffold: GeneratedScaffold): Promise<void> => {
-      const result = await feScript(scaffold, name, 'build', [], 8 * 60_000);
-      if (result.exitCode !== 0) {
-        throw new Error(
-          `frontend ${name} build (prerequisite) failed:\n` +
-            result.output.slice(-2500),
+    /** Memo for {@link ensureBuilt}. Per instance — this `describe` runs twice. */
+    let buildOnce: Promise<void> | undefined;
+
+    /**
+     * Build the frontend once — many checks (a11y, seo, budgets) need dist/.
+     *
+     * **Five call sites** per instance on a Docker-capable host: `a11y`,
+     * `seo:check`, `performance:page-weight` and `performance:lighthouse`
+     * directly, plus `ensureVrtBaselines`. Sites and *reaches* are not the same
+     * count — before `ensureVrtBaselines` was itself memoized, its two callers
+     * made six reaches through five sites; now it is five and five. The Astro
+     * build is deterministic against an unmutated shared scaffold, so every
+     * build after the first is duplicated work, not coverage. The `build`
+     * Phase-2 positive above deliberately does NOT route through here: it is an
+     * assertion about the build, not a prerequisite for one.
+     *
+     * Not a `beforeAll`. A `beforeAll` runs even when every `it` in the
+     * `describe` is skipped, so a gate-skipped host would pay a full Astro build
+     * — measured at 13.7 s cold and 4.2 s warm — to produce nothing.
+     *
+     * The memo caches the REJECTION as well, deliberately diverging from the
+     * house pattern at `harness/workspace.ts:229-237`, which clears its memo on
+     * failure. That pattern guards a transient `$TMPDIR` operation, where a
+     * retry can legitimately succeed. This is deterministic in-process work: a
+     * broken build fails identically every time, so a cleared memo would buy
+     * five identical failures instead of one. A build that HANGS rather than
+     * failing fast pays the 8-minute timeout on each of them — that is the case
+     * this guards, in the phase whose whole purpose is runtime.
+     */
+    const ensureBuilt = (): Promise<void> => {
+      buildOnce ??= (async () => {
+        const result = await feScript(
+          getScaffold(),
+          name,
+          'build',
+          [],
+          8 * 60_000,
         );
-      }
+        if (result.exitCode !== 0) {
+          throw new Error(
+            `frontend ${name} build (prerequisite) failed:\n` +
+              result.output.slice(-2500),
+          );
+        }
+      })();
+      return buildOnce;
     };
 
     // ── build (astro) ────────────────────────────────────────────────────
@@ -484,6 +522,41 @@ function frontendChecks(
       10 * 60_000,
     );
 
+    /** Memo for {@link unitSuiteJson}. Per instance, like `buildOnce`. */
+    let unitSuiteJsonOnce: Promise<CommandResult> | undefined;
+
+    /**
+     * Run the frontend unit suite once under the JSON reporter, and share the
+     * result between the two file-attribution positives below — the `.svelte`
+     * island test and the architecture fitness test. Both ran byte-identical
+     * argv against the same unmutated shared scaffold and then read different
+     * files out of the same reporter payload, so the second run was duplicated
+     * work. Each still makes its own assertions against that payload.
+     *
+     * Deliberately NOT shared with the `--coverage` run further down, even
+     * though `--coverage` is the only argv difference. That flag is what makes
+     * the other run a coverage gate: folding these two onto it would report a
+     * coverage-threshold regression as "the island test was not collected",
+     * pointing the next debugging session at the wrong subsystem entirely.
+     *
+     * Caches the rejection, for the reason spelled out on `ensureBuilt`.
+     */
+    const unitSuiteJson = (): Promise<CommandResult> => {
+      unitSuiteJsonOnce ??= runCommand(
+        'pnpm',
+        [
+          'exec',
+          'vitest',
+          'run',
+          '--config',
+          'vitest.unit.config.ts',
+          '--reporter=json',
+        ],
+        { cwd: feDir(getScaffold()), timeout: 8 * 60_000 },
+      );
+      return unitSuiteJsonOnce;
+    };
+
     // ── test:unit — Svelte island file (file-attributed, NOT suite-wide) ──
     // The `.svelte` compile path of the existing Vitest check. A suite-wide
     // `numTotalTests > 0` (asserted in the block below) stays true even if the
@@ -492,19 +565,7 @@ function frontendChecks(
     it.skipIf(gate.skip)(
       'test:unit — the .svelte island unit test is collected; file tests > 0 [Phase 2]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await runCommand(
-          'pnpm',
-          [
-            'exec',
-            'vitest',
-            'run',
-            '--config',
-            'vitest.unit.config.ts',
-            '--reporter=json',
-          ],
-          { cwd: feDir(scaffold), timeout: 8 * 60_000 },
-        );
+        const result = await unitSuiteJson();
         expect(
           result.exitCode,
           `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
@@ -568,19 +629,7 @@ function frontendChecks(
     it.skipIf(gate.skip)(
       'test:unit — the architecture fitness test is collected & green; file tests > 0 [Phase 2]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await runCommand(
-          'pnpm',
-          [
-            'exec',
-            'vitest',
-            'run',
-            '--config',
-            'vitest.unit.config.ts',
-            '--reporter=json',
-          ],
-          { cwd: feDir(scaffold), timeout: 8 * 60_000 },
-        );
+        const result = await unitSuiteJson();
         expect(
           result.exitCode,
           `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
@@ -708,6 +757,11 @@ function frontendChecks(
     );
 
     // ── test:unit (+coverage) ────────────────────────────────────────────
+    // Its own run, NOT `unitSuiteJson()`. `--coverage` is the sole argv
+    // difference and it is exactly what this row gates: sharing a result with
+    // the two file-attribution positives above would make a coverage-threshold
+    // regression surface as "the island test was not collected". Keep it
+    // separate — the duplicated run is the price of an attributable failure.
     it.skipIf(gate.skip)(
       'test:unit — passes; numTotalTests > 0 [Phase 2]',
       async () => {
@@ -834,7 +888,7 @@ function frontendChecks(
     // ── a11y ─────────────────────────────────────────────────────────────
     it.skipIf(gate.skip)('a11y — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
-      await ensureBuilt(scaffold);
+      await ensureBuilt();
       // Guard against a leaked preview server from a prior a11y run (e.g.
       // the other frontend instance's Phase 2). See `killPort4321` rationale.
       await killPort4321();
@@ -892,7 +946,7 @@ function frontendChecks(
     // ── seo:check ────────────────────────────────────────────────────────
     it.skipIf(gate.skip)('seo:check — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
-      await ensureBuilt(scaffold);
+      await ensureBuilt();
       const result = await feScript(scaffold, name, 'seo:check');
       expect(
         result.exitCode,
@@ -931,7 +985,7 @@ function frontendChecks(
       'performance:page-weight — passes and MEASURED island JS [Phase 2]',
       async () => {
         const scaffold = getScaffold();
-        await ensureBuilt(scaffold);
+        await ensureBuilt();
         const result = await feScript(
           scaffold,
           name,
@@ -1336,38 +1390,52 @@ function frontendChecks(
     const vrtSkip = gate.skip || vrtDocker.skip;
     const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
 
+    const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
+
+    /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
+    let vrtBaselinesOnce: Promise<void> | undefined;
+
     /**
      * Bootstrap baselines via the scaffold's own `vrt:update` script (which
      * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v0`
      * image). Idempotent — a second `--update-snapshots` on already-matching
      * baselines is a no-op. Phase-2 and Phase-3 both call this so the order
      * they run in does not matter.
+     *
+     * Memoized rather than dropped from the Phase-3 caller. Dropping it would
+     * not merely make that negative order-dependent — it would make it VACUOUS.
+     * The negative asserts only `exitCode !== 0`, and with no baselines in the
+     * copy `vrt:check` exits non-zero for "no snapshot to compare against";
+     * that satisfies the assertion whether or not the styled-component change
+     * is ever detected. The negative would pass while testing nothing.
+     *
+     * Caches the rejection, for the reason spelled out on `ensureBuilt`.
      */
-    const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
-    const ensureVrtBaselines = async (
-      scaffold: GeneratedScaffold,
-    ): Promise<void> => {
-      await ensureBuilt(scaffold);
-      const result = await feScript(
-        scaffold,
-        name,
-        'vrt:update',
-        [],
-        16 * 60_000,
-        vrtEnv,
-      );
-      if (result.exitCode !== 0) {
-        throw new Error(
-          `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
+    const ensureVrtBaselines = (): Promise<void> => {
+      vrtBaselinesOnce ??= (async () => {
+        await ensureBuilt();
+        const result = await feScript(
+          getScaffold(),
+          name,
+          'vrt:update',
+          [],
+          16 * 60_000,
+          vrtEnv,
         );
-      }
+        if (result.exitCode !== 0) {
+          throw new Error(
+            `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
+          );
+        }
+      })();
+      return vrtBaselinesOnce;
     };
 
     it.skipIf(vrtSkip)(
       `vrt:check — passes against baseline-matching dist/ [Phase 2] (${vrtReason})`,
       async () => {
         const scaffold = getScaffold();
-        await ensureVrtBaselines(scaffold);
+        await ensureVrtBaselines();
         const result = await feScript(
           scaffold,
           name,
@@ -1389,7 +1457,7 @@ function frontendChecks(
       'vrt:check — fails on a styled-component change [Phase 3]',
       async () => {
         const scaffold = getScaffold();
-        await ensureVrtBaselines(scaffold);
+        await ensureVrtBaselines();
         const result = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
@@ -1423,7 +1491,7 @@ function frontendChecks(
       'performance:lighthouse — runs [Phase 2, no-op only — §6.3 no clean negative]',
       async () => {
         const scaffold = getScaffold();
-        await ensureBuilt(scaffold);
+        await ensureBuilt();
         const result = await feScript(
           scaffold,
           name,

@@ -40,6 +40,7 @@ import {
   Tier,
   withMutatedCopy,
   goDir,
+  type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
 
@@ -113,6 +114,60 @@ async function installGoTools(): Promise<NodeJS.ProcessEnv> {
     }
   }
   return env;
+}
+
+/**
+ * The SHARED scaffold's root `openapi:codegen` — the `test-cover` Phase-2
+ * precondition — run once per scaffold instead of once per Go instance.
+ *
+ * Both instances prime with the SAME invocation: same argv, same cwd
+ * (`scaffold.projectDir`, the project ROOT, not the component dir), and the
+ * same env object — `goChecks` is registered twice with the same `() => env`
+ * closure, and the instance `name` is not part of the command. The root script
+ * is project-wide, so the second execution regenerates exactly what the first
+ * produced.
+ *
+ * Memoized across INSTANCES (module scope), unlike `t3-worker-checks`'s
+ * per-worker prime: that one runs the WORKER's own `openapi:codegen` and
+ * writes a component-local `src/generated`, so it must not be shared. This one
+ * is project-wide, so a per-instance memo would dedupe nothing. Keyed by
+ * project dir so a copy or a second scaffold can never read this result.
+ *
+ * A non-zero exit is NOT a rejection — `runCommand` resolves with the exit
+ * code — so every caller still asserts a real `exitCode`, never an
+ * `undefined` that would quietly pass. It resolves on a TIMEOUT too
+ * (`timedOut: true`), so both expensive cases — a codegen that breaks, and one
+ * that HANGS for the full 12 minutes — are shared by this memo whatever its
+ * rejection policy. The only rejection it can hold is a spawn failure (no
+ * `pnpm` on PATH), which fails in microseconds and, with two callers, would
+ * cost one identical retry. It is memoized for consistency with the sibling
+ * memo in `t3-worker-checks`, whose helper DOES throw on a non-zero exit and
+ * where the divergence from `harness/workspace.ts`'s `ensureSuiteRoot` carries
+ * real weight; here it is near-moot, and saying so beats implying a cost that
+ * is not there.
+ */
+const rootCodegenByProjectAndPath = new Map<string, Promise<CommandResult>>();
+
+function primeRootCodegen(
+  scaffold: GeneratedScaffold,
+  env: NodeJS.ProcessEnv,
+): Promise<CommandResult> {
+  // Key on the PATH as well as the project dir. Both callers close over the
+  // same `env` today — assigned once in the outer `beforeAll` — but that is a
+  // prose invariant, and a future caller passing a different PATH (a
+  // different Go toolchain, say) would otherwise be handed this result
+  // silently. `\0` cannot occur in either component, so the two fields cannot
+  // run together into a colliding key.
+  const key = `${scaffold.projectDir}\0${env['PATH'] ?? ''}`;
+  const memoized = rootCodegenByProjectAndPath.get(key);
+  if (memoized) return memoized;
+  const started = runCommand('pnpm', ['run', 'openapi:codegen'], {
+    cwd: scaffold.projectDir,
+    env: { ...process.env, PATH: env['PATH'] ?? '' },
+    timeout: 12 * 60_000,
+  });
+  rootCodegenByProjectAndPath.set(key, started);
+  return started;
 }
 
 /**
@@ -276,7 +331,18 @@ function goChecks(
               env: { ...process.env, PATH: env["PATH"] ?? '' },
               timeout: 12 * 60_000,
             });
-            void gen;
+            // The prime is a PRECONDITION, not a side quest: it establishes
+            // the canonical baseline the mutation then staleness-breaks. A
+            // discarded exit code lets a failed codegen leave pkg/api stale
+            // on its own, so `openapi-codegen-check` fails for a reason the
+            // mutation did not cause and the negative passes vacuously.
+            expect(
+              gen.exitCode,
+              `go ${name} openapi:codegen must succeed before the stale-` +
+                `pkg/api mutation — without a current baseline this negative ` +
+                `cannot attribute its failure to the mutation:\n` +
+                gen.output.slice(-2000),
+            ).toBe(0);
             await mutations.mutateGoCodegenStale(copy, name);
             return runCommand('make', ['openapi-codegen-check'], {
               cwd: path.join(copy, goDir(name)),
@@ -301,13 +367,16 @@ function goChecks(
       async () => {
         const scaffold = getScaffold();
         // openapi codegen first so pkg/api compiles (the Go handler depends
-        // on generated types).
-        const gen = await runCommand('pnpm', ['run', 'openapi:codegen'], {
-          cwd: scaffold.projectDir,
-          env: { ...process.env, PATH: getEnv()["PATH"] ?? '' },
-          timeout: 12 * 60_000,
-        });
-        void gen;
+        // on generated types). Shared with the other Go instance via
+        // `primeRootCodegen` — same argv, same cwd, same env, one execution.
+        const gen = await primeRootCodegen(scaffold, getEnv());
+        expect(
+          gen.exitCode,
+          `go ${name} openapi:codegen must succeed — pkg/api has to be ` +
+            `regenerated for the component to compile, so a swallowed ` +
+            `failure here surfaces as an unrelated test-cover error:\n` +
+            gen.output.slice(-2000),
+        ).toBe(0);
         const result = await make(scaffold, 'test-cover', 10 * 60_000);
         expect(
           result.exitCode,
@@ -333,7 +402,17 @@ function goChecks(
             env: { ...process.env, PATH: env["PATH"] ?? '' },
             timeout: 12 * 60_000,
           });
-          void gen;
+          // Same precondition as the Phase-2 positive: pkg/api must compile
+          // before the injected test failure means anything. Swallowing the
+          // exit code lets a compile failure read as the caught defect — the
+          // negative goes green having never run the failing test.
+          expect(
+            gen.exitCode,
+            `go ${name} openapi:codegen must succeed before the failing-test ` +
+              `mutation — otherwise test-cover fails to COMPILE and this ` +
+              `negative passes for the wrong reason:\n` +
+              gen.output.slice(-2000),
+          ).toBe(0);
           await mutations.mutateGoTestFail(copy, name);
           return runCommand('make', ['test-cover'], {
             cwd: path.join(copy, goDir(name)),
@@ -361,7 +440,16 @@ function goChecks(
               env: { ...process.env, PATH: env["PATH"] ?? '' },
               timeout: 12 * 60_000,
             });
-            void gen;
+            // The coverage-drop assertion below pins the failure to the
+            // coverage gate, but a failed prime would still exit non-zero on
+            // a COMPILE error — and `make test-cover` prints "coverage" in
+            // its own command echo either way. Assert the precondition.
+            expect(
+              gen.exitCode,
+              `go ${name} openapi:codegen must succeed before the coverage-` +
+                `drop mutation — a non-compiling pkg/api fails test-cover ` +
+                `without ever measuring coverage:\n` + gen.output.slice(-2000),
+            ).toBe(0);
             await mutations.mutateGoCoverageDrop(copy, name);
             return runCommand('make', ['test-cover'], {
               cwd: path.join(copy, goDir(name)),
