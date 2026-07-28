@@ -125,6 +125,19 @@ const SKIP_CHECKS = new Set<string>([
   'stack:up',
 ]);
 
+/**
+ * How many `it` slots the §6.6 execution loop registers.
+ *
+ * Read by BOTH the loop and the ceiling asserted in the extraction test, so the
+ * two cannot drift: as separate literals, lowering the loop without lowering
+ * the ceiling would silently stop executing the surplus steps while the ceiling
+ * still permitted them.
+ *
+ * Fixed rather than `steps.length` because vitest registers rows at COLLECTION,
+ * before `beforeAll` has discovered anything.
+ */
+const CI_STEP_SLOTS = 40;
+
 /** One discovered CI step other coverage in the suite leans on. */
 interface RequiredCiStep {
   /** The `${kind}:${check}:${dir}` key `ciStepsToRun` dedupes on. */
@@ -345,15 +358,20 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
           `shrinks. Discovered:\n  ` +
           [...discovered].sort().join('\n  '),
       ).toEqual([]);
-      // The mirror of that hole: the loop below registers a FIXED 40 slots, so
-      // a 41st discovered step would never be executed and nothing would say
-      // so. One line, because the failure is as silent as the shrinking one.
+      // The mirror of that hole: the loop below registers a FIXED number of
+      // slots, so a step beyond the last one would never be executed and
+      // nothing would say so. Both this ceiling and the loop read the SAME
+      // constant deliberately — as two literals they can drift, and the
+      // dangerous direction is silent: lower the loop for runtime, forget the
+      // ceiling, and the surplus slots stop executing while the ceiling still
+      // permits them. That is this hole reintroduced by an edit that looks
+      // unrelated. (Raising the loop and forgetting the ceiling fails loudly.)
       expect(
         steps.length,
         `the §6.6 discovery produced ${steps.length} steps but the loop below ` +
-          `registers only 40 slots — the surplus steps are silently never ` +
-          `executed. Raise the slot count.`,
-      ).toBeLessThanOrEqual(40);
+          `registers only ${CI_STEP_SLOTS} slots — the surplus steps are ` +
+          `silently never executed. Raise CI_STEP_SLOTS.`,
+      ).toBeLessThanOrEqual(CI_STEP_SLOTS);
       console.log(
         `[§6.6] T3 will execute ${steps.length} distinct CI step(s):\n` +
           steps
@@ -365,7 +383,7 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
 
   // One `it` per distinct CI step — each EXECUTES the step CI runs and asserts
   // exit 0. Generated lazily after `beforeAll`; vitest runs the body then.
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < CI_STEP_SLOTS; i++) {
     it.skipIf(gate.skip)(
       `§6.6 — CI step #${i + 1} executes and passes`,
       async () => {
