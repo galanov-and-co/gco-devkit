@@ -399,19 +399,37 @@ describe('T3 — scenario→check matrix (§6.7 deliverable) [T3]', () => {
 });
 
 // ── (4)(5)(6) — assertions that need a generated scaffold ──────────────────
+/**
+ * The scenarios this describe generates — ONE list, consumed by both the
+ * per-scenario emission assertions and the lefthook comparison below, so a
+ * scenario cannot be generated without its `lefthook.yml` being compared.
+ *
+ * `mobile-only` is here for the LEFTHOOK comparison specifically: it is the
+ * only scenario in this list carrying a mobile component. Without it,
+ * `LEFTHOOK_COMPONENT_HOOKS.mobile` (`harness/t3.ts`) was the one matrix family
+ * never compared against a real emitted `lefthook.yml` — measured, by mutation:
+ * appending a hook the scaffolder never emits to that family left this file
+ * 41/41 GREEN. `t1-lefthook-globs`'s `mobile-only` `expectedCommands` pins the
+ * SCAFFOLD's hooks (create vs add), not the matrix's declaration of them, so it
+ * is not a cover for this.
+ */
+const GENERATED_SLUGS = [
+  'multi-worker',
+  'multi-frontend',
+  'multi-go',
+  'multi-schema-d1',
+  'multi-postgres',
+  'mobile-only',
+] as const;
+
 describe('T3 — per-instance emission (§6.7) [T3]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
 
   beforeAll(async () => {
-    // `multi-postgres` carries the F5 property (two postgres DBs); the rest
-    // carry the per-instance CI-emission one. All generate-only — no install.
-    for (const slug of [
-      'multi-worker',
-      'multi-frontend',
-      'multi-go',
-      'multi-schema-d1',
-      'multi-postgres',
-    ]) {
+    // `multi-postgres` carries the F5 property (two postgres DBs); `mobile-only`
+    // the mobile lefthook family; the rest the per-instance CI-emission one.
+    // All generate-only — no install.
+    for (const slug of GENERATED_SLUGS) {
       scaffolds.set(
         slug,
         await generateViaCreate(scenarioFor(slug), { generateLockfile: false }),
@@ -530,13 +548,7 @@ describe('T3 — per-instance emission (§6.7) [T3]', () => {
   });
 
   // ── (6) the lefthook family versus the emitted lefthook.yml ─────────────
-  for (const slug of [
-    'multi-worker',
-    'multi-frontend',
-    'multi-go',
-    'multi-schema-d1',
-    'multi-postgres',
-  ]) {
+  for (const slug of GENERATED_SLUGS) {
     it(`${slug} — the matrix's lefthook family matches the emitted lefthook.yml`, async () => {
       // The one part of the matrix that can be checked against the scaffolder's
       // real output rather than against a pinned table: `lefthook.yml` names

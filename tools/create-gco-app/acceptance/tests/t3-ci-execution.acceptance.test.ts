@@ -125,6 +125,48 @@ const SKIP_CHECKS = new Set<string>([
   'stack:up',
 ]);
 
+/** One discovered CI step other coverage in the suite leans on. */
+interface RequiredCiStep {
+  /** The `${kind}:${check}:${dir}` key `ciStepsToRun` dedupes on. */
+  readonly key: string;
+  /** What loses its cover if the discovery stops producing this step. */
+  readonly why: string;
+}
+
+/**
+ * CI steps this suite DEPENDS ON being discovered, pinned by MEMBERSHIP.
+ *
+ * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
+ * POSITIVES against exactly one surviving cover — `make quality` @
+ * `server/worker`, whose target chains all three
+ * (`templates/components/go/Makefile.eta`: `quality: fmt-check lint
+ * openapi-codegen-check test-cover build`). That cover could disappear without
+ * anything going red: a workflow shape change, `resolveStepDirs` no longer
+ * resolving `server/worker` out of `releasePkgs`, or a classifier change drops
+ * the step, `steps.length` falls, the only other floor (`> 0`) still holds, and
+ * all 40 execution slots below pass — leaving those three properties with zero
+ * cover anywhere in the suite, green. Measured, by mutation: with the step
+ * filtered out of the discovery this file stayed GREEN before this pin existed.
+ *
+ * MEMBERSHIP, never index or count: the discovered list legitimately reorders
+ * and grows whenever a workflow gains or loses a script-bearing step, so an
+ * order- or length-based assertion would be brittle in the wrong way. Same
+ * shape as `rows.assertComplete()` and `hooksFor`'s collection throw.
+ */
+const REQUIRED_STEPS: readonly RequiredCiStep[] = [
+  {
+    key: 'make:quality:server/worker',
+    why:
+      "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
+      'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
+      'instance-specific to `server/worker`',
+  },
+  {
+    key: 'make:quality:server/api',
+    why: "the first Go instance's aggregate quality target",
+  },
+];
+
 /**
  * Resolve the distinct script/make CI steps for a scaffold.
  *
@@ -288,6 +330,30 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
         steps.length,
         `no script-bearing CI steps extracted from the full-multi-stack scaffold`,
       ).toBeGreaterThan(0);
+      // Membership of the steps other coverage decisions rest on — see
+      // REQUIRED_STEPS. `steps.length > 0` above is a floor, not a cover: it
+      // holds just as well after the list loses a step.
+      const discovered = new Set(
+        steps.map((s) => `${s.kind}:${s.check}:${s.dir}`),
+      );
+      const missing = REQUIRED_STEPS.filter((r) => !discovered.has(r.key));
+      expect(
+        missing.map((r) => `${r.key} — ${r.why}`),
+        `the §6.6 discovery no longer produces ${missing.length} CI step(s) ` +
+          `that coverage elsewhere in this suite depends on, and NOTHING ELSE ` +
+          `WOULD HAVE GONE RED: the execution slots below pass when the list ` +
+          `shrinks. Discovered:\n  ` +
+          [...discovered].sort().join('\n  '),
+      ).toEqual([]);
+      // The mirror of that hole: the loop below registers a FIXED 40 slots, so
+      // a 41st discovered step would never be executed and nothing would say
+      // so. One line, because the failure is as silent as the shrinking one.
+      expect(
+        steps.length,
+        `the §6.6 discovery produced ${steps.length} steps but the loop below ` +
+          `registers only 40 slots — the surplus steps are silently never ` +
+          `executed. Raise the slot count.`,
+      ).toBeLessThanOrEqual(40);
       console.log(
         `[§6.6] T3 will execute ${steps.length} distinct CI step(s):\n` +
           steps
@@ -304,8 +370,14 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
       `§6.6 — CI step #${i + 1} executes and passes`,
       async () => {
         if (i >= steps.length) {
-          // Fewer than 40 steps — this slot is a no-op (the count is asserted
-          // separately above). Mark it explicitly so the run output is honest.
+          // Fewer than 40 steps — this slot executes nothing. The `expect`
+          // below is a tautology inside its own guard, deliberately: the slot
+          // exists only so the registered count is static across runs (vitest
+          // registers rows at collection, before `beforeAll` has discovered
+          // them). It asserts NOTHING about coverage. What keeps the list from
+          // shrinking silently is REQUIRED_STEPS' membership pin, and what
+          // keeps it from outgrowing these 40 slots is the ceiling asserted
+          // alongside it — neither is here.
           expect(i).toBeGreaterThanOrEqual(steps.length);
           return;
         }
