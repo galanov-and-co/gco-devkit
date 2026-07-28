@@ -44,8 +44,15 @@ export interface CheckSpec {
    * the check then needs its dependencies. Set this ONLY for a check that
    * provably never reads `node_modules` — `scan:osv` is the case that
    * motivated it: it resolves everything from lockfiles, respects
-   * `.gitignore`, and never walks `node_modules`, so copying it costs ~30
-   * minutes and 1.7 GB per run while changing nothing about the result.
+   * `.gitignore`, and never walks `node_modules`.
+   *
+   * MEASURED, and the trade is no longer what it was. A filtered copy moves
+   * ~501 files instead of 172,278 and takes ~0.15 s; a full copy takes ~15 s
+   * on the tier-1 ladder. So this saves seconds per site, not the minutes it
+   * once did — the figure this comment used to carry predated `copyScaffold`'s
+   * tier ladder. It also FORCES tier 3, because the filter is an `fs.cp`
+   * callback and no shell tier has an equivalent, so a filtered copy is
+   * unaffected by which tier the host would otherwise select.
    */
   readonly excludeNodeModules?: boolean;
 }
