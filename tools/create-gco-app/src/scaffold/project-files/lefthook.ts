@@ -246,9 +246,14 @@ export interface UpdateLefthookOptions {
  * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
  *
- * The skeleton's `secret-scan` (pre-commit), `gco-doctor` (pre-push) and
- * `commitlint` (commit-msg) are unconditional — never introduced by a component —
- * and stay in the `.eta`.
+ * The skeleton's `prevent-commit-to-main` and `secret-scan` (pre-commit),
+ * `prevent-push-to-main` and `gco-doctor` (pre-push), and `commitlint` (commit-msg)
+ * are unconditional — never introduced by a component — and stay in the `.eta`.
+ *
+ * The two branch guards belong there specifically because they are project-wide and
+ * unconditional: routed through this function instead, they would only ever be written
+ * on the call that adds a component, so a project that never gains one would be born
+ * with `main` unguarded.
  *
  * Introduce-on-add contract: each hook is added exactly once on the introducing call.
  * Dedup-by-name in `appendHooks` then preserves user edits/deletions on later calls —

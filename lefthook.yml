@@ -4,6 +4,26 @@
 pre-commit:
   parallel: true
   commands:
+    # Refuses a commit made directly on `main`. The server-side ruleset already blocks a
+    # direct push, but it blocks it AFTER the work is committed; this fails at the moment
+    # the mistake is made, while `git switch -c` still costs nothing.
+    #
+    # POSIX `sh`, not bash — and that is load-bearing rather than tidiness. Lefthook runs
+    # every command through `sh` (measured: `$0` is `sh`). On macOS `/bin/sh` is bash in
+    # POSIX mode, so a `[[ ]]` form works and looks fine. On Ubuntu, `/bin/sh` is dash,
+    # where `[[` is not a builtin: measured under dash, that form prints `[[: not found`
+    # to stderr, takes the false branch, and exits **0** — reporting GREEN while letting
+    # the commit through. A guard that cannot fail is the exact defect this work exists
+    # to eliminate.
+    prevent-commit-to-main:
+      run: |
+        branch=$(git branch --show-current)
+        if [ "$branch" = "main" ]; then
+          echo "prevent-commit-to-main: refusing to commit directly on main"
+          echo "  create a branch first:  git switch -c feat/<slug>"
+          exit 1
+        fi
+
     # Project-wide, and deliberately without a `glob`: a credential can land in any
     # file, so any path filter here would let the leaking commit through untouched.
     #
@@ -28,3 +48,17 @@ commit-msg:
     # commitlint is left to guess the file from its own default lookup.
     commitlint:
       run: npx commitlint --edit {1}
+
+pre-push:
+  parallel: true
+  commands:
+    # Refuses a push made while `main` is checked out. See prevent-commit-to-main for why
+    # this is POSIX `sh` and not a `[[ ]]` form — under dash that exits 0 and guards nothing.
+    prevent-push-to-main:
+      run: |
+        branch=$(git branch --show-current)
+        if [ "$branch" = "main" ]; then
+          echo "prevent-push-to-main: refusing to push while on main"
+          echo "  push from a branch instead:  git switch -c feat/<slug>"
+          exit 1
+        fi

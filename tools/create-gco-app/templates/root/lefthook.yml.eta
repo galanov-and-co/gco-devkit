@@ -3,8 +3,9 @@
 glob_matcher: gobwas
 
 # Static skeleton. It carries exactly the UNCONDITIONAL hooks — the ones every project has
-# from birth, whatever components it does or does not gain: `secret-scan` (pre-commit),
-# `gco-doctor` (pre-push) and `commitlint` (commit-msg).
+# from birth, whatever components it does or does not gain: `prevent-commit-to-main` and
+# `secret-scan` (pre-commit), `prevent-push-to-main` and `gco-doctor` (pre-push), and
+# `commitlint` (commit-msg).
 #
 # Everything CONDITIONAL is the single responsibility of `updateLefthook`
 # (src/scaffold/project-files/lefthook.ts), which appends it as components are scaffolded —
@@ -15,6 +16,25 @@ glob_matcher: gobwas
 pre-commit:
   parallel: true
   commands:
+    # Refuses a commit made directly on `main`. Project-wide and unconditional, so it
+    # belongs here rather than in `updateLefthook` — a project that never gains a
+    # component would otherwise be born unguarded.
+    #
+    # POSIX `sh`, not bash, and that is load-bearing rather than tidiness. Lefthook runs
+    # every command through `sh` (measured: `$0` is `sh`). On macOS `/bin/sh` is bash in
+    # POSIX mode, so a `[[ ]]` form works and looks correct. On Ubuntu — every CI runner —
+    # `/bin/sh` is dash, where `[[` is not a builtin: measured under dash, that form prints
+    # `[[: not found` to stderr, takes the false branch and exits **0**, reporting GREEN
+    # while letting the commit through.
+    prevent-commit-to-main:
+      run: |
+        branch=$(git branch --show-current)
+        if [ "$branch" = "main" ]; then
+          echo "prevent-commit-to-main: refusing to commit directly on main"
+          echo "  create a branch first:  git switch -c feat/<slug>"
+          exit 1
+        fi
+
     # Project-wide, and deliberately WITHOUT a `glob`: a credential can land in any file,
     # so any path filter here would let the leaking commit through untouched.
     #
@@ -30,6 +50,16 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
+    # See prevent-commit-to-main above for why this is POSIX `sh` and not a `[[ ]]` form.
+    prevent-push-to-main:
+      run: |
+        branch=$(git branch --show-current)
+        if [ "$branch" = "main" ]; then
+          echo "prevent-push-to-main: refusing to push while on main"
+          echo "  push from a branch instead:  git switch -c feat/<slug>"
+          exit 1
+        fi
+
     gco-doctor:
       run: pnpm exec gco-doctor
 
