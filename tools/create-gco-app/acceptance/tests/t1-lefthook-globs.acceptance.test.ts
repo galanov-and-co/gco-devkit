@@ -332,6 +332,16 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       'secret-scan',
       'gco-doctor',
       'commitlint',
+      // The branch guards (`4161db8`). Added by hand because this list is a
+      // hand-written literal and `assertComparisonHasTeeth` is ONE-DIRECTIONAL
+      // — it reports commands that are absent, never ones that are extra — so
+      // two new skeleton hooks could not have reddened it. The create-vs-add
+      // `toEqual` stayed green through the merge too, correctly: a symmetric
+      // addition to both modes is not drift. Nothing here would have caught
+      // this; only `t3-scenario-matrix`'s comparison against the emitted file
+      // did, which is why that one is the guard to watch for skeleton changes.
+      'prevent-commit-to-main',
+      'prevent-push-to-main',
     ],
   });
 
@@ -350,6 +360,16 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       'secret-scan',
       'gco-doctor',
       'commitlint',
+      // The branch guards (`4161db8`). Added by hand because this list is a
+      // hand-written literal and `assertComparisonHasTeeth` is ONE-DIRECTIONAL
+      // — it reports commands that are absent, never ones that are extra — so
+      // two new skeleton hooks could not have reddened it. The create-vs-add
+      // `toEqual` stayed green through the merge too, correctly: a symmetric
+      // addition to both modes is not drift. Nothing here would have caught
+      // this; only `t3-scenario-matrix`'s comparison against the emitted file
+      // did, which is why that one is the guard to watch for skeleton changes.
+      'prevent-commit-to-main',
+      'prevent-push-to-main',
     ],
   });
 });

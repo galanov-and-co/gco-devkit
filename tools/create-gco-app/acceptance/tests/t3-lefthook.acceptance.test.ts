@@ -114,6 +114,9 @@ import {
   gitCommit,
   gitPush,
   gitStage,
+  WORK_BRANCH,
+  gitSwitchToMain,
+  gitSwitchToWorkBranch,
   initGitScaffold,
   isStaged,
   lefthookRunCommand,
@@ -298,6 +301,23 @@ interface HookSpec {
    * `registerGloblessPreCommitTests` for the exemption in full.
    */
   readonly globlessPreCommit?: boolean;
+  /**
+   * For the two UNCONDITIONAL branch guards (`prevent-commit-to-main`,
+   * `prevent-push-to-main`). Their protocol is not FIRES/BLOCKS against a
+   * payload — the guard's subject is the CHECKED-OUT BRANCH, so the two legs
+   * are BLOCKS-ON-MAIN and NO-OP-ON-BRANCH, run from the same fixture with
+   * nothing but `git switch` between them.
+   *
+   * `banner` is the guard's own first line. It is asserted on the BLOCKS leg so
+   * that an unrelated non-zero exit — a missing `git`, a lefthook schema error,
+   * a renamed command — cannot satisfy the assertion. Under dash, the bash
+   * `[[ ]]` form of this guard exits **0** and prints nothing, so a bare
+   * `exitCode !== 0` check would have passed the guard that shipped broken.
+   */
+  readonly branchGuard?: {
+    readonly hook: 'pre-commit' | 'pre-push';
+    readonly banner: string;
+  };
   /**
    * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
@@ -897,6 +917,25 @@ const HOOKS: readonly HookSpec[] = [
       },
     },
   },
+  // ── branch guards (unconditional, from the static skeleton) ───────────────
+  {
+    name: 'prevent-commit-to-main',
+    kind: 'pre-commit',
+    description: 'refuses a commit made directly on main',
+    branchGuard: {
+      hook: 'pre-commit',
+      banner: 'prevent-commit-to-main: refusing to commit directly on main',
+    },
+  },
+  {
+    name: 'prevent-push-to-main',
+    kind: 'pre-push',
+    description: 'refuses a push made while on main',
+    branchGuard: {
+      hook: 'pre-push',
+      banner: 'prevent-push-to-main: refusing to push while on main',
+    },
+  },
   // ── globless pre-commit: secret-scan ───────────────────────────────────────
   {
     name: 'secret-scan',
@@ -1044,12 +1083,14 @@ function hooksFor(
  *   (+ STAGE_FIXED when `stageFixed`)
  * - pre-push globless (gco-doctor): FIRES + BLOCKS (NO-OP-SAFE is N/A)
  * - pre-commit globless (secret-scan): FIRES + BLOCKS (NO-OP-SAFE is N/A)
+ * - branch guards: BLOCKS-ON-MAIN + NO-OP-ON-BRANCH (the branch IS the subject)
  * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass / bad MERGE — 3)
  */
 function dimensionsFor(spec: HookSpec): readonly string[] {
   if (spec.kind === 'commit-msg') {
     return ['commit-msg-bad', 'commit-msg-good', 'commit-msg-bad-merge'];
   }
+  if (spec.branchGuard) return ['blocks-on-main', 'no-op-on-branch'];
   if (spec.globlessPrePush) return ['fires', 'blocks'];
   if (spec.globlessPreCommit) return ['fires', 'blocks'];
   const dims = ['fires', 'blocks', 'no-op-safe'];
@@ -1139,10 +1180,27 @@ async function resetWorktree(worktree: string): Promise<void> {
       `per-hook reset failed: git clean -fd (exit ${clean.exitCode}):\n${clean.output}`,
     );
   }
-  // Also delete anything that origin received in a prior pre-push test — we
-  // never want a pre-push BLOCKS test to land commits on `origin` and then the
-  // next BLOCKS test see "Everything up-to-date" instead of the expected push.
-  // (gitPush's `-u origin main` will re-create the upstream as needed.)
+  // Delete anything origin received in a prior pre-push test. This comment has
+  // been here since the file was written, describing a cleanup THAT WAS NEVER
+  // IMPLEMENTED — there was no code under it. It matters now: a pre-push BLOCKS
+  // leg that finds origin already up to date gets "Everything up-to-date" and
+  // exit 0 from git WITHOUT the pre-push hook ever firing, which reads exactly
+  // like a guard that failed to block.
+  //
+  // Done against the bare repo directly, never `git push --delete`: a delete
+  // push runs the pre-push hook, which is the thing under test.
+  const remote = await git(worktree, ['remote', 'get-url', 'origin']);
+  if (remote.exitCode === 0) {
+    const bare = remote.stdout.trim();
+    const refs = await git(bare, [
+      'for-each-ref',
+      '--format=%(refname)',
+      'refs/heads',
+    ]);
+    for (const ref of refs.stdout.split('\n').map((r) => r.trim())) {
+      if (ref) await git(bare, ['update-ref', '-d', ref]);
+    }
+  }
 }
 
 // ─── Per-entry-point hook protocol ───────────────────────────────────────────
@@ -1249,12 +1307,23 @@ function hookProtocol(mode: GenerationMode): void {
         // drift would leave an add-built scaffold short. Deliberately the WHOLE
         // table in both modes, NOT `hooksFor(...)`: after the add-path trim this
         // is the only place in T3 where an add-built scaffold is checked for the
-        // 16 hooks it no longer executes.
+        // hooks it no longer executes.
+        //
+        // The declaration must be UNCOMMENTED. A substring check on `name:`
+        // is satisfied by `#    prevent-commit-to-main:`, and that is not a
+        // hypothetical shape: it is precisely how both branch guards sat
+        // disabled in gco-iam's lefthook.yml for the repo's whole life, while
+        // reading at a glance as though they were configured. So the assertion
+        // is anchored to a line whose first non-space character is the hook
+        // name itself.
         const expected = HOOKS.map((h) => h.name);
         for (const hook of expected) {
+          const declared = new RegExp(`^[ \\t]*${hook}:[ \\t]*$`, 'm').test(
+            lefthook,
+          );
           expect(
-            lefthook.includes(`${hook}:`),
-            `${mode}-built lefthook.yml is missing hook "${hook}" (D7 drift)`,
+            declared,
+            `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (D7 drift, or the hook is commented out)`,
           ).toBe(true);
         }
       },
@@ -1275,6 +1344,8 @@ function hookProtocol(mode: GenerationMode): void {
         if (spec.kind === 'commit-msg' && spec.commitMsg) {
           registerCommitMsgTests(() => worktree, spec, spec.commitMsg);
           registerCommitMsgMergeTest(() => worktree, spec, spec.commitMsg);
+        } else if (spec.branchGuard) {
+          registerBranchGuardTests(() => worktree, spec, spec.branchGuard);
         } else if (spec.globlessPrePush) {
           registerGloblessPrePushTests(() => worktree, spec);
         } else if (spec.globlessPreCommit) {
@@ -1285,6 +1356,21 @@ function hookProtocol(mode: GenerationMode): void {
             () => scaffold.projectDir,
             spec,
             spec.fixture,
+          );
+        } else {
+          // A spec matching NO branch registered ZERO tests while still counting
+          // toward `totalDimensions` below — so the meta-assertion could not see
+          // it and the suite reported the same green with the hook unexercised.
+          // That is step 7.9's own named hazard, one level up: the registrar is
+          // itself a gate, and a gate that silently does nothing is the defect
+          // class this suite exists to catch. Throw at COLLECTION time so the
+          // failure is loud and cannot be mistaken for a passing file.
+          throw new Error(
+            `t3-lefthook: HookSpec "${spec.name}" (kind ${spec.kind}) matches no ` +
+              `registrar — it declares none of commitMsg / branchGuard / ` +
+              `globlessPrePush / globlessPreCommit / fixture, so it would ` +
+              `register ZERO tests while still counting toward totalDimensions. ` +
+              `Give it a protocol, or add a registrar for its shape.`,
           );
         }
       });
@@ -1301,6 +1387,12 @@ function hookProtocol(mode: GenerationMode): void {
     // mode-aware version would assert `1 >= 1`, which is the trim restating
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
+    //
+    // The floors are the merged ones: `origin/main` added the two unconditional
+    // branch guards, taking the table from 14 hooks / 40 dimensions to 16 / 44.
+    // Both halves of this are load-bearing — the create-only wrapper keeps the
+    // trimmed add block from printing a count it does not run, and the raised
+    // floors keep the table from silently losing the branch guards.
     if (mode === 'create') {
       const totalDimensions = HOOKS.reduce(
         (acc, h) => acc + dimensionsFor(h).length,
@@ -1313,8 +1405,8 @@ function hookProtocol(mode: GenerationMode): void {
           // assertions. We re-state the count here so a careless table edit
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
-          expect(HOOKS.length).toBeGreaterThanOrEqual(14);
-          expect(totalDimensions).toBeGreaterThanOrEqual(40);
+          expect(HOOKS.length).toBeGreaterThanOrEqual(16);
+          expect(totalDimensions).toBeGreaterThanOrEqual(44);
         },
       );
     }
@@ -1664,6 +1756,243 @@ function registerGloblessPrePushTests(
  *    fail-closed pre-flight aborted, which is the opposite failure and exits
  *    non-zero too).
  */
+/**
+ * §6.5 for the two UNCONDITIONAL branch guards.
+ *
+ * Their subject is the checked-out branch, not a payload, so the protocol is a
+ * pair run from the SAME fixture with nothing but `git switch` between the legs:
+ *
+ *  - BLOCKS-ON-MAIN  — on `main`, the guard exits non-zero AND prints its own
+ *    banner. The banner assertion is the anti-vacuity half and it is not
+ *    decorative: the bash `[[ ]]` form of this guard exits **0** under dash
+ *    (Ubuntu's `/bin/sh`, i.e. every CI runner) while printing `[[: not found`,
+ *    so a bare `exitCode !== 0` check accepts a guard that guards nothing. Any
+ *    other non-zero exit — missing `git`, a lefthook schema error, a renamed
+ *    command — also fails to produce the banner.
+ *  - NO-OP-ON-BRANCH — back on `WORK_BRANCH`, the same invocation exits 0. This
+ *    is what proves the guard is scoped to `main` rather than blocking all work,
+ *    which is the other way this guard can be wrong.
+ *
+ * The fixture is deliberately given NO escape hatch — no env override, no
+ * harness-only exemption. A guard the harness can switch off is a guard the
+ * harness never tests.
+ */
+/**
+ * Did the guard actually EMIT its banner, as opposed to lefthook merely echoing
+ * the command body that contains it?
+ *
+ * `withoutCommandEcho` is not enough here and using it was a real defect: it
+ * strips only `pnpm run`'s `$ ` prefix (`harness/t3.ts`), while lefthook echoes
+ * a multi-line command with a `│` gutter. Measured with lefthook 2.1.10, the two
+ * occurrences are distinguishable by POSITION IN THE LINE, not by content:
+ *
+ *   line 19  `│    echo "prevent-commit-to-main: refusing to commit ..."`  <- echo
+ *   line 28  `prevent-commit-to-main: refusing to commit ...`              <- emitted
+ *
+ * The echo is present on EVERY branch, so a substring check reported the banner
+ * on a feature branch where the guard correctly stayed silent. That made the
+ * NO-OP leg unsatisfiable and — worse — made the BLOCKS leg's anti-vacuity
+ * assertion pass on the echo alone, leaving `exitCode !== 0` as its only real
+ * content: exactly the hole this assertion was added to close.
+ *
+ * Anchoring to the start of a line separates them: the echoed line begins with
+ * lefthook's `│` gutter, which is not whitespace, so it cannot match.
+ */
+function bannerEmitted(output: string, banner: string): boolean {
+  const escaped = banner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^[ \\t]*${escaped}`, 'm').test(output);
+}
+
+/**
+ * Did lefthook report THIS command as the one that failed?
+ *
+ * A real `git push` runs EVERY pre-push hook, and the scaffold's other one —
+ * `gco-doctor` — fails by design on a fresh scaffold (un-replaced placeholders).
+ * So the aggregate exit code of a real push says nothing about the branch guard:
+ * measured, a push from a feature branch exits 1 with the guard reporting
+ * `✔️ prevent-push-to-main` and `gco-doctor` reporting the block.
+ *
+ * That is the attribution the old `lefthook run --command <name>` form bought by
+ * running one command in isolation, and moving to the real git path would have
+ * lost it. lefthook's per-command verdict line gives it back without giving up
+ * the git-wiring proof, and without weakening `gco-doctor`'s fixture to suit
+ * this test — which would trade a real gate for a green one.
+ *
+ * These markers are lefthook's UI, not a contract, and they are ALREADY
+ * path-dependent within one version: measured on 2.1.10, the real git-hook path
+ * prints `🥊 <name>` for a failure while `lefthook run --command` prints
+ * `✗ <name>`. So the assumption can break without a version bump — a change of
+ * invocation path is enough.
+ *
+ * That is why both legs assert POSITIVELY: BLOCKS requires the block marker,
+ * NO-OP requires the pass marker. An assertion whose passing condition is the
+ * ABSENCE of a string is silently satisfied when the string's shape changes,
+ * which is the same family as the `withoutCommandEcho` defect this protocol was
+ * already bitten by. Asserted positively, a marker change turns both legs red
+ * and says so, instead of quietly costing the NO-OP leg half its evidence.
+ */
+function lefthookReportedBlock(output: string, command: string): boolean {
+  return lefthookMarker(output, command, '\\u{1F94A}|\\u2717|\\u274C');
+}
+
+function lefthookReportedPass(output: string, command: string): boolean {
+  return lefthookMarker(output, command, '\\u2714\\uFE0F?|\\u2713');
+}
+
+function lefthookMarker(
+  output: string,
+  command: string,
+  markers: string,
+): boolean {
+  const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:${markers})\\s*${escaped}\\b`, 'u').test(output);
+}
+
+function registerBranchGuardTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+  guard: NonNullable<HookSpec['branchGuard']>,
+): void {
+  const PROBE = `docs/t3-${spec.name}-probe.md`;
+
+  it.skipIf(gate.skip)(
+    'BLOCKS on main, with its own banner in the output',
+    async () => {
+      const worktree = getWorktree();
+      await mustSwitch(gitSwitchToMain(worktree), 'main');
+      try {
+        await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
+        await gitStage(worktree, [PROBE]);
+
+        // A REAL `git commit` / `git push`, never `lefthook run`. `lefthook run`
+        // proves the command exits non-zero WHEN INVOKED; it says nothing about
+        // whether git invokes it. Measured: delete `.git/hooks/pre-commit` and
+        // the forced-run assertions still pass while a real commit on `main`
+        // LANDS — both guard tests green over a guard that stops nothing. Only
+        // the commit path proves the hook is wired into git, which is the same
+        // reason `registerGloblessPreCommitTests` uses it.
+        const before = (
+          await git(worktree, ['rev-parse', 'HEAD'])
+        ).stdout.trim();
+
+        const attempt =
+          guard.hook === 'pre-commit'
+            ? await gitCommit(worktree, `docs: ${spec.name} probe`)
+            : await gitPush(worktree);
+
+        expect(
+          attempt.exitCode,
+          `${spec.name} did not block a real ${guard.hook === 'pre-commit' ? 'commit' : 'push'} on main:\n${attempt.output.slice(-2000)}`,
+        ).not.toBe(0);
+
+        // Anti-vacuity: the guard's OWN words, EMITTED — see `bannerEmitted`.
+        expect(
+          bannerEmitted(attempt.output, guard.banner),
+          `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${attempt.output.slice(-2000)}`,
+        ).toBe(true);
+
+        // …and lefthook attributes the block to THIS command, not a sibling.
+        expect(
+          lefthookReportedBlock(attempt.output, spec.name),
+          `the ${guard.hook} was blocked, but lefthook did not attribute it to ${spec.name}:\n${attempt.output.slice(-2000)}`,
+        ).toBe(true);
+
+        // And the thing it exists to prevent did not happen.
+        if (guard.hook === 'pre-commit') {
+          const after = (
+            await git(worktree, ['rev-parse', 'HEAD'])
+          ).stdout.trim();
+          expect(
+            after,
+            `${spec.name} reported a block but the commit LANDED on main`,
+          ).toBe(before);
+        }
+      } finally {
+        await git(worktree, ['reset', '--hard', 'HEAD']);
+        await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
+      }
+    },
+  );
+
+  it.skipIf(gate.skip)(
+    'is a NO-OP on an ordinary feature branch',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
+      await gitStage(worktree, [PROBE]);
+
+      // Also the real path, so this leg is a genuine differential against the
+      // BLOCKS leg: same payload, same wiring, ONLY the branch differs.
+      const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      const attempt =
+        guard.hook === 'pre-commit'
+          ? await gitCommit(worktree, `docs: ${spec.name} probe`)
+          : await gitPush(worktree);
+
+      // The guard did not object — asserted on the guard itself, twice over: it
+      // emitted no refusal, and lefthook did not report it as a blocker.
+      expect(
+        bannerEmitted(attempt.output, guard.banner),
+        `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${attempt.output.slice(-1500)}`,
+      ).toBe(false);
+      expect(
+        lefthookReportedBlock(attempt.output, spec.name),
+        `lefthook reported ${spec.name} as blocking on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
+      ).toBe(false);
+      // Positively, so a changed marker fails LOUDLY instead of silently
+      // satisfying the negative assertion above — see `lefthookMarker`.
+      expect(
+        lefthookReportedPass(attempt.output, spec.name),
+        `lefthook did not report ${spec.name} as PASSING on ${WORK_BRANCH}; if its output markers changed, this leg has lost an assertion rather than gained a pass:\n${attempt.output.slice(-2000)}`,
+      ).toBe(true);
+
+      // The aggregate exit code is only meaningful for pre-commit. A real push
+      // runs `gco-doctor` too, which fails by design on a fresh scaffold, so
+      // asserting exit 0 here would fail for a reason that has nothing to do
+      // with this guard.
+      if (guard.hook === 'pre-commit') {
+        expect(
+          attempt.exitCode,
+          `${spec.name} blocked a commit on ${WORK_BRANCH}:\n${attempt.output.slice(-2000)}`,
+        ).toBe(0);
+      }
+
+      // The work actually landed — an exit 0 from a hook that never ran would
+      // otherwise satisfy the leg just as well.
+      if (guard.hook === 'pre-commit') {
+        const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+        expect(
+          after,
+          `the commit did not land on ${WORK_BRANCH}, so this leg proved nothing`,
+        ).not.toBe(before);
+        // Drop it again: `resetWorktree` resets to HEAD, not to a baseline, so
+        // a landed commit would otherwise accumulate into every later dimension.
+        await git(worktree, ['reset', '--hard', before]);
+      } else {
+        // And the push was a real one. "Everything up-to-date" is exit 0 with
+        // the hook never firing — the same false green the BLOCKS leg guards.
+        expect(
+          /Everything up-to-date/i.test(attempt.output),
+          `the push was a no-op, so the pre-push hook never fired and this leg proved nothing:\n${attempt.output.slice(-1000)}`,
+        ).toBe(false);
+      }
+    },
+  );
+}
+
+/** Fail loudly if a `git switch` the protocol depends on did not take. */
+async function mustSwitch(
+  op: Promise<{ exitCode: number | null; output: string }>,
+  expected: string,
+): Promise<void> {
+  const res = await op;
+  if (res.exitCode !== 0) {
+    throw new Error(
+      `git switch to ${expected} failed — the branch-guard protocol cannot run:\n${res.output.slice(-1000)}`,
+    );
+  }
+}
+
 function registerGloblessPreCommitTests(
   getWorktree: () => string,
   spec: HookSpec,
@@ -1893,7 +2222,12 @@ function registerCommitMsgMergeTest(
         form: string,
       ): Promise<Awaited<ReturnType<typeof git>>> => {
         // Back to a known state — the previous leg may have landed a merge.
-        await git(worktree, ['checkout', 'main']);
+        // The merge TARGET is WORK_BRANCH, never `main`: the scaffold now ships
+        // `prevent-commit-to-main`, which blocks the divergent target commit
+        // below and would abort this proof on its own pre-condition. Nothing in
+        // this test's subject — `{1}` vs `$1` for `commitlint --edit` — needs
+        // `main`, so the guard stays intact and the fixture moves instead.
+        await git(worktree, ['checkout', WORK_BRANCH]);
         await git(worktree, ['reset', '--hard', baseline]);
         await git(worktree, ['clean', '-fd']);
         await git(worktree, ['branch', '-D', SOURCE_BRANCH]); // may not exist
@@ -1935,8 +2269,8 @@ function registerCommitMsgMergeTest(
           );
         }
 
-        // …and a divergent commit on main, so the merge is a genuine one.
-        await git(worktree, ['checkout', 'main']);
+        // …and a divergent commit on the work branch, so the merge is genuine.
+        await git(worktree, ['checkout', WORK_BRANCH]);
         await writeWorktreeFile(
           worktree,
           'docs/t3-merge-target.md',
@@ -1987,8 +2321,11 @@ function registerCommitMsgMergeTest(
           `conflict or a missing binary:\n${fixed.output.slice(-2000)}`,
       ).toMatch(/subject may not be empty|type may not be empty|✖|commitlint/i);
 
-      // Leave the worktree on the baseline for whatever runs next.
-      await git(worktree, ['checkout', 'main']);
+      // Leave the worktree on the baseline AND on WORK_BRANCH for whatever runs
+      // next. `resetWorktree` restores content but never the branch, so leaving
+      // `main` checked out here would hand the next registered hook a fixture
+      // sitting on the one branch the guards block.
+      await git(worktree, ['checkout', WORK_BRANCH]);
       await git(worktree, ['reset', '--hard', baseline]);
       await git(worktree, ['clean', '-fd']);
       await git(worktree, ['branch', '-D', SOURCE_BRANCH]);

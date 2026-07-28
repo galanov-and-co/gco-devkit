@@ -16,6 +16,15 @@ import path from 'node:path';
 import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
 
+/**
+ * The branch every fixture works on after {@link initGitScaffold}.
+ *
+ * A `test/` prefix is one of the conventional-commit prefixes `core/rules/git.md`
+ * §2 allows, so the guards must leave it alone — which is exactly the NO-OP leg
+ * the T3 protocol asserts.
+ */
+export const WORK_BRANCH = 'test/acceptance';
+
 /** A scaffold turned into a real git repo with a bare remote (for pre-push). */
 export interface GitScaffold {
   /** The working tree — the installed scaffold copy. */
@@ -39,10 +48,23 @@ export function git(
  *  - a bare sibling repo registered as `origin` (so `pre-push` has a target),
  *  - one clean baseline commit of the whole scaffold, with hooks DISABLED for
  *    that commit (`--no-verify`) so the baseline itself never trips a hook,
+ *  - a checkout of {@link WORK_BRANCH}, branched off `main`,
  *  - `lefthook install` so the git hook scripts are wired.
  *
  * After this returns, `pre-commit` / `pre-push` / `commit-msg` are LIVE for
  * every subsequent `git commit` / `git push`.
+ *
+ * The branch matters. The scaffold now ships `prevent-commit-to-main` and
+ * `prevent-push-to-main` as UNCONDITIONAL hooks, so a fixture left sitting on
+ * `main` would have every later `git commit` in the T3 suite blocked by the
+ * guard rather than by the hook under test — `commitlint` and `gco-doctor`
+ * would fail for the wrong reason, and their "Blocks" assertions would pass
+ * vacuously. Branching after the baseline is the fix.
+ *
+ * Note what is deliberately NOT done: the guard is given no escape hatch, no
+ * env override and no harness-only exemption. An escape hatch the harness sets
+ * is a guard the harness never actually tests. Tests that need the guard to
+ * fire switch back to `main` themselves via {@link gitSwitchToMain}.
  */
 export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
   const bareRemote = path.join(path.dirname(worktree), '__bare_origin.git');
@@ -71,6 +93,9 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
       'chore: baseline scaffold',
     ]),
   );
+
+  // Leave the fixture on a feature branch, not `main` — see the doc comment.
+  await mustSucceed(git(worktree, ['switch', '-c', WORK_BRANCH]));
 
   // Wire lefthook's git hook scripts. `lefthook install` is idempotent.
   await mustSucceed(
@@ -190,7 +215,23 @@ export function gitPush(
   worktree: string,
   timeout = 8 * 60_000,
 ): Promise<CommandResult> {
-  return git(worktree, ['push', '-u', 'origin', 'main'], timeout);
+  // Pushes whichever branch is checked out. Hardcoding `main` here would push
+  // the wrong ref after initGitScaffold branches, and would mask
+  // `prevent-push-to-main` by never pushing from `main` at all.
+  return git(worktree, ['push', '-u', 'origin', 'HEAD'], timeout);
+}
+
+/**
+ * Switch the fixture back to `main`, for the tests whose subject IS the branch
+ * guard. Every other test stays on {@link WORK_BRANCH}.
+ */
+export function gitSwitchToMain(worktree: string): Promise<CommandResult> {
+  return git(worktree, ['switch', 'main']);
+}
+
+/** Switch the fixture back to the ordinary working branch. */
+export function gitSwitchToWorkBranch(worktree: string): Promise<CommandResult> {
+  return git(worktree, ['switch', WORK_BRANCH]);
 }
 
 /** Write a file under the worktree, creating parent dirs as needed. */

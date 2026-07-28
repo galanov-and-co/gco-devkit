@@ -1041,7 +1041,22 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
     });
   }
   // The skeleton's unconditional hooks — every project has them from birth.
-  for (const hook of ['secret-scan', 'gco-doctor', 'commitlint']) {
+  //
+  // `prevent-commit-to-main` / `prevent-push-to-main` arrived with the branch
+  // guards (`4161db8`) and were added HERE because this comparison went red on
+  // the merge: it is a sorted set equality against the scaffolder's real
+  // emitted `lefthook.yml`, so two new skeleton hooks the matrix did not
+  // declare failed six scenarios by name. That is the guard working — the
+  // declaration is meant to track what is emitted, and this is the first real
+  // drift since it was built. Adding them here is the fix; relaxing the
+  // equality would not be.
+  for (const hook of [
+    'secret-scan',
+    'gco-doctor',
+    'commitlint',
+    'prevent-commit-to-main',
+    'prevent-push-to-main',
+  ]) {
     checks.push({ id: `lefthook:${hook}`, family: 'lefthook', check: hook });
   }
 

@@ -101,6 +101,15 @@ jobs:
           done
           echo "::warning title=ffmpeg-static::Could not pre-warm ffmpeg-static after 5 attempts"
 
+      # The acceptance suite's anchored D7 assertion guards a SCAFFOLDED project's
+      # lefthook.yml. Nothing guarded this repo's own — and a commented-out guard is
+      # not a hypothetical shape: it is exactly how gco-iam's pair sat disabled for
+      # that repo's whole life. `check:guards` asserts both branch guards are declared
+      # on an uncommented line, so disabling them here fails a check instead of
+      # passing silently.
+      - name: Check the branch guards are enabled
+        run: pnpm check:guards
+
       - name: Check create-gco-app internal deps are in sync
         run: |
           pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps:check 2>&1 ||
