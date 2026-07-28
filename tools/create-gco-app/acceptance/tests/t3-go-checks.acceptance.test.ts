@@ -24,6 +24,24 @@
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 Go services:
  * `api`, `worker`); both instances assert independently.
+ *
+ * PER-INSTANCE BATTERY (§6.7). The FIRST Go service (`api`) runs every row
+ * above. The SECOND (`worker`) runs `openapi-codegen-check` only — Phase 2 and
+ * Phase 3 — because that is the one property that is genuinely per-service: the
+ * root `openapi:codegen` orchestrates only the surface-owner Go service, so a
+ * non-first multi-go service must regenerate its own `pkg/api` or the check
+ * sees drift (the Phase-2 body below spells this out).
+ *
+ * What that costs, stated rather than netted away:
+ *
+ *  - `fmt-check` / `lint` / `test-cover` POSITIVES keep a real cover —
+ *    `t3-ci-execution` executes `make quality` per Go service and
+ *    `Makefile.eta`'s `quality` chains `fmt-check lint openapi-codegen-check
+ *    test-cover build`.
+ *  - their Phase-3 NEGATIVES are an ACCEPTED LOSS on later instances. The
+ *    golangci-lint and 90%-coverage gates are exercised on `api`, and the only
+ *    per-service artifact they run through — the rendered `Makefile.eta` — is
+ *    still exercised here by `openapi-codegen-check`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -36,12 +54,14 @@ import {
   loadSharedScaffolds,
   mutations,
   requireTier,
+  rowGate,
   runCommand,
   Tier,
   withMutatedCopy,
   goDir,
   type CommandResult,
   type GeneratedScaffold,
+  type InstanceBattery,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
@@ -118,20 +138,20 @@ async function installGoTools(): Promise<NodeJS.ProcessEnv> {
 
 /**
  * The SHARED scaffold's root `openapi:codegen` — the `test-cover` Phase-2
- * precondition — run once per scaffold instead of once per Go instance.
+ * precondition.
  *
- * Both instances prime with the SAME invocation: same argv, same cwd
- * (`scaffold.projectDir`, the project ROOT, not the component dir), and the
- * same env object — `goChecks` is registered twice with the same `() => env`
- * closure, and the instance `name` is not part of the command. The root script
- * is project-wide, so the second execution regenerates exactly what the first
- * produced.
+ * **It has ONE caller now.** `test-cover [Phase 2]` is a full-battery row, so a
+ * later Go instance does not reach this at all, and the deduplication the memo
+ * was introduced for — two instances issuing the same project-wide invocation —
+ * no longer happens. What remains is a correctness guard rather than a saving:
+ * the memo is keyed by project dir (and PATH), so if a second caller is ever
+ * added it cannot silently be handed a result produced against a different
+ * tree, and a copy can never read the shared scaffold's.
  *
- * Memoized across INSTANCES (module scope), unlike `t3-worker-checks`'s
- * per-worker prime: that one runs the WORKER's own `openapi:codegen` and
- * writes a component-local `src/generated`, so it must not be shared. This one
- * is project-wide, so a per-instance memo would dedupe nothing. Keyed by
- * project dir so a copy or a second scaffold can never read this result.
+ * It stays module-scoped rather than moving into `goChecks` because the script
+ * it runs is project-wide. `t3-worker-checks`'s per-worker prime is the
+ * opposite case and must NOT be shared: that one runs the WORKER's own
+ * `openapi:codegen` and writes a component-local `src/generated`.
  *
  * A non-zero exit is NOT a rejection — `runCommand` resolves with the exit
  * code — so every caller still asserts a real `exitCode`, never an
@@ -170,16 +190,47 @@ function primeRootCodegen(
   return started;
 }
 
+/** Which Go instance to register, and with which §6.7 battery. */
+interface GoInstance {
+  /** The Go component's name (`api`, `worker`, …). */
+  readonly name: string;
+  /** `full` for the first Go service, `per-instance` for every later one. */
+  readonly battery: InstanceBattery;
+}
+
 /**
- * Run the full Go check matrix against ONE Go service instance.
+ * Run the Go check matrix against ONE Go service instance.
  * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
+ *
+ * The FIRST Go service runs every row; every LATER one runs only the rows NOT
+ * registered through `firstInstanceOnly` — `openapi-codegen-check`, both
+ * phases. See the file header for what that leaves and what pays for it.
  */
 function goChecks(
   getScaffold: () => GeneratedScaffold,
   getEnv: () => NodeJS.ProcessEnv,
-  name: string,
+  instance: GoInstance,
 ): void {
+  const { name, battery } = instance;
   describe(`go service "${name}"`, () => {
+    /**
+     * Registration gate for this instance's battery — `rows(key)` yields `it`
+     * when this battery runs the row, and a registrar that registers NOTHING
+     * when it does not (never `it.skip`: a skip is a claim about a test that
+     * exists, and these do not exist for a later instance).
+     *
+     * What the later instance gives up: the `fmt-check` / `lint` / `test-cover`
+     * POSITIVES keep a real cover — `t3-ci-execution` executes `make quality`
+     * per Go service (the reusable `gco-go-ci.yml` runs it under the caller's
+     * `service-path`), and `Makefile.eta`'s `quality` target chains
+     * `fmt-check lint openapi-codegen-check test-cover build`. Their Phase-3
+     * NEGATIVES are an accepted loss on later instances — the mutations
+     * exercise golangci-lint and the coverage gate, both of which are
+     * per-service only through the same rendered `Makefile.eta` that
+     * `openapi-codegen-check` already exercises here.
+     */
+    const rows = rowGate('go', battery, it);
+
     const compDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, goDir(name));
 
@@ -196,7 +247,7 @@ function goChecks(
       });
 
     // ── fmt-check ────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('fmt-check:p2').skipIf(gate.skip)(
       `fmt-check — passes; component has .go source [Phase 2] (${gate.reason})`,
       async () => {
         const scaffold = getScaffold();
@@ -216,7 +267,7 @@ function goChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)('fmt-check — fails on an unformatted file [Phase 3]', async () => {
+    rows('fmt-check:p3').skipIf(gate.skip)('fmt-check — fails on an unformatted file [Phase 3]', async () => {
       const scaffold = getScaffold();
       const env = getEnv();
       const result = await withMutatedCopy(
@@ -238,7 +289,7 @@ function goChecks(
     }, 10 * 60_000);
 
     // ── lint (golangci-lint) ─────────────────────────────────────────────
-    it.skipIf(gate.skip)('lint — passes; golangci-lint ran [Phase 2]', async () => {
+    rows('lint:p2').skipIf(gate.skip)('lint — passes; golangci-lint ran [Phase 2]', async () => {
       const scaffold = getScaffold();
       const result = await make(scaffold, 'lint');
       expect(
@@ -253,7 +304,7 @@ function goChecks(
       ).toBe(true);
     }, 10 * 60_000);
 
-    it.skipIf(gate.skip)('lint — fails on a govet violation [Phase 3]', async () => {
+    rows('lint:p3').skipIf(gate.skip)('lint — fails on a govet violation [Phase 3]', async () => {
       const scaffold = getScaffold();
       const env = getEnv();
       const result = await withMutatedCopy(
@@ -276,7 +327,7 @@ function goChecks(
     }, 10 * 60_000);
 
     // ── openapi-codegen-check ────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('openapi-codegen-check:p2').skipIf(gate.skip)(
       'openapi-codegen-check — passes; pkg/api non-empty [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -317,7 +368,7 @@ function goChecks(
       24 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('openapi-codegen-check:p3').skipIf(gate.skip)(
       'openapi-codegen-check — fails on a stale pkg/api [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -362,7 +413,7 @@ function goChecks(
     );
 
     // ── test-cover (90% gate) ────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('test-cover:p2').skipIf(gate.skip)(
       'test-cover — passes; ran real tests [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -391,7 +442,7 @@ function goChecks(
       24 * 60_000,
     );
 
-    it.skipIf(gate.skip)('test-cover — fails on a failing test [Phase 3]', async () => {
+    rows('test-cover:p3').skipIf(gate.skip)('test-cover — fails on a failing test [Phase 3]', async () => {
       const scaffold = getScaffold();
       const env = getEnv();
       const result = await withMutatedCopy(
@@ -425,7 +476,7 @@ function goChecks(
       expect(result.exitCode).not.toBe(0);
     }, 28 * 60_000);
 
-    it.skipIf(gate.skip)(
+    rows('test-cover:coverage-drop:p3').skipIf(gate.skip)(
       'test-cover — fails on a coverage-drop fixture [Phase 3 coverage-drop]',
       async () => {
         const scaffold = getScaffold();
@@ -472,6 +523,10 @@ function goChecks(
       },
       28 * 60_000,
     );
+
+    // Throws at collection if `T3_ROWS.go` declares a row this file does not
+    // register — the matrix derives go's checks from that table.
+    rows.assertComplete();
   });
 }
 
@@ -484,15 +539,16 @@ describe('T3 — Go checks per-instance (full-multi-stack, §6.7) [T3]', () => {
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
   }, 15 * 60_000);
-  // §6.7 — both Go services in full-multi-stack run their own make checks.
+  // §6.7 — both Go services in full-multi-stack are asserted, the second
+  // through the reduced per-instance battery (see the header).
   goChecks(
     () => scaffold,
     () => env,
-    'api',
+    { name: 'api', battery: 'full' },
   );
   goChecks(
     () => scaffold,
     () => env,
-    'worker',
+    { name: 'worker', battery: 'per-instance' },
   );
 });

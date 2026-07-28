@@ -27,7 +27,62 @@
  *
  * §6.5 explicitly demands the FULL hook suite run on a `create`-built scaffold
  * AND an `add`-built one — D7 drift (`updateLefthook` being the single source of
- * truth) is an add-vs-create-only bug, so a create-only run would miss it.
+ * truth) is an add-vs-create-only bug, so a create-only run would miss it. The
+ * add-path half is now TRIMMED to one representative hook per block — the
+ * exemption, and the residual it leaves, are written out below.
+ *
+ * ─── THE ADD-PATH TRIM, AND THE RESIDUAL IT LEAVES (a §6.5 exemption) ────────
+ *
+ * The `create`-built blocks run the full table. The `add`-built full-stack block
+ * runs ONE hook (`api-quality`) and the `add`-built mobile block runs one
+ * (`app-lint-code`), each through its full applicable dimension set. This is a
+ * deliberate reduction of a documented protocol, so it is recorded here with the
+ * rigour `devkit/how-to/update-acceptance-suite.md` demands of the §6.4
+ * exemptions, not left as a diff nobody can reconstruct.
+ *
+ * WHAT PAYS FOR IT. `t1-lefthook-globs` compares the create-built and add-built
+ * `lefthook.yml` as PARSED DOCUMENTS, deep-equal: every hook block, every
+ * command — the glob-less ones included — every key of every command mapping
+ * (`root:`, `glob:`, `run:`, `stage_fixed:`), the block-level `parallel:`, and
+ * the top-level `glob_matcher:`. It runs the full-stack AND the mobile-only
+ * scenario, install-free, inside an 8 s tier. Every add-path divergence that is
+ * VISIBLE IN THE YAML is therefore caught there, for all 17 hooks — not only for
+ * the one retained here. Before that strengthening the comparison was a
+ * glob-string set that skipped glob-less commands entirely, which is why the
+ * trim could not have been taken first.
+ *
+ * WHAT DOES NOT PAY FOR IT: AN IDENTICAL `lefthook.yml` IS NOT AN IDENTICAL
+ * TREE. Every hook's `run:` invokes a project script, and add-mode is
+ * documented — in this very file — to build parts of that tree differently:
+ *
+ *  - `packages/openapi/config.yaml` is rendered when the FIRST worker/go
+ *    component is added, so a later-added Go component is never enrolled as a
+ *    `server.yaml` consumer and a perturbation there reaches NO consumer. See
+ *    the `openapi-codegen-check` fixture commentary, which exists because that
+ *    asymmetry once made a BLOCKS assertion pass vacuously.
+ *  - Fix 14 (`4e09712`): `packages/openapi/dist/server.yaml` was not written in
+ *    add-mode. The codegen prime "appeared to succeed" and the breakage only
+ *    surfaced ~20 hooks later, in `api-quality > FIRES`. See the prime's
+ *    fail-fast commentary in `hookProtocol`'s `beforeAll`.
+ *
+ * Neither is visible to a YAML comparison, however strengthened. Nor is
+ * lefthook's own RUNTIME behaviour on an add-built repo — `stage_fixed`
+ * re-staging, gobwas matching under the real binary, git handing `{1}` rather
+ * than `$1` to `commit-msg` — all of which are now proved on the create path
+ * ONLY. That is the honest residual: the trim buys back ~4 minutes and gives up
+ * add-path execution evidence for 16 of 17 hooks.
+ *
+ * WHY `api-quality` IS THE RETAINED HOOK, and not the cheaper `main-lint-code`.
+ * Its `run:` is `make quality`, which chains the Go `openapi-codegen-check` —
+ * the exact path where the Fix 14 add-mode divergence surfaced. It is the only
+ * hook whose execution reaches into the residual above, and it costs 23.5 s
+ * against `main-lint-code`'s 13.7 s. `app-lint-code` is retained for mobile: it
+ * is the one mobile hook that both BLOCKS (a non-auto-fixable eslint violation)
+ * and STAGE_FIXES.
+ *
+ * WHAT IS STILL ASSERTED FOR EVERY HOOK ON THE ADD PATH. The D7 name check
+ * runs unchanged against the WHOLE table in both modes, so an add-built scaffold
+ * missing any of the 17 hooks still fails here, not only in T1.
  *
  * DESIGN. The hook table below is data-driven: each entry declares its glob-
  * matching fixture (`matching`), a CLEAN payload (for FIRES + STAGE_FIXED), a
@@ -947,6 +1002,40 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
   },
 ];
 
+// ─── The add-path trim (see the header exemption) ────────────────────────────
+
+/** The one full-stack hook the `add` entry point still executes. */
+const ADD_PATH_HOOK = 'api-quality';
+/** The one mobile hook the `add` entry point still executes. */
+const ADD_PATH_MOBILE_HOOK = 'app-lint-code';
+
+/**
+ * The hook specs one entry point runs: the whole table on `create`, exactly the
+ * named survivor on `add`.
+ *
+ * The count is asserted rather than assumed. A filter that matches nothing —
+ * a renamed hook, a typo in the constant — would register ZERO tests for the
+ * add block and the file would go green having stopped testing the add path
+ * altogether. That is precisely the vacuous-pass shape this suite exists to
+ * catch, so it throws at collection instead.
+ */
+function hooksFor(
+  table: readonly HookSpec[],
+  mode: GenerationMode,
+  survivor: string,
+): readonly HookSpec[] {
+  if (mode === 'create') return table;
+  const kept = table.filter((h) => h.name === survivor);
+  if (kept.length !== 1) {
+    throw new Error(
+      `add-path trim: expected exactly 1 hook named "${survivor}" in the ` +
+        `table, found ${kept.length} — the add block would run ${kept.length} ` +
+        `hooks and still report green`,
+    );
+  }
+  return kept;
+}
+
 /**
  * The §6.5 dimensions a hook spec is expected to cover. Drives the test count
  * sanity-check (final assertion in the outer describe).
@@ -1157,7 +1246,10 @@ function hookProtocol(mode: GenerationMode): void {
         );
         // Every full-stack scaffold (create OR add) must carry the
         // per-component + project-wide hooks `updateLefthook` appends — D7
-        // drift would leave an add-built scaffold short.
+        // drift would leave an add-built scaffold short. Deliberately the WHOLE
+        // table in both modes, NOT `hooksFor(...)`: after the add-path trim this
+        // is the only place in T3 where an add-built scaffold is checked for the
+        // 16 hooks it no longer executes.
         const expected = HOOKS.map((h) => h.name);
         for (const hook of expected) {
           expect(
@@ -1169,7 +1261,8 @@ function hookProtocol(mode: GenerationMode): void {
     );
 
     // ── Per-hook nested describes ──────────────────────────────────────────
-    for (const spec of HOOKS) {
+    // `create` runs the whole table; `add` runs the one retained hook (header).
+    for (const spec of hooksFor(HOOKS, mode, ADD_PATH_HOOK)) {
       describe(`hook ${spec.name} — ${spec.description}`, () => {
         // Reset between EVERY test in this hook's describe so any leaked state
         // (an unstaged probe file, an in-flight `origin` push) does not bleed
@@ -1200,21 +1293,31 @@ function hookProtocol(mode: GenerationMode): void {
     // ── Sanity-check: total test count >= sum(dimensions) ──────────────────
     // The constant lives in the test name so any drift in the table size is
     // visible in the test ID alone.
-    const totalDimensions = HOOKS.reduce(
-      (acc, h) => acc + dimensionsFor(h).length,
-      0,
-    );
-    it.skipIf(gate.skip)(
-      `dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(HOOKS.length)} hooks`,
-      () => {
-        // This is a meta-assertion — the per-hook tests above ARE those
-        // assertions. We re-state the count here so a careless table edit
-        // (removing a hook, forgetting `stageFixed`) shows up as a test-name
-        // diff, not a silently-shrunk suite.
-        expect(HOOKS.length).toBeGreaterThanOrEqual(14);
-        expect(totalDimensions).toBeGreaterThanOrEqual(40);
-      },
-    );
+    //
+    // CREATE ONLY. This reads the module-level `HOOKS` table, not what the mode
+    // registered, and interpolates its counts into the TEST NAME — so on the
+    // trimmed add block it would keep printing "40 assertions across 17 hooks"
+    // for a block running one. Deleted there rather than made mode-aware: a
+    // mode-aware version would assert `1 >= 1`, which is the trim restating
+    // itself. The table is a single module-level constant, so asserting its
+    // shape once per file is all the guard is worth.
+    if (mode === 'create') {
+      const totalDimensions = HOOKS.reduce(
+        (acc, h) => acc + dimensionsFor(h).length,
+        0,
+      );
+      it.skipIf(gate.skip)(
+        `dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(HOOKS.length)} hooks`,
+        () => {
+          // This is a meta-assertion — the per-hook tests above ARE those
+          // assertions. We re-state the count here so a careless table edit
+          // (removing a hook, forgetting `stageFixed`) shows up as a test-name
+          // diff, not a silently-shrunk suite.
+          expect(HOOKS.length).toBeGreaterThanOrEqual(14);
+          expect(totalDimensions).toBeGreaterThanOrEqual(40);
+        },
+      );
+    }
   });
 }
 
@@ -1544,12 +1647,16 @@ function registerGloblessPrePushTests(
  * promise. The same reasoning already exempts the two other globless hooks
  * (`gco-doctor`, `commitlint`), whose `dimensionsFor` entries say so.
  *
- * The exemption has a cost and the cost is paid elsewhere: `collectGlobHooks` in
- * `t1-lefthook-globs` skips glob-less commands outright (it filters on
- * `typeof glob === 'string' && glob.length > 0`), so T1 never sees this hook at
- * all. FIRES + BLOCKS below are therefore its ONLY coverage, and BLOCKS is the one
- * that matters: it stages a real randomised credential and requires the hook to
- * stop the commit.
+ * The exemption has a cost, and where that cost is paid changed on 2026-07-28.
+ * It used to be paid nowhere: `collectGlobHooks` in `t1-lefthook-globs` skipped
+ * glob-less commands outright (it filtered on `typeof glob === 'string' &&
+ * glob.length > 0`), so T1 never saw this hook at all and FIRES + BLOCKS below
+ * were its ONLY coverage. T1 now compares the whole PARSED `lefthook.yml`
+ * create-vs-add, unfiltered, so this hook's presence, its `run:` and any other
+ * key it carries ARE covered there — for both entry points. What T1 still cannot
+ * cover is whether the hook DOES anything, and that is what BLOCKS below is for:
+ * it stages a real randomised credential and requires the hook to stop the
+ * commit. Do not read the T1 comparison as a substitute for it.
  *
  *  - FIRES: a clean staged file → the command runs and exits 0.
  *  - BLOCKS: a staged file carrying the scan-contract.md §6 fixture → non-zero,
@@ -1927,6 +2034,10 @@ function mobileHookProtocol(mode: GenerationMode): void {
           path.join(scaffold.projectDir, 'lefthook.yml'),
           'utf-8',
         );
+        // The WHOLE mobile table in both modes — same reasoning as the
+        // full-stack D7 check: after the add-path trim this is the only place
+        // the add-built mobile scaffold is checked for the 3 hooks it no longer
+        // executes.
         for (const hook of MOBILE_HOOKS.map((h) => h.name)) {
           expect(
             lefthook.includes(`${hook}:`),
@@ -1937,7 +2048,8 @@ function mobileHookProtocol(mode: GenerationMode): void {
     );
 
     // ── Per-hook nested describes (the §6.5 dimensions) ─────────────────────
-    for (const spec of MOBILE_HOOKS) {
+    // `create` runs the whole mobile table; `add` runs the one retained hook.
+    for (const spec of hooksFor(MOBILE_HOOKS, mode, ADD_PATH_MOBILE_HOOK)) {
       describe(`hook ${spec.name} — ${spec.description}`, () => {
         beforeEach(async () => {
           if (mobileHookGate.skip) return;
@@ -1957,17 +2069,21 @@ function mobileHookProtocol(mode: GenerationMode): void {
     }
 
     // ── Sanity-check: the mobile table is the expected size ─────────────────
-    const totalDimensions = MOBILE_HOOKS.reduce(
-      (acc, h) => acc + dimensionsFor(h).length,
-      0,
-    );
-    it.skipIf(mobileHookGate.skip)(
-      `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
-      () => {
-        expect(MOBILE_HOOKS.length).toBe(4);
-        expect(totalDimensions).toBeGreaterThanOrEqual(12);
-      },
-    );
+    // CREATE ONLY — see the full-stack meta-assertion above for why this is
+    // deleted on the trimmed block rather than made mode-aware.
+    if (mode === 'create') {
+      const totalDimensions = MOBILE_HOOKS.reduce(
+        (acc, h) => acc + dimensionsFor(h).length,
+        0,
+      );
+      it.skipIf(mobileHookGate.skip)(
+        `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
+        () => {
+          expect(MOBILE_HOOKS.length).toBe(4);
+          expect(totalDimensions).toBeGreaterThanOrEqual(12);
+        },
+      );
+    }
   });
 }
 

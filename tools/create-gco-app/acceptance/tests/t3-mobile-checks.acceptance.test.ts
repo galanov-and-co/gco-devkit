@@ -55,6 +55,25 @@
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
  *
  * ─────────────────────────────────────────────────────────────────────────────
+ * PER-INSTANCE BATTERY (§6.7). The FIRST app (`rider`) runs every row above.
+ * The SECOND (`driver`) runs three:
+ *
+ *  | kept on a later app     | why it is per-instance                          |
+ *  |-------------------------|-------------------------------------------------|
+ *  | `format:check` [P2]     | cheapest proof that prettier resolves THIS app's |
+ *  |                         | config and matches >0 of its files               |
+ *  | `lint:code` —           | the rule is anchored at `src/app/**`, which      |
+ *  | `no-restricted-imports` | strictly subsumes the colour-literal rule's      |
+ *  | [P3]                    | `src/**` as a directory-resolution probe and     |
+ *  |                         | additionally exercises the expo-router route     |
+ *  |                         | layer. After the halving it is also the SOLE     |
+ *  |                         | cover for "this app's ESLint composition loads   |
+ *  |                         | at all" — re-scope or delete it and that         |
+ *  |                         | property is lost silently, every row still green |
+ *  | `build` — `expo export` | the only end-to-end exercise of this app's Metro |
+ *  | [P2]                    | / `app.config` / bundle identity                 |
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
  * §6.7 DOCUMENTED EXEMPTIONS — mobile checks NOT covered here, each with its
  * rationale (no silent skips; mirrors the three §6.4 exemptions
  * `performance:lighthouse` / `osv-scan` / `gco-doctor`):
@@ -107,9 +126,11 @@ import {
   mobileDir,
   mutations,
   requireCapabilities,
+  rowGate,
   runCommand,
   withMutatedCopy,
   type GeneratedScaffold,
+  type InstanceBattery,
 } from '../harness/index.js';
 
 // §6.8 — gate on the ACTUAL prerequisites, not the full T3 capability set. The
@@ -137,11 +158,34 @@ function mobileScript(
 /**
  * Run the mobile check matrix against ONE mobile instance. `full-multi-stack`
  * registers this twice — once per §6.7 per-instance mobile app.
+ *
+ * The FIRST app runs every row; every LATER one runs only the rows NOT
+ * registered through `firstInstanceOnly` — see the header's per-instance table.
  */
-function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void {
+function mobileChecks(
+  getScaffold: () => GeneratedScaffold,
+  name: string,
+  battery: InstanceBattery,
+): void {
   describe(`mobile "${name}"`, () => {
+    /**
+     * Registration gate for this instance's battery — `rows(key)` yields `it`
+     * when this battery runs the row, and a registrar that registers NOTHING
+     * otherwise (never `it.skip`).
+     *
+     * `local/test-filename-pattern` and `no-unused-vars` drop off the later
+     * instance on evidence, not shape: the filename rule takes `basename()` and
+     * discards the directory before matching, its `files:` glob is unanchored
+     * (`**​/*.test.{ts,tsx}`), and the mutation's path matches identically in
+     * either app; the `no-unused-vars` block is unanchored too and its
+     * assertion is a bare non-zero exit with no pinned rule name. Neither can
+     * observe which app it ran in, so a second run of them is not per-instance
+     * coverage.
+     */
+    const rows = rowGate('mobile', battery, it);
+
     // ── format:check ─────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('format:check:p2').skipIf(gate.skip)(
       'format:check — passes; matched >0 files [Phase 2]',
       async () => {
         const result = await mobileScript(getScaffold(), name, 'format:check');
@@ -160,7 +204,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('format:check:p3').skipIf(gate.skip)(
       'format:check — fails on a mis-indented file [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -184,7 +228,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
     );
 
     // ── lint:code ────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('lint:code:p2').skipIf(gate.skip)(
       'lint:code — passes; files-linted > 0 (ESLint composition loads) [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -214,7 +258,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:code:no-unused-vars:p3').skipIf(gate.skip)(
       'lint:code — fails on a no-unused-vars violation [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -237,7 +281,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:code:test-filename:p3').skipIf(gate.skip)(
       'lint:code — fails on a misnamed test file (test-filename-pattern) [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -267,7 +311,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:code:restricted-import:p3').skipIf(gate.skip)(
       'lint:code — fails on a forbidden route import (no-restricted-imports) [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -298,7 +342,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:code:color-literal:p3').skipIf(gate.skip)(
       'lint:code — fails on a hardcoded color literal (no-restricted-syntax) [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -329,7 +373,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
     );
 
     // ── test:unit (Jest, +coverage) ──────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('test:unit:p2').skipIf(gate.skip)(
       'test:unit — passes; numTotalTests > 0 (+ architecture fitness) [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -364,7 +408,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       12 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('test:unit:p3').skipIf(gate.skip)(
       'test:unit — fails on a failing unit test [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -388,7 +432,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
     );
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────
-    it.skipIf(gate.skip)(
+    rows('build:p2').skipIf(gate.skip)(
       'build — expo export emits a Hermes bundle [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -442,7 +486,7 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       12 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('build:p3').skipIf(gate.skip)(
       'build — fails on an unresolvable import [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -487,6 +531,10 @@ function mobileChecks(getScaffold: () => GeneratedScaffold, name: string): void 
       },
       14 * 60_000,
     );
+
+    // Throws at collection if `T3_ROWS.mobile` declares a row this file does
+    // not register — the matrix derives mobile's checks from that table.
+    rows.assertComplete();
   });
 }
 
@@ -497,8 +545,9 @@ describe('T3 — mobile checks per-instance (full-multi-stack, §6.7) [T3]', () 
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
   });
-  // §6.7 — both mobile apps in full-multi-stack run their own checks. The shared
+  // §6.7 — both mobile apps in full-multi-stack are asserted, the second
+  // through the reduced per-instance battery (see the header). The shared
   // scaffold is installed once by globalSetup and read-only across files.
-  mobileChecks(() => scaffold, 'rider');
-  mobileChecks(() => scaffold, 'driver');
+  mobileChecks(() => scaffold, 'rider', 'full');
+  mobileChecks(() => scaffold, 'driver', 'per-instance');
 });

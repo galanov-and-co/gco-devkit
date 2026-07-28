@@ -82,7 +82,32 @@
  *  - build asserts `dist/` is non-empty.
  *
  * §6.7 — `multi-frontend` asserts PER-INSTANCE: both `main` and `admin`
- * frontends run their own checks.
+ * frontends are asserted. The FIRST (`main`) runs every row above; the SECOND
+ * (`admin`) runs three, chosen by which property is per-instance:
+ *
+ *  | kept on a later frontend | why it is per-instance                         |
+ *  |--------------------------|------------------------------------------------|
+ *  | `build` [P2]             | `astro.config.ts` is the ONLY interpolated      |
+ *  |                          | frontend config — `base: '/<name>'` and         |
+ *  |                          | `outDir: 'dist/<name>/'` — and the no-op proof  |
+ *  |                          | reads this instance's own `dist/`               |
+ *  | `lint:astro` [P2]        | `astro check` is a TYPE layer `build` does not  |
+ *  |                          | run, over two interpolated `.astro` sources     |
+ *  |                          | (`index.astro`, `BaseLayout.astro`)             |
+ *  | `performance:page-weight`| the per-page budget key is the page path the    |
+ *  | — React island           | interpolated `base` produces                    |
+ *  | [decisions §4]           | (`/<name>/react-probe`), and the three legs     |
+ *  |                          | assert exactly that: no entry FAILS, an entry   |
+ *  |                          | keyed `/react-probe` still FAILS, and one keyed |
+ *  |                          | on the real per-instance path PASSES            |
+ *
+ * The rest run identical tooling over identically rendered sources with
+ * verbatim (non-interpolated) configs, so a second execution repeats work
+ * rather than covering a second thing. Two consequences worth stating: the
+ * later instance's `vrt:check` rows go with them (they are currently RED on a
+ * pinned-image drift, so that signal now comes from the first instance only),
+ * and its `performance:page-weight` island/document negatives go while the
+ * per-page BUDGET-KEY property above stays covered.
  */
 
 import path from 'node:path';
@@ -102,11 +127,13 @@ import {
   readNewestPageWeightReport,
   requireCapabilities,
   requireTier,
+  rowGate,
   runCommand,
   Tier,
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
+  type InstanceBattery,
 } from '../harness/index.js';
 
 /**
@@ -222,14 +249,32 @@ async function killPort4321(): Promise<void> {
 }
 
 /**
- * Run the full frontend check matrix against ONE frontend instance.
+ * Run the frontend check matrix against ONE frontend instance.
  * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
+ *
+ * The FIRST frontend runs every row; every LATER one runs only the rows NOT
+ * registered through `firstInstanceOnly` — see the header's per-instance table.
  */
 function frontendChecks(
   getScaffold: () => GeneratedScaffold,
   name: string,
+  battery: InstanceBattery,
 ): void {
   describe(`frontend "${name}"`, () => {
+    /**
+     * Registration gate for this instance's battery. Every row below names its
+     * key; `rows(key)` yields `it` when this battery runs the row and a
+     * registrar that registers NOTHING when it does not — never `it.skip`,
+     * which would report a skip for a row that does not exist here.
+     *
+     * The rows a LATER frontend does not run all invoke the same tool over the
+     * same rendered sources with the same non-interpolated config as the first
+     * instance — `eslint.config.js`, `prettier.config.cjs`, the two vitest
+     * configs and `tsconfig.json` ship verbatim — so a second execution repeats
+     * work rather than covering a second thing.
+     */
+    const rows = rowGate('frontend', battery, it);
+
     const feDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, frontendDir(name));
 
@@ -239,15 +284,23 @@ function frontendChecks(
     /**
      * Build the frontend once — many checks (a11y, seo, budgets) need dist/.
      *
-     * **Five call sites** per instance on a Docker-capable host: `a11y`,
-     * `seo:check`, `performance:page-weight` and `performance:lighthouse`
-     * directly, plus `ensureVrtBaselines`. Sites and *reaches* are not the same
-     * count — before `ensureVrtBaselines` was itself memoized, its two callers
-     * made six reaches through five sites; now it is five and five. The Astro
-     * build is deterministic against an unmutated shared scaffold, so every
-     * build after the first is duplicated work, not coverage. The `build`
-     * Phase-2 positive above deliberately does NOT route through here: it is an
-     * assertion about the build, not a prerequisite for one.
+     * **Five call sites** on the FULL battery, on a Docker-capable host:
+     * `a11y`, `seo:check`, `performance:page-weight` and
+     * `performance:lighthouse` directly, plus `ensureVrtBaselines`. Sites and
+     * *reaches* are not the same count — before `ensureVrtBaselines` was itself
+     * memoized, its two callers made six reaches through five sites; now it is
+     * five and five. The Astro build is deterministic against an unmutated
+     * shared scaffold, so every build after the first is duplicated work, not
+     * coverage. The `build` Phase-2 positive above deliberately does NOT route
+     * through here: it is an assertion about the build, not a prerequisite for
+     * one.
+     *
+     * On the PER-INSTANCE battery all five call sites are unregistered, so this
+     * memo has ZERO callers there. Being lazily initialised is what makes that
+     * free: a later frontend never builds through it, and the retained `build`
+     * row does its own. It stays defined rather than being conditionally
+     * declared because the rows that use it are still in this file — for the
+     * first instance.
      *
      * Not a `beforeAll`. A `beforeAll` runs even when every `it` in the
      * `describe` is skipped, so a gate-skipped host would pay a full Astro build
@@ -282,7 +335,7 @@ function frontendChecks(
     };
 
     // ── build (astro) ────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('build:p2').skipIf(gate.skip)(
       `build — produces a non-empty dist/ [Phase 2] (${gate.reason})`,
       async () => {
         const scaffold = getScaffold();
@@ -303,7 +356,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)('build — fails on a breaking import [Phase 3]', async () => {
+    rows('build:p3').skipIf(gate.skip)('build — fails on a breaking import [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -323,7 +376,7 @@ function frontendChecks(
     }, 12 * 60_000);
 
     // ── format:check ─────────────────────────────────────────────────────
-    it.skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {
+    rows('format:check:p2').skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {
       const result = await feScript(getScaffold(), name, 'format:check');
       expect(
         result.exitCode,
@@ -331,7 +384,7 @@ function frontendChecks(
       ).toBe(0);
     }, 8 * 60_000);
 
-    it.skipIf(gate.skip)('format:check — fails on a mis-indented file [Phase 3]', async () => {
+    rows('format:check:p3').skipIf(gate.skip)('format:check — fails on a mis-indented file [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -348,7 +401,7 @@ function frontendChecks(
     }, 10 * 60_000);
 
     // ── lint:css ─────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('lint:css:p2').skipIf(gate.skip)(
       'lint:css — passes; files-linted > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -378,7 +431,7 @@ function frontendChecks(
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)('lint:css — fails on a stylelint rule violation [Phase 3]', async () => {
+    rows('lint:css:p3').skipIf(gate.skip)('lint:css — fails on a stylelint rule violation [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -398,7 +451,7 @@ function frontendChecks(
     }, 10 * 60_000);
 
     // ── lint:code ────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('lint:code:p2').skipIf(gate.skip)(
       'lint:code — passes; files-linted > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -420,7 +473,7 @@ function frontendChecks(
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)('lint:code — fails on a rule violation [Phase 3]', async () => {
+    rows('lint:code:p3').skipIf(gate.skip)('lint:code — fails on a rule violation [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -440,7 +493,7 @@ function frontendChecks(
     }, 10 * 60_000);
 
     // ── lint:astro ───────────────────────────────────────────────────────
-    it.skipIf(gate.skip)('lint:astro — passes on a clean scaffold [Phase 2]', async () => {
+    rows('lint:astro:p2').skipIf(gate.skip)('lint:astro — passes on a clean scaffold [Phase 2]', async () => {
       const result = await feScript(getScaffold(), name, 'lint:astro');
       expect(
         result.exitCode,
@@ -448,7 +501,7 @@ function frontendChecks(
       ).toBe(0);
     }, 8 * 60_000);
 
-    it.skipIf(gate.skip)('lint:astro — fails on an astro type error [Phase 3]', async () => {
+    rows('lint:astro:p3').skipIf(gate.skip)('lint:astro — fails on an astro type error [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -468,7 +521,7 @@ function frontendChecks(
     // The one NEW emitted check (Phase 1). Positive parses svelte-check's own
     // files-checked count (§6.4 no-op proof); negative injects a `.svelte` TS
     // error the type gate must catch.
-    it.skipIf(gate.skip)(
+    rows('lint:svelte:p2').skipIf(gate.skip)(
       'lint:svelte — passes; svelte-check files-checked > 0 [Phase 2]',
       async () => {
         const result = await feScript(getScaffold(), name, 'lint:svelte');
@@ -489,7 +542,7 @@ function frontendChecks(
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:svelte:p3').skipIf(gate.skip)(
       'lint:svelte — fails on a .svelte type error [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -562,7 +615,7 @@ function frontendChecks(
     // `numTotalTests > 0` (asserted in the block below) stays true even if the
     // island's `.svelte` test is silently never collected — so this positive
     // attributes the reporter's per-file count to the island test FILE.
-    it.skipIf(gate.skip)(
+    rows('test:unit:svelte-island:p2').skipIf(gate.skip)(
       'test:unit — the .svelte island unit test is collected; file tests > 0 [Phase 2]',
       async () => {
         const result = await unitSuiteJson();
@@ -585,7 +638,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('test:unit:svelte-island:p3').skipIf(gate.skip)(
       'test:unit — fails on a broken .svelte island assertion [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -626,7 +679,7 @@ function frontendChecks(
     // `.ts`/`.tsx`/`.svelte`. Positive: the file is collected and GREEN against
     // the shipped `counter` module (file-attributed, not suite-wide — a
     // suite-wide total is vacuous w.r.t. whether the fitness file ran).
-    it.skipIf(gate.skip)(
+    rows('test:unit:arch-fitness:p2').skipIf(gate.skip)(
       'test:unit — the architecture fitness test is collected & green; file tests > 0 [Phase 2]',
       async () => {
         const result = await unitSuiteJson();
@@ -649,7 +702,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('test:unit:arch-fitness:p3').skipIf(gate.skip)(
       'test:unit — fails on an architecture fitness violation (shared → modules .svelte import) [Phase 3 architecture-fitness]',
       async () => {
         const scaffold = getScaffold();
@@ -691,7 +744,7 @@ function frontendChecks(
     // These prove EXISTING gates newly extended to `.svelte` are not vacuous.
     // Both run the real `lint:code` (`eslint .`) and each asserts the failure
     // is attributable to the intended rule, not an incidental error.
-    it.skipIf(gate.skip)(
+    rows('lint:code:svelte-boundary:p3').skipIf(gate.skip)(
       'lint:code — fails on a deep cross-module .svelte import [Phase 3 module-boundary]',
       async () => {
         const scaffold = getScaffold();
@@ -725,7 +778,7 @@ function frontendChecks(
     // MANDATORY (decisions §2/§8): `svelte/valid-compile` is the ENTIRE static
     // a11y net for `.svelte` (no eslint-plugin-svelte a11y category; hand-rolled
     // a11y, no headless lib) — its repeatable proof must live here.
-    it.skipIf(gate.skip)(
+    rows('lint:code:svelte-a11y:p3').skipIf(gate.skip)(
       'lint:code — fails on a .svelte a11y violation [Phase 3 svelte/valid-compile]',
       async () => {
         const scaffold = getScaffold();
@@ -762,7 +815,7 @@ function frontendChecks(
     // the two file-attribution positives above would make a coverage-threshold
     // regression surface as "the island test was not collected". Keep it
     // separate — the duplicated run is the price of an attributable failure.
-    it.skipIf(gate.skip)(
+    rows('test:unit:p2').skipIf(gate.skip)(
       'test:unit — passes; numTotalTests > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -791,7 +844,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)('test:unit — fails on a failing test [Phase 3]', async () => {
+    rows('test:unit:p3').skipIf(gate.skip)('test:unit — fails on a failing test [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -807,7 +860,7 @@ function frontendChecks(
       expect(result.exitCode).not.toBe(0);
     }, 12 * 60_000);
 
-    it.skipIf(gate.skip)(
+    rows('test:unit:coverage-drop:p3').skipIf(gate.skip)(
       'test:unit — fails on a coverage-drop fixture [Phase 3 coverage-drop]',
       async () => {
         const scaffold = getScaffold();
@@ -836,7 +889,7 @@ function frontendChecks(
     );
 
     // ── test:integration ─────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('test:integration:p2').skipIf(gate.skip)(
       'test:integration — passes; numTotalTests > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -865,7 +918,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('test:integration:p3').skipIf(gate.skip)(
       'test:integration — fails on a failing integration test [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -886,7 +939,7 @@ function frontendChecks(
     );
 
     // ── a11y ─────────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)('a11y — passes against the built dist/ [Phase 2]', async () => {
+    rows('a11y:p2').skipIf(gate.skip)('a11y — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt();
       // Guard against a leaked preview server from a prior a11y run (e.g.
@@ -906,7 +959,7 @@ function frontendChecks(
       ).toBe(true);
     }, 14 * 60_000);
 
-    it.skipIf(gate.skip)(
+    rows('a11y:p3').skipIf(gate.skip)(
       'a11y — fails on an <img> without alt [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -944,7 +997,7 @@ function frontendChecks(
     );
 
     // ── seo:check ────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)('seo:check — passes against the built dist/ [Phase 2]', async () => {
+    rows('seo:check:p2').skipIf(gate.skip)('seo:check — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt();
       const result = await feScript(scaffold, name, 'seo:check');
@@ -954,7 +1007,7 @@ function frontendChecks(
       ).toBe(0);
     }, 10 * 60_000);
 
-    it.skipIf(gate.skip)('seo:check — fails on a broken <title> [Phase 3]', async () => {
+    rows('seo:check:p3').skipIf(gate.skip)('seo:check — fails on a broken <title> [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -981,7 +1034,7 @@ function frontendChecks(
     }, 16 * 60_000);
 
     // ── performance:page-weight ────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('performance:page-weight:p2').skipIf(gate.skip)(
       'performance:page-weight — passes and MEASURED island JS [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -1090,7 +1143,7 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('performance:page-weight:document:p3').skipIf(gate.skip)(
       'performance:page-weight — fails on a bloated document [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -1128,7 +1181,7 @@ function frontendChecks(
     // does not grow. It is the only negative that fails if island discovery or
     // the import walk regresses — i.e. the one that proves island payload is
     // GATED rather than merely reported.
-    it.skipIf(gate.skip)(
+    rows('performance:page-weight:island-graph:p3').skipIf(gate.skip)(
       'performance:page-weight — fails on a bloated island import graph [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -1243,7 +1296,7 @@ function frontendChecks(
     // The (c) budget is derived from what the page MEASURED in (a), so it never
     // hard-codes a compressed byte count and survives a React-runtime version
     // bump.
-    it.skipIf(gate.skip)(
+    rows('performance:page-weight:react-island').skipIf(gate.skip)(
       'performance:page-weight — a React island page fails, and passes only ' +
         'with a correctly-keyed per-page budget [decisions §4]',
       async () => {
@@ -1386,108 +1439,121 @@ function frontendChecks(
     // §6.3 row: positive (runs in pinned PW image via
     // `ghcr.io/galanov-and-co/vrt-runner`) + Phase-3 negative (change a
     // styled component). Gated on Capability.Docker.
-    const vrtDocker = requireCapabilities('docker');
-    const vrtSkip = gate.skip || vrtDocker.skip;
-    const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
+    //
+    // Both keys are queried FIRST and unconditionally — `rows.runs` is what
+    // records a row as registered-or-not, and `assertComplete()` below requires
+    // every declared row to have been asked about. The whole block then hangs
+    // off the answer, because `requireCapabilities` THROWS at collection when a
+    // DECLARED capability is missing: evaluating it for an instance that
+    // registers no vrt row would fail the file over a check that instance does
+    // not run. `ensureVrtBaselines` — whose only callers are these two rows —
+    // lives in here for the same reason.
+    const runsVrtPositive = rows.runs('vrt:check:p2');
+    const runsVrtNegative = rows.runs('vrt:check:p3');
+    if (runsVrtPositive || runsVrtNegative) {
+      const vrtDocker = requireCapabilities('docker');
+      const vrtSkip = gate.skip || vrtDocker.skip;
+      const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
 
-    const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
+      const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
 
-    /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
-    let vrtBaselinesOnce: Promise<void> | undefined;
+      /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
+      let vrtBaselinesOnce: Promise<void> | undefined;
 
-    /**
-     * Bootstrap baselines via the scaffold's own `vrt:update` script (which
-     * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v0`
-     * image). Idempotent — a second `--update-snapshots` on already-matching
-     * baselines is a no-op. Phase-2 and Phase-3 both call this so the order
-     * they run in does not matter.
-     *
-     * Memoized rather than dropped from the Phase-3 caller. Dropping it would
-     * not merely make that negative order-dependent — it would make it VACUOUS.
-     * The negative asserts only `exitCode !== 0`, and with no baselines in the
-     * copy `vrt:check` exits non-zero for "no snapshot to compare against";
-     * that satisfies the assertion whether or not the styled-component change
-     * is ever detected. The negative would pass while testing nothing.
-     *
-     * Caches the rejection, for the reason spelled out on `ensureBuilt`.
-     */
-    const ensureVrtBaselines = (): Promise<void> => {
-      vrtBaselinesOnce ??= (async () => {
-        await ensureBuilt();
-        const result = await feScript(
-          getScaffold(),
-          name,
-          'vrt:update',
-          [],
-          16 * 60_000,
-          vrtEnv,
-        );
-        if (result.exitCode !== 0) {
-          throw new Error(
-            `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
+      /**
+       * Bootstrap baselines via the scaffold's own `vrt:update` script (which
+       * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v0`
+       * image). Idempotent — a second `--update-snapshots` on already-matching
+       * baselines is a no-op. Phase-2 and Phase-3 both call this so the order
+       * they run in does not matter.
+       *
+       * Memoized rather than dropped from the Phase-3 caller. Dropping it would
+       * not merely make that negative order-dependent — it would make it VACUOUS.
+       * The negative asserts only `exitCode !== 0`, and with no baselines in the
+       * copy `vrt:check` exits non-zero for "no snapshot to compare against";
+       * that satisfies the assertion whether or not the styled-component change
+       * is ever detected. The negative would pass while testing nothing.
+       *
+       * Caches the rejection, for the reason spelled out on `ensureBuilt`.
+       */
+      const ensureVrtBaselines = (): Promise<void> => {
+        vrtBaselinesOnce ??= (async () => {
+          await ensureBuilt();
+          const result = await feScript(
+            getScaffold(),
+            name,
+            'vrt:update',
+            [],
+            16 * 60_000,
+            vrtEnv,
           );
-        }
-      })();
-      return vrtBaselinesOnce;
-    };
+          if (result.exitCode !== 0) {
+            throw new Error(
+              `vrt:update bootstrap failed:\n` + result.output.slice(-2500),
+            );
+          }
+        })();
+        return vrtBaselinesOnce;
+      };
 
-    it.skipIf(vrtSkip)(
-      `vrt:check — passes against baseline-matching dist/ [Phase 2] (${vrtReason})`,
-      async () => {
-        const scaffold = getScaffold();
-        await ensureVrtBaselines();
-        const result = await feScript(
-          scaffold,
-          name,
-          'vrt:check',
-          [],
-          16 * 60_000,
-          vrtEnv,
-        );
-        expect(
-          result.exitCode,
-          `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
-            result.output.slice(-2500),
-        ).toBe(0);
-      },
-      24 * 60_000,
-    );
+      if (runsVrtPositive) it.skipIf(vrtSkip)(
+        `vrt:check — passes against baseline-matching dist/ [Phase 2] (${vrtReason})`,
+        async () => {
+          const scaffold = getScaffold();
+          await ensureVrtBaselines();
+          const result = await feScript(
+            scaffold,
+            name,
+            'vrt:check',
+            [],
+            16 * 60_000,
+            vrtEnv,
+          );
+          expect(
+            result.exitCode,
+            `frontend ${name} vrt:check failed on baseline-matching dist/:\n` +
+              result.output.slice(-2500),
+          ).toBe(0);
+        },
+        24 * 60_000,
+      );
 
-    it.skipIf(vrtSkip)(
-      'vrt:check — fails on a styled-component change [Phase 3]',
-      async () => {
-        const scaffold = getScaffold();
-        await ensureVrtBaselines();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendVrtStyle(copy, name);
-            const built = await runCommand('pnpm', ['run', 'build'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 8 * 60_000,
-            });
-            if (built.exitCode !== 0) {
-              throw new Error('vrt-neg build failed:\n' + built.output);
-            }
-            return runCommand('pnpm', ['run', 'vrt:check'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 16 * 60_000,
-              env: vrtEnv,
-            });
-          },
-          { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
-        );
-        expect(
-          result.exitCode,
-          `frontend ${name} vrt:check must FAIL when a styled component ` +
-            `changes:\n` + result.output.slice(-2500),
-        ).not.toBe(0);
-      },
-      32 * 60_000,
-    );
+      if (runsVrtNegative) it.skipIf(vrtSkip)(
+        'vrt:check — fails on a styled-component change [Phase 3]',
+        async () => {
+          const scaffold = getScaffold();
+          await ensureVrtBaselines();
+          const result = await withMutatedCopy(
+            scaffold.projectDir,
+            async (copy) => {
+              await mutations.mutateFrontendVrtStyle(copy, name);
+              const built = await runCommand('pnpm', ['run', 'build'], {
+                cwd: path.join(copy, frontendDir(name)),
+                timeout: 8 * 60_000,
+              });
+              if (built.exitCode !== 0) {
+                throw new Error('vrt-neg build failed:\n' + built.output);
+              }
+              return runCommand('pnpm', ['run', 'vrt:check'], {
+                cwd: path.join(copy, frontendDir(name)),
+                timeout: 16 * 60_000,
+                env: vrtEnv,
+              });
+            },
+            { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
+          );
+          expect(
+            result.exitCode,
+            `frontend ${name} vrt:check must FAIL when a styled component ` +
+              `changes:\n` + result.output.slice(-2500),
+          ).not.toBe(0);
+        },
+        32 * 60_000,
+      );
+    }
 
     // ── performance:lighthouse — POSITIVE + NO-OP ONLY (§6.3) ─────────────
-    it.skipIf(gate.skip)(
+    rows('performance:lighthouse:p2').skipIf(gate.skip)(
       'performance:lighthouse — runs [Phase 2, no-op only — §6.3 no clean negative]',
       async () => {
         const scaffold = getScaffold();
@@ -1511,6 +1577,11 @@ function frontendChecks(
       16 * 60_000,
     );
 
+    // Every row `T3_ROWS.frontend` declares has now been registered or gated by
+    // key. Throws here — at collection — if the table names a row this file
+    // does not, because the scenario→check matrix derives frontend's checks
+    // from that table and a stale entry would declare coverage nothing runs.
+    rows.assertComplete();
   });
 }
 
@@ -1528,7 +1599,8 @@ describe('T3 — frontend checks per-instance (full-multi-stack, §6.7) [T3]', (
     // `copyScaffold` duplicates.
     await installBrowsers(scaffold, 'main');
   }, 15 * 60_000);
-  // §6.7 — both frontends in full-multi-stack run their own checks.
-  frontendChecks(() => scaffold, 'main');
-  frontendChecks(() => scaffold, 'admin');
+  // §6.7 — both frontends in full-multi-stack are asserted, the second through
+  // the reduced per-instance battery (see the header).
+  frontendChecks(() => scaffold, 'main', 'full');
+  frontendChecks(() => scaffold, 'admin', 'per-instance');
 });

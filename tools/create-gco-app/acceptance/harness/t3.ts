@@ -628,6 +628,277 @@ export function pageWeightPage(
   return report.pages.find((page) => page.pagePath === pagePath);
 }
 
+// ─── Per-instance batteries (§6.7) ───────────────────────────────────────────
+
+/**
+ * Which battery a per-instance T3 `describe` registers.
+ *
+ *  - `full` — the FIRST instance of a component type runs every §6.3 row for
+ *    that type: both phases of every check.
+ *  - `per-instance` — every LATER instance runs ONLY the rows whose property is
+ *    genuinely per-instance (a per-component interpolated config, per-component
+ *    codegen output, an instance-anchored lint glob, an instance-derived page
+ *    path). Everything else executes identical code against identical inputs on
+ *    the first instance, so a second run of it is duplicated work, not coverage.
+ *
+ * The row-by-row rationale lives in each `t3-<family>-checks` file's header;
+ * {@link scenarioCheckMatrix} declares the resulting check sets, and
+ * `t3-scenario-matrix` asserts the later-instance set is a proper, non-empty
+ * subset of the first's.
+ */
+export type InstanceBattery = 'full' | 'per-instance';
+
+/**
+ * The slice of vitest's `it` a per-instance T3 file registers rows through.
+ * Narrow on purpose: only what those files call.
+ */
+export interface RowRegistrar {
+  skipIf(condition: boolean): (
+    name: string,
+    fn: () => void | Promise<void>,
+    timeout?: number,
+  ) => void;
+}
+
+/** Registers nothing — this row is not part of the battery being registered. */
+function registerNothing(): void {
+  /* deliberately empty — see UNREGISTERED_ROW */
+}
+
+/**
+ * A registrar that registers NOTHING. Not `it.skip`: a skipped row would show
+ * up as a skip, and the suite's `NoUnexpectedSkips` reporter treats an
+ * unexplained skip as a failure — correctly, because "skipped" and "no longer
+ * part of this battery" are different claims. A row the later instance does not
+ * run must not exist for it at all.
+ */
+const UNREGISTERED_ROW: RowRegistrar = { skipIf: () => registerNothing };
+
+/** One row of a per-instance T3 battery — one `it` in a `t3-<family>-checks` file. */
+export interface T3Row {
+  /**
+   * Stable key, unique within the family — `build:p3`,
+   * `lint:code:restricted-import:p3`. Deliberately NOT the test title: titles
+   * carry phase tags and prose and change for cosmetic reasons, and a row's
+   * identity has to survive that.
+   */
+  readonly key: string;
+  /**
+   * The `package.json` script / `make` target the row executes. Several rows
+   * share one check (a positive plus its negatives); the scenario→check matrix
+   * is keyed on this, the batteries on the rows.
+   */
+  readonly check: string;
+  /**
+   * Whether a LATER instance of this component type still runs the row (§6.7
+   * halving). The survivor lists are per-ROW, not per-check: six of the nine
+   * surviving check groups keep only part of the group.
+   */
+  readonly laterInstances: boolean;
+}
+
+/**
+ * Every row each `t3-<family>-checks` file registers, in registration order,
+ * with the §6.7 battery column. `rowGate` binds this table to the file — an
+ * unknown key, a duplicate key, or a declared row the file never registers all
+ * THROW at collection — and {@link scenarioCheckMatrix} derives the matrix from
+ * it. So a check reaches the matrix only if a registered row exercises it, and
+ * the halving is declared exactly once.
+ *
+ * The per-row rationale for every `laterInstances: true` lives in the owning
+ * file's header table.
+ */
+const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
+  frontend: [
+    { key: 'build:p2', check: 'build', laterInstances: true },
+    { key: 'build:p3', check: 'build', laterInstances: false },
+    { key: 'format:check:p2', check: 'format:check', laterInstances: false },
+    { key: 'format:check:p3', check: 'format:check', laterInstances: false },
+    { key: 'lint:css:p2', check: 'lint:css', laterInstances: false },
+    { key: 'lint:css:p3', check: 'lint:css', laterInstances: false },
+    { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:astro:p2', check: 'lint:astro', laterInstances: true },
+    { key: 'lint:astro:p3', check: 'lint:astro', laterInstances: false },
+    { key: 'lint:svelte:p2', check: 'lint:svelte', laterInstances: false },
+    { key: 'lint:svelte:p3', check: 'lint:svelte', laterInstances: false },
+    { key: 'test:unit:svelte-island:p2', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:svelte-island:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:arch-fitness:p2', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:arch-fitness:p3', check: 'test:unit', laterInstances: false },
+    { key: 'lint:code:svelte-boundary:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:svelte-a11y:p3', check: 'lint:code', laterInstances: false },
+    { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:coverage-drop:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:integration:p2', check: 'test:integration', laterInstances: false },
+    { key: 'test:integration:p3', check: 'test:integration', laterInstances: false },
+    { key: 'a11y:p2', check: 'a11y', laterInstances: false },
+    { key: 'a11y:p3', check: 'a11y', laterInstances: false },
+    { key: 'seo:check:p2', check: 'seo:check', laterInstances: false },
+    { key: 'seo:check:p3', check: 'seo:check', laterInstances: false },
+    { key: 'performance:page-weight:p2', check: 'performance:page-weight', laterInstances: false },
+    { key: 'performance:page-weight:document:p3', check: 'performance:page-weight', laterInstances: false },
+    { key: 'performance:page-weight:island-graph:p3', check: 'performance:page-weight', laterInstances: false },
+    // The per-page budget KEY is the instance-derived page path — the one
+    // page-weight row a later frontend keeps.
+    { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
+    { key: 'vrt:check:p2', check: 'vrt:check', laterInstances: false },
+    { key: 'vrt:check:p3', check: 'vrt:check', laterInstances: false },
+    { key: 'performance:lighthouse:p2', check: 'performance:lighthouse', laterInstances: false },
+  ],
+  worker: [
+    { key: 'build:p2', check: 'build', laterInstances: false },
+    { key: 'build:p3', check: 'build', laterInstances: false },
+    { key: 'format:check:p2', check: 'format:check', laterInstances: false },
+    { key: 'format:check:p3', check: 'format:check', laterInstances: false },
+    { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:tsc:p2', check: 'lint:tsc', laterInstances: false },
+    { key: 'lint:tsc:p3', check: 'lint:tsc', laterInstances: false },
+    { key: 'openapi:codegen:check:p2', check: 'openapi:codegen:check', laterInstances: true },
+    { key: 'openapi:codegen:check:p3', check: 'openapi:codegen:check', laterInstances: true },
+    { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:coverage-drop:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:integration:p2', check: 'test:integration', laterInstances: false },
+    { key: 'test:integration:p3', check: 'test:integration', laterInstances: false },
+    { key: 'bundle-size:check:p2', check: 'bundle-size:check', laterInstances: true },
+    { key: 'bundle-size:check:p3', check: 'bundle-size:check', laterInstances: true },
+  ],
+  go: [
+    { key: 'fmt-check:p2', check: 'fmt-check', laterInstances: false },
+    { key: 'fmt-check:p3', check: 'fmt-check', laterInstances: false },
+    { key: 'lint:p2', check: 'lint', laterInstances: false },
+    { key: 'lint:p3', check: 'lint', laterInstances: false },
+    { key: 'openapi-codegen-check:p2', check: 'openapi-codegen-check', laterInstances: true },
+    { key: 'openapi-codegen-check:p3', check: 'openapi-codegen-check', laterInstances: true },
+    { key: 'test-cover:p2', check: 'test-cover', laterInstances: false },
+    { key: 'test-cover:p3', check: 'test-cover', laterInstances: false },
+    { key: 'test-cover:coverage-drop:p3', check: 'test-cover', laterInstances: false },
+  ],
+  mobile: [
+    { key: 'format:check:p2', check: 'format:check', laterInstances: true },
+    { key: 'format:check:p3', check: 'format:check', laterInstances: false },
+    { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:no-unused-vars:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:test-filename:p3', check: 'lint:code', laterInstances: false },
+    // Anchored at `src/app/**` — the deepest directory probe, and after the
+    // halving the sole cover for "this app's ESLint composition loads".
+    { key: 'lint:code:restricted-import:p3', check: 'lint:code', laterInstances: true },
+    { key: 'lint:code:color-literal:p3', check: 'lint:code', laterInstances: false },
+    { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
+    { key: 'build:p2', check: 'build', laterInstances: true },
+    { key: 'build:p3', check: 'build', laterInstances: false },
+  ],
+};
+
+/**
+ * The registration gate one per-instance `describe` uses. Call it with a row's
+ * key to get the registrar for that row — `it` when this battery runs it, a
+ * no-op otherwise:
+ *
+ * ```ts
+ * const rows = rowGate('worker', battery, it);
+ * rows('build:p3').skipIf(gate.skip)('build — fails …', async () => { … });
+ * rows.assertComplete();
+ * ```
+ */
+export interface RowGate {
+  (key: string): RowRegistrar;
+  /** Whether this battery runs the row. Records the query, as calling does. */
+  runs(key: string): boolean;
+  /** Throw unless every declared row of the family was queried exactly once. */
+  assertComplete(): void;
+}
+
+/**
+ * Bind a `t3-<family>-checks` file's registrations to {@link T3_ROWS}.
+ *
+ * `testApi` is the caller's `it` — passed in rather than imported so the
+ * harness stays free of a vitest import.
+ *
+ * Three throws, all at COLLECTION time, which is what makes the table and the
+ * file provably the same set: an undeclared key (the matrix could not see that
+ * row's check), a key registered twice (a copy-paste that would silently give
+ * one row two batteries), and — via {@link RowGate.assertComplete} — a declared
+ * row the file never registers (the matrix would declare coverage nothing runs).
+ */
+export function rowGate(
+  family: PerInstanceFamily,
+  battery: InstanceBattery,
+  testApi: RowRegistrar,
+): RowGate {
+  const declared = new Map(T3_ROWS[family].map((row) => [row.key, row]));
+  const queried = new Set<string>();
+
+  const runs = (key: string): boolean => {
+    const row = declared.get(key);
+    if (row === undefined) {
+      throw new Error(
+        `[§6.7] t3 row "${family}/${key}" is registered but not declared in ` +
+          `T3_ROWS.${family} (harness/t3.ts). Declare it — the check it runs, ` +
+          `and whether a later instance keeps it — or the scenario→check ` +
+          `matrix cannot see the coverage it adds.`,
+      );
+    }
+    if (queried.has(key)) {
+      throw new Error(
+        `[§6.7] t3 row "${family}/${key}" is registered twice; a key names ` +
+          `exactly one row.`,
+      );
+    }
+    queried.add(key);
+    return battery === 'full' || row.laterInstances;
+  };
+
+  const gate = ((key: string): RowRegistrar =>
+    runs(key) ? testApi : UNREGISTERED_ROW) as RowGate;
+  gate.runs = runs;
+  gate.assertComplete = (): void => {
+    const missing = [...declared.keys()].filter((key) => !queried.has(key));
+    if (missing.length > 0) {
+      throw new Error(
+        `[§6.7] T3_ROWS.${family} declares ${missing.length} row(s) this file ` +
+          `never registers: ${missing.join(', ')}. The scenario→check matrix ` +
+          `derives ${family}'s checks from that table, so a stale entry ` +
+          `declares coverage that does not happen.`,
+      );
+    }
+  };
+  return gate;
+}
+
+/**
+ * The row KEYS a LATER instance of `family` still registers — the §6.7 survivor
+ * list at the granularity the decision was actually made at.
+ *
+ * The scenario→check matrix is keyed on CHECKS, and six of the nine surviving
+ * check groups keep only part of the group, so a check-level assertion cannot
+ * see a row-level loss: drop `openapi:codegen:check:p2` and the check still
+ * appears in the derived set because its Phase-3 row carries it. Measured, not
+ * assumed — that mutation left the matrix green while `t3-worker-checks`
+ * registered one row fewer for `edge`. `t3-scenario-matrix` pins what this
+ * returns.
+ */
+export function laterInstanceRows(family: PerInstanceFamily): string[] {
+  return T3_ROWS[family].filter((row) => row.laterInstances).map((row) => row.key);
+}
+
+/** The distinct checks one battery of a family exercises, in row order. */
+function batteryChecks(
+  family: PerInstanceFamily,
+  battery: InstanceBattery,
+): string[] {
+  const checks: string[] = [];
+  for (const row of T3_ROWS[family]) {
+    if (battery !== 'full' && !row.laterInstances) continue;
+    if (!checks.includes(row.check)) checks.push(row.check);
+  }
+  return checks;
+}
+
 // ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
 
 /** A single check a scenario exercises at T3. */
@@ -643,16 +914,59 @@ export interface T3Check {
     | 'mobile'
     | 'e2e'
     | 'lefthook';
+  /**
+   * The check itself — the `package.json` script, `make` target or lefthook
+   * hook name. Carried as its own field so per-instance comparisons never have
+   * to split the id: check names contain `:` (`openapi:codegen:check`).
+   */
+  readonly check: string;
   /** The component instance the check belongs to (for per-instance asserts). */
   readonly instance?: string;
 }
 
+/** The component families whose T3 battery is registered per instance. */
+export type PerInstanceFamily = 'frontend' | 'worker' | 'go' | 'mobile';
+
+/**
+ * The lefthook hooks each component type contributes, as name SUFFIXES —
+ * `<instance>-<suffix>`. Mirrors `src/scaffold/project-files/lefthook.ts`,
+ * which is the sole source of every conditional hook.
+ */
+const LEFTHOOK_COMPONENT_HOOKS: Record<PerInstanceFamily, readonly string[]> = {
+  frontend: [
+    'format',
+    'lint-code',
+    'lint-css',
+    'test-unit',
+    'lint-tsc',
+    'lint-astro',
+    'lint-svelte',
+    // pre-push
+    'page-weight',
+  ],
+  worker: ['format', 'lint-code', 'test-unit', 'lint-tsc'],
+  go: ['quality'],
+  mobile: ['format', 'lint-code', 'lint-tsc', 'test-unit'],
+};
+
+/** True for the component types that carry a per-instance T3 battery. */
+function isPerInstanceFamily(type: string): type is PerInstanceFamily {
+  return type in T3_ROWS;
+}
+
 /**
  * The scenario→check matrix (§6.7). Pure function of a scenario's shape — maps
- * each scenario to the concrete set of T3 checks it exercises, including
- * per-instance entries for multi-* scenarios. This is the data structure §6.7
- * names as a required deliverable; the T3 test files iterate it and the
- * `t3-scenario-matrix` test asserts it directly.
+ * each scenario to the concrete set of T3 checks it exercises, keyed on the
+ * per-type instance ORDINAL: the first instance of a type carries the full
+ * battery, every later one carries the reduced per-instance battery. This is
+ * the data structure §6.7 names as a required deliverable, and
+ * `t3-scenario-matrix` asserts it directly.
+ *
+ * The per-component families are DERIVED from {@link T3_ROWS}, the same table
+ * `rowGate` binds each `t3-<family>-checks` file to, so a check reaches the
+ * matrix only if a registered row exercises it and the halving is declared
+ * exactly once. The root / e2e / lefthook families are still hand-written
+ * against files this table does not cover; `t3-scenario-matrix` pins those.
  */
 export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
   const checks: T3Check[] = [];
@@ -662,89 +976,86 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
   const hasWorkerOrGo = scenario.components.some(
     (c) => c.type === 'worker' || c.type === 'go',
   );
-  checks.push({ id: 'root:deps:overrides:check', family: 'root' });
-  checks.push({ id: 'root:scan:semgrep', family: 'root' });
-  checks.push({ id: 'root:scan:osv', family: 'root' });
-  // The secret-scan family. The check `t3-root-checks` actually EXECUTES is
-  // `scan:secrets:history` — the mode every CI gate runs — not `scan:secrets`,
-  // which is `dir` mode and explicitly not a gate (scan-contract.md §2: measured,
-  // `dir` exits 0 on a credential that was committed and removed in the next
-  // commit, which `git` catches). This registry is consumed by
-  // `t3-scenario-matrix` for SHAPE assertions only; it makes nothing execute, so
-  // it is bookkeeping for that pair, never a substitute for it.
-  checks.push({ id: 'root:scan:secrets', family: 'root' });
-  checks.push({ id: 'root:gco-doctor', family: 'root' });
-  checks.push({ id: 'root:commitlint', family: 'root' });
+  for (const check of [
+    'deps:overrides:check',
+    'scan:semgrep',
+    'scan:osv',
+    // The mode `t3-root-checks` EXECUTES. Not `scan:secrets`, which is `dir`
+    // mode and explicitly not a gate (scan-contract.md §2: measured, `dir`
+    // exits 0 on a credential that was committed and removed in the next
+    // commit, which `git` catches) — declaring it would claim a gate that does
+    // not run.
+    'scan:secrets:history',
+    'gco-doctor',
+  ]) {
+    checks.push({ id: `root:${check}`, family: 'root', check });
+  }
+  // NOT `root:commitlint`: `t3-root-checks` runs no commitlint. It is a
+  // commit-msg lefthook hook, and is declared in the lefthook family below.
   if (hasWorkerOrGo) {
-    checks.push({ id: 'root:openapi:codegen:check', family: 'root' });
-    checks.push({ id: 'root:openapi:manifest:check', family: 'root' });
+    for (const check of ['openapi:codegen:check', 'openapi:manifest:check']) {
+      checks.push({ id: `root:${check}`, family: 'root', check });
+    }
   }
 
+  // Per-component families, keyed on the instance ordinal within the type.
+  const instancesSoFar = new Map<PerInstanceFamily, number>();
   for (const comp of scenario.components) {
-    if (comp.type === 'frontend') {
-      const i = comp.name;
-      for (const c of [
-        'build',
-        'format:check',
-        'lint:css',
-        'lint:code',
-        'lint:astro',
-        'test:unit',
-        'test:integration',
-        'a11y',
-        'vrt:check',
-        'seo:check',
-        'performance:page-weight',
-        'performance:lighthouse',
-      ]) {
-        checks.push({ id: `frontend:${i}:${c}`, family: 'frontend', instance: i });
-      }
-    } else if (comp.type === 'worker') {
-      const i = comp.name;
-      for (const c of [
-        'build',
-        'format:check',
-        'lint:code',
-        'openapi:codegen:check',
-        'test:unit',
-        'test:integration',
-        'bundle-size:check',
-      ]) {
-        checks.push({ id: `worker:${i}:${c}`, family: 'worker', instance: i });
-      }
-    } else if (comp.type === 'go') {
-      const i = comp.name;
-      for (const c of [
-        'fmt-check',
-        'lint',
-        'openapi-codegen-check',
-        'test-cover',
-      ]) {
-        checks.push({ id: `go:${i}:${c}`, family: 'go', instance: i });
-      }
-    } else if (comp.type === 'mobile') {
-      const i = comp.name;
-      // The T3 mobile checks (t3-mobile-checks): format:check, lint:code
-      // (eslint composition + local/test-filename-pattern), test:unit (Jest,
-      // + architecture fitness). `lint:tsc` lives in T2 (typecheck tier), not
-      // duplicated here; native builds / Maestro E2E / expo-doctor are
-      // documented exemptions (see t3-mobile-checks header §6.7).
-      for (const c of ['format:check', 'lint:code', 'test:unit']) {
-        checks.push({ id: `mobile:${i}:${c}`, family: 'mobile', instance: i });
-      }
+    if (!isPerInstanceFamily(comp.type)) continue;
+    const family = comp.type;
+    const ordinal = instancesSoFar.get(family) ?? 0;
+    instancesSoFar.set(family, ordinal + 1);
+    const battery: InstanceBattery = ordinal === 0 ? 'full' : 'per-instance';
+    for (const check of batteryChecks(family, battery)) {
+      checks.push({
+        id: `${family}:${comp.name}:${check}`,
+        family,
+        check,
+        instance: comp.name,
+      });
     }
+  }
+
+  // lefthook (§6.5) — the hooks the scenario's `lefthook.yml` carries, per
+  // `src/scaffold/project-files/lefthook.ts`. `t3-lefthook` runs the §6.5
+  // protocol against `full-stack` (create AND add) and `mobile-only`; the
+  // hook SET is a property of every scenario's project, exactly like the
+  // per-component script checks above.
+  for (const comp of scenario.components) {
+    if (!isPerInstanceFamily(comp.type)) continue;
+    for (const suffix of LEFTHOOK_COMPONENT_HOOKS[comp.type]) {
+      const hook = `${comp.name}-${suffix}`;
+      checks.push({
+        id: `lefthook:${hook}`,
+        family: 'lefthook',
+        check: hook,
+        instance: comp.name,
+      });
+    }
+  }
+  if (hasWorkerOrGo) {
+    checks.push({
+      id: 'lefthook:openapi-codegen-check',
+      family: 'lefthook',
+      check: 'openapi-codegen-check',
+    });
+  }
+  // The skeleton's unconditional hooks — every project has them from birth.
+  for (const hook of ['secret-scan', 'gco-doctor', 'commitlint']) {
+    checks.push({ id: `lefthook:${hook}`, family: 'lefthook', check: hook });
   }
 
   // e2e — the Playwright smoke workspace is emitted for scenarios with an HTTP
   // component (frontend/worker/go); a mobile-only project has no HTTP target,
-  // so `test:e2e` is not claimed there. format/lint ride along on every
-  // scenario that emits the e2e workspace.
+  // so the smoke run is not claimed there. format/lint ride along on every
+  // scenario that emits the e2e workspace. The T3 row is `test:e2e:smoke` (the
+  // tagged subset `t3-e2e-checks` executes), not the full `test:e2e`.
   const hasHttp = scenario.components.some((c) => c.type !== 'mobile');
   if (hasHttp) {
-    checks.push({ id: 'e2e:test:e2e', family: 'e2e' });
+    checks.push({ id: 'e2e:test:e2e:smoke', family: 'e2e', check: 'test:e2e:smoke' });
   }
-  checks.push({ id: 'e2e:format:check', family: 'e2e' });
-  checks.push({ id: 'e2e:lint:code', family: 'e2e' });
+  checks.push({ id: 'e2e:format:check', family: 'e2e', check: 'format:check' });
+  checks.push({ id: 'e2e:lint:code', family: 'e2e', check: 'lint:code' });
 
   return checks;
 }

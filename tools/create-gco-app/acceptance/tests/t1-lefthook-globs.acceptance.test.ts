@@ -1,20 +1,45 @@
 /**
- * T1 structural — lefthook glob sanity (execution plan §6.2, §6.5, §6.4).
+ * T1 structural — lefthook glob sanity + create-vs-add `lefthook.yml` equality
+ * (execution plan §6.2, §6.5, §6.4).
  *
  * The scaffolded `lefthook.yml` declares `glob_matcher: gobwas` and gives each
  * per-component hook command a `glob:`. A glob that matches ZERO files in the
  * scaffold (wrong depth, a single-option brace, a stale path) is a bug — the
  * hook would silently never fire.
  *
- * THIS ASSERTS, for each glob-bearing hook command in `lefthook.yml`:
- *  - its `glob:` matches ≥1 file actually present in the scaffold.
+ * THIS ASSERTS, per scenario:
+ *  - for each glob-bearing hook command, its `glob:` matches ≥1 file actually
+ *    present in the scaffold — on the `create`-built AND the `add`-built tree;
+ *  - the two trees' `lefthook.yml` documents are DEEP-EQUAL once parsed.
  *
  * §6.5 explicitly requires running this against BOTH a `create`-built scaffold
  * and an `add`-built one — the D7 drift class (per-component hooks duplicated
  * between `lefthook.yml.eta` and `lefthook.ts`) is an add-vs-create-only bug,
- * so a `create`-only check would miss it. We exercise the full-stack scenario
- * (frontend + worker + go + d1 — the richest hook set) through both entry
- * points.
+ * so a `create`-only check would miss it. Two scenarios are exercised: the
+ * full-stack one (frontend + worker + go + d1 — the richest hook set) and the
+ * mobile-only one (`buildMobileHooks`, which no other scenario here reaches).
+ *
+ * WHY THE EQUALITY IS A WHOLE-DOCUMENT COMPARISON, AND WHAT IT PAYS FOR.
+ * This test used to compare a derived `${hook}/${command}=${glob}` string set,
+ * built by `collectGlobHooks` — which skips any command whose `glob:` is empty.
+ * That left four dimensions of the add path uncovered:
+ *
+ *  - `root:`, emitted on EVERY per-component command
+ *    (`src/scaffold/project-files/lefthook.ts`). A wrong `root:` runs the hook
+ *    in the wrong directory — silently, and add-path-only.
+ *  - `run:` and `stage_fixed:` — the command body, and whether an auto-fixed
+ *    file is re-staged.
+ *  - the three glob-less commands (`secret-scan`, `gco-doctor`, `commitlint`),
+ *    which the glob filter dropped, so T1 never saw them at all.
+ *  - `parallel:` on a hook block, and the top-level `glob_matcher:`.
+ *    `ensureCommandsMap` synthesises `parallel: true` for a block it has to
+ *    create, so a block built by that fallback rather than by the `.eta`
+ *    skeleton was invisible.
+ *
+ * Comparing the PARSED documents (comments and key order are noise) covers all
+ * of those, and covers a key added later without another edit here. It is what
+ * pays for the `t3-lefthook` add-path trim: see that file's header for the
+ * residual this comparison provably cannot reach.
  *
  * GLOB MATCHER CHOICE. lefthook compiles globs with github.com/gobwas/glob via
  * `glob.Compile(pattern)` — NO separator argument. With no separators, gobwas
@@ -25,11 +50,15 @@
  * gobwas-faithful matcher (`harness/glob.ts`) that translates the gobwas
  * pattern to an anchored RegExp — exact for the `* ** ? {…} […]` + literal
  * subset the scaffolder emits. See `harness/glob.ts` for the token-by-token
- * translation rationale.
+ * translation rationale, and `harness/glob.unit.test.ts` for the faithfulness
+ * proof, which used to live here and now runs in the default `pnpm test`
+ * because it reads no scaffold.
  *
- * §6.4 no-op guard — the test asserts it FOUND glob-bearing hooks (a
- * full-stack scaffold has many); a "all globs match" assertion over zero hooks
- * would be a false pass.
+ * §6.4 no-op guards — the glob tests assert they FOUND glob-bearing hooks, and
+ * the equality test asserts, BEFORE comparing, that the document it is about to
+ * compare actually carries every dimension listed above. Two empty maps are
+ * deep-equal; without that guard a `lefthook.yml` that parsed to nothing would
+ * pass this file green.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,11 +68,16 @@ import {
   generateViaAdd,
   generateViaCreate,
   getScenario,
-  gobwasMatch,
   listScaffoldFiles,
   readYamlFile,
   type GeneratedScaffold,
 } from '../harness/index.js';
+
+/** The three hook sections a scaffolded `lefthook.yml` can carry. */
+const HOOK_BLOCKS = ['pre-commit', 'pre-push', 'commit-msg'] as const;
+
+/** The hook blocks the `.eta` skeleton ships with an explicit `parallel:`. */
+const PARALLEL_BLOCKS = ['pre-commit', 'pre-push'] as const;
 
 /** A single lefthook hook command that declared a `glob:`. */
 interface GlobHook {
@@ -55,24 +89,63 @@ interface GlobHook {
   readonly glob: string;
 }
 
+/** One scenario's expectations — what its `lefthook.yml` must carry. */
+interface LefthookScenarioSpec {
+  /** `scenarios.ts` slug. */
+  readonly slug: string;
+  /** §6.4 floor for glob-bearing commands (the per-glob loop's no-op guard). */
+  readonly minGlobHooks: number;
+  /**
+   * Every command name this scenario emits — INCLUDING the glob-less three.
+   * Their presence is what proves the comparison below is not silently running
+   * over a glob-filtered subset again.
+   */
+  readonly expectedCommands: readonly string[];
+}
+
+/** Narrow an unknown YAML node to a plain record (`{}` when it is not one). */
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 /** Extract every glob-bearing hook command from a parsed `lefthook.yml`. */
 function collectGlobHooks(lefthook: unknown): GlobHook[] {
   const out: GlobHook[] = [];
-  if (!lefthook || typeof lefthook !== 'object') return out;
-  for (const hookName of ['pre-commit', 'pre-push', 'commit-msg']) {
-    const hookBlock = (lefthook as Record<string, unknown>)[hookName];
-    if (!hookBlock || typeof hookBlock !== 'object') continue;
-    const commands = (hookBlock as { commands?: unknown }).commands;
-    if (!commands || typeof commands !== 'object') continue;
-    for (const [command, raw] of Object.entries(commands)) {
-      if (!raw || typeof raw !== 'object') continue;
-      const glob = (raw as { glob?: unknown }).glob;
-      if (typeof glob === 'string' && glob.length > 0) {
-        out.push({ hook: hookName, command, glob });
-      }
+  for (const [key, mapping] of Object.entries(collectCommands(lefthook))) {
+    const glob = mapping['glob'];
+    if (typeof glob === 'string' && glob.length > 0) {
+      const [hook, command] = splitCommandKey(key);
+      out.push({ hook, command, glob });
     }
   }
   return out;
+}
+
+/**
+ * Every hook command in a parsed `lefthook.yml`, keyed `<hook>/<command>` and
+ * carrying its WHOLE mapping. Deliberately NOT glob-filtered — the glob-less
+ * commands are the ones the old comparison dropped.
+ */
+function collectCommands(
+  lefthook: unknown,
+): Record<string, Record<string, unknown>> {
+  const doc = asRecord(lefthook);
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const hookName of HOOK_BLOCKS) {
+    const commands = asRecord(asRecord(doc[hookName])['commands']);
+    for (const [command, mapping] of Object.entries(commands)) {
+      out[`${hookName}/${command}`] = asRecord(mapping);
+    }
+  }
+  return out;
+}
+
+/** Split a `<hook>/<command>` key back into its two halves. */
+function splitCommandKey(key: string): [string, string] {
+  const slash = key.indexOf('/');
+  return [key.slice(0, slash), key.slice(slash + 1)];
 }
 
 /**
@@ -81,17 +154,18 @@ function collectGlobHooks(lefthook: unknown): GlobHook[] {
  */
 async function assertLefthookGlobsMatch(
   scaffold: GeneratedScaffold,
+  minGlobHooks: number,
 ): Promise<void> {
   const lefthook = await readYamlFile(scaffold.projectDir, 'lefthook.yml');
   const globHooks = collectGlobHooks(lefthook);
   const files = await listScaffoldFiles(scaffold.projectDir);
 
-  // §6.4 no-op guard — a full-stack scaffold MUST have many glob hooks; a zero
-  // here means we parsed nothing and the per-glob loop below is vacuous.
+  // §6.4 no-op guard — the scaffold MUST have glob hooks; a zero here means we
+  // parsed nothing and the per-glob loop below is vacuous.
   expect(
     globHooks.length,
     `${scaffold.mode}: lefthook.yml exposed no glob-bearing hooks`,
-  ).toBeGreaterThanOrEqual(10);
+  ).toBeGreaterThanOrEqual(minGlobHooks);
   expect(files.length, `${scaffold.mode}: scaffold has no files`).toBeGreaterThan(
     0,
   );
@@ -111,87 +185,171 @@ async function assertLefthookGlobsMatch(
   ).toEqual([]);
 }
 
-describe('T1 — lefthook glob sanity (create + add, full-stack) [T1]', () => {
-  let created: GeneratedScaffold;
-  let added: GeneratedScaffold;
+/**
+ * §6.4 NO-OP GUARD for the deep equality — run BEFORE the comparison.
+ *
+ * `toEqual` is satisfied by two empty maps, by two documents whose hook blocks
+ * all parsed away, and by two documents that lost the same key. Each assertion
+ * here names one dimension the comparison is supposed to be carrying, so a
+ * comparison that has quietly stopped carrying it fails HERE, with a message
+ * saying which, rather than passing green on nothing.
+ */
+function assertComparisonHasTeeth(
+  lefthook: unknown,
+  spec: LefthookScenarioSpec,
+): void {
+  const doc = asRecord(lefthook);
 
-  beforeAll(async () => {
-    const scenario = getScenario('full-stack');
-    // §6.5 — exercise BOTH entry points to catch D7 add-vs-create drift.
-    created = await generateViaCreate(scenario, { generateLockfile: false });
-    added = await generateViaAdd(scenario, { generateLockfile: false });
-  });
+  // The semantics the whole matcher — and every glob assertion above — assumes.
+  expect(
+    doc['glob_matcher'],
+    `${spec.slug}: lefthook.yml must declare \`glob_matcher: gobwas\``,
+  ).toBe('gobwas');
 
-  afterAll(async () => {
-    if (created) await cleanupDir(created.scenarioDir);
-    if (added) await cleanupDir(added.scenarioDir);
-  });
+  // All three hook blocks are present and carry a commands map.
+  for (const hookName of HOOK_BLOCKS) {
+    expect(
+      Object.keys(asRecord(asRecord(doc[hookName])['commands'])).length,
+      `${spec.slug}: hook block "${hookName}" has no commands — the ` +
+        `comparison would be running over a missing block`,
+    ).toBeGreaterThan(0);
+  }
 
-  it('create-built — every lefthook glob matches ≥1 scaffold file', async () => {
-    expect(created.mode).toBe('create');
-    await assertLefthookGlobsMatch(created);
-  });
+  // Block-level keys are inside the comparison. `ensureCommandsMap` synthesises
+  // `parallel: true` for a block it has to create, so a block built by that
+  // fallback rather than by the `.eta` skeleton must not be invisible.
+  for (const hookName of PARALLEL_BLOCKS) {
+    expect(
+      asRecord(doc[hookName])['parallel'],
+      `${spec.slug}: hook block "${hookName}" lost its \`parallel:\` key`,
+    ).toBe(true);
+  }
 
-  it('add-built — every lefthook glob matches ≥1 scaffold file (D7 drift)', async () => {
-    expect(added.mode).toBe('add');
-    await assertLefthookGlobsMatch(added);
-  });
+  // Every expected command — INCLUDING the glob-less three, whose absence is
+  // exactly what the old glob-filtered comparison could not see.
+  const commands = collectCommands(lefthook);
+  const present = new Set(
+    Object.keys(commands).map((key) => splitCommandKey(key)[1]),
+  );
+  const missing = spec.expectedCommands.filter((name) => !present.has(name));
+  expect(
+    missing,
+    `${spec.slug}: lefthook.yml is missing ${missing.length} expected ` +
+      `command(s) — the comparison cannot cover a command that is not there:\n` +
+      `  ${missing.join('\n  ')}`,
+  ).toEqual([]);
 
-  // Faithfulness proof for the matcher this whole test depends on. If the
-  // matcher were a plain single-level globber, the css-glob assertion above
-  // would falsely pass on zero matches — so we prove the gobwas no-separator
-  // semantics directly: `*` crosses `/`, braces alternate.
-  describe('gobwas matcher faithfulness (matcher choice proof)', () => {
-    it('`*` crosses `/` (no-separator gobwas semantics)', () => {
-      // The exact lefthook css glob shape against a nested file.
-      expect(
-        gobwasMatch(
-          'frontend/main/src/*.{css,astro,html,mdx}',
-          'frontend/main/src/styles/global.css',
-        ),
-      ).toBe(true);
-      // …and against a direct child.
-      expect(
-        gobwasMatch(
-          'frontend/main/src/*.{ts,tsx}',
-          'frontend/main/src/env.d.ts',
-        ),
-      ).toBe(true);
+  // The whole command MAPPING is in the comparison, not just its name. `root:`
+  // is the key nothing compared before this test was strengthened: a wrong one
+  // runs the hook in the wrong directory, silently.
+  const withRoot = Object.entries(commands).filter(
+    ([, mapping]) => typeof mapping['root'] === 'string',
+  );
+  expect(
+    withRoot.length,
+    `${spec.slug}: no command carries a \`root:\` — the mappings being ` +
+      `compared have been flattened away`,
+  ).toBeGreaterThan(0);
+}
+
+/**
+ * Register the glob-sanity + create-vs-add equality suite for one scenario.
+ * Both entry points are generated install-free (`generateLockfile: false`), so
+ * a scenario costs two scaffolds and no `pnpm install`.
+ */
+function registerLefthookScenario(spec: LefthookScenarioSpec): void {
+  describe(`${spec.slug} — lefthook glob sanity + create/add equality`, () => {
+    let created: GeneratedScaffold;
+    let added: GeneratedScaffold;
+
+    beforeAll(async () => {
+      const scenario = getScenario(spec.slug);
+      // §6.5 — exercise BOTH entry points to catch D7 add-vs-create drift.
+      created = await generateViaCreate(scenario, { generateLockfile: false });
+      added = await generateViaAdd(scenario, { generateLockfile: false });
     });
 
-    it('does not match outside the glob prefix / extension set', () => {
-      expect(
-        gobwasMatch('frontend/main/src/*.{ts,tsx}', 'frontend/main/src/x.css'),
-      ).toBe(false);
-      expect(
-        gobwasMatch('edge/workers/api/src/*.ts', 'edge/workers/edge/src/x.ts'),
-      ).toBe(false);
+    afterAll(async () => {
+      if (created) await cleanupDir(created.scenarioDir);
+      if (added) await cleanupDir(added.scenarioDir);
     });
 
-    it('counts only matching paths', () => {
-      const files = [
-        'server/api/cmd/main.go',
-        'server/api/modules/health/facade.go',
-        'server/api/Makefile',
-      ];
-      expect(countGobwasMatches('server/api/**/*.go', files)).toBe(2);
+    it('create-built — every lefthook glob matches ≥1 scaffold file', async () => {
+      expect(created.mode).toBe('create');
+      await assertLefthookGlobsMatch(created, spec.minGlobHooks);
+    });
+
+    it('add-built — every lefthook glob matches ≥1 scaffold file (D7 drift)', async () => {
+      expect(added.mode).toBe('add');
+      await assertLefthookGlobsMatch(added, spec.minGlobHooks);
+    });
+
+    it('create and add produce an IDENTICAL lefthook.yml (D7 drift)', async () => {
+      // D7: the hooks must be identical whether built by `create` or by `add` —
+      // `updateLefthook` is the single source of truth. A divergent document is
+      // the exact drift §6.5 demands the add path be checked for. Assert the
+      // modes first: a variable swap here would compare `create` against
+      // `create` and pass having tested nothing.
+      expect(created.mode).toBe('create');
+      expect(added.mode).toBe('add');
+
+      const createdDoc = await readYamlFile(created.projectDir, 'lefthook.yml');
+      const addedDoc = await readYamlFile(added.projectDir, 'lefthook.yml');
+
+      // §6.4 — in FRONT of the comparison, so two empty documents cannot pass.
+      assertComparisonHasTeeth(createdDoc, spec);
+
+      // The parsed documents, whole: every hook block, every command, every key
+      // of every command mapping, and every top-level key. Comments and key
+      // order are noise and are not compared.
+      expect(addedDoc).toEqual(createdDoc);
     });
   });
+}
 
-  it('create and add produce the SAME lefthook hook set (D7 drift)', async () => {
-    // D7: per-component hooks must be identical whether built by `create` or
-    // `add` — `updateLefthook` is the single source of truth. A divergent hook
-    // set is the exact drift §6.5 demands the add-path be checked for.
-    const createdHooks = collectGlobHooks(
-      await readYamlFile(created.projectDir, 'lefthook.yml'),
-    )
-      .map((h) => `${h.hook}/${h.command}=${h.glob}`)
-      .sort();
-    const addedHooks = collectGlobHooks(
-      await readYamlFile(added.projectDir, 'lefthook.yml'),
-    )
-      .map((h) => `${h.hook}/${h.command}=${h.glob}`)
-      .sort();
-    expect(addedHooks).toEqual(createdHooks);
+describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
+  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `api`
+  // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
+  // `main-page-weight` (1) = 14 glob-bearing, plus the glob-less three.
+  registerLefthookScenario({
+    slug: 'full-stack',
+    minGlobHooks: 10,
+    expectedCommands: [
+      'main-format',
+      'main-lint-code',
+      'main-lint-css',
+      'main-lint-tsc',
+      'main-lint-astro',
+      'main-lint-svelte',
+      'main-test-unit',
+      'api-format',
+      'api-lint-code',
+      'api-lint-tsc',
+      'api-test-unit',
+      'openapi-codegen-check',
+      'api-quality',
+      'main-page-weight',
+      'secret-scan',
+      'gco-doctor',
+      'commitlint',
+    ],
+  });
+
+  // Mobile-only: `buildMobileHooks`'s 4 pre-commit hooks, which the full-stack
+  // scenario does not reach at all — without this scenario the mobile add path
+  // has no create-vs-add cover anywhere once `t3-lefthook`'s mobile add block
+  // is trimmed.
+  registerLefthookScenario({
+    slug: 'mobile-only',
+    minGlobHooks: 4,
+    expectedCommands: [
+      'app-format',
+      'app-lint-code',
+      'app-lint-tsc',
+      'app-test-unit',
+      'secret-scan',
+      'gco-doctor',
+      'commitlint',
+    ],
   });
 });

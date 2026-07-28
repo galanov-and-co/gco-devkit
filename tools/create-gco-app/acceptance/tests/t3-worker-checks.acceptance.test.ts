@@ -26,6 +26,31 @@
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
  * `api`, `edge`); both instances assert independently.
+ *
+ * PER-INSTANCE BATTERY (§6.7). The FIRST worker (`api`) runs every row above.
+ * The SECOND (`edge`) runs only the rows whose property is per-worker:
+ *
+ *  | kept on a later worker | why it is per-instance                          |
+ *  |------------------------|-------------------------------------------------|
+ *  | `openapi:codegen:check`| every worker shares the `edge.yaml` surface but |
+ *  | (Phase 2 + Phase 3)    | generates into its OWN `src/generated`, and the |
+ *  |                        | root `openapi:codegen` orchestrates only the    |
+ *  |                        | surface owner (see `populateWorkerGenerated`) — |
+ *  |                        | so a later worker must regenerate itself        |
+ *  | `bundle-size:check`    | the MAX is per-worker config, and               |
+ *  | (Phase 2 + Phase 3)    | `check-bundle-size.js` runs the wrangler build  |
+ *  |                        | ITSELF and exits 1 when it fails, before any    |
+ *  |                        | size comparison. The Phase-3 negative asserts   |
+ *  |                        | only a non-zero exit, so alone it cannot tell   |
+ *  |                        | "MAX enforced" from "wrangler broke here" —     |
+ *  |                        | the positive is the differential half, and it   |
+ *  |                        | subsumes the `build` row for this instance      |
+ *
+ * Everything else executes identical code over identical inputs on `api`:
+ * nothing in a worker's prettier/eslint/vitest configuration is interpolated
+ * per instance, and `t2-install-and-typecheck` typechecks EVERY worker instance
+ * (`workItemsFor`), which is what the deleted `lint:tsc` rows would otherwise
+ * be the only cover for at the type level.
  */
 
 import path from 'node:path';
@@ -38,11 +63,13 @@ import {
   mutations,
   parseBundleSizeKb,
   requireTier,
+  rowGate,
   runCommand,
   Tier,
   withMutatedCopy,
   workerDir,
   type GeneratedScaffold,
+  type InstanceBattery,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
@@ -97,14 +124,34 @@ async function populateWorkerGenerated(
 }
 
 /**
- * Run the full worker check matrix against ONE worker instance of a scaffold.
+ * Run the worker check matrix against ONE worker instance of a scaffold.
  * `full-multi-stack` registers this twice — once per §6.7 per-instance worker.
+ *
+ * `battery` selects which rows this instance runs (§6.7 halving). The FIRST
+ * worker runs everything; every LATER worker runs only the rows below that are
+ * NOT registered through `firstInstanceOnly` — `openapi:codegen:check` and
+ * `bundle-size:check`, both phases each.
  */
 function workerChecks(
   getScaffold: () => GeneratedScaffold,
   name: string,
+  battery: InstanceBattery,
 ): void {
   describe(`worker "${name}"`, () => {
+    /**
+     * Registration gate for this instance's battery. Every row below names its
+     * key; `rows(key)` yields `it` when this battery runs the row and a
+     * registrar that registers NOTHING when it does not — never `it.skip`, which
+     * would report a skip the `NoUnexpectedSkips` reporter is right to fail.
+     *
+     * The rows a LATER worker does not run all execute identical code over
+     * identical inputs on the first worker: the sources are the same rendered
+     * template, the configs carry no per-instance interpolation, and
+     * `t2-install-and-typecheck` typechecks EVERY worker instance
+     * (`workItemsFor`). What survives is what genuinely differs — see the header.
+     */
+    const rows = rowGate('worker', battery, it);
+
     /**
      * This instance's SHARED-scaffold codegen prime, run once for the whole
      * describe. Both Phase-2 tests below (`lint:tsc`, `openapi:codegen:check`)
@@ -135,7 +182,7 @@ function workerChecks(
       (primedGenerated ??= populateWorkerGenerated(getScaffold(), name));
 
     // ── build (wrangler dry-run) ─────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('build:p2').skipIf(gate.skip)(
       `build — produces dist/index.js [Phase 2] (${gate.reason})`,
       async () => {
         const scaffold = getScaffold();
@@ -156,7 +203,7 @@ function workerChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)('build — fails on a breaking import [Phase 3]', async () => {
+    rows('build:p3').skipIf(gate.skip)('build — fails on a breaking import [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -176,7 +223,7 @@ function workerChecks(
     }, 12 * 60_000);
 
     // ── format:check ─────────────────────────────────────────────────────
-    it.skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {
+    rows('format:check:p2').skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {
       const result = await workerScript(getScaffold(), name, 'format:check');
       expect(
         result.exitCode,
@@ -184,7 +231,7 @@ function workerChecks(
       ).toBe(0);
     }, 8 * 60_000);
 
-    it.skipIf(gate.skip)('format:check — fails on a mis-indented file [Phase 3]', async () => {
+    rows('format:check:p3').skipIf(gate.skip)('format:check — fails on a mis-indented file [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -201,7 +248,7 @@ function workerChecks(
     }, 10 * 60_000);
 
     // ── lint:code ────────────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('lint:code:p2').skipIf(gate.skip)(
       'lint:code — passes; files-linted > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -231,7 +278,7 @@ function workerChecks(
       8 * 60_000,
     );
 
-    it.skipIf(gate.skip)('lint:code — fails on a rule violation [Phase 3]', async () => {
+    rows('lint:code:p3').skipIf(gate.skip)('lint:code — fails on a rule violation [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -258,7 +305,7 @@ function workerChecks(
     // the 0f7ab7c (validator emission) and 3e03457 (empty-spec) TS errors
     // land without a regression test for the path a real user runs every
     // time they edit a spec.
-    it.skipIf(gate.skip)(
+    rows('lint:tsc:p2').skipIf(gate.skip)(
       'lint:tsc — passes after openapi:codegen; visits worker-local files [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -328,7 +375,7 @@ function workerChecks(
       14 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('lint:tsc:p3').skipIf(gate.skip)(
       'lint:tsc — fails on a TS6133 in a generated file [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -360,7 +407,7 @@ function workerChecks(
     );
 
     // ── openapi:codegen:check ────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('openapi:codegen:check:p2').skipIf(gate.skip)(
       'openapi:codegen:check — passes with non-empty generated dir [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -398,7 +445,7 @@ function workerChecks(
       20 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('openapi:codegen:check:p3').skipIf(gate.skip)(
       'openapi:codegen:check — fails when a generated file is edited [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -424,7 +471,7 @@ function workerChecks(
     );
 
     // ── test:unit (+coverage) ────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('test:unit:p2').skipIf(gate.skip)(
       'test:unit — passes; numTotalTests > 0 [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -457,7 +504,7 @@ function workerChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)('test:unit — fails on a failing test [Phase 3]', async () => {
+    rows('test:unit:p3').skipIf(gate.skip)('test:unit — fails on a failing test [Phase 3]', async () => {
       const scaffold = getScaffold();
       const result = await withMutatedCopy(
         scaffold.projectDir,
@@ -473,7 +520,7 @@ function workerChecks(
       expect(result.exitCode).not.toBe(0);
     }, 12 * 60_000);
 
-    it.skipIf(gate.skip)(
+    rows('test:unit:coverage-drop:p3').skipIf(gate.skip)(
       'test:unit — fails on a coverage-drop fixture [Phase 3 coverage-drop]',
       async () => {
         const scaffold = getScaffold();
@@ -504,7 +551,7 @@ function workerChecks(
     );
 
     // ── test:integration ─────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('test:integration:p2').skipIf(gate.skip)(
       'test:integration — ≥1 integration test exists and passes [Phase 2]',
       async () => {
         const scaffold = getScaffold();
@@ -533,7 +580,7 @@ function workerChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('test:integration:p3').skipIf(gate.skip)(
       'test:integration — fails on a failing integration test [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -554,7 +601,7 @@ function workerChecks(
     );
 
     // ── bundle-size:check ────────────────────────────────────────────────
-    it.skipIf(gate.skip)(
+    rows('bundle-size:check:p2').skipIf(gate.skip)(
       'bundle-size:check — passes; reported size > 0 [Phase 2]',
       async () => {
         const result = await workerScript(
@@ -576,7 +623,7 @@ function workerChecks(
       10 * 60_000,
     );
 
-    it.skipIf(gate.skip)(
+    rows('bundle-size:check:p3').skipIf(gate.skip)(
       'bundle-size:check — fails when the bundle exceeds MAX [Phase 3]',
       async () => {
         const scaffold = getScaffold();
@@ -599,6 +646,11 @@ function workerChecks(
       12 * 60_000,
     );
 
+    // Every row `T3_ROWS.worker` declares has now been registered or skipped by
+    // key. Throws here — at collection — if the table names a row this file
+    // does not, because the scenario→check matrix derives worker's checks from
+    // that table and a stale entry would declare coverage nothing runs.
+    rows.assertComplete();
   });
 }
 
@@ -609,8 +661,9 @@ describe('T3 — worker checks per-instance (full-multi-stack, §6.7) [T3]', () 
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
   });
-  // §6.7 — both workers in full-multi-stack run their own checks. The shared
-  // scaffold is installed once by globalSetup and read-only across files.
-  workerChecks(() => scaffold, 'api');
-  workerChecks(() => scaffold, 'edge');
+  // §6.7 — both workers in full-multi-stack are asserted, the second through
+  // the reduced per-instance battery (see the header). The shared scaffold is
+  // installed once by globalSetup and read-only across files.
+  workerChecks(() => scaffold, 'api', 'full');
+  workerChecks(() => scaffold, 'edge', 'per-instance');
 });

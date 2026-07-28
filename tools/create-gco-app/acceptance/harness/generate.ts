@@ -19,7 +19,6 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createProject } from '../../src/create.js';
 import {
   addBinding,
@@ -33,11 +32,14 @@ import { makeScenarioDir, projectDirFor } from './workspace.js';
 import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
 import { mirrorOverridesToWorkspace } from './local-deps.js';
+import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
 
-/** Absolute path of `tools/create-gco-app`. */
-const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../../..');
-/** Absolute path of the devkit repo root (`gco-devkit`). */
-export const DEVKIT_ROOT = path.resolve(PACKAGE_ROOT, '../..');
+// Re-exported so the harness barrel and its existing consumers are unchanged.
+// The definition lives in `devkit-root.js` because the devkit-only tests that
+// need it run under the default `pnpm test` config, where importing this module
+// would drag the scaffolder and `exec.ts`'s import-time signal handlers in.
+export { DEVKIT_ROOT };
+
 /** The real CLI entrypoint, run by `generateViaCli`. */
 const CLI_ENTRYPOINT = path.join(PACKAGE_ROOT, 'src', 'index.ts');
 const TSX_BIN = path.join(PACKAGE_ROOT, 'node_modules', '.bin', 'tsx');

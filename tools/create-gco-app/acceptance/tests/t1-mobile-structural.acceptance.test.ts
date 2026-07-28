@@ -183,8 +183,6 @@ async function assertMobileInstance(
     `${scaffold.mode}: mobile/${name} app.config.ts missing android ` +
       `package '${bundleId}'`,
   ).toContain(`package: '${bundleId}'`);
-  // The fixed `co.galanov` root must NOT embed the org (design §5.9).
-  expect(bundleId.startsWith('co.galanov.')).toBe(true);
 
   // (7b) release.yml excludes this mobile path from the artifact + staging
   // matrices via `strategy.matrix.exclude` — NOT a job-level `if:`, where the
@@ -389,14 +387,14 @@ describe('T1 — mobile per-instance structural (full-multi-stack, §6.7) [T1]',
     expect(workflows).toContain('mobile-driver-ci.yml');
   });
 
+  // Distinctness rides here rather than in a test of its own: each call pins
+  // the instance's OWN expected bundle ID against its OWN `app.config.ts`, and
+  // `rider`/`driver` yield different ids, so a template that collapsed the
+  // component segment fails the second call. A separate "the two ids differ"
+  // test compared two outputs of this file's pure helper and never opened the
+  // scaffold — it stayed green against exactly that mutation.
   it('each mobile instance passes the full structural contract', async () => {
     await assertMobileInstance(scaffold, 'rider');
     await assertMobileInstance(scaffold, 'driver');
-  });
-
-  it('the two mobile instances get DISTINCT bundle IDs (§6.7)', () => {
-    const rider = expectedBundleId(PROJECT_NAME, 'rider');
-    const driver = expectedBundleId(PROJECT_NAME, 'driver');
-    expect(rider).not.toBe(driver);
   });
 });

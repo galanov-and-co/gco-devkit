@@ -1,5 +1,5 @@
 /**
- * T1 structural — the release deploy reusable routes by CONTENT, not by NAME,
+ * UNIT — the release deploy reusable routes by CONTENT, not by NAME,
  * and every deploy step is gated on that routing decision.
  *
  * WHY THIS FILE EXISTS. Two bugs lived on the production release path of
@@ -45,13 +45,22 @@
  *
  * No scaffold generation: these assertions read the devkit reusables straight from
  * `DEVKIT_ROOT`, so the whole file is a few milliseconds of I/O.
+ *
+ * WHY `.unit.test.ts`. That last paragraph is the whole argument: this file
+ * tests DEVKIT, not the scaffolder. As a `t1-…acceptance.test.ts` it ran only
+ * when someone invoked the acceptance suite by hand, and no CI workflow does —
+ * so two bugs on the production release path were guarded by a suite nothing
+ * triggers. Under the default config it gates every PR instead.
+ * `harness/devkit-root.js` is imported DIRECTLY rather than through
+ * `harness/index.js`, which would pull `capabilities`, `shared-scaffolds` and
+ * `live-stack` into a run that declares no `GCO_ACCEPTANCE_CAPS`.
  */
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEVKIT_ROOT } from '../harness/index.js';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -370,7 +379,7 @@ echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
 // ─── Suite ────────────────────────────────────────────────────────────────────
 
-describe('T1 — release deploy routes by content, not by name [T1]', () => {
+describe('devkit CI — the release deploy routes by content, not by name', () => {
   let release: Reusable;
   let workersDeploy: Reusable;
   let workersCi: Reusable;
