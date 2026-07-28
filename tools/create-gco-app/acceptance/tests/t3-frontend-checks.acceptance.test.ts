@@ -1452,9 +1452,12 @@ describe('T3 — frontend checks per-instance (full-multi-stack, §6.7) [T3]', (
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
-    // Playwright browsers are installed into the scaffold's pnpm store, so they
-    // persist across all frontends in the shared scaffold (one install covers
-    // both `main` and `admin`).
+    // Playwright browsers land in a HOST-WIDE cache
+    // (`~/Library/Caches/ms-playwright`, or `PLAYWRIGHT_BROWSERS_PATH`), NOT in
+    // the scaffold's pnpm store — see `installBrowsers` above. So one install
+    // covers both `main` and `admin`, and — the part that matters for the
+    // Phase-3 copies — no browser binary is ever inside the tree
+    // `copyScaffold` duplicates.
     await installBrowsers(scaffold, 'main');
   }, 15 * 60_000);
   // §6.7 — both frontends in full-multi-stack run their own checks.
