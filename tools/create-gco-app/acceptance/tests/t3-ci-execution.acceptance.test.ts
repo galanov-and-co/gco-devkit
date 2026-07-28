@@ -19,15 +19,41 @@
  * the §6.6 analysis and executes it exactly as CI would (`pnpm run <script>` /
  * `make <target>`). No GitHub Actions runner is involved.
  *
+ * ## Everything here runs against a COPY of the shared scaffold
+ *
+ * The steps this file executes are whatever the scaffolded workflows happen to
+ * `run:` — the set is DISCOVERED, not curated, so it cannot be assumed
+ * read-only. It is not: d1's `db:check` is `d1-migrate check`, which creates
+ * `migrations/meta/_journal.json` when the migrations dir is empty. Run against
+ * the shared scaffold it wrote into the pristine tree every later T2/T3 file
+ * reads, and globalSetup's protected-set digest failed the run — the same class
+ * of violation the T2 d1 positive already had to fix.
+ *
+ * Skipping the writers (a `SKIP_CHECKS` entry) would trade real coverage for
+ * quiet, and would have to be repeated for the next step that writes. Copying
+ * once removes the whole class instead: any CI step, present or future, is
+ * contained by construction, and nothing here has to reason about which of them
+ * mutate. One copy per FILE, not per step — the tier ladder copies the whole
+ * scaffold in a few seconds (3–6 s measured on tier 1 `clonefile(2)`; the
+ * ladder's slowest tier sets the ceiling), and its `node_modules` comes along so
+ * the steps stay runnable without a re-install.
+ *
+ * The codegen prerequisites below run in that same copy. Splitting them off
+ * would reintroduce both halves of the bug it fixes: the shared scaffold gets
+ * written to anyway, and the `openapi-codegen-check` steps would read the
+ * copy's own empty generated dirs and pass vacuously.
+ *
  * §6.8 — fully T3-gated (Node/pnpm + Docker + Go). A missing capability ⇒ a
  * VISIBLE skip.
  */
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   analyzeScaffoldCi,
+  cleanupDir,
+  copyScaffold,
   loadSharedScaffolds,
   releasePackagePaths,
   requireTier,
@@ -175,13 +201,26 @@ function goEnv(): Record<string, string> {
 
 describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
+  let workspaceCopy: string | undefined;
   let steps: CiStepToRun[] = [];
   let ciChecks = new Set<string>();
 
   beforeAll(async () => {
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
-    scaffold = shared.fullMultiStack;
+    // Copy FIRST, then do everything else here against the copy — see the file
+    // header. The steps are discovered from the workflows and some of them
+    // write; the shared scaffold is read-only to every T2/T3 file.
+    workspaceCopy = await copyScaffold(shared.fullMultiStack.projectDir, {
+      label: 'ci-execution',
+      excludeNodeModules: false,
+    });
+    // Reuse the shared scaffold's Scenario metadata; only the dirs differ.
+    scaffold = {
+      ...shared.fullMultiStack,
+      projectDir: workspaceCopy,
+      scenarioDir: path.dirname(workspaceCopy),
+    };
     ({ steps, ciChecks } = await ciStepsToRun(scaffold));
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
     // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
@@ -209,6 +248,11 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
       }
     }
   }, 20 * 60_000);
+
+  afterAll(async () => {
+    // The copy lives one level below its own tracked parent; discard the parent.
+    if (workspaceCopy) await cleanupDir(path.dirname(workspaceCopy));
+  });
 
   it.skipIf(gate.skip)(
     '§6.6 — every SKIP_CHECKS entry names a real CI step (no inert skips)',
