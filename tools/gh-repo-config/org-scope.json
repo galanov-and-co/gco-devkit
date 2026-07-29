@@ -1,0 +1,33 @@
+{
+  "$comment": [
+    "The organization-level half of `main` protection. apply-main-ruleset.sh composes the org payload from",
+    "main-ruleset.json (the rules) plus this file (the name and the repository scope), so the two levels can",
+    "never carry different rules: there is one rules array in the repository, not two.",
+    "",
+    "WHY AN ORG RULESET AT ALL. A per-repo ruleset only covers repos someone remembered to apply it to. Org",
+    "rulesets match repositories AT ACCESS TIME, so `~ALL` covers a repo created tomorrow with no action from",
+    "anyone. That is the whole point of this file: `main` protection becomes the default a repo is born with,",
+    "not a step in a checklist.",
+    "",
+    "WAVE 1 ONLY, AND THIS IS LOAD-BEARING. The org payload deliberately carries no required_status_checks",
+    "rule. `secret-scan / Secret Scan` does not exist in a repo with no CI, and a ruleset naming a context",
+    "nothing ever reports blocks every pull request in that repo forever. Required checks therefore stay",
+    "per-repo, in required-checks.json. Adding a required check here would break every CI-less repo in the org.",
+    "",
+    "THE TWO LEVELS ARE ADDITIVE, and each is load-bearing for a different thing:",
+    "  - the ORG ruleset is the floor. It is what protects a repo nobody has configured, present or future.",
+    "  - the REPO ruleset adds the required status check, which cannot go org-wide (see above). It also",
+    "    repeats wave 1, which is redundant but free, and means deleting the org ruleset does not silently",
+    "    unprotect the four repos that carry a required check.",
+    "Neither is a leftover. `--verify` reports both, so neither can be forgotten.",
+    "",
+    "The name differs from the repo-level `main` on purpose: GitHub names the offending ruleset when it",
+    "rejects a push, so the rejection says which level did it."
+  ],
+  "name": "main (org default)",
+  "repository_name": {
+    "include": ["~ALL"],
+    "exclude": [],
+    "protected": false
+  }
+}
