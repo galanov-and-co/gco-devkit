@@ -70,11 +70,20 @@ done
 
 case "$WAVE" in 1|2) ;; *) echo "--wave must be 1 or 2, got: $WAVE" >&2; exit 2 ;; esac
 
+# A verify that is asked to skip a level cannot report completeness, and exit 0 is what
+# CI and humans actually read. Refused rather than downgraded: --verify already fails
+# closed with ERROR + rc=1 when the org level is unreadable, so a caller without
+# admin:org needs no escape hatch here.
+if [ "$MODE" = "verify" ] && [ "$SKIP_ORG" = "1" ]; then
+  echo "--verify --skip-org is refused: a verify that omits the organization level cannot report completeness. Drop --skip-org, or use --dry-run --skip-org." >&2
+  exit 2
+fi
+
 for f in "$BASE_PAYLOAD" "$CHECKS_MAP" "$ORG_SCOPE"; do
   [ -f "$f" ] || { echo "missing payload file: $f" >&2; exit 2; }
 done
 
-ORG_RULESET_NAME="$(jq -r '.name' "$ORG_SCOPE")"
+ORG_RULESET_NAME="$(jq -r '.name' "$ORG_SCOPE" 2>/dev/null || true)"
 [ -n "$ORG_RULESET_NAME" ] && [ "$ORG_RULESET_NAME" != "null" ] \
   || { echo "org-scope.json declares no ruleset name" >&2; exit 2; }
 
@@ -145,9 +154,17 @@ normalise() {
     repository_include: (.conditions.repository_name.include // []),
     repository_exclude: (.conditions.repository_name.exclude // []),
     repository_protected: (.conditions.repository_name.protected // false),
+    # Everything under .conditions that is NOT one of the two shapes above, projected as
+    # a residue so that ANY unexpected condition is drift by construction. Naming the
+    # known siblings instead (repository_property, repository_id) would close todays hole
+    # and reopen it for whatever condition type GitHub ships next - which is exactly how
+    # this one appeared. Measured: a repository_property block added ALONGSIDE an
+    # untouched repository_name narrows the blast radius while leaving every other
+    # projected field byte-identical, so verify printed ok and exited 0.
+    other_conditions: (.conditions | del(.ref_name, .repository_name)),
     bypass_actors: [ .bypass_actors[]? | {actor_id, actor_type, bypass_mode} ],
-    rule_types: ([ .rules[].type ] | sort),
-    pull_request: ( [ .rules[] | select(.type=="pull_request") ] | first | .parameters // null
+    rule_types: ([ .rules[]?.type ] | sort),
+    pull_request: ( [ .rules[]? | select(.type=="pull_request") ] | first | .parameters // null
                     | if . == null then null else {
                         required_approving_review_count,
                         dismiss_stale_reviews_on_push,
@@ -161,6 +178,8 @@ normalise() {
                         # measured against a mutation battery.
                         allowed_merge_methods: (.allowed_merge_methods // [] | sort),
                         required_reviewers: (.required_reviewers // []),
+                        automatic_copilot_code_review_enabled:
+                          (.automatic_copilot_code_review_enabled // false),
                         dismissal_restriction_enabled:
                           (.dismissal_restriction.enabled // false)
                       } end ),
@@ -168,15 +187,15 @@ normalise() {
     # LOOSER state — any actor with `statuses: write` can post a success status
     # under this context — so a value appearing (or a pinned one vanishing) has to
     # be visible here, whichever direction it moves.
-    required_checks: ( [ .rules[] | select(.type=="required_status_checks") ] | first
+    required_checks: ( [ .rules[]? | select(.type=="required_status_checks") ] | first
                        | .parameters.required_status_checks // []
                        | map({context, integration_id: (.integration_id // null)})
                        | sort_by(.context) ),
-    strict_checks: ( [ .rules[] | select(.type=="required_status_checks") ] | first
+    strict_checks: ( [ .rules[]? | select(.type=="required_status_checks") ] | first
                      | .parameters.strict_required_status_checks_policy // false ),
     # This script COMPOSES do_not_enforce_on_create, so leaving it out made it the
     # one field the tool writes but cannot verify.
-    do_not_enforce_on_create: ( [ .rules[] | select(.type=="required_status_checks") ] | first
+    do_not_enforce_on_create: ( [ .rules[]? | select(.type=="required_status_checks") ] | first
                                 | .parameters.do_not_enforce_on_create // false )
   }'
 }
@@ -243,8 +262,12 @@ rc=0
 # this level was added to close.
 if [ "$SKIP_ORG" = "1" ]; then
   echo "skipped  ORG $OWNER — --skip-org"
-elif [ "$MODE" = "apply" ] && [ "$REPO_FILTER" = "1" ]; then
-  echo "skipped  ORG $OWNER — --repo restricts this run to repository-level config; re-run without --repo to apply the organization ruleset"
+elif [ "$MODE" != "verify" ] && [ "$REPO_FILTER" = "1" ]; then
+  # Not gated on apply alone: --dry-run is a PREVIEW OF APPLY, so previewing an org
+  # change that the matching --apply would then refuse to make is a lie about what the
+  # next command does. --verify is different and deliberately still reports the org
+  # level: it asserts rather than previews, and the floor is not repo-scoped.
+  echo "skipped  ORG $OWNER — --repo restricts this run to repository-level config; re-run without --repo to include the organization ruleset"
 else
   org_desired="$(compose_org)"
   org_desired_n="$(printf '%s' "$org_desired" | normalise)"
@@ -285,14 +308,29 @@ else
         ;;
 
       apply)
+        # Guarded for the same reason the read paths are, and more urgently: this block
+        # runs BEFORE the repository loop, so under `set -e` a bare write pipeline that
+        # fails takes the whole script down and NONE of the five repositories is applied.
+        # Measured against a 403: the entire output was a raw GitHub JSON blob and exit 1,
+        # with no line naming the organization and no repository touched. Writing the org
+        # ruleset needs `admin:org`, which the repository-level work never did, so a token
+        # that is fine for the repos alone reaches this path routinely.
         if [ -z "$org_id" ]; then
-          printf '%s' "$org_desired" | gh api --method POST "orgs/$OWNER/rulesets" \
-            --input - >/dev/null
-          echo "created  ORG $OWNER (wave 1)"
+          if printf '%s' "$org_desired" | gh api --method POST "orgs/$OWNER/rulesets" \
+              --input - >/dev/null; then
+            echo "created  ORG $OWNER (wave 1)"
+          else
+            echo "ERROR  ORG $OWNER — could not create its ruleset (see above)"
+            rc=1
+          fi
         else
-          printf '%s' "$org_desired" | gh api --method PUT "orgs/$OWNER/rulesets/$org_id" \
-            --input - >/dev/null
-          echo "updated  ORG $OWNER (ruleset $org_id, wave 1)"
+          if printf '%s' "$org_desired" | gh api --method PUT "orgs/$OWNER/rulesets/$org_id" \
+              --input - >/dev/null; then
+            echo "updated  ORG $OWNER (ruleset $org_id, wave 1)"
+          else
+            echo "ERROR  ORG $OWNER — could not write ruleset $org_id (see above)"
+            rc=1
+          fi
         fi
         ;;
     esac
@@ -356,14 +394,26 @@ for repo in "${REPOS[@]}"; do
       ;;
 
     apply)
+      # Guarded for the same reason every other path here is: an unguarded write under
+      # `set -e` aborts the loop, so one repo failing to apply would leave the repos after
+      # it in the list silently untouched while the run exits with GitHub raw error JSON
+      # as its only diagnostic.
       if [ -z "$id" ]; then
-        printf '%s' "$desired" | gh api --method POST "repos/$OWNER/$repo/rulesets" \
-          --input - >/dev/null
-        echo "created  $repo (wave $WAVE)"
+        if printf '%s' "$desired" | gh api --method POST "repos/$OWNER/$repo/rulesets" \
+            --input - >/dev/null; then
+          echo "created  $repo (wave $WAVE)"
+        else
+          echo "ERROR    $repo — could not create its ruleset (see above)"
+          rc=1
+        fi
       else
-        printf '%s' "$desired" | gh api --method PUT "repos/$OWNER/$repo/rulesets/$id" \
-          --input - >/dev/null
-        echo "updated  $repo (ruleset $id, wave $WAVE)"
+        if printf '%s' "$desired" | gh api --method PUT "repos/$OWNER/$repo/rulesets/$id" \
+            --input - >/dev/null; then
+          echo "updated  $repo (ruleset $id, wave $WAVE)"
+        else
+          echo "ERROR    $repo — could not write ruleset $id (see above)"
+          rc=1
+        fi
       fi
       ;;
   esac
