@@ -62,7 +62,10 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
+  DEVKIT_ROOT,
   cleanupDir,
   countGobwasMatches,
   generateViaAdd,
@@ -74,9 +77,11 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 
+const execFileAsync = promisify(execFile);
+
 /**
- * The canonical `check:guards`, byte-identical in gco-devkit, gco-wiki, gco-iam
- * and gco-infra. `core/rules/devops/security-scanning.md` §7 requires every
+ * The canonical `check:guards`, READ FROM `gco-devkit/package.json` rather than
+ * restated here. `core/rules/devops/security-scanning.md` §7 requires every
  * repository to declare both branch guards AND to run this in its own gate.
  *
  * WHY THIS IS ASSERTED HERE AND NOT ONLY IN T3. The `lefthook.yml` D7 checks in
@@ -86,12 +91,25 @@ import {
  * guards without it reproduces exactly the hole that let gco-iam's pair sit
  * disabled for that repository's whole life — the hole `check:guards` was
  * written to close, re-opened one level down in the scaffolder.
+ *
+ * WHY IT IS READ AND NOT HARDCODED. A literal here would be a SIXTH copy of the
+ * same 241 bytes, and the test would only ever compare the template against its
+ * own twin: move the canonical in the four repos without touching the template
+ * and the assertion stays green, which is the exact failure it exists to catch.
+ * That is the shape already tracked in the backlog for the Renovate guard, which
+ * hardcodes gco-infra's linter tags and cannot check them because gco-infra has
+ * no test runner. devkit CAN check its own, so it does.
  */
-const CANONICAL_CHECK_GUARDS =
-  'for h in prevent-commit-to-main prevent-push-to-main; do ' +
-  'grep -qE "^[[:space:]]*$h:[[:space:]]*$" lefthook.yml || ' +
-  '{ echo "check:guards: lefthook.yml carries no UNCOMMENTED $h declaration - ' +
-  'the branch guards are disabled" >&2; exit 1; }; done';
+async function canonicalCheckGuards(): Promise<string> {
+  const pkg = (await readJsonFile(DEVKIT_ROOT, 'package.json')) as {
+    scripts?: Record<string, string>;
+  };
+  const script = pkg.scripts?.['check:guards'];
+  // Fail loudly rather than comparing the template against `undefined`, which
+  // would pass the moment devkit's own script were renamed or removed.
+  if (!script) throw new Error('gco-devkit/package.json declares no check:guards to compare against');
+  return script;
+}
 
 /** The three hook sections a scaffolded `lefthook.yml` can carry. */
 const HOOK_BLOCKS = ['pre-commit', 'pre-push', 'commit-msg'] as const;
@@ -314,11 +332,26 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       };
       const scripts = pkg.scripts ?? {};
 
-      // Byte-identical to the four portfolio repos: this assertion is what keeps
-      // the anchored form (`^[[:space:]]*<hook>:[[:space:]]*$`) from drifting into
-      // a substring match, which a COMMENTED-OUT hook satisfies.
-      expect(scripts['check:guards']).toBe(CANONICAL_CHECK_GUARDS);
+      // Compared against devkit's own script, so the template cannot silently
+      // drift away from the canonical the four repos share.
+      expect(scripts['check:guards']).toBe(await canonicalCheckGuards());
       expect(scripts['quality:local']).toContain('pnpm check:guards');
+    });
+
+    it('the emitted `check:guards` actually passes against the emitted lefthook.yml', async () => {
+      // Emission and composition are different claims. The two assertions above
+      // prove the script is present and wired; neither proves it AGREES with the
+      // document it greps. A consistent rename of both hooks would leave a
+      // perfectly valid lefthook.yml on which this hardcoded grep fails — red in
+      // every scaffolded project, on a correct file. The rule this enforces calls
+      // a gate that fails on legitimate input as disqualifying as one that cannot
+      // fail, so the composition is asserted rather than assumed.
+      //
+      // No install, no Docker, no network: `sh -c` over two files on disk.
+      const script = (await canonicalCheckGuards());
+      await expect(
+        execFileAsync('sh', ['-c', script], { cwd: created.projectDir }),
+      ).resolves.toBeDefined();
     });
 
     it('create and add produce an IDENTICAL lefthook.yml (D7 drift)', async () => {
