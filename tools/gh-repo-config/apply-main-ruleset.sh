@@ -30,10 +30,12 @@
 #   ./apply-main-ruleset.sh --apply         # create or update the rulesets
 #   ./apply-main-ruleset.sh --verify        # diff live config against the payload; non-zero on drift
 #   ./apply-main-ruleset.sh --wave 1        # omit required status checks (wave 1; repo level only)
-#   ./apply-main-ruleset.sh --repo gco-iam  # limit to one repo (repeatable); --apply then skips
-#                                           #   the org level, visibly, rather than mutating
-#                                           #   org-wide config from a single-repo invocation
-#   ./apply-main-ruleset.sh --skip-org      # omit the organization level entirely
+#   ./apply-main-ruleset.sh --repo gco-iam  # limit to one repo (repeatable). --apply and --dry-run then
+#                                           #   skip the organization level, visibly, rather than mutating
+#                                           #   or previewing org-wide config from a single-repo run.
+#                                           #   --verify still reports it: it asserts, it does not preview
+#   ./apply-main-ruleset.sh --skip-org      # omit the organization level. REFUSED with --verify, which
+#                                           #   cannot report completeness while skipping a level
 #
 set -euo pipefail
 
@@ -62,7 +64,9 @@ while [ $# -gt 0 ]; do
     --wave)     shift; WAVE="${1:?--wave needs 1 or 2}" ;;
     --repo)     shift; REPOS+=("${1:?--repo needs a repo name}"); REPO_FILTER=1 ;;
     --skip-org) SKIP_ORG=1 ;;
-    -h|--help)  sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    # Bounded by the `set -` line rather than a hardcoded range: the range form meant adding a usage
+    # line silently truncated the last one out of --help, and neither bash -n nor shellcheck notices.
+    -h|--help)  sed -n '2,/^set -/{/^set -/!p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -149,6 +153,12 @@ normalise() {
     # reason - it silently restricts the ruleset to repositories that already carry
     # branch protections. On a REPOSITORY ruleset the whole key is absent on both sides,
     # so this projection stays symmetric and is used unchanged at both levels.
+    # ONE FALSE-POSITIVE MODE, dormant today and verified absent on all six live rulesets: if GitHub ever
+    # starts echoing an empty sibling condition it never asked for - repository_property {include:[],
+    # exclude:[]} on a payload that does not use it - every verdict goes red at once. The fix is to prune
+    # all-empty siblings. It is NOT to go back to naming the known conditions: that is the obvious repair
+    # and it silently reopens the hole where a repository_property block added ALONGSIDE repository_name
+    # narrows the blast radius invisibly.
     # NOTE: no apostrophes in this jq program. It is inside a single-quoted shell string,
     # so one would terminate it and the shell would fail to parse the rest of the file.
     repository_include: (.conditions.repository_name.include // []),
@@ -320,7 +330,7 @@ else
               --input - >/dev/null; then
             echo "created  ORG $OWNER (wave 1)"
           else
-            echo "ERROR  ORG $OWNER — could not create its ruleset (see above)"
+            echo "ERROR    ORG $OWNER — could not create its ruleset (see above)"
             rc=1
           fi
         else
@@ -328,7 +338,7 @@ else
               --input - >/dev/null; then
             echo "updated  ORG $OWNER (ruleset $org_id, wave 1)"
           else
-            echo "ERROR  ORG $OWNER — could not write ruleset $org_id (see above)"
+            echo "ERROR    ORG $OWNER — could not write ruleset $org_id (see above)"
             rc=1
           fi
         fi
