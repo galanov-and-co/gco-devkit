@@ -19,7 +19,6 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createProject } from '../../src/create.js';
 import {
   addBinding,
@@ -33,11 +32,14 @@ import { makeScenarioDir, projectDirFor } from './workspace.js';
 import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
 import { mirrorOverridesToWorkspace } from './local-deps.js';
+import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
 
-/** Absolute path of `tools/create-gco-app`. */
-const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../../..');
-/** Absolute path of the devkit repo root (`gco-devkit`). */
-export const DEVKIT_ROOT = path.resolve(PACKAGE_ROOT, '../..');
+// Re-exported so the harness barrel and its existing consumers are unchanged.
+// The definition lives in `devkit-root.js` because the devkit-only tests that
+// need it run under the default `pnpm test` config, where importing this module
+// would drag the scaffolder and `exec.ts`'s import-time signal handlers in.
+export { DEVKIT_ROOT };
+
 /** The real CLI entrypoint, run by `generateViaCli`. */
 const CLI_ENTRYPOINT = path.join(PACKAGE_ROOT, 'src', 'index.ts');
 const TSX_BIN = path.join(PACKAGE_ROOT, 'node_modules', '.bin', 'tsx');
@@ -204,6 +206,7 @@ export async function generateViaCreate(
     databases: groupDatabases(scenario),
     install: false,
     git: false,
+    seedWiki: false,
   });
 
   const { hasLockfile } = await finalize(projectDir, opts);
@@ -238,6 +241,7 @@ export async function generateViaAdd(
     databases: {},
     install: false,
     git: false,
+    seedWiki: false,
   });
 
   // Step 2: add databases incrementally.
@@ -319,6 +323,16 @@ export async function generateViaCli(
   const result: CommandResult = await runCommand(TSX_BIN, args, {
     cwd: scenarioDir,
     timeout: 3 * 60_000,
+    // The CLI has no `--no-seed-wiki` flag, so the programmatic
+    // `seedWiki: false` the other two entry points pass is unavailable here.
+    // Blanking `GCO_WIKI_PATH` mirrors `src/cli.e2e.test.ts` — but it is a
+    // PARTIAL guard, not an equivalent: `findWikiCheckout`
+    // (`src/scaffold/wiki-seed.ts`) tries a workspace WALK-UP first and only
+    // then reads the env var, so this closes the env branch alone. Under a
+    // TMPDIR with a `gco-wiki` ancestor the walk-up would still seed the real
+    // corpus. Currently latent — nothing under `acceptance/` calls this — and
+    // closing it properly needs a CLI flag, which is scaffolder surface.
+    env: { GCO_WIKI_PATH: '' },
   });
   if (result.exitCode !== 0) {
     throw new Error(

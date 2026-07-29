@@ -2,9 +2,27 @@
  * Tier + capability matrix for the acceptance suite (execution plan §6.2, §6.8).
  *
  * A *tier* governs how much of Phases 2-3 runs; a *capability* is an external
- * prerequisite (a tool/daemon being present). When a tier's required
- * capability is missing the test is `skip`ped with a VISIBLE reason — never a
- * silent pass (§6.8).
+ * prerequisite (a tool/daemon being present).
+ *
+ * ── The declared-capability contract ─────────────────────────────────────────
+ * A skip is only honest when the host was never expected to have the
+ * capability. A run therefore DECLARES what it expects, in `GCO_ACCEPTANCE_CAPS`
+ * (comma-separated capability ids, e.g. `GCO_ACCEPTANCE_CAPS=docker,go`):
+ *
+ *  - a DECLARED capability that is absent ⇒ the gate THROWS. Skipping would let
+ *    a Docker-less host report green having executed nothing;
+ *  - an UNDECLARED capability that is absent ⇒ a VISIBLE skip with a reason,
+ *    and `skipAllowList()` (read by `vitest.acceptance.config.ts`) permits it
+ *    for the `NoUnexpectedSkips` reporter.
+ *
+ * Declaring nothing is the permissive default: every capability gate may skip.
+ * Declaring everything you expect is the posture a real run should take.
+ *
+ * The allow list is DERIVED in the vitest config, not emitted from the gate:
+ * the reporter takes `allow` in its constructor in the main process while the
+ * gates run in forked workers with no channel back. This module probes with
+ * plain `execFileSync` and imports nothing from vitest, so the config can
+ * import it directly.
  *
  * Usage in a test file:
  *
@@ -20,6 +38,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import type { SkipAllowEntry } from '@galanov-and-co/vitest-no-skips';
 
 /** The three cost tiers. Every tier always runs Phase 1 (generate). */
 export enum Tier {
@@ -38,42 +57,75 @@ interface CapabilityProbe {
   readonly id: Capability;
   /** Human-readable name for skip reasons. */
   readonly label: string;
-  /** Returns true when the capability is available. */
-  detect: () => boolean;
+  /**
+   * The command whose exit-0 means "available". Declared as data rather than a
+   * closure so probes sharing a command are visibly the same probe — three
+   * capabilities resolve through `docker info`, and each spawning its own would
+   * cost up to 3 × the 20 s timeout before a single test collects.
+   */
+  readonly command: readonly [string, ...string[]];
 }
 
-/** Run a command, return true on exit 0, false on any failure. */
-function commandSucceeds(cmd: string, args: string[]): boolean {
+/** Memo keyed by the command itself, so probes sharing one share its result. */
+const commandCache = new Map<string, boolean>();
+
+/** Cache key for a probe command — exported so the sharing is unit-assertable. */
+export function probeCommandKey(command: readonly string[]): string {
+  return command.join(' ');
+}
+
+/** Run a command, return true on exit 0, false on any failure. Memoized. */
+function commandSucceeds(command: readonly [string, ...string[]]): boolean {
+  const key = probeCommandKey(command);
+  const cached = commandCache.get(key);
+  if (cached !== undefined) return cached;
+  const [cmd, ...args] = command;
+  let ok: boolean;
   try {
     execFileSync(cmd, args, { stdio: 'ignore', timeout: 20_000 });
-    return true;
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  commandCache.set(key, ok);
+  return ok;
 }
+
+/** The command a capability is probed with (for tests and diagnostics). */
+export function probeCommand(capability: Capability): readonly string[] {
+  const probe = PROBES.find((p) => p.id === capability);
+  if (!probe) throw new Error(`Unknown capability "${capability}".`);
+  return probe.command;
+}
+
+/**
+ * `docker info` exits non-zero when the daemon is unreachable, so it confirms
+ * the daemon is UP, not merely that the CLI is installed. Three capabilities
+ * share it verbatim — see each probe for why — and sharing the exact array
+ * means they share one spawn via `commandCache`.
+ */
+const DOCKER_INFO = ['docker', 'info', '--format', '{{.ServerVersion}}'] as const;
 
 const PROBES: readonly CapabilityProbe[] = [
   {
     id: 'node',
     label: 'Node.js',
-    detect: () => commandSucceeds('node', ['--version']),
+    command: ['node', '--version'],
   },
   {
     id: 'pnpm',
     label: 'pnpm',
-    detect: () => commandSucceeds('pnpm', ['--version']),
+    command: ['pnpm', '--version'],
   },
   {
     id: 'go',
     label: 'Go toolchain',
-    detect: () => commandSucceeds('go', ['version']),
+    command: ['go', 'version'],
   },
   {
     id: 'docker',
     label: 'Docker daemon (running)',
-    // `docker info` exits non-zero when the daemon is not reachable, so this
-    // also confirms the daemon is up — not just that the CLI is installed.
-    detect: () => commandSucceeds('docker', ['info', '--format', '{{.ServerVersion}}']),
+    command: DOCKER_INFO,
   },
   {
     id: 'docker-dind',
@@ -82,8 +134,9 @@ const PROBES: readonly CapabilityProbe[] = [
     // daemon. We treat a reachable daemon as the DinD signal; a dedicated
     // privileged-nesting probe is environment-specific and is left to the
     // CI runner config (§7 — DinD runner unspecified). When a finer probe is
-    // wanted, replace this detector — every consumer reads through `has()`.
-    detect: () => commandSucceeds('docker', ['info', '--format', '{{.ServerVersion}}']),
+    // wanted, give this probe its own `command` — every consumer reads through
+    // `has()`, and a distinct command gets its own cache entry automatically.
+    command: DOCKER_INFO,
   },
   {
     id: 'browsers',
@@ -91,7 +144,7 @@ const PROBES: readonly CapabilityProbe[] = [
     // Browser checks (a11y/vrt) run inside the pinned Playwright Docker image
     // (§6.8 D3), so the real prerequisite is Docker, not a host browser
     // install. Gate on Docker; refine if a host-browser path is ever added.
-    detect: () => commandSucceeds('docker', ['info', '--format', '{{.ServerVersion}}']),
+    command: DOCKER_INFO,
   },
 ];
 
@@ -102,6 +155,78 @@ const TIER_REQUIREMENTS: Record<Tier, readonly Capability[]> = {
   [Tier.T3]: ['node', 'pnpm', 'go', 'docker', 'docker-dind', 'browsers'],
 };
 
+/** Every capability the suite knows about. */
+export const ALL_CAPABILITIES: readonly Capability[] = PROBES.map((p) => p.id);
+
+/** Env var carrying the run's declared capability set (comma-separated ids). */
+export const CAPABILITIES_ENV = 'GCO_ACCEPTANCE_CAPS';
+
+/**
+ * Env var that switches the `NoUnexpectedSkips` reporter OFF for one run.
+ *
+ * Set it ONLY for a `-t`-filtered proof run: vitest reports every
+ * filtered-OUT test as skipped, so the reporter would flag the whole suite.
+ * A full run must never set it.
+ */
+export const ALLOW_SKIPS_ENV = 'GCO_ACCEPTANCE_ALLOW_SKIPS';
+
+/**
+ * Parse a `GCO_ACCEPTANCE_CAPS` value. Whitespace and empty entries are
+ * tolerated; an unknown id THROWS, because a typo would silently un-declare a
+ * capability and restore the silent-skip hole this contract closes.
+ */
+export function parseDeclaredCapabilities(
+  raw: string | undefined,
+): ReadonlySet<Capability> {
+  const declared = new Set<Capability>();
+  for (const token of (raw ?? '').split(',')) {
+    const id = token.trim();
+    if (id.length === 0) continue;
+    if (!ALL_CAPABILITIES.includes(id as Capability)) {
+      throw new Error(
+        `${CAPABILITIES_ENV}: unknown capability "${id}". Known ids: ` +
+          `${ALL_CAPABILITIES.join(', ')}.`,
+      );
+    }
+    declared.add(id as Capability);
+  }
+  return declared;
+}
+
+/** The capabilities this run declares it expects to be present. */
+export function declaredCapabilities(): ReadonlySet<Capability> {
+  return parseDeclaredCapabilities(process.env[CAPABILITIES_ENV]);
+}
+
+/**
+ * Capabilities that are BOTH undeclared and absent — the only reason a
+ * capability gate is allowed to skip. Empty when every capability is present,
+ * whatever the run declared.
+ */
+export function undeclaredMissingCapabilities(): readonly Capability[] {
+  const declared = declaredCapabilities();
+  return ALL_CAPABILITIES.filter((cap) => !declared.has(cap) && !has(cap));
+}
+
+/**
+ * The `NoUnexpectedSkips` allow list for this host, derived from
+ * `undeclaredMissingCapabilities()`.
+ *
+ * Nothing missing-and-undeclared ⇒ an EMPTY list: no capability gate can skip,
+ * so every skip is an offender. Otherwise a single blanket entry, because the
+ * reporter matches by `{file, fullName}` glob and knows nothing about WHY a
+ * test skipped: every gated test uses the same `it.skipIf(gate.skip)` construct
+ * and most titles do not embed `gate.reason`, so no name-shaped list can
+ * separate "this host legitimately lacks Go" from "Docker died". Declaring the
+ * capabilities you expect is what buys the guard back.
+ */
+export function skipAllowList(
+  undeclaredMissing: readonly Capability[],
+): SkipAllowEntry[] {
+  if (undeclaredMissing.length === 0) return [];
+  return [{ file: '**', fullName: '*' }];
+}
+
 /** Process-lifetime cache so each probe spawns at most once. */
 const detectionCache = new Map<Capability, boolean>();
 
@@ -111,7 +236,7 @@ export function has(capability: Capability): boolean {
   if (cached !== undefined) return cached;
   const probe = PROBES.find((p) => p.id === capability);
   if (!probe) throw new Error(`Unknown capability "${capability}".`);
-  const result = probe.detect();
+  const result = commandSucceeds(probe.command);
   detectionCache.set(capability, result);
   return result;
 }
@@ -137,29 +262,87 @@ export interface TierGate {
   readonly missing: readonly Capability[];
 }
 
+/** The host facts a gate is evaluated against — injectable so gates unit-test. */
+export interface CapabilityEnvironment {
+  /** Capabilities the run declares it expects to be present. */
+  readonly declared: ReadonlySet<Capability>;
+  /** True when the capability is available on this host. */
+  readonly present: (capability: Capability) => boolean;
+}
+
+/** This process's environment: `GCO_ACCEPTANCE_CAPS` plus the cached probes. */
+export function hostCapabilityEnvironment(): CapabilityEnvironment {
+  return { declared: declaredCapabilities(), present: has };
+}
+
+/** The message a declared-but-absent capability fails the run with. */
+function declaredButAbsentMessage(
+  scope: string,
+  absent: readonly Capability[],
+  env: CapabilityEnvironment,
+): string {
+  const labels = absent.map((c) => `"${c}" (${capabilityLabel(c)})`).join(', ');
+  return [
+    `[acceptance] ${scope} requires ${labels}, DECLARED in ${CAPABILITIES_ENV} ` +
+      `but ABSENT on this host.`,
+    `A declared capability must be present: gating it into a skip would let this`,
+    `file report green having executed none of its tests.`,
+    `Fix the environment, or drop ${absent.map((c) => `"${c}"`).join(', ')} from ` +
+      `${CAPABILITIES_ENV} to accept the skips.`,
+    `  declared: ${[...env.declared].join(', ') || '(none)'}`,
+  ].join('\n');
+}
+
 /**
- * Evaluate whether the current host can run a given tier. Pure function over
- * cached capability probes — call it at `describe` scope and pass
- * `gate.skip` / `gate.reason` to `it.skipIf(gate.skip)(gate.reason, ...)`.
+ * Evaluate one gate against `env`: THROW when a declared capability is absent,
+ * skip when an undeclared one is, otherwise run.
+ *
+ * `scope` names the gate in messages — a tier id (`T2`) for `requireTier`, or
+ * `''` for the ad-hoc `requireCapabilities` form.
  */
-export function requireTier(tier: Tier): TierGate {
-  const required = TIER_REQUIREMENTS[tier];
-  const missing = required.filter((cap) => !has(cap));
+export function evaluateCapabilityGate(
+  required: readonly Capability[],
+  scope: string,
+  env: CapabilityEnvironment,
+): Omit<TierGate, 'tier'> {
+  const missing = required.filter((cap) => !env.present(cap));
+  const declaredMissing = missing.filter((cap) => env.declared.has(cap));
+  if (declaredMissing.length > 0) {
+    throw new Error(
+      declaredButAbsentMessage(scope || 'this check', declaredMissing, env),
+    );
+  }
   if (missing.length === 0) {
     return {
-      tier,
       skip: false,
-      reason: `${tier} prerequisites met`,
+      reason: scope ? `${scope} prerequisites met` : 'capabilities met',
       missing: [],
     };
   }
   const labels = missing.map(capabilityLabel).join(', ');
   return {
-    tier,
     skip: true,
-    reason: `SKIP ${tier}: missing capability — ${labels}`,
+    reason: scope
+      ? `SKIP ${scope}: missing capability — ${labels}`
+      : `SKIP: missing capability — ${labels}`,
     missing,
   };
+}
+
+/**
+ * Evaluate whether the current host can run a given tier — call it at `describe`
+ * scope and pass `gate.skip` / `gate.reason` to
+ * `it.skipIf(gate.skip)(gate.reason, ...)`.
+ *
+ * THROWS when a capability the run declared in `GCO_ACCEPTANCE_CAPS` is absent.
+ */
+export function requireTier(tier: Tier): TierGate {
+  const gate = evaluateCapabilityGate(
+    TIER_REQUIREMENTS[tier],
+    tier,
+    hostCapabilityEnvironment(),
+  );
+  return { tier, ...gate };
 }
 
 /**
@@ -168,14 +351,5 @@ export function requireTier(tier: Tier): TierGate {
  * object so it slots into `it.skipIf` identically.
  */
 export function requireCapabilities(...capabilities: Capability[]): Omit<TierGate, 'tier'> {
-  const missing = capabilities.filter((cap) => !has(cap));
-  if (missing.length === 0) {
-    return { skip: false, reason: 'capabilities met', missing: [] };
-  }
-  const labels = missing.map(capabilityLabel).join(', ');
-  return {
-    skip: true,
-    reason: `SKIP: missing capability — ${labels}`,
-    missing,
-  };
+  return evaluateCapabilityGate(capabilities, '', hostCapabilityEnvironment());
 }

@@ -1,0 +1,58 @@
+/**
+ * UNIT — the scenario matrix's own documented shape.
+ *
+ * WHY THIS EXISTS. `scenarios.ts`'s header carried the scenario count in three
+ * places and all three were wrong, in three different directions: "13 §9
+ * verification scenarios" for what T1 iterates (14), "the 13th slot is
+ * `full-multi-stack`" (the 14th), and "the 12 §9 verification scenarios" (13).
+ * A number restated in prose and checked by nothing drifts every time the array
+ * changes; these rows make the array the authority.
+ *
+ * `scenarios.js` is a data module with no runtime dependencies, so this is a
+ * leaf import and belongs in the default `pnpm test`.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { SCENARIOS, getScenario } from './scenarios.js';
+
+describe('the acceptance scenario matrix', () => {
+  it('carries 14 scenarios: the 13 §9 verification shapes plus full-multi-stack', () => {
+    expect(SCENARIOS).toHaveLength(14);
+    expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(13);
+  });
+
+  it('places full-multi-stack in the 14th slot, last', () => {
+    expect(SCENARIOS[13]?.slug).toBe('full-multi-stack');
+    expect(SCENARIOS.at(-1)?.slug).toBe('full-multi-stack');
+  });
+
+  it('gives every scenario a unique slug', () => {
+    const slugs = SCENARIOS.map((s) => s.slug);
+    expect(new Set(slugs).size, `duplicate slug in: ${slugs.join(', ')}`).toBe(
+      slugs.length,
+    );
+  });
+
+  it('marks isMultiInstance exactly when a component or database type repeats', () => {
+    for (const scenario of SCENARIOS) {
+      const counts = new Map<string, number>();
+      for (const c of scenario.components) {
+        counts.set(`c:${c.type}`, (counts.get(`c:${c.type}`) ?? 0) + 1);
+      }
+      for (const d of scenario.databases) {
+        counts.set(`d:${d.type}`, (counts.get(`d:${d.type}`) ?? 0) + 1);
+      }
+      const repeats = [...counts.values()].some((n) => n > 1);
+      expect(
+        scenario.isMultiInstance,
+        `${scenario.slug}: isMultiInstance=${scenario.isMultiInstance} but the ` +
+          `type counts are ${JSON.stringify([...counts])}`,
+      ).toBe(repeats);
+    }
+  });
+
+  it('getScenario resolves a known slug and throws on an unknown one', () => {
+    expect(getScenario('full-multi-stack').slug).toBe('full-multi-stack');
+    expect(() => getScenario('no-such-scenario')).toThrow(/Unknown acceptance scenario/);
+  });
+});

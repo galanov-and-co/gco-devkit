@@ -7,9 +7,115 @@
  *
  * `assertDidRealWork` implements the §6.4 no-op rule: a check that can exit 0
  * while doing nothing must prove it actually scanned/linted/tested something.
+ *
+ * Every spawn is `detached`, i.e. the leader of its OWN process group, and the
+ * timeout path kills that whole group. See the section below for why that fixes
+ * a hang rather than merely a leak.
  */
 
 import { spawn } from 'node:child_process';
+
+// ─── Process-group ownership ─────────────────────────────────────────────────
+//
+// The suite's checks are trees, not single processes: `pnpm run lint` forks
+// eslint, `make quality` forks golangci-lint, `docker compose` forks a CLI
+// plugin. Without `detached` they all share the vitest worker's process group,
+// and `child.kill()` on timeout kills only the direct child — orphaning the
+// grandchild that was doing the actual work.
+//
+// That orphan is worse than a leak. Node's `'close'` fires when the child has
+// exited AND its stdio pipes have closed; an orphaned grandchild inherits
+// stdout, so it holds the pipe open, `'close'` never fires, the promise never
+// settles, and the test hangs to the 15-minute `testTimeout`. Killing the whole
+// group closes the pipe, so the promise settles with `timedOut: true`.
+
+/**
+ * PIDs of live children, each the leader of its own process group.
+ *
+ * Pruned on `'close'` AND `'error'`, and only populated when `child.pid` is
+ * defined (the spawn-error path leaves it undefined). Both halves are
+ * load-bearing: a group id stays reserved only while the group is non-empty, so
+ * a set holding exited pids would let the reapers below signal a RECYCLED pgid
+ * — killing unrelated process groups on the developer's machine.
+ */
+const liveGroupLeaders = new Set<number>();
+
+/**
+ * Signal a child's whole process group. Returns whether the signal was
+ * delivered; `false` means the group had already exited (`ESRCH`).
+ *
+ * The `try/catch` is not defensive padding. `process.kill(-pid, …)` throws
+ * `ESRCH` the moment the group is gone, and the timeout callback in
+ * `runCommand` runs OUTSIDE the Promise executor's try scope — so an escaping
+ * throw becomes an uncaught exception and takes the vitest worker down with it.
+ *
+ * Exported for `exec.unit.test.ts`, which proves the already-exited case.
+ */
+export function killProcessGroup(
+  pid: number,
+  signal: NodeJS.Signals = 'SIGKILL',
+): boolean {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {
+    // ESRCH — the group is already gone, which is the outcome we wanted.
+    return false;
+  }
+}
+
+/**
+ * Kill every live child process group and forget them. Returns how many groups
+ * were still alive.
+ *
+ * Called from `harness/setup.ts`'s `afterAll`, from the signal handlers, and
+ * from the `'exit'` handler below.
+ */
+export function reapChildProcessGroups(
+  signal: NodeJS.Signals = 'SIGKILL',
+): number {
+  let reaped = 0;
+  for (const pid of liveGroupLeaders) {
+    if (killProcessGroup(pid, signal)) reaped++;
+  }
+  liveGroupLeaders.clear();
+  return reaped;
+}
+
+/** Snapshot of the live group leaders — for `exec.unit.test.ts`'s prune row. */
+export function liveProcessGroupPids(): readonly number[] {
+  return [...liveGroupLeaders];
+}
+
+/**
+ * Reap on SIGINT/SIGTERM, then re-raise so the normal shutdown still happens.
+ *
+ * `detached` insulates children from a terminal Ctrl-C (they are in a different
+ * process group), and `afterAll` does not run on a signal — so without this an
+ * aborted run leaks every child it had spawned.
+ *
+ * The handler removes ONLY ITSELF before re-raising. `removeAllListeners` would
+ * strand vitest's own shutdown handler, turning an abort into a hard kill that
+ * skips the suite's temp-dir cleanup.
+ */
+function installSignalReaper(signal: 'SIGINT' | 'SIGTERM'): void {
+  const handler = (): void => {
+    reapChildProcessGroups();
+    process.off(signal, handler);
+    process.kill(process.pid, signal);
+  };
+  process.on(signal, handler);
+}
+
+installSignalReaper('SIGINT');
+installSignalReaper('SIGTERM');
+
+// `afterAll` does not run on a crash or an OOM, and after `detached` a crashed
+// fork leaks EVERY child rather than some. Only synchronous work is legal in an
+// `'exit'` handler; `process.kill` qualifies.
+process.on('exit', () => {
+  reapChildProcessGroups();
+});
 
 /** Result of running a command — never throws on non-zero exit. */
 export interface CommandResult {
@@ -22,6 +128,16 @@ export interface CommandResult {
   readonly timedOut: boolean;
   /** The command + args, for failure messages. */
   readonly command: string;
+  /**
+   * The directory the process actually ran in.
+   *
+   * Load-bearing for any check whose correctness depends on WHERE it ran:
+   * `drizzle-kit check` on an empty `migrations/` prints "Everything's fine"
+   * and exits 0, so a positive that generated migrations in one tree and
+   * checked another passes vacuously. `pnpm run` echoes only `$ <script>` —
+   * never the package dir — so the directory is not recoverable from `output`.
+   */
+  readonly cwd: string;
 }
 
 export interface RunOptions {
@@ -56,11 +172,30 @@ export function runCommand(
       cwd: opts.cwd,
       env: { ...process.env, ...opts.env },
       shell: false,
+      // Own process group, so the timeout below can take the whole tree — not
+      // just `pnpm`/`make` — and the stdout pipe actually closes.
+      detached: true,
     });
+
+    // Captured once: `child.pid` is undefined only on the spawn-error path, and
+    // reading it here keeps the add and the two prunes talking about the same
+    // value.
+    const { pid } = child;
+    if (pid !== undefined) liveGroupLeaders.add(pid);
+
+    /** Prune the live set. Idempotent — `'error'` and `'close'` can both fire. */
+    const forget = (): void => {
+      if (pid !== undefined) liveGroupLeaders.delete(pid);
+    };
 
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGKILL');
+      if (pid === undefined) {
+        child.kill('SIGKILL');
+        return;
+      }
+      // Guarded: an ESRCH here would escape the executor's try scope.
+      killProcessGroup(pid);
     }, timeout);
 
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -76,6 +211,7 @@ export function runCommand(
 
     child.on('error', (err) => {
       clearTimeout(timer);
+      forget();
       reject(
         new Error(
           `Failed to spawn "${display}" in ${opts.cwd}: ${err.message}`,
@@ -85,6 +221,7 @@ export function runCommand(
 
     child.on('close', (code) => {
       clearTimeout(timer);
+      forget();
       resolve({
         exitCode: code ?? (timedOut ? 124 : 1),
         stdout,
@@ -92,6 +229,7 @@ export function runCommand(
         output,
         timedOut,
         command: display,
+        cwd: opts.cwd,
       });
     });
   });

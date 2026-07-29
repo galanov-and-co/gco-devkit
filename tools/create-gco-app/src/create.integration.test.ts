@@ -120,10 +120,16 @@ describe('createProject — full create (all component types)', () => {
     });
 
     const mcp = await readJson(path.join(targetDir, '.mcp.json')) as {
-      mcpServers: Record<string, unknown>;
+      mcpServers: Record<string, { args?: string[] }>;
     };
     expect(mcp.mcpServers['gco-wiki-mcp']).toBeDefined();
     expect(mcp.mcpServers['gco-mcp']).toBeUndefined();
+    // The entry must LAUNCH the wiki MCP package, not merely exist under the
+    // right key: a correctly-named server whose `args` point elsewhere starts
+    // nothing, and every "is it defined?" assertion above stays green.
+    expect(mcp.mcpServers['gco-wiki-mcp']?.args).toContain(
+      '@galanov-and-co/gco-wiki-mcp',
+    );
 
     const aiMcp = await readJson(path.join(targetDir, '.ai', 'mcp', 'mcp.json')) as {
       mcpServers: Record<string, unknown>;

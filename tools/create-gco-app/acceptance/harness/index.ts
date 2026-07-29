@@ -57,16 +57,47 @@ export {
   type GenerateOptions,
 } from './generate.js';
 
-// Tier + capability matrix (§6.2, §6.8).
+// Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
   Tier,
   requireTier,
   requireCapabilities,
+  evaluateCapabilityGate,
+  hostCapabilityEnvironment,
+  declaredCapabilities,
+  parseDeclaredCapabilities,
+  undeclaredMissingCapabilities,
+  skipAllowList,
   has,
   capabilityLabel,
+  probeCommand,
+  probeCommandKey,
+  ALL_CAPABILITIES,
+  ALLOW_SKIPS_ENV,
+  CAPABILITIES_ENV,
   type Capability,
+  type CapabilityEnvironment,
   type TierGate,
 } from './capabilities.js';
+
+// Shared-scaffold read-only contract (the protected set + its checksum).
+export {
+  digestProtectedSet,
+  diffProtectedSets,
+  isProtectedPath,
+  isExcludedDir,
+  isExcludedFile,
+  isUnchanged,
+  emptyDigestError,
+  unverifiableFixtureError,
+  finishIntegrityCheck,
+  formatProtectedSetDiff,
+  formatProtectedSetViolations,
+  type ProtectedSetDigest,
+  type ProtectedSetDiff,
+  type ProtectedSetVerification,
+  type VerifiableEntry,
+} from './integrity.js';
 
 // §6.1 / §6.8 — Phase-1 local-deps linking fixup (pnpm 11 overrides location).
 export { mirrorOverridesToWorkspace } from './local-deps.js';
@@ -191,11 +222,17 @@ export {
   readNewestPageWeightReport,
   pageWeightPage,
   scenarioCheckMatrix,
-  fullCheckMatrix,
+  laterInstanceRows,
+  rowGate,
+  type InstanceBattery,
+  type RowGate,
+  type T3Row,
   type PageWeightCategory,
   type PageWeightIsland,
   type PageWeightPage,
   type PageWeightReport,
+  type PerInstanceFamily,
+  type RowRegistrar,
   type T3Check,
   type LicenseViolation,
 } from './t3.js';

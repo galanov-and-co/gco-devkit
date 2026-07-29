@@ -37,7 +37,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { DEVKIT_ROOT } from './generate.js';
+// The leaf module, NOT `generate.js` — importing the latter would pull the
+// scaffolder and `exec.ts`'s import-time signal handlers into the default
+// `pnpm test` graph via every consumer of this file.
+import { DEVKIT_ROOT } from './devkit-root.js';
 
 /** A `uses:` reference, plus where it was found. */
 export interface UsesRef {

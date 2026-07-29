@@ -5,19 +5,47 @@
  *  - The default config globs `src/**\/*.test.ts`, `scripts/**\/*.test.ts` and
  *    the harness's own `acceptance/**\/*.unit.test.ts`. Acceptance tests live
  *    under `acceptance/` and are named `*.acceptance.test.ts`, so the default
- *    suite never picks them up — its 310 tests across 16 files stay fast.
+ *    suite never picks them up — its 526 tests across 29 files stay fast.
  *  - These tests scaffold real projects and run real tooling (`pnpm install`,
  *    `tsc`, `docker compose`, …), so they need a generous timeout and run
  *    one-file-at-a-time to keep temp-dir / port usage bounded.
  *
  * Run via `pnpm test:acceptance`.
+ *
+ * SKIP GUARD: the run declares the capabilities it expects in
+ * `GCO_ACCEPTANCE_CAPS`; an absent DECLARED capability throws inside the gate,
+ * and only an absent UNDECLARED one may skip. The reporter's allow list is
+ * derived HERE from the same probe module the gates use — `NoUnexpectedSkips`
+ * takes `allow` in its constructor in this (main) process, while the gates run
+ * in forked workers with no channel back. `harness/capabilities.ts` probes with
+ * plain `execFileSync` and imports nothing from vitest, so importing it here is
+ * safe.
  */
 
+import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { defineConfig } from 'vitest/config';
+import {
+  ALLOW_SKIPS_ENV,
+  skipAllowList,
+  undeclaredMissingCapabilities,
+} from './acceptance/harness/capabilities.js';
+
+/**
+ * `-t`-filtered proof runs report every filtered-OUT test as skipped, so the
+ * reporter has to come off for those. `GCO_ACCEPTANCE_ALLOW_SKIPS=1` is that
+ * documented escape hatch — a full run must never set it.
+ */
+const reporters = [
+  'default',
+  ...(process.env[ALLOW_SKIPS_ENV] === '1'
+    ? []
+    : [new NoUnexpectedSkips({ allow: skipAllowList(undeclaredMissingCapabilities()) })]),
+];
 
 export default defineConfig({
   test: {
     environment: 'node',
+    reporters,
     // ONLY acceptance tests — never the default `*.test.ts` suite.
     include: ['acceptance/**/*.acceptance.test.ts'],
     // Generous: a single acceptance test may generate a scaffold and run an

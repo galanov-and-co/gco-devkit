@@ -19,15 +19,41 @@
  * the §6.6 analysis and executes it exactly as CI would (`pnpm run <script>` /
  * `make <target>`). No GitHub Actions runner is involved.
  *
+ * ## Everything here runs against a COPY of the shared scaffold
+ *
+ * The steps this file executes are whatever the scaffolded workflows happen to
+ * `run:` — the set is DISCOVERED, not curated, so it cannot be assumed
+ * read-only. It is not: d1's `db:check` is `d1-migrate check`, which creates
+ * `migrations/meta/_journal.json` when the migrations dir is empty. Run against
+ * the shared scaffold it wrote into the pristine tree every later T2/T3 file
+ * reads, and globalSetup's protected-set digest failed the run — the same class
+ * of violation the T2 d1 positive already had to fix.
+ *
+ * Skipping the writers (a `SKIP_CHECKS` entry) would trade real coverage for
+ * quiet, and would have to be repeated for the next step that writes. Copying
+ * once removes the whole class instead: any CI step, present or future, is
+ * contained by construction, and nothing here has to reason about which of them
+ * mutate. One copy per FILE, not per step — the tier ladder copies the whole
+ * scaffold in a few seconds (3–6 s measured on tier 1 `clonefile(2)`; the
+ * ladder's slowest tier sets the ceiling), and its `node_modules` comes along so
+ * the steps stay runnable without a re-install.
+ *
+ * The codegen prerequisites below run in that same copy. Splitting them off
+ * would reintroduce both halves of the bug it fixes: the shared scaffold gets
+ * written to anyway, and the `openapi-codegen-check` steps would read the
+ * copy's own empty generated dirs and pass vacuously.
+ *
  * §6.8 — fully T3-gated (Node/pnpm + Docker + Go). A missing capability ⇒ a
  * VISIBLE skip.
  */
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   analyzeScaffoldCi,
+  cleanupDir,
+  copyScaffold,
   loadSharedScaffolds,
   releasePackagePaths,
   requireTier,
@@ -98,6 +124,61 @@ const SKIP_CHECKS = new Set<string>([
   'performance:psi',
   'stack:up',
 ]);
+
+/**
+ * How many `it` slots the §6.6 execution loop registers.
+ *
+ * Read by BOTH the loop and the ceiling asserted in the extraction test, so the
+ * two cannot drift: as separate literals, lowering the loop without lowering
+ * the ceiling would silently stop executing the surplus steps while the ceiling
+ * still permitted them.
+ *
+ * Fixed rather than `steps.length` because vitest registers rows at COLLECTION,
+ * before `beforeAll` has discovered anything.
+ */
+const CI_STEP_SLOTS = 40;
+
+/** One discovered CI step other coverage in the suite leans on. */
+interface RequiredCiStep {
+  /** The `${kind}:${check}:${dir}` key `ciStepsToRun` dedupes on. */
+  readonly key: string;
+  /** What loses its cover if the discovery stops producing this step. */
+  readonly why: string;
+}
+
+/**
+ * CI steps this suite DEPENDS ON being discovered, pinned by MEMBERSHIP.
+ *
+ * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
+ * POSITIVES against exactly one surviving cover — `make quality` @
+ * `server/worker`, whose target chains all three
+ * (`templates/components/go/Makefile.eta`: `quality: fmt-check lint
+ * openapi-codegen-check test-cover build`). That cover could disappear without
+ * anything going red: a workflow shape change, `resolveStepDirs` no longer
+ * resolving `server/worker` out of `releasePkgs`, or a classifier change drops
+ * the step, `steps.length` falls, the only other floor (`> 0`) still holds, and
+ * all 40 execution slots below pass — leaving those three properties with zero
+ * cover anywhere in the suite, green. Measured, by mutation: with the step
+ * filtered out of the discovery this file stayed GREEN before this pin existed.
+ *
+ * MEMBERSHIP, never index or count: the discovered list legitimately reorders
+ * and grows whenever a workflow gains or loses a script-bearing step, so an
+ * order- or length-based assertion would be brittle in the wrong way. Same
+ * shape as `rows.assertComplete()` and `hooksFor`'s collection throw.
+ */
+const REQUIRED_STEPS: readonly RequiredCiStep[] = [
+  {
+    key: 'make:quality:server/worker',
+    why:
+      "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
+      'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
+      'instance-specific to `server/worker`',
+  },
+  {
+    key: 'make:quality:server/api',
+    why: "the first Go instance's aggregate quality target",
+  },
+];
 
 /**
  * Resolve the distinct script/make CI steps for a scaffold.
@@ -175,13 +256,26 @@ function goEnv(): Record<string, string> {
 
 describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
+  let workspaceCopy: string | undefined;
   let steps: CiStepToRun[] = [];
   let ciChecks = new Set<string>();
 
   beforeAll(async () => {
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
-    scaffold = shared.fullMultiStack;
+    // Copy FIRST, then do everything else here against the copy — see the file
+    // header. The steps are discovered from the workflows and some of them
+    // write; the shared scaffold is read-only to every T2/T3 file.
+    workspaceCopy = await copyScaffold(shared.fullMultiStack.projectDir, {
+      label: 'ci-execution',
+      excludeNodeModules: false,
+    });
+    // Reuse the shared scaffold's Scenario metadata; only the dirs differ.
+    scaffold = {
+      ...shared.fullMultiStack,
+      projectDir: workspaceCopy,
+      scenarioDir: path.dirname(workspaceCopy),
+    };
     ({ steps, ciChecks } = await ciStepsToRun(scaffold));
     // openapi codegen is a prerequisite for the worker/go codegen-check CI
     // steps. Root-level `openapi:codegen` orchestrates the FIRST surface-owner
@@ -209,6 +303,11 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
       }
     }
   }, 20 * 60_000);
+
+  afterAll(async () => {
+    // The copy lives one level below its own tracked parent; discard the parent.
+    if (workspaceCopy) await cleanupDir(path.dirname(workspaceCopy));
+  });
 
   it.skipIf(gate.skip)(
     '§6.6 — every SKIP_CHECKS entry names a real CI step (no inert skips)',
@@ -244,6 +343,35 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
         steps.length,
         `no script-bearing CI steps extracted from the full-multi-stack scaffold`,
       ).toBeGreaterThan(0);
+      // Membership of the steps other coverage decisions rest on — see
+      // REQUIRED_STEPS. `steps.length > 0` above is a floor, not a cover: it
+      // holds just as well after the list loses a step.
+      const discovered = new Set(
+        steps.map((s) => `${s.kind}:${s.check}:${s.dir}`),
+      );
+      const missing = REQUIRED_STEPS.filter((r) => !discovered.has(r.key));
+      expect(
+        missing.map((r) => `${r.key} — ${r.why}`),
+        `the §6.6 discovery no longer produces ${missing.length} CI step(s) ` +
+          `that coverage elsewhere in this suite depends on, and NOTHING ELSE ` +
+          `WOULD HAVE GONE RED: the execution slots below pass when the list ` +
+          `shrinks. Discovered:\n  ` +
+          [...discovered].sort().join('\n  '),
+      ).toEqual([]);
+      // The mirror of that hole: the loop below registers a FIXED number of
+      // slots, so a step beyond the last one would never be executed and
+      // nothing would say so. Both this ceiling and the loop read the SAME
+      // constant deliberately — as two literals they can drift, and the
+      // dangerous direction is silent: lower the loop for runtime, forget the
+      // ceiling, and the surplus slots stop executing while the ceiling still
+      // permits them. That is this hole reintroduced by an edit that looks
+      // unrelated. (Raising the loop and forgetting the ceiling fails loudly.)
+      expect(
+        steps.length,
+        `the §6.6 discovery produced ${steps.length} steps but the loop below ` +
+          `registers only ${CI_STEP_SLOTS} slots — the surplus steps are ` +
+          `silently never executed. Raise CI_STEP_SLOTS.`,
+      ).toBeLessThanOrEqual(CI_STEP_SLOTS);
       console.log(
         `[§6.6] T3 will execute ${steps.length} distinct CI step(s):\n` +
           steps
@@ -255,13 +383,19 @@ describe('T3 — CI command execution (§6.6, full-multi-stack) [T3]', () => {
 
   // One `it` per distinct CI step — each EXECUTES the step CI runs and asserts
   // exit 0. Generated lazily after `beforeAll`; vitest runs the body then.
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < CI_STEP_SLOTS; i++) {
     it.skipIf(gate.skip)(
       `§6.6 — CI step #${i + 1} executes and passes`,
       async () => {
         if (i >= steps.length) {
-          // Fewer than 40 steps — this slot is a no-op (the count is asserted
-          // separately above). Mark it explicitly so the run output is honest.
+          // Fewer than 40 steps — this slot executes nothing. The `expect`
+          // below is a tautology inside its own guard, deliberately: the slot
+          // exists only so the registered count is static across runs (vitest
+          // registers rows at collection, before `beforeAll` has discovered
+          // them). It asserts NOTHING about coverage. What keeps the list from
+          // shrinking silently is REQUIRED_STEPS' membership pin, and what
+          // keeps it from outgrowing these 40 slots is the ceiling asserted
+          // alongside it — neither is here.
           expect(i).toBeGreaterThanOrEqual(steps.length);
           return;
         }

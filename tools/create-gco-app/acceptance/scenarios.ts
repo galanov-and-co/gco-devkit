@@ -3,11 +3,15 @@
  *
  * Two layers, by cost (execution plan §6):
  *
- *  - T1 (structural, no install) iterates the **13 §9 verification scenarios**:
+ *  - T1 (structural, no install) iterates **all 14** entries of `SCENARIOS` —
+ *    the 13 §9 verification scenarios:
  *
  *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
  *      frontend-only, multi-frontend, single-postgres, multi-postgres,
  *      multi-schema-d1, mobile-only, full-stack
+ *
+ *    plus `full-multi-stack`, which T1 sweeps as well because it is the only
+ *    scenario with two instances of every multi-instance type.
  *
  *    T1 is essentially free (scaffold-only), so broad scenario coverage there
  *    catches per-shape conditional-generation bugs (a root-only parity audit
@@ -27,7 +31,7 @@
  *    worker exists to lint. The per-instance assertions F5/F13/F15 need ≥2
  *    instances of each multi-type, which `full-multi-stack` provides.
  *
- * The 13th slot is `full-multi-stack`, NOT the `one-schema-d1` placeholder
+ * The 14th slot is `full-multi-stack`, NOT the `one-schema-d1` placeholder
  * earlier audits considered — `multi-schema-d1` already exercises the
  * multi-schema path at T1, and the T2/T3 economics make a single superset
  * scaffold the right tool.
@@ -70,9 +74,12 @@ export interface Scenario {
 }
 
 /**
- * The 12 §9 verification scenarios (T1 structural matrix) plus
- * `full-multi-stack` (the T2/T3 superset). Re-scaffold each into its own
- * isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
+ * The 13 §9 verification scenarios (T1 structural matrix) plus
+ * `full-multi-stack` (the T2/T3 superset) — **14** in total. Re-scaffold each
+ * into its own isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
+ *
+ * `scenarios.unit.test.ts` pins that count against the array, so these comments
+ * cannot drift from it again — three of them had, in three different directions.
  */
 export const SCENARIOS: readonly Scenario[] = [
   {

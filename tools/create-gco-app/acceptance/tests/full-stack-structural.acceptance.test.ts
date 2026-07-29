@@ -18,7 +18,6 @@
  * `full-stack` = frontend:main + worker:api + go:api + d1:main.
  */
 
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -67,8 +66,11 @@ describe('acceptance proof-of-life — full-stack [T1]', () => {
   });
 
   it('Phase 1 — generates an isolated full-stack scaffold', async () => {
-    expect(scaffold.mode).toBe('create');
-    expect(scaffold.projectDir).toContain('full-stack');
+    // `scaffold.mode` and the directory name are values the harness ASSIGNED,
+    // not observations of the tree — `generateViaCreate` returns the literal
+    // `mode: 'create'` and names the dir from the slug it was handed. Asserting
+    // them proved nothing: a harness routed through the add path while keeping
+    // the label passed both, and the whole file stayed green.
     // The manifest is the marker of a complete scaffold.
     expect(await scaffoldHas(scaffold.projectDir, '.gco.spec.json')).toBe(true);
     expect(await scaffoldHas(scaffold.projectDir, 'compose.yaml')).toBe(true);
@@ -87,36 +89,12 @@ describe('acceptance proof-of-life — full-stack [T1]', () => {
     expect(await scaffoldHas(scaffold.projectDir, 'docs/INDEX.md')).toBe(false);
   });
 
-  it('T1 — assistant configs register gco-wiki-mcp + ../gco-wiki roots', async () => {
-    const mcp = (await readJsonFile(scaffold.projectDir, '.mcp.json')) as {
-      mcpServers: Record<string, { args?: string[] }>;
-    };
-    expect(mcp.mcpServers['gco-wiki-mcp']).toBeDefined();
-    expect(mcp.mcpServers['gco-mcp']).toBeUndefined();
-    expect(mcp.mcpServers['gco-wiki-mcp']?.args).toContain('@galanov-and-co/gco-wiki-mcp');
-
-    const aiMcp = (await readJsonFile(scaffold.projectDir, '.ai/mcp/mcp.json')) as {
-      mcpServers: Record<string, unknown>;
-    };
-    expect(aiMcp.mcpServers['gco-wiki-mcp']).toBeDefined();
-
-    const settings = (await readJsonFile(scaffold.projectDir, '.claude/settings.json')) as {
-      enabledMcpjsonServers: string[];
-      permissions?: { additionalDirectories?: string[] };
-    };
-    expect(settings.enabledMcpjsonServers).toContain('gco-wiki-mcp');
-    expect(settings.enabledMcpjsonServers).not.toContain('gco-mcp');
-    expect(settings.permissions?.additionalDirectories).toContain('../gco-wiki');
-
-    const codex = await readFile(
-      path.join(scaffold.projectDir, '.codex/config.toml'),
-      'utf-8',
-    );
-    expect(codex).toContain('[mcp_servers.gco-wiki-mcp]');
-    expect(codex).not.toContain('gco-mcp]');
-    expect(codex).toContain('writable_roots = ["../gco-wiki"]');
-    expect(codex).toContain('sandbox_mode = "workspace-write"');
-  });
+  // The assistant-config block that stood here was a near-duplicate of
+  // `src/create.integration.test.ts`'s "registers gco-wiki-mcp and the
+  // ../gco-wiki writable roots across assistant configs", which runs in the
+  // default `pnpm test`. Its one unique assertion — that the `gco-wiki-mcp`
+  // entry's `args` actually launch `@galanov-and-co/gco-wiki-mcp` — was ported
+  // there first and proven to fail on a wrong package name.
 
   it('T1 — frontend Dockerfile has no dangling COPY source (F4 class)', async () => {
     const dangling = await findDanglingCopyRefs(

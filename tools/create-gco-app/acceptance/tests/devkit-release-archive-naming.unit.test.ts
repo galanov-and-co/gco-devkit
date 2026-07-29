@@ -1,5 +1,5 @@
 /**
- * T1 structural — the release archive filename is built from a FILESYSTEM-SAFE
+ * UNIT — the release archive filename is built from a FILESYSTEM-SAFE
  * package-name stem at every site that reconstructs it.
  *
  * WHY THIS FILE EXISTS. `create-release-archives` interpolated the raw
@@ -10,6 +10,15 @@
  * turn each `/` into `-`, so `@packages/iam` → `packages-iam`) and EVERY site that
  * rebuilds the filename must apply the identical transform, or the checksum /
  * download / extract looks for the wrong path.
+ *
+ * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs a bash
+ * one-liner; nothing here generates, installs or reads a scaffold, so nothing
+ * here tests the scaffolder. As a `t1-…acceptance.test.ts` it ran only when
+ * someone invoked the acceptance suite by hand, and no CI workflow does. Under
+ * the default config it gates every PR, at a cost too small to measure.
+ * `harness/devkit-root.js` is imported DIRECTLY rather than through
+ * `harness/index.js`, which would pull `capabilities`, `shared-scaffolds` and
+ * `live-stack` into a run that declares no `GCO_ACCEPTANCE_CAPS`.
  *
  * This guard reads the devkit actions + reusables straight from `DEVKIT_ROOT`
  * (no scaffold generation — a few ms of I/O) and asserts, for every archive-name
@@ -24,7 +33,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEVKIT_ROOT } from '../harness/index.js';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 /**
  * Every devkit file that rebuilds the release archive filename. If a new site is
@@ -65,7 +74,7 @@ function bashSanitize(name: string): string {
   );
 }
 
-describe('T1 — release archive name is filesystem-safe at every site [T1]', () => {
+describe('devkit CI — the release archive name is filesystem-safe at every site', () => {
   it('no site interpolates the raw scoped package name into a .tar.gz filename', async () => {
     for (const site of ARCHIVE_NAME_SITES) {
       const text = await readDevkit(site);
