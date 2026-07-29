@@ -8,7 +8,8 @@
     "openapi:codegen:check": "pnpm exec openapi-codegen --check",
     "openapi:manifest:check": "pnpm exec openapi-manifest-check",
 <% } -%>
-    "quality:local": "pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
+    "check:guards": "for h in prevent-commit-to-main prevent-push-to-main; do grep -qE \"^[[:space:]]*$h:[[:space:]]*$\" lefthook.yml || { echo \"check:guards: lefthook.yml carries no UNCOMMENTED $h declaration - the branch guards are disabled\" >&2; exit 1; }; done",
+    "quality:local": "pnpm check:guards && pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
     "format:write": "pnpm -r --workspace-concurrency=2 run --if-present format:write",
     "format:check": "pnpm -r --workspace-concurrency=2 run --if-present format:check",
     "lint:all": "pnpm -r --workspace-concurrency=2 run --if-present lint:all",
