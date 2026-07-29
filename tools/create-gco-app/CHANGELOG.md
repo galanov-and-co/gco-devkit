@@ -1,5 +1,31 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.3.0...create-gco-app-v3.0.0) (2026-07-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** performance:build:budgets no longer exists. Consumers of the reusable frontend CI workflow must rename their npm script to performance:page-weight; the moving v1 tag delivers this at merge.
+
+### Features
+
+* **ci:** add the gco-secret-scan reusable and the canonical gitleaks config ([#121](https://github.com/galanov-and-co/gco-devkit/issues/121)) ([deb9f8a](https://github.com/galanov-and-co/gco-devkit/commit/deb9f8a0e161ca9754003747864c710836d79f62))
+* **ci:** make the scan gates binding — main rulesets and branch guards ([#124](https://github.com/galanov-and-co/gco-devkit/issues/124)) ([4161db8](https://github.com/galanov-and-co/gco-devkit/commit/4161db89bb3fbe22b0ae7f6fe08eb1826867e902))
+* **ci:** portfolio secret scanning — devkit surface, scaffolder templates and the fail-closed gates ([#123](https://github.com/galanov-and-co/gco-devkit/issues/123)) ([a424053](https://github.com/galanov-and-co/gco-devkit/commit/a4240532bab921bcc7e507427aae660567b22d46))
+* **create-gco-app:** consolidate licence compliance into the OSV gate ([#122](https://github.com/galanov-and-co/gco-devkit/issues/122)) ([4f6b65d](https://github.com/galanov-and-co/gco-devkit/commit/4f6b65dace9ea24c35b25619178dc9dbcf881ee7))
+* **create-gco-app:** measure island hydration JS and gate page weight in transfer size ([#117](https://github.com/galanov-and-co/gco-devkit/issues/117)) ([642d369](https://github.com/galanov-and-co/gco-devkit/commit/642d3692ce720b301b2c19e2b8742f53e411e5e3))
+
+
+### Bug Fixes
+
+* **create-gco-app:** align emitted Dockerfiles with the Node major CI runs ([#116](https://github.com/galanov-and-co/gco-devkit/issues/116)) ([7516445](https://github.com/galanov-and-co/gco-devkit/commit/7516445de18e6f8ce07e53aa0680ca1093736316))
+* **create-gco-app:** emit check:guards, so a scaffolded project can detect its own disabled guards ([#128](https://github.com/galanov-and-co/gco-devkit/issues/128)) ([506113d](https://github.com/galanov-and-co/gco-devkit/commit/506113d7bc1406f42ed351660b9348c5db7ed42e))
+
+
+### Performance Improvements
+
+* **create-gco-app:** cut the acceptance suite's runtime without lowering its bar ([#125](https://github.com/galanov-and-co/gco-devkit/issues/125)) ([5087966](https://github.com/galanov-and-co/gco-devkit/commit/50879663fe71450abe34fa5574373cc58a12c2ca))
+
 ## [2.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.2.0...create-gco-app-v2.3.0) (2026-07-20)
 
 
