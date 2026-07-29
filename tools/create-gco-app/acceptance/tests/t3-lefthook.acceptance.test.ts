@@ -72,6 +72,26 @@
  * ONLY. That is the honest residual: the trim buys back ~4 minutes and gives up
  * add-path execution evidence for 16 of 17 hooks.
  *
+ * THREE OF THOSE 16 ARE SECURITY GATES, and they are named here rather than
+ * left inside "16 of 17" because whoever next audits this suite's coverage for
+ * the portfolio secret-scanning work will read exactly this paragraph:
+ *
+ *  - `secret-scan > BLOCKS` — a real `git commit` carrying the scan-contract §6
+ *    credential fixture, blocked by the glob-less pre-commit hook.
+ *  - `prevent-commit-to-main > blocks-on-main` / `no-op-on-branch`
+ *  - `prevent-push-to-main > blocks-on-main` / `no-op-on-branch`
+ *
+ * What still covers them on the add path, install-free: `t1-lefthook-globs`
+ * deep-equals the WHOLE parsed `lefthook.yml` create-vs-add and names all three
+ * in `expectedCommands` for both scenarios, so their `run:` bodies are proven
+ * identical across entry points; and the D7 declaration check below runs over
+ * the whole `HOOKS` table in BOTH modes, anchored so a commented-out hook fails.
+ * All three are unconditional skeleton hooks rather than `updateLefthook`
+ * per-component ones, and all three invoke root scripts the add path does not
+ * rewrite — which is what makes the YAML evidence load-bearing here rather than
+ * merely suggestive. The residual is narrow, but it is a residual: nobody proves
+ * an add-built repo's guards block a real commit.
+ *
  * WHY `api-quality` IS THE RETAINED HOOK, and not the cheaper `main-lint-code`.
  * Its `run:` is `make quality`, which chains the Go `openapi-codegen-check` —
  * the exact path where the Fix 14 add-mode divergence surfaced. It is the only
