@@ -69,9 +69,29 @@ import {
   generateViaCreate,
   getScenario,
   listScaffoldFiles,
+  readJsonFile,
   readYamlFile,
   type GeneratedScaffold,
 } from '../harness/index.js';
+
+/**
+ * The canonical `check:guards`, byte-identical in gco-devkit, gco-wiki, gco-iam
+ * and gco-infra. `core/rules/devops/security-scanning.md` §7 requires every
+ * repository to declare both branch guards AND to run this in its own gate.
+ *
+ * WHY THIS IS ASSERTED HERE AND NOT ONLY IN T3. The `lefthook.yml` D7 checks in
+ * this file prove the scaffolder EMITS the guards. They cannot prove anything
+ * about a project once it exists: `check:guards` is what detects a guard that
+ * someone later comments out, from inside the generated repo. Shipping the
+ * guards without it reproduces exactly the hole that let gco-iam's pair sit
+ * disabled for that repository's whole life — the hole `check:guards` was
+ * written to close, re-opened one level down in the scaffolder.
+ */
+const CANONICAL_CHECK_GUARDS =
+  'for h in prevent-commit-to-main prevent-push-to-main; do ' +
+  'grep -qE "^[[:space:]]*$h:[[:space:]]*$" lefthook.yml || ' +
+  '{ echo "check:guards: lefthook.yml carries no UNCOMMENTED $h declaration - ' +
+  'the branch guards are disabled" >&2; exit 1; }; done';
 
 /** The three hook sections a scaffolded `lefthook.yml` can carry. */
 const HOOK_BLOCKS = ['pre-commit', 'pre-push', 'commit-msg'] as const;
@@ -282,6 +302,23 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
     it('add-built — every lefthook glob matches ≥1 scaffold file (D7 drift)', async () => {
       expect(added.mode).toBe('add');
       await assertLefthookGlobsMatch(added, spec.minGlobHooks);
+    });
+
+    it('emits `check:guards`, and `quality:local` runs it', async () => {
+      // The guards being DECLARED is not the same as anything checking they stay
+      // declared. Both legs are asserted, because either alone is vacuous: a
+      // `check:guards` nothing invokes never runs, and a `quality:local` that
+      // references a missing script fails for the wrong reason.
+      const pkg = (await readJsonFile(created.projectDir, 'package.json')) as {
+        scripts?: Record<string, string>;
+      };
+      const scripts = pkg.scripts ?? {};
+
+      // Byte-identical to the four portfolio repos: this assertion is what keeps
+      // the anchored form (`^[[:space:]]*<hook>:[[:space:]]*$`) from drifting into
+      // a substring match, which a COMMENTED-OUT hook satisfies.
+      expect(scripts['check:guards']).toBe(CANONICAL_CHECK_GUARDS);
+      expect(scripts['quality:local']).toContain('pnpm check:guards');
     });
 
     it('create and add produce an IDENTICAL lefthook.yml (D7 drift)', async () => {
