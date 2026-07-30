@@ -8,8 +8,25 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 )
 
+// Error codes carried by ErrorResponse.Code. They mirror the `code` enum of the
+// ErrorResponse schema in packages/openapi/server.yaml, which oapi-codegen emits
+// as api.ErrorResponseCode; TestErrorCodes_AreGeneratedEnumMembers fails if the
+// two ever drift apart.
+//
+// Add a code only when a client must behave differently because of it — the HTTP
+// status already separates 404 / 409 / 403.
+const (
+	// CodeInternalError marks a failure the caller cannot fix by changing the request.
+	CodeInternalError = "INTERNAL_ERROR"
+	// CodeValidationFailed marks a request rejected as invalid.
+	CodeValidationFailed = "VALIDATION_FAILED"
+)
+
 // ErrorResponse is the JSON error body for general (non-validation) errors.
+// Code is the stable, machine-readable discriminator; Error is the English
+// developer-facing message and is not meant to be parsed by clients.
 type ErrorResponse struct {
+	Code   string `json:"code"`
 	Error  string `json:"error"`
 	Detail string `json:"detail,omitempty"`
 }
@@ -41,7 +58,11 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 				Fields: appErr.Fields,
 			})
 		} else {
+			// Every non-validation failure carries CodeInternalError today: the
+			// HTTP status already distinguishes 404 / 409 / 403, so no client
+			// branches on a finer code yet. Add one the moment a client does.
 			WriteJSON(w, status, ErrorResponse{
+				Code:   CodeInternalError,
 				Error:  http.StatusText(status),
 				Detail: appErr.Message,
 			})
@@ -53,6 +74,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	// Unknown error — log full detail, return generic 500.
 	slog.ErrorContext(r.Context(), "unhandled error", slog.Any("error", err))
 	WriteJSON(w, http.StatusInternalServerError, ErrorResponse{
+		Code:   CodeInternalError,
 		Error:  "Internal Server Error",
 		Detail: "an unexpected error occurred",
 	})

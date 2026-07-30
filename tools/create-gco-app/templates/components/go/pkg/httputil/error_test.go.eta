@@ -1,13 +1,16 @@
 package httputil_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
 )
@@ -19,7 +22,7 @@ func TestWriteError_NotFound(t *testing.T) {
 	httputil.WriteError(w, r, apperr.NotFound("project not found", nil))
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
-	assert.JSONEq(t, `{"error":"Not Found","detail":"project not found"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Not Found","detail":"project not found"}`, w.Body.String())
 }
 
 func TestWriteError_Conflict(t *testing.T) {
@@ -29,7 +32,7 @@ func TestWriteError_Conflict(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Conflict("already exists", nil))
 
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.JSONEq(t, `{"error":"Conflict","detail":"already exists"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Conflict","detail":"already exists"}`, w.Body.String())
 }
 
 func TestWriteError_Validation(t *testing.T) {
@@ -50,7 +53,7 @@ func TestWriteError_Forbidden(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Forbidden("not allowed"))
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.JSONEq(t, `{"error":"Forbidden","detail":"not allowed"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Forbidden","detail":"not allowed"}`, w.Body.String())
 }
 
 func TestWriteError_Internal(t *testing.T) {
@@ -60,7 +63,7 @@ func TestWriteError_Internal(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Internal("internal error", fmt.Errorf("db down")))
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.JSONEq(t, `{"error":"Internal Server Error","detail":"internal error"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Internal Server Error","detail":"internal error"}`, w.Body.String())
 }
 
 func TestWriteError_UnknownError(t *testing.T) {
@@ -70,5 +73,45 @@ func TestWriteError_UnknownError(t *testing.T) {
 	httputil.WriteError(w, r, fmt.Errorf("something unexpected"))
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.JSONEq(t, `{"error":"Internal Server Error","detail":"an unexpected error occurred"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Internal Server Error","detail":"an unexpected error occurred"}`, w.Body.String())
+}
+
+// TestWriteError_CodeIsAlwaysPopulated locks the contract independently of the
+// exact prose above: whichever branch of WriteError produced the body, clients
+// get a non-empty code the OpenAPI schema actually declares. Both ErrorResponse
+// write paths are covered — the domain-error branch and the unknown-error one.
+func TestWriteError_CodeIsAlwaysPopulated(t *testing.T) {
+	cases := map[string]error{
+		"domain error":  apperr.NotFound("project not found", nil),
+		"unknown error": fmt.Errorf("something unexpected"),
+	}
+
+	for name, inputErr := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+			httputil.WriteError(w, r, inputErr)
+
+			var body struct {
+				Code string `json:"code"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+
+			assert.NotEmpty(t, body.Code)
+			assert.True(t, api.ErrorResponseCode(body.Code).Valid(),
+				"code %q is not a member of the generated ErrorResponseCode enum", body.Code)
+		})
+	}
+}
+
+// TestErrorCodes_AreGeneratedEnumMembers proves the hand-written mirror in
+// pkg/httputil has not drifted from the spec: every constant it offers must be
+// a member of the enum oapi-codegen generated from ErrorResponse.code. Renaming
+// a member on either side fails here rather than in a client.
+func TestErrorCodes_AreGeneratedEnumMembers(t *testing.T) {
+	for _, code := range []string{httputil.CodeInternalError, httputil.CodeValidationFailed} {
+		assert.True(t, api.ErrorResponseCode(code).Valid(),
+			"code %q is not a member of the generated ErrorResponseCode enum", code)
+	}
 }

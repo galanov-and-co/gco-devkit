@@ -15,6 +15,24 @@ import (
 	strictnethttp "github.com/oapi-codegen/runtime/strictmiddleware/nethttp"
 )
 
+// Defines values for ErrorResponseCode.
+const (
+	INTERNALERROR    ErrorResponseCode = "INTERNAL_ERROR"
+	VALIDATIONFAILED ErrorResponseCode = "VALIDATION_FAILED"
+)
+
+// Valid indicates whether the value is a known member of the ErrorResponseCode enum.
+func (e ErrorResponseCode) Valid() bool {
+	switch e {
+	case INTERNALERROR:
+		return true
+	case VALIDATIONFAILED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthDependencyStatus.
 const (
 	HealthDependencyStatusDegraded  HealthDependencyStatus = "degraded"
@@ -77,9 +95,14 @@ func (e GetHealthParamsVerbose) Valid() bool {
 
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
-	Detail *string `json:"detail,omitempty"`
-	Error  string  `json:"error"`
+	// Code Machine-readable error code; branch on this, not on error.
+	Code   ErrorResponseCode `json:"code"`
+	Detail *string           `json:"detail,omitempty"`
+	Error  string            `json:"error"`
 }
+
+// ErrorResponseCode Machine-readable error code; branch on this, not on error.
+type ErrorResponseCode string
 
 // HealthDependency defines model for HealthDependency.
 type HealthDependency struct {

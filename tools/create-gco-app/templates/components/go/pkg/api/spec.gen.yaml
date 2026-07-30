@@ -50,8 +50,15 @@ components:
     ErrorResponse:
       type: object
       required:
+        - code
         - error
       properties:
+        code:
+          description: Machine-readable error code; branch on this, not on error.
+          type: string
+          enum:
+            - INTERNAL_ERROR
+            - VALIDATION_FAILED
         error:
           type: string
         detail:

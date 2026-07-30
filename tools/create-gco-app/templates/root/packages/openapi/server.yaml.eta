@@ -54,11 +54,23 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    # `code` is the machine-readable discriminator clients switch on; `error` is
+    # the English, developer-facing message and must never be parsed. Enumerated
+    # so generated clients get a union type and exhaustiveness checking.
+    # Add a member only when a client must behave differently because of it —
+    # the HTTP status already separates 404 / 409 / 403.
     ErrorResponse:
       type: object
       required:
+        - code
         - error
       properties:
+        code:
+          description: Machine-readable error code; branch on this, not on error.
+          type: string
+          enum:
+            - INTERNAL_ERROR
+            - VALIDATION_FAILED
         error:
           type: string
         detail:
