@@ -4,6 +4,7 @@ import { scaffoldRule } from './rules/scaffold.js';
 import { assetsRule } from './rules/assets.js';
 import { seoRule } from './rules/seo.js';
 import { dbStructureRule } from './rules/db-structure.js';
+import { i18nRule } from './rules/i18n.js';
 import { projectProfileRule } from './rules/project-profile.js';
 
 export const rules: Rule[] = [
@@ -11,6 +12,7 @@ export const rules: Rule[] = [
   assetsRule,
   seoRule,
   dbStructureRule,
+  i18nRule,
   projectProfileRule,
 ];
 

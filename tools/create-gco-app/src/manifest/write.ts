@@ -15,8 +15,11 @@ async function writeManifest(
 
   // Re-emit the FIXED spec shape. `name` MUST be included here (first), or every
   // manifest rewrite would silently strip the project's identity field.
-  const { org, domain, components, databases } = manifest.spec;
-  const spec = { name: manifest.name, org, domain, components, databases };
+  // `i18n` MUST be included for the same reason: it is the single source of
+  // truth for the project's locales, and a key this destructure does not name is
+  // destroyed on the next `gco add` with no error and no diff to notice.
+  const { org, domain, i18n, components, databases } = manifest.spec;
+  const spec = { name: manifest.name, org, domain, i18n, components, databases };
 
   await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 }

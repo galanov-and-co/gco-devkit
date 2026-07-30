@@ -10,6 +10,7 @@ const baseContext: TemplateContext = {
   org: 'galanov-and-co',
   orgRepo: 'galanov-and-co/my-product',
   domain: 'my-product.example.com',
+  i18n: { defaultLocale: 'en', locales: ['en'] },
 };
 
 let tmpDir: string;

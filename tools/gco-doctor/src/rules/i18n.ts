@@ -1,0 +1,297 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import type { Rule, RuleResult } from '../types.js';
+import type { Component, I18nConfig } from '../manifest.js';
+
+/**
+ * i18n — reconcile every derived locale surface against the manifest.
+ *
+ * `.gco.spec.json`'s `i18n` block is the single source of truth. Astro's locale
+ * list, Expo's `supportedLocales`, and the message-catalog directories are all
+ * DERIVED from it, and nothing keeps them in step automatically: each is edited
+ * by hand, in a different file, in a different syntax. This rule is what makes a
+ * divergence visible instead of shipping as a market that half-works — a locale
+ * declared but absent from `supportedLocales` produces an app the OS will never
+ * offer in that language, and the failure is silent on every device that does
+ * not speak it.
+ *
+ * Three surfaces, per component type:
+ *
+ *   1. `astro.config.ts` `i18n.locales` / `i18n.defaultLocale`  (frontend)
+ *   2. `app.config.ts` expo-localization `supportedLocales`     (mobile)
+ *   3. `messages/<tag>.json` catalog files                      (frontend + mobile)
+ *
+ * ## The unwired-surface carve-out
+ *
+ * A surface that carries NO locale configuration at all is reported only when
+ * the manifest declares MORE THAN ONE locale. A single-locale project whose
+ * surfaces are unconfigured is the scaffold's own starting state — emitting
+ * those configs belongs to the i18n machinery, and flagging their absence here
+ * would fail every fresh scaffold for a condition it cannot fix. The moment a
+ * second locale is declared, an unwired surface is a promise the project cannot
+ * keep, and it is reported.
+ *
+ * A surface that IS wired is always reconciled, single-locale or not.
+ */
+
+/** Catalog directory name, relative to a component root (see `add-a-locale`). */
+const CATALOG_DIR = 'messages';
+
+/** Component types that carry user-facing strings, and so carry catalogs. */
+const CATALOG_COMPONENT_TYPES = new Set<Component['type']>(['frontend', 'mobile']);
+
+// ─── Extraction ───────────────────────────────────────────────────────────────
+
+/**
+ * Slice the balanced `{ … }` block that follows the first match of `opener`.
+ * Returns null when the key is absent — brace-counting rather than a regex,
+ * because a nested object inside the block ends a lazy `[\s\S]*?` early.
+ */
+function sliceBalancedBlock(source: string, opener: RegExp): string | null {
+  const match = opener.exec(source);
+  if (!match) return null;
+
+  const start = source.indexOf('{', match.index);
+  if (start === -1) return null;
+
+  let depth = 0;
+  for (let i = start; i < source.length; i++) {
+    const char = source[i];
+    if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+/** Pull the quoted string entries out of a `<key>: [ … ]` array literal. */
+function extractStringArray(source: string, key: string): string[] | null {
+  const match = new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`).exec(source);
+  if (!match) return null;
+  return [...match[1]!.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+}
+
+/** Pull a `<key>: '<value>'` string literal. */
+function extractString(source: string, key: string): string | null {
+  const match = new RegExp(`\\b${key}\\s*:\\s*['"]([^'"]+)['"]`).exec(source);
+  return match ? match[1]! : null;
+}
+
+/** What one derived surface declares. `null` locales ⇒ the surface is unwired. */
+interface DerivedLocales {
+  locales: string[] | null;
+  defaultLocale?: string | null;
+}
+
+/** Astro's native i18n block: `i18n: { defaultLocale, locales }`. */
+export function readAstroLocales(source: string): DerivedLocales {
+  const block = sliceBalancedBlock(source, /\bi18n\s*:\s*\{/);
+  if (!block) return { locales: null };
+  return {
+    locales: extractStringArray(block, 'locales'),
+    defaultLocale: extractString(block, 'defaultLocale'),
+  };
+}
+
+/** The expo-localization plugin's `supportedLocales`. */
+export function readExpoLocales(source: string): DerivedLocales {
+  const block = sliceBalancedBlock(source, /['"]expo-localization['"]\s*,\s*\{/);
+  if (!block) return { locales: null };
+  return { locales: extractStringArray(block, 'supportedLocales') };
+}
+
+/** Catalog tags = the `<tag>.json` basenames in a component's `messages/`. */
+async function readCatalogLocales(componentDir: string): Promise<string[] | null> {
+  const dir = path.join(componentDir, CATALOG_DIR);
+  if (!existsSync(dir)) return null;
+  const entries = await readdir(dir, { withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name.endsWith('.json'))
+    .map((e) => e.name.slice(0, -'.json'.length));
+}
+
+// ─── Comparison ───────────────────────────────────────────────────────────────
+
+interface SurfaceCheck {
+  resource: string;
+  /** Where the drift is fixed, relative to the project root. */
+  file: string;
+  /** Human name of the derived list, used in the messages. */
+  label: string;
+  derived: DerivedLocales;
+  /** The remedy when the surface carries no locale configuration at all. */
+  unwiredAction: string;
+}
+
+/**
+ * Compare one derived surface against the declaration.
+ * Reports each direction separately — a missing locale and an extra one are
+ * different defects with different fixes.
+ */
+function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[] {
+  const results: RuleResult[] = [];
+  const { resource, file, label, derived } = check;
+
+  if (derived.locales === null) {
+    if (declared.locales.length > 1) {
+      results.push({
+        resource,
+        file,
+        message: `${label} declares no locales, but .gco.spec.json declares ${declared.locales.join(', ')}`,
+        action: check.unwiredAction,
+      });
+    }
+    return results;
+  }
+
+  const declaredSet = new Set(declared.locales);
+  const derivedSet = new Set(derived.locales);
+
+  const missing = declared.locales.filter((l) => !derivedSet.has(l));
+  if (missing.length > 0) {
+    results.push({
+      resource,
+      file,
+      message: `${label} is missing declared locale(s): ${missing.join(', ')}`,
+      action: `Add ${missing.join(', ')} to ${label}, or remove them from .gco.spec.json i18n.locales`,
+    });
+  }
+
+  const extra = derived.locales.filter((l) => !declaredSet.has(l));
+  if (extra.length > 0) {
+    results.push({
+      resource,
+      file,
+      message: `${label} declares undeclared locale(s): ${extra.join(', ')}`,
+      action: `Remove ${extra.join(', ')} from ${label}, or declare them in .gco.spec.json i18n.locales`,
+    });
+  }
+
+  if (
+    derived.defaultLocale != null &&
+    derived.defaultLocale !== declared.defaultLocale
+  ) {
+    results.push({
+      resource,
+      file,
+      message: `${label} defaults to "${derived.defaultLocale}" but .gco.spec.json declares "${declared.defaultLocale}"`,
+      action: `Set ${label} defaultLocale to "${declared.defaultLocale}"`,
+    });
+  }
+
+  return results;
+}
+
+/** Read a file, or null when it does not exist / cannot be read. */
+async function readIfPresent(filePath: string): Promise<string | null> {
+  if (!existsSync(filePath)) return null;
+  return readFile(filePath, 'utf-8').catch(() => null);
+}
+
+// ─── Declaration self-consistency ─────────────────────────────────────────────
+
+/**
+ * The declaration must be usable before anything is reconciled against it: an
+ * unnegotiated request resolves to `defaultLocale`, so a default outside
+ * `locales` routes every such request at a locale with no catalog.
+ */
+function checkDeclaration(declared: I18nConfig): RuleResult[] {
+  const results: RuleResult[] = [];
+
+  if (declared.locales.length === 0) {
+    results.push({
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: 'i18n.locales is empty',
+      action: 'Declare at least one BCP 47 locale in i18n.locales (e.g. ["en"])',
+    });
+    return results;
+  }
+
+  if (!declared.locales.includes(declared.defaultLocale)) {
+    results.push({
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: `i18n.defaultLocale "${declared.defaultLocale}" is not in i18n.locales (${declared.locales.join(', ')})`,
+      action: `Add "${declared.defaultLocale}" to i18n.locales, or point defaultLocale at one of them`,
+    });
+  }
+
+  const seen = new Set<string>();
+  for (const locale of declared.locales) {
+    if (seen.has(locale)) {
+      results.push({
+        resource: 'project',
+        file: '.gco.spec.json',
+        message: `i18n.locales lists "${locale}" more than once`,
+        action: `Remove the duplicate "${locale}" entry from i18n.locales`,
+      });
+    }
+    seen.add(locale);
+  }
+
+  return results;
+}
+
+// ─── Rule ─────────────────────────────────────────────────────────────────────
+
+export const i18nRule: Rule = {
+  name: 'i18n',
+  async run(projectRoot, manifest) {
+    const declared = manifest.spec.i18n;
+    const results: RuleResult[] = checkDeclaration(declared);
+
+    for (const component of manifest.spec.components) {
+      const componentDir = path.join(projectRoot, component.path);
+
+      if (component.type === 'frontend') {
+        const source = await readIfPresent(path.join(componentDir, 'astro.config.ts'));
+        if (source !== null) {
+          results.push(
+            ...compareSurface(declared, {
+              resource: component.path,
+              file: 'astro.config.ts',
+              label: 'astro.config.ts i18n',
+              derived: readAstroLocales(source),
+              unwiredAction:
+                'Add an `i18n: { defaultLocale, locales }` block to astro.config.ts matching .gco.spec.json',
+            }),
+          );
+        }
+      }
+
+      if (component.type === 'mobile') {
+        const source = await readIfPresent(path.join(componentDir, 'app.config.ts'));
+        if (source !== null) {
+          results.push(
+            ...compareSurface(declared, {
+              resource: component.path,
+              file: 'app.config.ts',
+              label: 'expo-localization supportedLocales',
+              derived: readExpoLocales(source),
+              unwiredAction:
+                'Add the expo-localization plugin with `supportedLocales` matching .gco.spec.json',
+            }),
+          );
+        }
+      }
+
+      if (CATALOG_COMPONENT_TYPES.has(component.type)) {
+        results.push(
+          ...compareSurface(declared, {
+            resource: component.path,
+            file: `${CATALOG_DIR}/`,
+            label: `the ${CATALOG_DIR}/ catalog directory`,
+            derived: { locales: await readCatalogLocales(componentDir) },
+            unwiredAction: `Create ${CATALOG_DIR}/<tag>.json for every locale in .gco.spec.json i18n.locales`,
+          }),
+        );
+      }
+    }
+
+    return results;
+  },
+};

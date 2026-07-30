@@ -24,6 +24,10 @@ export const fixtureContext: TemplateContext = {
   org: 'test-org',
   orgRepo: 'test-org/test-project',
   domain: 'test.dev',
+  // Deliberately MULTI-locale. A single-locale fixture renders a one-element
+  // list, where a missing join, a wrong index, or a forgotten loop all look
+  // correct; two locales make those visible.
+  i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
   componentName: 'api',
   componentPath: 'edge/workers/api',
   workflowFileName: 'worker-api-ci.yml',
