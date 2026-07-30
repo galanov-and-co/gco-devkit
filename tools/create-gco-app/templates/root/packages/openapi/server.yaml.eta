@@ -57,8 +57,11 @@ components:
     # `code` is the machine-readable discriminator clients switch on; `error` is
     # the English, developer-facing message and must never be parsed. Enumerated
     # so generated clients get a union type and exhaustiveness checking.
-    # Add a member only when a client must behave differently because of it —
-    # the HTTP status already separates 404 / 409 / 403.
+    #
+    # Each error schema enumerates only the codes IT can carry, so every arm of a
+    # generated union is reachable: a 422 is always VALIDATION_FAILED and a
+    # general error is never one. Add a member when a client behaves differently
+    # because of it — not one per failure mode.
     ErrorResponse:
       type: object
       required:
@@ -69,8 +72,10 @@ components:
           description: Machine-readable error code; branch on this, not on error.
           type: string
           enum:
+            - NOT_FOUND
+            - CONFLICT
+            - FORBIDDEN
             - INTERNAL_ERROR
-            - VALIDATION_FAILED
         error:
           type: string
         detail:
@@ -110,9 +115,15 @@ components:
     RequestValidationErrorResponse:
       type: object
       required:
+        - code
         - error
         - fields
       properties:
+        code:
+          description: Machine-readable error code; branch on this, not on error.
+          type: string
+          enum:
+            - VALIDATION_FAILED
         error:
           type: string
         detail:

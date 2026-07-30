@@ -17,16 +17,22 @@ import (
 
 // Defines values for ErrorResponseCode.
 const (
-	INTERNALERROR    ErrorResponseCode = "INTERNAL_ERROR"
-	VALIDATIONFAILED ErrorResponseCode = "VALIDATION_FAILED"
+	CONFLICT      ErrorResponseCode = "CONFLICT"
+	FORBIDDEN     ErrorResponseCode = "FORBIDDEN"
+	INTERNALERROR ErrorResponseCode = "INTERNAL_ERROR"
+	NOTFOUND      ErrorResponseCode = "NOT_FOUND"
 )
 
 // Valid indicates whether the value is a known member of the ErrorResponseCode enum.
 func (e ErrorResponseCode) Valid() bool {
 	switch e {
+	case CONFLICT:
+		return true
+	case FORBIDDEN:
+		return true
 	case INTERNALERROR:
 		return true
-	case VALIDATIONFAILED:
+	case NOTFOUND:
 		return true
 	default:
 		return false
@@ -69,6 +75,21 @@ func (e HealthResponseStatus) Valid() bool {
 	case HealthResponseStatusHealthy:
 		return true
 	case HealthResponseStatusUnhealthy:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RequestValidationErrorResponseCode.
+const (
+	VALIDATIONFAILED RequestValidationErrorResponseCode = "VALIDATION_FAILED"
+)
+
+// Valid indicates whether the value is a known member of the RequestValidationErrorResponseCode enum.
+func (e RequestValidationErrorResponseCode) Valid() bool {
+	switch e {
+	case VALIDATIONFAILED:
 		return true
 	default:
 		return false
@@ -125,10 +146,15 @@ type HealthResponseStatus string
 
 // RequestValidationErrorResponse defines model for RequestValidationErrorResponse.
 type RequestValidationErrorResponse struct {
-	Detail *string           `json:"detail,omitempty"`
-	Error  string            `json:"error"`
-	Fields map[string]string `json:"fields"`
+	// Code Machine-readable error code; branch on this, not on error.
+	Code   RequestValidationErrorResponseCode `json:"code"`
+	Detail *string                            `json:"detail,omitempty"`
+	Error  string                             `json:"error"`
+	Fields map[string]string                  `json:"fields"`
 }
+
+// RequestValidationErrorResponseCode Machine-readable error code; branch on this, not on error.
+type RequestValidationErrorResponseCode string
 
 // GetHealthParams defines parameters for GetHealth.
 type GetHealthParams struct {
