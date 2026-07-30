@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Rule, RuleResult } from '../types.js';
+import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 
 /**
@@ -136,7 +137,14 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
   const { resource, file, label, derived } = check;
 
   if (derived.locales === null) {
-    if (declared.locales.length > 1) {
+    // Suppress only when the declaration is exactly what the templates already
+    // emit. `locales.length === 1` is NOT that test: a single non-`en` locale is
+    // a real misconfiguration, not a not-yet-wired one — the templates emit
+    // English pages, `lang`, and routing, so the project serves the wrong
+    // language on every route while declaring it ships another. The user can act
+    // on that today (wire it by hand, or fix the declaration), and a condition
+    // the user can act on is a report, not noise.
+    if (!isTemplateDefault(declared)) {
       results.push({
         resource,
         file,
@@ -144,6 +152,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
         action: check.unwiredAction,
       });
     }
+    // Do NOT return before comparing the default. A surface can report a
+    // `defaultLocale` without a `locales` array, and returning early leaves a
+    // present-but-contradicting default unmentioned.
+    results.push(...compareDefaultLocale(declared, check));
     return results;
   }
 
@@ -170,19 +182,38 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
     });
   }
 
-  if (
-    derived.defaultLocale != null &&
-    derived.defaultLocale !== declared.defaultLocale
-  ) {
-    results.push({
+  results.push(...compareDefaultLocale(declared, check));
+
+  return results;
+}
+
+/**
+ * True when the declaration is byte-for-byte what a fresh scaffold emits. This
+ * is the only condition under which an unwired surface is not worth reporting,
+ * because it is the only condition under which the unwired state is *correct*.
+ */
+function isTemplateDefault(declared: I18nConfig): boolean {
+  return (
+    declared.defaultLocale === DEFAULT_I18N.defaultLocale &&
+    declared.locales.length === DEFAULT_I18N.locales.length &&
+    declared.locales.every((l, i) => l === DEFAULT_I18N.locales[i])
+  );
+}
+
+/** Compare a surface's own default against the declaration, when it reports one. */
+function compareDefaultLocale(declared: I18nConfig, check: SurfaceCheck): RuleResult[] {
+  const { resource, file, label, derived } = check;
+  if (derived.defaultLocale == null || derived.defaultLocale === declared.defaultLocale) {
+    return [];
+  }
+  return [
+    {
       resource,
       file,
       message: `${label} defaults to "${derived.defaultLocale}" but .gco.spec.json declares "${declared.defaultLocale}"`,
       action: `Set ${label} defaultLocale to "${declared.defaultLocale}"`,
-    });
-  }
-
-  return results;
+    },
+  ];
 }
 
 /** Read a file, or null when it does not exist / cannot be read. */

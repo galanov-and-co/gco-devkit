@@ -106,6 +106,39 @@ describe('i18n rule — a consistent project', () => {
     expect(results).toEqual([]);
   });
 
+  it('reports a single NON-DEFAULT locale whose surfaces are not wired', async () => {
+    // The case that pins the carve-out's boundary. The test above passes under
+    // both a `locales.length === 1` predicate and a deep-equals-DEFAULT_I18N
+    // one, so on its own it does not distinguish them. This one does: the
+    // templates emit English pages, `lang`, and routing, so a project declaring
+    // only `de` with nothing wired serves the wrong language on every route.
+    // That is a misconfiguration the user can act on, not a not-yet-wired state.
+    const i18n: I18nConfig = { defaultLocale: 'de', locales: ['de'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    expect(results.map((r) => r.message)).toContain(
+      'astro.config.ts i18n declares no locales, but .gco.spec.json declares de',
+    );
+  });
+
+  it('reports a surface whose defaultLocale contradicts the manifest even with no locales array', async () => {
+    // `readAstroLocales` yields `locales: null` whenever the i18n block carries
+    // no `locales` array — even when it does carry a `defaultLocale`. Returning
+    // early on that left a present-but-contradicting default unmentioned.
+    const i18n: I18nConfig = { defaultLocale: 'de', locales: ['de'] };
+    writeComponentFile(
+      FRONTEND,
+      'astro.config.ts',
+      "export default { i18n: { defaultLocale: 'en', routing: { prefixDefaultLocale: true } } };\n",
+    );
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    expect(results.map((r) => r.message)).toContain(
+      'astro.config.ts i18n defaults to "en" but .gco.spec.json declares "de"',
+    );
+  });
+
   it('ignores components that carry no locale surface (worker, go)', async () => {
     const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
     const components: Component[] = [
