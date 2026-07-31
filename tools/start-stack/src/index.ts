@@ -641,12 +641,13 @@ async function main(): Promise<void> {
   // below resolves its project from .env, isComposeRunning included — and an unnamed project falls
   // back to the directory basename, which two checkouts of one repository share.
   const derivedProjectName = deriveProjectName(projectRoot);
-  const projectName = ensureComposeProjectName(envPath, derivedProjectName);
+  const resolvedProject = ensureComposeProjectName(envPath, derivedProjectName);
   console.log(
-    `Compose project: ${projectName.projectName}${projectName.written ? ` (written to ${envPath})` : ''}`,
+    `Compose project: ${resolvedProject.projectName}` +
+      (resolvedProject.written ? ` (written to ${envPath})` : ''),
   );
-  if (projectName.warning) {
-    console.warn(projectName.warning);
+  if (resolvedProject.warning) {
+    console.warn(resolvedProject.warning);
   }
 
   const composeProjectWarning = getComposeProjectNamePreflightWarning(derivedProjectName);
