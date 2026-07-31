@@ -204,7 +204,11 @@ describe('readManifest — i18n declaration', () => {
     expect(manifest.spec.i18n).toEqual({ defaultLocale: 'en', locales: ['en'] });
   });
 
-  it('defaults an empty i18n object to en/[en]', async () => {
+  // A PRESENT block is read as declared. Repairing it here would hide the defect
+  // from `gco-doctor`, the only thing that reports it — and `write.ts` re-emits
+  // whatever this returns, so the repair is written back over the user's block
+  // with no error and no diff anyone is prompted to read.
+  it('does not repair a present-but-empty i18n object', async () => {
     const dir = makeTmpDir();
     tempDirs.push(dir);
     await mkdir(dir, { recursive: true });
@@ -220,10 +224,10 @@ describe('readManifest — i18n declaration', () => {
     await writePkg(dir, 'empty-i18n');
 
     const manifest = await readManifest(dir);
-    expect(manifest.spec.i18n).toEqual({ defaultLocale: 'en', locales: ['en'] });
+    expect(manifest.spec.i18n).toEqual({ defaultLocale: '', locales: [] });
   });
 
-  it('derives defaultLocale from the first locale when only locales is present', async () => {
+  it('does not invent a defaultLocale when only locales is present', async () => {
     const dir = makeTmpDir();
     tempDirs.push(dir);
     await mkdir(dir, { recursive: true });
@@ -239,7 +243,45 @@ describe('readManifest — i18n declaration', () => {
     await writePkg(dir, 'partial-i18n');
 
     const manifest = await readManifest(dir);
-    expect(manifest.spec.i18n).toEqual({ defaultLocale: 'de', locales: ['de', 'en'] });
+    expect(manifest.spec.i18n).toEqual({ defaultLocale: '', locales: ['de', 'en'] });
+  });
+
+  it('does not backfill an empty locales array', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      name: 'no-locales',
+      org: 'my-org',
+      domain: 'example.com',
+      i18n: { defaultLocale: 'en', locales: [] },
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'no-locales');
+
+    const manifest = await readManifest(dir);
+    expect(manifest.spec.i18n).toEqual({ defaultLocale: 'en', locales: [] });
+  });
+
+  it('does not drop a non-string locale entry', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      name: 'junk-locales',
+      org: 'my-org',
+      domain: 'example.com',
+      i18n: { defaultLocale: 'en', locales: ['en', 42, ''] },
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'junk-locales');
+
+    const manifest = await readManifest(dir);
+    expect(manifest.spec.i18n.locales).toEqual(['en', '42', '']);
   });
 
   // The exported default must not be a shared mutable singleton: a caller that
@@ -288,6 +330,40 @@ describe('writeManifest — i18n survives the round-trip', () => {
       name: 'main',
       type: 'frontend',
       path: 'frontend/main',
+    });
+
+    const persisted = (await readSpec(dir)) as { i18n?: I18nConfig };
+    expect(persisted.i18n).toEqual(i18n);
+  });
+
+  // `gco add` used to exit 0 having rewritten a malformed block to
+  // `{"defaultLocale":"en","locales":["en"]}` — the user's declaration replaced
+  // by a plausible-looking one, with no warning and no diff they are prompted to
+  // read. Whatever they declared must survive; `gco-doctor` is what reports it.
+  it.each([
+    { defaultLocale: 'en', locales: [] },
+    { defaultLocale: 'English', locales: ['English'] },
+    { defaultLocale: 'pt-br', locales: ['pt-br'] },
+  ])('does not rewrite the malformed block %j on add', async (i18n) => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+
+    await writeSpec(dir, {
+      name: 'malformed',
+      org: 'my-org',
+      domain: 'example.com',
+      i18n,
+      components: [],
+      databases: [],
+    });
+    await writePkg(dir, 'malformed');
+
+    const manifest = await readManifest(dir);
+    await appendComponent(dir, manifest, {
+      name: 'notif',
+      type: 'worker',
+      path: 'edge/workers/notif',
     });
 
     const persisted = (await readSpec(dir)) as { i18n?: I18nConfig };

@@ -10,6 +10,7 @@
 
 import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nConfig } from '../manifest/read.js';
+import { canonicalizeLocaleTag } from './locale-tag.js';
 
 /** Raw CLI input — both flags are optional. */
 export interface LocaleFlags {
@@ -18,35 +19,20 @@ export interface LocaleFlags {
 }
 
 /**
- * The primary language subtag of an ISO 639 code: 2 letters (639-1) or 3
- * (639-2/-3).
- *
- * `Intl.getCanonicalLocales` alone is not enough. BCP 47 allows a 4–8 letter
- * primary subtag (reserved / registered-for-future-use), so `english` and
- * `German` pass it unchanged — which is exactly the typo a `--locale` flag
- * invites. No assigned language code is longer than 3 letters.
- */
-const ISO_639_LANGUAGE = /^[a-zA-Z]{2,3}(?:[-_]|$)/;
-
-/**
  * Validate one tag and return its canonical spelling (`pt-br` → `pt-BR`), so a
  * tag has exactly one form in the manifest and in every derived config.
+ *
+ * Well-formedness is `locale-tag.ts`'s definition, shared with the doctor rule —
+ * a tag the CLI refuses must not be a tag the doctor accepts.
  */
 function canonicalize(tag: string, flag: string): string {
-  if (!ISO_639_LANGUAGE.test(tag)) {
+  const canonical = canonicalizeLocaleTag(tag);
+  if (canonical === null) {
     throw new Error(
       `Invalid ${flag} "${tag}": not a valid BCP 47 locale tag (expected e.g. "en", "de", "pt-BR").`,
     );
   }
-  try {
-    const [canonical] = Intl.getCanonicalLocales(tag);
-    if (!canonical) throw new RangeError('empty');
-    return canonical;
-  } catch {
-    throw new Error(
-      `Invalid ${flag} "${tag}": not a valid BCP 47 locale tag (expected e.g. "en", "de", "pt-BR").`,
-    );
-  }
+  return canonical;
 }
 
 /**

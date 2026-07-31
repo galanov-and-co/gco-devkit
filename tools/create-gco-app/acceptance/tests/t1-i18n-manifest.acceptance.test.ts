@@ -31,19 +31,12 @@ import {
   SCENARIOS,
   type GeneratedScaffold,
 } from '../harness/index.js';
+import { canonicalizeLocaleTag } from '../../src/i18n/locale-tag.js';
 
 interface SpecI18n {
   defaultLocale?: unknown;
   locales?: unknown;
 }
-
-/**
- * BCP 47, structurally: a 2–3 letter ISO 639 primary subtag plus optional
- * script/region/variant subtags. Deliberately stricter than
- * `Intl.getCanonicalLocales`, which accepts a 4–8 letter primary subtag and so
- * passes `english` unchanged.
- */
-const BCP_47 = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
 async function readSpec(projectDir: string): Promise<Record<string, unknown>> {
   const raw = await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8');
@@ -71,11 +64,17 @@ async function assertWellFormedI18n(scaffold: GeneratedScaffold): Promise<string
   const tags = locales as string[];
   expect(tags.length, `${label}: i18n.locales must not be empty`).toBeGreaterThan(0);
 
+  // Well-formedness is the CLI's own definition (`src/i18n/locale-tag.ts`), not a
+  // regex of this file's own — a second definition here is how the suite came to
+  // accept tags `--locale` rejects, and vice versa.
   for (const tag of tags) {
     expect(typeof tag, `${label}: locale ${JSON.stringify(tag)} must be a string`).toBe(
       'string',
     );
-    expect(tag, `${label}: "${tag}" is not a well-formed BCP 47 tag`).toMatch(BCP_47);
+    expect(
+      canonicalizeLocaleTag(tag),
+      `${label}: "${tag}" is not a well-formed, canonically-spelled BCP 47 tag`,
+    ).toBe(tag);
   }
 
   // The binding invariant: an unnegotiated request resolves to defaultLocale, so

@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
+import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
 
 /**
  * i18n — reconcile every derived locale surface against the manifest.
@@ -225,6 +226,43 @@ async function readIfPresent(filePath: string): Promise<string | null> {
 // ─── Declaration self-consistency ─────────────────────────────────────────────
 
 /**
+ * Report a tag that is not a well-formed, canonically-spelled BCP 47 locale.
+ *
+ * `create --locale` validates what it writes, so this covers the one path CLI
+ * validation cannot: a hand-edited `.gco.spec.json`, which `add-a-locale`
+ * instructs the user to produce. The definition is shared with the CLI
+ * (`locale-tag.ts`) — a tag the CLI refuses must not be one the doctor accepts.
+ *
+ * A non-canonical spelling is reported too, and is not pedantry: every surface
+ * is reconciled against the declared tag by exact string equality, so `pt-br`
+ * against `messages/pt-BR.json` reports a missing locale AND an orphan, neither
+ * of which names the spelling as the cause.
+ */
+function checkTag(tag: string, field: string): RuleResult | null {
+  const canonical = canonicalizeLocaleTag(tag);
+
+  if (canonical === null) {
+    return {
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: `${field} "${tag}" is not a well-formed BCP 47 locale tag`,
+      action: `Replace "${tag}" with a BCP 47 tag (e.g. "en", "de", "pt-BR")`,
+    };
+  }
+
+  if (canonical !== tag) {
+    return {
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: `${field} "${tag}" is not canonically spelled — the canonical form is "${canonical}"`,
+      action: `Spell it "${canonical}" in .gco.spec.json, and in every surface derived from it`,
+    };
+  }
+
+  return null;
+}
+
+/**
  * The declaration must be usable before anything is reconciled against it: an
  * unnegotiated request resolves to `defaultLocale`, so a default outside
  * `locales` routes every such request at a locale with no catalog.
@@ -239,6 +277,20 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
       message: 'i18n.locales is empty',
       action: 'Declare at least one BCP 47 locale in i18n.locales (e.g. ["en"])',
     });
+    return results;
+  }
+
+  for (const locale of declared.locales) {
+    const malformed = checkTag(locale, 'i18n.locales entry');
+    if (malformed) results.push(malformed);
+  }
+
+  // Membership is only meaningful once the default is a tag at all — reporting
+  // `"" is not in i18n.locales` on top of `"" is not well-formed` is one defect
+  // told twice.
+  const malformedDefault = checkTag(declared.defaultLocale, 'i18n.defaultLocale');
+  if (malformedDefault) {
+    results.push(malformedDefault);
     return results;
   }
 
@@ -274,6 +326,11 @@ export const i18nRule: Rule = {
   async run(projectRoot, manifest) {
     const declared = manifest.spec.i18n;
     const results: RuleResult[] = checkDeclaration(declared);
+
+    // Nothing to reconcile a surface against. Every comparison below would name
+    // the empty locale set in its message ("…but .gco.spec.json declares "),
+    // burying the one defect the user has to fix under a report per surface.
+    if (declared.locales.length === 0) return results;
 
     for (const component of manifest.spec.components) {
       const componentDir = path.join(projectRoot, component.path);

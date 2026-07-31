@@ -43,12 +43,21 @@ export interface ProjectManifest {
 }
 
 /**
- * Normalize a raw `i18n` value into a usable declaration.
+ * Normalize a raw `i18n` value into a declaration.
  *
- * Tolerant, unlike `name`: a project scaffolded before the i18n contract has no
- * `i18n` key, and the doctor must still be able to check it. An absent or
- * malformed value reads as the single-locale default; the `i18n` rule is what
- * reports the surfaces that disagree with it.
+ * Exactly one tolerance, and it is load-bearing: a project scaffolded before the
+ * i18n contract has NO `i18n` key, and the doctor must still be able to check
+ * it, so an absent (or non-object) value reads as the single-locale default.
+ *
+ * A PRESENT block is reported as declared — never repaired. Backfilling an empty
+ * `locales`, or dropping entries that are not non-empty strings, makes the very
+ * defect the `i18n` rule exists to report unreachable: the rule can only see what
+ * this function returns. Non-string entries are stringified rather than dropped
+ * so the rule rejects them as malformed tags.
+ *
+ * This function is the twin of `create-gco-app`'s `normalizeI18n`. The two read
+ * the same file and MUST agree — a divergence makes the scaffolder and the
+ * doctor disagree about what a project declares.
  */
 function normalizeI18n(raw: unknown): I18nConfig {
   if (!raw || typeof raw !== 'object') {
@@ -58,16 +67,13 @@ function normalizeI18n(raw: unknown): I18nConfig {
   const record = raw as Record<string, unknown>;
   const rawLocales = record['locales'];
   const locales = Array.isArray(rawLocales)
-    ? rawLocales.filter((l): l is string => typeof l === 'string' && l.length > 0)
+    ? rawLocales.map((l) => (typeof l === 'string' ? l : String(l)))
     : [];
 
   const rawDefault = record['defaultLocale'];
-  const defaultLocale =
-    typeof rawDefault === 'string' && rawDefault.length > 0
-      ? rawDefault
-      : (locales[0] ?? DEFAULT_I18N.defaultLocale);
+  const defaultLocale = typeof rawDefault === 'string' ? rawDefault : '';
 
-  return { defaultLocale, locales: locales.length > 0 ? locales : [defaultLocale] };
+  return { defaultLocale, locales };
 }
 
 /**

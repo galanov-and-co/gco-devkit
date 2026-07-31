@@ -14,6 +14,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { i18nRule } from '../src/rules/i18n.js';
 import { rules } from '../src/runner.js';
+import { readManifest } from '../src/manifest.js';
 import type { Component, I18nConfig, ProjectManifest } from '../src/manifest.js';
 
 let tmpRoot: string;
@@ -34,6 +35,30 @@ function manifestWith(i18n: I18nConfig, components: Component[]): ProjectManifes
     name: 'demo',
     spec: { org: 'galanov-and-co', domain: 'demo.dev', i18n, components, databases: [] },
   };
+}
+
+/**
+ * Write a real `.gco.spec.json`, so a test can walk the path the user does:
+ * hand-edit the file → `readManifest` → the rule. Assertions that build the
+ * manifest object directly skip `readManifest`, which is where a silent repair
+ * can make a rule branch unreachable while its unit test still passes.
+ */
+function writeSpec(i18n: unknown, components: Component[] = []): void {
+  fs.writeFileSync(
+    path.join(tmpRoot, '.gco.spec.json'),
+    JSON.stringify(
+      {
+        name: 'demo',
+        org: 'galanov-and-co',
+        domain: 'demo.dev',
+        i18n,
+        components,
+        databases: [],
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 function writeComponentFile(component: Component, name: string, body: string): void {
@@ -338,6 +363,96 @@ describe('i18n rule — declaration self-consistency', () => {
     const results = await i18nRule.run(tmpRoot, manifestWith(i18n, []));
     expect(results).toHaveLength(1);
     expect(results[0]?.message).toContain('i18n.locales is empty');
+  });
+
+  // The one above hands the rule a manifest OBJECT, so it proves the branch
+  // works — not that anything can reach it. `readManifest` used to backfill an
+  // empty `locales` to `[defaultLocale]`, which made the branch unreachable
+  // through the CLI: a user who wrote `"locales": []` got "All checks passed",
+  // exit 0. So the path is walked from the file the user actually edits.
+  it('fires on an empty locale list read from a real .gco.spec.json', async () => {
+    writeSpec({ defaultLocale: 'en', locales: [] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(results).toHaveLength(1);
+    expect(results[0]?.message).toContain('i18n.locales is empty');
+  });
+
+  // A malformed declaration must not bury its own fix under one report per
+  // surface, each naming an empty locale set.
+  it('reports only the declaration when locales is empty, not every surface', async () => {
+    writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
+    writeSpec({ defaultLocale: 'en', locales: [] }, [FRONTEND]);
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(results).toHaveLength(1);
+    expect(results[0]?.file).toBe('.gco.spec.json');
+  });
+});
+
+// ─── Locale tag well-formedness ───────────────────────────────────────────────
+
+// `create --locale` rejects all of these, but hand-editing `.gco.spec.json` is
+// the path `add-a-locale` prescribes and the only one no CLI validation covers.
+// Each case is read from a real spec file, because that is the path that was
+// unguarded.
+describe('i18n rule — declared tags are BCP 47', () => {
+  it.each(['English', 'Deutsch', 'en_US', 'e', 'en-US-u-ca-buddhist'])(
+    'fires on the malformed tag %j',
+    async (tag) => {
+      writeSpec({ defaultLocale: tag, locales: [tag] });
+
+      const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+      const malformed = results.filter((r) =>
+        r.message.includes('is not a well-formed BCP 47 locale tag'),
+      );
+      expect(malformed.length).toBeGreaterThan(0);
+      expect(malformed[0]?.file).toBe('.gco.spec.json');
+    },
+  );
+
+  // Every surface is reconciled by exact string equality, so a non-canonical
+  // spelling otherwise surfaces as a missing locale AND an orphan catalog,
+  // neither of which names the spelling.
+  it('fires on a well-formed but non-canonical spelling', async () => {
+    writeSpec({ defaultLocale: 'pt-br', locales: ['pt-br'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    const noncanonical = results.filter((r) =>
+      r.message.includes('is not canonically spelled'),
+    );
+    expect(noncanonical.length).toBeGreaterThan(0);
+    expect(noncanonical[0]?.message).toContain('"pt-BR"');
+  });
+
+  it('accepts the canonical spellings the CLI writes', async () => {
+    writeSpec({ defaultLocale: 'pt-BR', locales: ['pt-BR', 'de-CH', 'zh-Hant-TW'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(results).toEqual([]);
+  });
+
+  // A non-string entry used to be filtered out of the list entirely, so the
+  // manifest read clean AND `gco add` wrote the user's block back without it.
+  it('fires on a non-string entry rather than dropping it', async () => {
+    fs.writeFileSync(
+      path.join(tmpRoot, '.gco.spec.json'),
+      JSON.stringify({
+        name: 'demo',
+        org: 'galanov-and-co',
+        domain: 'demo.dev',
+        i18n: { defaultLocale: 'en', locales: ['en', 42] },
+        components: [],
+        databases: [],
+      }),
+    );
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    const malformed = results.filter((r) =>
+      r.message.includes('is not a well-formed BCP 47 locale tag'),
+    );
+    expect(malformed).toHaveLength(1);
+    expect(malformed[0]?.message).toContain('42');
   });
 });
 

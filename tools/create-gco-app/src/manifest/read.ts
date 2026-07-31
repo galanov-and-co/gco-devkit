@@ -47,13 +47,21 @@ export interface ProjectManifest {
 }
 
 /**
- * Normalize a raw `i18n` value into a usable declaration.
+ * Normalize a raw `i18n` value into a declaration.
  *
- * Tolerant by contract: every project scaffolded before the i18n block existed
- * has no `i18n` key, and `gco add` must keep working against those specs. An
- * absent, non-object, or empty value reads as the single-locale default rather
- * than throwing. Well-formedness of what IS declared is `gco-doctor`'s job —
- * this reader must never be the thing that blocks an `add`.
+ * Exactly one tolerance, and it is load-bearing: every project scaffolded before
+ * the i18n block existed has NO `i18n` key, and `gco add` must keep working
+ * against those specs, so an absent (or non-object) value reads as the
+ * single-locale default rather than throwing.
+ *
+ * A PRESENT block is reported as declared — never repaired. Backfilling an empty
+ * `locales`, or dropping entries that are not non-empty strings, hides the defect
+ * from `gco-doctor`'s `i18n` rule, which is the only thing that can tell the
+ * user about it; and because `write.ts` re-emits whatever this returns, the
+ * repair is also written back over the user's block with no error and no diff
+ * anyone is prompted to read. Non-string entries are stringified rather than
+ * dropped: the rule rejects them as malformed tags, which is the report the user
+ * needs, whereas a dropped entry is silence.
  */
 function normalizeI18n(raw: unknown): I18nConfig {
   if (!raw || typeof raw !== 'object') {
@@ -63,16 +71,13 @@ function normalizeI18n(raw: unknown): I18nConfig {
   const record = raw as Record<string, unknown>;
   const rawLocales = record['locales'];
   const locales = Array.isArray(rawLocales)
-    ? rawLocales.filter((l): l is string => typeof l === 'string' && l.length > 0)
+    ? rawLocales.map((l) => (typeof l === 'string' ? l : String(l)))
     : [];
 
   const rawDefault = record['defaultLocale'];
-  const defaultLocale =
-    typeof rawDefault === 'string' && rawDefault.length > 0
-      ? rawDefault
-      : (locales[0] ?? DEFAULT_I18N.defaultLocale);
+  const defaultLocale = typeof rawDefault === 'string' ? rawDefault : '';
 
-  return { defaultLocale, locales: locales.length > 0 ? locales : [defaultLocale] };
+  return { defaultLocale, locales };
 }
 
 /**

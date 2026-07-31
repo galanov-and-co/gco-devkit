@@ -49,6 +49,18 @@ describe('resolveLocaleFlags — BCP 47 validation', () => {
     },
   );
 
+  // Canonical BCP 47, and the flag used to accept it — which would have made the
+  // catalog filename `messages/en-US-u-ca-buddhist.json`. A calendar preference
+  // is not a market, so the stricter shape wins here and in the doctor rule.
+  it.each(['en-US-u-ca-buddhist', 'de-DE-u-co-phonebk', 'en-t-de'])(
+    'rejects the Unicode extension sequence %j',
+    (tag) => {
+      expect(() => resolveLocaleFlags({ locales: [tag] })).toThrow(
+        /not a valid BCP 47 locale tag/,
+      );
+    },
+  );
+
   it('rejects a malformed --default-locale', () => {
     expect(() => resolveLocaleFlags({ defaultLocale: 'Deutsch' })).toThrow(
       /not a valid BCP 47 locale tag/,
