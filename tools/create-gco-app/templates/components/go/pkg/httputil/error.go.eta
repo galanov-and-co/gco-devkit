@@ -5,21 +5,51 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 )
 
+// Error codes carried on the wire. Each is an alias of the enum member
+// oapi-codegen generated from the `code` enums in packages/openapi/server.yaml,
+// so a code that stops being a member of its schema's enum stops COMPILING here.
+//
+// That guarantee runs one way only: every constant below is a generated member,
+// but a member added to a spec enum with no constant here still compiles —
+// oapi-codegen emits no list of all members to check against.
+//
+// Add a code when a client behaves differently because of it, not one per
+// failure mode.
+const (
+	// CodeForbidden marks a request the caller is not permitted to make.
+	CodeForbidden = api.FORBIDDEN
+	// CodeNotFound marks a request for a resource that does not exist.
+	CodeNotFound = api.NOTFOUND
+	// CodeConflict marks a request that conflicts with the resource's current state.
+	CodeConflict = api.CONFLICT
+	// CodeInternalError marks a failure the caller cannot fix by changing the request.
+	CodeInternalError = api.INTERNALERROR
+	// CodeValidationFailed marks a request rejected as invalid. It belongs to
+	// RequestValidationErrorResponse's enum, not ErrorResponse's — the two
+	// schemas enumerate disjoint code sets, so the Go types differ too.
+	CodeValidationFailed = api.VALIDATIONFAILED
+)
+
 // ErrorResponse is the JSON error body for general (non-validation) errors.
+// Code is the stable, machine-readable discriminator; Error is the English
+// developer-facing message and is not meant to be parsed by clients.
 type ErrorResponse struct {
-	Error  string `json:"error"`
-	Detail string `json:"detail,omitempty"`
+	Code   api.ErrorResponseCode `json:"code"`
+	Error  string                `json:"error"`
+	Detail string                `json:"detail,omitempty"`
 }
 
 // RequestValidationError is the JSON error body for 422 validation errors.
 // Fields contains per-field validation messages keyed by dot-joined field paths.
 type RequestValidationError struct {
-	Error  string            `json:"error"`
-	Detail string            `json:"detail,omitempty"`
-	Fields map[string]string `json:"fields"`
+	Code   api.RequestValidationErrorResponseCode `json:"code"`
+	Error  string                                 `json:"error"`
+	Detail string                                 `json:"detail,omitempty"`
+	Fields map[string]string                      `json:"fields"`
 }
 
 // WriteError maps an error to the appropriate HTTP status and writes a JSON response.
@@ -28,21 +58,23 @@ type RequestValidationError struct {
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	var appErr *apperr.Error
 	if errors.As(err, &appErr) {
-		status := kindToStatus(appErr.Kind)
+		rendering := renderingFor(appErr.Kind)
 		slog.WarnContext(r.Context(), appErr.Message,
-			slog.Int("status", status),
+			slog.Int("status", rendering.status),
 			slog.Any("error", appErr.Err),
 		)
 
-		if appErr.Kind == apperr.KindValidation {
-			WriteJSON(w, status, RequestValidationError{
-				Error:  http.StatusText(status),
+		if rendering.validation {
+			WriteJSON(w, rendering.status, RequestValidationError{
+				Code:   CodeValidationFailed,
+				Error:  http.StatusText(rendering.status),
 				Detail: appErr.Message,
 				Fields: appErr.Fields,
 			})
 		} else {
-			WriteJSON(w, status, ErrorResponse{
-				Error:  http.StatusText(status),
+			WriteJSON(w, rendering.status, ErrorResponse{
+				Code:   rendering.code,
+				Error:  http.StatusText(rendering.status),
 				Detail: appErr.Message,
 			})
 		}
@@ -53,22 +85,57 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	// Unknown error — log full detail, return generic 500.
 	slog.ErrorContext(r.Context(), "unhandled error", slog.Any("error", err))
 	WriteJSON(w, http.StatusInternalServerError, ErrorResponse{
+		Code:   CodeInternalError,
 		Error:  "Internal Server Error",
 		Detail: "an unexpected error occurred",
 	})
 }
 
-func kindToStatus(k apperr.Kind) int {
+// rendering is everything WriteError needs to render one domain error kind.
+//
+// Status and code are deliberately produced by a SINGLE switch. Two switches
+// over apperr.Kind — one for status, one for code — let a newly added kind
+// reach only one of them, and Go does not flag a non-exhaustive switch, so the
+// gap is silent: the new kind gets its own status and somebody else's code.
+type rendering struct {
+	status int
+	// code is the ErrorResponse code. It is meaningful only when validation is
+	// false; generalBody and validationBody below are the only constructors, so
+	// the two fields cannot be set inconsistently by accident.
+	code api.ErrorResponseCode
+	// validation marks the one kind whose body is a RequestValidationError
+	// rather than an ErrorResponse. That body's code comes from a different
+	// enum and a different Go type, so it cannot live in code above.
+	validation bool
+}
+
+// generalBody renders a kind as an ErrorResponse. It takes the code as a
+// required argument on purpose: a kind cannot be added to renderingFor without
+// choosing the code that goes with its status, in the same expression.
+func generalBody(status int, code api.ErrorResponseCode) rendering {
+	return rendering{status: status, code: code}
+}
+
+// validationBody renders a kind as a RequestValidationError, whose code is
+// always CodeValidationFailed — its schema's enum has exactly that one member.
+func validationBody(status int) rendering {
+	return rendering{status: status, validation: true}
+}
+
+// renderingFor maps a domain error kind to its HTTP status and error code.
+// This is the only switch over apperr.Kind in the package; adding a kind here
+// is the single edit a new kind needs.
+func renderingFor(k apperr.Kind) rendering {
 	switch k {
 	case apperr.KindNotFound:
-		return http.StatusNotFound
+		return generalBody(http.StatusNotFound, CodeNotFound)
 	case apperr.KindConflict:
-		return http.StatusConflict
+		return generalBody(http.StatusConflict, CodeConflict)
 	case apperr.KindValidation:
-		return http.StatusUnprocessableEntity
+		return validationBody(http.StatusUnprocessableEntity)
 	case apperr.KindForbidden:
-		return http.StatusForbidden
+		return generalBody(http.StatusForbidden, CodeForbidden)
 	default:
-		return http.StatusInternalServerError
+		return generalBody(http.StatusInternalServerError, CodeInternalError)
 	}
 }

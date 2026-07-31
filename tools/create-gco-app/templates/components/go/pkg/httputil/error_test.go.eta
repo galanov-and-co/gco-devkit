@@ -1,13 +1,16 @@
 package httputil_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
 )
@@ -19,7 +22,7 @@ func TestWriteError_NotFound(t *testing.T) {
 	httputil.WriteError(w, r, apperr.NotFound("project not found", nil))
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
-	assert.JSONEq(t, `{"error":"Not Found","detail":"project not found"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"NOT_FOUND","error":"Not Found","detail":"project not found"}`, w.Body.String())
 }
 
 func TestWriteError_Conflict(t *testing.T) {
@@ -29,7 +32,7 @@ func TestWriteError_Conflict(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Conflict("already exists", nil))
 
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.JSONEq(t, `{"error":"Conflict","detail":"already exists"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"CONFLICT","error":"Conflict","detail":"already exists"}`, w.Body.String())
 }
 
 func TestWriteError_Validation(t *testing.T) {
@@ -40,7 +43,7 @@ func TestWriteError_Validation(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Validation(fields))
 
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-	assert.JSONEq(t, `{"error":"Unprocessable Entity","detail":"validation failed","fields":{"name":"required"}}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"VALIDATION_FAILED","error":"Unprocessable Entity","detail":"validation failed","fields":{"name":"required"}}`, w.Body.String())
 }
 
 func TestWriteError_Forbidden(t *testing.T) {
@@ -50,7 +53,7 @@ func TestWriteError_Forbidden(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Forbidden("not allowed"))
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.JSONEq(t, `{"error":"Forbidden","detail":"not allowed"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"FORBIDDEN","error":"Forbidden","detail":"not allowed"}`, w.Body.String())
 }
 
 func TestWriteError_Internal(t *testing.T) {
@@ -60,7 +63,7 @@ func TestWriteError_Internal(t *testing.T) {
 	httputil.WriteError(w, r, apperr.Internal("internal error", fmt.Errorf("db down")))
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.JSONEq(t, `{"error":"Internal Server Error","detail":"internal error"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Internal Server Error","detail":"internal error"}`, w.Body.String())
 }
 
 func TestWriteError_UnknownError(t *testing.T) {
@@ -70,5 +73,56 @@ func TestWriteError_UnknownError(t *testing.T) {
 	httputil.WriteError(w, r, fmt.Errorf("something unexpected"))
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.JSONEq(t, `{"error":"Internal Server Error","detail":"an unexpected error occurred"}`, w.Body.String())
+	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Internal Server Error","detail":"an unexpected error occurred"}`, w.Body.String())
+}
+
+// TestWriteError_CodeIsAlwaysPopulated locks the contract independently of the
+// exact prose above: whichever branch of WriteError produced the body, clients
+// get a non-empty code that the branch's own response schema declares. All
+// THREE branches are covered — the domain-error and unknown-error branches
+// (ErrorResponse) and the validation branch (RequestValidationErrorResponse).
+//
+// It reads the code back off the encoded body rather than from the constant, so
+// a write site that hardcodes a raw string still fails here.
+func TestWriteError_CodeIsAlwaysPopulated(t *testing.T) {
+	cases := map[string]struct {
+		inputErr error
+		// declared reports whether code is a member of the enum THIS branch's
+		// response schema declares. The two schemas enumerate disjoint sets, so
+		// one shared check would accept VALIDATION_FAILED on a 404 body.
+		declared func(code string) bool
+	}{
+		"domain error": {
+			inputErr: apperr.NotFound("project not found", nil),
+			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
+		},
+		"validation error": {
+			inputErr: apperr.Validation(map[string]string{"name": "required"}),
+			declared: func(code string) bool {
+				return api.RequestValidationErrorResponseCode(code).Valid()
+			},
+		},
+		"unknown error": {
+			inputErr: fmt.Errorf("something unexpected"),
+			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+			httputil.WriteError(w, r, tc.inputErr)
+
+			var body struct {
+				Code string `json:"code"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+
+			assert.NotEmpty(t, body.Code)
+			assert.True(t, tc.declared(body.Code),
+				"code %q is not a member of the enum this response's schema declares", body.Code)
+		})
+	}
 }

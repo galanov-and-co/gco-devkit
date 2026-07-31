@@ -50,8 +50,17 @@ components:
     ErrorResponse:
       type: object
       required:
+        - code
         - error
       properties:
+        code:
+          description: Machine-readable error code; branch on this, not on error.
+          type: string
+          enum:
+            - NOT_FOUND
+            - CONFLICT
+            - FORBIDDEN
+            - INTERNAL_ERROR
         error:
           type: string
         detail:
@@ -91,9 +100,15 @@ components:
     RequestValidationErrorResponse:
       type: object
       required:
+        - code
         - error
         - fields
       properties:
+        code:
+          description: Machine-readable error code; branch on this, not on error.
+          type: string
+          enum:
+            - VALIDATION_FAILED
         error:
           type: string
         detail:
