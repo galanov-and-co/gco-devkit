@@ -505,9 +505,19 @@ describe('createProject — mobile component', () => {
       ts.ScriptKind.TSX,
     );
     const literals: string[] = [];
+    const catalogKeys: string[] = [];
     const visit = (node: ts.Node): void => {
       if (ts.isJsxText(node) && node.text.trim() !== '') {
         literals.push(node.text.trim());
+      }
+      // The catalog lookups the screen actually performs, taken from the CALL
+      // NODES. Comments are trivia and are never walked, so a body that stopped
+      // rendering cannot contribute a key here.
+      if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 't') {
+        const [firstArg] = node.arguments;
+        if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
+          catalogKeys.push(firstArg.text);
+        }
       }
       // i18n.md §2 counts these attributes as user-facing too. `testID` is
       // explicitly NOT one of them — it is developer-facing and must stay a
@@ -527,10 +537,14 @@ describe('createProject — mobile component', () => {
 
     // …and every message it renders is actually looked up. Without these, a
     // screen that dropped a string entirely would satisfy the assertion above.
+    // Asserted against the PARSED `t()` calls, not the raw text: a
+    // `toContain("t('home.title')")` needle over `screen` is satisfied by the
+    // key sitting in a COMMENT, so it survives commenting the whole body out
+    // and returning `null` (mobile/testing.md §5 — never a relation the drifted
+    // value still satisfies). `toContain` over `catalogKeys` is array
+    // membership, i.e. exact equality per element, not a substring match.
     for (const key of ['home.title', 'home.body', 'home.cta', 'home.apiCaption']) {
-      expect(screen, `screen does not resolve ${key} through the catalog`).toContain(
-        `t('${key}'`,
-      );
+      expect(catalogKeys, `screen does not resolve ${key} through the catalog`).toContain(key);
     }
     // The E2E assertion hangs off identity, not copy.
     expect(screen).toContain('testID="welcome-heading"');
