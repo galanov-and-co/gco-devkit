@@ -183,9 +183,9 @@ describe('getOGImagePath', () => {
 
     it("root base: leaves the route alone and prefixes with '/'", () => {
       vi.stubEnv('BASE_URL', '/');
-      expect(
-        getOGImagePath({ url: { pathname: '/' }, site: new URL('https://example.com') }),
-      ).toBe('/og/index.png');
+      expect(getOGImagePath({ url: { pathname: '/' }, site: new URL('https://example.com') })).toBe(
+        '/og/index.png',
+      );
       expect(
         getOGImagePath({
           url: { pathname: '/blog/post/' },

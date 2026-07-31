@@ -213,8 +213,7 @@ export class AccessibilityTester {
       // on the way past, so it is in the console log as well as the JSON.
       console.log(
         `Scanned ${scannedPages.length} page(s): ` +
-          (scannedPages.map((p) => `${p.url} (HTTP ${p.httpStatus})`).join(', ') ||
-            'none'),
+          (scannedPages.map((p) => `${p.url} (HTTP ${p.httpStatus})`).join(', ') || 'none'),
       );
 
       return {
