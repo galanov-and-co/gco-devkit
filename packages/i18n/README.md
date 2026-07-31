@@ -43,8 +43,15 @@ canonicalizeLocaleTag('en_US'); // null — casing is the only thing it repairs
 
 Accepted shape is `language[-Script][-REGION][-variant...]` with canonical casing. An extension
 sequence (`en-US-u-ca-buddhist`) is rejected: a calendar or collation preference is not a market.
-Validation is shape and casing only — it is not a lookup against the IANA subtag registry, and
-deprecated aliases (`iw`, `in`) are not rewritten.
+Validation is shape and casing only — it is not a lookup against the IANA subtag registry.
+
+Deprecated ISO 639 aliases are **not** rewritten (`iw` stays `iw`), which keeps this module free of
+any `Intl` dependency — it has to answer on the runtime whose `Intl` the capability probe is about
+to test. `create-gco-app` canonicalizes through `Intl.getCanonicalLocales` and therefore rewrites
+seven tags this does not: `iw`→`he`, `in`→`id`, `ji`→`yi`, `tl`→`fil`, `sh`→`sr-Latn`, `cmn`→`zh`,
+`art-lojban`→`jbo`. The divergence is one-directional — the scaffolder writes the modern tag, and
+every modern tag is accepted here — so no declared locale can fail `toLocaleTag`. Reconcile the two
+when they are first wired together.
 
 ## Formatting
 

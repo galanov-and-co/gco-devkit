@@ -16,20 +16,36 @@
  *     the text visitor at all.
  *   - `.tsx`/`.jsx` — plain JSX, the same `JSXText`/`JSXAttribute` shapes.
  *
- * Attributes are opt-in by name: exactly the four the i18n rule calls
- * user-facing (`aria-label`, `alt`, `title`, `placeholder`). `class`,
- * `data-testid`, `href` and the rest carry developer strings and are not
- * reported.
+ * Attributes are opt-in by name: the four `core/rules/i18n.md` §2 calls
+ * user-facing, plus `label` — five in total, enumerated at
+ * `USER_FACING_ATTRIBUTES` below. `class`, `data-testid`, `href` and the rest
+ * carry developer strings and are not reported.
  *
  * A dynamic value is never reported. `title={meta.title}` and Svelte's
  * `alt={label}` already route through code; whether that code reaches a catalog
  * is beyond what a syntactic rule can see.
  *
- * SOUND AND INCOMPLETE by design — the heuristic below skips text that has no
- * letters, and single tokens that look like code (a URL, a path, a
- * kebab/snake/dotted identifier). A one-word brand name still reports; silence
- * it with an `eslint-disable-next-line` that says why, so the exception is
- * visible in review rather than inferred from a heuristic.
+ * SOUND AND INCOMPLETE by design — the heuristic below skips text with no
+ * letters, and single tokens that look like code (a URI, a path, a
+ * snake/dotted/slashed identifier).
+ *
+ * ## Silencing a report
+ *
+ * For a **fixed** literal that is genuinely not translatable — a brand name, a
+ * code sample — `eslint-disable-next-line` is the right answer: it puts the
+ * exception in review rather than in a heuristic, and because the literal never
+ * changes, the directive is always used.
+ *
+ * For a value a **template interpolates**, a disable comment is the wrong
+ * answer and will eventually break the build. Whether the rendered value
+ * reports depends on the value: `main` reports, `my-app` reports, `shop.io`
+ * does not (dotted token), `2048` does not (no letters). When it does not, the
+ * directive is unused — and ESLint 9 flat config defaults
+ * `reportUnusedDisableDirectives` to `warn`, so a frontend running
+ * `eslint . --max-warnings 0` fails for exactly the project names whose value
+ * the rule declines to report. Make the interpolation an expression that reads
+ * the value from config instead; an expression is never a text node, so it is
+ * never reported and needs no directive at all.
  */
 
 import type { Rule } from 'eslint';
@@ -59,8 +75,18 @@ const HAS_LETTER = /\p{L}/u;
 const URI_REFERENCE = /^[a-z][a-z0-9+.-]*:\S/i;
 /** `/en/about`, `./x`, `../x` — a path reference. */
 const PATH_REFERENCE = /^\.{0,2}\//;
-/** `submit-button`, `user.profile.name`, `snake_case`, `a/b` — a code token. */
-const SEPARATED_TOKEN = /^[\p{L}\p{N}_$]+(?:[-_./:][\p{L}\p{N}_$]+)+$/u;
+/**
+ * `user.profile.name`, `snake_case_key`, `a/b`, `ns:key` — a code token.
+ *
+ * The hyphen is deliberately **not** a separator here. It is the one joiner
+ * that is ordinary in prose — `e-mail`, `Wi-Fi`, `sign-up`, `opt-out`,
+ * `check-in`, `built-in`, `Add-on` — so treating it as a code marker silently
+ * skips real copy, which is the failure this rule exists to prevent. The cost
+ * is that a hyphenated code token in markup (`<code>submit-button</code>`)
+ * reports; that is a fixed literal, so the disable-comment escape is stable
+ * for it.
+ */
+const SEPARATED_TOKEN = /^[\p{L}\p{N}_$]+(?:[_./:][\p{L}\p{N}_$]+)+$/u;
 
 /**
  * Whether `text` reads as copy a user is meant to understand.

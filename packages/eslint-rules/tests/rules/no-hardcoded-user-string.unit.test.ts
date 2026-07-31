@@ -59,7 +59,6 @@ astroRuleTester.run('no-hardcoded-user-string (.astro)', rule, {
     { code: '<span>—</span>', filename: 'x.astro' },
     { code: '<span>100%</span>', filename: 'x.astro' },
     // Developer strings: code tokens, references, paths.
-    { code: '<code>submit-button</code>', filename: 'x.astro' },
     { code: '<code>user.profile.name</code>', filename: 'x.astro' },
     { code: '<code>snake_case_key</code>', filename: 'x.astro' },
     { code: '<code>src/pages/index.astro</code>', filename: 'x.astro' },
@@ -110,6 +109,21 @@ astroRuleTester.run('no-hardcoded-user-string (.astro)', rule, {
     },
     // A single capitalized word is still copy — this is the `label="Count"` shape.
     { code: '<span>Count</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    // Hyphenated words are copy, not code tokens. Treating `-` as a code
+    // separator silently skipped all of these, which is the exact
+    // false-negative class this rule exists to prevent.
+    { code: '<span>e-mail</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    { code: '<span>Wi-Fi</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    { code: '<span>sign-up</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    { code: '<span>opt-out</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    { code: '<span>check-in</span>', filename: 'x.astro', errors: [{ messageId: 'hardcodedText' }] },
+    // The accepted cost of the above: a hyphenated code token now reports. It
+    // is a fixed literal, so a disable comment is stable for it.
+    {
+      code: '<code>submit-button</code>',
+      filename: 'x.astro',
+      errors: [{ messageId: 'hardcodedText' }],
+    },
   ],
 });
 
@@ -122,7 +136,7 @@ svelteRuleTester.run('no-hardcoded-user-string (.svelte)', rule, {
     { code: '<p>{m.island_intro()}</p>', filename: 'x.svelte' },
     { code: '<img alt={altText} src="/a.png" />', filename: 'x.svelte' },
     { code: '<span>42</span>', filename: 'x.svelte' },
-    { code: '<code>submit-button</code>', filename: 'x.svelte' },
+    { code: '<code>user.profile.name</code>', filename: 'x.svelte' },
     { code: '<a href="https://example.com">https://example.com</a>', filename: 'x.svelte' },
     { code: '<div class="flex items-center gap-2"></div>', filename: 'x.svelte' },
     { code: '<div data-testid="counter value"></div>', filename: 'x.svelte' },
@@ -171,7 +185,7 @@ jsxRuleTester.run('no-hardcoded-user-string (.tsx)', rule, {
     { code: 'const a = <Text>{t("home.intro")}</Text>;', filename: 'x.tsx' },
     { code: 'const a = <Image alt={altText} />;', filename: 'x.tsx' },
     { code: 'const a = <Text>42</Text>;', filename: 'x.tsx' },
-    { code: 'const a = <Text>submit-button</Text>;', filename: 'x.tsx' },
+    { code: 'const a = <Text>user.profile.name</Text>;', filename: 'x.tsx' },
     { code: 'const a = <View testID="counter value" />;', filename: 'x.tsx' },
     { code: 'const a = <View className="flex-1 items-center" />;', filename: 'x.tsx' },
     { code: 'const message = "a developer string";', filename: 'x.tsx' },
@@ -217,10 +231,28 @@ const TEMPLATE_PATH = path.resolve(
  * with the same engine and settings `create-gco-app/src/engine/template.ts`
  * uses, and what is asserted is exactly the file a generated project gets.
  */
-async function renderTemplateFixture(): Promise<string> {
+async function renderTemplateFixture(componentName = 'main'): Promise<string> {
   const source = await readFile(TEMPLATE_PATH, 'utf-8');
   const eta = new Eta({ tags: ['<%', '%>'], varName: 'it', autoEscape: false, autoTrim: false });
-  return eta.renderString(source, { componentName: 'main' });
+  return eta.renderString(source, { componentName });
+}
+
+/** Lint a rendered `.astro` source and return its reports, in order. */
+function lintAstro(source: string): Linter.LintMessage[] {
+  return new Linter().verify(
+    source,
+    {
+      // Both halves are load-bearing: without the glob the flat config does not
+      // apply to a `.astro` file, and without the filename argument nothing
+      // matches the glob. Either omission yields one "no matching
+      // configuration" message, which reads as "nothing to report".
+      files: ['**/*.astro'],
+      languageOptions: { parser: astroParser, ecmaVersion: 2022, sourceType: 'module' },
+      plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
+      rules: { 'local/no-hardcoded-user-string': 'error' },
+    } as never,
+    'index.astro',
+  );
 }
 
 /** The offending text a report quotes, so assertions read as data not prose. */
@@ -243,23 +275,7 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
     expect(rendered).toContain('Your application is ready. Start building here.');
     expect(rendered).toContain('label="Count"');
 
-    const linter = new Linter();
-    const messages = linter.verify(
-      rendered,
-      {
-        // Both halves are load-bearing: without the glob the flat config does
-        // not apply to a `.astro` file, and without the filename argument
-        // nothing matches the glob. Either omission yields one "no matching
-        // configuration" message, which reads as "nothing to report".
-        files: ['**/*.astro'],
-        languageOptions: { parser: astroParser, ecmaVersion: 2022, sourceType: 'module' },
-        plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
-        rules: { 'local/no-hardcoded-user-string': 'error' },
-      } as never,
-      'index.astro',
-    );
-
-    expect(messages.map(reportedTextOf)).toEqual([
+    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([
       // The `<%= it.componentName %>` heading, which the render turns into a
       // literal. It is a real finding in a generated project, not an artifact
       // of this fixture — the page title reaches the DOM untranslated.
@@ -268,5 +284,42 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
       { messageId: 'hardcodedText', text: 'Your application is ready. Start building here.' },
       { messageId: 'hardcodedAttribute', text: 'Count' },
     ]);
+  });
+
+  /**
+   * The heading is `<%= it.componentName %>`, and `create-gco-app` does not
+   * validate component names at all — `addComponent` checks only for a
+   * duplicate type+name, and the sole name regex in the scaffolder
+   * (`VALID_DB_NAME`) governs databases. So the rendered heading is arbitrary
+   * text, and whether a syntactic rule reports it is a property of the name the
+   * project's owner chose. That variance cannot be removed by tuning the
+   * heuristic; it is pinned here instead, so it is asserted rather than latent.
+   *
+   * The consequence for Phase 8: silence the heading with an expression that
+   * reads the name from config, never with a disable comment. A directive on a
+   * line that reports for `main` but not for `shop.io` is unused in the second
+   * case, and `reportUnusedDisableDirectives` (flat-config default `warn`)
+   * turns that into the warning that fails `eslint . --max-warnings 0`.
+   */
+  it.each([
+    ['main', true],
+    ['my-app', true],
+    ['storefront', true],
+    ['admin-portal', true],
+    ['shop.io', false],
+    ['2048', false],
+  ])('reports the heading for component name %s: %s', async (componentName, headingReports) => {
+    const messages = lintAstro(await renderTemplateFixture(componentName)).map(reportedTextOf);
+
+    // The two literals the Definition of Done names report for every name.
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        { messageId: 'hardcodedText', text: 'Your application is ready. Start building here.' },
+        { messageId: 'hardcodedAttribute', text: 'Count' },
+      ]),
+    );
+    // The heading is the only report that varies with the name.
+    expect(messages).toHaveLength(headingReports ? 3 : 2);
+    expect(messages.some((message) => message.text === componentName)).toBe(headingReports);
   });
 });

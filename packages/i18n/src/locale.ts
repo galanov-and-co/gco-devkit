@@ -67,6 +67,22 @@ function titleCase(subtag: string): string {
  * `SR-latn-rs` -> `sr-Latn-RS`. Returns `null` when the tag's *shape* is wrong
  * (`en_US`, `english`, `en-US-u-ca-buddhist`) — casing is the only thing this
  * fixes.
+ *
+ * Deprecated ISO 639 aliases are **not** rewritten: `iw` stays `iw`, where
+ * `Intl.getCanonicalLocales` would return `he`. That is a deliberate
+ * consequence of keeping this module free of `Intl` (see the module comment),
+ * and it diverges from `create-gco-app`'s `canonicalizeLocaleTag`, which does
+ * use `getCanonicalLocales` and so rewrites seven such tags: `iw`->`he`,
+ * `in`->`id`, `ji`->`yi`, `tl`->`fil`, `sh`->`sr-Latn`, `cmn`->`zh`,
+ * `art-lojban`->`jbo`.
+ *
+ * The divergence is one-directional and currently harmless: the scaffolder
+ * always writes the *modern* tag into `.gco.spec.json`, and every modern tag it
+ * can produce is accepted here, so no manifest locale can fail {@link
+ * toLocaleTag}. It would bite only where a stored preference or an
+ * `Accept-Language` value carrying a deprecated alias is compared against a
+ * manifest tag — negotiation would see `iw` and the manifest `he`, miss, and
+ * fall back. Reconcile the two definitions when they are first wired together.
  */
 export function canonicalizeLocaleTag(value: string): LocaleTag | null {
   const subtags = value.split('-');
