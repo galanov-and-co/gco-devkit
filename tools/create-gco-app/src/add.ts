@@ -8,7 +8,12 @@ import {
   appendSchemaToDatabase,
   updateComponentBindings,
 } from './manifest/write.js';
-import { rescaffoldComponentEta, scaffoldComponent } from './scaffold/component.js';
+import {
+  FRONTEND_BASE_DEPENDENT_ETA,
+  rescaffoldComponentEta,
+  rescaffoldComponentEtaFiles,
+  scaffoldComponent,
+} from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import { updateWorkspace, updateWorkspaceForDatabase } from './scaffold/project-files/workspace.js';
@@ -278,6 +283,19 @@ export interface AddComponentResult {
   scaffoldedFiles: string[];
   workflowFiles: string[];
   /**
+   * Base-dependent files rewritten in SIBLING frontend components because this
+   * add took the project off the root base (1 frontend → 2). Empty in every
+   * other case. The `add` CLI names them, because they are generated files a
+   * long-lived project may have edited.
+   */
+  rebasedFiles: string[];
+  /**
+   * Files the same transition invalidated that the scaffolder deliberately did
+   * NOT rewrite, because they are user-owned rather than generated. Empty
+   * whenever `rebasedFiles` is. See `staleAfterRebase`.
+   */
+  staleAfterRebase: string[];
+  /**
    * F15: set when the just-added worker/go component was left unbound by an
    * ambiguous DB spec (≥2 DBs of the type it would bind, no explicit
    * binding). The `add` CLI prints a discoverability notice for it.
@@ -398,6 +416,16 @@ export async function addComponent(
     context,
   );
 
+  // 5a. A second frontend takes the project off the root base, so the frontends
+  // that were rendered as the sole one have to be re-rendered. See
+  // `rebaseSiblingFrontends`.
+  const rebasedFiles = await rebaseSiblingFrontends(
+    projectRoot,
+    component,
+    manifest.spec.components,
+    context,
+  );
+
   // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
   // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
   // caarlos0/env/v11, …) are downloaded before the first `make quality`.
@@ -434,8 +462,84 @@ export async function addComponent(
     component,
     scaffoldedFiles: componentFiles,
     workflowFiles,
+    rebasedFiles,
+    staleAfterRebase: staleAfterRebase(projectRoot, rebasedFiles),
     ambiguouslyUnbound,
   };
+}
+
+/**
+ * Files the base transition invalidated that the scaffolder deliberately does
+ * NOT rewrite, so the caller can name them instead of leaving them wrong.
+ *
+ * `e2e/smoke.e2e.test.ts` navigates to the frontend's base and is rendered once,
+ * at `create`, from the root context — `add` never re-renders `e2e/`. When the
+ * project goes from one frontend to two, its `page.goto('/')` stops resolving.
+ *
+ * It is not on the rewrite list because it is a **starter test the user owns**
+ * and is expected to extend; the files in `FRONTEND_BASE_DEPENDENT_ETA` are
+ * generated configs. Silently reverting someone's E2E suite to template state is
+ * a worse failure than a stale path they were told about.
+ */
+function staleAfterRebase(projectRoot: string, rebasedFiles: string[]): string[] {
+  if (rebasedFiles.length === 0) return [];
+  const smoke = 'e2e/smoke.e2e.test.ts';
+  return existsSync(path.join(projectRoot, smoke)) ? [smoke] : [];
+}
+
+/**
+ * Re-render the base-dependent files of every PRE-EXISTING frontend when the
+ * project crosses from one frontend to two.
+ *
+ * A component is rendered against the graph as it stood when it was added —
+ * `create` scaffolds through `addComponent` too, so this is not an `add`-only
+ * concern. The first frontend is therefore always rendered as the project's
+ * sole one (`base: '/'`, `outDir: 'dist/'`); without this the second frontend
+ * gets `/admin` while the first silently keeps `/`, and the two disagree about
+ * who owns the domain root.
+ *
+ * Scoped tightly on purpose:
+ *
+ *  - only on the **1 → 2** transition. At 2 → 3 the existing frontends already
+ *    carry their own prefix and re-rendering them would just overwrite user
+ *    edits to produce identical bytes.
+ *  - only `FRONTEND_BASE_DEPENDENT_ETA`, not the component's whole `.eta` set.
+ *    A full `rescaffoldComponentEta` here would also revert `package.json`,
+ *    `index.astro` and `BaseLayout.astro` to template state.
+ *
+ * The rewritten files are returned so the CLI can name them: they are generated
+ * files, but a project that has been alive long enough to gain a second
+ * frontend may well have edited `astro.config.ts`, and an unannounced overwrite
+ * is worse than a noisy one.
+ */
+async function rebaseSiblingFrontends(
+  projectRoot: string,
+  added: Component,
+  componentsBefore: readonly Component[],
+  context: TemplateContext,
+): Promise<string[]> {
+  if (added.type !== 'frontend') return [];
+
+  const priorFrontends = componentsBefore.filter((c) => c.type === 'frontend');
+  if (priorFrontends.length !== 1) return [];
+
+  const rebased: string[] = [];
+  for (const sibling of priorFrontends) {
+    rebased.push(
+      ...(await rescaffoldComponentEtaFiles(
+        projectRoot,
+        sibling,
+        {
+          ...context,
+          componentName: sibling.name,
+          componentPath: sibling.path,
+          componentDatabases: [],
+        },
+        FRONTEND_BASE_DEPENDENT_ETA,
+      )),
+    );
+  }
+  return rebased;
 }
 
 export interface AddDatabaseOptions {

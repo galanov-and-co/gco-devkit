@@ -1,3 +1,31 @@
+<%
+/*
+ * `base` and `outDir` are conditional on how many frontend components this
+ * project has, and they MOVE IN LOCKSTEP. Astro's `base` is a SERVING prefix,
+ * not an OUTPUT prefix — with `base: '/marketing'` the build still writes
+ * `dist/index.html`, not `dist/marketing/index.html`. Both wrangler templates
+ * point `[assets] directory` at the PARENT `dist`, so the pairing is what makes
+ * the served URL and the emitted path agree:
+ *
+ *   sole frontend   base '/'      + outDir 'dist/'        → dist/index.html        served at /
+ *   2+ frontends    base '/<name>' + outDir 'dist/<name>/' → dist/<name>/index.html served at /<name>/
+ *
+ * Changing one without the other 404s every page on a Workers Static Assets
+ * deploy. `t1-frontend-base.acceptance.test.ts` asserts them as a pair for
+ * exactly that reason — never assert one key on its own.
+ *
+ * `it.components` is the component graph as of THIS render. On the `add` path
+ * (and on `create`, which scaffolds components through `addComponent`) it holds
+ * the components added SO FAR, so a project's first frontend is rendered as the
+ * sole one. `addComponent` re-renders the base-dependent files of its frontend
+ * siblings when the second frontend arrives — see `FRONTEND_BASE_DEPENDENT_ETA`
+ * in `src/scaffold/component.ts`. Any new base-dependent branch added to a
+ * frontend template must be listed there, and `frontend-base.test.ts` fails if
+ * it is not.
+ */
+-%>
+<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const isSoleFrontend = frontendCount === 1; -%>
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
@@ -33,8 +61,16 @@ const siteUrl = resolveSiteUrl();
 // https://astro.build/config
 export default defineConfig({
   site: siteUrl,
+<% if (isSoleFrontend) { -%>
+  // Sole frontend in this project: it owns the domain root.
+  base: '/',
+  outDir: 'dist/',
+<% } else { -%>
+  // Two or more frontends share the domain, so each one owns a path prefix and
+  // emits under a matching subdirectory. `/` itself is owned by no component.
   base: '/<%= it.componentName %>',
   outDir: 'dist/<%= it.componentName %>/',
+<% } -%>
   ...modeConfig.astro,
   integrations: [svelte(), react(), sitemap()],
   vite: mergeConfig(

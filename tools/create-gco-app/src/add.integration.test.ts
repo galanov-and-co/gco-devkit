@@ -191,6 +191,142 @@ describe('add frontend main', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
+// 1b. a second frontend takes the first off the root base
+// ──────────────────────────────────────────────────────────────
+
+/**
+ * `addComponent` renders a component against the graph as it stood when it was
+ * added, so the project's first frontend is always rendered as the sole one and
+ * gets `base: '/'`. When a second frontend arrives, the first has to move onto
+ * its own prefix — otherwise the two disagree about who owns the domain root,
+ * silently, in a file nobody rereads after `add` prints success.
+ *
+ * `createProject` scaffolds components THROUGH `addComponent`, so this is not
+ * an `add`-only concern; the create path takes the same transition.
+ */
+describe('addComponent — a second frontend rebases the first', () => {
+  async function readBasePair(name: string): Promise<{ base: string; outDir: string }> {
+    const source = await readText(
+      path.join(tmpDir, 'frontend', name, 'astro.config.ts'),
+    );
+    const base = /^\s*base: '([^']*)',$/m.exec(source);
+    const outDir = /^\s*outDir: '([^']*)',$/m.exec(source);
+    if (!base || !outDir) {
+      throw new Error(`frontend/${name}/astro.config.ts is missing base or outDir`);
+    }
+    return { base: base[1]!, outDir: outDir[1]! };
+  }
+
+  it('flips the existing frontend from the root base to its own prefix', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    // Precondition, asserted rather than assumed: the sole frontend owns `/`.
+    expect(await readBasePair('main')).toEqual({ base: '/', outDir: 'dist/' });
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(await readBasePair('main')).toEqual({
+      base: '/main',
+      outDir: 'dist/main/',
+    });
+    expect(await readBasePair('admin')).toEqual({
+      base: '/admin',
+      outDir: 'dist/admin/',
+    });
+
+    // The rewrite is reported, not silent — these are generated files a live
+    // project may have hand-edited.
+    expect(result.rebasedFiles).toContain('frontend/main/astro.config.ts');
+  });
+
+  it('names the user-owned e2e smoke test as stale instead of rewriting it', async () => {
+    // `e2e/smoke.e2e.test.ts` navigates to the frontend's base and is rendered
+    // once at create time, so the transition invalidates it — but it is a
+    // starter test the user extends, not a generated config. Reverting it to
+    // template state would be a worse failure than a stale path.
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: path.join(tmpDir, 'app'),
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const projectRoot = path.join(tmpDir, 'app');
+    const smokePath = path.join(projectRoot, 'e2e', 'smoke.e2e.test.ts');
+
+    expect(await readText(smokePath)).toContain("page.goto('/')");
+
+    const result = await addComponent('frontend', 'admin', { projectRoot });
+
+    expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
+    // Named, not rewritten.
+    expect(result.rebasedFiles).not.toContain('e2e/smoke.e2e.test.ts');
+    expect(await readText(smokePath)).toContain("page.goto('/')");
+  }, 120_000);
+
+  it('reports nothing stale when nothing was rebased', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.staleAfterRebase).toEqual([]);
+  });
+
+  it('carries every base-dependent file of the existing frontend, not just astro.config', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    const mainDir = path.join(tmpDir, 'frontend', 'main');
+
+    expect(await readText(path.join(mainDir, 'public', 'robots.txt'))).toContain(
+      '/main/sitemap-index.xml',
+    );
+    const axe = (await readJson(path.join(mainDir, '.axe.json'))) as {
+      urls: { path: string }[];
+    };
+    expect(axe.urls.map((u) => u.path)).toEqual(['/main/']);
+    expect(await readText(path.join(mainDir, '.lighthouserc.cjs'))).toContain(
+      "url: ['http://localhost/main/']",
+    );
+    const psi = (await readJson(path.join(mainDir, 'psi.config.json'))) as {
+      urls: { url: string }[];
+    };
+    expect(psi.urls[0]!.url.endsWith('/main/')).toBe(true);
+    expect(
+      await readText(path.join(mainDir, 'tests', 'vrt', 'home.vrt.test.ts')),
+    ).toContain("page.goto('/main/')");
+  });
+
+  it('leaves the existing frontends alone when a THIRD frontend arrives', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    // A hand edit that must survive: at 2 → 3 nothing about the existing
+    // frontends' base changes, so re-rendering them would only destroy work.
+    const mainPkg = path.join(tmpDir, 'frontend', 'main', 'psi.config.json');
+    await writeFile(mainPkg, '{"urls":[{"url":"https://edited.example/main/"}]}', 'utf-8');
+
+    const result = await addComponent('frontend', 'ops', { projectRoot: tmpDir });
+
+    expect(result.rebasedFiles).toEqual([]);
+    expect(await readText(mainPkg)).toContain('https://edited.example/main/');
+    expect(await readBasePair('main')).toEqual({ base: '/main', outDir: 'dist/main/' });
+    expect(await readBasePair('ops')).toEqual({ base: '/ops', outDir: 'dist/ops/' });
+  });
+
+  it('does not rebase anything when the added component is not a frontend', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.rebasedFiles).toEqual([]);
+    expect(await readBasePair('main')).toEqual({ base: '/', outDir: 'dist/' });
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
 // 2. add worker notifications
 // ──────────────────────────────────────────────────────────────
 

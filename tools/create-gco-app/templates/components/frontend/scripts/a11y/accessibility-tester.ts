@@ -32,8 +32,25 @@ export interface AxeRuleResult {
   nodes: AxeNode[];
 }
 
+/** One page axe actually loaded and analysed, with the status it answered. */
+export interface ScannedPage {
+  url: string;
+  httpStatus: number;
+}
+
 export interface AxeReport {
   url: string;
+  /**
+   * The pages that were actually loaded and analysed, each with its HTTP status.
+   *
+   * A zero-violation report is indistinguishable from a report that scanned
+   * nothing, so the report has to name what it scanned. The `path` in
+   * `.axe.json` follows the Astro `base`, and the base is conditional on how
+   * many frontends the project has — when the two disagree the run aborts, but
+   * "which URL did this green report cover?" must be answerable from the report
+   * alone, without re-reading the config it was produced from.
+   */
+  scannedPages: ScannedPage[];
   timestamp: string;
   title: string;
   violations: AxeRuleResult[];
@@ -62,6 +79,8 @@ export interface AxeReport {
 interface UrlCheckResult {
   violations: AxeRuleResult[];
   testEngineVersion: string;
+  /** The page this result covers — carried through so the report can name it. */
+  scanned: ScannedPage;
 }
 
 export class AccessibilityTester {
@@ -143,7 +162,11 @@ export class AccessibilityTester {
       console.debug(
         `Completed accessibility check for ${sanitizedUrl}, violations: ${violations.length}`,
       );
-      return { violations, testEngineVersion: results.testEngine.version };
+      return {
+        violations,
+        testEngineVersion: results.testEngine.version,
+        scanned: { url: sanitizedUrl, httpStatus: status },
+      };
     } finally {
       await context.close();
     }
@@ -167,6 +190,7 @@ export class AccessibilityTester {
       }
 
       const allViolations: AxeRuleResult[] = [];
+      const scannedPages: ScannedPage[] = [];
       let completedChecks = 0;
       let failedChecks = 0;
       let testEngineVersion = 'unknown';
@@ -174,6 +198,7 @@ export class AccessibilityTester {
       results.forEach((result) => {
         if (result.status === 'fulfilled') {
           allViolations.push(...result.value.violations);
+          scannedPages.push(result.value.scanned);
           if (testEngineVersion === 'unknown') {
             testEngineVersion = result.value.testEngineVersion;
           }
@@ -184,8 +209,17 @@ export class AccessibilityTester {
         }
       });
 
+      // A green report that names no page proves nothing. Say what was scanned
+      // on the way past, so it is in the console log as well as the JSON.
+      console.log(
+        `Scanned ${scannedPages.length} page(s): ` +
+          (scannedPages.map((p) => `${p.url} (HTTP ${p.httpStatus})`).join(', ') ||
+            'none'),
+      );
+
       return {
         violations: allViolations,
+        scannedPages,
         completedChecks,
         failedChecks,
         url: 'multiple',

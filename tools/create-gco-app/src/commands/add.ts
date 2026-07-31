@@ -91,6 +91,35 @@ export function registerAdd(program: Command): void {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
           }
 
+          // The project just went from one frontend to two, so the existing
+          // frontend moved off the domain root onto its own path prefix. Name
+          // the rewritten files — they are generated, but `astro.config.ts` in
+          // a live project may carry hand edits.
+          if (result.rebasedFiles.length > 0) {
+            console.warn(
+              `\nThis project now has more than one frontend, so each one serves ` +
+                `from its own path prefix instead of the domain root.\n` +
+                `Re-rendered in the existing frontend(s):`,
+            );
+            for (const file of result.rebasedFiles) {
+              console.warn(`  ${file}`);
+            }
+            console.warn(
+              `Review them if you had edited any by hand, then rebuild and ` +
+                `refresh VRT baselines (\`pnpm vrt:update\`) — every page URL moved.`,
+            );
+
+            if (result.staleAfterRebase.length > 0) {
+              console.warn(
+                `\nUpdate by hand — these are yours to own, so they were left ` +
+                  `untouched, but the URL they target has moved:`,
+              );
+              for (const file of result.staleAfterRebase) {
+                console.warn(`  ${file}`);
+              }
+            }
+          }
+
           // F15: warn when this worker/go was left unbound by an ambiguous
           // DB spec. The README is not rewritten on `add` — it documents the
           // create-time stack; this CLI notice is the discoverability signal.

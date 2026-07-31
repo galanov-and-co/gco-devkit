@@ -1,3 +1,5 @@
+<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 import { expect, test } from '@playwright/test';
 
 /**
@@ -10,7 +12,8 @@ import { expect, test } from '@playwright/test';
  * the VRT config's `testMatch` picks them up automatically.
  */
 test('home page renders consistently @vrt', async ({ page }) => {
-  await page.goto('/<%= it.componentName %>/');
+  // Path follows the Astro `base` — see astro.config.ts.
+  await page.goto('<%= basePath %>');
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveScreenshot('home.png', {
     fullPage: true,

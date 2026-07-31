@@ -87,10 +87,14 @@
  *
  *  | kept on a later frontend | why it is per-instance                         |
  *  |--------------------------|------------------------------------------------|
- *  | `build` [P2]             | `astro.config.ts` is the ONLY interpolated      |
- *  |                          | frontend config — `base: '/<name>'` and         |
- *  |                          | `outDir: 'dist/<name>/'` — and the no-op proof  |
- *  |                          | reads this instance's own `dist/`               |
+ *  | `build` [P2]             | `astro.config.ts` carries the per-instance      |
+ *  |                          | `base: '/<name>'` + `outDir: 'dist/<name>/'`    |
+ *  |                          | pair, and the no-op proof reads this instance's |
+ *  |                          | own `dist/`. (It is not the only interpolated   |
+ *  |                          | frontend config — `.axe.json`, `.lighthouserc`, |
+ *  |                          | `psi.config.json`, `robots.txt` and the VRT     |
+ *  |                          | pair follow the same base — but it is the one   |
+ *  |                          | `build` reads.)                                 |
  *  | `lint:astro` [P2]        | `astro check` is a TYPE layer `build` does not  |
  *  |                          | run, over two interpolated `.astro` sources     |
  *  |                          | (`index.astro`, `BaseLayout.astro`)             |
