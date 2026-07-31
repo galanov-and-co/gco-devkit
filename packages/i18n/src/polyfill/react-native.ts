@@ -1,0 +1,61 @@
+/**
+ * `Intl` polyfill wiring for React Native.
+ *
+ * Import this module for its side effects, **before any other application
+ * module**, at the very top of the app entry — then the locale data for every
+ * locale the project declares, then the capability assertion:
+ *
+ * ```ts
+ * import '@galanov-and-co/i18n/polyfill/react-native';
+ *
+ * import '@formatjs/intl-pluralrules/locale-data/en.js';
+ * import '@formatjs/intl-numberformat/locale-data/en.js';
+ * import '@formatjs/intl-datetimeformat/locale-data/en.js';
+ * import '@formatjs/intl-relativetimeformat/locale-data/en.js';
+ * import '@formatjs/intl-listformat/locale-data/en.js';
+ * // only if the app formats an instant in a named time zone:
+ * import '@formatjs/intl-datetimeformat/add-golden-tz.js';
+ *
+ * import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
+ * assertIntlCapabilities([toLocaleTag('en')]);
+ * ```
+ *
+ * The locale-data imports cannot live in this module: which locales exist is a
+ * property of the consuming project, and a static import list here would either
+ * ship every locale's data in every bundle or silently ship the wrong one. That
+ * split is exactly what `assertIntlCapabilities` checks — it reports a
+ * constructor that arrived without its data as `NumberFormat:de`, not as a
+ * working formatter.
+ *
+ * ## Why this order
+ *
+ * The polyfills build on one another, and each reads the globals installed
+ * before it. Loading them out of order leaves a later polyfill initialised
+ * against a native implementation it was meant to replace:
+ *
+ * 1. `getCanonicalLocales` — every other polyfill canonicalizes tags with it.
+ * 2. `Locale` — the tag object the rest resolve against.
+ * 3. `PluralRules` — `NumberFormat` and `RelativeTimeFormat` select plural
+ *    forms through it.
+ * 4. `NumberFormat` — `DateTimeFormat` formats its numeric fields with it.
+ * 5. `DateTimeFormat`.
+ * 6. `RelativeTimeFormat` — needs `PluralRules` and `NumberFormat`.
+ * 7. `ListFormat`.
+ *
+ * `Intl.Collator` is complete on Hermes and is deliberately not polyfilled.
+ *
+ * ## Why `polyfill-force`
+ *
+ * The non-forcing entries install only when the API is absent. Hermes has
+ * *partial* `DateTimeFormat` and `NumberFormat` — present, so not installed
+ * over, and delegating to the platform's own ICU, so the same input renders
+ * differently on iOS and Android. Forcing makes both platforms agree.
+ */
+
+import '@formatjs/intl-getcanonicallocales/polyfill-force.js';
+import '@formatjs/intl-locale/polyfill-force.js';
+import '@formatjs/intl-pluralrules/polyfill-force.js';
+import '@formatjs/intl-numberformat/polyfill-force.js';
+import '@formatjs/intl-datetimeformat/polyfill-force.js';
+import '@formatjs/intl-relativetimeformat/polyfill-force.js';
+import '@formatjs/intl-listformat/polyfill-force.js';

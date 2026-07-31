@@ -32,6 +32,10 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/eslint": "^9.6.1",
+    "astro-eslint-parser": "^3.0.0",
+    "eta": "^4.6.0",
+    "svelte": "^5.56.8",
+    "svelte-eslint-parser": "^1.8.0",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }

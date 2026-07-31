@@ -1,0 +1,141 @@
+# @galanov-and-co/i18n
+
+Locale-aware `Intl` wrappers, a BCP 47 tag type, and an `Intl` capability probe — shared by every GCO
+runtime: the browser, a Cloudflare Worker, a build step, and React Native on Hermes.
+
+This package owns **formatting**. It does not own **messages**: the catalog and the message runtime
+differ by platform (Paraglide on web, i18next on mobile) and are wired by the scaffold.
+
+## Why it exists
+
+Two directives in `core/rules/i18n.md` §4 are the whole of it:
+
+- *Pass the locale explicitly to every formatting call. Never rely on the runtime's ambient locale.*
+- *Never call an `Intl` constructor inline.*
+
+An inline `new Intl.DateTimeFormat()` resolves against whatever locale the runtime happens to have, so
+the same code renders one way in a Worker, another on a phone, and a third on the machine that ran the
+test. Every function here takes a **required, validated** locale, and the branded `LocaleTag` type makes
+the omission a compile error rather than a support ticket.
+
+There is no plural helper, deliberately. Both message runtimes pluralize natively — Paraglide through
+ICU syntax, i18next through its own — and a third implementation here would be parity for its own sake.
+
+## Install
+
+```bash
+pnpm add @galanov-and-co/i18n
+```
+
+The `@formatjs/*` packages are **optional peer dependencies**, needed only by a React Native consumer
+importing the polyfill entry (see below). Web and Worker consumers install nothing extra.
+
+## Locale tags
+
+```ts
+import { canonicalizeLocaleTag, isLocaleTag, toLocaleTag } from '@galanov-and-co/i18n';
+
+const locale = toLocaleTag('pt-BR'); // LocaleTag; throws InvalidLocaleTagError on anything else
+isLocaleTag('pt-br'); // false — canonical casing is part of the contract
+canonicalizeLocaleTag('pt-br'); // 'pt-BR'
+canonicalizeLocaleTag('en_US'); // null — casing is the only thing it repairs
+```
+
+Accepted shape is `language[-Script][-REGION][-variant...]` with canonical casing. An extension
+sequence (`en-US-u-ca-buddhist`) is rejected: a calendar or collation preference is not a market.
+Validation is shape and casing only — it is not a lookup against the IANA subtag registry, and
+deprecated aliases (`iw`, `in`) are not rewritten.
+
+## Formatting
+
+Every call takes the locale as its second argument, and every constructor is cached per
+(locale, options).
+
+```ts
+import {
+  createComparator,
+  formatCurrency,
+  formatDate,
+  formatList,
+  formatNumber,
+  formatRelativeTime,
+} from '@galanov-and-co/i18n';
+
+formatDate(order.placedAt, locale, { dateStyle: 'long' });
+formatNumber(4321.5, locale);
+formatCurrency({ amount: 1999, currency: 'USD' }, locale); // '$19.99'
+formatRelativeTime({ value: -3, unit: 'day' }, locale); // '3 days ago'
+formatList(['a', 'b', 'c'], locale); // 'a, b, and c'
+names.sort(createComparator(locale));
+```
+
+`formatCurrency` takes money the way it is stored and transported: an **integer count of minor units**
+plus an ISO 4217 code. It reads the currency's minor-unit exponent from ICU, so `1999` renders as
+`$19.99`, `¥1,999` and `KWD 1.999` without the caller knowing which currencies have how many digits.
+A fractional amount throws — `19.99` minor units is a caller that already divided.
+
+`createComparator` exists because bare `localeCompare()` resolves against the runtime's locale, so a
+list sorts differently in a Worker than on a developer's machine and no single-environment test can
+see it.
+
+## The capability probe
+
+React Native's Hermes engine implements `Intl` in part: `Collator` is complete, `DateTimeFormat` and
+`NumberFormat` delegate to the platform's own ICU (so iOS and Android disagree), and `PluralRules`,
+`RelativeTimeFormat` and `ListFormat` are absent entirely.
+
+```ts
+import { assertIntlCapabilities, detectIntlCapabilities } from '@galanov-and-co/i18n';
+
+assertIntlCapabilities([locale]); // throws IntlCapabilityError, naming what is missing
+detectIntlCapabilities([locale]); // the same information, without throwing
+```
+
+Passing the project's locales checks **locale data** as well as the constructors — the
+polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListFormat` check misses
+entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
+until a user reports it.
+
+## React Native
+
+Import the polyfill entry **first**, then locale data, then assert:
+
+```ts
+import '@galanov-and-co/i18n/polyfill/react-native';
+
+import '@formatjs/intl-pluralrules/locale-data/en.js';
+import '@formatjs/intl-numberformat/locale-data/en.js';
+import '@formatjs/intl-datetimeformat/locale-data/en.js';
+import '@formatjs/intl-relativetimeformat/locale-data/en.js';
+import '@formatjs/intl-listformat/locale-data/en.js';
+// only if the app formats an instant in a named time zone:
+import '@formatjs/intl-datetimeformat/add-golden-tz.js';
+
+import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
+
+assertIntlCapabilities([toLocaleTag('en')]);
+```
+
+The polyfill entry installs the seven `@formatjs` polyfills in dependency order, forcing each one over
+Hermes's partial native implementation so iOS and Android agree. The order and the reasoning are
+documented in `src/polyfill/react-native.ts`.
+
+Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
+consuming project, and a static list here would either ship every locale's data in every bundle or
+silently ship the wrong one. The assertion above is what turns that split into a startup failure
+instead of a wrong number on a screen.
+
+## Development
+
+```bash
+pnpm quality:local   # lint:tsc, build, test
+```
+
+Tests live beside their sources as `*.unit.test.ts`. `tsconfig.json` covers them so the
+`@ts-expect-error` assertions in `src/explicit-locale.unit.test.ts` are type-checked;
+`tsconfig.build.json` excludes them from `dist/`.
+
+`test` is preceded by `lint:tsc` on purpose. Those assertions live only in the type-check — a stray
+`@ts-expect-error` that stops erroring is a compile error and nothing else — and devkit CI runs
+`pnpm -r run build` and `pnpm -r run test`, never `lint:tsc`. Without the `pretest` hook the guard
+would exist locally and be absent from the pipeline it is meant to protect.
