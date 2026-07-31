@@ -18,6 +18,13 @@
  * `[assets] directory` at the parent `dist`, so only the pairing makes the
  * served URL and the emitted file agree. A test asserting one key alone passes
  * on the exact combination that 404s every page.
+ *
+ * The same derivation runs over `templates/root/`, for the base-dependent files
+ * `addComponent` REPORTS instead of re-rendering
+ * (`FRONTEND_BASE_STALE_AFTER_REBASE`). Those have no runtime guard at all: the
+ * production path only asks whether the rendered file is present in the user's
+ * project, so a renamed or split TEMPLATE turns the warning into silence with
+ * every gate green. This file is where that mapping is held.
  */
 
 import path from 'node:path';
@@ -26,7 +33,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { renderTemplate } from '../engine/template.js';
 import type { Component, TemplateContext } from '../engine/template.js';
+import { FRONTEND_BASE_STALE_AFTER_REBASE } from '../add.js';
 import { FRONTEND_BASE_DEPENDENT_ETA } from './component.js';
+import { templateDestPath } from './template-path.js';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const FRONTEND_TEMPLATE_DIR = path.join(
@@ -35,6 +44,35 @@ const FRONTEND_TEMPLATE_DIR = path.join(
   'components',
   'frontend',
 );
+const ROOT_TEMPLATE_DIR = path.join(PACKAGE_ROOT, 'templates', 'root');
+
+/**
+ * Root templates whose render differs between a one-frontend and a two-frontend
+ * graph because they ENUMERATE the graph — a second frontend is one more entry
+ * in a list — not because they follow the Astro base.
+ *
+ * They are the denominator's noise floor: the root derivation compares the same
+ * two contexts as the frontend one, and those contexts necessarily differ by a
+ * component, so every graph enumerator differs too. Naming them explicitly is
+ * what lets the remainder be read as "base-dependent".
+ *
+ * Adding a root template that lists components means adding it here. Do that
+ * only after answering the question this list exists to force: does the new
+ * template follow the base? If it does, it belongs in
+ * `FRONTEND_BASE_STALE_AFTER_REBASE` (reported) or in a rewrite list, not here.
+ *
+ * Known blind spot: an entry here that LATER grows a base-dependent branch
+ * stays green, because it already differs for its own reason. Nothing derives
+ * that apart; `compose.yaml.eta` is the live candidate, since routing two
+ * frontends needs a per-component path rule.
+ */
+const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
+  '.github/release-please-config.json.eta',
+  '.github/release-please-manifest.json.eta',
+  'compose.yaml.eta',
+  'packages/openapi/config.yaml.eta',
+  'pnpm-workspace.yaml.eta',
+];
 
 const MAIN: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
 const ADMIN: Component = { type: 'frontend', name: 'admin', path: 'frontend/admin' };
@@ -69,14 +107,14 @@ async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
 }
 
 /** Templates whose render differs between a sole-frontend and a 2-frontend graph. */
-async function templatesThatDependOnFrontendCount(): Promise<string[]> {
-  const templates = await collectEtaTemplates(FRONTEND_TEMPLATE_DIR);
+async function templatesThatDependOnFrontendCount(dir: string): Promise<string[]> {
+  const templates = await collectEtaTemplates(dir);
   const sole = contextFor([MAIN]);
   const multi = contextFor([MAIN, ADMIN]);
 
   const differing: string[] = [];
   for (const relPath of templates) {
-    const srcPath = path.join(FRONTEND_TEMPLATE_DIR, relPath);
+    const srcPath = path.join(dir, relPath);
     const [asSole, asMulti] = await Promise.all([
       renderTemplate(srcPath, sole),
       renderTemplate(srcPath, multi),
@@ -88,7 +126,7 @@ async function templatesThatDependOnFrontendCount(): Promise<string[]> {
 
 describe('frontend base — the re-render list is derived from the templates', () => {
   it('every base-dependent frontend template is declared, and no stale entry is', async () => {
-    const differing = await templatesThatDependOnFrontendCount();
+    const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR);
 
     // Denominator: an empty diff would satisfy `toEqual([])` against an empty
     // list, and an empty list is what a broken renderer produces.
@@ -102,6 +140,43 @@ describe('frontend base — the re-render list is derived from the templates', (
       expect(templates, `${relPath} is declared but is not a frontend template`).toContain(
         relPath,
       );
+    }
+  });
+});
+
+/**
+ * The reported-not-rewritten half of the same transition.
+ *
+ * `staleAfterRebase` asks only `existsSync(projectRoot/<path>)`, so it cannot
+ * tell "the user deleted their smoke test" from "the template that emits it was
+ * renamed" — and must not, because the first is legitimate and throwing on it
+ * would crash `gco add` over a file the user owns. The devkit-side half of that
+ * question is answered here instead, where a rename reddens the unit suite.
+ */
+describe('frontend base — the reported-not-rewritten list is derived from the templates', () => {
+  it('every base-dependent root template is either reported or a known graph enumerator', async () => {
+    const differing = await templatesThatDependOnFrontendCount(ROOT_TEMPLATE_DIR);
+
+    // Denominator: an empty diff satisfies set equality against an empty
+    // expectation, and an empty diff is what a broken renderer produces.
+    expect(differing.length).toBeGreaterThan(0);
+
+    const reportedSources = FRONTEND_BASE_STALE_AFTER_REBASE.map((p) => `${p}.eta`);
+    expect(differing).toEqual(
+      [...reportedSources, ...ROOT_ETA_GRAPH_ENUMERATORS].sort(),
+    );
+  });
+
+  it('every reported path is the rendered name of a root template that exists', async () => {
+    const rendered = (await collectEtaTemplates(ROOT_TEMPLATE_DIR)).map(templateDestPath);
+
+    expect(FRONTEND_BASE_STALE_AFTER_REBASE.length).toBeGreaterThan(0);
+    for (const relPath of FRONTEND_BASE_STALE_AFTER_REBASE) {
+      expect(
+        rendered,
+        `${relPath} is reported as stale after a rebase, but no root template emits it — ` +
+          `renaming or splitting the template turns the warning into silence`,
+      ).toContain(relPath);
     }
   });
 });

@@ -275,6 +275,64 @@ describe('addComponent — a second frontend rebases the first', () => {
     expect(result.staleAfterRebase).toEqual([]);
   });
 
+  it('reports nothing stale for a file the project does not have', async () => {
+    // The other branch of the same report: a rebase DID happen, so the list is
+    // consulted, but the user owns `e2e/` and may have deleted or renamed the
+    // starter test. Reporting a path that is not there — or worse, throwing the
+    // way the re-render list does — would be a failure invented by the tool.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    expect(await fileExists(path.join(tmpDir, 'e2e', 'smoke.e2e.test.ts'))).toBe(false);
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(result.rebasedFiles.length).toBeGreaterThan(0);
+    expect(result.staleAfterRebase).toEqual([]);
+  });
+
+  it('deletes the build output the rebased frontend emitted under the old base', async () => {
+    // Astro cleans the outDir it is CONFIGURED with. After the rebase that is
+    // `dist/main/`, so a `dist/` built under `base: '/'` survives the next
+    // `pnpm build` untouched — and `[assets] directory = "dist"` would publish
+    // that stale full copy of the site at the domain root.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const distDir = path.join(tmpDir, 'frontend', 'main', 'dist');
+    await mkdir(path.join(distDir, '_astro'), { recursive: true });
+    await writeFile(path.join(distDir, 'index.html'), '<html>root base</html>', 'utf-8');
+    await writeFile(path.join(distDir, 'robots.txt'), 'Sitemap: /sitemap-index.xml', 'utf-8');
+    await writeFile(path.join(distDir, '_astro', 'app.css'), 'body{}', 'utf-8');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(await fileExists(distDir)).toBe(false);
+    // Reported, not silent — the user did not ask for a deletion.
+    expect(result.removedBuildOutput).toEqual(['frontend/main/dist']);
+  });
+
+  it('reports no removed build output when the frontend was never built', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(result.removedBuildOutput).toEqual([]);
+  });
+
+  it('leaves the build output of frontends it does not rebase alone', async () => {
+    // At 2 → 3 no existing base moves, so no existing `dist/` is stale. A
+    // deletion here would destroy a build for nothing.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    const distDir = path.join(tmpDir, 'frontend', 'main', 'dist', 'main');
+    await mkdir(distDir, { recursive: true });
+    await writeFile(path.join(distDir, 'index.html'), '<html>prefixed</html>', 'utf-8');
+
+    const result = await addComponent('frontend', 'ops', { projectRoot: tmpDir });
+
+    expect(result.removedBuildOutput).toEqual([]);
+    expect(await fileExists(path.join(distDir, 'index.html'))).toBe(true);
+  });
+
   it('carries every base-dependent file of the existing frontend, not just astro.config', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
     await addComponent('frontend', 'admin', { projectRoot: tmpDir });
