@@ -468,6 +468,11 @@ describe('createProject — mobile component', () => {
       orgRepo: 'galanov-and-co',
       domain: 'my-product.dev',
       i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
+      // Required since the frontend-base batch: an omitted graph used to
+      // default to `[]` at the call sites, which silently selected the
+      // multi-frontend branch. This project has no frontend, so `[]` is the
+      // truthful value rather than a placeholder.
+      components: [],
       componentName: 'app',
       componentPath: 'mobile/app',
       dependencies: await getDependencySources(),
