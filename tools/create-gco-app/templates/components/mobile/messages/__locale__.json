@@ -1,0 +1,6 @@
+{
+  "home.title": "Welcome",
+  "home.body": "Edit {path} to get started.",
+  "home.cta": "Get started",
+  "home.apiCaption": "API: {apiBaseUrl}"
+}

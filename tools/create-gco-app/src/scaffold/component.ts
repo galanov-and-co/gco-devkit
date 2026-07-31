@@ -51,6 +51,25 @@ async function collectFiles(dir: string): Promise<string[]> {
   return results;
 }
 
+/**
+ * Filename token marking a template that is emitted ONCE PER DECLARED LOCALE.
+ *
+ * `messages/__locale__.json` → `messages/en.json`, `messages/de.json`, … one per
+ * `.gco.spec.json` `i18n.locales` entry. A message catalog is the one template
+ * whose emitted FILE COUNT depends on the manifest, and Eta renders one file per
+ * template, so the fan-out has to live here.
+ *
+ * The emitted catalogs start byte-identical — the default locale's copy is the
+ * starting point a translator edits, exactly as `core/how-to/add-a-locale.md` §3
+ * prescribes (`cp messages/en.json messages/de.json`).
+ */
+const LOCALE_FANOUT_TOKEN = '__locale__';
+
+/** True when `relPath` is a per-locale fan-out template. */
+function isLocaleFanout(relPath: string): boolean {
+  return path.basename(relPath).startsWith(`${LOCALE_FANOUT_TOKEN}.`);
+}
+
 export interface ScaffoldResult {
   /** Files written to the component directory (relative to project root) */
   componentFiles: string[];
@@ -84,6 +103,20 @@ export async function scaffoldComponent(
     // an empty `.gitkeep` next to `src/`, `cmd/`, etc. is just noise.
     // Database scaffolder keeps `.gitkeep` because `migrations/` is empty.
     if (path.basename(relPath) === '.gitkeep') {
+      continue;
+    }
+
+    // Per-locale fan-out: one emitted file per declared locale, all from one
+    // template. Rendered (not copied) so a catalog can interpolate context if it
+    // ever needs to; a non-`.eta` template renders verbatim.
+    if (isLocaleFanout(relPath)) {
+      for (const locale of context.i18n.locales) {
+        const localeRelPath = destRelPath.replace(LOCALE_FANOUT_TOKEN, locale);
+        const localeDestPath = path.join(componentDestDir, localeRelPath);
+        const rendered = await renderTemplate(srcPath, { ...context, locale });
+        await writeFile(localeDestPath, rendered, 'utf-8');
+        componentFiles.push(path.join(component.path, localeRelPath));
+      }
       continue;
     }
 
@@ -191,6 +224,11 @@ export async function rescaffoldComponentEta(
 
   for (const relPath of allFiles) {
     if (!relPath.endsWith('.eta')) continue;
+    // This function has no fan-out: it would write the template's own
+    // `__locale__` name into the project as a literal file — a catalog for a
+    // locale nobody declared, which `gco-doctor --rule i18n` then reports as
+    // drift. Catalogs are translated content and no binding change owns them.
+    if (isLocaleFanout(relPath)) continue;
 
     const srcPath = path.join(templateDir, relPath);
     const destRelPath = templateDestPath(relPath);

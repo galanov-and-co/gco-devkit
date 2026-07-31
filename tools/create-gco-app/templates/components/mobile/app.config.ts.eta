@@ -53,6 +53,29 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     [
+      // Locale declaration (core/rules/i18n.md §1). `ios/` and `android/` are
+      // Continuous Native Generation output and are never committed, so this is
+      // the ONLY place the OS-visible locale set can be declared: the plugin
+      // writes `CFBundleLocalizations` into the iOS Info.plist and
+      // `res/xml/locales_config.xml` (`localeConfig`) into the Android project
+      // at prebuild. A locale that lives only in the JS bundle is a locale the
+      // OS will never offer the app in — and Expo Go hides that, while a store
+      // build does not.
+      //
+      // `supportedLocales` is DERIVED from `.gco.spec.json`'s `i18n.locales`,
+      // the single source of truth; `gco-doctor --rule i18n` reconciles the two.
+      // Change the manifest, not this list.
+      //
+      // `supportsRTL: true` is readiness, not support: no RTL locale ships, but
+      // enabling it up front is what keeps an RTL market a catalog change rather
+      // than a layout rewrite (core/overview/i18n.md, "Right-to-left").
+      'expo-localization',
+      {
+        supportedLocales: [<%= it.i18n.locales.map((l) => `'${l}'`).join(', ') %>],
+        supportsRTL: true,
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         image: './assets/splash-icon.png',

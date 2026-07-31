@@ -35,6 +35,12 @@ export interface TemplateContext {
    * context-construction site must supply it, and `tsc` is what enforces that.
    */
   i18n: I18nConfig;
+  /**
+   * Locale-scoped rendering: the single locale a per-locale fan-out template is
+   * being emitted for (`messages/__locale__.json` → one file per declared
+   * locale). Undefined for every other render.
+   */
+  locale?: string;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
