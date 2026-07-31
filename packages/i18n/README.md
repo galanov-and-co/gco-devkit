@@ -45,13 +45,25 @@ Accepted shape is `language[-Script][-REGION][-variant...]` with canonical casin
 sequence (`en-US-u-ca-buddhist`) is rejected: a calendar or collation preference is not a market.
 Validation is shape and casing only — it is not a lookup against the IANA subtag registry.
 
-Deprecated ISO 639 aliases are **not** rewritten (`iw` stays `iw`), which keeps this module free of
-any `Intl` dependency — it has to answer on the runtime whose `Intl` the capability probe is about
-to test. `create-gco-app` canonicalizes through `Intl.getCanonicalLocales` and therefore rewrites
-seven tags this does not: `iw`→`he`, `in`→`id`, `ji`→`yi`, `tl`→`fil`, `sh`→`sr-Latn`, `cmn`→`zh`,
-`art-lojban`→`jbo`. The divergence is one-directional — the scaffolder writes the modern tag, and
-every modern tag is accepted here — so no declared locale can fail `toLocaleTag`. Reconcile the two
-when they are first wired together.
+Alias tags are **not** rewritten (`iw` stays `iw`, `deu` stays `deu`), which keeps this module free of
+any `Intl` dependency — it has to answer on the runtime whose `Intl` the capability probe is about to
+test. `create-gco-app` canonicalizes through `Intl.getCanonicalLocales`, so it rewrites two whole
+classes this does not:
+
+- **Every ISO 639-2/T three-letter code that has a two-letter equivalent** — `deu`→`de`, `fra`→`fr`,
+  `eng`→`en`, `zho`→`zh`, `spa`→`es`, `por`→`pt`, `nld`→`nl`, `ell`→`el`, and 419 more.
+- **The deprecated two-letter aliases** — `in`→`id`, `iw`→`he`, `ji`→`yi`, `jw`→`jv`, `mo`→`ro`,
+  `sh`→`sr-Latn`, `tl`→`fil`.
+
+That is **434 divergent language subtags** out of the 18,252 two- and three-letter subtags swept, not
+a handful of curiosities: `--locale deu` is a plausible thing for someone to type.
+
+The divergence is nonetheless one-directional and cannot produce a broken project. Of all 18,252
+subtags the scaffolder accepts, **zero** are rejected by `toLocaleTag` — the scaffolder always writes
+the modern tag into `.gco.spec.json`, and every modern tag is valid here. It would surface only where
+an alias arriving from outside the manifest (a stored preference, an `Accept-Language` value) is
+compared against a manifest tag: negotiation would see `deu`, the manifest `de`, miss, and fall back.
+Reconcile the two definitions when they are first wired together.
 
 ## Formatting
 
@@ -158,5 +170,8 @@ therefore turn the guard off with nothing going red — the exact silent-green f
 exists to prevent. A `prebuild` hook that stopped running leaves a stale `dist/` and something
 eventually breaks; this one has no such backstop, so it does not get to depend on a default.
 
-(pnpm declines to run a `pre` hook when the main script already invokes it, so the inline form cannot
-double-run. `quality:local` does type-check twice, which costs about a second.)
+There is no `pretest` key, so nothing double-runs. Note that pnpm's pre-hook suppression matches the
+**literal script name** — the guard is `!scripts[name].includes('pre' + name)` — and
+`pnpm lint:tsc && vitest run` does not contain the string `pretest`. Re-adding a `pretest` here would
+therefore run it *in addition to* the inline call, type-checking twice, rather than being suppressed.
+Verified on pnpm 11.15.1. (`quality:local` does already type-check twice, which costs about a second.)
