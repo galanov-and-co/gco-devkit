@@ -39,7 +39,8 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import type { DatabaseResource, DatabaseType } from './manifest/read.js';
+import { DEFAULT_I18N } from './manifest/read.js';
+import type { DatabaseResource, DatabaseType, I18nConfig } from './manifest/read.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -56,6 +57,11 @@ export interface CreateOptions {
   domain: string;
   /** Absolute path where the project is created */
   targetDir: string;
+  /**
+   * The project's locale declaration. Defaults to the single-locale `en` —
+   * there is no i18n-less scaffold, so every project gets the block.
+   */
+  i18n?: I18nConfig;
   components: {
     frontend?: string[];
     worker?: string[];
@@ -166,10 +172,15 @@ async function writeRootManifest(
   // with `package.json`'s `name`. It is the authoritative identity field
   // (gco-doctor hard-errors when absent), so it must be emitted here and
   // survive every `writeManifest` round-trip.
+  // `i18n` is read off the render context rather than re-derived, so the block
+  // the manifest declares and the one the templates rendered against cannot
+  // diverge. Key order matches `writeManifest`'s fixed re-emit, so the first
+  // `gco add` produces no spurious diff.
   const spec = {
     name: options.projectName,
     org: options.org,
     domain: options.domain,
+    i18n: context.i18n,
     components: [],
     databases: [],
   };
@@ -383,6 +394,10 @@ export interface CreateProjectResult {
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
   const seedWiki = options.seedWiki ?? true;
+  const i18n: I18nConfig = options.i18n ?? {
+    defaultLocale: DEFAULT_I18N.defaultLocale,
+    locales: [...DEFAULT_I18N.locales],
+  };
 
   // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
@@ -466,6 +481,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     org,
     orgRepo: `${org}/${projectName}`,
     domain,
+    i18n,
     componentName: '',
     componentPath: '',
     components: requestedComponents,

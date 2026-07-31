@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
-import type { DatabaseResource } from '../manifest/read.js';
+import type { DatabaseResource, I18nConfig } from '../manifest/read.js';
 
 /** A single project component (frontend, worker, go). */
 export interface Component {
@@ -26,6 +26,15 @@ export interface TemplateContext {
   org: string;
   orgRepo: string;
   domain: string;
+  /**
+   * The project's locale declaration, straight from `.gco.spec.json`.
+   *
+   * REQUIRED, unlike the rest of the optional context: templates derive Astro's
+   * locale list, Expo's `supportedLocales`, and the catalog filenames from it,
+   * and Eta stringifies a missing leaf as `undefined` instead of throwing. Every
+   * context-construction site must supply it, and `tsc` is what enforces that.
+   */
+  i18n: I18nConfig;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;

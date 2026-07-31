@@ -16,9 +16,23 @@ export interface DatabaseResource {
   schemas: string[];
 }
 
+/**
+ * The project's locale declaration — the single source of truth the `i18n` rule
+ * reconciles every derived surface against. Production locales only; a
+ * pseudo-locale is a dev-build artifact and is never declared here.
+ */
+export interface I18nConfig {
+  defaultLocale: string;
+  locales: string[];
+}
+
+/** The declaration every project scaffolds with. */
+export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
+
 export interface GcoSpec {
   org: string;
   domain: string;
+  i18n: I18nConfig;
   components: Component[];
   databases: DatabaseResource[];
 }
@@ -26,6 +40,40 @@ export interface GcoSpec {
 export interface ProjectManifest {
   name: string;
   spec: GcoSpec;
+}
+
+/**
+ * Normalize a raw `i18n` value into a declaration.
+ *
+ * Exactly one tolerance, and it is load-bearing: a project scaffolded before the
+ * i18n contract has NO `i18n` key, and the doctor must still be able to check
+ * it, so an absent (or non-object) value reads as the single-locale default.
+ *
+ * A PRESENT block is reported as declared — never repaired. Backfilling an empty
+ * `locales`, or dropping entries that are not non-empty strings, makes the very
+ * defect the `i18n` rule exists to report unreachable: the rule can only see what
+ * this function returns. Non-string entries are stringified rather than dropped
+ * so the rule rejects them as malformed tags.
+ *
+ * This function is the twin of `create-gco-app`'s `normalizeI18n`. The two read
+ * the same file and MUST agree — a divergence makes the scaffolder and the
+ * doctor disagree about what a project declares.
+ */
+function normalizeI18n(raw: unknown): I18nConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { defaultLocale: DEFAULT_I18N.defaultLocale, locales: [...DEFAULT_I18N.locales] };
+  }
+
+  const record = raw as Record<string, unknown>;
+  const rawLocales = record['locales'];
+  const locales = Array.isArray(rawLocales)
+    ? rawLocales.map((l) => (typeof l === 'string' ? l : String(l)))
+    : [];
+
+  const rawDefault = record['defaultLocale'];
+  const defaultLocale = typeof rawDefault === 'string' ? rawDefault : '';
+
+  return { defaultLocale, locales };
 }
 
 /**
@@ -60,6 +108,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
     spec: {
       org: typeof spec['org'] === 'string' ? spec['org'] : '',
       domain: typeof spec['domain'] === 'string' ? spec['domain'] : '',
+      i18n: normalizeI18n(spec['i18n']),
       components: (spec['components'] as Component[] | undefined) ?? [],
       databases: (spec['databases'] as DatabaseResource[] | undefined) ?? [],
     },

@@ -3,6 +3,8 @@ import path from 'node:path';
 import type { Command } from 'commander';
 import { createProject } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
+import { resolveLocaleFlags } from '../i18n/locales.js';
+import type { I18nConfig } from '../manifest/read.js';
 
 export function registerCreate(program: Command): void {
   program
@@ -16,10 +18,33 @@ export function registerCreate(program: Command): void {
     .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--postgres <name>', 'Add Postgres database (repeatable)', collect, [])
+    .option(
+      '--default-locale <tag>',
+      'BCP 47 tag served when no locale is negotiated (default: en)',
+    )
+    .option(
+      '--locale <tag>',
+      'BCP 47 locale the project ships (repeatable; default: en)',
+      collect,
+      [],
+    )
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
     .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
       p.intro('create-gco-app — new project');
+
+      // Resolve locales FIRST: a malformed tag must fail before any prompt is
+      // answered or any directory is created, not after a half-built scaffold.
+      let i18n: I18nConfig;
+      try {
+        i18n = resolveLocaleFlags({
+          defaultLocale: opts.defaultLocale,
+          locales: opts.locale,
+        });
+      } catch (err) {
+        p.log.error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
 
       const isNonInteractive = Boolean(
         opts.org && opts.domain && hasAnyComponent(opts),
@@ -160,6 +185,7 @@ export function registerCreate(program: Command): void {
           org,
           domain,
           targetDir,
+          i18n,
           components: {
             frontend: frontendNames.length > 0 ? frontendNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
@@ -197,6 +223,8 @@ export function registerCreate(program: Command): void {
 interface CliOptions {
   org?: string;
   domain?: string;
+  defaultLocale?: string;
+  locale?: string[];
   frontend?: string[];
   worker?: string[];
   go?: string[];

@@ -12,9 +12,31 @@ export interface DatabaseResource {
   schemas: string[];
 }
 
+/**
+ * A project's locale declaration — the single source of truth every derived
+ * surface (Astro's locale list, Expo's `supportedLocales`, the catalog
+ * directories) is reconciled against by `gco-doctor`'s `i18n` rule.
+ *
+ * `locales` carries PRODUCTION locales only. A pseudo-locale is a dev-build
+ * artifact and is never declared here.
+ */
+export interface I18nConfig {
+  /** BCP 47 tag served when no locale is negotiated. A member of `locales`. */
+  defaultLocale: string;
+  /** BCP 47 tags the project ships, in declaration order. */
+  locales: string[];
+}
+
+/**
+ * The declaration every project scaffolds with. There is no i18n-less mode: a
+ * single-locale project is the degenerate multi-locale one.
+ */
+export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
+
 export interface GcoSpec {
   org: string;
   domain: string;
+  i18n: I18nConfig;
   components: Component[];
   databases: DatabaseResource[];
 }
@@ -22,6 +44,40 @@ export interface GcoSpec {
 export interface ProjectManifest {
   name: string;
   spec: GcoSpec;
+}
+
+/**
+ * Normalize a raw `i18n` value into a declaration.
+ *
+ * Exactly one tolerance, and it is load-bearing: every project scaffolded before
+ * the i18n block existed has NO `i18n` key, and `gco add` must keep working
+ * against those specs, so an absent (or non-object) value reads as the
+ * single-locale default rather than throwing.
+ *
+ * A PRESENT block is reported as declared — never repaired. Backfilling an empty
+ * `locales`, or dropping entries that are not non-empty strings, hides the defect
+ * from `gco-doctor`'s `i18n` rule, which is the only thing that can tell the
+ * user about it; and because `write.ts` re-emits whatever this returns, the
+ * repair is also written back over the user's block with no error and no diff
+ * anyone is prompted to read. Non-string entries are stringified rather than
+ * dropped: the rule rejects them as malformed tags, which is the report the user
+ * needs, whereas a dropped entry is silence.
+ */
+function normalizeI18n(raw: unknown): I18nConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { defaultLocale: DEFAULT_I18N.defaultLocale, locales: [...DEFAULT_I18N.locales] };
+  }
+
+  const record = raw as Record<string, unknown>;
+  const rawLocales = record['locales'];
+  const locales = Array.isArray(rawLocales)
+    ? rawLocales.map((l) => (typeof l === 'string' ? l : String(l)))
+    : [];
+
+  const rawDefault = record['defaultLocale'];
+  const defaultLocale = typeof rawDefault === 'string' ? rawDefault : '';
+
+  return { defaultLocale, locales };
 }
 
 /**
@@ -44,6 +100,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
     throw new Error(`"domain" is required in ${specPath}`);
   }
 
+  const i18n = normalizeI18n(spec['i18n']);
   const components = (spec['components'] as Component[] | undefined) ?? [];
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
 
@@ -58,6 +115,6 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   return {
     name,
-    spec: { org, domain, components, databases },
+    spec: { org, domain, i18n, components, databases },
   };
 }
