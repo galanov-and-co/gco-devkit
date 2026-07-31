@@ -9,6 +9,15 @@ export interface AccessibilityReportSummary {
   timestamp: string;
   violationCount: number;
   violations: AxeReport['violations'];
+  /**
+   * The pages axe actually loaded, with their HTTP statuses.
+   *
+   * `violationCount: 0` reads identically whether the scan covered the home
+   * page or covered nothing, so the report names its own subject. Read this
+   * before believing a green a11y run — especially after a change to the Astro
+   * `base`, which is what `.axe.json`'s `path` has to follow.
+   */
+  scannedPages: AxeReport['scannedPages'];
   summary: {
     totalPages: number;
     totalViolations: number;
@@ -37,6 +46,7 @@ export class ReportGenerator {
       timestamp: new Date().toISOString(),
       violationCount,
       violations: report.violations || [],
+      scannedPages: report.scannedPages || [],
       summary: {
         totalPages,
         totalViolations: violationCount,
@@ -73,8 +83,16 @@ export class ReportGenerator {
         '\n❌ Accessibility checks could not be completed - no pages were successfully tested',
       );
     } else if (violationCount === 0) {
+      // Name the pages on the clean path too. A pass that does not say what it
+      // covered is the one result nobody rereads.
+      const scanned = (report.scannedPages ?? [])
+        .map((page) => `${page.url} (HTTP ${page.httpStatus})`)
+        .join(', ');
       console.log(`No accessibility violations found in ${completedChecks} completed check(s)`);
-      console.log(`\n✅ No accessibility violations found! (${completedChecks} pages tested)`);
+      console.log(
+        `\n✅ No accessibility violations found! (${completedChecks} pages tested)` +
+          (scanned ? `\n   Scanned: ${scanned}` : ''),
+      );
     } else {
       console.warn(
         `Found ${violationCount} accessibility violation(s) in ${completedChecks} completed check(s)`,

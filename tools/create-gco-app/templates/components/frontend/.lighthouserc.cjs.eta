@@ -1,8 +1,24 @@
+<% /*
+ * `staticDistDir` publishes `./dist` at the server ROOT, so `url` has to name
+ * the path the build actually emits under — which is the Astro `base`
+ * (astro.config.ts.eta). Sole frontend: `outDir: 'dist/'`, so `dist/index.html`
+ * answers `/`. Two or more: `outDir: 'dist/<name>/'`, so nothing answers `/` and
+ * only `/<name>/` exists.
+ *
+ * This file was a plain `.cjs` copied verbatim until the base became
+ * conditional; it is an `.eta` from Phase 2 of the i18n-by-default plan onward
+ * because there is no other way to keep the URL and the output path agreeing.
+ * `performance:lighthouse` is a documented T3 positive-and-no-op exemption with
+ * no negative case, so no acceptance row reddens on a wrong URL here — the T1
+ * base pairing test is what pins it.
+ */ -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
+<% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 module.exports = {
   ci: {
     collect: {
       staticDistDir: './dist',
-      url: ['http://localhost/'],
+      url: ['http://localhost<%= basePath %>'],
       numberOfRuns: 3,
       settings: {
         formFactor: 'mobile',

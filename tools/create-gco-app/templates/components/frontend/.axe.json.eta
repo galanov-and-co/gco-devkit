@@ -1,7 +1,15 @@
+<% /*
+ * `path` is appended to `http://localhost:<preview port>` and must resolve to a
+ * real page: `scripts/a11y/accessibility-tester.ts` aborts the run on any
+ * non-2xx response rather than reporting zero violations against a 404 body.
+ * It therefore follows the Astro `base` — see astro.config.ts.eta.
+ */ -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
+<% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 {
   "urls": [
     {
-      "path": "/<%= it.componentName %>/",
+      "path": "<%= basePath %>",
       "name": "Homepage"
     }
   ],

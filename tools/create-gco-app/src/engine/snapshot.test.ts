@@ -168,15 +168,30 @@ describe('frontend component templates', () => {
     expect(output).toContain('test.dev');
   });
 
-  it('renders psi.config.json.eta with domain + per-component path', async () => {
+  it('renders psi.config.json.eta with domain + the path its base implies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/psi.config.json.eta');
-    const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/frontend/psi.config.json.eta');
-    expect(output).toContain('test.dev');
-    expect(output).toContain('thresholds');
-    // Multi-frontend safety: target the per-component path so deploys don't collide.
-    expect(output).toContain('https://test.dev/api');
+    // Multi-frontend: target the per-component path so deploys don't collide.
+    const multi = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'api',
+      components: [
+        { name: 'api', type: 'frontend', path: 'frontend/api' },
+        { name: 'admin', type: 'frontend', path: 'frontend/admin' },
+      ],
+    });
+    assertNoUnprocessedTags(multi, 'components/frontend/psi.config.json.eta');
+    expect(multi).toContain('test.dev');
+    expect(multi).toContain('thresholds');
+    expect(multi).toContain('https://test.dev/api/');
+
+    // Sole frontend: it owns the domain root, so the per-component path would
+    // measure a 404. The shared fixture takes this branch (it declares one
+    // frontend), which is why the multi case above builds its own graph.
+    const sole = await renderTemplate(tplPath, fixtureContext);
+    assertNoUnprocessedTags(sole, 'components/frontend/psi.config.json.eta');
+    expect(sole).toContain('"url": "https://test.dev/"');
+    expect(sole).not.toContain('https://test.dev/api');
   });
 
   it('renders Dockerfile.eta with component path (no hardcoded "frontend/")', async () => {
@@ -193,17 +208,36 @@ describe('frontend component templates', () => {
     expect(output).toContain('COPY frontend/main/ ./frontend/main/');
   });
 
-  it('renders astro.config.ts.eta with per-component base + outDir', async () => {
+  it('renders astro.config.ts.eta with the base + outDir pair its count implies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/astro.config.ts.eta');
-    const output = await renderTemplate(tplPath, {
+
+    const multi = await renderTemplate(tplPath, {
       ...fixtureContext,
       componentName: 'main',
       componentPath: 'frontend/main',
+      components: [
+        { name: 'main', type: 'frontend', path: 'frontend/main' },
+        { name: 'admin', type: 'frontend', path: 'frontend/admin' },
+      ],
     });
+    assertNoUnprocessedTags(multi, 'components/frontend/astro.config.ts.eta');
+    expect(multi).toContain("base: '/main'");
+    expect(multi).toContain("outDir: 'dist/main/'");
 
-    assertNoUnprocessedTags(output, 'components/frontend/astro.config.ts.eta');
-    expect(output).toContain("base: '/main'");
-    expect(output).toContain("outDir: 'dist/main/'");
+    // The sole-frontend branch. Both keys, always together — `base` is a
+    // serving prefix and `outDir` an output path, and the wrangler `[assets]
+    // directory` points at the parent `dist`, so only the pair is coherent.
+    const sole = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'main',
+      componentPath: 'frontend/main',
+      components: [{ name: 'main', type: 'frontend', path: 'frontend/main' }],
+    });
+    assertNoUnprocessedTags(sole, 'components/frontend/astro.config.ts.eta');
+    expect(sole).toContain("base: '/',");
+    expect(sole).toContain("outDir: 'dist/',");
+    expect(sole).not.toContain("base: '/main'");
+    expect(sole).not.toContain("outDir: 'dist/main/'");
   });
 
   it('renders BaseLayout.astro.eta with component name', async () => {

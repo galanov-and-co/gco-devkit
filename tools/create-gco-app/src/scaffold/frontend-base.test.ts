@@ -1,0 +1,222 @@
+/**
+ * The frontend `base` is conditional on how many frontend components a project
+ * has, and `FRONTEND_BASE_DEPENDENT_ETA` is the list `addComponent` re-renders
+ * when a second frontend arrives and takes the first off the root base.
+ *
+ * A hand-maintained list rots silently: the day someone adds a base-dependent
+ * branch to another frontend template, the sibling keeps a stale URL and every
+ * gate stays green. So the list is not asserted against a grep — it is asserted
+ * against the templates themselves. Every frontend `.eta` is rendered twice,
+ * under a sole-frontend context and a two-frontend one, and the set of
+ * templates whose output DIFFERS must equal the declared list exactly:
+ *
+ *  - a new base-dependent branch anywhere → an unlisted differing template → red
+ *  - a listed template that stopped differing → a stale entry → red
+ *
+ * `base` and `outDir` are additionally asserted as a PAIR. Astro's `base` is a
+ * serving prefix and `outDir` an output path; the wrangler templates point
+ * `[assets] directory` at the parent `dist`, so only the pairing makes the
+ * served URL and the emitted file agree. A test asserting one key alone passes
+ * on the exact combination that 404s every page.
+ *
+ * The same derivation runs over `templates/root/`, for the base-dependent files
+ * `addComponent` REPORTS instead of re-rendering
+ * (`FRONTEND_BASE_STALE_AFTER_REBASE`). Those have no runtime guard at all: the
+ * production path only asks whether the rendered file is present in the user's
+ * project, so a renamed or split TEMPLATE turns the warning into silence with
+ * every gate green. This file is where that mapping is held.
+ */
+
+import path from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { renderTemplate } from '../engine/template.js';
+import type { Component, TemplateContext } from '../engine/template.js';
+import { FRONTEND_BASE_STALE_AFTER_REBASE } from '../add.js';
+import { FRONTEND_BASE_DEPENDENT_ETA } from './component.js';
+import { templateDestPath } from './template-path.js';
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const FRONTEND_TEMPLATE_DIR = path.join(
+  PACKAGE_ROOT,
+  'templates',
+  'components',
+  'frontend',
+);
+const ROOT_TEMPLATE_DIR = path.join(PACKAGE_ROOT, 'templates', 'root');
+
+/**
+ * Root templates whose render differs between a one-frontend and a two-frontend
+ * graph because they ENUMERATE the graph — a second frontend is one more entry
+ * in a list — not because they follow the Astro base.
+ *
+ * They are the denominator's noise floor: the root derivation compares the same
+ * two contexts as the frontend one, and those contexts necessarily differ by a
+ * component, so every graph enumerator differs too. Naming them explicitly is
+ * what lets the remainder be read as "base-dependent".
+ *
+ * Adding a root template that lists components means adding it here. Do that
+ * only after answering the question this list exists to force: does the new
+ * template follow the base? If it does, it belongs in
+ * `FRONTEND_BASE_STALE_AFTER_REBASE` (reported) or in a rewrite list, not here.
+ *
+ * Known blind spot: an entry here that LATER grows a base-dependent branch
+ * stays green, because it already differs for its own reason. Nothing derives
+ * that apart — the base is a function of the component list, so no control
+ * context isolates it.
+ *
+ * No worked example is given on purpose. `compose.yaml.eta` looks like the
+ * candidate and is not: `create.ts` renders it with `components: []` to emit
+ * the traefik-only base, and `scaffold/project-files/compose.ts` appends every
+ * frontend service afterwards — so this template's frontend loop never runs
+ * with a real graph, and its routing rule cannot rot in the way described.
+ * Check which surface is live before naming one here.
+ */
+const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
+  '.github/release-please-config.json.eta',
+  '.github/release-please-manifest.json.eta',
+  'compose.yaml.eta',
+  'packages/openapi/config.yaml.eta',
+  'pnpm-workspace.yaml.eta',
+];
+
+const MAIN: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
+const ADMIN: Component = { type: 'frontend', name: 'admin', path: 'frontend/admin' };
+
+function contextFor(components: Component[]): TemplateContext {
+  return {
+    projectName: 'acceptance-app',
+    org: 'galanov-and-co',
+    orgRepo: 'galanov-and-co/acceptance-app',
+    domain: 'example.com',
+    i18n: { defaultLocale: 'en', locales: ['en'] },
+    componentName: MAIN.name,
+    componentPath: MAIN.path,
+    components,
+    databases: [],
+    componentDatabases: [],
+    hasComponentType: { frontend: true, worker: false, go: false },
+  };
+}
+
+async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      out.push(...(await collectEtaTemplates(path.join(dir, entry.name), entryRel)));
+    } else if (entry.name.endsWith('.eta')) {
+      out.push(entryRel);
+    }
+  }
+  return out.sort();
+}
+
+/** Templates whose render differs between a sole-frontend and a 2-frontend graph. */
+async function templatesThatDependOnFrontendCount(dir: string): Promise<string[]> {
+  const templates = await collectEtaTemplates(dir);
+  const sole = contextFor([MAIN]);
+  const multi = contextFor([MAIN, ADMIN]);
+
+  const differing: string[] = [];
+  for (const relPath of templates) {
+    const srcPath = path.join(dir, relPath);
+    const [asSole, asMulti] = await Promise.all([
+      renderTemplate(srcPath, sole),
+      renderTemplate(srcPath, multi),
+    ]);
+    if (asSole !== asMulti) differing.push(relPath);
+  }
+  return differing;
+}
+
+describe('frontend base — the re-render list is derived from the templates', () => {
+  it('every base-dependent frontend template is declared, and no stale entry is', async () => {
+    const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR);
+
+    // Denominator: an empty diff would satisfy `toEqual([])` against an empty
+    // list, and an empty list is what a broken renderer produces.
+    expect(differing.length).toBeGreaterThan(0);
+    expect(differing).toEqual([...FRONTEND_BASE_DEPENDENT_ETA].sort());
+  });
+
+  it('the declared list names templates that exist', async () => {
+    const templates = await collectEtaTemplates(FRONTEND_TEMPLATE_DIR);
+    for (const relPath of FRONTEND_BASE_DEPENDENT_ETA) {
+      expect(templates, `${relPath} is declared but is not a frontend template`).toContain(
+        relPath,
+      );
+    }
+  });
+});
+
+/**
+ * The reported-not-rewritten half of the same transition.
+ *
+ * `staleAfterRebase` asks only `existsSync(projectRoot/<path>)`, so it cannot
+ * tell "the user deleted their smoke test" from "the template that emits it was
+ * renamed" — and must not, because the first is legitimate and throwing on it
+ * would crash `gco add` over a file the user owns. The devkit-side half of that
+ * question is answered here instead, where a rename reddens the unit suite.
+ */
+describe('frontend base — the reported-not-rewritten list is derived from the templates', () => {
+  it('every base-dependent root template is either reported or a known graph enumerator', async () => {
+    const differing = await templatesThatDependOnFrontendCount(ROOT_TEMPLATE_DIR);
+
+    // Denominator: an empty diff satisfies set equality against an empty
+    // expectation, and an empty diff is what a broken renderer produces.
+    expect(differing.length).toBeGreaterThan(0);
+
+    const reportedSources = FRONTEND_BASE_STALE_AFTER_REBASE.map((p) => `${p}.eta`);
+    expect(differing).toEqual(
+      [...reportedSources, ...ROOT_ETA_GRAPH_ENUMERATORS].sort(),
+    );
+  });
+
+  it('every reported path is the rendered name of a root template that exists', async () => {
+    const rendered = (await collectEtaTemplates(ROOT_TEMPLATE_DIR)).map(templateDestPath);
+
+    expect(FRONTEND_BASE_STALE_AFTER_REBASE.length).toBeGreaterThan(0);
+    for (const relPath of FRONTEND_BASE_STALE_AFTER_REBASE) {
+      expect(
+        rendered,
+        `${relPath} is reported as stale after a rebase, but no root template emits it — ` +
+          `renaming or splitting the template turns the warning into silence`,
+      ).toContain(relPath);
+    }
+  });
+});
+
+describe('frontend base — base and outDir move in lockstep', () => {
+  async function renderAstroConfig(components: Component[]): Promise<string> {
+    return renderTemplate(
+      path.join(FRONTEND_TEMPLATE_DIR, 'astro.config.ts.eta'),
+      contextFor(components),
+    );
+  }
+
+  it('a sole frontend serves at the root and emits at the root', async () => {
+    const rendered = await renderAstroConfig([MAIN]);
+    expect(rendered).toContain("base: '/',");
+    expect(rendered).toContain("outDir: 'dist/',");
+    // The pairing, stated negatively: neither key may carry the prefixed form.
+    expect(rendered).not.toContain("base: '/main'");
+    expect(rendered).not.toContain("outDir: 'dist/main/'");
+  });
+
+  it('one of two frontends serves under its name and emits under its name', async () => {
+    const rendered = await renderAstroConfig([MAIN, ADMIN]);
+    expect(rendered).toContain("base: '/main',");
+    expect(rendered).toContain("outDir: 'dist/main/',");
+    expect(rendered).not.toContain("base: '/',");
+    expect(rendered).not.toContain("outDir: 'dist/',");
+  });
+
+  it('a frontend added to a project that has none is still the sole one', async () => {
+    // `addComponent` renders against the graph INCLUDING the component being
+    // added, so a first frontend always sees exactly one.
+    const rendered = await renderAstroConfig([MAIN]);
+    expect(rendered).toContain("base: '/',");
+  });
+});

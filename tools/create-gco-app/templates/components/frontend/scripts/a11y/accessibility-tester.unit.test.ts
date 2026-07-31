@@ -108,6 +108,47 @@ describe('AccessibilityTester', () => {
     });
   });
 
+  describe('runAxeCheck() - scanned-page attribution', () => {
+    /**
+     * Zero violations is the expected result, so it is the result nobody
+     * questions. The report therefore carries the URLs it actually loaded and
+     * the statuses they answered — `.axe.json`'s `path` follows the Astro
+     * `base`, and the base moves with the project's frontend count.
+     */
+    it('names every URL it loaded, with the status, on a clean run', async () => {
+      mockAnalyze.mockResolvedValue(createAxeResults([]));
+
+      const report = await tester.runAxeCheck([
+        'http://localhost:4321/main/',
+        'http://localhost:4321/main/about/',
+      ]);
+
+      expect(report.violations).toHaveLength(0);
+      expect(report.scannedPages).toEqual([
+        { url: 'http://localhost:4321/main/', httpStatus: 200 },
+        { url: 'http://localhost:4321/main/about/', httpStatus: 200 },
+      ]);
+    });
+
+    it('does not name a URL whose load was rejected', async () => {
+      // The soundness gate aborts on a non-2xx, so an unreachable page must not
+      // appear as scanned — that is precisely the case this field exists for.
+      mockGoto
+        .mockResolvedValueOnce(createOkResponse(200))
+        .mockResolvedValueOnce(createOkResponse(404));
+
+      const report = await tester.runAxeCheck([
+        'http://localhost:4321/main/',
+        'http://localhost:4321/gone/',
+      ]);
+
+      expect(report.failedChecks).toBe(1);
+      expect(report.scannedPages).toEqual([
+        { url: 'http://localhost:4321/main/', httpStatus: 200 },
+      ]);
+    });
+  });
+
   describe('runAxeCheck() - violation aggregation', () => {
     it('should aggregate violations from multiple URLs', async () => {
       mockAnalyze

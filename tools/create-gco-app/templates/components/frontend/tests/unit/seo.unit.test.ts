@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createBreadcrumbSchema,
@@ -166,6 +166,58 @@ describe('getOGImagePath', () => {
       site: new URL('https://example.com'),
     });
     expect(path.endsWith('og/blog/post.png')).toBe(true);
+  });
+
+  /**
+   * The Astro `base` is `/` for a project's sole frontend and `/<name>` when it
+   * shares the domain with another. `getOGImagePath` has to strip the base off
+   * `url.pathname` before deriving the OG route key and then re-prefix it — and
+   * the guard that does so is `base !== '/'`, so the two shapes take different
+   * branches. The assertions above all use `endsWith`, which cannot tell the
+   * branches apart; these pin the whole path.
+   */
+  describe('under each base shape', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("root base: leaves the route alone and prefixes with '/'", () => {
+      vi.stubEnv('BASE_URL', '/');
+      expect(getOGImagePath({ url: { pathname: '/' }, site: new URL('https://example.com') })).toBe(
+        '/og/index.png',
+      );
+      expect(
+        getOGImagePath({
+          url: { pathname: '/blog/post/' },
+          site: new URL('https://example.com'),
+        }),
+      ).toBe('/og/blog/post.png');
+    });
+
+    it('prefixed base: strips the base from the route and re-prefixes it', () => {
+      // Astro normalises BASE_URL to a trailing slash, so `base: '/main'` in
+      // astro.config.ts reaches this function as `/main/`.
+      vi.stubEnv('BASE_URL', '/main/');
+      expect(
+        getOGImagePath({
+          url: { pathname: '/main/' },
+          site: new URL('https://example.com'),
+        }),
+      ).toBe('/main/og/index.png');
+      expect(
+        getOGImagePath({
+          url: { pathname: '/main/blog/post/' },
+          site: new URL('https://example.com'),
+        }),
+      ).toBe('/main/og/blog/post.png');
+    });
+
+    it('prefixed base: the default image is base-prefixed too', () => {
+      vi.stubEnv('BASE_URL', '/main/');
+      expect(getOGImagePath({ url: { pathname: '/main/' }, site: undefined })).toBe(
+        '/main/images/og-default.jpg',
+      );
+    });
   });
 });
 

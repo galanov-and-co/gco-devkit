@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
 import {
@@ -8,7 +9,12 @@ import {
   appendSchemaToDatabase,
   updateComponentBindings,
 } from './manifest/write.js';
-import { rescaffoldComponentEta, scaffoldComponent } from './scaffold/component.js';
+import {
+  FRONTEND_BASE_DEPENDENT_ETA,
+  rescaffoldComponentEta,
+  rescaffoldComponentEtaFiles,
+  scaffoldComponent,
+} from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import { updateWorkspace, updateWorkspaceForDatabase } from './scaffold/project-files/workspace.js';
@@ -278,6 +284,25 @@ export interface AddComponentResult {
   scaffoldedFiles: string[];
   workflowFiles: string[];
   /**
+   * Base-dependent files rewritten in SIBLING frontend components because this
+   * add took the project off the root base (1 frontend → 2). Empty in every
+   * other case. The `add` CLI names them, because they are generated files a
+   * long-lived project may have edited.
+   */
+  rebasedFiles: string[];
+  /**
+   * Build-output directories deleted in SIBLING frontend components because the
+   * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
+   * See `discardStaleBuildOutput`.
+   */
+  removedBuildOutput: string[];
+  /**
+   * Files the same transition invalidated that the scaffolder deliberately did
+   * NOT rewrite, because they are user-owned rather than generated. Empty
+   * whenever `rebasedFiles` is. See `staleAfterRebase`.
+   */
+  staleAfterRebase: string[];
+  /**
    * F15: set when the just-added worker/go component was left unbound by an
    * ambiguous DB spec (≥2 DBs of the type it would bind, no explicit
    * binding). The `add` CLI prints a discoverability notice for it.
@@ -398,6 +423,17 @@ export async function addComponent(
     context,
   );
 
+  // 5a. A second frontend takes the project off the root base, so the frontends
+  // that were rendered as the sole one have to be re-rendered, and the build
+  // output they emitted under the old base has to go. See
+  // `rebaseSiblingFrontends`.
+  const { rebasedFiles, removedBuildOutput } = await rebaseSiblingFrontends(
+    projectRoot,
+    component,
+    manifest.spec.components,
+    context,
+  );
+
   // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
   // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
   // caarlos0/env/v11, …) are downloaded before the first `make quality`.
@@ -434,8 +470,146 @@ export async function addComponent(
     component,
     scaffoldedFiles: componentFiles,
     workflowFiles,
+    rebasedFiles,
+    removedBuildOutput,
+    staleAfterRebase: staleAfterRebase(projectRoot, rebasedFiles),
     ambiguouslyUnbound,
   };
+}
+
+/**
+ * Files the base transition invalidates that the scaffolder deliberately does
+ * NOT rewrite, so the caller can name them instead of leaving them wrong.
+ *
+ * `e2e/smoke.e2e.test.ts` navigates to the frontend's base and is rendered once,
+ * at `create`, from the root context — `add` never re-renders `e2e/`. When the
+ * project goes from one frontend to two, its `page.goto('/')` stops resolving.
+ *
+ * It is not on the rewrite list because it is a **starter test the user owns**
+ * and is expected to extend; the files in `FRONTEND_BASE_DEPENDENT_ETA` are
+ * generated configs. Silently reverting someone's E2E suite to template state is
+ * a worse failure than a stale path they were told about.
+ *
+ * Project-relative RENDERED paths, each derived from `<path>.eta` under
+ * `templates/root/`. Unlike `FRONTEND_BASE_DEPENDENT_ETA` these are reported and
+ * never re-rendered, so nothing at runtime would notice a renamed template —
+ * `frontend-base.test.ts` is what holds the mapping, by asserting every entry
+ * still resolves to a base-dependent root template.
+ */
+export const FRONTEND_BASE_STALE_AFTER_REBASE: readonly string[] = [
+  'e2e/smoke.e2e.test.ts',
+];
+
+/**
+ * The subset of `FRONTEND_BASE_STALE_AFTER_REBASE` this project actually has.
+ *
+ * The user owns these files and may legitimately have deleted or renamed them,
+ * so a missing one is dropped rather than reported — and never thrown on:
+ * failing `gco add` because someone deleted a starter test would be worse than
+ * the silence. The devkit-side failure this guards against (someone renames the
+ * TEMPLATE) is caught by `frontend-base.test.ts`, not here.
+ */
+function staleAfterRebase(projectRoot: string, rebasedFiles: string[]): string[] {
+  if (rebasedFiles.length === 0) return [];
+  return FRONTEND_BASE_STALE_AFTER_REBASE.filter((relPath) =>
+    existsSync(path.join(projectRoot, relPath)),
+  );
+}
+
+/**
+ * Re-render the base-dependent files of every PRE-EXISTING frontend when the
+ * project crosses from one frontend to two.
+ *
+ * A component is rendered against the graph as it stood when it was added —
+ * `create` scaffolds through `addComponent` too, so this is not an `add`-only
+ * concern. The first frontend is therefore always rendered as the project's
+ * sole one (`base: '/'`, `outDir: 'dist/'`); without this the second frontend
+ * gets `/admin` while the first silently keeps `/`, and the two disagree about
+ * who owns the domain root.
+ *
+ * Scoped tightly on purpose:
+ *
+ *  - only on the **1 → 2** transition. At 2 → 3 the existing frontends already
+ *    carry their own prefix and re-rendering them would just overwrite user
+ *    edits to produce identical bytes.
+ *  - only `FRONTEND_BASE_DEPENDENT_ETA`, not the component's whole `.eta` set.
+ *    A full `rescaffoldComponentEta` here would also revert `package.json`,
+ *    `index.astro` and `BaseLayout.astro` to template state.
+ *
+ * The rewritten files are returned so the CLI can name them: they are generated
+ * files, but a project that has been alive long enough to gain a second
+ * frontend may well have edited `astro.config.ts`, and an unannounced overwrite
+ * is worse than a noisy one.
+ *
+ * The sibling's `dist/` is deleted for the same reason it is re-rendered — see
+ * `discardStaleBuildOutput`.
+ */
+async function rebaseSiblingFrontends(
+  projectRoot: string,
+  added: Component,
+  componentsBefore: readonly Component[],
+  context: TemplateContext,
+): Promise<{ rebasedFiles: string[]; removedBuildOutput: string[] }> {
+  const nothingToDo = (): { rebasedFiles: string[]; removedBuildOutput: string[] } => ({
+    rebasedFiles: [],
+    removedBuildOutput: [],
+  });
+  if (added.type !== 'frontend') return nothingToDo();
+
+  const priorFrontends = componentsBefore.filter((c) => c.type === 'frontend');
+  if (priorFrontends.length !== 1) return nothingToDo();
+
+  const rebasedFiles: string[] = [];
+  const removedBuildOutput: string[] = [];
+  for (const sibling of priorFrontends) {
+    rebasedFiles.push(
+      ...(await rescaffoldComponentEtaFiles(
+        projectRoot,
+        sibling,
+        {
+          ...context,
+          componentName: sibling.name,
+          componentPath: sibling.path,
+          componentDatabases: [],
+        },
+        FRONTEND_BASE_DEPENDENT_ETA,
+      )),
+    );
+    removedBuildOutput.push(...(await discardStaleBuildOutput(projectRoot, sibling)));
+  }
+  return { rebasedFiles, removedBuildOutput };
+}
+
+/**
+ * Delete a rebased frontend's build output, because moving `outDir` strands it.
+ *
+ * Astro cleans the `outDir` it is configured with and nothing else. After the
+ * rebase that is `dist/<name>/`, so a `dist/` populated under the old root base
+ * survives the next `pnpm build` intact: `dist/index.html`, `dist/_astro/`,
+ * `dist/robots.txt`, `dist/sitemap-index.xml`, the favicons — a complete second
+ * copy of the site sitting exactly where nothing is supposed to serve from once
+ * the project has two frontends.
+ *
+ * That is not cosmetic. Both wrangler templates point `[assets] directory` at
+ * `dist`, so an assets-only deploy publishes the stale copy at `/`; `seo:check`
+ * and `assert-page-weight-budgets` both walk every `.html` file under `dist`
+ * and report on pages no URL resolves to.
+ *
+ * Deleting it is safe: `dist/` is generated output, gitignored by the frontend
+ * template's own `gitignore`, and reproduced by `pnpm build` — which the CLI
+ * notice already tells the user to run. `rm -rf` semantics (`force: true`) make
+ * the common case, a project that has never been built, a no-op.
+ */
+async function discardStaleBuildOutput(
+  projectRoot: string,
+  sibling: Component,
+): Promise<string[]> {
+  const distRelPath = path.join(sibling.path, 'dist');
+  const distPath = path.join(projectRoot, distRelPath);
+  if (!existsSync(distPath)) return [];
+
+  await rm(distPath, { recursive: true, force: true });
+  return [distRelPath];
 }
 
 export interface AddDatabaseOptions {

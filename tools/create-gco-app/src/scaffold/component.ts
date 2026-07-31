@@ -104,6 +104,75 @@ export async function scaffoldComponent(
 }
 
 /**
+ * The frontend templates whose rendered output depends on how many FRONTEND
+ * components the project has — i.e. everything that follows the Astro `base`.
+ *
+ * A project's sole frontend serves at `/`; two or more each serve at
+ * `/<componentName>/`. `addComponent` renders each component against the graph
+ * as it stood at that moment, so the first frontend is always rendered as the
+ * sole one and has to be re-rendered when a second arrives. This list is what
+ * gets re-rendered — deliberately NOT the component's whole `.eta` set, which
+ * would also overwrite `package.json`, `index.astro` and `BaseLayout.astro`.
+ *
+ * Paths are relative to `templates/components/frontend/`.
+ *
+ * DO NOT hand-maintain this against a grep. `frontend-base.test.ts` renders
+ * every frontend `.eta` under a sole-frontend and a multi-frontend context and
+ * asserts the set that differs is exactly this list — so a new base-dependent
+ * branch in any frontend template fails the unit suite until it is listed here,
+ * and an entry that no longer differs fails too.
+ */
+export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
+  '.axe.json.eta',
+  '.lighthouserc.cjs.eta',
+  'astro.config.ts.eta',
+  'playwright.vrt.config.ts.eta',
+  'psi.config.json.eta',
+  'public/robots.txt.eta',
+  'tests/vrt/home.vrt.test.ts.eta',
+];
+
+/**
+ * Re-render a named subset of a component's `.eta` templates in place.
+ *
+ * Narrower than `rescaffoldComponentEta`: the caller names exactly which
+ * templates to re-render, so a graph change that only affects a handful of
+ * generated files does not clobber the rest of the component. Unknown template
+ * paths throw rather than being skipped — a silently-ignored path is how a
+ * re-render list rots into a no-op.
+ */
+export async function rescaffoldComponentEtaFiles(
+  projectRoot: string,
+  component: Component,
+  context: TemplateContext,
+  templateRelPaths: readonly string[],
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const componentDestDir = path.join(projectRoot, component.path);
+
+  const rendered: string[] = [];
+
+  for (const relPath of templateRelPaths) {
+    const srcPath = path.join(templateDir, relPath);
+    if (!existsSync(srcPath)) {
+      throw new Error(
+        `Cannot re-render "${relPath}" for ${component.type}/${component.name}: ` +
+          `no such template under ${templateDir}.`,
+      );
+    }
+
+    const destRelPath = templateDestPath(relPath);
+    const destPath = path.join(componentDestDir, destRelPath);
+
+    await mkdir(path.dirname(destPath), { recursive: true });
+    await writeFile(destPath, await renderTemplate(srcPath, context), 'utf-8');
+    rendered.push(path.join(component.path, destRelPath));
+  }
+
+  return rendered;
+}
+
+/**
  * Re-render the component's `.eta` templates in place, leaving static files
  * untouched. Used by binding-change flows so worker-side wrangler.toml,
  * package.json, env.ts, etc. pick up the new `componentDatabases` iteration

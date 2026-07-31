@@ -38,6 +38,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 2,
         failedChecks: 1, // Has failed checks
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -61,6 +62,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 0, // No completed checks
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -94,6 +96,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 1,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -117,6 +120,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 3, // Has completed checks
         failedChecks: 0, // No failed checks
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -139,6 +143,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 1,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -162,6 +167,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 0,
         failedChecks: 2,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -184,6 +190,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 0,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -206,6 +213,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 5,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -253,6 +261,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 3,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -295,6 +304,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 1,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -333,6 +343,47 @@ describe('ReportGenerator', () => {
       expect(parsedContent.timestamp).toBeDefined();
     });
 
+    /**
+     * A zero-violation report and a report that scanned nothing are the same
+     * JSON but for this field. `.axe.json`'s `path` follows the Astro `base`,
+     * which is conditional on the project's frontend count — so a green run has
+     * to be readable back as "green ON WHICH URL", from the report alone.
+     */
+    it('names the pages that were actually scanned, with their HTTP statuses', async () => {
+      const mockWriteFile = vi.mocked(fs.writeFile);
+      mockWriteFile.mockResolvedValue(undefined);
+
+      const report: AxeReport = {
+        url: 'multiple',
+        timestamp: new Date().toISOString(),
+        title: 'Test',
+        violations: [],
+        passes: [],
+        incomplete: [],
+        inapplicable: [],
+        scannedPages: [{ url: 'http://localhost:4321/main/', httpStatus: 200 }],
+        completedChecks: 1,
+        failedChecks: 0,
+        testEngine: { name: 'axe-core', version: '4.0.0' },
+        testRunner: { name: '@axe-core/playwright' },
+        testEnvironment: { userAgent: 'test' },
+      };
+
+      await reportGenerator.generateReport(report, 1);
+
+      const [, content] = mockWriteFile.mock.calls[0]!;
+      const parsed = JSON.parse(content as string) as {
+        violationCount: number;
+        scannedPages: { url: string; httpStatus: number }[];
+      };
+
+      // The pass itself — and then the subject of the pass.
+      expect(parsed.violationCount).toBe(0);
+      expect(parsed.scannedPages).toEqual([
+        { url: 'http://localhost:4321/main/', httpStatus: 200 },
+      ]);
+    });
+
     it('should generate passing report when no violations', async () => {
       const mockWriteFile = vi.mocked(fs.writeFile);
       mockWriteFile.mockResolvedValue(undefined);
@@ -345,6 +396,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 3,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -384,6 +436,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 1,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
@@ -419,6 +472,7 @@ describe('ReportGenerator', () => {
         passes: [],
         incomplete: [],
         inapplicable: [],
+        scannedPages: [],
         completedChecks: 1,
         failedChecks: 0,
         testEngine: { name: 'axe-core', version: '4.0.0' },
