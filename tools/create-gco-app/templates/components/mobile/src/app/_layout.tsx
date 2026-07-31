@@ -1,9 +1,11 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { I18nextProvider } from 'react-i18next';
 import { SafeAreaListener } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
+import { i18n, useDeviceLocale } from '@/utils/i18n';
 import { Sentry, initSentry } from '@/utils/sentry';
 
 // Initialize crash reporting before the app renders. No-op (no network) until a
@@ -33,14 +35,23 @@ initSentry();
  * overlays/toasts and delegates light/dark to the OS through the engine (it is
  * NOT a ThemeProvider — styling.md §4). Add more components with `gluestack-ui
  * add <component>`; never run `gluestack-ui init`.
+ *
+ * i18n is mounted app-wide here: `I18nextProvider` puts the message runtime in
+ * context for every `useTranslation()` below it, and `useDeviceLocale()` re-reads
+ * the device language on foreground transitions — the Android case, where the
+ * user changes language without the app restarting (tech-stack.md §1).
  */
 function RootLayout() {
+  useDeviceLocale();
+
   return (
     <SafeAreaListener onChange={({ insets }) => Uniwind.updateInsets(insets)}>
-      <GluestackUIProvider mode="system">
-        <Stack screenOptions={{ headerShown: false }} />
-        <StatusBar style="auto" />
-      </GluestackUIProvider>
+      <I18nextProvider i18n={i18n}>
+        <GluestackUIProvider mode="system">
+          <Stack screenOptions={{ headerShown: false }} />
+          <StatusBar style="auto" />
+        </GluestackUIProvider>
+      </I18nextProvider>
     </SafeAreaListener>
   );
 }

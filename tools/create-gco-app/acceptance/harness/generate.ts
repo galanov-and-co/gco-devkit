@@ -81,6 +81,16 @@ export interface GenerateOptions {
    * T2/T3 generation helpers pass `true`.
    */
   generateLockfile?: boolean;
+  /**
+   * Locale declaration for the generated project. Default: the scaffolder's own
+   * (`en` only).
+   *
+   * Every scenario in the matrix is single-locale, and a single-locale scaffold
+   * cannot tell a DERIVED locale surface from a hardcoded `['en']` — both
+   * produce the same bytes. A test that needs to prove derivation passes a
+   * second locale here.
+   */
+  i18n?: { defaultLocale: string; locales: string[] };
 }
 
 // ─── Lockfile (§6.8) ─────────────────────────────────────────────────────────
@@ -204,6 +214,7 @@ export async function generateViaCreate(
     targetDir: projectDir,
     components: groupComponents(scenario),
     databases: groupDatabases(scenario),
+    ...(opts.i18n ? { i18n: opts.i18n } : {}),
     install: false,
     git: false,
     seedWiki: false,
@@ -239,6 +250,10 @@ export async function generateViaAdd(
     targetDir: projectDir,
     components: {},
     databases: {},
+    // The locale block is written once, by the ROOT scaffold; `addComponent`
+    // reads it back off the manifest. Declaring it here is what proves the
+    // add-path components derive from the manifest rather than re-defaulting.
+    ...(opts.i18n ? { i18n: opts.i18n } : {}),
     install: false,
     git: false,
     seedWiki: false,

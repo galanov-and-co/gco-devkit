@@ -69,6 +69,7 @@ catalog:
   execa: ^9.6.1
   globals: ^17.6.0
   hono: 4.12.28
+  i18next: ^26.3.6
   jsdom: ^29.0.0
   lefthook: ^2.1.6
   lighthouse: ^13.2.0
@@ -83,6 +84,7 @@ catalog:
   react: ^19.2.5
   react-aria: ^3.50.0
   react-dom: ^19.2.5
+  react-i18next: ^17.0.9
   react-stately: ^3.48.0
   rollup-plugin-visualizer: ^7.0.1
   satori: ^0.26.0
@@ -128,6 +130,13 @@ catalogs:
     expo: '~57.0.4'
     expo-constants: '~57.0.2'
     expo-linking: '~57.0.1'
+    # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
+    # localeConfig) via its config plugin. Tilde, never caret: a caret admits
+    # 57.x minors above bundledNativeModules, which is exactly what turns
+    # expo-doctor red. `expo-*` is already an Expo publisher-namespace glob in
+    # `expo-coupled.ts`, so the maturity-gate exemption covers this with no
+    # hand-added entry.
+    expo-localization: '~57.0.1'
     expo-router: '~57.0.2'
     expo-splash-screen: '~57.0.1'
     expo-status-bar: '~57.0.0'

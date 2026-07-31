@@ -31,6 +31,13 @@
  *  7. lefthook glob sanity — the 4 per-instance mobile pre-commit hooks
  *     (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit`) each declare a glob that
  *     matches ≥1 scaffold file (§6.5 no-op guard, per instance).
+ *  9. i18n derivation — the `expo-localization` plugin block is present, its
+ *     `supportedLocales` equals the manifest's `i18n.locales`, and there is one
+ *     `messages/<tag>.json` catalog per declared locale AT THE COMPONENT ROOT.
+ *     Run at TWO locale counts: every scenario in the matrix is single-locale,
+ *     and at one locale a DERIVED surface and a hardcoded `['en']` are the same
+ *     bytes — so a second scaffold declares three locales and is the only thing
+ *     that can tell them apart.
  *
  * STRUCTURAL only (Phase 1 generate, no install) — cheap and always-run,
  * independent of capability gating.
@@ -237,6 +244,101 @@ async function assertMobileInstance(
 }
 
 /**
+ * (9) i18n derivation — every locale surface a mobile component owns is derived
+ * from `.gco.spec.json`'s `i18n` block, the single source of truth
+ * (`core/rules/i18n.md` §1).
+ *
+ * Two surfaces, two different silent failures:
+ *
+ *  - **The native declaration.** `ios/` and `android/` are CNG output and are
+ *    never committed, so the `expo-localization` plugin block in
+ *    `app.config.ts` is the only place the OS ever learns which languages the
+ *    app offers. A locale in the JS bundle and absent here looks correct in Expo
+ *    Go and ships an English-only binary.
+ *  - **The catalog location.** `gco-doctor`'s i18n rule resolves
+ *    `path.join(componentDir, 'messages')`. Catalogs under `src/` read as an
+ *    UNWIRED surface, which the rule deliberately does not report while the
+ *    project has a single locale — so the wrong location stays green until
+ *    someone declares a second market.
+ */
+async function assertMobileI18n(
+  scaffold: GeneratedScaffold,
+  name: string,
+  expectedLocales: string[],
+): Promise<void> {
+  const { projectDir, mode } = scaffold;
+  const appDir = path.join(projectDir, 'mobile', name);
+
+  // The manifest is the source; everything below is compared against IT, not
+  // against a literal, so the assertion cannot pass by both sides being wrong.
+  const spec = (await readJsonFile(projectDir, '.gco.spec.json')) as {
+    i18n?: { defaultLocale?: string; locales?: string[] };
+  };
+  const declared = spec.i18n?.locales ?? [];
+  expect(declared, `${mode}: manifest locales`).toEqual(expectedLocales);
+
+  const appConfig = await readFile(path.join(appDir, 'app.config.ts'), 'utf-8');
+  // Read the plugin's OWN block, not the whole file: a `supportedLocales` that
+  // matched somewhere else in the config would satisfy a file-wide substring
+  // check while the plugin stayed unconfigured.
+  const block = /['"]expo-localization['"]\s*,\s*\{([\s\S]*?)\}/.exec(appConfig);
+  expect(
+    block,
+    `${mode}: mobile/${name} app.config.ts has no expo-localization plugin block — ` +
+      `the OS-visible locale set has no declaration point (ios/ and android/ are CNG)`,
+  ).not.toBeNull();
+  const pluginBlock = block![1]!;
+
+  const supported = [...pluginBlock.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+  expect(
+    supported,
+    `${mode}: supportedLocales must equal the manifest's i18n.locales, in order`,
+  ).toEqual(declared);
+  expect(pluginBlock, `${mode}: supportsRTL must be enabled`).toMatch(/supportsRTL:\s*true/);
+
+  // Catalogs: one per locale, at the COMPONENT ROOT.
+  const files = await listScaffoldFiles(projectDir);
+  const catalogs = files
+    .filter((f) => f.startsWith(`mobile/${name}/messages/`) && f.endsWith('.json'))
+    .map((f) => path.posix.basename(f, '.json'))
+    .sort();
+  expect(
+    catalogs,
+    `${mode}: mobile/${name}/messages must hold exactly one catalog per declared locale`,
+  ).toEqual([...declared].sort());
+
+  // The fan-out template itself must never ship, and `src/i18n/` — the location
+  // the doctor does NOT read — must not exist.
+  expect(files).not.toContain(`mobile/${name}/messages/__locale__.json`);
+  expect(
+    files.filter((f) => f.startsWith(`mobile/${name}/src/i18n/`)),
+    `${mode}: catalogs/runtime must not live at src/i18n — gco-doctor reads ` +
+      `<componentDir>/messages, and at one locale the mismatch is not reported`,
+  ).toEqual([]);
+
+  // Every non-default catalog starts as a copy of the default: that is the
+  // translator's starting point AND the state the parity gate is defined on.
+  const defaultLocale = spec.i18n?.defaultLocale ?? '';
+  const defaultKeys = Object.keys(
+    (await readJsonFile(projectDir, `mobile/${name}/messages/${defaultLocale}.json`)) as Record<
+      string,
+      unknown
+    >,
+  ).sort();
+  expect(defaultKeys.length, `${mode}: default catalog is empty`).toBeGreaterThan(0);
+  for (const tag of declared) {
+    if (tag === defaultLocale) continue;
+    const keys = Object.keys(
+      (await readJsonFile(projectDir, `mobile/${name}/messages/${tag}.json`)) as Record<
+        string,
+        unknown
+      >,
+    ).sort();
+    expect(keys, `${mode}: messages/${tag}.json key set`).toEqual(defaultKeys);
+  }
+}
+
+/**
  * (8) gluestack-ui bake-in (mobile/styling.md §2–§4) — a mobile scaffold ships
  * gluestack as a first-class part: the runtime deps as catalog references (the JS
  * set on the default catalog, the native/SDK-coupled modules on the frozen
@@ -291,6 +393,19 @@ async function assertGluestackBakeIn(
     layout,
     `${mode}: _layout.tsx must mount <GluestackUIProvider mode="system">`,
   ).toMatch(/<GluestackUIProvider\s+mode="system">/);
+
+  // (c2) the root layout CALLS useDeviceLocale() — the Android foreground
+  // locale re-read (tech-stack.md §1). Nothing else pins this line: the hook is
+  // unit-tested in isolation, so deleting the call keeps the unit suite, tsc,
+  // eslint and T1 green, and Maestro asserts on a settled tree — while the most
+  // expensive-to-find behaviour in the mobile i18n path silently stops working.
+  // `<I18nextProvider>` is deliberately NOT pinned: `i18n.use(initReactI18next)`
+  // already registers the instance as react-i18next's default, so that mount is
+  // redundant and its removal is not a regression. The hook call is.
+  expect(
+    layout,
+    `${mode}: _layout.tsx must call useDeviceLocale() — the Android foreground locale re-read`,
+  ).toMatch(/^\s*useDeviceLocale\(\);\s*$/m);
 
   // (d) global.css defines gluestack's semantic roles in BOTH schemes.
   const css = await readFile(appAbs('src/global.css'), 'utf-8');
@@ -361,8 +476,60 @@ describe('T1 — mobile structural (mobile-only, create + add) [T1]', () => {
       it('mobile "app" — gluestack baked in (deps, provider default, mount, tokens)', async () => {
         await assertGluestackBakeIn(get(), 'app');
       });
+
+      it('mobile "app" — i18n surfaces derive from the manifest', async () => {
+        await assertMobileI18n(get(), 'app', ['en']);
+      });
     });
   }
+});
+
+describe('T1 — mobile i18n derivation at MORE THAN ONE locale [T1]', () => {
+  // Every scenario in the matrix is single-locale, so `supportedLocales: ['en']`
+  // and `['<the manifest>']` are indistinguishable there — a hardcoded default
+  // passes both. This is the only scaffold that can tell them apart, and it runs
+  // through BOTH entry points because the add path reads the locale block back
+  // off the manifest rather than receiving it as an argument.
+  const LOCALES = ['en', 'de', 'pt-BR'];
+  const i18n = { defaultLocale: 'en', locales: LOCALES };
+
+  let created: GeneratedScaffold;
+  let added: GeneratedScaffold;
+
+  beforeAll(async () => {
+    const scenario = getScenario('mobile-only');
+    created = await generateViaCreate(scenario, { generateLockfile: false, i18n });
+    added = await generateViaAdd(scenario, { generateLockfile: false, i18n });
+  }, 6 * 60_000);
+
+  afterAll(async () => {
+    if (created) await cleanupDir(created.scenarioDir);
+    if (added) await cleanupDir(added.scenarioDir);
+  });
+
+  for (const mode of ['create', 'add'] as const) {
+    it(`${mode}: three declared locales reach every derived surface`, async () => {
+      await assertMobileI18n(mode === 'create' ? created : added, 'app', LOCALES);
+    });
+  }
+
+  it('imports every emitted catalog into the generated runtime', async () => {
+    // A catalog on disk that nothing imports is a market that ships as English.
+    const instance = await readFile(
+      path.join(created.projectDir, 'mobile', 'app', 'src', 'utils', 'i18n', 'instance.ts'),
+      'utf-8',
+    );
+    for (const tag of LOCALES) {
+      expect(instance, `instance.ts does not import messages/${tag}.json`).toContain(
+        `../../../messages/${tag}.json`,
+      );
+    }
+    const locales = await readFile(
+      path.join(created.projectDir, 'mobile', 'app', 'src', 'utils', 'i18n', 'locales.ts'),
+      'utf-8',
+    );
+    expect(locales).toContain("SUPPORTED_LOCALES = ['en', 'de', 'pt-BR']");
+  });
 });
 
 describe('T1 — mobile per-instance structural (full-multi-stack, §6.7) [T1]', () => {
@@ -396,5 +563,13 @@ describe('T1 — mobile per-instance structural (full-multi-stack, §6.7) [T1]',
   it('each mobile instance passes the full structural contract', async () => {
     await assertMobileInstance(scaffold, 'rider');
     await assertMobileInstance(scaffold, 'driver');
+  });
+
+  it('each mobile instance gets its own derived i18n surfaces', async () => {
+    // Per-instance because catalogs and the plugin block are emitted per
+    // component: a fan-out that ran once for the first instance would leave the
+    // second with no catalogs and an English-only binary.
+    await assertMobileI18n(scaffold, 'rider', ['en']);
+    await assertMobileI18n(scaffold, 'driver', ['en']);
   });
 });
