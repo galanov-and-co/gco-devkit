@@ -12,7 +12,7 @@
  * no negative case, so no acceptance row reddens on a wrong URL here — the T1
  * base pairing test is what pins it.
  */ -%>
-<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 module.exports = {
   ci: {

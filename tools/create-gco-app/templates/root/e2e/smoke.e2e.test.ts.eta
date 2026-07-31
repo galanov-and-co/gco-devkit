@@ -1,4 +1,4 @@
-<% const components = it.components ?? []; -%>
+<% const components = it.components; -%>
 <% const frontend = components.find((c) => c.type === 'frontend'); -%>
 <% /* Follows the Astro `base`: sole frontend serves at `/`, otherwise `/<name>`. */ -%>
 <% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}`; -%>

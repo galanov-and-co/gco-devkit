@@ -4,7 +4,7 @@
  * non-2xx response rather than reporting zero violations against a 404 body.
  * It therefore follows the Astro `base` — see astro.config.ts.eta.
  */ -%>
-<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 {
   "urls": [

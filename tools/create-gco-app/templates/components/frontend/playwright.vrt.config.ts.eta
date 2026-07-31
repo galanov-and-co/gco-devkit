@@ -1,4 +1,4 @@
-<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const isSoleFrontend = frontendCount === 1; -%>
 import {
   createBaseConfig,

@@ -1,4 +1,4 @@
-<% const frontendCount = (it.components ?? []).filter((c) => c.type === 'frontend').length; -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 import { expect, test } from '@playwright/test';
 

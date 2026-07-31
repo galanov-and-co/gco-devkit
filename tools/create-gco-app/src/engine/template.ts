@@ -38,7 +38,17 @@ export interface TemplateContext {
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
-  components?: Component[];
+  /**
+   * The project's component graph as of THIS render.
+   *
+   * REQUIRED for the same reason `i18n` is: templates branch on it — the Astro
+   * `base` and `outDir` follow `components.filter(type === 'frontend').length`
+   * — and Eta stringifies a missing leaf as `undefined` rather than throwing, so
+   * an omitted graph silently selects the multi-frontend branch. A project with
+   * no components yet passes `[]`, which is a different statement from "not
+   * supplied"; `tsc` is what keeps the two apart.
+   */
+  components: Component[];
   databases?: DatabaseResource[];
   /**
    * Component-scoped rendering: resolved DatabaseResource entries bound to
