@@ -249,10 +249,12 @@ export function sanitiseProjectNameBase(basename: string): string {
  * Derives a Compose project name unique to this checkout: the sanitised directory basename
  * followed by a short digest of the checkout's absolute path.
  *
- * Two checkouts of one repository share a basename, so the basename alone — Compose's own default —
- * makes Compose treat them as a single project and share their containers, volumes, networks and
- * built image tags. The path digest is what separates them. It is deterministic, so `up` and `down`
- * resolve the same project, and so does a `docker compose` command typed by hand in either checkout.
+ * Two checkouts of one repository can share a basename — two clones under different parents do, and
+ * so do the per-runner `_work/<repo>/<repo>` checkouts of two self-hosted runners. The basename
+ * alone — Compose's own default — then makes Compose treat them as a single project and share their
+ * containers, volumes, networks and built image tags. The path digest is what separates them. It is
+ * deterministic, so `up` and `down` resolve the same project, and so does a `docker compose` command
+ * typed by hand in either checkout.
  */
 export function deriveProjectName(projectRoot: string): string {
   const absolutePath = path.resolve(projectRoot);
