@@ -8,6 +8,7 @@ import {
   ensureComposeProjectName,
   getComposeProjectNamePreflightWarning,
   readEnvValue,
+  resolveEffectiveProjectName,
   sanitiseProjectNameBase,
   upsertEnvPorts,
 } from '../src/index.js';
@@ -33,6 +34,8 @@ describe('deriveProjectName', () => {
     expect(first).toBe(second);
   });
 
+  // Not the guard on the digest: these two basenames already differ, so this passes with the
+  // digest removed. `separates two paths that share a basename` below is the discriminating one.
   it('is distinct for two checkouts of one repository', () => {
     const main = deriveProjectName('/Users/dev/code/gco-iam');
     const worktree = deriveProjectName('/Users/dev/code/gco-iam-worktree-feat-x');
@@ -166,6 +169,18 @@ describe('ensureComposeProjectName', () => {
     expect(fs.readFileSync(envPath, 'utf8')).toBe('COMPOSE_PROJECT_NAME=copied-from-elsewhere\n');
   });
 
+  it('does not warn about a quoted stored name that matches — Compose strips the quotes too', () => {
+    const envPath = path.join(tempDir, '.env');
+    fs.writeFileSync(envPath, 'COMPOSE_PROJECT_NAME="gco-iam-abc12345"\n');
+
+    const result = ensureComposeProjectName(envPath, 'gco-iam-abc12345');
+
+    expect(result.warning).toBeNull();
+    expect(result.written).toBe(false);
+    expect(result.projectName).toBe('gco-iam-abc12345');
+    expect(fs.readFileSync(envPath, 'utf8')).toBe('COMPOSE_PROJECT_NAME="gco-iam-abc12345"\n');
+  });
+
   it('treats an empty stored value as absent', () => {
     const envPath = path.join(tempDir, '.env');
     fs.writeFileSync(envPath, 'COMPOSE_PROJECT_NAME=\n');
@@ -228,6 +243,59 @@ describe('readEnvValue', () => {
     fs.writeFileSync(envPath, 'COMPOSE_PROJECT_NAME_SUFFIX=other\n');
 
     expect(readEnvValue(envPath, 'COMPOSE_PROJECT_NAME')).toBeNull();
+  });
+
+  it.each([
+    ['"double-quoted"', 'double-quoted'],
+    ["'single-quoted'", 'single-quoted'],
+    ['  "padded"  ', 'padded'],
+  ])('unquotes %s the way Compose does', (stored, expected) => {
+    const envPath = path.join(tempDir, '.env');
+    fs.writeFileSync(envPath, `COMPOSE_PROJECT_NAME=${stored}\n`);
+
+    expect(readEnvValue(envPath, 'COMPOSE_PROJECT_NAME')).toBe(expected);
+  });
+
+  it.each(['"unterminated', "mixed'", 'mid"dle', '"'])(
+    'leaves %s alone — only a matched surrounding pair is a quote',
+    (stored) => {
+      const envPath = path.join(tempDir, '.env');
+      fs.writeFileSync(envPath, `COMPOSE_PROJECT_NAME=${stored}\n`);
+
+      expect(readEnvValue(envPath, 'COMPOSE_PROJECT_NAME')).toBe(stored);
+    },
+  );
+
+  it('treats a quoted empty value as absent', () => {
+    const envPath = path.join(tempDir, '.env');
+    fs.writeFileSync(envPath, 'COMPOSE_PROJECT_NAME=""\n');
+
+    expect(readEnvValue(envPath, 'COMPOSE_PROJECT_NAME')).toBeNull();
+  });
+});
+
+describe('resolveEffectiveProjectName', () => {
+  it('returns the .env name when the environment sets nothing', () => {
+    expect(resolveEffectiveProjectName('gco-iam-abc12345', {})).toBe('gco-iam-abc12345');
+  });
+
+  it('lets an exported COMPOSE_PROJECT_NAME outrank .env, because Compose does', () => {
+    expect(
+      resolveEffectiveProjectName('gco-iam-abc12345', { COMPOSE_PROJECT_NAME: 'exported' }),
+    ).toBe('exported');
+  });
+
+  it.each(['', '   '])('ignores an environment value of %j', (value) => {
+    expect(resolveEffectiveProjectName('gco-iam-abc12345', { COMPOSE_PROJECT_NAME: value })).toBe(
+      'gco-iam-abc12345',
+    );
+  });
+
+  it('returns the name the override warning says wins, so the two never contradict', () => {
+    const env = { COMPOSE_PROJECT_NAME: 'shared' };
+
+    expect(getComposeProjectNamePreflightWarning('gco-iam-abc12345', env)).toContain('shared');
+    expect(resolveEffectiveProjectName('gco-iam-abc12345', env)).toBe('shared');
   });
 });
 
