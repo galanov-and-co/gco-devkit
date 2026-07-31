@@ -13,6 +13,7 @@ import { rm, readFile, stat, writeFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import ts from 'typescript';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
@@ -55,6 +56,16 @@ function makeTargetDir(): string {
     `cga-mobile-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
 }
+
+/** JSX attributes `core/rules/i18n.md` §2 classifies as user-facing. */
+const USER_FACING_JSX_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'accessibilityHint',
+  'accessibilityLabel',
+  'alt',
+  'aria-label',
+  'placeholder',
+  'title',
+]);
 
 const tempDirs: string[] = [];
 
@@ -477,13 +488,50 @@ describe('createProject — mobile component', () => {
     const screen = await readText(
       path.join(targetDir, 'mobile', 'app', 'src', 'app', 'index.tsx'),
     );
-    // i18n.md §2: every user-facing string resolves through the catalog. The
-    // four the template used to inline now come from `messages/<tag>.json`.
-    for (const copy of ['Welcome', 'Get started', 'to get started']) {
-      expect(screen, `screen still inlines "${copy}"`).not.toContain(`>${copy}<`);
+
+    // i18n.md §2: every user-facing string resolves through the catalog. PARSE
+    // the screen; do not grep it. A `not.toContain('>Welcome<')` needle passes
+    // on the very drift it guards (mobile/testing.md §5) — the pre-i18n body
+    // read `Edit <Text …>src/app/index.tsx</Text> to get started.`, whose
+    // trailing fragment is `> to get started.`: a SPACE after the `>`, which no
+    // `>to get started<` needle can ever match. Asserting on the JSX text nodes
+    // themselves also covers copy this template does not carry yet, which is
+    // what the Definition of Done ("no user-facing string literal") is about.
+    const sourceFile = ts.createSourceFile(
+      'index.tsx',
+      screen,
+      ts.ScriptTarget.Latest,
+      /* setParentNodes */ true,
+      ts.ScriptKind.TSX,
+    );
+    const literals: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxText(node) && node.text.trim() !== '') {
+        literals.push(node.text.trim());
+      }
+      // i18n.md §2 counts these attributes as user-facing too. `testID` is
+      // explicitly NOT one of them — it is developer-facing and must stay a
+      // literal, which is what the E2E assertion hangs off.
+      if (
+        ts.isJsxAttribute(node) &&
+        USER_FACING_JSX_ATTRIBUTES.has(node.name.getText(sourceFile)) &&
+        node.initializer !== undefined &&
+        ts.isStringLiteral(node.initializer)
+      ) {
+        literals.push(`${node.name.getText(sourceFile)}="${node.initializer.text}"`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    expect(literals, 'welcome screen holds a user-facing string literal').toEqual([]);
+
+    // …and every message it renders is actually looked up. Without these, a
+    // screen that dropped a string entirely would satisfy the assertion above.
+    for (const key of ['home.title', 'home.body', 'home.cta', 'home.apiCaption']) {
+      expect(screen, `screen does not resolve ${key} through the catalog`).toContain(
+        `t('${key}'`,
+      );
     }
-    expect(screen).toContain("t('home.title')");
-    expect(screen).toContain("t('home.cta')");
     // The E2E assertion hangs off identity, not copy.
     expect(screen).toContain('testID="welcome-heading"');
   });

@@ -76,6 +76,14 @@ export interface ProtectedSetDiff {
  * Directory names pruned wherever they occur. Every entry is a generated
  * artifact the scaffolded project gitignores — see the templates' `gitignore`
  * files.
+ *
+ * `messages` is deliberately ABSENT, and that absence is load-bearing: a mobile
+ * component's per-locale catalogs (`mobile/<name>/messages/<tag>.json`) are
+ * committed source, not build output, and no template gitignore names them — so
+ * they land INSIDE the protected set and a test that rewrites or deletes one
+ * fails the run. Adding `messages` here would silently unprotect translated
+ * content, which is the one kind of file in the scaffold that cannot be
+ * regenerated.
  */
 export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   // Never part of the scaffold's own sources.

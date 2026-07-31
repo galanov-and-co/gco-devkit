@@ -394,6 +394,19 @@ async function assertGluestackBakeIn(
     `${mode}: _layout.tsx must mount <GluestackUIProvider mode="system">`,
   ).toMatch(/<GluestackUIProvider\s+mode="system">/);
 
+  // (c2) the root layout CALLS useDeviceLocale() — the Android foreground
+  // locale re-read (tech-stack.md §1). Nothing else pins this line: the hook is
+  // unit-tested in isolation, so deleting the call keeps the unit suite, tsc,
+  // eslint and T1 green, and Maestro asserts on a settled tree — while the most
+  // expensive-to-find behaviour in the mobile i18n path silently stops working.
+  // `<I18nextProvider>` is deliberately NOT pinned: `i18n.use(initReactI18next)`
+  // already registers the instance as react-i18next's default, so that mount is
+  // redundant and its removal is not a regression. The hook call is.
+  expect(
+    layout,
+    `${mode}: _layout.tsx must call useDeviceLocale() — the Android foreground locale re-read`,
+  ).toMatch(/^\s*useDeviceLocale\(\);\s*$/m);
+
   // (d) global.css defines gluestack's semantic roles in BOTH schemes.
   const css = await readFile(appAbs('src/global.css'), 'utf-8');
   const rolesFor = (scheme: 'light' | 'dark'): string[] => {

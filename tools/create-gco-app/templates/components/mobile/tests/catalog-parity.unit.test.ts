@@ -48,11 +48,22 @@ describe('message catalogs', () => {
 
   it('gives every non-default catalog exactly the default key set', () => {
     const expected = keysOf(DEFAULT_LOCALE);
+    const compared: string[] = [];
     for (const tag of catalogTags()) {
       if (tag === DEFAULT_LOCALE) continue;
       // Equality, not `toContain`: a superset passes a "no missing keys" check
       // while carrying orphans, and a subset passes a "no orphans" one.
       expect({ tag, keys: keysOf(tag) }).toEqual({ tag, keys: expected });
+      compared.push(tag);
     }
+    // In the single-locale default this loop body runs ZERO times, so a green
+    // result here says nothing about parity — read it as "not yet load-bearing",
+    // not as "parity holds". Pinning the compared set to the declaration keeps
+    // that honest from the second market on: a loop that silently stops
+    // comparing (a catalog no longer read, a `continue` that swallows every tag)
+    // then fails instead of passing.
+    expect(compared.sort()).toEqual(
+      SUPPORTED_LOCALES.filter((tag) => tag !== DEFAULT_LOCALE).sort(),
+    );
   });
 });
