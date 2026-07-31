@@ -32,8 +32,7 @@
     "build": "tsc --project tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "pretest": "pnpm lint:tsc",
-    "test": "vitest run --config vitest.config.ts",
+    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
     "lint:tsc": "tsc --noEmit",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },

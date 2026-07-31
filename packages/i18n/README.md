@@ -142,7 +142,21 @@ Tests live beside their sources as `*.unit.test.ts`. `tsconfig.json` covers them
 `@ts-expect-error` assertions in `src/explicit-locale.unit.test.ts` are type-checked;
 `tsconfig.build.json` excludes them from `dist/`.
 
-`test` is preceded by `lint:tsc` on purpose. Those assertions live only in the type-check — a stray
-`@ts-expect-error` that stops erroring is a compile error and nothing else — and devkit CI runs
-`pnpm -r run build` and `pnpm -r run test`, never `lint:tsc`. Without the `pretest` hook the guard
-would exist locally and be absent from the pipeline it is meant to protect.
+`test` runs `lint:tsc` itself — `pnpm lint:tsc && vitest run` — rather than relying on a `pretest`
+hook, and that is deliberate twice over.
+
+The type-check has to be inside `test` at all because devkit CI runs only `pnpm -r --if-present run
+build` and `pnpm -r --if-present run test` (`.github/workflows/devkit-ci.yml`), never `lint:tsc`, and
+`build` compiles `tsconfig.build.json`, which excludes the test files. Outside `test`, the guard would
+exist locally and be absent from the pipeline it protects.
+
+It is inlined rather than hooked because of how this particular guard fails. The `@ts-expect-error`
+assertions in `src/explicit-locale.unit.test.ts` are directives that esbuild strips without checking,
+so vitest cannot see them: seed a locale default on any wrapper and `vitest run` alone still reports
+every test passing, while `tsc --noEmit` reports `TS2578`. A hook that silently stopped running would
+therefore turn the guard off with nothing going red — the exact silent-green failure this package
+exists to prevent. A `prebuild` hook that stopped running leaves a stale `dist/` and something
+eventually breaks; this one has no such backstop, so it does not get to depend on a default.
+
+(pnpm declines to run a `pre` hook when the main script already invokes it, so the inline form cannot
+double-run. `quality:local` does type-check twice, which costs about a second.)
