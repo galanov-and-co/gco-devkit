@@ -63,8 +63,15 @@ const ROOT_TEMPLATE_DIR = path.join(PACKAGE_ROOT, 'templates', 'root');
  *
  * Known blind spot: an entry here that LATER grows a base-dependent branch
  * stays green, because it already differs for its own reason. Nothing derives
- * that apart; `compose.yaml.eta` is the live candidate, since routing two
- * frontends needs a per-component path rule.
+ * that apart — the base is a function of the component list, so no control
+ * context isolates it.
+ *
+ * No worked example is given on purpose. `compose.yaml.eta` looks like the
+ * candidate and is not: `create.ts` renders it with `components: []` to emit
+ * the traefik-only base, and `scaffold/project-files/compose.ts` appends every
+ * frontend service afterwards — so this template's frontend loop never runs
+ * with a real graph, and its routing rule cannot rot in the way described.
+ * Check which surface is live before naming one here.
  */
 const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
   '.github/release-please-config.json.eta',
