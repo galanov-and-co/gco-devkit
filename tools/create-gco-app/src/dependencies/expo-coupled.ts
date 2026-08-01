@@ -110,8 +110,13 @@ const EXPO_PUBLISHER_GLOBS: readonly string[] = [
  * range). What must NOT happen is that override being silent, so
  * `expo-coupled.test.ts` asserts no member of this set matches an emitted glob:
  * a name added here that a glob already covers fails loudly instead.
+ *
+ * EXPORTED for that assertion, and only for it. The guard has to read THIS set —
+ * a hand-copied list in the test would go green on the one edit it exists to
+ * catch (a maintainer adding a glob-covered name here and nowhere else), which
+ * is the same defect it closes, one level up.
  */
-const GATED_TOOLING: ReadonlySet<string> = new Set([
+export const GATED_TOOLING: ReadonlySet<string> = new Set([
   'eslint',
   'jest',
   '@types/jest',

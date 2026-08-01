@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveExpoCoupledExemptions } from './expo-coupled.js';
+import { GATED_TOOLING, deriveExpoCoupledExemptions } from './expo-coupled.js';
 import { getDependencySources } from './sources.js';
 
 /**
@@ -20,14 +20,8 @@ const EXPO_GLOBS = ['@expo/*', '@react-native/*', 'expo', 'expo-*'];
 
 // MUST STAY GATED — absent from bundledNativeModules and never checked by
 // expo-doctor, so they keep the 7-day buffer (core/rules/mobile/security.md §5).
-const GATED_TOOLING = [
-  'eslint',
-  'jest',
-  '@types/jest',
-  '@types/react',
-  '@testing-library/react-native',
-  'react-test-renderer',
-];
+// IMPORTED, never re-listed: a copy here would leave every assertion below green
+// when the real set in `expo-coupled.ts` is the only thing edited.
 
 // The first-party glob is emitted alongside the derived list rather than by it
 // (`minimumReleaseAgeExclude: ['@galanov-and-co/*', ...exemptions]`, pinned in
@@ -261,7 +255,7 @@ describe('deriveExpoCoupledExemptions — classifier contract (synthetic)', () =
 
   it('keeps gated tooling/test packages OUT even though they sit in catalog:mobile', () => {
     const exempt = deriveExpoCoupledExemptions(
-      Object.fromEntries(GATED_TOOLING.map((n) => [n, '1.0.0'])),
+      Object.fromEntries([...GATED_TOOLING].map((n) => [n, '1.0.0'])),
       {},
     );
     expect(exempt).toEqual([]);
