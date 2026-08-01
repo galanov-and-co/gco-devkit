@@ -70,6 +70,15 @@ const TILDE = /^~(\d+)\.(\d+)\.(\d+)$/;
  *   only because its MINOR differed; a same-minor floor move is invisible
  *   without this comparison, and both `expo-constants` and `expo-updates`
  *   already carry same-minor floor moves in the live manifest.
+ *
+ * KNOWN BOUNDARY, fail-closed: a **caret** blessing is not modelled and falls to
+ * literal string equality. The manifest carries two (`@expo/vector-icons`,
+ * `react-native-bootsplash`) and neither is a `catalog:mobile` key today. If a
+ * future SDK moves one into the catalog, `expo install --fix`'s own output gets
+ * flagged even where expo-doctor would accept it. That is the safe direction and
+ * it self-resolves — the failure message already says to keep Expo's spec SHAPE,
+ * so copying the caret across clears it. Model carets here only if that becomes
+ * routine; do not loosen the comparison to make one pass.
  */
 function isAdmissible(catalog: string, blessed: string): boolean {
   const blessedTilde = TILDE.exec(blessed);

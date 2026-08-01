@@ -231,11 +231,30 @@ describe('findNativeSpecMismatches — classifier contract (synthetic)', () => {
     expect(mismatch).toMatchObject({ name: 'native-ranged', catalog: '1.2.0', blessed: '~1.2.8' });
   });
 
-  it('compares the floor numerically, not lexicographically', () => {
-    // '10' < '9' as strings, so a string compare would flag this valid pin.
+  // A string compare gets the 9-vs-10 pair wrong in BOTH directions, and only
+  // one of them is noisy. These are two separate tests on purpose: in one test
+  // the loud assertion runs first and short-circuits, so the quiet one could
+  // never be the assertion that reports — and the quiet one is the dangerous
+  // one. Of an asymmetric pair, the silent branch earns its own test.
+
+  it('compares the floor numerically — a valid high patch is not flagged', () => {
+    // Loud direction: '1.2.10' < '1.2.9' as strings, so a string compare FLAGS
+    // a valid pin. Wrong, but wrong in the direction someone investigates.
     expect(
       findNativeSpecMismatches({ 'native-ranged': '1.2.10' }, { 'native-ranged': '~1.2.9' }),
+      '1.2.10 is above the ~1.2.9 floor and must be accepted',
     ).toEqual([]);
+  });
+
+  it('compares the floor numerically — a below-floor patch is still flagged', () => {
+    // Silent direction: '1.2.9' >= '1.2.10' as strings, so a string compare
+    // ACCEPTS a pin below the blessed floor — reopening M1 exactly, with
+    // nothing to notice. This is the assertion that inverts if the comparison
+    // ever loses its Number() coercion.
+    expect(
+      findNativeSpecMismatches({ 'native-ranged': '1.2.9' }, { 'native-ranged': '~1.2.10' }),
+      '1.2.9 is BELOW the ~1.2.10 floor and must be flagged',
+    ).toHaveLength(1);
   });
 
   it('accepts an exact pin AT or ABOVE the blessed floor', () => {
