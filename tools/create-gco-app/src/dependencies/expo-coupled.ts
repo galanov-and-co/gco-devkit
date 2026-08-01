@@ -95,6 +95,21 @@ const EXPO_PUBLISHER_GLOBS: readonly string[] = [
  * never checks them, so they MUST keep the maturity buffer. None of these match
  * the coupled patterns below — this explicit denylist documents the contract and
  * guards against a future coupled-looking rename silently slipping the gate.
+ *
+ * A PUBLISHER GLOB WINS OVER THIS DENYLIST. `isExpoCoupled` short-circuits here,
+ * so a name listed above is never emitted as an exact entry — but pnpm matches
+ * the emitted `EXPO_PUBLISHER_GLOBS` per name at install time, and a package
+ * inside one of those namespaces is exempt whether or not it is also named here.
+ * `@react-native/jest-preset` is exactly that case: test tooling by nature,
+ * exempt in practice because `@react-native/*` is globbed. That is acceptable
+ * because the globbing test is about the PUBLISHER, not about what the package
+ * does — only Meta can publish into `@react-native/`, its members ship in
+ * lockstep with `react-native`, and there is no version of one that is fresh for
+ * a different reason than its parent's (gating it merely fails the install:
+ * `jest-expo@57.0.3` requires `^0.86.2`, and `0.86.2` is the only version in
+ * range). What must NOT happen is that override being silent, so
+ * `expo-coupled.test.ts` asserts no member of this set matches an emitted glob:
+ * a name added here that a glob already covers fails loudly instead.
  */
 const GATED_TOOLING: ReadonlySet<string> = new Set([
   'eslint',

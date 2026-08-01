@@ -29,6 +29,17 @@ const GATED_TOOLING = [
   'react-test-renderer',
 ];
 
+// The first-party glob is emitted alongside the derived list rather than by it
+// (`minimumReleaseAgeExclude: ['@galanov-and-co/*', ...exemptions]`, pinned in
+// `mobile.integration.test.ts`), so glob coverage has to be judged over both.
+const FIRST_PARTY_GLOB = '@galanov-and-co/*';
+
+/** pnpm matches `minimumReleaseAgeExclude` entries per name; `*` spans any run. */
+function matchesGlob(name: string, glob: string): boolean {
+  const pattern = glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${pattern}$`).test(name);
+}
+
 // Expo-coupled BUT also present in the default catalog, so they are NOT exempt
 // (pnpm's minimumReleaseAgeExclude is global by name — exempting them would strip
 // the buffer from the default catalog's copy). Exact-pinned, so this is a no-op.
@@ -122,6 +133,27 @@ describe('deriveExpoCoupledExemptions — over the live source catalogs', () => 
     for (const name of SHARED_WITH_DEFAULT) {
       expect(catalog, `${name} must exist in the default catalog`).toHaveProperty(name);
       expect(expoCoupledExemptions, `${name} must NOT be exempt (shared)`).not.toContain(name);
+    }
+  });
+
+  it('no gated-tooling name is swallowed by an emitted glob', async () => {
+    const { expoCoupledExemptions } = await getDependencySources();
+    const globs = [
+      ...expoCoupledExemptions.filter((entry) => entry.includes('*')),
+      FIRST_PARTY_GLOB,
+    ];
+    // The `not.toContain` assertions above cannot see this: a glob-covered name
+    // never appears literally in the list, so a glob that swallowed `eslint` or
+    // `jest` would leave them green while the package lost its 7-day buffer —
+    // pnpm matches these per name, so glob coverage IS exemption, and it
+    // overrides GATED_TOOLING (`expo-coupled.ts` documents why that override is
+    // acceptable for `@react-native/jest-preset`, the one package it reaches).
+    for (const name of GATED_TOOLING) {
+      const covering = globs.filter((glob) => matchesGlob(name, glob));
+      expect(
+        covering,
+        `${name} must keep the maturity buffer, but it is exempted by ${covering.join(', ')}`,
+      ).toEqual([]);
     }
   });
 
