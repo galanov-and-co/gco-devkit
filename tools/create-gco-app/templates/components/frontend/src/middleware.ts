@@ -1,0 +1,63 @@
+import { defineMiddleware } from 'astro:middleware';
+
+import { paraglideMiddleware } from '@/paraglide/server.js';
+
+/**
+ * Resolve the request's locale for the message runtime.
+ *
+ * ## Why this file is not optional
+ *
+ * Astro's `i18n` config routes the REQUEST — it decides that `/de/` exists and
+ * sets `Astro.currentLocale`. It tells Paraglide nothing. Without this
+ * middleware every message function falls through to `baseLocale`, and the
+ * result is a **green build that ships an all-English "German" site**: correct
+ * URLs, correct `<html lang="de">`, English copy, no warning anywhere. Nothing
+ * in `astro build`, `astro check` or `seo:check` reports it, which is why its
+ * presence — and the `strategy` order in `astro.config.ts` that it depends on —
+ * is pinned by a scaffolder test rather than left to the build.
+ *
+ * `paraglideMiddleware` runs the rest of the request inside an async-local
+ * store holding the resolved locale, so `getLocale()` is correct for every
+ * message call underneath it, including those inside island components rendered
+ * on the server. Islands re-resolve the locale independently once hydrated —
+ * from the URL, via `urlPatterns` — so both halves have to be right.
+ *
+ * Runs in both frontend modes. In `static` it executes at build time, once per
+ * prerendered page; in `ssr-workers` it executes per request.
+ *
+ * ## Three shapes that look right and are not
+ *
+ * All three are silent. None fails a build; two of them fail every page.
+ *
+ * 1. `next(request)` — the form the inlang docs show. Paraglide hands the
+ *    resolver a DELOCALIZED request (`/de/` rewritten to the canonical `/`), for
+ *    frameworks whose route tree is not locale-prefixed. Astro's is: feeding
+ *    that URL back into `next()` asks Astro for a route that does not exist and
+ *    **every page in the build comes out as Astro's 404 page**, exit code 0. Call
+ *    `next()` with no argument and let Astro keep the route it already matched.
+ *
+ * 2. Passing `context.request` unconditionally. Paraglide reads
+ *    `Sec-Fetch-Dest` off the headers, and on a prerendered page
+ *    `Astro.request.headers` does not exist — so every page logs a warning
+ *    advising `export const prerender = false`, which for a static frontend is
+ *    advice straight off a cliff. A prerendered route has no real request, and
+ *    the `url` strategy needs nothing but the URL, so synthesize one. An
+ *    SSR request keeps its real headers, which is what a later cookie or
+ *    `Accept-Language` strategy would need.
+ *
+ * 3. Letting Paraglide read the locale off `context.url`. It cannot: under
+ *    `i18n.fallback` with `fallbackType: 'rewrite'`, a locale with no pages of
+ *    its own is SERVED FROM the default locale's page, and `Astro.url` is the
+ *    rewrite TARGET. On `/de/` it reads `/en/` while `Astro.currentLocale` — the
+ *    correct answer — reads `de`. Paraglide then resolves `en` and the German
+ *    page ships in English, which is precisely the failure this file exists to
+ *    prevent, reintroduced from the other side. `originPathname` is the request
+ *    as it arrived, before any rewrite, and is what `effectiveRequestUrl` must
+ *    carry.
+ */
+export const onRequest = defineMiddleware((context, next) => {
+  const request = context.isPrerendered ? new Request(context.url) : context.request;
+  const effectiveRequestUrl = new URL(context.originPathname, context.url);
+
+  return paraglideMiddleware(request, () => next(), { effectiveRequestUrl });
+});

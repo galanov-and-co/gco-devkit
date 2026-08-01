@@ -1,0 +1,246 @@
+/**
+ * T1 structural — the frontend message runtime is wired, and wired in the one
+ * order that works.
+ *
+ * Every assertion here guards a failure that a BUILD CANNOT SEE. That is the
+ * whole reason this file exists at T1 rather than being left to T3:
+ *
+ *  1. **`src/middleware.ts` missing.** Astro's `i18n` config routes the request
+ *     and sets `Astro.currentLocale`; it tells Paraglide nothing. Without the
+ *     middleware every message resolves to `baseLocale` and the project ships a
+ *     **green build of an all-English "German" site** — right URLs, right
+ *     `<html lang>`, wrong copy, no warning from `astro build`, `astro check`
+ *     or `seo:check`.
+ *
+ *  2. **`strategy` reordered.** `globalVariable` must precede `baseLocale`. A
+ *     static build has no request, so `setLocale()` needs somewhere to put the
+ *     locale; with `baseLocale` ahead of it, every prerendered page resolves to
+ *     the default locale whatever its route says. Same silence.
+ *
+ *  3. **`urlPatterns` not following the base.** Paraglide's default pattern
+ *     reads the locale from the FIRST path segment, which is the base on a
+ *     project with two or more frontends. Green build, correct server-rendered
+ *     shell, and every island hydrating in the base locale.
+ *
+ *  4. **An inlang plugin loaded from a CDN URL.** The documented form is a
+ *     build-time fetch of executable code from outside the lockfile, outside
+ *     `minimumReleaseAge` and outside `scan:osv`.
+ *
+ *  5. **The home page at `src/pages/index.astro`.** Under
+ *     `prefixDefaultLocale: true` a root-level page occupies route `/`, which
+ *     Astro localizes into `/<locale>/` for every declared locale — and those
+ *     win over the real pages, so every locale serves the root file's body.
+ *     Measured on Astro 7.1.3; the build stays green and logs a soft warning.
+ *
+ * Render-only (no install). Sweeps every scenario that has a frontend, on both
+ * entry points, because `addComponent` renders a component against the graph as
+ * it stood when it was added and `createProject` scaffolds THROUGH it.
+ */
+
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  cleanupDir,
+  generateViaAdd,
+  generateViaCreate,
+  SCENARIOS,
+  type GeneratedScaffold,
+  type Scenario,
+} from '../harness/index.js';
+
+/** The locale-resolution order Paraglide is configured with. */
+const REQUIRED_STRATEGY = ['url', 'globalVariable', 'baseLocale'];
+
+function frontendsOf(scenario: Scenario): { name: string; dir: string }[] {
+  return scenario.components
+    .filter((c) => c.type === 'frontend')
+    .map((c) => ({ name: c.name, dir: path.join('frontend', c.name) }));
+}
+
+async function read(scaffold: GeneratedScaffold, ...parts: string[]): Promise<string> {
+  return readFile(path.join(scaffold.projectDir, ...parts), 'utf-8');
+}
+
+function exists(scaffold: GeneratedScaffold, ...parts: string[]): boolean {
+  return existsSync(path.join(scaffold.projectDir, ...parts));
+}
+
+/**
+ * Parse the `strategy` array out of a generated `astro.config.ts`, in order.
+ *
+ * Throws rather than returning `undefined` for an absent key: a parser that
+ * yields `undefined` turns "the template stopped emitting `strategy`" into a
+ * passing test whose expectation happens to be `undefined` too.
+ */
+function parseStrategy(source: string, label: string): string[] {
+  const match = /strategy: \[([^\]]*)\]/.exec(source);
+  if (!match) throw new Error(`${label}: astro.config.ts declares no \`strategy\``);
+
+  return match[1]!
+    .split(',')
+    .map((entry) => entry.trim().replace(/^'|'$/g, ''))
+    .filter((entry) => entry.length > 0);
+}
+
+/** The `basePrefix` handed to `localeUrlPatterns`, or throw. */
+function parseBasePrefix(source: string, label: string): string {
+  const match = /basePrefix: '([^']*)'/.exec(source);
+  if (!match) {
+    throw new Error(
+      `${label}: astro.config.ts passes no \`basePrefix\` to localeUrlPatterns — ` +
+        'Paraglide is then reading the locale from the base segment',
+    );
+  }
+  return match[1]!;
+}
+
+/** The Astro `base`, or throw. */
+function parseBase(source: string, label: string): string {
+  const match = /^\s*base: '([^']*)',$/m.exec(source);
+  if (!match) throw new Error(`${label}: astro.config.ts declares no \`base\``);
+  return match[1]!;
+}
+
+interface SpecI18n {
+  defaultLocale: string;
+  locales: string[];
+}
+
+async function readDeclaredLocales(scaffold: GeneratedScaffold): Promise<SpecI18n> {
+  const spec = JSON.parse(await read(scaffold, '.gco.spec.json')) as { i18n: SpecI18n };
+  return spec.i18n;
+}
+
+describe('T1 — the frontend message runtime is wired, in the order that works [T1]', () => {
+  const created = new Map<string, GeneratedScaffold>();
+  const added = new Map<string, GeneratedScaffold>();
+
+  beforeAll(async () => {
+    for (const scenario of SCENARIOS) {
+      if (frontendsOf(scenario).length === 0) continue;
+      created.set(scenario.slug, await generateViaCreate(scenario, { generateLockfile: false }));
+      added.set(scenario.slug, await generateViaAdd(scenario, { generateLockfile: false }));
+    }
+  }, 900_000);
+
+  afterAll(async () => {
+    for (const scaffold of [...created.values(), ...added.values()]) {
+      await cleanupDir(scaffold.scenarioDir);
+    }
+  });
+
+  for (const scenario of SCENARIOS) {
+    const frontends = frontendsOf(scenario);
+    if (frontends.length === 0) continue;
+
+    for (const mode of ['create', 'add'] as const) {
+      it(`${scenario.slug} (${mode}): every frontend has middleware, in-order strategy, and base-aware patterns`, async () => {
+        const scaffold = (mode === 'create' ? created : added).get(scenario.slug)!;
+        expect(scaffold.mode).toBe(mode);
+        const { defaultLocale, locales } = await readDeclaredLocales(scaffold);
+
+        const asserted: string[] = [];
+        for (const frontend of frontends) {
+          const label = `${scenario.slug} (${mode}) ${frontend.dir}`;
+
+          // 1. The middleware exists and is the Paraglide one.
+          expect(
+            exists(scaffold, frontend.dir, 'src', 'middleware.ts'),
+            `${label}: no src/middleware.ts — every message would resolve to the base locale, with a green build`,
+          ).toBe(true);
+          expect(
+            await read(scaffold, frontend.dir, 'src', 'middleware.ts'),
+            `${label}: middleware.ts does not call paraglideMiddleware`,
+          ).toContain('paraglideMiddleware');
+
+          const config = await read(scaffold, frontend.dir, 'astro.config.ts');
+
+          // 2. Strategy order, asserted as an ORDERED array. A membership check
+          //    would pass on the reordering this exists to catch.
+          const strategy = parseStrategy(config, label);
+          expect(strategy, `${label}: strategy order`).toEqual(REQUIRED_STRATEGY);
+          expect(
+            strategy.indexOf('globalVariable'),
+            `${label}: globalVariable must precede baseLocale`,
+          ).toBeLessThan(strategy.indexOf('baseLocale'));
+
+          // 3. `urlPatterns` follows the base — the third key of the base
+          //    lockstep, alongside `base` and `outDir`.
+          const base = parseBase(config, label);
+          const expectedPrefix = base === '/' ? '' : `${base.replace(/^\//, '')}/`;
+          expect(parseBasePrefix(config, label), `${label}: basePrefix follows base`).toBe(
+            expectedPrefix,
+          );
+
+          // 4. inlang plugins come from node_modules, never a CDN.
+          const settings = JSON.parse(
+            await read(scaffold, frontend.dir, 'project.inlang', 'settings.json'),
+          ) as { baseLocale: string; locales: string[]; modules: string[] };
+
+          expect(settings.modules.length, `${label}: settings.json loads no plugin`).toBeGreaterThan(
+            0,
+          );
+          for (const module of settings.modules) {
+            expect(module, `${label}: inlang module must be a local path, not a URL`).toMatch(
+              /^\.\/node_modules\//,
+            );
+          }
+
+          // 5. The locale declaration is the manifest's, not a second opinion.
+          expect(settings.baseLocale, `${label}: settings.json baseLocale`).toBe(defaultLocale);
+          expect([...settings.locales].sort(), `${label}: settings.json locales`).toEqual(
+            [...locales].sort(),
+          );
+
+          // 6. One catalog per declared locale, at the component root.
+          for (const locale of locales) {
+            expect(
+              exists(scaffold, frontend.dir, 'messages', `${locale}.json`),
+              `${label}: no messages/${locale}.json`,
+            ).toBe(true);
+          }
+
+          // 7. Pages live under the default locale, and NOT at the pages root.
+          expect(
+            exists(scaffold, frontend.dir, 'src', 'pages', defaultLocale, 'index.astro'),
+            `${label}: no src/pages/${defaultLocale}/index.astro`,
+          ).toBe(true);
+          expect(
+            exists(scaffold, frontend.dir, 'src', 'pages', defaultLocale, '_index.meta.ts'),
+            `${label}: the localized page lost its co-located OG metadata`,
+          ).toBe(true);
+          expect(
+            exists(scaffold, frontend.dir, 'src', 'pages', 'index.astro'),
+            `${label}: src/pages/index.astro is back — Astro localizes route "/" into every ` +
+              'locale and those routes win, so every locale would serve this file',
+          ).toBe(false);
+
+          // 8. The root is a static asset instead, so it cannot collide.
+          expect(
+            exists(scaffold, frontend.dir, 'public', 'index.html'),
+            `${label}: no public/index.html — the site root would 404`,
+          ).toBe(true);
+
+          asserted.push(frontend.dir);
+        }
+
+        // Denominator: the loop is vacuous if the scenario lost its frontends.
+        expect(asserted).toHaveLength(frontends.length);
+      });
+    }
+  }
+
+  it('the sweep covers both base branches', () => {
+    // A base-blind `urlPatterns` is only reproducible where the base is not the
+    // root, so a matrix edit that dropped every multi-frontend scenario would
+    // quietly reduce assertion 3 to a tautology.
+    expect(SCENARIOS.filter((s) => frontendsOf(s).length === 1).map((s) => s.slug)).toContain(
+      'frontend-only',
+    );
+    expect(SCENARIOS.filter((s) => frontendsOf(s).length >= 2).map((s) => s.slug)).toContain(
+      'multi-frontend',
+    );
+  });
+});

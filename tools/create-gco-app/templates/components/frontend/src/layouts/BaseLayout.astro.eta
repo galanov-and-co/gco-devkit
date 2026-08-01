@@ -1,6 +1,7 @@
 ---
 import { SEO } from 'astro-seo';
-import { formatTitle, createWebPageSchema, getOGImagePath } from '../utils/seo.ts';
+import { formatTitle, createWebPageSchema, getOGImagePath, basePath } from '../utils/seo.ts';
+import { LOCALES } from '../i18n/locales.ts';
 import '../styles/global.css';
 import pkg from '#pkg';
 
@@ -23,7 +24,8 @@ const {
 } = Astro.props;
 
 // Generate OG image path automatically if not provided
-const resolvedOGImage = ogImage || getOGImagePath({ url: Astro.url, site: Astro.site });
+const resolvedOGImage =
+  ogImage || getOGImagePath({ url: Astro.url, site: Astro.site, locales: LOCALES });
 
 // Format title with site name
 const formattedTitle = formatTitle(title, pkg.config.PROJECT_NAME || '<%= it.componentName %>');
@@ -44,7 +46,7 @@ if (structuredData === 'WebPage') {
     publisher: {
       name: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
       url: siteUrl,
-      logo: `${siteUrl}${import.meta.env.BASE_URL}logo.svg`,
+      logo: `${siteUrl}${basePath()}logo.svg`,
     },
   });
 }
@@ -54,21 +56,12 @@ if (structuredData === 'WebPage') {
 <html lang="en">
   <!--suppress HtmlRequiredTitleElement -->
   <head>
-    <link
-      rel="icon"
-      type="image/png"
-      href={`${import.meta.env.BASE_URL}favicon-96x96.png`}
-      sizes="96x96"
-    />
-    <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
-    <link rel="shortcut icon" href={`${import.meta.env.BASE_URL}favicon.ico`} />
-    <link
-      rel="apple-touch-icon"
-      sizes="180x180"
-      href={`${import.meta.env.BASE_URL}apple-touch-icon.png`}
-    />
+    <link rel="icon" type="image/png" href={`${basePath()}favicon-96x96.png`} sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href={`${basePath()}favicon.svg`} />
+    <link rel="shortcut icon" href={`${basePath()}favicon.ico`} />
+    <link rel="apple-touch-icon" sizes="180x180" href={`${basePath()}apple-touch-icon.png`} />
     <meta name="apple-mobile-web-app-title" content="<%= it.componentName %>" />
-    <link rel="manifest" href={`${import.meta.env.BASE_URL}site.webmanifest`} />
+    <link rel="manifest" href={`${basePath()}site.webmanifest`} />
 
     <SEO
       charset="utf-8"
@@ -119,9 +112,9 @@ if (structuredData === 'WebPage') {
           {
             rel: 'icon',
             type: 'image/svg+xml',
-            href: `${import.meta.env.BASE_URL}favicon.svg`,
+            href: `${basePath()}favicon.svg`,
           },
-          { rel: 'sitemap', href: `${import.meta.env.BASE_URL}sitemap-index.xml` },
+          { rel: 'sitemap', href: `${basePath()}sitemap-index.xml` },
         ],
       }}
     />

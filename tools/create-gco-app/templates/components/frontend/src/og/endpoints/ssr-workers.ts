@@ -3,6 +3,7 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 
 import pkg from '#pkg';
+import { DEFAULT_LOCALE, LOCALES } from '@/i18n/locales.ts';
 import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_WIDTH } from '@/og/shared/og-config.ts';
 import { buildOGImageHTML } from '@/og/shared/og-template.ts';
@@ -63,7 +64,10 @@ export const GET: APIRoute = async ({ params, request, site }) => {
   const route = params['route'] ?? 'index';
 
   // Resolve the route to its page metadata source at runtime.
-  const result = resolvePageKey(route, sources);
+  const result = resolvePageKey(route, sources, {
+    defaultLocale: DEFAULT_LOCALE,
+    locales: LOCALES,
+  });
 
   const metadata = getOGPageMetadata(route, result?.source ?? {}, pkg.config);
 

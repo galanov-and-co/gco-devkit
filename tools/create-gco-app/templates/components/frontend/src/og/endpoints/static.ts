@@ -7,11 +7,12 @@ import satori from 'satori';
 import { html } from 'satori-html';
 
 import pkg from '#pkg';
+import { DEFAULT_LOCALE, LOCALES } from '@/i18n/locales.ts';
 import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_WIDTH } from '@/og/shared/og-config.ts';
 import { loadBundledFonts } from '@/og/shared/og-fonts.ts';
 import { buildOGImageHTML } from '@/og/shared/og-template.ts';
-import { routeKeyFromGlobKey } from '@/og/shared/resolve-page-key.ts';
+import { ogStaticPathEntries } from '@/og/shared/resolve-page-key.ts';
 import { type PageMetaSource, getOGPageMetadata } from '@/utils/og-image-options.ts';
 
 /**
@@ -46,13 +47,16 @@ assertEveryAstroPageHasMeta(
 );
 
 export const getStaticPaths: GetStaticPaths = () => {
-  return Object.entries(sources).map(([globKey, source]) => {
-    const route = routeKeyFromGlobKey(globKey);
-    return {
+  // Route keys are LOCALE-STRIPPED and deduped: one image per page, shared by
+  // every locale that page is served in. Keying on the raw glob key instead
+  // emits `/og/en.png` only, while every locale's `og:image` tag points at
+  // `/og/<its-locale>.png` — a 404 on each one, with `seo:check` still green.
+  return ogStaticPathEntries(sources, { defaultLocale: DEFAULT_LOCALE, locales: LOCALES }).map(
+    ({ route, source }) => ({
       params: { route },
       props: { source, route },
-    };
-  });
+    }),
+  );
 };
 
 export const GET: APIRoute = async ({ props }) => {

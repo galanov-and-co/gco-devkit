@@ -8,6 +8,8 @@
     "STAGING_SITE_URL": "https://staging.<%= it.domain %>"
   },
   "scripts": {
+    "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
+    "prepare": "pnpm i18n:compile",
     "dev": "dotenv -- astro dev",
     "build": "dotenv -- astro build",
     "build:staging": "dotenv -- astro build --mode staging",
@@ -54,6 +56,10 @@
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
+    "@inlang/paraglide-js": "catalog:",
+    "@inlang/paraglide-js-react": "catalog:",
+    "@inlang/paraglide-js-svelte": "catalog:",
+    "@inlang/plugin-message-format": "catalog:",
     "@playwright/test": "catalog:",
     "@resvg/resvg-js": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",

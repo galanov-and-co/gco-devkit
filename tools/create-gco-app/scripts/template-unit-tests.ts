@@ -75,4 +75,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
     'imports `@testing-library/svelte` and a `.svelte` component — needs the ' +
     'svelte plugin and a jsdom environment, not just the packages',
+  'templates/components/frontend/src/i18n/compiled-messages.unit.test.ts':
+    'imports `@/paraglide/messages.js`, which does not exist until the ' +
+    "generated project's `pnpm i18n:compile` runs — the whole point of the " +
+    'test is that the compiler can succeed and emit nothing',
 };

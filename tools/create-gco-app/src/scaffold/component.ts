@@ -70,6 +70,36 @@ function isLocaleFanout(relPath: string): boolean {
   return path.basename(relPath).startsWith(`${LOCALE_FANOUT_TOKEN}.`);
 }
 
+/**
+ * Path SEGMENT token replaced by the project's `i18n.defaultLocale`.
+ *
+ * `templates/components/frontend/src/pages/__defaultLocale__/` →
+ * `src/pages/en/`. Astro's `prefixDefaultLocale: true` expects the authored
+ * pages under a directory named for the default locale, and that name is a
+ * manifest value, so the template tree cannot spell it.
+ *
+ * Distinct from `__locale__`, and deliberately so: that one is a FAN-OUT (one
+ * template, N emitted files, one per declared locale) and this one is a RENAME
+ * (one template, one emitted file, under a directory the manifest names). The
+ * default locale's pages are the only pages that exist as source; every other
+ * locale's routes come from Astro's `i18n.fallback` rewrite, so fanning pages
+ * out per locale would emit N copies of a page N-1 of which nothing routes to.
+ */
+const DEFAULT_LOCALE_TOKEN = '__defaultLocale__';
+
+/**
+ * Substitute `__defaultLocale__` path segments with the project's default
+ * locale. Segment-exact — a file merely CONTAINING the token in its name is not
+ * a match, so the token can never be half-applied inside a longer name.
+ */
+function applyDefaultLocaleToken(relPath: string, defaultLocale: string): string {
+  if (!relPath.includes(DEFAULT_LOCALE_TOKEN)) return relPath;
+  return relPath
+    .split('/')
+    .map((segment) => (segment === DEFAULT_LOCALE_TOKEN ? defaultLocale : segment))
+    .join('/');
+}
+
 export interface ScaffoldResult {
   /** Files written to the component directory (relative to project root) */
   componentFiles: string[];
@@ -94,7 +124,10 @@ export async function scaffoldComponent(
 
   for (const relPath of allFiles) {
     const srcPath = path.join(templateDir, relPath);
-    const destRelPath = templateDestPath(relPath);
+    const destRelPath = applyDefaultLocaleToken(
+      templateDestPath(relPath),
+      context.i18n.defaultLocale,
+    );
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
@@ -213,7 +246,10 @@ export async function rescaffoldComponentEtaFiles(
       );
     }
 
-    const destRelPath = templateDestPath(relPath);
+    const destRelPath = applyDefaultLocaleToken(
+      templateDestPath(relPath),
+      context.i18n.defaultLocale,
+    );
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
@@ -250,7 +286,10 @@ export async function rescaffoldComponentEta(
     if (isLocaleFanout(relPath)) continue;
 
     const srcPath = path.join(templateDir, relPath);
-    const destRelPath = templateDestPath(relPath);
+    const destRelPath = applyDefaultLocaleToken(
+      templateDestPath(relPath),
+      context.i18n.defaultLocale,
+    );
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });

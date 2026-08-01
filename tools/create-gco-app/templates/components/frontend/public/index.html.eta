@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  The site root. A STATIC ASSET, not an Astro route — and that is the whole
+  point of the file.
+
+  `astro.config.ts` sets `i18n.routing.prefixDefaultLocale: true`, under which
+  every URL carries a locale and Astro localizes any route at `/` into
+  `/<locale>/` for every declared locale. A `src/pages/index.astro` therefore
+  overwrites the real localized pages, and so does the redirect route
+  `redirectToDefaultLocale: true` injects. Anything under `public/` is copied
+  verbatim into the build output and never enters routing, so it can hold the
+  root without touching them.
+
+  This sends everyone to the default locale, which is NOT locale negotiation:
+  `core/rules/i18n.md` §8 puts negotiation at the site root, in front of the
+  origin, reading `Accept-Language` and any stored preference. That belongs to
+  the edge router, and this file is what it replaces. `noindex` is here so the
+  interim stub never competes with the real pages in a search index.
+-->
+<html lang="<%= it.i18n.defaultLocale %>">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content="0; url=./<%= it.i18n.defaultLocale %>/" />
+    <link rel="canonical" href="./<%= it.i18n.defaultLocale %>/" />
+    <title><%= it.componentName %></title>
+  </head>
+  <body>
+    <a href="./<%= it.i18n.defaultLocale %>/">Continue to <%= it.componentName %></a>
+  </body>
+</html>

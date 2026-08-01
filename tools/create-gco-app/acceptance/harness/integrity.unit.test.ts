@@ -356,13 +356,16 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
   });
 
   it('pins how each category-2 tail is justified', async () => {
-    // The two tails earn their exclusion differently, and conflating them hides
-    // a regression. Pin both so a change to either is visible:
+    // The three tails earn their exclusion differently, and conflating them
+    // hides a regression. Pin each so a change to any is visible:
     //  - `pkg/api` is SHIPPED committed and regenerated in place by `make
     //    openapi-codegen`, so it would show up as `changed`.
     //  - `src/generated` is NOT shipped; `openapi:codegen` creates it during
     //    the run (worker orval output, mobile react-query client), so it would
     //    show up as `added`.
+    //  - `src/paraglide` is NOT shipped either, and is created by more than a
+    //    check: the frontend's `prepare` compiles it after every install, and
+    //    `astro dev`/`astro build` recompile it. It would show up as `added`.
     const hitsFor = async (tail: string): Promise<string[]> => {
       const hits: string[] = [];
       async function walk(dir: string): Promise<void> {
@@ -378,7 +381,7 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       return hits;
     };
 
-    expect(EXCLUDED_DIR_TAILS).toEqual(['src/generated', 'pkg/api']);
+    expect(EXCLUDED_DIR_TAILS).toEqual(['src/generated', 'pkg/api', 'src/paraglide']);
     expect(
       await hitsFor('pkg/api'),
       'the committed Go codegen stub moved — the exclusion no longer describes it',
@@ -387,6 +390,11 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       await hitsFor('src/generated'),
       'a template now SHIPS src/generated; it is excluded on the premise that ' +
         'only openapi:codegen creates it, which no longer holds',
+    ).toEqual([]);
+    expect(
+      await hitsFor('src/paraglide'),
+      'a template now SHIPS src/paraglide; it is excluded on the premise that ' +
+        'only the Paraglide compiler creates it, which no longer holds',
     ).toEqual([]);
   });
 });

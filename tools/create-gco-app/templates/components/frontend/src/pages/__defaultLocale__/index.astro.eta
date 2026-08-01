@@ -1,5 +1,10 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+// This page lives under a LOCALE DIRECTORY (`src/pages/<defaultLocale>/`), not
+// at the root of `src/pages/`. `core/rules/i18n.md` §8 prefixes every locale in
+// the URL including the default, so Astro's `prefixDefaultLocale: true` expects
+// the authored pages one level down. The other locales' routes are produced by
+// `i18n.fallback` rewriting this one until they get pages of their own.
+import BaseLayout from '../../layouts/BaseLayout.astro';
 import { Counter } from '@/modules/counter';
 import { meta } from './_index.meta.ts';
 ---
@@ -17,7 +22,7 @@ import { meta } from './_index.meta.ts';
     {/* `import { Counter } from '@/modules/counter';` line in the frontmatter above, and */}
     {/* (c) this mount <div>. */}
     <div class="text-center">
-      <Counter client:visible label="Count" />
+      <Counter client:visible />
     </div>
   </main>
 </BaseLayout>

@@ -14,6 +14,14 @@
  * deploy. `t1-frontend-base.acceptance.test.ts` asserts them as a pair for
  * exactly that reason — never assert one key on its own.
  *
+ * A THIRD key follows the same value: Paraglide's `urlPatterns`. Its `url`
+ * strategy reads the locale out of the first path segment, which is the BASE on
+ * a project with two or more frontends, so the pattern list has to know the
+ * base. Getting it wrong is silent — green build, correct server-rendered
+ * shell, every island hydrating in the base locale. See
+ * `src/i18n/url-patterns.ts`. `frontend-base.test.ts` holds all three in
+ * lockstep; never change one alone.
+ *
  * `it.components` is the component graph as of THIS render. On the `add` path
  * (and on `create`, which scaffolds components through `addComponent`) it holds
  * the components added SO FAR, so a project's first frontend is rendered as the
@@ -26,9 +34,19 @@
 -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const isSoleFrontend = frontendCount === 1; -%>
+<%
+/*
+ * The ONE value `base`, `outDir` and `urlPatterns` are all rendered from. A
+ * sole frontend owns the root and has no prefix; otherwise the prefix is the
+ * component name, with the trailing slash `localeUrlPatterns` requires.
+ */
+-%>
+<% const basePrefix = isSoleFrontend ? '' : `${it.componentName}/`; -%>
+<% const fallbackLocales = it.i18n.locales.filter((l) => l !== it.i18n.defaultLocale); -%>
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import browserslist from 'browserslist';
@@ -41,6 +59,8 @@ import { mergeConfig } from 'vite';
 import pkg from './package.json';
 import { resolveDevProxy } from './src/config/dev-proxy';
 import { modeConfig } from './src/config/frontend-mode.ts';
+import { DEFAULT_LOCALE, LOCALES } from './src/i18n/locales.ts';
+import { localeUrlPatterns } from './src/i18n/url-patterns.ts';
 
 // Site URL configuration from package.json
 function resolveSiteUrl(): string {
@@ -61,6 +81,62 @@ const siteUrl = resolveSiteUrl();
 // https://astro.build/config
 export default defineConfig({
   site: siteUrl,
+  // Locale routing. Derived from `src/i18n/locales.ts`, which the scaffolder
+  // renders from `.gco.spec.json` — `core/rules/i18n.md` §1 makes that block the
+  // single source of truth and forbids this list from diverging from it.
+  //
+  // `prefixDefaultLocale: true` is `core/rules/i18n.md` §8: EVERY locale is
+  // prefixed, including the default. Two consequences, both deliberate:
+  //
+  //  - the authored pages live under `src/pages/<defaultLocale>/`, not at the
+  //    root of `src/pages/`. There is NO `src/pages/index.astro`, and adding one
+  //    back breaks the site: a root-level page occupies route `/`, Astro
+  //    localizes route `/` into `/<locale>/` for every declared locale, and
+  //    those win over the real pages. Measured on Astro 7.1.3 — the build stays
+  //    green, logs `Could not render … conflicts with higher priority route /`,
+  //    and every locale serves the root file's body.
+  //  - `redirectToDefaultLocale` is deliberately NOT set. With
+  //    `prefixDefaultLocale: true` it injects a redirect route at `/` which is
+  //    then localized the same way, so `/en/` and `/de/` become
+  //    `content="2"` meta-refresh stubs pointing at `/en/` — a site where every
+  //    page is a two-second blank redirect to itself. It also makes
+  //    `src/pages/index.astro` mandatory
+  //    (`MissingIndexForInternationalizationError`), which is the trap that
+  //    leads there. The root path is served by `public/index.html` instead,
+  //    which is a static asset and not a route, so it cannot collide.
+  i18n: {
+    defaultLocale: DEFAULT_LOCALE,
+    locales: [...LOCALES],
+    routing: {
+      prefixDefaultLocale: true,
+      fallbackType: 'rewrite',
+    },
+<% if (fallbackLocales.length > 0) { -%>
+    // Every non-default locale falls back to the default one. With
+    // `fallbackType: 'rewrite'` Astro SERVES the default locale's page at the
+    // missing locale's URL instead of redirecting, so a market whose pages are
+    // not translated yet still resolves at its own URL, in its own locale.
+    //
+    // Written out by the scaffolder rather than derived from `LOCALES` at
+    // runtime: Astro types this key as a map from the NON-DEFAULT locale
+    // literals, so a computed object is `{ [k: string]: string }` and does not
+    // typecheck — and for a single-locale project the only valid value is no
+    // key at all, which is why this block is conditional.
+    fallback: {
+<% for (const locale of fallbackLocales) { -%>
+<%
+/*
+ * Quote the key only when the tag is not a bare identifier (`pt-BR` is not).
+ * Prettier's `quoteProps: 'as-needed'` strips a quote it did not need, and the
+ * generated project's own `format:check` is what would report it.
+ */
+-%>
+<% const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(locale) ? locale : `'${locale}'`; -%>
+      <%= key %>: '<%= it.i18n.defaultLocale %>',
+<% } -%>
+    },
+<% } -%>
+  },
 <% if (isSoleFrontend) { -%>
   // Sole frontend in this project: it owns the domain root.
   base: '/',
@@ -111,6 +187,42 @@ export default defineConfig({
         },
       },
       plugins: [
+        // The message runtime. Paraglide is a COMPILER: this plugin reads
+        // `project.inlang/settings.json` plus `messages/<locale>.json` and emits
+        // tree-shakable message functions into `src/paraglide/` (gitignored,
+        // regenerated on every dev start and build).
+        //
+        // `settings.json` is JSON and cannot carry this note, so it lives here:
+        // its `modules` entry is a `./node_modules/…` PATH, not the jsDelivr URL
+        // the inlang docs show. The URL form is a build-time network fetch of
+        // executable code that is outside the lockfile, outside the workspace's
+        // `minimumReleaseAge` gate and outside `scan:osv`. The local form was
+        // verified to produce identical output. Do not "simplify" it back.
+        //
+        // Also load-bearing there: the `plugin.inlang.messageFormat` key. A
+        // MISSPELLED plugin key compiles clean, exits 0 and emits ZERO message
+        // functions — the exit code cannot tell you apart from success, so the
+        // catalog-parity suite asserts on a message COUNT, not on the build.
+        paraglideVitePlugin({
+          project: './project.inlang',
+          outdir: './src/paraglide',
+          // `astro build` does not typecheck. `astro check` does, and it is what
+          // catches an unknown message key referenced only from a client event
+          // handler — which otherwise builds green and throws in the user's
+          // browser. It can only do that with declarations to check against.
+          emitTsDeclarations: true,
+          // ORDER IS LOAD-BEARING. `globalVariable` must precede `baseLocale`:
+          // a static build has no request, so `setLocale()` needs somewhere to
+          // put the locale, and with `baseLocale` first every prerendered page
+          // resolves to the default locale no matter what the route says.
+          strategy: ['url', 'globalVariable', 'baseLocale'],
+          // Derived from the Astro `base` above — see `src/i18n/url-patterns.ts`
+          // for what a base-blind pattern list breaks and why nothing reports it.
+          urlPatterns: localeUrlPatterns({
+            basePrefix: '<%= basePrefix %>',
+            locales: LOCALES,
+          }),
+        }),
         // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Tailwind Vite plugin is untyped but safe to invoke
         tailwindcss(),
         visualizer({

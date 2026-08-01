@@ -12,6 +12,15 @@ coverage/
 # Generated API clients — formatted by their own codegen step.
 src/generated/
 
+# Paraglide's compiled message runtime — regenerated on every build.
+src/paraglide/
+
+# The inlang SDK writes its own metadata and README beside the settings it
+# reads. It ships a `project.inlang/.gitignore` covering them for git; prettier
+# needs telling separately. `settings.json` is hand-authored and stays checked.
+project.inlang/
+!project.inlang/settings.json
+
 # Lockfile-adjacent / dependency dirs
 node_modules/
 pnpm-lock.yaml

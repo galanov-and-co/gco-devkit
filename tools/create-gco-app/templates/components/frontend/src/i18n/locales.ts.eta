@@ -1,0 +1,35 @@
+/**
+ * The project's declared locales. DATA ONLY.
+ *
+ * Rendered by the scaffolder from `.gco.spec.json`'s `i18n` block, which
+ * `core/rules/i18n.md` §1 makes the single source of truth: the Astro `i18n`
+ * config, `project.inlang/settings.json`, the `messages/<tag>.json` catalogs and
+ * this module are all derived from it and must not diverge. Adding a locale is
+ * `core/how-to/add-a-locale.md`, not an edit here alone.
+ *
+ * No logic lives here on purpose. Anything importing this module can only be
+ * exercised inside a generated project, so the locale arithmetic sits in
+ * `./locale-path.ts`, which takes its locales as an argument and is tested in
+ * devkit's own run. Import both and pair them.
+ *
+ * Paraglide's compiled runtime also exports `locales` and `baseLocale`, but that
+ * output is generated at build time and gitignored, so a module reading it stops
+ * typechecking in a fresh checkout before the first build.
+ */
+
+/**
+ * The locale an unnegotiated request resolves to, and the only locale whose
+ * pages exist as source files: `src/pages/<%= it.i18n.defaultLocale %>/`. Every other locale's
+ * routes are produced by Astro's `i18n.fallback` rewrite.
+ */
+export const DEFAULT_LOCALE = '<%= it.i18n.defaultLocale %>';
+
+/**
+ * Every production locale, default first. Never contains a pseudo-locale.
+ *
+ * `as const` is load-bearing, not stylistic: Astro types `i18n.fallback` as a
+ * map keyed by the NON-DEFAULT locale literals, and it can only compute that set
+ * if `locales` and `defaultLocale` carry literal types. Widen either to `string`
+ * and `astro check` reports the fallback map as `{ [x: string]: undefined }`.
+ */
+export const LOCALES = [<%= it.i18n.locales.map((l) => `'${l}'`).join(', ') %>] as const;
