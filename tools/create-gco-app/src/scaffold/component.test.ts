@@ -27,7 +27,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { rescaffoldComponentEtaFiles } from './component.js';
+import { FRONTEND_BASE_DEPENDENT_ETA, rescaffoldComponentEtaFiles } from './component.js';
 import type { Component, TemplateContext } from '../engine/template.js';
 
 const FRONTEND: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
@@ -131,5 +131,28 @@ describe('rescaffoldComponentEtaFiles — per-locale fan-out paths', () => {
     expect(existsSync(path.join(projectRoot, FRONTEND.path, 'public', 'robots.txt'))).toBe(
       true,
     );
+  });
+});
+
+/**
+ * The guard above rejects a fan-out path at runtime. This asserts the one list
+ * that is actually passed to it can never contain one — in the fast suite,
+ * rather than 168 s away in `cli.e2e.test.ts`.
+ *
+ * `FRONTEND_BASE_DEPENDENT_ETA` is not hand-written: `frontend-base.test.ts`
+ * derives it as every frontend `.eta` whose render differs between a sole- and
+ * a two-frontend context, and that derivation has no fan-out exclusion. So if
+ * Phase 8's `frontend/messages/__locale__.json.eta` turns out to render
+ * differently across those two contexts, the derivation would demand an entry
+ * that the guard then throws on — a contradiction between two green tests,
+ * surfacing only at the CLI. This is the assertion that makes it a fast red.
+ */
+describe('FRONTEND_BASE_DEPENDENT_ETA', () => {
+  it('names no per-locale fan-out template, so its consumer can never throw on it', () => {
+    const fanout = FRONTEND_BASE_DEPENDENT_ETA.filter((relPath) =>
+      path.basename(relPath).startsWith('__locale__.'),
+    );
+
+    expect(fanout).toEqual([]);
   });
 });
