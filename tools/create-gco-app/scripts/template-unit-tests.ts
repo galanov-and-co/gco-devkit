@@ -9,12 +9,24 @@
  *
  * ── The rule ─────────────────────────────────────────────────────────────────
  * A template test runs here when everything it imports, transitively, resolves
- * inside DEVKIT's dependency graph. Everything else is a test of the GENERATED
- * PROJECT's dependency graph and can only be truthful where that graph exists,
+ * inside DEVKIT's dependency graph, AND its subject does not depend on the
+ * ENVIRONMENT the generated project would run it in. Everything else is a test
+ * of the GENERATED PROJECT and can only be truthful where that project exists,
  * which is T3. Devkit deliberately does not install the frontend template's
  * runtime (astro, jsdom, svelte, playwright) to make more of them collectable:
  * a second copy of those pins is a drift surface, and a test running against
  * devkit's version of a dependency stops describing the project's.
+ *
+ * The environment half is the easier one to forget, because nothing goes red
+ * when it is wrong. The `templates` vitest project runs EVERYTHING it collects
+ * under `environment: 'node'`, with no setup files and no coverage thresholds.
+ * The generated project runs the same files under jsdom (frontend unit tests)
+ * or `@cloudflare/vitest-pool-workers` (worker tests), each with its own setup
+ * and thresholds. A test whose subject reaches for a DOM global, a Workers
+ * runtime API, or anything a setup file installs can pass here and behave
+ * differently there — green in seconds, with only T3 able to see the difference.
+ * Collectable is not equivalent: what runs here is a fast subset of the
+ * project's own run, never a substitute for it.
  *
  * ── What happens if you guess wrong ──────────────────────────────────────────
  * A new template test is collected by DEFAULT — the includes are whole-tree
