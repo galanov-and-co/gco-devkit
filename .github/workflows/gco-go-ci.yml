@@ -51,6 +51,9 @@ jobs:
       # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
       # PullRequests: write`.
       - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
         run: |
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
@@ -111,6 +114,9 @@ jobs:
       # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
       # PullRequests: write`.
       - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
         run: |
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
