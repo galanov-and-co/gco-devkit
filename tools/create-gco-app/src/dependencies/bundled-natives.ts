@@ -35,8 +35,8 @@ export interface NativeSpecMismatch {
   reason: string;
 }
 
-const EXACT = /^\d+\.\d+\.\d+$/;
-const TILDE = /^~(\d+)\.(\d+)\.\d+$/;
+const EXACT = /^(\d+)\.(\d+)\.(\d+)$/;
+const TILDE = /^~(\d+)\.(\d+)\.(\d+)$/;
 
 /**
  * Whether a catalog spec is admissible for a blessed spec.
@@ -51,11 +51,25 @@ const TILDE = /^~(\d+)\.(\d+)\.\d+$/;
  *   blessed set, as `react-native-safe-area-context` and `react-native-web`
  *   already do) or an exact version from inside it.
  *
- * A tilde catalog value against a tilde blessing is compared on `major.minor`
- * ONLY, deliberately: `expo-router: ~57.0.2` against a blessed `~57.0.9` is not
- * drift — both admit the same `<57.1.0` ceiling, so resolution lands on a
- * blessed version either way. Comparing the patch floors instead would fail
- * every `expo-*` entry in the catalog on every SDK patch, for no defect.
+ * THE TWO CATALOG SHAPES ARE JUDGED DIFFERENTLY AGAINST A TILDE BLESSING, and
+ * the asymmetry is the whole point — it is what a floor means for something that
+ * can move versus something that cannot:
+ *
+ * - A **tilde** catalog value is compared on `major.minor` ONLY, and its patch
+ *   floor is deliberately ignored. `expo-router: ~57.0.2` against a blessed
+ *   `~57.0.9` is not drift: the catalog range admits everything up to the same
+ *   `<57.1.0` ceiling and resolution takes the NEWEST published, so it lands on
+ *   a blessed version by itself. Comparing floors here would fail every `expo-*`
+ *   entry on every SDK patch, for no defect.
+ * - An **exact** catalog value resolves to precisely itself and can never move
+ *   up, so it must additionally sit at or above the blessed floor. Dropping that
+ *   check green-lights a pin that expo-doctor rejects — `expo-constants: 57.0.2`
+ *   against a blessed `~57.0.8` matches on `major.minor` and installs 57.0.2
+ *   forever (measured: 18/20, exit 1). That is the shape the catalog was in
+ *   before this guard existed, and `react-native-screens: 4.25.2` was caught
+ *   only because its MINOR differed; a same-minor floor move is invisible
+ *   without this comparison, and both `expo-constants` and `expo-updates`
+ *   already carry same-minor floor moves in the live manifest.
  */
 function isAdmissible(catalog: string, blessed: string): boolean {
   const blessedTilde = TILDE.exec(blessed);
@@ -66,14 +80,22 @@ function isAdmissible(catalog: string, blessed: string): boolean {
     return catalog === blessed;
   }
 
+  const [, blessedMajor, blessedMinor, blessedPatch] = blessedTilde;
+
   const catalogTilde = TILDE.exec(catalog);
   if (catalogTilde) {
-    return catalogTilde[1] === blessedTilde[1] && catalogTilde[2] === blessedTilde[2];
+    return catalogTilde[1] === blessedMajor && catalogTilde[2] === blessedMinor;
   }
 
-  if (EXACT.exec(catalog)) {
-    const [, major, minor] = /^(\d+)\.(\d+)\.\d+$/.exec(catalog) ?? [];
-    return major === blessedTilde[1] && minor === blessedTilde[2];
+  const catalogExact = EXACT.exec(catalog);
+  if (catalogExact) {
+    const [, major, minor, patch] = catalogExact;
+    return (
+      major === blessedMajor &&
+      minor === blessedMinor &&
+      // Numeric, never lexicographic: '10' < '9' as strings.
+      Number(patch) >= Number(blessedPatch)
+    );
   }
 
   return false;

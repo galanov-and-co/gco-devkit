@@ -149,13 +149,24 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
     const bundledNativeModules = await readBundledNativeModules();
     const mobileCatalog = catalogs['mobile'] ?? {};
 
-    // The intersection must be non-empty, or "no mismatches" would mean "nothing
-    // was compared" — a green gate over an empty set.
+    // "No mismatches" must not be able to mean "nothing was compared". A count
+    // threshold cannot tell 20 judged from 1, so name the packages that MUST be
+    // in scope: these four are the ones that actually broke (57.0.8 moved
+    // screens; 57.0.9 moved the other three). If one of them stops being a
+    // `catalog:mobile` key — moved to a literal version in the mobile template,
+    // say — it silently stops being judged, and only naming it here notices.
     const judged = Object.keys(mobileCatalog).filter((name) => name in bundledNativeModules);
-    expect(
-      judged.length,
-      'no catalog:mobile key appears in bundledNativeModules.json — the guard compared nothing',
-    ).toBeGreaterThan(0);
+    for (const core of [
+      'react-native',
+      'react-native-reanimated',
+      'react-native-screens',
+      'react-native-worklets',
+    ]) {
+      expect(
+        judged,
+        `${core} must be judged against the SDK — it is Expo-blessed and it is one of the four that broke`,
+      ).toContain(core);
+    }
 
     const mismatches = findNativeSpecMismatches(mobileCatalog, bundledNativeModules);
 
@@ -171,56 +182,91 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
   });
 });
 
+/**
+ * Synthetic fixtures use OBVIOUSLY FAKE package names and versions (`1.2.3`,
+ * `~1.2.0`) on purpose. Real ones read as a mirror of the live catalog, and the
+ * first maintainer to bump the SDK would "fix" them to match — turning a fixed
+ * classifier contract into a second, drifting copy of the manifest. What these
+ * pin is the SHAPE relationship, which no SDK bump changes. Real versions are
+ * judged against the real manifest in the suite above; that is where they
+ * belong.
+ */
 describe('findNativeSpecMismatches — classifier contract (synthetic)', () => {
   it('accepts a catalog that mirrors the blessed spec exactly', () => {
     expect(
       findNativeSpecMismatches(
-        { 'react-native': '0.86.2', 'react-native-screens': '~4.26.0' },
-        { 'react-native': '0.86.2', 'react-native-screens': '~4.26.0' },
+        { 'native-exact': '1.2.3', 'native-ranged': '~4.5.0' },
+        { 'native-exact': '1.2.3', 'native-ranged': '~4.5.0' },
       ),
     ).toEqual([]);
   });
 
   it('flags an exact pin below what the SDK blesses exactly', () => {
     const [mismatch, ...rest] = findNativeSpecMismatches(
-      { 'react-native': '0.86.0' },
-      { 'react-native': '0.86.2' },
+      { 'native-exact': '1.2.1' },
+      { 'native-exact': '1.2.3' },
     );
     expect(rest).toEqual([]);
-    expect(mismatch).toMatchObject({ name: 'react-native', catalog: '0.86.0', blessed: '0.86.2' });
+    expect(mismatch).toMatchObject({ name: 'native-exact', catalog: '1.2.1', blessed: '1.2.3' });
   });
 
-  it('flags an exact pin outside a blessed series — the 57.0.8 screens move', () => {
+  it('flags an exact pin whose MINOR is outside a blessed series', () => {
+    // The `react-native-screens` shape at SDK 57.0.8: 4.25.2 against ~4.26.0.
     expect(
-      findNativeSpecMismatches({ 'react-native-screens': '4.25.2' }, { 'react-native-screens': '~4.26.0' }),
+      findNativeSpecMismatches({ 'native-ranged': '1.1.9' }, { 'native-ranged': '~1.2.0' }),
     ).toHaveLength(1);
   });
 
-  it('accepts an exact pin INSIDE a blessed series', () => {
+  it('flags an exact pin below the blessed FLOOR inside the same series', () => {
+    // The case this guard first missed, and the one a major.minor check cannot
+    // see. An exact pin resolves to precisely itself, so 1.2.0 installs forever
+    // while the SDK blesses >= 1.2.8. Measured live as `expo-constants: 57.0.2`
+    // against a blessed `~57.0.8`: expo-doctor 18/20, exit 1, while this suite
+    // was green.
+    const [mismatch, ...rest] = findNativeSpecMismatches(
+      { 'native-ranged': '1.2.0' },
+      { 'native-ranged': '~1.2.8' },
+    );
+    expect(rest).toEqual([]);
+    expect(mismatch).toMatchObject({ name: 'native-ranged', catalog: '1.2.0', blessed: '~1.2.8' });
+  });
+
+  it('compares the floor numerically, not lexicographically', () => {
+    // '10' < '9' as strings, so a string compare would flag this valid pin.
     expect(
-      findNativeSpecMismatches({ 'react-native-screens': '4.26.2' }, { 'react-native-screens': '~4.26.0' }),
+      findNativeSpecMismatches({ 'native-ranged': '1.2.10' }, { 'native-ranged': '~1.2.9' }),
     ).toEqual([]);
   });
 
+  it('accepts an exact pin AT or ABOVE the blessed floor', () => {
+    for (const pin of ['1.2.0', '1.2.4']) {
+      expect(
+        findNativeSpecMismatches({ 'native-ranged': pin }, { 'native-ranged': '~1.2.0' }),
+        `${pin} is inside the blessed ~1.2.0 series`,
+      ).toEqual([]);
+    }
+  });
+
   it('accepts a tilde floor below a blessed tilde in the same series', () => {
-    // `expo-router: ~57.0.2` against a blessed `~57.0.9` resolves to a blessed
-    // version, so it is not drift. Failing this would fail every expo-* entry on
-    // every SDK patch.
+    // A RANGE can move, an exact pin cannot — which is why the floor is
+    // deliberately NOT compared here. `~1.2.0` against a blessed `~1.2.8`
+    // resolves to the newest published, which is blessed. Failing this would
+    // fail every expo-* entry on every SDK patch, for no defect.
     expect(
-      findNativeSpecMismatches({ 'expo-router': '~57.0.2' }, { 'expo-router': '~57.0.9' }),
+      findNativeSpecMismatches({ 'native-ranged': '~1.2.0' }, { 'native-ranged': '~1.2.8' }),
     ).toEqual([]);
   });
 
   it('flags a tilde in a DIFFERENT series from the blessed one', () => {
-    // The ceiling moved: `~57.0.x` can never resolve into `~57.1.x`.
+    // The ceiling moved: `~1.2.x` can never resolve into `~1.3.x`.
     expect(
-      findNativeSpecMismatches({ 'expo-router': '~57.0.2' }, { 'expo-router': '~57.1.0' }),
+      findNativeSpecMismatches({ 'native-ranged': '~1.2.0' }, { 'native-ranged': '~1.3.0' }),
     ).toHaveLength(1);
   });
 
   it('flags a caret, which admits versions the SDK does not bless', () => {
     expect(
-      findNativeSpecMismatches({ 'react-native-screens': '^4.26.0' }, { 'react-native-screens': '~4.26.0' }),
+      findNativeSpecMismatches({ 'native-ranged': '^1.2.0' }, { 'native-ranged': '~1.2.0' }),
     ).toHaveLength(1);
   });
 
@@ -229,14 +275,14 @@ describe('findNativeSpecMismatches — classifier contract (synthetic)', () => {
     // from bundledNativeModules — expo-doctor does not police them.
     expect(
       findNativeSpecMismatches(
-        { expo: '57.0.9', jest: '^29.7.0', 'babel-preset-expo': '~57.0.1' },
-        { 'react-native': '0.86.2' },
+        { 'not-a-native': '9.9.9', 'also-not-a-native': '^0.0.1' },
+        { 'native-exact': '1.2.3' },
       ),
     ).toEqual([]);
   });
 
   it('handles an empty / undefined catalog', () => {
-    expect(findNativeSpecMismatches({}, { 'react-native': '0.86.2' })).toEqual([]);
-    expect(findNativeSpecMismatches(undefined, { 'react-native': '0.86.2' })).toEqual([]);
+    expect(findNativeSpecMismatches({}, { 'native-exact': '1.2.3' })).toEqual([]);
+    expect(findNativeSpecMismatches(undefined, { 'native-exact': '1.2.3' })).toEqual([]);
   });
 });
