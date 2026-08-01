@@ -120,14 +120,22 @@ catalog:
 # catalog above and ride the normal cadence.
 catalogs:
   mobile:
-    # Floats patch currency within SDK 57; the maturity-gate exemption (derived
-    # via minimumReleaseAgeExclude, see create-gco-app's expo-coupled.ts) lets it
-    # reach the latest patch expo-doctor wants. Majors/minors stay a deliberate
-    # SDK bump. The exact native pins below match bundledNativeModules and change
-    # only on that deliberate bump — this stays expo-doctor-green only while those
-    # blessed native versions hold constant across the 57.0.x series (verified for
-    # 57.0.4→57.0.7); a mid-series native bump needs a deliberate catalog bump.
-    expo: '~57.0.4'
+    # EXACT, never a range. `expo` is not just another dependency: expo-doctor
+    # compares the installed natives against the INSTALLED expo's own
+    # `bundledNativeModules.json`, so this version decides what every native pin
+    # below has to be. A tilde let the parent float to the newest patch while the
+    # children stayed pinned, and expo-doctor went red the day Expo blessed a new
+    # native (57.0.8 moved react-native-screens; 57.0.9 moved react-native,
+    # -reanimated and -worklets). It also blinded Renovate: an in-range value
+    # raises no update, so `expo` was absent from its own `expo-sdk` group.
+    #
+    # The pins below are DERIVED from this version, not chosen — 57.0.9's
+    # `bundledNativeModules.json` is the arbiter, and `bundled-natives.test.ts`
+    # reads it from the installed `expo` and fails when any entry here drifts
+    # from it. Bump this and the natives together, via `expo install --fix` in a
+    # real scaffold; the `expo` devDependency of create-gco-app mirrors it and
+    # must move in the same edit.
+    expo: '57.0.9'
     expo-constants: '~57.0.2'
     expo-linking: '~57.0.1'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
@@ -148,13 +156,19 @@ catalogs:
     '@expo/html-elements': '57.0.0'
     react: '19.2.3'
     react-dom: '19.2.3'
-    react-native: '0.86.0'
-    react-native-reanimated: '4.5.0'
+    # Every entry from here down that `bundledNativeModules.json` blesses carries
+    # the SAME SPEC Expo publishes for it — exact where Expo blesses an exact
+    # version, tilde where Expo blesses a range (`react-native-screens`,
+    # `-safe-area-context`, `-web`). Do not "tidy" a tilde into an exact pin or
+    # the reverse: the shape is Expo's, and `bundled-natives.test.ts` holds these
+    # to it.
+    react-native: '0.86.2'
+    react-native-reanimated: '4.5.1'
     react-native-safe-area-context: '~5.7.0'
-    react-native-screens: '4.25.2'
+    react-native-screens: '~4.26.0'
     react-native-svg: '15.15.4'
     react-native-web: '~0.21.0'
-    react-native-worklets: '0.10.0'
+    react-native-worklets: '0.10.1'
     '@sentry/react-native': '~7.11.0'
     babel-preset-expo: '~57.0.1'
     eslint: '^9.39.0'

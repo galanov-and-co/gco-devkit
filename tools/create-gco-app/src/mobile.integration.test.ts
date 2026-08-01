@@ -251,9 +251,22 @@ describe('createProject — mobile component', () => {
     }
     expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
 
-    // The `expo` catalog pin floats on a tilde so patch currency self-advances
-    // within the SDK; the exemption above lets it reach the latest patch.
-    expect(ws.catalogs?.['mobile']?.['expo']).toMatch(/^~/);
+    // The `expo` pin the scaffolded app receives is EXACT, never a range — and
+    // the exemption above is why an exact pin on a days-old SDK still installs.
+    //
+    // This assertion was the inverse until the tilde's cost came due. Letting
+    // `expo` float was meant to keep patch currency for expo-doctor, but
+    // expo-doctor compares the natives against the INSTALLED expo's
+    // bundledNativeModules.json: the parent reached a patch that blessed
+    // different natives than the ones pinned beside it (57.0.8 moved
+    // react-native-screens; 57.0.9 moved react-native, -reanimated, -worklets)
+    // and a fresh scaffold reported 19/20 checks, exit 1. Patch currency for the
+    // SDK is now a deliberate bump, verified by `bundled-natives.test.ts`, which
+    // holds every native pin to what this exact SDK blesses.
+    expect(
+      ws.catalogs?.['mobile']?.['expo'],
+      'the scaffolded expo pin must be exact — a range lets the SDK outrun the natives pinned with it',
+    ).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
