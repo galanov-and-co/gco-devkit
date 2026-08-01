@@ -77,8 +77,9 @@ The `vrt:check` and `vrt:update` scripts in a scaffolded frontend's
 `package.json` shell out to:
 
 ```sh
-docker run --rm --network=host \
-  -e CI -e PREVIEW_URL \
+docker run --rm --platform=linux/amd64 --ipc=host \
+  -e CI -e PREVIEW_URL -e PREVIEW_PORT \
+  $VRT_DOCKER_EXTRA_ARGS \
   -v "$(cd ../.. && pwd)":/work \
   -w "/work/frontend/<name>" \
   ghcr.io/galanov-and-co/vrt-runner:v0 \
@@ -88,6 +89,45 @@ docker run --rm --network=host \
 The mount is the workspace root (two directories up from a `frontend/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,
 `@galanov-and-co/config-playwright`, etc.) resolve inside the container.
+
+### `--platform=linux/amd64` — why the image is pinned to one architecture
+
+This image is published as a two-platform OCI index (amd64 + arm64), so an
+unpinned `docker run` silently resolves to whatever the host is. Playwright's
+snapshot filename carries the operating system (`-linux`) and **not** the CPU
+architecture, so a committed baseline set is correct for exactly one
+architecture — an Apple Silicon machine would render arm64 and compare against
+amd64 baselines under an identical filename.
+
+The drift that produces is small, systematic and fatal to a zero-tolerance gate:
+colour emoji are bitmap (CBDT) glyphs, and resampling them to the target size
+rounds differently under NEON than under SSE. Vector text and shapes are
+byte-identical across the two. `maxDiffPixels` defaults to zero, so the emoji
+pixels alone fail the run, deterministically and on every retry.
+
+The pin makes one baseline set valid on Apple Silicon, x86 Linux and
+GitHub-hosted x86 alike. It is inert on an x86 host; on Apple Silicon it costs
+roughly 1.5x under Rosetta. A Linux arm64 host has no Rosetta — there the pin
+needs `qemu-user-static` (typically 5–20x) and does not resolve at all until it
+is installed, which is why VRT is scheduled onto x86 runners.
+
+### No `--network=host` — the container keeps its own network namespace
+
+`serve` and Chromium both run inside this container, so
+`localhost:$PREVIEW_PORT` resolves within the container's own network namespace
+and needs nothing from the host. Host networking instead put the preview bind on
+the *host's* port, which two checkouts of one repository running VRT at the same
+time then contend for: the second `serve` dies with `EADDRINUSE` before any test
+runs. Bridge networking removes that shared resource entirely. A non-empty
+`PREVIEW_URL` points at a remote preview deployment and needs only outbound
+access, which bridge networking already provides.
+
+`--ipc=host` is a different matter and is kept: Chromium exhausts a container's
+default 64 MB `/dev/shm` and crashes without it.
+
+`PREVIEW_PORT` is forwarded into the container so a host that needs a different
+port can set one per run; `playwright.vrt.config.ts` reads it with a `4321`
+default.
 
 ## Local development of the image
 
