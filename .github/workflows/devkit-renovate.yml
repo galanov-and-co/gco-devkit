@@ -53,5 +53,15 @@ jobs:
           # Registry read for @galanov-and-co/*: the PACKAGES_READ_TOKEN organization
           # secret (classic PAT, read:packages). Without it Renovate sees no versions for
           # these packages and silently proposes no updates for them.
+          #
+          # The SECOND rule covers ghcr.io for the same token and the same reason. The
+          # `vrt-runner` customManager in configs/renovate/default.json tracks
+          # ghcr.io/galanov-and-co/vrt-runner, a PRIVATE org container package, and an
+          # anonymous pull token request for it returns 401 — which Renovate reports as
+          # "Package lookup failures ... no-result" on the Dependency Dashboard while
+          # leaving the image pin silently unmanaged. GHCR is a docker registry, so it
+          # needs its own hostType and its own credential pair; the npm rule above does
+          # not reach it. read:packages covers both registries, so one secret serves both.
           RENOVATE_HOST_RULES: |
-            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.PACKAGES_READ_TOKEN }}"}]
+            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.PACKAGES_READ_TOKEN }}"},
+             {"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.PACKAGES_READ_TOKEN }}"}]

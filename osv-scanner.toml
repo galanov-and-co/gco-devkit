@@ -188,12 +188,20 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 
 # --- END template-managed overrides. Hand-authored entries below. ---
 
-# Repo-specific exceptions go here, below the marker. This region is currently
-# EMPTY — every violation gco-devkit trips is covered above. Both classes of
-# entry are hand-authored in this region, and every `[[PackageOverrides]]` entry
-# here is expected to fire a visible line on the scan that adds it — `ignoring
-# license for package …` or `overriding license for package … with <spdx>`. An
-# entry that fires nothing is stale or misspelled: fix it or delete it.
+# Repo-specific exceptions go here, below the marker. Both classes of entry are
+# hand-authored in this region, and every `[[PackageOverrides]]` entry here is
+# expected to fire a visible line on the scan that adds it — `ignoring license
+# for package …` or `overriding license for package … with <spdx>`. An entry
+# that fires nothing is stale or misspelled: fix it or delete it.
+#
+# `[[IgnoredVulns]]` entries are NOT covered by that assertion, and
+# `check-override-firing` does not see them — it matches licence lines only.
+# The proof for a vulnerability ignore is the opposite shape: the row for that
+# advisory disappears from the scan table, and the reported vulnerability count
+# drops by one. Verify that on the run that adds the entry.
+#
+# The licence half of this region is still empty — every licence violation
+# gco-devkit trips is covered above the marker.
 #
 # Licence exception (see `core/rules/devops/licenses.md` §4 for the full shape):
 #
@@ -209,3 +217,30 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 # id = "GHSA-xxxx-xxxx-xxxx"          # OSV / GHSA / CVE identifier to ignore
 # ignoreUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
 # reason = "Why this vulnerability is acceptable to ignore for now."
+
+# uuid@7.0.3, reached only as
+# `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.
+#
+# `expo` is a devDependency of `tools/create-gco-app` and is not a real
+# dependency of the CLI: it exists so `bundled-natives.test.ts` can read
+# `bundledNativeModules.json` offline. It is excluded from the published package
+# and no scaffolded project resolves this edge, so nothing here ships.
+#
+# That alone would only be a distribution argument. The stronger reason is that
+# the vulnerable code is unreachable through this edge: the advisory is a
+# missing buffer bounds check in the `v3()`, `v5()` and `v6()` API methods, and
+# ONLY when the caller passes its own output `buf`. `xcode@3.0.1` calls
+# `uuid.v4()` and nothing else (`lib/pbxProject.js:90`; no `.v3(`/`.v5(`/`.v6(`
+# anywhere in the package), and the advisory states v4 already validates bounds
+# and throws `RangeError`.
+#
+# Time-bound because it can lapse rather than because it is uncertain: Expo
+# controls this edge and a `@expo/config-plugins` or `xcode` bump retires the
+# entry. Re-derive it — do not extend the date — on the next SDK bump; if the
+# chain still resolves to a uuid below 11.1.1, confirm `xcode` still calls only
+# `v4()` before renewing.
+
+[[IgnoredVulns]]
+id = "GHSA-w5hq-g745-h8pq"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-only devDependency that is never published and never resolved by a scaffolded project. The advisory affects the v3/v5/v6 API methods when given a caller-supplied output buffer; xcode calls uuid.v4() exclusively, which validates bounds and throws, so the vulnerable path is unreachable here."

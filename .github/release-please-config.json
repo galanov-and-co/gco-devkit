@@ -33,6 +33,11 @@
       "component": "eslint-rules",
       "changelog-path": "CHANGELOG.md"
     },
+    "packages/i18n": {
+      "release-type": "node",
+      "component": "i18n",
+      "changelog-path": "CHANGELOG.md"
+    },
     "packages/openapi-toolkit": {
       "release-type": "node",
       "component": "openapi-toolkit",

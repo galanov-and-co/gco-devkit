@@ -69,6 +69,7 @@ catalog:
   execa: ^9.6.1
   globals: ^17.6.0
   hono: 4.12.28
+  i18next: ^26.3.6
   jsdom: ^29.0.0
   lefthook: ^2.1.6
   lighthouse: ^13.2.0
@@ -83,6 +84,7 @@ catalog:
   react: ^19.2.5
   react-aria: ^3.50.0
   react-dom: ^19.2.5
+  react-i18next: ^17.0.9
   react-stately: ^3.48.0
   rollup-plugin-visualizer: ^7.0.1
   satori: ^0.26.0
@@ -118,16 +120,31 @@ catalog:
 # catalog above and ride the normal cadence.
 catalogs:
   mobile:
-    # Floats patch currency within SDK 57; the maturity-gate exemption (derived
-    # via minimumReleaseAgeExclude, see create-gco-app's expo-coupled.ts) lets it
-    # reach the latest patch expo-doctor wants. Majors/minors stay a deliberate
-    # SDK bump. The exact native pins below match bundledNativeModules and change
-    # only on that deliberate bump — this stays expo-doctor-green only while those
-    # blessed native versions hold constant across the 57.0.x series (verified for
-    # 57.0.4→57.0.7); a mid-series native bump needs a deliberate catalog bump.
-    expo: '~57.0.4'
+    # EXACT, never a range. `expo` is not just another dependency: expo-doctor
+    # compares the installed natives against the INSTALLED expo's own
+    # `bundledNativeModules.json`, so this version decides what every native pin
+    # below has to be. A tilde let the parent float to the newest patch while the
+    # children stayed pinned, and expo-doctor went red the day Expo blessed a new
+    # native (57.0.8 moved react-native-screens; 57.0.9 moved react-native,
+    # -reanimated and -worklets). It also blinded Renovate: an in-range value
+    # raises no update, so `expo` was absent from its own `expo-sdk` group.
+    #
+    # The pins below are DERIVED from this version, not chosen — 57.0.9's
+    # `bundledNativeModules.json` is the arbiter, and `bundled-natives.test.ts`
+    # reads it from the installed `expo` and fails when any entry here drifts
+    # from it. Bump this and the natives together, via `expo install --fix` in a
+    # real scaffold; the `expo` devDependency of create-gco-app mirrors it and
+    # must move in the same edit.
+    expo: '57.0.9'
     expo-constants: '~57.0.2'
     expo-linking: '~57.0.1'
+    # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
+    # localeConfig) via its config plugin. Tilde, never caret: a caret admits
+    # 57.x minors above bundledNativeModules, which is exactly what turns
+    # expo-doctor red. `expo-*` is already an Expo publisher-namespace glob in
+    # `expo-coupled.ts`, so the maturity-gate exemption covers this with no
+    # hand-added entry.
+    expo-localization: '~57.0.1'
     expo-router: '~57.0.2'
     expo-splash-screen: '~57.0.1'
     expo-status-bar: '~57.0.0'
@@ -139,19 +156,39 @@ catalogs:
     '@expo/html-elements': '57.0.0'
     react: '19.2.3'
     react-dom: '19.2.3'
-    react-native: '0.86.0'
-    react-native-reanimated: '4.5.0'
+    # Every entry from here down that `bundledNativeModules.json` blesses carries
+    # the SAME SPEC Expo publishes for it — exact where Expo blesses an exact
+    # version, tilde where Expo blesses a range (`react-native-screens`,
+    # `-safe-area-context`, `-web`). Do not "tidy" a tilde into an exact pin or
+    # the reverse: the shape is Expo's, and `bundled-natives.test.ts` holds these
+    # to it.
+    react-native: '0.86.2'
+    react-native-reanimated: '4.5.1'
     react-native-safe-area-context: '~5.7.0'
-    react-native-screens: '4.25.2'
+    react-native-screens: '~4.26.0'
     react-native-svg: '15.15.4'
     react-native-web: '~0.21.0'
-    react-native-worklets: '0.10.0'
+    react-native-worklets: '0.10.1'
     '@sentry/react-native': '~7.11.0'
     babel-preset-expo: '~57.0.1'
     eslint: '^9.39.0'
     eslint-config-expo: '~57.0.0'
     jest: '^29.7.0'
     jest-expo: '~57.0.0'
+    # One of jest-expo's two REQUIRED peers: it declares four
+    # (`expo`, `react-native`, `react-server-dom-webpack`, this one) and marks
+    # only `expo` and `react-server-dom-webpack` optional. The other required
+    # peer, `react-native`, is already a direct dependency of the mobile package
+    # at its `catalog:mobile` pin; this one nothing else pulls in. pnpm does not
+    # auto-install peers, so without this entry Jest dies at preset load before
+    # any test file and `pnpm test:unit` cannot run at all in a fresh scaffold.
+    # Tilde, not exact: the peer floor moves WITHIN the 57.0.x series that
+    # `jest-expo: ~57.0.0` floats across (57.0.0 wanted ^0.85.0, 57.0.1 ^0.86.0,
+    # 57.0.3 ^0.86.2), so an exact pin goes peer-unsatisfied on the next
+    # jest-expo patch. Not in bundledNativeModules — expo-doctor does not police
+    # it, so it takes no exact native pin. Its `@react-native/*` scope is covered
+    # by a publisher glob in `expo-coupled.ts`; see the maturity-gate note there.
+    '@react-native/jest-preset': '~0.86.2'
     '@types/jest': '^29.5.0'
     '@types/react': '~19.2.2'
     '@testing-library/react-native': '^13.3.3'

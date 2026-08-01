@@ -1,0 +1,20 @@
+<% const quoted = (tag) => `'${tag}'`; -%>
+/**
+ * The project's locale declaration, DERIVED from `.gco.spec.json`'s `i18n`
+ * block — the single source of truth (`core/rules/i18n.md` §1). Astro's locale
+ * list, the Expo `supportedLocales` in `app.config.ts`, and the catalog files in
+ * `messages/` all derive from the same block, and `gco-doctor --rule i18n`
+ * reconciles them.
+ *
+ * Add a market in the manifest and re-run the reconciliation; editing this file
+ * is how the surfaces come apart.
+ *
+ * Constants only, no imports: tests and tooling read the declaration without
+ * booting the message runtime.
+ */
+
+/** Every locale this app ships, most-preferred spelling (canonical BCP 47). */
+export const SUPPORTED_LOCALES = [<%= it.i18n.locales.map(quoted).join(', ') %>] as const;
+
+/** The locale served when the device asks for one this app does not ship. */
+export const DEFAULT_LOCALE = <%= quoted(it.i18n.defaultLocale) %>;

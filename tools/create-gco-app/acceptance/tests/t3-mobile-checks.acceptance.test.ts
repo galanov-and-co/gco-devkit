@@ -49,7 +49,15 @@
  *    fires `no-restricted-syntax`, the token-discipline guard, audit §2.3 rec
  *    2b). Each new mutation's assertion pins the specific rule name in the
  *    ESLint output so it cannot vacuously pass on an unrelated error.
- *  - test:unit → `mutateMobileTestUnit` (a deliberately-failing Jest test).
+ *  - test:unit → `mutateMobileTestUnit` (a deliberately-failing Jest test). The
+ *    assertion pins the injected test's NAME as Jest's default reporter prints
+ *    it (`<suite> › <test>`, shared via `MOBILE_TEST_UNIT_PROBE`) plus a
+ *    `Tests: … N failed` tally. A bare non-zero exit is NOT enough here and the
+ *    history proves it: while the mobile template was missing jest-expo's
+ *    required `@react-native/jest-preset` peer, Jest died at preset load before
+ *    any test file and this row passed on that exit code — unable to tell "the
+ *    gate fired" from "Jest never started". A run that fails to reach the test
+ *    names now reddens the row instead of satisfying it.
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
  *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
@@ -427,6 +435,37 @@ function mobileChecks(
           result.exitCode,
           `mobile ${name} test:unit must FAIL on a failing unit test`,
         ).not.toBe(0);
+        // A bare non-zero exit CANNOT tell the two failure modes apart, and this
+        // row passed vacuously for exactly that reason while the mobile template
+        // was missing jest-expo's required `@react-native/jest-preset` peer: Jest
+        // died at preset load, before any test file, and still exited non-zero.
+        // Pin the failure's SHAPE — a NAMED test failed:
+        //
+        //  A. the gate fired — Jest collected and ran the injected test, and the
+        //     assertion inside it failed. Only then can the test's NAME appear.
+        //  B. Jest never started — missing preset peer, broken transform, bad
+        //     config. Jest reports `Test suite failed to run` against the file
+        //     PATH (it never learned the file's test names) or dies before
+        //     touching it at all, and never reaches a per-test summary.
+        //
+        // Both pins below are absent under B, so B reddens this row instead of
+        // passing it. The heading string lives with the mutation, so the fixture
+        // and this assertion cannot drift.
+        expect(
+          result.output,
+          `test:unit exited non-zero but Jest never named the injected test — ` +
+            `the run failed BEFORE executing it (missing preset peer, broken ` +
+            `transform, bad config), so this row proves nothing about the gate:\n` +
+            result.output.slice(-3000),
+        ).toContain(mutations.MOBILE_TEST_UNIT_PROBE.failureHeading);
+        // Independent second pin: Jest reached its per-TEST tally with a failure
+        // in it. A suite that fails to run reports `Tests: 0 total` with no
+        // failed count, so this cannot be satisfied by a bootstrap crash either.
+        expect(
+          result.output,
+          `Jest's summary reports no FAILED test — the run did not get far ` +
+            `enough to tally tests:\n` + result.output.slice(-3000),
+        ).toMatch(/Tests:.*\d+ failed/);
       },
       12 * 60_000,
     );

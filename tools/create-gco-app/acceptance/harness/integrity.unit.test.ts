@@ -12,9 +12,11 @@
  * a healthy run. Both directions are asserted.
  */
 
+import { execFile } from 'node:child_process';
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   diffProtectedSets,
@@ -22,7 +24,6 @@ import {
   emptyDigestError,
   finishIntegrityCheck,
   formatProtectedSetViolations,
-  EXCLUDED_DIR_NAMES,
   EXCLUDED_DIR_TAILS,
   isExcludedDir,
   isExcludedFile,
@@ -31,6 +32,7 @@ import {
   unverifiableFixtureError,
   type ProtectedSetDigest,
 } from './integrity.js';
+import { findCommittedExclusionCollisions, listTrackedDirs } from './tracked-dirs.js';
 import { cleanupAll, makeScenarioDir } from './workspace.js';
 
 /** `tools/create-gco-app/templates` — the scaffolder's own template tree. */
@@ -300,25 +302,57 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     // would leave real sources unprotected in every shared scaffold.
     // Category-2 tails are excluded from this check by construction: they are
     // committed on purpose (see the next test).
-    const collisions: string[] = [];
-    async function walk(dir: string): Promise<void> {
-      for (const e of await readdir(dir, { withFileTypes: true })) {
-        if (!e.isDirectory()) continue;
-        const abs = path.join(dir, e.name);
-        const rel = path.relative(TEMPLATES_DIR, abs);
-        if (EXCLUDED_DIR_NAMES.has(e.name) || e.name.endsWith('-snapshots')) {
-          collisions.push(rel);
-        } else {
-          await walk(abs);
-        }
-      }
-    }
-    await walk(TEMPLATES_DIR);
+    //
+    // The claim is about what is COMMITTED, so the index is what decides. An
+    // untracked directory cannot leave a source unprotected — there is no
+    // source in it — and the working tree grows exactly such directories:
+    // running a template-level test by hand leaves
+    // `templates/components/frontend/node_modules/.vite/vitest/`, which used to
+    // redden this gate with a message describing a defect that does not exist.
+    const tracked = await listTrackedDirs(TEMPLATES_DIR);
     expect(
-      collisions,
+      await findCommittedExclusionCollisions(TEMPLATES_DIR, tracked),
       'a committed template directory shares a name with a gitignore-derived ' +
         'exclusion, so its contents would be unprotected in every shared scaffold',
     ).toEqual([]);
+  });
+
+  it('ignores an UNTRACKED collision but still reports a committed one', async () => {
+    // Both directions of the tracked/untracked split, against a fixture rather
+    // than against whatever the real templates tree happens to hold — the gate
+    // that stopped being wrong must not have stopped failing.
+    const root = await makeScenarioDir('integrity-collision');
+    await mkdir(path.join(root, 'frontend/dist'), { recursive: true });
+    await mkdir(path.join(root, 'frontend/node_modules/.vite'), { recursive: true });
+    await writeFile(path.join(root, 'frontend/dist/keep.txt'), 'committed output');
+    await writeFile(path.join(root, 'frontend/node_modules/.vite/results.json'), '{}');
+
+    // Only `frontend/` is committed: the vitest cache is the residue of running
+    // a template-level test by hand, and says nothing about the template.
+    expect(
+      await findCommittedExclusionCollisions(root, new Set(['frontend'])),
+    ).toEqual([]);
+
+    // Commit `frontend/dist/` and the same walk must name it.
+    expect(
+      await findCommittedExclusionCollisions(
+        root,
+        new Set(['frontend', 'frontend/dist']),
+      ),
+    ).toEqual(['frontend/dist']);
+  });
+
+  it('refuses a tracked-file listing that came back empty, either way', async () => {
+    // An empty set answers "no" to every "is this committed?", so the gate
+    // above would report zero collisions forever without measuring anything.
+    // Both routes to empty are loud: no repository at all, and a repository
+    // with nothing committed under the root.
+    const noRepo = await makeScenarioDir('integrity-no-repo');
+    await expect(listTrackedDirs(noRepo)).rejects.toThrow(/could not list tracked files/);
+
+    const emptyRepo = await makeScenarioDir('integrity-empty-repo');
+    await promisify(execFile)('git', ['-C', emptyRepo, 'init', '--quiet']);
+    await expect(listTrackedDirs(emptyRepo)).rejects.toThrow(/ZERO tracked files/);
   });
 
   it('pins how each category-2 tail is justified', async () => {

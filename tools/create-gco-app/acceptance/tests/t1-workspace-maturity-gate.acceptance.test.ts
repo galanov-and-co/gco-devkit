@@ -99,14 +99,17 @@ describe('T1 — workspace maturity gate + Expo-coupled exemption (mobile-only, 
           'pnpm-workspace.yaml',
         )) as WorkspaceMaturity | null;
         const exclude = ws?.minimumReleaseAgeExclude ?? [];
-        // `@galanov-and-co/*` (our org) + the Expo org's `@expo/*` / `expo-*`
-        // (which cover expo + its transitive closure). Nothing else globbed.
+        // The locked npm org SCOPES `@galanov-and-co/*` (ours), `@expo/*` and
+        // `@react-native/*` — registry-enforced, so a glob cannot admit a third
+        // party — plus Expo's `expo-*` module prefix. Nothing else globbed.
         expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
           '@expo/*',
           '@galanov-and-co/*',
+          '@react-native/*',
           'expo-*',
         ]);
-        // Community-open react-native prefix is NEVER globbed.
+        // Community-open react-native PREFIX is NEVER globbed — a scope is not
+        // a prefix, and this one is published into by the whole ecosystem.
         expect(exclude, `${mode}: react-native-* must not be globbed`).not.toContain(
           'react-native-*',
         );

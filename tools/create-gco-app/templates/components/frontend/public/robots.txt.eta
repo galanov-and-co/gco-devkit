@@ -1,3 +1,6 @@
+<% /* Sitemap URL follows the Astro `base` — see astro.config.ts.eta. */ -%>
+<% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
+<% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 User-agent: *
 Allow: /
-Sitemap: https://<%= it.domain %>/<%= it.componentName %>/sitemap-index.xml
+Sitemap: https://<%= it.domain %><%= basePath %>sitemap-index.xml

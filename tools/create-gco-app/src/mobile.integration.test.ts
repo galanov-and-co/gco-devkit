@@ -9,10 +9,11 @@
  * OpenAPI package).
  */
 
-import { rm, readFile, stat } from 'node:fs/promises';
+import { rm, readFile, stat, writeFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import ts from 'typescript';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
@@ -29,6 +30,7 @@ afterAll(() => {
 });
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
+import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -54,6 +56,16 @@ function makeTargetDir(): string {
     `cga-mobile-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
 }
+
+/** JSX attributes `core/rules/i18n.md` §2 classifies as user-facing. */
+const USER_FACING_JSX_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'accessibilityHint',
+  'accessibilityLabel',
+  'alt',
+  'aria-label',
+  'placeholder',
+  'title',
+]);
 
 const tempDirs: string[] = [];
 
@@ -192,12 +204,16 @@ describe('createProject — mobile component', () => {
     expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
 
     // Containment invariant #1: the ONLY wildcards are first-party publisher
-    // namespaces — `@galanov-and-co/*` (our org) and the Expo org's `@expo/*` /
-    // `expo-*` (which cover expo + its transitive closure). NO `react-native-*`
-    // glob, so a community react-native-<x> an app adds stays gated.
+    // namespaces — the locked npm org SCOPES `@galanov-and-co/*` (ours),
+    // `@expo/*` and `@react-native/*` (registry-enforced; only the org's own
+    // members can publish into them), plus Expo's `expo-*` module prefix. The
+    // community-open `react-native-*` PREFIX is deliberately NOT here: a scope
+    // is not a prefix, and globbing that one would exempt a community
+    // react-native-<x> an app adds later.
     expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
       '@expo/*',
       '@galanov-and-co/*',
+      '@react-native/*',
       'expo-*',
     ]);
     expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
@@ -235,9 +251,22 @@ describe('createProject — mobile component', () => {
     }
     expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
 
-    // The `expo` catalog pin floats on a tilde so patch currency self-advances
-    // within the SDK; the exemption above lets it reach the latest patch.
-    expect(ws.catalogs?.['mobile']?.['expo']).toMatch(/^~/);
+    // The `expo` pin the scaffolded app receives is EXACT, never a range — and
+    // the exemption above is why an exact pin on a days-old SDK still installs.
+    //
+    // This assertion was the inverse until the tilde's cost came due. Letting
+    // `expo` float was meant to keep patch currency for expo-doctor, but
+    // expo-doctor compares the natives against the INSTALLED expo's
+    // bundledNativeModules.json: the parent reached a patch that blessed
+    // different natives than the ones pinned beside it (57.0.8 moved
+    // react-native-screens; 57.0.9 moved react-native, -reanimated, -worklets)
+    // and a fresh scaffold reported 19/20 checks, exit 1. Patch currency for the
+    // SDK is now a deliberate bump, verified by `bundled-natives.test.ts`, which
+    // holds every native pin to what this exact SDK blesses.
+    expect(
+      ws.catalogs?.['mobile']?.['expo'],
+      'the scaffolded expo pin must be exact — a range lets the SDK outrun the natives pinned with it',
+    ).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
@@ -303,6 +332,32 @@ describe('createProject — mobile component', () => {
     expect(devDeps['tailwindcss']).toBe('catalog:');
   });
 
+  it("declares jest-expo's required @react-native/jest-preset peer", async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    // jest-expo declares four peers and marks two of them optional (`expo`,
+    // `react-server-dom-webpack`), leaving two NON-optional: `react-native`,
+    // already a direct dependency of the emitted mobile package, and this one,
+    // which nothing else pulls in. pnpm does not auto-install peers: undeclared,
+    // Jest dies at preset load before any test file and `test:unit` cannot run
+    // at all. The scaffolder's own gates never saw it — only T3, which runs the
+    // emitted script in a real scaffold.
+    expect(devDeps['jest-expo']).toBe('catalog:mobile');
+    expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
+
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // TILDE, not exact: jest-expo floats on `~57.0.0` and its peer floor moves
+    // inside that series (57.0.0 → ^0.85.0, 57.0.1 → ^0.86.0, 57.0.3 → ^0.86.2),
+    // so an exact pin goes peer-unsatisfied on the next jest-expo patch. It rides
+    // the SDK-frozen catalog because it moves in lockstep with React Native.
+    expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toMatch(/^~0\./);
+    expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
+  });
+
   it('catalogues uniwind in the default (non-Expo-SDK) catalog', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
@@ -314,6 +369,233 @@ describe('createProject — mobile component', () => {
     expect(ws.catalog?.['uniwind']).toBeDefined();
     expect(ws.catalog?.['tailwindcss']).toBeDefined();
     expect(ws.catalogs?.['mobile']?.['uniwind']).toBeUndefined();
+  });
+
+  // ─── i18n ──────────────────────────────────────────────────────────────────
+
+  it('pins expo-localization on a TILDE in the SDK-frozen catalog', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // A caret admits 57.x minors ABOVE the version bundledNativeModules
+    // blesses, which is exactly what turns `expo-doctor` red. Every native
+    // sibling in this catalog is a tilde or an exact pin for that reason.
+    expect(ws.catalogs?.['mobile']?.['expo-localization']).toBe('~57.0.1');
+    expect(ws.catalog?.['expo-localization']).toBeUndefined();
+    // The JS message runtime is NOT SDK-coupled — default catalog, normal
+    // Renovate cadence, and the 7-day maturity buffer applies to it.
+    expect(ws.catalog?.['i18next']).toBeDefined();
+    expect(ws.catalog?.['react-i18next']).toBeDefined();
+    expect(ws.catalogs?.['mobile']?.['i18next']).toBeUndefined();
+  });
+
+  it('exempts expo-localization from the maturity gate via the glob, not a literal', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      minimumReleaseAgeExclude?: string[];
+    };
+    const exclude = ws.minimumReleaseAgeExclude ?? [];
+    // `expo-*` is a first-party publisher glob already in the derivation, so a
+    // hand-added literal would be a second, drifting source of truth — and the
+    // one that stops regenerating when the SDK moves.
+    expect(exclude).toContain('expo-*');
+    expect(exclude, 'expo-localization rides the expo-* glob').not.toContain(
+      'expo-localization',
+    );
+    // The JS runtime keeps the buffer: it is not Expo-coupled.
+    for (const gated of ['i18next', 'react-i18next']) {
+      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    }
+  });
+
+  it('declares the manifest locales natively via the expo-localization plugin', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      i18n: { defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] },
+      install: false,
+      git: false,
+    });
+    const appConfig = await readText(path.join(targetDir, 'mobile', 'app', 'app.config.ts'));
+    // `ios/` and `android/` are CNG output and are never committed, so this is
+    // the ONLY declaration point the OS ever sees. A locale in the JS bundle and
+    // absent here is a language the OS will never offer the app in.
+    expect(appConfig).toContain("supportedLocales: ['en', 'de', 'pt-BR']");
+    expect(appConfig).toContain('supportsRTL: true');
+  });
+
+  it('emits one message catalog per declared locale, at the COMPONENT ROOT', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      i18n: { defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] },
+      install: false,
+      git: false,
+    });
+    const appDir = path.join(targetDir, 'mobile', 'app');
+
+    // `gco-doctor`'s i18n rule resolves `path.join(componentDir, 'messages')`.
+    // Catalogs under `src/` would be reported as an UNWIRED surface — which the
+    // rule suppresses at a single locale, so the mistake stays green until a
+    // second market is declared.
+    for (const tag of ['en', 'de', 'pt-BR']) {
+      expect(
+        await fileExists(path.join(appDir, 'messages', `${tag}.json`)),
+        `missing catalog: messages/${tag}.json`,
+      ).toBe(true);
+    }
+    // The fan-out template itself must never ship.
+    expect(await fileExists(path.join(appDir, 'messages', '__locale__.json'))).toBe(false);
+    expect(await fileExists(path.join(appDir, 'src', 'i18n'))).toBe(false);
+
+    // Non-default catalogs start as a copy of the default — the translator's
+    // starting point (`core/how-to/add-a-locale.md` §3), and the state the
+    // key-set parity gate is defined against.
+    const en = await readJson(path.join(appDir, 'messages', 'en.json'));
+    for (const tag of ['de', 'pt-BR']) {
+      const other = await readJson(path.join(appDir, 'messages', `${tag}.json`));
+      expect(Object.keys(other).sort()).toEqual(Object.keys(en).sort());
+    }
+    expect(Object.keys(en).length).toBeGreaterThan(0);
+
+    // The generated runtime imports every catalog it declares.
+    const instance = await readText(
+      path.join(appDir, 'src', 'utils', 'i18n', 'instance.ts'),
+    );
+    for (const tag of ['en', 'de', 'pt-BR']) {
+      expect(instance).toContain(`../../../messages/${tag}.json`);
+    }
+  });
+
+  it('never re-renders a message catalog over a translation', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
+      install: false,
+      git: false,
+    });
+    const dePath = path.join(targetDir, 'mobile', 'app', 'messages', 'de.json');
+    const translated = { 'home.title': 'Willkommen' };
+    await writeFile(dePath, JSON.stringify(translated, null, 2), 'utf-8');
+
+    // `rescaffoldComponentEta` overwrites every `.eta`-derived file wholesale
+    // and has NO fan-out, so an `.eta` catalog template would land in the
+    // project under its own `__locale__` name: a catalog for a locale nobody
+    // declared, which `gco-doctor --rule i18n` reports as drift. Translated
+    // content is not derived config, and no binding change owns it.
+    const component = { name: 'app', type: 'mobile' as const, path: 'mobile/app' };
+    await rescaffoldComponentEta(targetDir, component, {
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      orgRepo: 'galanov-and-co',
+      domain: 'my-product.dev',
+      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
+      // Required since the frontend-base batch: an omitted graph used to
+      // default to `[]` at the call sites, which silently selected the
+      // multi-frontend branch. This project has no frontend, so `[]` is the
+      // truthful value rather than a placeholder.
+      components: [],
+      componentName: 'app',
+      componentPath: 'mobile/app',
+      dependencies: await getDependencySources(),
+    });
+
+    expect(await readJson(dePath)).toEqual(translated);
+    expect(
+      await fileExists(path.join(targetDir, 'mobile', 'app', 'messages', '__locale__.json')),
+      'the fan-out template leaked into the project as a literal catalog',
+    ).toBe(false);
+    // Prove the re-render actually ran, or the two assertions above are
+    // satisfied by a no-op.
+    expect(await fileExists(path.join(targetDir, 'mobile', 'app', 'app.config.ts'))).toBe(true);
+  });
+
+  it('leaves no user-facing string literal in the welcome screen', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const screen = await readText(
+      path.join(targetDir, 'mobile', 'app', 'src', 'app', 'index.tsx'),
+    );
+
+    // i18n.md §2: every user-facing string resolves through the catalog. PARSE
+    // the screen; do not grep it. A `not.toContain('>Welcome<')` needle passes
+    // on the very drift it guards (mobile/testing.md §5) — the pre-i18n body
+    // read `Edit <Text …>src/app/index.tsx</Text> to get started.`, whose
+    // trailing fragment is `> to get started.`: a SPACE after the `>`, which no
+    // `>to get started<` needle can ever match. Asserting on the JSX text nodes
+    // themselves also covers copy this template does not carry yet, which is
+    // what the Definition of Done ("no user-facing string literal") is about.
+    const sourceFile = ts.createSourceFile(
+      'index.tsx',
+      screen,
+      ts.ScriptTarget.Latest,
+      /* setParentNodes */ true,
+      ts.ScriptKind.TSX,
+    );
+    const literals: string[] = [];
+    const catalogKeys: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxText(node) && node.text.trim() !== '') {
+        literals.push(node.text.trim());
+      }
+      // The catalog lookups the screen actually performs, taken from the CALL
+      // NODES. Comments are trivia and are never walked, so a body that stopped
+      // rendering cannot contribute a key here.
+      if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 't') {
+        const [firstArg] = node.arguments;
+        if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
+          catalogKeys.push(firstArg.text);
+        }
+      }
+      // i18n.md §2 counts these attributes as user-facing too. `testID` is
+      // explicitly NOT one of them — it is developer-facing and must stay a
+      // literal, which is what the E2E assertion hangs off.
+      if (
+        ts.isJsxAttribute(node) &&
+        USER_FACING_JSX_ATTRIBUTES.has(node.name.getText(sourceFile)) &&
+        node.initializer !== undefined &&
+        ts.isStringLiteral(node.initializer)
+      ) {
+        literals.push(`${node.name.getText(sourceFile)}="${node.initializer.text}"`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    expect(literals, 'welcome screen holds a user-facing string literal').toEqual([]);
+
+    // …and every message it renders is actually looked up. Without these, a
+    // screen that dropped a string entirely would satisfy the assertion above.
+    // Asserted against the PARSED `t()` calls, not the raw text: a
+    // `toContain("t('home.title')")` needle over `screen` is satisfied by the
+    // key sitting in a COMMENT, so it survives commenting the whole body out
+    // and returning `null` (mobile/testing.md §5 — never a relation the drifted
+    // value still satisfies). `toContain` over `catalogKeys` is array
+    // membership, i.e. exact equality per element, not a substring match.
+    for (const key of ['home.title', 'home.body', 'home.cta', 'home.apiCaption']) {
+      expect(catalogKeys, `screen does not resolve ${key} through the catalog`).toContain(key);
+    }
+    // The E2E assertion hangs off identity, not copy.
+    expect(screen).toContain('testID="welcome-heading"');
   });
 });
 

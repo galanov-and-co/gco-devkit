@@ -1,10 +1,26 @@
+import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
 import { apiBaseUrl } from '@/utils/env';
+import { splitAroundToken } from '@/utils/i18n';
 
 /**
- * Welcome screen — the styling exemplar for the template.
+ * The file path the body message points at. Developer-facing, so it is NOT
+ * translated (`core/rules/i18n.md` §2) — it goes through the message as an
+ * interpolation argument, and the catalog never carries a copy of it.
+ */
+const SOURCE_PATH = 'src/app/index.tsx';
+
+/**
+ * Welcome screen — the styling AND message exemplar for the template.
+ *
+ * Every user-facing string resolves through the catalog at `messages/<tag>.json`
+ * (i18n.md §2: no user-facing string literal in a screen). The heading carries a
+ * `testID` so the E2E flow asserts on IDENTITY rather than on copy — an
+ * assertion on the rendered text breaks the moment the app ships a second
+ * language, and Maestro cannot be parameterized out of it (it does not
+ * interpolate `${VAR}`).
  *
  * Styled entirely with Uniwind utility classes via the `className` prop, bound
  * to the theme tokens in `src/global.css` — no `StyleSheet`, no hardcoded
@@ -24,16 +40,30 @@ import { apiBaseUrl } from '@/utils/env';
  * `@/components/ui`); never run `gluestack-ui init`.
  */
 export default function HomeScreen() {
+  const { t } = useTranslation();
+
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
-      <Text className="text-title font-semibold text-foreground">Welcome</Text>
+      <Text testID="welcome-heading" className="text-title font-semibold text-foreground">
+        {t('home.title')}
+      </Text>
       <Text className="text-body text-center text-muted-foreground">
-        Edit <Text className="text-primary">src/app/index.tsx</Text> to get started.
+        {splitAroundToken(t('home.body', { path: SOURCE_PATH }), SOURCE_PATH).map((part, index) =>
+          part === SOURCE_PATH ? (
+            <Text key={index} className="text-primary">
+              {part}
+            </Text>
+          ) : (
+            part
+          ),
+        )}
       </Text>
       <Button>
-        <ButtonText>Get started</ButtonText>
+        <ButtonText>{t('home.cta')}</ButtonText>
       </Button>
-      <Text className="text-caption text-muted-foreground">API: {apiBaseUrl}</Text>
+      <Text className="text-caption text-muted-foreground">
+        {t('home.apiCaption', { apiBaseUrl })}
+      </Text>
     </View>
   );
 }

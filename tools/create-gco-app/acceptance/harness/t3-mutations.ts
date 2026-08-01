@@ -1269,6 +1269,27 @@ export async function mutateMobileTestFilename(
 }
 
 /**
+ * The injected test's identity, shared by `mutateMobileTestUnit` and the row
+ * that consumes it so the fixture and its assertion cannot drift apart.
+ *
+ * `failureHeading` is Jest's default-reporter failure marker for this test
+ * (`<suite> › <test>`). It is the DISCRIMINATOR the row asserts on, and the
+ * choice of the TEST NAME over the file name is the whole point: when a Jest
+ * run dies before executing a test file — a missing preset peer, a broken
+ * transform — Jest reports `Test suite failed to run` against the file PATH,
+ * because it never learned what tests the file contains. The test name can
+ * only reach the output if Jest collected AND executed this test. Pinning the
+ * path would match both failure modes; pinning the name separates them.
+ */
+export const MOBILE_TEST_UNIT_PROBE = {
+  suite: 'T3 Phase-3 negative',
+  test: 'is a deliberately failing mobile unit test',
+  get failureHeading(): string {
+    return `${this.suite} › ${this.test}`;
+  },
+} as const;
+
+/**
  * mobile `test:unit` ← a failing unit test. `test:unit` runs Jest
  * (`jest --config jest.unit.config.js --coverage`) over `*.unit.test.{ts,tsx}`;
  * a deliberately-failing assertion makes the run exit non-zero. Jest globals
@@ -1287,8 +1308,8 @@ export async function mutateMobileTestUnit(
       't3-negative.unit.test.ts',
     ),
     [
-      "describe('T3 Phase-3 negative', () => {",
-      "  it('is a deliberately failing mobile unit test', () => {",
+      `describe('${MOBILE_TEST_UNIT_PROBE.suite}', () => {`,
+      `  it('${MOBILE_TEST_UNIT_PROBE.test}', () => {`,
       '    expect(1).toBe(2);',
       '  });',
       '});',

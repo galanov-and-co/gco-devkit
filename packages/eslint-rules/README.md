@@ -113,6 +113,65 @@ import { formatDate } from "../utils/date";
 }
 ```
 
+### `no-hardcoded-user-string` Rule
+
+Forbids user-facing copy written as a literal in markup instead of resolved through the message
+catalog (`core/rules/i18n.md` §2).
+
+**Covers three markup dialects**, which is the point of the rule — the frontend template's copy lives
+in `.astro`, and a JSX-only rule would report none of it:
+
+| Dialect             | Parser                | Text node    | Attribute         |
+| ------------------- | --------------------- | ------------ | ----------------- |
+| `.astro`            | `astro-eslint-parser` | `JSXText`    | `JSXAttribute`    |
+| `.svelte`           | `svelte-eslint-parser`| `SvelteText` | `SvelteAttribute` |
+| `.tsx` / `.jsx`     | default (espree)      | `JSXText`    | `JSXAttribute`    |
+
+Configure the parser per file type, or the rule sees nothing:
+
+```javascript
+import astroParser from 'astro-eslint-parser';
+import svelteParser from 'svelte-eslint-parser';
+
+export default [
+  {
+    files: ['**/*.astro'],
+    languageOptions: { parser: astroParser },
+    plugins: { local },
+    rules: { 'local/no-hardcoded-user-string': 'warn' },
+  },
+  {
+    files: ['**/*.svelte'],
+    languageOptions: { parser: svelteParser },
+    plugins: { local },
+    rules: { 'local/no-hardcoded-user-string': 'warn' },
+  },
+];
+```
+
+**Attributes checked** — a fixed list, no options: `alt`, `aria-label`, `label`, `placeholder`,
+`title`. `class`, `data-testid`, `href` and everything else carry developer strings and are not
+reported. Only static string values report; `title={meta.title}` already routes through code.
+
+**Examples:**
+
+```astro
+<p>Your application is ready.</p>          <!-- Error: hardcoded text -->
+<Counter label="Count" />                  <!-- Error: hardcoded `label` -->
+<img alt="A smiling team" src="/t.jpg" />  <!-- Error: hardcoded `alt` -->
+
+<p>{m.home_intro()}</p>                    <!-- Valid: resolved through the catalog -->
+<span>42</span>                            <!-- Valid: no letters -->
+<code>submit-button</code>                 <!-- Valid: a code token -->
+<a href="/en/about">https://x.com</a>      <!-- Valid: a URI reference -->
+<style>.hero { color: red; }</style>       <!-- Valid: a stylesheet body -->
+```
+
+**Sound and incomplete by design.** Text with no letters, and single tokens shaped like code (a URI, a
+path, a kebab/snake/dotted identifier) are skipped. A one-word brand name still reports — silence it
+with an `eslint-disable-next-line` that says why, so the exception is visible in review rather than
+inferred from a heuristic.
+
 ## Installation
 
 ```bash
@@ -207,6 +266,7 @@ packages/eslint-local/
 │   │   ├── index.ts                    # Plugin entry point
 │   │   └── rules/
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
+│   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
 │   │       ├── schema-ownership.ts     # Domain-scoped schema import enforcement
 │   │       └── test-filename-pattern.ts  # Test filename convention enforcement
 │   └── utils/
@@ -215,6 +275,7 @@ packages/eslint-local/
 ├── tests/
 │   └── rules/
 │       ├── module-boundary.unit.test.ts
+│       ├── no-hardcoded-user-string.unit.test.ts
 │       ├── schema-ownership.unit.test.ts
 │       └── test-filename-pattern.unit.test.ts
 ├── tsconfig.json

@@ -51,6 +51,25 @@ async function collectFiles(dir: string): Promise<string[]> {
   return results;
 }
 
+/**
+ * Filename token marking a template that is emitted ONCE PER DECLARED LOCALE.
+ *
+ * `messages/__locale__.json` → `messages/en.json`, `messages/de.json`, … one per
+ * `.gco.spec.json` `i18n.locales` entry. A message catalog is the one template
+ * whose emitted FILE COUNT depends on the manifest, and Eta renders one file per
+ * template, so the fan-out has to live here.
+ *
+ * The emitted catalogs start byte-identical — the default locale's copy is the
+ * starting point a translator edits, exactly as `core/how-to/add-a-locale.md` §3
+ * prescribes (`cp messages/en.json messages/de.json`).
+ */
+const LOCALE_FANOUT_TOKEN = '__locale__';
+
+/** True when `relPath` is a per-locale fan-out template. */
+function isLocaleFanout(relPath: string): boolean {
+  return path.basename(relPath).startsWith(`${LOCALE_FANOUT_TOKEN}.`);
+}
+
 export interface ScaffoldResult {
   /** Files written to the component directory (relative to project root) */
   componentFiles: string[];
@@ -87,6 +106,20 @@ export async function scaffoldComponent(
       continue;
     }
 
+    // Per-locale fan-out: one emitted file per declared locale, all from one
+    // template. Rendered (not copied) so a catalog can interpolate context if it
+    // ever needs to; a non-`.eta` template renders verbatim.
+    if (isLocaleFanout(relPath)) {
+      for (const locale of context.i18n.locales) {
+        const localeRelPath = destRelPath.replace(LOCALE_FANOUT_TOKEN, locale);
+        const localeDestPath = path.join(componentDestDir, localeRelPath);
+        const rendered = await renderTemplate(srcPath, { ...context, locale });
+        await writeFile(localeDestPath, rendered, 'utf-8');
+        componentFiles.push(path.join(component.path, localeRelPath));
+      }
+      continue;
+    }
+
     const srcStat = await lstat(srcPath);
     if (srcStat.isSymbolicLink()) {
       await symlink(await readlink(srcPath), destPath);
@@ -101,6 +134,75 @@ export async function scaffoldComponent(
   }
 
   return { componentFiles };
+}
+
+/**
+ * The frontend templates whose rendered output depends on how many FRONTEND
+ * components the project has — i.e. everything that follows the Astro `base`.
+ *
+ * A project's sole frontend serves at `/`; two or more each serve at
+ * `/<componentName>/`. `addComponent` renders each component against the graph
+ * as it stood at that moment, so the first frontend is always rendered as the
+ * sole one and has to be re-rendered when a second arrives. This list is what
+ * gets re-rendered — deliberately NOT the component's whole `.eta` set, which
+ * would also overwrite `package.json`, `index.astro` and `BaseLayout.astro`.
+ *
+ * Paths are relative to `templates/components/frontend/`.
+ *
+ * DO NOT hand-maintain this against a grep. `frontend-base.test.ts` renders
+ * every frontend `.eta` under a sole-frontend and a multi-frontend context and
+ * asserts the set that differs is exactly this list — so a new base-dependent
+ * branch in any frontend template fails the unit suite until it is listed here,
+ * and an entry that no longer differs fails too.
+ */
+export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
+  '.axe.json.eta',
+  '.lighthouserc.cjs.eta',
+  'astro.config.ts.eta',
+  'playwright.vrt.config.ts.eta',
+  'psi.config.json.eta',
+  'public/robots.txt.eta',
+  'tests/vrt/home.vrt.test.ts.eta',
+];
+
+/**
+ * Re-render a named subset of a component's `.eta` templates in place.
+ *
+ * Narrower than `rescaffoldComponentEta`: the caller names exactly which
+ * templates to re-render, so a graph change that only affects a handful of
+ * generated files does not clobber the rest of the component. Unknown template
+ * paths throw rather than being skipped — a silently-ignored path is how a
+ * re-render list rots into a no-op.
+ */
+export async function rescaffoldComponentEtaFiles(
+  projectRoot: string,
+  component: Component,
+  context: TemplateContext,
+  templateRelPaths: readonly string[],
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const componentDestDir = path.join(projectRoot, component.path);
+
+  const rendered: string[] = [];
+
+  for (const relPath of templateRelPaths) {
+    const srcPath = path.join(templateDir, relPath);
+    if (!existsSync(srcPath)) {
+      throw new Error(
+        `Cannot re-render "${relPath}" for ${component.type}/${component.name}: ` +
+          `no such template under ${templateDir}.`,
+      );
+    }
+
+    const destRelPath = templateDestPath(relPath);
+    const destPath = path.join(componentDestDir, destRelPath);
+
+    await mkdir(path.dirname(destPath), { recursive: true });
+    await writeFile(destPath, await renderTemplate(srcPath, context), 'utf-8');
+    rendered.push(path.join(component.path, destRelPath));
+  }
+
+  return rendered;
 }
 
 /**
@@ -122,6 +224,11 @@ export async function rescaffoldComponentEta(
 
   for (const relPath of allFiles) {
     if (!relPath.endsWith('.eta')) continue;
+    // This function has no fan-out: it would write the template's own
+    // `__locale__` name into the project as a literal file — a catalog for a
+    // locale nobody declared, which `gco-doctor --rule i18n` then reports as
+    // drift. Catalogs are translated content and no binding change owns them.
+    if (isLocaleFanout(relPath)) continue;
 
     const srcPath = path.join(templateDir, relPath);
     const destRelPath = templateDestPath(relPath);

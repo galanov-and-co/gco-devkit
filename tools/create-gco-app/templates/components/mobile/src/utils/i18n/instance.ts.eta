@@ -1,0 +1,90 @@
+<%
+// One import identifier per declared locale. A tag is not a valid JS identifier
+// (`pt-BR`), so non-alphanumerics collapse to `_`.
+const localeIdent = (tag) => `catalog_${tag.replace(/[^a-zA-Z0-9]/g, '_')}`;
+// Prettier (quoteProps: as-needed) strips quotes from an object key that does
+// not need them, so emit them the same way or format:check fails.
+// NOTE: an apostrophe anywhere in this block — including in a comment — opens a
+// string Eta never closes, and the parse error it throws points at the BODY.
+const propKey = (tag) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(tag) ? tag : `'${tag}'`);
+// Catalogs are declared in manifest order; import/order sorts the parent group
+// alphabetically by SOURCE path and places it AFTER the sibling group, so emit
+// them sorted and last. Sort on the FILENAME, not the bare tag: for a tag that
+// is a prefix of another the two orders differ (pt-BR.json sorts before pt.json,
+// while pt sorts before pt-BR), and the scaffolded app lints with
+// --max-warnings 0.
+const sortedLocales = [...it.i18n.locales].sort((a, b) =>
+  `${a}.json`.localeCompare(`${b}.json`),
+);
+-%>
+/**
+ * The i18next instance every screen reads through, mounted app-wide by
+ * `<I18nextProvider>` in `src/app/_layout.tsx`.
+ *
+ * Catalogs live at the COMPONENT ROOT (`messages/<tag>.json`), not under `src/`.
+ * That is where `gco-doctor --rule i18n` and `core/how-to/add-a-locale.md` §3
+ * both look, and the web half of the portfolio uses the same layout. Catalogs
+ * kept anywhere else are not reported as missing while the project has a single
+ * locale — the doctor's unwired-surface carve-out suppresses it — so the mistake
+ * surfaces on the day a second market is declared, not on the day it is made.
+ */
+
+import { getLocales } from 'expo-localization';
+import i18next from 'i18next';
+import { initReactI18next } from 'react-i18next';
+
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from './locales';
+import { resolveLocale } from './resolve-locale';
+<% for (const tag of sortedLocales) { -%>
+import <%= localeIdent(tag) %> from '../../../messages/<%= tag %>.json';
+<% } -%>
+
+/** The device's language tags, most-preferred first. */
+export function deviceLocaleTags(): string[] {
+  return getLocales().map((locale) => locale.languageTag);
+}
+
+const i18n = i18next.createInstance();
+
+void i18n.use(initReactI18next).init({
+  lng: resolveLocale(deviceLocaleTags(), SUPPORTED_LOCALES, DEFAULT_LOCALE),
+  fallbackLng: DEFAULT_LOCALE,
+  supportedLngs: SUPPORTED_LOCALES,
+  resources: {
+<% for (const tag of it.i18n.locales) { -%>
+    <%= propKey(tag) %>: { translation: <%= localeIdent(tag) %> },
+<% } -%>
+  },
+  // Catalogs are FLAT maps keyed by a dot-namespaced key (`home.title`) — the
+  // shape `core/rules/i18n.md` §3 mandates, and the one the web runtime reads.
+  // i18next would otherwise treat `.` as a nesting separator, resolving a
+  // nestable key by a different path than a non-nestable one.
+  keySeparator: false,
+  nsSeparator: false,
+  interpolation: {
+    // i18next's DEFAULTS are wrong for this catalog format — both of them, and
+    // both fail on screen rather than throwing.
+    //
+    // `prefix`/`suffix` default to `{{` / `}}`, while the catalog format shared
+    // with the web runtime is single-brace `{name}`. Left at the default,
+    // `t('home.apiCaption')` returns `API: {apiBaseUrl}` VERBATIM — no
+    // substitution, no warning, a placeholder shipped as UI copy.
+    prefix: '{',
+    suffix: '}',
+    // `escapeValue` defaults to true and HTML-escapes every interpolated value.
+    // That is an XSS guard for `innerHTML`, which React Native does not have;
+    // here it only corrupts — a URL renders as `http:&#x2F;&#x2F;localhost`.
+    escapeValue: false,
+  },
+  // Resources are BUNDLED — there is no backend to await — so init completes in
+  // this tick and the first render already has strings. Stated explicitly rather
+  // than left to `resources` implying it, because adding a backend later would
+  // otherwise flip the app to async initialization silently, and the symptom is
+  // a first frame of untranslated UI.
+  initAsync: false,
+  // Same reason, from the React side: react-i18next would otherwise suspend on a
+  // not-yet-ready instance, and the template ships no Suspense boundary.
+  react: { useSuspense: false },
+});
+
+export { i18n };

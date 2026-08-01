@@ -35,10 +35,26 @@ export interface TemplateContext {
    * context-construction site must supply it, and `tsc` is what enforces that.
    */
   i18n: I18nConfig;
+  /**
+   * Locale-scoped rendering: the single locale a per-locale fan-out template is
+   * being emitted for (`messages/__locale__.json` → one file per declared
+   * locale). Undefined for every other render.
+   */
+  locale?: string;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
-  components?: Component[];
+  /**
+   * The project's component graph as of THIS render.
+   *
+   * REQUIRED for the same reason `i18n` is: templates branch on it — the Astro
+   * `base` and `outDir` follow `components.filter(type === 'frontend').length`
+   * — and Eta stringifies a missing leaf as `undefined` rather than throwing, so
+   * an omitted graph silently selects the multi-frontend branch. A project with
+   * no components yet passes `[]`, which is a different statement from "not
+   * supplied"; `tsc` is what keeps the two apart.
+   */
+  components: Component[];
   databases?: DatabaseResource[];
   /**
    * Component-scoped rendering: resolved DatabaseResource entries bound to
