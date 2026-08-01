@@ -288,8 +288,15 @@ describe('frontend component templates', () => {
 
     // The constants this replaced. Each is a revert that renders an identical
     // default-locale page, so each needs its own negative.
-    expect(output).not.toContain('lang="en"');
-    expect(output).not.toContain('dir="ltr"');
+    //
+    // Anchored to the `<html>` tag, not matched as bare substrings. `lang="en"`
+    // as a substring is a false positive waiting for Phase 9: `hreflang="en"`
+    // contains it, and the failure message would read as a derivation violation
+    // in a diff that added a perfectly correct alternates block. Anchoring is
+    // also strictly stronger — it pins the constraint to the document root
+    // rather than to two strings that may legitimately appear anywhere else.
+    expect(output).not.toMatch(/<html[^>]*\slang="/);
+    expect(output).not.toMatch(/<html[^>]*\sdir="/);
     expect(output).not.toContain("locale: 'en_US'");
 
     // The copy the layout owns resolves through the runtime, and the title goes
@@ -331,6 +338,16 @@ describe('frontend component templates', () => {
     });
     assertNoUnprocessedTags(ltr, 'components/frontend/public/index.html.eta');
     expect(ltr).toContain('<html lang="en" dir="ltr">');
+
+    // The stub's own copy is English whatever the root declares — it runs
+    // before any locale is chosen — so it marks itself, and the interpolated
+    // component name gets the bidi isolate `core/rules/i18n.md` §5 requires
+    // around user-supplied text in a differently-directioned sentence.
+    // Anchored to the `<a>`. A bare `toContain('lang="en" dir="ltr"')` passes on
+    // the file's own explanatory comment, which quotes the markup it is
+    // explaining — measured: deleting the attributes left that assertion green.
+    expect(rtl).toMatch(/<a[^>]*\slang="en"[^>]*\sdir="ltr"/);
+    expect(rtl).toContain('<bdi>main</bdi>');
 
     // Drift guard. Both files spell the set as a bracketed list of quoted
     // four-letter script codes, so one extractor reads both.

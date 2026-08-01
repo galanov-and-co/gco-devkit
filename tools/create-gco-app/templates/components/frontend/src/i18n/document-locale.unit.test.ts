@@ -16,6 +16,21 @@ import { describe, expect, it } from 'vitest';
 
 import { openGraphLocale, textDirection } from './document-locale.ts';
 
+/**
+ * ONE ROW PER ENTRY IN `RTL_SCRIPTS`. Do not add an entry there without adding
+ * a locale here that reaches it.
+ *
+ * This file used to exercise `Arab` and `Hebr` only, which left ten of the
+ * twelve entries asserted by nothing at all: deleting `'Thaa'` from the set —
+ * and from its copy in `public/index.html.eta` — was measured to leave all 64
+ * tests across this file and `snapshot.test.ts` green, while a scaffold
+ * declaring `dv` shipped `dir="ltr"` on every page and on the root stub.
+ *
+ * The drift guard in `snapshot.test.ts` cannot catch that and is not supposed
+ * to: it holds the two lists EQUAL TO EACH OTHER, so a symmetrical deletion is
+ * invisible to it by construction. A mirror-equality check is only as good as
+ * the assertions underneath it, and these rows are those assertions.
+ */
 describe('textDirection', () => {
   it.each([
     ['en', 'ltr'],
@@ -25,6 +40,7 @@ describe('textDirection', () => {
     ['ru', 'ltr'],
     // The pseudo-locale is accented Latin, never RTL.
     ['en-XA', 'ltr'],
+    // ── Arab, Hebr: reached from a bare language subtag. ──────────────────
     ['ar', 'rtl'],
     ['he', 'rtl'],
     ['fa', 'rtl'],
@@ -33,11 +49,36 @@ describe('textDirection', () => {
     // reliably forgets.
     ['ckb', 'rtl'],
     ['yi', 'rtl'],
+    // ── One locale per remaining script, so no entry is unasserted. ───────
+    ['dv', 'rtl'], // Thaa — Dhivehi
+    ['nqo', 'rtl'], // Nkoo — N'Ko
+    ['rhg', 'rtl'], // Rohg — Hanifi Rohingya
+    ['sam', 'rtl'], // Samr — Samaritan Aramaic
+    ['aii', 'rtl'], // Syrc — Assyrian Neo-Aramaic
+    ['mid', 'rtl'], // Mand — Mandaic
+    // ── The four reachable only through an explicit script subtag. ────────
+    // `ff`, `men` and `ku` all maximize to a Latin or Arabic script on their
+    // own; the script subtag is what carries these, and `maximize()` keeps it.
+    ['ff-Adlm', 'rtl'], // Adlm — Adlam, for Fulani
+    ['men-Mend', 'rtl'], // Mend — Mende Kikakui
+    ['ku-Yezi', 'rtl'], // Yezi — Yezidi, for Kurdish
+    ['ur-Aran', 'rtl'], // Aran — Nastaliq; see below, this one is not free
     // Region subtags do not change the script.
     ['ar-EG', 'rtl'],
     ['de-CH', 'ltr'],
   ])('resolves %s to %s', (locale, expected) => {
     expect(textDirection(locale)).toBe(expected);
+  });
+
+  it('keeps Nastaliq right-to-left, the entry ICU disagrees with', () => {
+    // Measured, and recorded here rather than asserted: `getTextInfo()` returns
+    // `'ltr'` for every `Aran` form. That is a wrong ANSWER, not a throw — so
+    // swapping this module wholesale to that API would flip Urdu-in-Nastaliq to
+    // left-to-right with nothing anywhere going red. Asserting it would mean
+    // casting past the shared tsconfig's lib and coupling the suite to the
+    // runtime's ICU data, which is the coupling this module exists to avoid.
+    expect(textDirection('ur-Aran')).toBe('rtl');
+    expect(new Intl.Locale('ur-Aran').maximize().script).toBe('Aran');
   });
 
   it('lets an explicit script subtag override the language default', () => {

@@ -76,6 +76,29 @@
     <title><%= it.componentName %></title>
   </head>
   <body>
-    <a href="./<%= it.i18n.defaultLocale %>/">Continue to <%= it.componentName %></a>
+    <!--
+      Two `core/rules/i18n.md` §5 directives, and they are not the same one.
+
+      `lang="en" dir="ltr"` on the link: this sentence is English whatever
+      `defaultLocale` says, because the stub is what runs BEFORE any locale is
+      chosen and has no catalog to resolve against. Once the root honestly
+      declares `ar`/`rtl`, an unmarked English run inside it is a document
+      claiming a language it is not written in — the marking is what lets the
+      root be honest.
+
+      `<bdi>` around the component name: §5 requires a bidi isolate around
+      user-supplied text interpolated into a differently-directioned sentence,
+      and the name is exactly that — chosen by the project's owner, unvalidated
+      by the scaffolder, so it may be Arabic, Hebrew, or mixed. Without the
+      isolate an RTL name reorders the English sentence around it; `<bdi>`
+      defaults to `dir="auto"` and resolves each name on its own content, which
+      is the only thing that can be right for a value nothing constrains.
+
+      Still English and NOT closed here: the `<meta name="description">` above.
+      An attribute value carries no element to mark, the stub is `noindex`, and
+      Phase 10's edge router replaces this file — so it is recorded rather than
+      worked around.
+    -->
+    <a href="./<%= it.i18n.defaultLocale %>/" lang="en" dir="ltr">Continue to <bdi><%= it.componentName %></bdi></a>
   </body>
 </html>

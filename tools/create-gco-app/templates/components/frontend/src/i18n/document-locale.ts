@@ -48,13 +48,18 @@ export type TextDirection = 'ltr' | 'rtl';
  * subtag and would look like dead weight to a sweep that only tries those:
  * `ff` maximizes to `ff-Latn-SN`, `men` to `men-Latn-SL`. `Adlm`, `Aran`,
  * `Mend` and `Yezi` are carried by the EXPLICIT-script forms instead —
- * `ff-Adlm`, `ur-Aran`, `men-Mend`, `ktu-Yezi` — and a tag's own script subtag
- * is what `maximize()` keeps.
+ * `ff-Adlm`, `ur-Aran`, `men-Mend`, `ku-Yezi` — and a tag's own script subtag
+ * is what `maximize()` keeps. Those are the tags CLDR itself pairs with each
+ * script (`und-Yezi` maximizes to `ku-Yezi-GE`); any language subtag would
+ * "work", since the explicit script is kept regardless, which is exactly why
+ * an arbitrary one makes a misleading example.
  *
  * `Aran` (Nastaliq) is also the one entry where this set and `getTextInfo()`
- * disagree: ICU reports `ur-Aran` as `ltr`, which is wrong — Nastaliq is a
- * style of the Arabic script and is right-to-left. The set is the correct half
- * of that disagreement.
+ * disagree: ICU reports every `Aran` form as `ltr`, which is wrong — Nastaliq
+ * is a style of the Arabic script and is right-to-left. Note the SHAPE of that
+ * failure before proposing a wholesale swap to `getTextInfo()`: it is a wrong
+ * answer returned silently, not a throw, so the swap would flip
+ * Urdu-in-Nastaliq to left-to-right with no gate anywhere going red.
  */
 const RTL_SCRIPTS = new Set([
   'Adlm',
