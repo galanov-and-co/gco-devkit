@@ -473,6 +473,12 @@ const SCANNED_EXTENSIONS = new Set([
  * `dist/` carries a COMPILED copy of every `src/` call site, so scanning it
  * would double-report a violation and — worse — report one that a clean
  * checkout does not contain.
+ *
+ * Every entry is gitignored, which is the property that matters: CI scans a
+ * fresh checkout, so anything gitignored is present locally and absent there. A
+ * gitignored directory left out of this set gives the developer who generated it
+ * a different scan set from CI's — a local-only red, or a local-only green, and
+ * either way a divergence between two runs of the same gate.
  */
 const SKIPPED_DIRS = new Set([
   '.astro',
@@ -480,6 +486,7 @@ const SKIPPED_DIRS = new Set([
   '.git',
   '.next',
   '.pnpm-store',
+  '.scaffolded-dev-app',
   '.turbo',
   '.visual-validation',
   '.wrangler',
