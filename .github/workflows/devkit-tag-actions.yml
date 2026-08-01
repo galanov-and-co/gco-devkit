@@ -8,6 +8,19 @@ on:
 jobs:
   tag:
     name: Create actions tags
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   LITERAL, and this one is the sharpest edge in the portfolio. The job-level
+    #   `contents: write` below force-moves `v1` (`git push origin -f "$MAJOR"` at the end of
+    #   this file) — the ref every repository's CI executes. A host that holds this token for
+    #   the length of one job can point `v1` at anything.
+    #
+    #   NO TAG RULESET CAN SUBSTITUTE FOR THIS PIN. No tag protection exists anywhere
+    #   (`/orgs/.../rulesets` and `/repos/gco-devkit/rulesets` return branch targets only;
+    #   `/repos/gco-devkit/tags/protection` returns 404), and adding one does not help: this
+    #   workflow force-moves the tag BY DESIGN, so a ruleset strict enough to stop an attacker
+    #   stops the workflow, and exempting the workflow needs a bypass actor, which
+    #   `core/rules/devops/security-scanning.md` §7 forbids at both levels. Keeping this token
+    #   off the fleet is the whole control, not a layer of one.
     runs-on: ubuntu-latest
     permissions:
       contents: write

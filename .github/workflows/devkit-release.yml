@@ -22,6 +22,13 @@ permissions:
 jobs:
   release-please:
     name: Release Please
+    # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
+    #   Both kinds at once, and they revoke differently. `RELEASE_PLEASE_TOKEN` is a
+    #   hand-rotated organisation PAT, held precisely BECAUSE it triggers workflows the
+    #   built-in token cannot — so a host that reads it can open a release PR that runs
+    #   CI everywhere. The workflow-level block also grants `contents: write`,
+    #   `pull-requests: write` and `packages: write` (DE-13); that token expires with the
+    #   job. Either kind alone pins this job.
     runs-on: ubuntu-latest
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
@@ -44,6 +51,12 @@ jobs:
     name: Classify released paths
     needs: release-please
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   No secret of its own, but `permissions:` is declared at WORKFLOW level and there
+    #   is no job-level override, so this job's built-in token carries `contents: write`,
+    #   `pull-requests: write` and `packages: write` exactly as `release-please` does
+    #   (DE-13). Classification reads the block the token actually receives, not the
+    #   steps' intent — this job only sorts strings, and is pinned anyway.
     runs-on: ubuntu-latest
     outputs:
       npm: ${{ steps.sort.outputs.npm }}

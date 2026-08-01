@@ -12,6 +12,14 @@ permissions:
 jobs:
   renovate:
     name: Renovate
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   LITERAL, NOT `${{ vars.GCO_RUNNER || 'ubuntu-latest' }}` — step 5.6's sweep would
+    #   otherwise prescribe the variable for exactly this file. `RENOVATE_TOKEN` is a
+    #   fine-grained PAT carrying **Workflows R/W across every repository Renovate manages**,
+    #   so a host that reads it can rewrite CI in all of them. It is rotated by hand and is
+    #   unbounded until somebody does — unlike the built-in token, which expires by itself.
+    #   The workflow-level `contents: write` / `pull-requests: write` block would pin this job
+    #   under DE-13 in any case; the PAT is the sharper of the two.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
