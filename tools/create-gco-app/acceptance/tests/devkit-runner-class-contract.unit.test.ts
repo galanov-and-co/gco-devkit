@@ -183,6 +183,55 @@ describe('gco-* reusables — every job is classified (5.10)', () => {
   });
 });
 
+describe('gco-* reusables — every one declares a concurrency group (5.12b)', () => {
+  // WHY THIS IS GATED RATHER THAN STATED. `devkit/rules/reusable-workflows.md` §8 has
+  // required a block since before this plan, and 12 of 26 did not have one. §8's
+  // insufficiency condition was added one pass before this test, and three reusables
+  // that DID have a block were still keyed wrongly — two of them (`gco-e2e-ci`,
+  // `gco-openapi-ci`) in shapes the scaffolder emits today. A rule that only a human
+  // applies is not a control, which is this plan's own thesis applied to itself.
+  const REF_ONLY_BY_DESIGN = [
+    'gco-check-overrides.yml',
+    'gco-cleanup-storage.yml',
+    'gco-doctor.yml',
+    'gco-osv-scan.yml',
+    'gco-release.yml',
+  ];
+
+  it('all 26 declare a concurrency block', async () => {
+    const missing: string[] = [];
+    for (const f of await workflowFiles('gco-')) {
+      const { doc } = await readWorkflow(f);
+      if (!asRecord(asRecord(doc)?.['concurrency'])?.['group']) missing.push(f);
+    }
+    expect(missing, `no concurrency group in ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('only the known one-call-per-repository reusables key on the ref alone', async () => {
+    // The tripwire. Inside a CALLED workflow `${{ github.ref }}` resolves to the
+    // CALLER's ref, so it is identical across every `strategy.matrix` leg of one
+    // calling job AND across two workflows calling the reusable in one run — the
+    // second cancels the first. A group may key on the ref alone only where the
+    // reusable is invoked once per repository per run, which is a property of how
+    // callers use it and cannot be read off the reusable. So it is a LIST, and
+    // growing it has to be a deliberate act rather than a default.
+    const refOnly: string[] = [];
+    for (const f of await workflowFiles('gco-')) {
+      const { doc } = await readWorkflow(f);
+      const group = asRecord(asRecord(doc)?.['concurrency'])?.['group'];
+      if (typeof group !== 'string') continue;
+      if (!group.includes('inputs.') && !group.includes('github.workflow')) refOnly.push(f);
+    }
+    expect(
+      refOnly.sort(),
+      'a reusable started keying on the ref alone. Inside a called workflow that is the ' +
+        "CALLER's ref, so two invocations in one run share it and the second cancels the " +
+        'first. Key on the input that distinguishes them, or add it to this list with a ' +
+        'reason if it truly cannot be called twice per run',
+    ).toEqual(REF_ONLY_BY_DESIGN);
+  });
+});
+
 describe('gco-* reusables — the rules reject what they claim to (negative)', () => {
   const routing = (over: Partial<JobRouting>): JobRouting => ({
     jobKey: 'build',

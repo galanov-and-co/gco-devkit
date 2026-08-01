@@ -25,6 +25,14 @@ permissions:
   actions: write    # Required for artifact and cache deletion
   contents: read    # Required for branch listing
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# One scheduled caller per repository and no input a matrix would vary, so the
+# caller's ref is a sufficient discriminator here. Deletion is idempotent — a
+# superseded run has nothing a later one cannot redo.
+concurrency:
+  group: gco-cleanup-storage-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   cleanup-artifacts:
     name: Cleanup Artifacts

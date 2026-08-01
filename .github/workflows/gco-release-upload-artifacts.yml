@@ -28,6 +28,14 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `service-path`: callers matrix this over every released service.
+# `cancel-in-progress: false` — it uploads release assets and pushes an image;
+# a cancelled run leaves a release carrying an incomplete asset set.
+concurrency:
+  group: gco-release-upload-artifacts-${{ inputs.service-path }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   upload:
     name: Build & Upload (${{ inputs.service-path }})

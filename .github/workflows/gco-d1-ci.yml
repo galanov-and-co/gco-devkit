@@ -34,6 +34,15 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `database-path` as well as the ref: a repository with two D1 databases
+# calls this once per database, and inside a called workflow `github.ref` is the
+# CALLER's ref — identical for both legs, so the ref alone would let the second
+# cancel the first (§8, as amended).
+concurrency:
+  group: gco-d1-ci-${{ inputs.database-path }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build & Schema Check

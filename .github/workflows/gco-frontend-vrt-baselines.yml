@@ -30,6 +30,16 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `frontend-path`: a multi-frontend repository generates baselines per
+# frontend, and the caller's ref cannot tell those legs apart.
+# `cancel-in-progress: false` — this job COMMITS baseline images. A half-written
+# baseline set outlives the run and then fails the VRT check that consumes it,
+# which is the producer/consumer agreement DA-1 exists to protect.
+concurrency:
+  group: gco-frontend-vrt-baselines-${{ inputs.frontend-path }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   generate_baselines:
     name: Generate Linux VRT Baselines

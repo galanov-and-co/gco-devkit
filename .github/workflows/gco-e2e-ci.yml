@@ -37,8 +37,13 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called
+# workflow `github.ref` is the CALLER's ref, identical across every `strategy.matrix` leg
+# — and this is a LIVE shape, not a hypothetical: the scaffolder's `common/e2e-ci.yml.eta`
+# emits `strategy.matrix.include` over every frontend component, so a two-frontend project
+# ran this twice in one job and the second leg cancelled the first.
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ inputs.frontend-path }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -20,6 +20,14 @@ on:
 permissions:
   contents: read
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `service-path`: the scaffolder emits a `strategy.matrix` over Go
+# components (`common/openapi-ci.yml.eta` does the same for its reusable), so a
+# two-component project invokes this twice in one run with one caller ref.
+concurrency:
+  group: gco-go-ci-${{ inputs.service-path }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     name: Quality Gates

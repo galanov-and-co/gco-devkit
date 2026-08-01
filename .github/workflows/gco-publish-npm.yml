@@ -20,6 +20,14 @@ permissions:
   contents: read
   packages: write
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `path`, and LIVE: `devkit-release.yml` matrixes this over every
+# released npm path. `cancel-in-progress: false` — a version published to the
+# registry cannot be unpublished, so a cancelled run leaves durable state.
+concurrency:
+  group: gco-publish-npm-${{ inputs.path }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: npm publish ${{ inputs.path }}

@@ -18,6 +18,26 @@ on:
         type: string
         default: '26.5.0'
     secrets:
+      # THE ONLY DECLARED ORGANISATION SECRET CONSUMED BY A PORTABLE JOB, and the reason it
+      # does not pin this job is recorded here rather than left to be re-derived.
+      #
+      # DA-7's criterion is "does it hold a credential that can WRITE" — to production, to a
+      # package registry, or to app-store distribution. `GOOGLE_PSI_API_KEY` is a Google API
+      # key restricted to the PageSpeed Insights API: it buys read-only quota against a public
+      # analysis endpoint and grants no write anywhere, so it is not write-capable under that
+      # criterion and this job stays portable. Its worst case on a compromised host is quota
+      # exhaustion against one Google project.
+      #
+      # `threat-model.md` §9 (A-4) lists this key among the secrets an inheriting caller
+      # delivers, which is true and is about DELIVERY, not about routing — that is what step
+      # 5.8a's explicit mapping bounds. The two statements are consistent; A-4 now says so.
+      #
+      # AND A GATE GAP THAT IS NOT CLOSED, recorded so nobody reads this comment as coverage:
+      # the 5.10 guard's token rule reads `permissions:` only, so NOTHING gates a portable job
+      # that consumes a write-capable SECRET. This job is safe on the merits above, not
+      # because a check proved it. Closing that needs the guard to read `on.workflow_call.
+      # secrets` against a list of which organisation secrets are write-capable — a list the
+      # repository does not currently hold.
       GOOGLE_PSI_API_KEY:
         required: false
       PACKAGES_READ_TOKEN:
@@ -33,8 +53,15 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). The SECOND half of
+# §8's insufficiency condition applies here rather than the matrix half: the scaffolder emits
+# one PSI caller per frontend component (`frontend-<name>-psi.yml`), so a two-frontend project
+# has two separate workflows calling this reusable in the same run — different
+# `github.workflow`, identical `github.ref`, and the group named neither. `cancel-in-progress`
+# stays `false`: PSI calls a rate-limited Google API, so a cancelled run wastes quota it has
+# already spent.
 concurrency:
-  group: frontend-psi-${{ github.ref }}
+  group: frontend-psi-${{ inputs.frontend-path }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

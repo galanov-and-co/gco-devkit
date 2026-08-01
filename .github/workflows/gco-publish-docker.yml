@@ -25,6 +25,17 @@ permissions:
   contents: read
   packages: write
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `path`, and this is a LIVE instance rather than a hypothetical:
+# `devkit-release.yml` calls it under `strategy.matrix.path` over every released
+# Docker path, so the ref alone would have each publish cancel the previous one.
+# `cancel-in-progress: false` — a cancelled image push can leave a partial or
+# half-tagged artifact in GHCR, which outlives the run (CI/CD Rules §12's
+# reasoning, which is about durable partial state rather than about deploys).
+concurrency:
+  group: gco-publish-docker-${{ inputs.path }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: buildx push ${{ inputs.path }}
