@@ -6,6 +6,7 @@
  * 1. The rendered output contains no unprocessed template tags (<%)
  * 2. Key parameterized values appear in the output
  */
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
@@ -250,6 +251,106 @@ describe('frontend component templates', () => {
     assertNoUnprocessedTags(output, 'components/frontend/src/layouts/BaseLayout.astro.eta');
     expect(output).toContain('api');
     expect(output).toContain('test.dev');
+  });
+
+  /**
+   * The wiring, not the resolvers.
+   *
+   * `src/i18n/document-locale.unit.test.ts` pins `textDirection` and
+   * `openGraphLocale` as functions, and pins them well — but nothing held that
+   * the layout CALLS them. Reverting `BaseLayout.astro.eta` to
+   * `<html lang="en" dir="ltr">` and `locale: 'en_US'` was measured to leave
+   * `astro build`, `astro check`, `lint:code`, `seo:check`, `test:unit`,
+   * `format:check` and devkit's own `quality:local` all green, with a
+   * byte-identical `en` page. Every locale this scaffold ships is `en`-shaped
+   * enough that the constants and the derivations agree on the default locale,
+   * so no gate that renders one page can tell them apart.
+   *
+   * The negatives are what carry this: a hardcoded `lang="en"` or `dir="ltr"`
+   * reddens here even though it renders identically. Journey 1 states the
+   * requirement as "present and DERIVED, not hardcoded", and this is the only
+   * instrument that reads the second half.
+   */
+  it('renders BaseLayout.astro.eta with lang, dir and og:locale derived from the active locale', async () => {
+    const tplPath = path.join(
+      TEMPLATES_DIR,
+      'components/frontend/src/layouts/BaseLayout.astro.eta',
+    );
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    assertNoUnprocessedTags(output, 'components/frontend/src/layouts/BaseLayout.astro.eta');
+
+    // The document root reads both values out of the render, never a literal.
+    expect(output).toContain('<html lang={locale} dir={direction}>');
+    expect(output).toContain('const locale = getLocale();');
+    expect(output).toContain('const direction = textDirection(locale);');
+    expect(output).toContain('locale: openGraphLocale(locale),');
+
+    // The constants this replaced. Each is a revert that renders an identical
+    // default-locale page, so each needs its own negative.
+    expect(output).not.toContain('lang="en"');
+    expect(output).not.toContain('dir="ltr"');
+    expect(output).not.toContain("locale: 'en_US'");
+
+    // The copy the layout owns resolves through the runtime, and the title goes
+    // in as an interpolation argument rather than being concatenated around.
+    expect(output).toContain("m['seo.ogImageAlt']({ title })");
+    expect(output).not.toContain('- Preview Image');
+
+    // The canonical is built from the pre-rewrite path, re-prefixed with the
+    // base. `Astro.url` here is the `fallbackType: 'rewrite'` TARGET and would
+    // point every translated page at the default locale.
+    expect(output).toContain('Astro.originPathname');
+    expect(output).not.toContain('new URL(Astro.url.pathname, Astro.site)');
+  });
+
+  /**
+   * The root stub is a document root too, and the scaffolder is what renders it.
+   *
+   * Its RTL script list is a copy of `RTL_SCRIPTS` in the template tree's
+   * `src/i18n/document-locale.ts` — unavoidably, since one is Node-at-scaffold-time
+   * and the other browser-at-request-time and neither can import the other. The
+   * third assertion is what stops the copy drifting: it compares the two lists as
+   * TEXT, which is the only comparison available across that boundary.
+   */
+  it('renders public/index.html.eta with a derived dir, in lockstep with document-locale.ts', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/public/index.html.eta');
+
+    const rtl = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'main',
+      i18n: { defaultLocale: 'ar', locales: ['ar', 'en'] },
+    });
+    assertNoUnprocessedTags(rtl, 'components/frontend/public/index.html.eta');
+    expect(rtl).toContain('<html lang="ar" dir="rtl">');
+
+    const ltr = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentName: 'main',
+      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
+    });
+    assertNoUnprocessedTags(ltr, 'components/frontend/public/index.html.eta');
+    expect(ltr).toContain('<html lang="en" dir="ltr">');
+
+    // Drift guard. Both files spell the set as a bracketed list of quoted
+    // four-letter script codes, so one extractor reads both.
+    const scriptCodes = (source: string): string[] =>
+      [...source.matchAll(/'([A-Z][a-z]{3})'/g)].map((match) => match[1] ?? '').sort();
+
+    const templateSource = await readFile(tplPath, 'utf-8');
+    const moduleSource = await readFile(
+      path.join(TEMPLATES_DIR, 'components/frontend/src/i18n/document-locale.ts'),
+      'utf-8',
+    );
+    const fromTemplate = scriptCodes(templateSource.slice(0, templateSource.indexOf('<!doctype')));
+    const fromModule = scriptCodes(
+      moduleSource.slice(moduleSource.indexOf('const RTL_SCRIPTS'), moduleSource.indexOf(']);')),
+    );
+
+    // Denominator: without it, two extractors that both matched nothing would
+    // agree, and the guard would pass while guarding nothing.
+    expect(fromModule.length).toBeGreaterThan(5);
+    expect(fromTemplate).toEqual(fromModule);
   });
 
   it('renders frontend ci.yml.eta with component name and path', async () => {

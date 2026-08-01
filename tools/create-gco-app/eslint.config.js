@@ -41,8 +41,10 @@ export default defineConfig([
     // alongside `local` — otherwise a future `import/*`/`promise/*` rule here errors.
     plugins: { ...sourceBase.plugins, local },
     rules: {
-      // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API
-      // (getTokenOrCommentBefore removed). Disable until plugin is upgraded.
+      // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API:
+      // its import/order fixer calls both `getTokenOrCommentBefore` (via
+      // `fixOutOfOrder`) and `getTokenOrCommentAfter` (via `fixNewLineAfterImport`),
+      // and ESLint 10 removed both. Disable until plugin is upgraded.
       "import/order": "off",
       // Importing a *.test.* module executes it, re-registering its suites into
       // the importer and silently inflating the suite (the d689005 bug). Forbid

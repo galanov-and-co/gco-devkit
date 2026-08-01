@@ -1,3 +1,33 @@
+<%
+/*
+ * `dir` for the default locale, derived — `core/rules/i18n.md` §5 puts `lang`
+ * AND `dir` on every document root, and this file is a document root the build
+ * copies to `dist/index.html` verbatim.
+ *
+ * The script set is a COPY of `RTL_SCRIPTS` in `src/i18n/document-locale.ts`,
+ * and it has to be. That module runs in the browser and in workerd at request
+ * time; this template is rendered by the scaffolder, in Node, before the project
+ * exists — there is no moment at which one could import the other. The two are
+ * held together by `renders public/index.html.eta with a derived dir` in
+ * `src/engine/snapshot.test.ts`, which reads both files as text and fails on a
+ * drifted entry. Edit one, run that test, edit the other.
+ *
+ * `getTextInfo()` would remove the copy and is not used, for the reason that
+ * module records plus one more: `create-gco-app` declares no `engines`, so a
+ * user on a Node that predates the method would get a TypeError from the
+ * SCAFFOLDER — every project, not just an RTL one. `maximize()` is ES2020.
+ */
+-%>
+<% const RTL_SCRIPTS = ['Adlm', 'Arab', 'Aran', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi']; -%>
+<%
+  let defaultLocaleScript;
+  try {
+    defaultLocaleScript = new Intl.Locale(it.i18n.defaultLocale).maximize().script;
+  } catch {
+    defaultLocaleScript = undefined;
+  }
+-%>
+<% const dir = defaultLocaleScript !== undefined && RTL_SCRIPTS.includes(defaultLocaleScript) ? 'rtl' : 'ltr'; -%>
 <!doctype html>
 <!--
   The site root. A STATIC ASSET, not an Astro route — and that is the whole
@@ -33,7 +63,7 @@
   120 and 160 characters (the validator's band, warning-only) and free of the
   words in `scripts/seo/seo-validation.config.ts`'s `placeholderPatterns`.
 -->
-<html lang="<%= it.i18n.defaultLocale %>">
+<html lang="<%= it.i18n.defaultLocale %>" dir="<%= dir %>">
   <head>
     <meta charset="utf-8" />
     <meta name="robots" content="noindex" />

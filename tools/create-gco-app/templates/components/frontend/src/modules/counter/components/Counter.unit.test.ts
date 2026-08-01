@@ -9,11 +9,18 @@ import Counter from './Counter.svelte';
 // template where an `@/` alias sorts after a relative one.
 //
 // Moving it up to join the other aliases does not produce a warning to argue
-// with. eslint-plugin-import 2.32.0's `import/order` fixer calls
-// `SourceCode#getTokenOrCommentBefore`, which ESLint 10 removed, so the rule
-// throws while building its fix: `eslint .` aborts at exit 2 with a TypeError
-// and reports nothing for any file. It does name this file and the rule, but it
+// with. eslint-plugin-import 2.32.0's `import/order` builds its fix eagerly, at
+// report time, out of two `SourceCode` methods ESLint 10 removed — so the rule
+// throws instead of reporting and `eslint .` aborts at exit 2 with a TypeError,
+// reporting nothing for any file. It does name this file and the rule, but it
 // reads as a broken toolchain rather than an import order.
+//
+// WHICH method appears depends on the arrangement, so grep for both. Measured
+// in an installed scaffold: moving this import up to the internal group throws
+// `getTokenOrCommentBefore` (via `fixOutOfOrder`), while every blank-line
+// variant — no blank line before the sibling, a blank line inside the external
+// group, the import first in the file — throws `getTokenOrCommentAfter` (via
+// `fixNewLineAfterImport`).
 //
 // The durable fix is teaching the shared resolver that `@/…` is internal; until
 // that lands, this order is load-bearing.

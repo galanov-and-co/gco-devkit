@@ -35,15 +35,31 @@ import { m } from '@/paraglide/messages.js';
 /** The compiled message functions, keyed by catalog key. */
 const messages = m as unknown as Record<string, (inputs?: Record<string, unknown>) => string>;
 
-/** Catalog keys, minus the `$schema` pointer the format carries. */
-const catalogKeys = Object.keys(
-  JSON.parse(
-    readFileSync(
-      path.resolve(import.meta.dirname, '..', '..', 'messages', `${DEFAULT_LOCALE}.json`),
-      'utf-8',
-    ),
-  ) as Record<string, unknown>,
-).filter((key) => !key.startsWith('$'));
+/** The default locale's catalog, minus the `$schema` pointer the format carries. */
+const catalog = Object.fromEntries(
+  Object.entries(
+    JSON.parse(
+      readFileSync(
+        path.resolve(import.meta.dirname, '..', '..', 'messages', `${DEFAULT_LOCALE}.json`),
+        'utf-8',
+      ),
+    ) as Record<string, unknown>,
+  ).filter(([key]) => !key.startsWith('$')),
+);
+
+/** Catalog keys. */
+const catalogKeys = Object.keys(catalog);
+
+/** `{name}` — the placeholder syntax `core/rules/i18n.md` §3 fixes the catalog to. */
+const PLACEHOLDER = /\{(\w+)\}/g;
+
+/** Every catalog key carrying at least one placeholder, with those placeholders' names. */
+const interpolatedKeys = catalogKeys
+  .map((key) => ({
+    key,
+    inputs: [...String(catalog[key]).matchAll(PLACEHOLDER)].map((match) => match[1] ?? ''),
+  }))
+  .filter((entry) => entry.inputs.length > 0);
 
 describe('the compiled message runtime', () => {
   it('has more than zero message functions', () => {
@@ -66,5 +82,48 @@ describe('the compiled message runtime', () => {
     // A stale `src/paraglide/` outliving a deleted key looks like a working
     // build until the key is referenced again.
     expect(Object.keys(messages).sort()).toEqual([...catalogKeys].sort());
+  });
+
+  it('has at least one interpolated message to resolve', () => {
+    // Denominator for the case below. A catalog with no placeholders left in it
+    // would make that assertion pass over an empty loop, which is exactly the
+    // shape of a guard that quietly stops guarding.
+    expect(interpolatedKeys.length).toBeGreaterThan(0);
+  });
+
+  /**
+   * Placeholders actually SUBSTITUTE, through the runtime the app mounts.
+   *
+   * `core/rules/i18n.md` §3 fixes the catalog at single-brace `{name}` and pairs
+   * that with a test resolving an interpolated message through the real
+   * instance — because the delimiter failure is silent in both directions. The
+   * assertions above cannot see it: they check that a function EXISTS per key,
+   * so a runtime that returned `"{title} — preview image"` verbatim passes every
+   * one of them, and so do `astro build`, `astro check` and `seo:check`. What
+   * ships is a page whose `og:image:alt` reads literally `{title}`.
+   *
+   * The realistic way in is writing `{{title}}` — the mobile runtime's default
+   * delimiter, and the catalogs are meant to be portable between the two.
+   * Paraglide treats those braces as text, emits a zero-argument function, and
+   * says nothing.
+   *
+   * Driven off the catalog rather than off one named key, so a message added
+   * later is covered the day it is added.
+   */
+  it('substitutes every placeholder its catalog declares', () => {
+    for (const { key, inputs } of interpolatedKeys) {
+      const resolve = messages[key];
+      expect(typeof resolve, `no compiled message for catalog key "${key}"`).toBe('function');
+
+      const sentinels = Object.fromEntries(
+        inputs.map((input) => [input, `sentinel-${input}-value`]),
+      );
+      const resolved = resolve?.(sentinels) ?? '';
+
+      for (const input of inputs) {
+        expect(resolved, `"${key}" dropped its "${input}" argument`).toContain(sentinels[input]);
+        expect(resolved, `"${key}" left "{${input}}" unsubstituted`).not.toContain(`{${input}}`);
+      }
+    }
   });
 });

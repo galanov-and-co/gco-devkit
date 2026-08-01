@@ -74,6 +74,16 @@ describe('openGraphLocale', () => {
     expect(openGraphLocale('de')).not.toBe(openGraphLocale('en'));
   });
 
+  it('falls back to the language when the tag parses but has no likely region', () => {
+    // A DIFFERENT branch from the one below, and the one the file was missing:
+    // `qqq` and `zxx` are well-formed, so nothing throws — CLDR simply has no
+    // likely subtags for them and `maximize()` returns a region-less locale.
+    // Over ten thousand of the 17,576 three-letter subtags land here, so this is
+    // the ordinary shape of an unknown-but-valid tag, not an exotic one.
+    expect(openGraphLocale('qqq')).toBe('qqq');
+    expect(openGraphLocale('zxx')).toBe('zxx');
+  });
+
   it('returns the tag unchanged when it does not parse', () => {
     expect(openGraphLocale('not a tag')).toBe('not a tag');
   });

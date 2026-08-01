@@ -9,9 +9,10 @@
  * Both derivations go through `Intl.Locale`, which resolves against CLDR's
  * likely-subtags data, rather than through a hand-maintained language list. The
  * language list would be the thing that rots: `ckb`, `ug`, `yi` and `dv` are all
- * right-to-left and all easy to leave out of one. The SCRIPT list below cannot
- * rot the same way — the set of right-to-left scripts is a property of writing
- * systems, not of which markets a project has entered.
+ * right-to-left and all easy to leave out of one. The SCRIPT list below does not
+ * rot the same way — a script's direction is a property of the writing system,
+ * so no entry needs revisiting because a project entered a new market. What the
+ * list is scoped to, and what it deliberately leaves out, is stated on it.
  *
  * `Intl.Locale.prototype.getTextInfo()` would answer the direction question
  * directly and is deliberately not used: it is newer than the baseline these
@@ -33,11 +34,27 @@
 export type TextDirection = 'ltr' | 'rtl';
 
 /**
- * Unicode script codes written right-to-left.
+ * The scripts of right-to-left languages in CURRENT USE.
  *
- * Every script `Intl.Locale#maximize()` can produce for a right-to-left
- * language. `Aran` (Nastaliq) is a style of `Arab` and is listed because CLDR
- * emits it for `ur` in some data versions.
+ * NOT every script Unicode encodes right-to-left. Classifying all 18,252
+ * well-formed 2- and 3-letter language subtags with `getTextInfo()` as ground
+ * truth turns up eighteen more — `Armi`, `Avst`, `Chrs`, `Cprt`, `Elym`,
+ * `Khar`, `Lydi`, `Mani`, `Merc`, `Narb`, `Orkh`, `Ougr`, `Phli`, `Phnx`,
+ * `Prti`, `Sarb`, `Sidt`, `Sogd` — every one of them historic or extinct
+ * (Avestan, Phoenician, Old Turkic, Sogdian…). None is a market. Add one if a
+ * project ever declares such a locale; the omission is deliberate, not a gap.
+ *
+ * Four entries here are never produced by `maximize()` from a bare language
+ * subtag and would look like dead weight to a sweep that only tries those:
+ * `ff` maximizes to `ff-Latn-SN`, `men` to `men-Latn-SL`. `Adlm`, `Aran`,
+ * `Mend` and `Yezi` are carried by the EXPLICIT-script forms instead —
+ * `ff-Adlm`, `ur-Aran`, `men-Mend`, `ktu-Yezi` — and a tag's own script subtag
+ * is what `maximize()` keeps.
+ *
+ * `Aran` (Nastaliq) is also the one entry where this set and `getTextInfo()`
+ * disagree: ICU reports `ur-Aran` as `ltr`, which is wrong — Nastaliq is a
+ * style of the Arabic script and is right-to-left. The set is the correct half
+ * of that disagreement.
  */
 const RTL_SCRIPTS = new Set([
   'Adlm',
