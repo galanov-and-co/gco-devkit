@@ -67,6 +67,25 @@ jobs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
       artifact-suffix: ${{ steps.suffix.outputs.value }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Derive artifact suffix from frontend-path
         id: suffix
         run: echo "value=$(printf '%s' '${{ inputs.frontend-path }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
@@ -78,6 +97,25 @@ jobs:
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -97,6 +135,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -130,6 +187,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -163,6 +239,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -220,6 +315,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -251,9 +365,68 @@ jobs:
           retention-days: 14
 
       - name: Run Lighthouse CI
+        id: lighthouse
         env:
           LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
         run: pnpm run performance:lighthouse
+
+      # STEP 5.5 — assert the MEASURING MACHINE, not only the measurement.
+      #
+      # Pinning to `ubuntu-latest` is not a stability guarantee: GitHub changes hosted-runner
+      # hardware without notice, so these thresholds are already exposed to a silent host
+      # change that presents as a code regression. `lhr.environment.benchmarkIndex` is
+      # Lighthouse's own measure of host device class, so asserting it falls inside a recorded
+      # band turns the machine into an explicit, checked precondition: a host change then
+      # fails as `benchmarkIndex 1400 outside band 1700-2700` instead of
+      # `performance 0.93 < 0.95`. That is what makes the `calibrated` pin above revisitable
+      # on observed data rather than on nerve.
+      #
+      # THE BAND IS DERIVED, NOT GUESSED. 24 samples from 8 `ubuntu-latest` runs of
+      # `gco-iam`'s `fe-psi`/`fe-ci` Lighthouse job between 2026-07-18 and 2026-07-27
+      # (artifacts 8431219055, 8431322406, 8431326296, 8437210629, 8441387289, 8565549695,
+      # 8642300094, 8642568783): observed 1880.5-2258.5, mean 2154.5, sigma 74.1. The bounds
+      # sit ~6 sigma below and ~7 sigma above the mean, rounded outward to legible numbers, so
+      # ordinary run-to-run variance on the current host class cannot flip this assertion
+      # while a change OF host class does. Re-derive the band, do not widen it, if the
+      # measured spread moves.
+      - name: Assert Lighthouse host class (benchmarkIndex band)
+        if: always()
+        run: |
+          set -euo pipefail
+          BAND_LO=1700
+          BAND_HI=2700
+
+          samples="$(jq -r '.environment.benchmarkIndex // empty' .lighthouseci/lhr-*.json 2>/dev/null || true)"
+
+          if [ -z "$samples" ]; then
+            # Distinguish "ran and found nothing" from "could not run"
+            # (core/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
+            # must have written reports; one that failed may legitimately have written none,
+            # and masking its failure with a second one helps nobody.
+            if [ "${{ steps.lighthouse.outcome }}" = "success" ]; then
+              echo "performance:lighthouse succeeded but wrote no .lighthouseci/lhr-*.json —"
+              echo "the band assertion could not run, which is a broken measurement, not a pass."
+              exit 1
+            fi
+            echo "performance:lighthouse did not succeed and wrote no reports — band not evaluated."
+            echo "The Lighthouse step's own failure stands; this step adds nothing to it."
+            exit 0
+          fi
+
+          printf '%s\n' "$samples" | awk -v lo="$BAND_LO" -v hi="$BAND_HI" '
+            { if (n++ == 0 || $1 < mn) mn = $1; if ($1 > mx) mx = $1; s += $1
+              printf "  benchmarkIndex sample: %.1f\n", $1 }
+            END {
+              printf "benchmarkIndex n=%d min=%.1f max=%.1f mean=%.1f band=%d-%d\n", n, mn, mx, s/n, lo, hi
+              if (mn < lo || mx > hi) {
+                printf "FAIL: benchmarkIndex %.1f-%.1f outside band %d-%d.\n", mn, mx, lo, hi
+                print  "The MEASURING MACHINE changed class. Do not adjust the performance"
+                print  "thresholds to fit: re-derive the band from a fresh sample, or move this"
+                print  "job back onto a host of the calibrated class."
+                exit 1
+              }
+              print "OK: host class inside the recorded band."
+            }'
 
       - name: Upload Lighthouse results
         uses: actions/upload-artifact@v7
@@ -278,6 +451,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -331,6 +523,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -403,6 +614,25 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
