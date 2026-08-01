@@ -94,13 +94,32 @@ describe('prettier version agreement', () => {
   }
 
   it('runs a prettier the scaffold catalog would also install', async () => {
-    // The one that bit: devkit's lockfile held prettier 3.8.3 (deduped from
-    // another workspace package) while a scaffold created the same day resolved
-    // 3.9.6, and the two disagree about the SAME template file in opposite
-    // directions. The gate then reported a template defect that did not exist,
+    // WHAT THIS GUARANTEES, EXACTLY: devkit's prettier is INSTALLABLE under the
+    // catalog range — a below-floor pin or a major skew, and nothing finer. Two
+    // versions that both satisfy the caret still disagree about the SAME
+    // template file in opposite directions, and this assertion is green for
+    // every such pair.
+    //
+    // That is the pair that bit: devkit's lockfile held prettier 3.8.3 (deduped
+    // from another workspace package) while a scaffold created the same day
+    // resolved 3.9.6. The gate reported a template defect that did not exist,
     // and "fixing" it would have broken the generated project's own
-    // `format:check`. A skew here is indistinguishable from a real violation in
-    // the output, so it has to be an assertion rather than a habit.
+    // `format:check`. What prevents the recurrence is the `prettier`
+    // devDependency in this package's package.json — a direct dependency at a
+    // floor at least as high as the newest patch a fresh scaffold resolves, so
+    // the lockfile can no longer dedupe devkit down onto an older prettier.
+    // That floor is not self-maintaining: once prettier publishes a patch above
+    // it, a fresh scaffold resolves the newer one under the catalog caret while
+    // devkit's lockfile stays put, both satisfy the range, and the skew is back.
+    // Re-resolving devkit's own lockfile — or raising the floor — is what closes
+    // it; the gate prints the version it ran, so a disagreement is diagnosable
+    // from the output rather than from this assertion.
+    //
+    // Asserting the tighter thing — devkit's prettier == the maximum version
+    // the range admits — is deliberately not done here: a caret range has no
+    // upper bound this test can compute, only the registry knows what it
+    // resolves to today, and a network lookup would make the gate go red on
+    // registry state rather than on a devkit defect.
     const catalogRange = await scaffoldCatalogPrettierRange();
     const { version } = resolvePrettier();
     expect(
