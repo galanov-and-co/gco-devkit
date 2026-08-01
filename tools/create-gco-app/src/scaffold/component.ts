@@ -173,6 +173,12 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
  * generated files does not clobber the rest of the component. Unknown template
  * paths throw rather than being skipped — a silently-ignored path is how a
  * re-render list rots into a no-op.
+ *
+ * Per-locale fan-out templates throw for that same reason, where its sibling
+ * `rescaffoldComponentEta` skips them: that one walks the whole template tree
+ * and so meets catalogs it was never asked about, while this one is handed its
+ * paths BY NAME. There is no locale loop here — one path renders one file — so a
+ * fan-out path is a caller bug, not a case to absorb.
  */
 export async function rescaffoldComponentEtaFiles(
   projectRoot: string,
@@ -186,6 +192,19 @@ export async function rescaffoldComponentEtaFiles(
   const rendered: string[] = [];
 
   for (const relPath of templateRelPaths) {
+    // Ahead of the existence check on purpose: whether the component type has a
+    // catalog template yet is not what makes this a caller bug, and reporting
+    // "no such template" for one sends the reader hunting a missing file
+    // instead of reading the list they just wrote.
+    if (isLocaleFanout(relPath)) {
+      throw new Error(
+        `Cannot re-render "${relPath}" for ${component.type}/${component.name}: ` +
+          `it is a per-locale fan-out template, which this function does not ` +
+          `expand — rendering it would write a literal "${LOCALE_FANOUT_TOKEN}" ` +
+          `catalog for a locale nobody declared. Drop it from the re-render list.`,
+      );
+    }
+
     const srcPath = path.join(templateDir, relPath);
     if (!existsSync(srcPath)) {
       throw new Error(
