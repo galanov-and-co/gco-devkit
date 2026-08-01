@@ -1,5 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "home.tagline": "Your application is ready. Start building here.",
-  "home.counterLabel": "Count"
+  "home.counterLabel": "Count",
+  "seo.ogImageAlt": "{title} — preview image"
 }

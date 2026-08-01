@@ -2,6 +2,9 @@
 import { SEO } from 'astro-seo';
 import { formatTitle, createWebPageSchema, getOGImagePath, basePath } from '../utils/seo.ts';
 import { LOCALES } from '../i18n/locales.ts';
+import { openGraphLocale, textDirection } from '../i18n/document-locale.ts';
+import { m } from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import '../styles/global.css';
 import pkg from '#pkg';
 
@@ -23,15 +26,55 @@ const {
   structuredData = 'WebPage',
 } = Astro.props;
 
+// The locale this document is IN. Taken from Paraglide rather than from
+// `Astro.currentLocale`, and the difference is not cosmetic: `getLocale()` is
+// the locale every message on this page resolved in, so `lang` cannot end up
+// naming a language the copy is not written in. The two agree by construction —
+// `src/middleware.ts` derives Paraglide's locale from `Astro.originPathname` —
+// and if they ever stop agreeing, the message runtime is the half that decides
+// what the reader actually sees. `Astro.currentLocale` is also `string |
+// undefined`, so it would need a fallback that is itself a hardcoded locale.
+//
+// It drives `<html lang>` and `<html dir>` below (`core/rules/i18n.md` §5). No
+// locale this scaffold ships is right-to-left, so `dir` renders `"ltr"` today
+// and a hardcoded `"ltr"` would be indistinguishable from a derived one in the
+// emitted HTML — `src/i18n/document-locale.unit.test.ts` is where the
+// derivation is actually held, by an assertion that compares two locales to
+// each other rather than to a constant.
+const locale = getLocale();
+const direction = textDirection(locale);
+
 // Generate OG image path automatically if not provided
 const resolvedOGImage =
   ogImage || getOGImagePath({ url: Astro.url, site: Astro.site, locales: LOCALES });
 
+// `alt` is user-facing (`core/rules/i18n.md` §2), and the title is interpolated
+// INTO the message rather than concatenated around it — a sentence assembled
+// from a translated fragment plus an English one is not translatable, and word
+// order differs by language.
+const ogImageAlt = m['seo.ogImageAlt']({ title });
+
 // Format title with site name
 const formattedTitle = formatTitle(title, pkg.config.PROJECT_NAME || '<%= it.componentName %>');
 
-// Generate canonical URL
-const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+// Generate canonical URL.
+//
+// Built from `Astro.originPathname`, NOT `Astro.url.pathname`. Under
+// `i18n.fallback` with `fallbackType: 'rewrite'`, a locale with no pages of its
+// own is SERVED FROM the default locale's page and `Astro.url` is the rewrite
+// TARGET — so on `/de/` it reads `/en/`, and every non-default locale would
+// declare the default locale's URL as its canonical. That is not a cosmetic
+// slip: it tells crawlers each translated page is a duplicate of the English
+// one, which is how a market gets dropped from the index. `originPathname` is
+// the request as it arrived, before any rewrite. `src/middleware.ts` reads it
+// for the same reason, one layer down.
+//
+// The two pathnames differ in a SECOND way, and taking one without the other
+// swaps one wrong canonical for another: `Astro.url.pathname` carries the Astro
+// `base` (`/main/de/`) and `Astro.originPathname` does not (`/de/`). So the base
+// is put back on here — through `basePath()`, never by concatenating
+// `import.meta.env.BASE_URL`, which is not slash-normalized.
+const canonicalURL = new URL(`${basePath()}${Astro.originPathname.replace(/^\//, '')}`, Astro.site);
 
 // Site URL configuration from package.json
 const siteUrl = pkg.config.PROD_SITE_URL || 'https://<%= it.domain %>';
@@ -53,7 +96,7 @@ if (structuredData === 'WebPage') {
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={locale} dir={direction}>
   <!--suppress HtmlRequiredTitleElement -->
   <head>
     <link rel="icon" type="image/png" href={`${basePath()}favicon-96x96.png`} sizes="96x96" />
@@ -78,11 +121,11 @@ if (structuredData === 'WebPage') {
         },
         optional: {
           description: description,
-          locale: 'en_US',
+          locale: openGraphLocale(locale),
           siteName: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
         },
         image: {
-          alt: `${title} - Preview Image`,
+          alt: ogImageAlt,
           width: 1200,
           height: 630,
         },
@@ -94,7 +137,7 @@ if (structuredData === 'WebPage') {
         title: title,
         description: description,
         image: resolvedOGImage,
-        imageAlt: `${title} - Preview Image`,
+        imageAlt: ogImageAlt,
       }}
       extend={{
         meta: [
