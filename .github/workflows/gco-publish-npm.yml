@@ -23,6 +23,13 @@ permissions:
 jobs:
   publish:
     name: npm publish ${{ inputs.path }}
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `packages: write` (DE-13). A malicious
+    #   `@galanov-and-co/*` version is installed — and its lifecycle scripts executed — by
+    #   every repository's CI and every developer machine. Renovate's 7-day
+    #   `minimumReleaseAge` guards a NEWLY published version and nothing at all against a
+    #   republished existing one. This literal is also what pins `devkit-publish-manual.yml`,
+    #   which is a thin caller with no `runs-on` of its own and never passes the input.
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -28,6 +28,10 @@ permissions:
 jobs:
   cleanup-artifacts:
     name: Cleanup Artifacts
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `actions: write` (DE-13) — delete or poison Actions
+    #   caches and artifacts that later jobs restore and execute. Built-in token only, so it
+    #   expires with the job; its reach is the block, not its lifetime.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -139,6 +143,8 @@ jobs:
 
   cleanup-caches:
     name: Cleanup Stale Caches
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   As `cleanup-artifacts` above: `actions: write` from the workflow-level block (DE-13).
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

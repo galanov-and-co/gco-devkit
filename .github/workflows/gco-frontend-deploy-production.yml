@@ -40,6 +40,11 @@ concurrency:
 jobs:
   validate-inputs:
     name: Validate Frontend Release
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Every job in this workflow is pinned: `CLOUDFLARE_API_TOKEN` is declared at
+    #   workflow-call level and deploys arbitrary code to production Workers (DA-7). It is
+    #   rotated by hand and is unbounded until somebody does — unlike the built-in token,
+    #   which expires by itself.
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
@@ -89,6 +94,8 @@ jobs:
     name: Check Release Exists
     needs: validate-inputs
     if: needs.validate-inputs.outputs.is-valid == 'true'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   As `validate-inputs` above — `CLOUDFLARE_API_TOKEN` (DA-7), hand-rotated, unbounded.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -125,6 +132,9 @@ jobs:
     name: Frontend Deploy Production
     needs: [validate-inputs, check-release-exists]
     if: needs.check-release-exists.outputs.release-exists == 'true'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7). A CI compromise here escalates
+    #   straight into a production one, which is what settles it.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

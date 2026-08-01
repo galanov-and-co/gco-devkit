@@ -52,6 +52,10 @@ concurrency:
 jobs:
   validate:
     name: Validate Release (${{ inputs.service-path }} v${{ inputs.version }})
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Every job in this workflow is pinned: `DEPLOY_SSH_KEY` is declared at workflow-call
+    #   level and is a shell on the production VPS (DA-7). The deploy action writes it to
+    #   disk, and masking applies to log output only. Hand-rotated, unbounded until it is.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -110,6 +114,8 @@ jobs:
   deploy:
     name: Deploy (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
     needs: validate
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `DEPLOY_SSH_KEY` directly (DA-7) — a shell on the production VPS.
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 15

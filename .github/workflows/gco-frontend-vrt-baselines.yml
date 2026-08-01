@@ -33,6 +33,11 @@ env:
 jobs:
   generate_baselines:
     name: Generate Linux VRT Baselines
+    # runner-class: slot-expensive
+    #   Renders the amd64 `vrt-runner` image DA-1 pins; arm64 means QEMU at 5-20x on a
+    #   two-slot fleet (DA-2). It belongs to the same class as the check that consumes its
+    #   output — splitting them would let producer and consumer render on different hosts.
+    #   The workflow-level block also grants `contents: write`, so DE-13 would pin it anyway.
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -3,6 +3,11 @@ name: Frontend - PageSpeed Insights
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       frontend-path:
         description: 'Path to the frontend workspace'
         required: false
@@ -35,7 +40,7 @@ concurrency:
 jobs:
   psi_analysis:
     name: PageSpeed Insights
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path || 'frontend' }}

@@ -3,6 +3,11 @@ name: Frontend - CI
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       frontend-path:
         required: false
         type: string
@@ -56,7 +61,7 @@ concurrency:
 jobs:
   setup:
     name: Setup
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
@@ -68,7 +73,7 @@ jobs:
 
   build_frontend:
     name: Build Frontend
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 15
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
@@ -86,7 +91,7 @@ jobs:
   unit_tests:
     name: Unit Tests
     needs: setup
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -119,7 +124,7 @@ jobs:
   integration_tests:
     name: Integration Tests
     needs: setup
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -152,7 +157,7 @@ jobs:
   lint_checks:
     name: Lint
     needs: [build_frontend, setup]
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -200,6 +205,11 @@ jobs:
   performance_checks:
     name: Performance Tests
     needs: [build_frontend, setup]
+    # runner-class: calibrated
+    #   Lighthouse thresholds are calibrated against the observed `ubuntu-latest` spread, and
+    #   the Oracle free tier is burstable and shared — variance is what flips a threshold
+    #   intermittently (DA-3). Revisitable once the `benchmarkIndex` band assertion below has
+    #   a recorded band from a real host change; until then the pin stands.
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-performance &&
@@ -258,7 +268,7 @@ jobs:
   accessibility_tests:
     name: Accessibility Tests
     needs: [build_frontend, setup]
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     if: >-
       inputs.enable-a11y &&
       (github.event_name != 'pull_request' ||
@@ -306,6 +316,11 @@ jobs:
   visual_regression_tests:
     name: Visual Regression Tests
     needs: [build_frontend, setup]
+    # runner-class: slot-expensive
+    #   Runs the amd64 `vrt-runner` image DA-1 pins, so an arm64 host means QEMU at 5-20x.
+    #   On a two-slot fleet that monopolises half the capacity for the length of the run
+    #   (DA-2). The baseline generator in `gco-frontend-vrt-baselines.yml` carries the same
+    #   pin for the same reason — a producer and consumer must not render on different hosts.
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-vrt &&
@@ -378,7 +393,7 @@ jobs:
   seo_validation:
     name: SEO Validation
     needs: [build_frontend, setup]
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     if: >-
       inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&

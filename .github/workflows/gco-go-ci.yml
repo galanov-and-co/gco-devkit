@@ -3,6 +3,11 @@ name: Reusable Go CI
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       service-path:
         description: 'Path to the service directory (e.g., backend/api)'
         required: true
@@ -18,7 +23,7 @@ permissions:
 jobs:
   quality:
     name: Quality Gates
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -62,7 +67,7 @@ jobs:
   # Sequential execution would add latency without increasing confidence.
   docker-build:
     name: Docker Build
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: Checkout

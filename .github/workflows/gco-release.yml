@@ -35,6 +35,11 @@ permissions:
 jobs:
   release-please:
     name: Release Please
+    # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
+    #   Both kinds at once, and they revoke differently. `RELEASE_PLEASE_TOKEN` is a
+    #   write-capable organisation secret (DA-7) — hand-rotated, unbounded until it is. The
+    #   workflow-level block also grants `contents: write` (DE-13) — that one expires with
+    #   the job. Either alone pins this job.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

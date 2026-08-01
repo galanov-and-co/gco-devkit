@@ -50,6 +50,9 @@ concurrency:
 jobs:
   validate:
     name: Validate Release (${{ inputs.service-path }} v${{ inputs.version }})
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Every job in this workflow is pinned: `CLOUDFLARE_API_TOKEN` is declared at
+    #   workflow-call level and deploys arbitrary code to production Workers (DA-7).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -119,6 +122,9 @@ jobs:
     name: Apply D1 Migrations (${{ inputs.environment }})
     needs: validate
     if: inputs.migrations-path != ''
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `CLOUDFLARE_API_TOKEN` (DA-7) and applies migrations to a production D1
+    #   database.
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
     timeout-minutes: 10
@@ -140,6 +146,8 @@ jobs:
     name: Deploy Workers (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
     needs: [validate, migrate-d1]
     if: always() && needs.validate.result == 'success' && (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped')
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7).
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
     timeout-minutes: 15

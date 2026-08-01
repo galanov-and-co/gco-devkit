@@ -28,6 +28,12 @@ permissions:
 jobs:
   publish:
     name: buildx push ${{ inputs.path }}
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `packages: write` (DE-13): a malicious image under
+    #   the organisation's GHCR namespace is pulled and executed by CI and by the VPS.
+    #   Built-in token only — it expires with the job; its reach is the block above.
+    #   Also a DA-8 publisher, and it declares `platforms: linux/amd64,linux/arm64` with
+    #   `docker/setup-qemu-action` before buildx, so the declaration is satisfied (5.3a).
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -35,7 +35,10 @@ on:
 
 permissions:
   contents: read
-  security-events: write
+  # `security-events: write` removed with the same scope in `gco-osv-scan.yml`: the reusable
+  # uploads no SARIF, so the caller has nothing to grant it for. A caller may not grant less
+  # than the reusable declares, and the reusable now declares less.
+  # Required for workflows in private repositories
   actions: read
 
 jobs:

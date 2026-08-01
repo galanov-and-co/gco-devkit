@@ -55,6 +55,9 @@ env:
 jobs:
   android-e2e:
     name: Android E2E (Maestro)
+    # runner-class: architecture-bound
+    #   Google publishes no Linux/aarch64 Android emulator, so this is the only entry in
+    #   DA-3 with no path off `ubuntu-latest` at any price. Not a cost decision.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

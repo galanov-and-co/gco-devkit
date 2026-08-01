@@ -3,6 +3,11 @@ name: Shared OpenAPI - CI
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       has-backend:
         description: 'Whether backend consumers need Go OpenAPI codegen tooling'
         required: false
@@ -38,7 +43,7 @@ concurrency:
 jobs:
   quality:
     name: Quality Gates
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -61,7 +66,7 @@ jobs:
 
   manifest-gate:
     name: Manifest Coverage Gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: Checkout

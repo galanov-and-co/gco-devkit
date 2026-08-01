@@ -18,6 +18,11 @@ name: Common - Security Scan
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       config-path:
         description: 'Path to OSV scanner config file (informational; scan:osv reads ./osv-scanner.toml)'
         required: false
@@ -26,7 +31,12 @@ on:
 
 permissions:
   contents: read
-  security-events: write
+  # `security-events: write` was declared here and never used — this workflow uploads no
+  # SARIF and references no codeql-action. Removed: a called workflow's `permissions:` block
+  # sets what its job token receives, bounded above by the caller, so dropping a scope
+  # NARROWS the token and breaks no caller (one that still grants it grants something
+  # unused). Keeping it would have pinned this job to a GitHub-hosted runner on a dead scope.
+  # Required for workflows in private repositories
   actions: read
 
 concurrency:
@@ -36,7 +46,7 @@ concurrency:
 jobs:
   osv-scan:
     name: OSV Vulnerability Scan
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository

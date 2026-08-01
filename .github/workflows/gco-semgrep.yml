@@ -18,6 +18,11 @@ name: Common - Static Code Analysis
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       scan-paths:
         description: 'Space-separated list of paths to scan (e.g., "frontend/ cloudflare/workers/ packages/ utils/")'
         required: true
@@ -25,11 +30,12 @@ on:
 
 permissions:
   contents: read
-  # NOT used: this workflow uploads no SARIF and references no codeql-action — it reports
-  # via Job Summary, PR comment and artifact. Kept for now because removing it from a
-  # `@v1` reusable changes the permission floor every caller must grant; least-privilege
-  # removal is tracked in the backlog.
-  security-events: write
+  # `security-events: write` was declared here and never used — this workflow uploads no
+  # SARIF and references no codeql-action; it reports via Job Summary, PR comment and
+  # artifact. Removed: a called workflow's `permissions:` block sets what its job token
+  # receives, bounded above by the caller, so dropping a scope NARROWS the token and breaks
+  # no caller (one that still grants it grants something unused). Keeping it would have
+  # pinned this job to a GitHub-hosted runner on a dead scope.
   # Required for workflows in private repositories
   actions: read
   # Required for commenting on pull requests
@@ -38,7 +44,7 @@ permissions:
 jobs:
   semgrep:
     name: Semgrep Static Analysis
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
 
     # Skip scans for dependabot PRs to avoid permission issues
     if: (github.actor != 'dependabot[bot]')

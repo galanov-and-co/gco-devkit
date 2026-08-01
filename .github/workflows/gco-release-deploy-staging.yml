@@ -44,6 +44,9 @@ concurrency:
 jobs:
   deploy:
     name: Deploy (${{ inputs.service-path }} -> ${{ inputs.environment }})
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   Consumes `CLOUDFLARE_API_TOKEN` (required) and `DEPLOY_SSH_KEY` (optional) — both
+    #   write-capable to production infrastructure (DA-7), both hand-rotated.
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 15

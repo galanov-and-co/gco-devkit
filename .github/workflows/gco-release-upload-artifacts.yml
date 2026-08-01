@@ -31,6 +31,13 @@ env:
 jobs:
   upload:
     name: Build & Upload (${{ inputs.service-path }})
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `contents: write` AND `packages: write` (DE-13):
+    #   rewrite release assets and publish under the organisation's namespace.
+    #   It is ALSO a DA-8 publisher that has NOT declared its platforms — the Go branch
+    #   runs `docker/build-push-action` with `push: true` and no `platforms:` key, so on a
+    #   fleet host it would begin emitting arm64-only production images. Step 5.3a keeps
+    #   the literal until the platforms are declared (Phase 10.2), independently of DE-13.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -24,6 +24,10 @@ concurrency:
 jobs:
   check-overrides:
     name: Check Stale Overrides
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `contents: write` (DE-13). No organisation secret is
+    #   consumed, so the credential is the built-in token alone: it expires with the job, but
+    #   while it lives it can push to this repository.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
