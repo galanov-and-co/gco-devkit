@@ -161,7 +161,11 @@ catalogs:
     eslint-config-expo: '~57.0.0'
     jest: '^29.7.0'
     jest-expo: '~57.0.0'
-    # jest-expo's one REQUIRED peer (its other two are optional). pnpm does not
+    # One of jest-expo's two REQUIRED peers: it declares four
+    # (`expo`, `react-native`, `react-server-dom-webpack`, this one) and marks
+    # only `expo` and `react-server-dom-webpack` optional. The other required
+    # peer, `react-native`, is already a direct dependency of the mobile package
+    # at its `catalog:mobile` pin; this one nothing else pulls in. pnpm does not
     # auto-install peers, so without this entry Jest dies at preset load before
     # any test file and `pnpm test:unit` cannot run at all in a fresh scaffold.
     # Tilde, not exact: the peer floor moves WITHIN the 57.0.x series that
