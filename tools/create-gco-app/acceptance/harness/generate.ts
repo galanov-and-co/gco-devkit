@@ -134,15 +134,29 @@ async function runLockfileOnly(projectDir: string): Promise<void> {
  * project (a genuine supply-chain guardrail worth keeping in the emitted
  * template). But a throwaway acceptance install is meant to prove the scaffold's
  * CHECKS work, not to police dependency freshness — and the Expo toolchain
- * publishes very frequently, so a fresh `expo-*` pin routinely trips
+ * publishes very frequently, so a fresh pin routinely trips
  * `ERR_PNPM_NO_MATURE_MATCHING_VERSION` during lockfile resolution / frozen
  * install, aborting the whole run (globalSetup) before a single test executes.
- * This is a known, purely-transient environment failure (the pin matures within
- * days), NOT a scaffold defect.
  *
  * So: in the throwaway ONLY, zero the gate (`minimumReleaseAge: 0`) before
  * install. The template's value is unchanged; unit/snapshot tests assert the
  * template directly and never route through this generation path.
+ *
+ * WHAT THIS COSTS — read before citing an acceptance run as evidence. A gate
+ * trip here is NOT necessarily "a transient environment failure, not a scaffold
+ * defect": that error is exactly what a real scaffold defect looks like when the
+ * emitted `minimumReleaseAgeExclude` fails to cover a package the template
+ * drags in. Such a defect IS intermittent — the gate only bites inside a
+ * version's 7-day window, so it fires for about a week after an upstream release
+ * and self-heals in between — and intermittence is what makes it read as
+ * environmental. Both diagnoses fit the same symptom; only the exclude list
+ * tells them apart.
+ *
+ * Because this runs before EVERY acceptance install, `globalSetup`'s shared
+ * scaffolds included, no T2 or T3 row can observe the gate at all. A green tier
+ * is therefore not evidence that a freshly scaffolded project installs. The only
+ * instrument that sees it is a real `scaffold:dev` plus a hand-run `pnpm install`
+ * with the emitted `minimumReleaseAge: 10080` left intact.
  */
 async function relaxMaturityGate(projectDir: string): Promise<void> {
   const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
