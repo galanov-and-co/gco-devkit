@@ -35,8 +35,11 @@ import { defineConfig, devices } from '@playwright/test';
  */
 
 // Override with `PREVIEW_PORT` (the container forwards it) when the default is
-// unavailable — e.g. allocating a port per run.
-const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] ?? 4321);
+// unavailable — e.g. allocating a port per run. `||`, not `??`: `docker run -e
+// PREVIEW_PORT` forwards a set-but-empty value and `Number('')` is 0, which
+// serves the site on an OS-assigned port and points every test at
+// `localhost:0` — a port Chromium refuses outright (`net::ERR_UNSAFE_PORT`).
+const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] || 4321);
 const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PORT}`;
 
 // noinspection JSUnusedGlobalSymbols
