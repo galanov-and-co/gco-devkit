@@ -78,13 +78,26 @@ export function ogRouteKeyFromGlobKey(globKey: string, locales: readonly string[
  * The `getStaticPaths` entries for the OG image route: one per distinct OG route
  * key, never two.
  *
- * The dedupe is the load-bearing part. Astro throws on duplicate
- * `getStaticPaths` params, and the day a second locale gets a real translated
- * page — `src/pages/de/index.astro` beside `src/pages/en/index.astro` — both
- * sources map to the OG route key `index`. Mapping without deduping turns that
- * ordinary act of translation into a build failure whose message says nothing
- * about locales. The default locale's source wins, because it is the one
- * guaranteed to exist.
+ * The dedupe buys a DETERMINISTIC WINNER, not a build. Astro does not reject
+ * duplicate `getStaticPaths` params: measured on Astro 7.1.3, a build returning
+ * three entries for route `index` exits 0, emits exactly one image, and prints
+ * one warning per dropped duplicate — "Could not render `/og/index.png` from
+ * route `/og/[...route].png` as it conflicts with higher priority route".
+ *
+ * What it does not do is let you predict WHICH source rendered. The day a second
+ * locale gets a real translated page — `src/pages/de/index.astro` beside
+ * `src/pages/en/index.astro` — both map to the OG route key `index`, and without
+ * this dedupe the surviving entry is decided by `import.meta.glob` order. That
+ * ordering has nothing to do with the default locale: with `de`/`en`/`fr` the
+ * image was built from `fr`'s metadata, and adding a fourth locale would move it
+ * again, silently. (7.1.3 keeps the LAST duplicate; that is a measurement, not a
+ * documented contract, so it is not something to depend on either.)
+ *
+ * Ranking by locale prefix and keeping the first makes the DEFAULT locale's
+ * source win — the one guaranteed to exist — and takes the warnings with it.
+ *
+ * So: a green build without this function is not evidence it is redundant. A
+ * green build is precisely what deleting it produces.
  */
 export function ogStaticPathEntries(
   sources: Record<string, PageMetaSource>,
