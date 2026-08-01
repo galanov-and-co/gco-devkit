@@ -6,7 +6,7 @@
  * `eslint .` with `templates/**` in its ignore list, and prettier was not in
  * this package's `quality:local` at all. So a prettier violation in a template
  * that is copied VERBATIM into every generated project survived `tsc`, eslint,
- * 581 unit tests and a full T1 tier, and surfaced only when T3 rendered a
+ * the whole unit suite and a full T1 tier, and surfaced only when T3 rendered a
  * project and ran the generated `format:check` — a ~16-minute gate for a
  * two-second answer. (`ffba0d9`: `scripts/a11y/accessibility-tester.ts` and
  * `tests/unit/seo.unit.test.ts`, both plain `.ts`.)
