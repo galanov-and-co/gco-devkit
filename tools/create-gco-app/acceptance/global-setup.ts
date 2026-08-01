@@ -21,7 +21,9 @@
  *    a per-file protected-set digest that `teardown()` re-reads in a THIRD
  *    process. A file is the natural carrier for structured state two other
  *    processes read at different times, and it survives the round trip
- *    unambiguously.
+ *    unambiguously. Its name is namespaced by THIS checkout
+ *    (`harness/fixture-path.ts`), so the `rm`s below cannot reach another
+ *    worktree's run — see that module for the collision this closes.
  *  - **The copy tier goes over `process.env`** (see COPY TIER below). It is one
  *    scalar, nothing re-reads it later, and it has been measured to arrive:
  *    vitest composes each fork's environment when the fork starts, which is
@@ -54,10 +56,9 @@
  */
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
+import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
   digestProtectedSet,
   emptyDigestError,
@@ -76,12 +77,6 @@ import {
   resolveCopyTier,
 } from './harness/workspace.js';
 import { getScenario } from './scenarios.js';
-
-/**
- * Deterministic fixture path read by `loadSharedScaffolds()` in the harness.
- * MUST match the path in `acceptance/harness/shared-scaffolds.ts`.
- */
-const FIXTURE_PATH = path.join(tmpdir(), 'cga-acceptance-shared-scaffolds.json');
 
 interface FixtureEntry {
   readonly slug: string;
@@ -265,8 +260,9 @@ export async function teardown(): Promise<void> {
 }
 
 /**
- * Re-exported for the harness's `loadSharedScaffolds()` so both sides agree
- * on the fixture shape and path.
+ * Re-exported so both sides agree on the fixture SHAPE. The PATH is no longer
+ * re-exported from here: it lives in `harness/fixture-path.ts`, and importing
+ * this module to obtain it would drag the scaffolder and `harness/exec.ts`'s
+ * import-time signal handlers into whatever wanted a string.
  */
-export const SHARED_SCAFFOLDS_FIXTURE_PATH = FIXTURE_PATH;
 export type { Fixture, FixtureEntry };

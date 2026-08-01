@@ -9,23 +9,15 @@
  * globalSetup. Tests must not mutate sources/configs there; Phase 3 negatives
  * use `withMutatedCopy` to operate on a throwaway copy.
  *
- * The fixture path MUST stay in lockstep with `global-setup.ts` — both modules
- * resolve to the same OS temp path.
+ * The fixture path is defined ONCE, in `harness/fixture-path.ts`, and imported
+ * by this module and by `global-setup.ts`. It used to be declared in both, with
+ * a comment on each copy asking the reader to keep them in lockstep by hand.
  */
 
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { getScenario } from '../scenarios.js';
+import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './fixture-path.js';
 import type { GeneratedScaffold } from './generate.js';
-
-/**
- * Deterministic fixture path written by `global-setup.ts`. Kept here too
- * (rather than imported) because vitest's globalSetup module is OUTSIDE the
- * harness barrel and importing it would risk re-running setup logic at
- * module-load time in test workers.
- */
-const FIXTURE_PATH = path.join(tmpdir(), 'cga-acceptance-shared-scaffolds.json');
 
 interface FixtureEntry {
   readonly slug: string;
