@@ -35,11 +35,31 @@ on:
 
 permissions:
   contents: read
-  security-events: write
+  # `security-events: write` removed with the same scope in `gco-osv-scan.yml`: the reusable
+  # uploads no SARIF, so the caller has nothing to grant it for. A caller may not grant less
+  # than the reusable declares, and the reusable now declares less.
+  # Required for workflows in private repositories
   actions: read
 
 jobs:
   osv-scan:
     uses: ./.github/workflows/gco-osv-scan.yml
     with:
+      # FLEET OPT-IN (DA-5). `GCO_RUNNER` is an ORGANISATION variable, so clearing it rolls
+      # this job back to `ubuntu-latest` with no commit and no tag move. Unset, it is the
+      # EMPTY STRING, which SUPPRESSES the reusable's input default rather than falling back
+      # to it — the reusable's own `|| 'ubuntu-latest'` coalesce is what makes that safe.
+      #
+      # THIS IS THE ONLY ONE OF gco-devkit's FOUR THIN CALLERS THAT MAY OPT IN, and the
+      # other three are excluded for three different reasons, none of them stylistic:
+      #   - `devkit-secret-scan.yml` produces this repository's ONLY required status check,
+      #     and the ruleset carries no bypass actors. It goes LAST in the rollout (5.13), not
+      #     first, because its red result costs the most.
+      #   - `devkit-semgrep.yml` consumes its reusable at `@v1`, so on its own pull request
+      #     the tag still points at a reusable with no `runs-on` input — and passing an input
+      #     the referenced workflow does not declare fails at parse time. THIS file has no
+      #     such problem: it calls by local `./` path, which resolves at the run's own ref.
+      #   - `devkit-publish-manual.yml` calls `gco-publish-npm.yml`, which is credential-
+      #     bearing in its only job and therefore declares no `runs-on` input at all.
+      runs-on: ${{ vars.GCO_RUNNER }}
       config-path: osv-scanner.toml

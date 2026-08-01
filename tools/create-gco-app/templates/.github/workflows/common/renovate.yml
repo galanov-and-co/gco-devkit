@@ -12,6 +12,12 @@ permissions:
 jobs:
   renovate:
     name: Renovate
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   LITERAL, and it is emitted literal so a scaffolded project is BORN classified rather
+    #   than acquiring the classification in a later sweep. `RENOVATE_TOKEN` is a fine-grained
+    #   PAT carrying Workflows R/W across every repository Renovate manages, hand-rotated and
+    #   unbounded until somebody rotates it. The `contents: write` / `pull-requests: write`
+    #   block above would pin this job under DE-13 in any case.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -25,15 +25,19 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit",
-    "quality:local": "pnpm lint:tsc && pnpm build"
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test": "pnpm test:unit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
     "semver": "^7.7.4"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/semver": "^7.7.1",
-    "typescript": "^6.0.0"
+    "typescript": "^6.0.0",
+    "vitest": "^4.1.5"
   }
 }

@@ -25,12 +25,48 @@ permissions:
   contents: read
   packages: write
 
+# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
+# Keyed on `path`, and this is a LIVE instance rather than a hypothetical:
+# `devkit-release.yml` calls it under `strategy.matrix.path` over every released
+# Docker path, so the ref alone would have each publish cancel the previous one.
+# `cancel-in-progress: false` — a cancelled image push can leave a partial or
+# half-tagged artifact in GHCR, which outlives the run (CI/CD Rules §12's
+# reasoning, which is about durable partial state rather than about deploys).
+concurrency:
+  group: gco-publish-docker-${{ inputs.path }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: buildx push ${{ inputs.path }}
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `packages: write` (DE-13): a malicious image under
+    #   the organisation's GHCR namespace is pulled and executed by CI and by the VPS.
+    #   Built-in token only — it expires with the job; its reach is the block above.
+    #   Also a DA-8 publisher, and it declares `platforms: linux/amd64,linux/arm64` with
+    #   `docker/setup-qemu-action` before buildx, so the declaration is satisfied (5.3a).
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 

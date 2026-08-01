@@ -245,15 +245,19 @@ async function runEdgeGenerate(
 
   // Write config to a temp file so Orval loads it as a named Record — this
   // ensures the component name (not the default "api") appears in its output.
-  const tmpConfig = path.join(
-    os.tmpdir(),
-    `orval-client-${called.name}-${Date.now()}.json`,
-  );
+  //
+  // The DIRECTORY carries the entropy, not the filename. `${Date.now()}` is not
+  // unique: two processes started in the same millisecond produce the same path,
+  // and `os.tmpdir()` is one directory for every checkout on the host — so two
+  // concurrent runs generating the same component name overwrite each other's
+  // config. `mkdtemp` asks the OS for a name no other process holds.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "orval-client-"));
+  const tmpConfig = path.join(tmpDir, `${called.name}.json`);
   try {
     fs.writeFileSync(tmpConfig, JSON.stringify(orvalConfigRecord), "utf8");
     await generate(tmpConfig, callerAbsPath);
   } finally {
-    fs.rmSync(tmpConfig, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -339,15 +343,18 @@ async function runEdgeCheck(
       clientMode,
     });
 
-    const tmpConfig = path.join(
-      os.tmpdir(),
-      `orval-client-check-${called.name}-${Date.now()}.json`,
+    // Same reasoning as the generation path above: the directory carries the
+    // entropy, because `${Date.now()}` collides between two processes started in
+    // the same millisecond.
+    const tmpConfigDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "orval-client-check-"),
     );
+    const tmpConfig = path.join(tmpConfigDir, `${called.name}.json`);
     try {
       fs.writeFileSync(tmpConfig, JSON.stringify(orvalConfigRecord), "utf8");
       await generate(tmpConfig, tmpCallerDir);
     } finally {
-      fs.rmSync(tmpConfig, { force: true });
+      fs.rmSync(tmpConfigDir, { recursive: true, force: true });
     }
 
     // Diff entire output directory (all .ts files) against temp output.

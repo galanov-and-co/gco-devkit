@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -185,13 +186,21 @@ export function formatConfigPortSummaryLines(ports: PortMap): string[] {
 }
 
 /**
- * Returns a warning when COMPOSE_PROJECT_NAME is set externally without explicit acknowledgement.
+ * Returns a warning when COMPOSE_PROJECT_NAME is set in the environment.
+ *
+ * The environment outranks `.env`, so an externally set value replaces the name derived from this
+ * checkout — a deliberate override, and the one way to put two checkouts back in one project.
  */
 export function getComposeProjectNamePreflightWarning(
+  derivedName: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   const composeProjectName = env[COMPOSE_PROJECT_NAME_KEY]?.trim();
   if (!composeProjectName) {
+    return null;
+  }
+
+  if (composeProjectName === derivedName) {
     return null;
   }
 
@@ -200,10 +209,127 @@ export function getComposeProjectNamePreflightWarning(
   }
 
   return (
-    `Warning: ${COMPOSE_PROJECT_NAME_KEY} is set to "${composeProjectName}".\n` +
-    'This can break local stack isolation when multiple projects/worktrees run in parallel.\n' +
+    `Warning: ${COMPOSE_PROJECT_NAME_KEY} is set in the environment to "${composeProjectName}".\n` +
+    `The environment outranks .env, so this overrides "${derivedName}", the project name derived ` +
+    'from this checkout path.\n' +
+    'Every checkout started with this value shares one Compose project, and so shares its ' +
+    'containers, volumes and networks.\n' +
     `If this is intentional, set ${ALLOW_EXTERNAL_PROJECT_NAME_KEY}=1 to suppress this warning.`
   );
+}
+
+// ---------------------------------------------------------------------------
+// Compose project name derivation
+// ---------------------------------------------------------------------------
+
+/** Characters Compose does not accept in a project name. */
+const INVALID_PROJECT_NAME_CHARS = /[^a-z0-9_-]+/g;
+/** A Compose project name must start with an alphanumeric character. */
+const LEADING_NON_ALPHANUMERIC = /^[^a-z0-9]+/;
+const TRAILING_SEPARATORS = /[-_]+$/;
+const PROJECT_NAME_DIGEST_LENGTH = 8;
+const PROJECT_NAME_FALLBACK_BASE = 'stack';
+
+/**
+ * Sanitises a directory basename into the alphabet Compose accepts for a project name:
+ * lowercase alphanumerics, `-` and `_`, starting with an alphanumeric.
+ * Falls back to a fixed base when nothing usable survives.
+ */
+export function sanitiseProjectNameBase(basename: string): string {
+  const sanitised = basename
+    .toLowerCase()
+    .replace(INVALID_PROJECT_NAME_CHARS, '-')
+    .replace(LEADING_NON_ALPHANUMERIC, '')
+    .replace(TRAILING_SEPARATORS, '');
+
+  return sanitised.length > 0 ? sanitised : PROJECT_NAME_FALLBACK_BASE;
+}
+
+/**
+ * Derives a Compose project name unique to this checkout: the sanitised directory basename
+ * followed by a short digest of the checkout's absolute path.
+ *
+ * Two checkouts of one repository can share a basename — two clones under different parents do, and
+ * so do the per-runner `_work/<repo>/<repo>` checkouts of two self-hosted runners. The basename
+ * alone — Compose's own default — then makes Compose treat them as a single project and share their
+ * containers, volumes, networks and built image tags. The path digest is what separates them. It is
+ * deterministic, so `up` and `down` resolve the same project, and so does a `docker compose` command
+ * typed by hand in either checkout.
+ */
+export function deriveProjectName(projectRoot: string): string {
+  const absolutePath = path.resolve(projectRoot);
+  const digest = createHash('sha256')
+    .update(absolutePath)
+    .digest('hex')
+    .slice(0, PROJECT_NAME_DIGEST_LENGTH);
+
+  return `${sanitiseProjectNameBase(path.basename(absolutePath))}-${digest}`;
+}
+
+/** Outcome of reconciling the derived project name against the one stored in `.env`. */
+export interface ComposeProjectNameResolution {
+  /**
+   * The name `.env` carries after reconciliation — the stored one whenever `.env` already carries
+   * one, otherwise the derived one just written. This is not necessarily the name Compose
+   * resolves: an exported `COMPOSE_PROJECT_NAME` outranks the file. Use
+   * {@link resolveEffectiveProjectName} for the name Compose actually uses.
+   */
+  projectName: string;
+  /** True when the derived name was written to `.env`. */
+  written: boolean;
+  /** Set when `.env` stores a name other than the derived one. */
+  warning: string | null;
+}
+
+/**
+ * Ensures `.env` carries a COMPOSE_PROJECT_NAME, writing the derived name only when absent.
+ *
+ * A stored value is never overwritten, so a developer can pin one. A stored value that disagrees
+ * with the derived one — a `.env` copied between checkouts — is reported instead, because it
+ * silently puts both checkouts back in a single Compose project.
+ */
+export function ensureComposeProjectName(
+  envPath: string,
+  derivedName: string,
+): ComposeProjectNameResolution {
+  const storedName = readEnvValue(envPath, COMPOSE_PROJECT_NAME_KEY);
+
+  if (storedName === null) {
+    appendEnvEntry(envPath, COMPOSE_PROJECT_NAME_KEY, derivedName);
+    return { projectName: derivedName, written: true, warning: null };
+  }
+
+  if (storedName === derivedName) {
+    return { projectName: storedName, written: false, warning: null };
+  }
+
+  return {
+    projectName: storedName,
+    written: false,
+    warning:
+      `Warning: .env pins ${COMPOSE_PROJECT_NAME_KEY}="${storedName}", but this checkout derives ` +
+      `"${derivedName}".\n` +
+      'A .env copied from another checkout puts both in one Compose project, sharing their ' +
+      'containers, volumes and networks.\n' +
+      `Remove the ${COMPOSE_PROJECT_NAME_KEY} line from ${envPath} to restore per-checkout ` +
+      'isolation, or keep it if the shared project is deliberate.',
+  };
+}
+
+/**
+ * Resolves the project name Compose will actually use, applying Compose's own precedence:
+ * an exported `COMPOSE_PROJECT_NAME` outranks `.env`, which outranks the derived name.
+ *
+ * `ensureComposeProjectName` reconciles the last two. This applies the environment on top of that,
+ * so what is reported to the developer is the name Compose resolves rather than the name `.env`
+ * happens to hold.
+ */
+export function resolveEffectiveProjectName(
+  envFileProjectName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const fromEnvironment = env[COMPOSE_PROJECT_NAME_KEY]?.trim();
+  return fromEnvironment ? fromEnvironment : envFileProjectName;
 }
 
 // ---------------------------------------------------------------------------
@@ -255,9 +381,58 @@ export function upsertEnvPorts(envPath: string, ports: PortMap): void {
   fs.writeFileSync(envPath, `${preserved}${separator}${newEntries}\n`);
 }
 
+/**
+ * Appends a `KEY=value` entry to a .env file, creating the file if it does not exist.
+ * All existing content is preserved unchanged.
+ */
+function appendEnvEntry(envPath: string, key: string, value: string): void {
+  const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+  const separator = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
+  fs.writeFileSync(envPath, `${existing}${separator}${key}=${value}\n`);
+}
+
 // ---------------------------------------------------------------------------
 // Read .env
 // ---------------------------------------------------------------------------
+
+/** A value wrapped in one matched pair of single or double quotes. */
+const QUOTED_ENV_VALUE = /^(['"])([\s\S]*)\1$/;
+
+/**
+ * Strips one matched pair of surrounding quotes, as Compose's own `.env` parser does.
+ *
+ * Compose reads `COMPOSE_PROJECT_NAME="name"` as `name`. Comparing the derived name against the
+ * raw `"name"` instead would report a mismatch — and warn about a shared Compose project — for a
+ * checkout that is in fact correctly pinned and correctly isolated.
+ */
+function stripSurroundingQuotes(value: string): string {
+  return QUOTED_ENV_VALUE.exec(value)?.[2] ?? value;
+}
+
+/**
+ * Reads a single `KEY=value` entry from a .env file, or null when the key is absent or empty.
+ * A repeated key resolves to its last assignment, matching Compose's own .env precedence, and a
+ * quoted value is unquoted the way Compose unquotes it.
+ */
+export function readEnvValue(envPath: string, key: string): string | null {
+  if (!fs.existsSync(envPath)) {
+    return null;
+  }
+
+  let resolved: string | null = null;
+  const content = fs.readFileSync(envPath, 'utf8');
+  for (const line of content.split('\n')) {
+    const eqIndex = line.indexOf('=');
+    if (eqIndex === -1) continue;
+    if (line.slice(0, eqIndex).trim() !== key) continue;
+    const value = stripSurroundingQuotes(line.slice(eqIndex + 1).trim());
+    if (value.length > 0) {
+      resolved = value;
+    }
+  }
+
+  return resolved;
+}
 
 /**
  * Reads HOST_*_PORT values from a .env file, falling back to discovered defaults.
@@ -497,7 +672,24 @@ async function main(): Promise<void> {
   const extraArgs = process.argv.slice(2).filter((arg) => arg !== '--');
   const projectRoot = findProjectRoot();
   const envPath = path.join(projectRoot, '.env');
-  const composeProjectWarning = getComposeProjectNamePreflightWarning();
+
+  // Claim a per-checkout Compose project before anything consults Docker. Every compose command
+  // below resolves its project from .env, isComposeRunning included — and an unnamed project falls
+  // back to the directory basename, which two checkouts of one repository share.
+  const derivedProjectName = deriveProjectName(projectRoot);
+  const resolvedProject = ensureComposeProjectName(envPath, derivedProjectName);
+  // Report the name Compose resolves, not the name .env holds — an exported COMPOSE_PROJECT_NAME
+  // outranks the file, and a printed name that disagrees with the one every subsequent compose
+  // command uses is worse than none.
+  console.log(`Compose project: ${resolveEffectiveProjectName(resolvedProject.projectName)}`);
+  if (resolvedProject.written) {
+    console.log(`Wrote ${COMPOSE_PROJECT_NAME_KEY}=${derivedProjectName} to ${envPath}`);
+  }
+  if (resolvedProject.warning) {
+    console.warn(resolvedProject.warning);
+  }
+
+  const composeProjectWarning = getComposeProjectNamePreflightWarning(derivedProjectName);
 
   if (composeProjectWarning) {
     console.warn(composeProjectWarning);

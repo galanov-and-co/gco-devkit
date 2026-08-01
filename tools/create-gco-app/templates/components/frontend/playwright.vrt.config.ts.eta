@@ -14,9 +14,34 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * This config is specifically designed for page-level visual regression testing.
  * It runs tests against the built site on both desktop and mobile viewports.
+ *
+ * Why the `vrt:check` / `vrt:update` container is invoked as it is — an emitted
+ * `package.json` cannot carry a comment, so the reasoning lives here:
+ *
+ * - `--platform=linux/amd64`: Playwright's snapshot filename carries the OS
+ *   (`-linux`) but not the CPU architecture, so one baseline set is correct for
+ *   exactly one architecture. The runner image is a multi-architecture index, so
+ *   without the pin each host pulls its native variant — an Apple Silicon
+ *   machine then renders arm64 and compares against amd64 baselines. The drift
+ *   is small and entirely colour-emoji resampling (bitmap glyphs round
+ *   differently under NEON and SSE), but `maxDiffPixels` defaults to zero, so it
+ *   fails. The pin is inert on an x86 host and costs roughly 1.5x under Rosetta.
+ *
+ * - No `--network=host`: `serve` and Chromium both run inside the container, so
+ *   `localhost:PREVIEW_PORT` resolves in the container's own network namespace.
+ *   Host networking put that bind on the host's port instead, so two checkouts
+ *   running VRT at once collided on one port. A remote `PREVIEW_URL` needs only
+ *   outbound access, which bridge networking already provides.
+ *
+ * - `--ipc=host` stays: Chromium exhausts a container's default `/dev/shm`.
  */
 
-const PREVIEW_PORT = 4321;
+// Override with `PREVIEW_PORT` (the container forwards it) when the default is
+// unavailable — e.g. allocating a port per run. `||`, not `??`: `docker run -e
+// PREVIEW_PORT` forwards a set-but-empty value and `Number('')` is 0, which
+// serves the site on an OS-assigned port and points every test at
+// `localhost:0` — a port Chromium refuses outright (`net::ERR_UNSAFE_PORT`).
+const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] || 4321);
 const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PORT}`;
 
 // noinspection JSUnusedGlobalSymbols

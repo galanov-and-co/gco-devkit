@@ -42,11 +42,16 @@ concurrency:
 
 permissions:
   contents: read
-  # Declared because `gco-semgrep.yml` declares it at workflow level and a caller may not
-  # grant less than the workflow it calls. NOT used: that reusable uploads no SARIF and
-  # references no codeql-action — it reports via Job Summary, PR comment and artifact.
-  # Dropping it from the reusable is a least-privilege fix (cicd.md §7) tracked in the
-  # backlog, not something a caller can do alone.
+  # SURVIVING VESTIGIAL SCOPE — kept deliberately, with a trigger. `gco-semgrep.yml` has now
+  # dropped `security-events: write` (it uploads no SARIF and references no codeql-action),
+  # but THIS caller consumes it at `@v1`, not by local path (see `uses:` below). A caller may
+  # not grant LESS than the workflow it calls: until `devkit-tag-actions.yml` force-moves
+  # `v1` onto the narrowed reusable, removing this line makes the job fail to compile
+  # ("requesting 'security-events: write', but is only allowed 'security-events: none'").
+  # Granting a scope the callee no longer declares is harmless — it simply grants something
+  # unused. `devkit-osv-scan.yml` had no such constraint and dropped the scope in the same
+  # change, because it calls its reusable by local `./` path.
+  # REMOVE THIS LINE once `v1` points at a `gco-semgrep.yml` without the scope.
   security-events: write
   # Required for workflows in private repositories
   actions: read

@@ -3,6 +3,11 @@ name: Full-Stack E2E - CI
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       e2e-path:
         required: false
         type: string
@@ -32,19 +37,43 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
+# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called
+# workflow `github.ref` is the CALLER's ref, identical across every `strategy.matrix` leg
+# — and this is a LIVE shape, not a hypothetical: the scaffolder's `common/e2e-ci.yml.eta`
+# emits `strategy.matrix.include` over every frontend component, so a two-frontend project
+# ran this twice in one job and the second leg cancelled the first.
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ inputs.frontend-path }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
         working-directory: ${{ inputs.e2e-path }}
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -67,12 +96,31 @@ jobs:
 
   e2e_tests:
     name: Full-Stack E2E Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
     timeout-minutes: 30
     steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -94,17 +142,42 @@ jobs:
 
       - name: Wait for stack health
         env:
-          HOST_PORT: ${{ inputs.stack-health-port }}
+          # FALLBACK ONLY, not the answer. `start-stack` resolves the host port at `stack:up`
+          # time and writes it to `.env`; it SHIFTS when the default is occupied, which is the
+          # entire point of resolving it. Curling this input unconditionally polls a port
+          # nothing is listening on and then declares the stack unhealthy — a red gate that
+          # reads as an application failure. This input is what to try when `.env` names none.
+          FALLBACK_PORT: ${{ inputs.stack-health-port }}
         run: |
+          set -euo pipefail
+
+          # DELIBERATELY NOT EXPORTED to $GITHUB_ENV, and the direction matters:
+          # `e2e/playwright.global-setup.ts` calls `dotenv.config({ override: false })` before
+          # `resolvePort('HOST_PORT', ...)`, so an environment variable BEATS `.env` in the
+          # test process. A HOST_PORT exported from this step would not merely sit beside the
+          # resolved value — it would win over it. Keeping it step-local is what lets the test
+          # setup read the port the stack actually bound.
+          HOST_PORT=""
+          if [ -f .env ]; then
+            HOST_PORT="$(sed -n 's/^HOST_PORT=//p' .env | tail -n 1 | tr -d '\r' | tr -d "\"'" | tr -d ' ')"
+          fi
+          if [ -z "$HOST_PORT" ]; then
+            HOST_PORT="$FALLBACK_PORT"
+            echo "HOST_PORT absent from .env — falling back to stack-health-port=$HOST_PORT"
+          else
+            echo "HOST_PORT read from .env: $HOST_PORT"
+          fi
+
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1; then
-              echo "Stack is healthy"
+            if curl -sf "http://localhost:${HOST_PORT}/" > /dev/null 2>&1; then
+              echo "Stack is healthy on port ${HOST_PORT}"
               break
             fi
-            echo "Waiting for stack... ($i/30)"
+            echo "Waiting for stack on port ${HOST_PORT}... ($i/30)"
             sleep 5
           done
-          curl -sf http://localhost:${HOST_PORT}/ > /dev/null 2>&1 || (echo "Stack failed to become healthy" && exit 1)
+          curl -sf "http://localhost:${HOST_PORT}/" > /dev/null 2>&1 \
+            || { echo "Stack failed to become healthy on port ${HOST_PORT}"; exit 1; }
 
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1

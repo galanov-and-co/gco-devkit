@@ -28,6 +28,13 @@ permissions:
 
 jobs:
   publish:
+    # runner-class: credential-bearing (write-scoped built-in token) — PINNED, WITH NO
+    # `runs-on` KEY, AND THE DIFFERENCE IS NOT COSMETIC. `packages: write` above publishes
+    # `@galanov-and-co/*` on a manual trigger, so this job belongs in the pinned set. But this
+    # file is a THIN CALLER: it has no `runs-on` to make literal, and writing one here would
+    # invent routing where none exists. Its pin is delivered by two facts instead —
+    # `gco-publish-npm.yml` is credential-bearing and carries a literal `ubuntu-latest`, and
+    # this caller never passes the `runs-on` input. Neither may change without the other.
     name: Publish ${{ inputs.path }}
     uses: ./.github/workflows/gco-publish-npm.yml
     with:
