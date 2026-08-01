@@ -6,6 +6,9 @@
 // `i18n.fallback` rewriting this one until they get pages of their own.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { Counter } from '@/modules/counter';
+<% if (it.i18n.locales.length > 1) { -%>
+import { LocaleSwitcher } from '@/modules/locale-switcher';
+<% } -%>
 import { m } from '@/paraglide/messages.js';
 import pkg from '#pkg';
 import { meta } from './_index.meta.ts';
@@ -29,6 +32,23 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
 
 <BaseLayout title={meta.title} description={meta.description} structuredData="WebPage">
   <main class="mx-auto max-w-4xl p-8">
+<% if (it.i18n.locales.length > 1) { -%>
+    {/* `client:load`, not `client:visible`: this sits above the fold and a */}
+    {/* navigation control that only starts working once it has been scrolled */}
+    {/* into view is a control that does not work. */}
+    {/* See `src/modules/locale-switcher/index.ts` for the island ROI gate. */}
+    <LocaleSwitcher client:load />
+
+<% } else { -%>
+    {/* This project declares ONE locale, so no switcher is mounted and none of */}
+    {/* its code is bundled: a control with a single option is not a control. */}
+    {/* `src/modules/locale-switcher/` still ships, tested and ready — declare a */}
+    {/* second locale (`core/how-to/add-a-locale.md`) and mount it here with */}
+    {/* `<LocaleSwitcher client:load />`, importing it above. */}
+    {/* The guard is the SCAFFOLDER's, not a runtime `LOCALES.length > 1`: an */}
+    {/* unmounted island still costs 2.2 kB gzip on this page, because importing */}
+    {/* the module pulls its code into the chunk the Counter island loads. */}
+<% } -%>
     <div class="mb-8 text-center">
       <h1 class="mb-4 text-5xl font-bold">{siteName}</h1>
       <p class="text-xl opacity-70">{m['home.tagline']()}</p>
