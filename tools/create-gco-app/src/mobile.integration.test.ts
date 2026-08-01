@@ -315,6 +315,29 @@ describe('createProject — mobile component', () => {
     expect(devDeps['tailwindcss']).toBe('catalog:');
   });
 
+  it("declares jest-expo's required @react-native/jest-preset peer", async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    // jest-expo declares exactly one NON-optional peer, and pnpm does not
+    // auto-install peers: undeclared, Jest dies at preset load before any test
+    // file and `test:unit` cannot run at all. The scaffolder's own gates never
+    // saw it — only T3, which runs the emitted script in a real scaffold.
+    expect(devDeps['jest-expo']).toBe('catalog:mobile');
+    expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
+
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // TILDE, not exact: jest-expo floats on `~57.0.0` and its peer floor moves
+    // inside that series (57.0.0 → ^0.85.0, 57.0.1 → ^0.86.0, 57.0.3 → ^0.86.2),
+    // so an exact pin goes peer-unsatisfied on the next jest-expo patch. It rides
+    // the SDK-frozen catalog because it moves in lockstep with React Native.
+    expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toMatch(/^~0\./);
+    expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
+  });
+
   it('catalogues uniwind in the default (non-Expo-SDK) catalog', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {

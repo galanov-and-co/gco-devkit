@@ -161,6 +161,16 @@ catalogs:
     eslint-config-expo: '~57.0.0'
     jest: '^29.7.0'
     jest-expo: '~57.0.0'
+    # jest-expo's one REQUIRED peer (its other two are optional). pnpm does not
+    # auto-install peers, so without this entry Jest dies at preset load before
+    # any test file and `pnpm test:unit` cannot run at all in a fresh scaffold.
+    # Tilde, not exact: the peer floor moves WITHIN the 57.0.x series that
+    # `jest-expo: ~57.0.0` floats across (57.0.0 wanted ^0.85.0, 57.0.1 ^0.86.0,
+    # 57.0.3 ^0.86.2), so an exact pin goes peer-unsatisfied on the next
+    # jest-expo patch. Not in bundledNativeModules — expo-doctor does not police
+    # it, so it takes no exact native pin. Its `@react-native/*` scope is covered
+    # by a publisher glob in `expo-coupled.ts`; see the maturity-gate note there.
+    '@react-native/jest-preset': '~0.86.2'
     '@types/jest': '^29.5.0'
     '@types/react': '~19.2.2'
     '@testing-library/react-native': '^13.3.3'
