@@ -23,11 +23,24 @@
   origin, reading `Accept-Language` and any stored preference. That belongs to
   the edge router, and this file is what it replaces. `noindex` is here so the
   interim stub never competes with the real pages in a search index.
+
+  The description is NOT search copy — `noindex` makes it inert to crawlers. It
+  is here because `seo:check` treats a missing description as a CRITICAL issue
+  on every file under `dist/`, this stub included, so without it every generated
+  project fails `pnpm build && pnpm seo:check` on its first run. It describes the
+  redirect rather than the product on purpose: worded as page copy it would
+  compete with the real localized home page for the same intent. Keep it between
+  120 and 160 characters (the validator's band, warning-only) and free of the
+  words in `scripts/seo/seo-validation.config.ts`'s `placeholderPatterns`.
 -->
 <html lang="<%= it.i18n.defaultLocale %>">
   <head>
     <meta charset="utf-8" />
     <meta name="robots" content="noindex" />
+    <meta
+      name="description"
+      content="Redirect page for the site root. It holds no content of its own and immediately forwards every visitor to this site's primary language edition."
+    />
     <meta http-equiv="refresh" content="0; url=./<%= it.i18n.defaultLocale %>/" />
     <link rel="canonical" href="./<%= it.i18n.defaultLocale %>/" />
     <title><%= it.componentName %></title>
