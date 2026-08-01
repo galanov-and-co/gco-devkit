@@ -86,18 +86,30 @@ export default defineConfig({
           // project installs, so every frontend template file failed to
           // transform here before a single test ran. `loader: 'default'` makes
           // esbuild infer the loader from the filename, which is what skips that
-          // lookup; the compiler options that actually affect these files are
-          // supplied below. Devkit does not install astro — 53 packages, a
-          // maturity gate and a licence scan — for one JSON file. If a future
-          // Vite loads the tsconfig unconditionally this goes RED with the parse
-          // error rather than quietly wrong.
+          // lookup; the options the templates' own tsconfigs set that CHANGE
+          // esbuild's output are restated below. Devkit does not install astro —
+          // 53 packages, a maturity gate and a licence scan — for one JSON file.
+          // If a future Vite loads the tsconfig unconditionally this goes RED
+          // with the parse error rather than quietly wrong.
           loader: 'default',
           tsconfigRaw: {
             compilerOptions: {
               // From `@galanov-and-co/config-typescript/base.json`, which every
-              // template tsconfig extends.
+              // template tsconfig extends. `verbatimModuleSyntax` is not
+              // cosmetic: with it false esbuild ELIDES an import used only in
+              // type position, with it true the import is KEPT. Omitting it
+              // here would transform such a module one way in devkit and
+              // another in the generated project, leaving whatever sits behind
+              // that import invisible until T3.
               target: 'es2022',
               useDefineForClassFields: true,
+              verbatimModuleSyntax: true,
+              // From the frontend template's own tsconfig. No template test is
+              // `.tsx` today, but the include glob collects `.tsx` in every
+              // runnable tree, and without these esbuild falls back to classic
+              // JSX (`React.createElement`) for the first one added.
+              jsx: 'react-jsx',
+              jsxImportSource: 'react',
             },
           },
         },
