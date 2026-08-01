@@ -27,10 +27,20 @@
  *     `minimumReleaseAge` and outside `scan:osv`.
  *
  *  5. **The home page at `src/pages/index.astro`.** Under
- *     `prefixDefaultLocale: true` a root-level page occupies route `/`, which
- *     Astro localizes into `/<locale>/` for every declared locale — and those
- *     win over the real pages, so every locale serves the root file's body.
- *     Measured on Astro 7.1.3; the build stays green and logs a soft warning.
+ *     `prefixDefaultLocale: true` the authored pages live at
+ *     `src/pages/<locale>/` and the root is served by `public/index.html`. A
+ *     root-level page does not corrupt anything — measured on Astro 7.1.3, the
+ *     localized pages are byte-identical with and without it — but it is the
+ *     losing half of a settled choice: `public/index.html` redirects in
+ *     `content="0"` against Astro's `content="2"`, and a route at `/` spawns
+ *     localized clones that lose to the real pages and log a permanent
+ *     `conflicts with higher priority route` warning that reads like a defect.
+ *     Shipping both is worse still: `public/` shadows the route before
+ *     rendering (`Skipping src/pages/index.astro because a file with the same
+ *     name exists in the public folder`), so the configured redirect is dead
+ *     code. Both cases build GREEN on 7.1.3 — a warning is all you get, and it
+ *     arrives concatenated onto the tail of a progress line. So this stays a
+ *     design guard, not a corruption guard.
  *
  * Render-only (no install). Sweeps every scenario that has a frontend, on both
  * entry points, because `addComponent` renders a component against the graph as

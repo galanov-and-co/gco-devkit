@@ -3,13 +3,20 @@
   The site root. A STATIC ASSET, not an Astro route — and that is the whole
   point of the file.
 
-  `astro.config.ts` sets `i18n.routing.prefixDefaultLocale: true`, under which
-  every URL carries a locale and Astro localizes any route at `/` into
-  `/<locale>/` for every declared locale. A `src/pages/index.astro` therefore
-  overwrites the real localized pages, and so does the redirect route
-  `redirectToDefaultLocale: true` injects. Anything under `public/` is copied
-  verbatim into the build output and never enters routing, so it can hold the
-  root without touching them.
+  `astro.config.ts` sets `i18n.routing.prefixDefaultLocale: true`, so every URL
+  carries a locale and nothing authored answers `/`. A `src/pages/index.astro`
+  would also work — it does NOT damage the localized pages, whatever a passing
+  `conflicts with higher priority route` warning suggests. This file is chosen
+  over one because it is strictly cheaper: it redirects in `content="0"` where
+  Astro's own generated root page waits `content="2"`, it adds no route and so
+  no permanent build warning, and it does not drag in
+  `redirectToDefaultLocale: true`, which would make `src/pages/index.astro`
+  mandatory (`MissingIndexForInternationalizationError`).
+
+  Never ship this file AND a `src/pages/index.astro`. `public/` wins before
+  rendering — Astro logs `Skipping src/pages/index.astro because a file with the
+  same name exists in the public folder: index.html` and the route never runs,
+  so the redirect that is actually served is this one, not the configured one.
 
   This sends everyone to the default locale, which is NOT locale negotiation:
   `core/rules/i18n.md` §8 puts negotiation at the site root, in front of the
