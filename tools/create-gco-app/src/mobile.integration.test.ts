@@ -204,12 +204,16 @@ describe('createProject — mobile component', () => {
     expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
 
     // Containment invariant #1: the ONLY wildcards are first-party publisher
-    // namespaces — `@galanov-and-co/*` (our org) and the Expo org's `@expo/*` /
-    // `expo-*` (which cover expo + its transitive closure). NO `react-native-*`
-    // glob, so a community react-native-<x> an app adds stays gated.
+    // namespaces — the locked npm org SCOPES `@galanov-and-co/*` (ours),
+    // `@expo/*` and `@react-native/*` (registry-enforced; only the org's own
+    // members can publish into them), plus Expo's `expo-*` module prefix. The
+    // community-open `react-native-*` PREFIX is deliberately NOT here: a scope
+    // is not a prefix, and globbing that one would exempt a community
+    // react-native-<x> an app adds later.
     expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
       '@expo/*',
       '@galanov-and-co/*',
+      '@react-native/*',
       'expo-*',
     ]);
     expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
