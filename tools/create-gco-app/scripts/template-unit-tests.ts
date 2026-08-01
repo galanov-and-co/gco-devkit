@@ -1,0 +1,78 @@
+/**
+ * Which template unit tests devkit's own vitest runs — and why the rest cannot.
+ *
+ * `templates/` holds real project source, and some of it ships real unit tests.
+ * None of them was in any devkit gate: `vitest.config.ts` globbed `src/`,
+ * `scripts/` and `acceptance/**` only, so the six tests Phase 2 added were
+ * absent from the scaffolder's test count and `quality:local` could not fail on
+ * them. Their only automated home was T3's `test:unit` row — a ~16-minute gate.
+ *
+ * ── The rule ─────────────────────────────────────────────────────────────────
+ * A template test runs here when everything it imports, transitively, resolves
+ * inside DEVKIT's dependency graph, AND its subject does not depend on the
+ * ENVIRONMENT the generated project would run it in. Everything else is a test
+ * of the GENERATED PROJECT and can only be truthful where that project exists,
+ * which is T3. Devkit deliberately does not install the frontend template's
+ * runtime (astro, jsdom, svelte, playwright) to make more of them collectable:
+ * a second copy of those pins is a drift surface, and a test running against
+ * devkit's version of a dependency stops describing the project's.
+ *
+ * The environment half is the easier one to forget, because nothing goes red
+ * when it is wrong. The `templates` vitest project runs EVERYTHING it collects
+ * under `environment: 'node'`, with no setup files and no coverage thresholds.
+ * The generated project runs the same files under jsdom (frontend unit tests)
+ * or `@cloudflare/vitest-pool-workers` (worker tests), each with its own setup
+ * and thresholds. A test whose subject reaches for a DOM global, a Workers
+ * runtime API, or anything a setup file installs can pass here and behave
+ * differently there — green in seconds, with only T3 able to see the difference.
+ * Collectable is not equivalent: what runs here is a fast subset of the
+ * project's own run, never a substitute for it.
+ *
+ * ── What happens if you guess wrong ──────────────────────────────────────────
+ * A new template test is collected by DEFAULT — the includes are whole-tree
+ * globs, not a file list. If it cannot run here, the run goes red at collection
+ * with the unresolved import named, and the fix is to add it to
+ * `NEEDS_THE_GENERATED_PROJECT` with the reason. `template-unit-tests.unit.test.ts`
+ * closes the other direction: every template unit test must land in exactly one
+ * bucket, so a file in none of them fails rather than quietly going unrun.
+ */
+
+/**
+ * Template trees whose unit tests run under devkit's vitest.
+ *
+ * `templates/components/mobile` is deliberately absent, and for a reason that
+ * is not about dependencies: its tests are **Jest** (jest-expo preset, React
+ * Native, `@testing-library/react-native`) and can only run inside a scaffolded
+ * app. A blanket `templates/**` glob would collect them into vitest and break.
+ */
+export const DEVKIT_RUNNABLE_TEMPLATE_TREES = [
+  'templates/components/frontend',
+  'templates/components/worker',
+  'templates/root',
+] as const;
+
+/** The vitest `include` for the `templates` project. */
+export const TEMPLATE_UNIT_TEST_INCLUDE = DEVKIT_RUNNABLE_TEMPLATE_TREES.map(
+  (tree) => `${tree}/**/*.unit.test.{ts,tsx}`,
+);
+
+/** The Jest bucket: a different RUNNER, not a different dependency set. */
+export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;
+
+/**
+ * Template unit tests that need the generated project's dependency graph, with
+ * the dependency that puts them there. Each is also the vitest `exclude` entry,
+ * so the reason and the exclusion cannot drift apart.
+ *
+ * These are NOT unrun — T3 runs them inside a real scaffold, where the packages
+ * below are installed at the catalog's versions.
+ */
+export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
+  'templates/components/frontend/scripts/seo/seo-validation.unit.test.ts':
+    'its subject `seo-validation.ts` imports `jsdom`',
+  'templates/components/frontend/scripts/performance/assert-page-weight-budgets.unit.test.ts':
+    'imports `jsdom`, and its subject imports `es-module-lexer`',
+  'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
+    'imports `@testing-library/svelte` and a `.svelte` component — needs the ' +
+    'svelte plugin and a jsdom environment, not just the packages',
+};

@@ -2,13 +2,14 @@
  * Vitest config for the scaffold-and-execute ACCEPTANCE suite (Part 2).
  *
  * Deliberately SEPARATE from `vitest.config.ts` (the default `pnpm test`):
- *  - The default config globs `src/**\/*.test.ts`, `scripts/**\/*.test.ts` and
- *    the harness's own `acceptance/**\/*.unit.test.ts`. Acceptance tests live
- *    under `acceptance/` and are named `*.acceptance.test.ts`, so the default
- *    suite never picks them up — its ~600 tests across ~32 files stay fast.
- *    (Approximate on purpose: an exact count here goes stale on the next test
- *    added and says nothing a reader needs. It was wrong by 44 tests and 2
- *    files before this comment was rewritten.)
+ *  - The default config runs two projects — `scaffolder` (`src/**\/*.test.ts`,
+ *    `scripts/**\/*.test.ts` and the harness's own `acceptance/**\/*.unit.test.ts`)
+ *    and `templates` (the template unit tests devkit can run). Acceptance tests
+ *    live under `acceptance/` and are named `*.acceptance.test.ts`, so neither
+ *    project picks them up — the default suite's ~730 tests across ~43 files
+ *    stay fast. (Approximate on purpose: an exact count here goes stale on the
+ *    next test added and says nothing a reader needs. It was wrong by 44 tests
+ *    and 2 files before this comment was rewritten.)
  *  - These tests scaffold real projects and run real tooling (`pnpm install`,
  *    `tsc`, `docker compose`, …), so they need a generous timeout and run
  *    one-file-at-a-time to keep temp-dir / port usage bounded.
