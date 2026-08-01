@@ -86,21 +86,26 @@ export default defineConfig({
           // project installs, so every frontend template file failed to
           // transform here before a single test ran. `loader: 'default'` makes
           // esbuild infer the loader from the filename, which is what skips that
-          // lookup; the options the templates' own tsconfigs set that CHANGE
-          // esbuild's output are restated below. Devkit does not install astro —
-          // 53 packages, a maturity gate and a licence scan — for one JSON file.
+          // lookup; the compiler options that change esbuild's output for these
+          // files are restated below, each with its provenance. Devkit does not
+          // install astro — 53 packages, a maturity gate and a licence scan —
+          // for one JSON file.
           // If a future Vite loads the tsconfig unconditionally this goes RED
           // with the parse error rather than quietly wrong.
           loader: 'default',
           tsconfigRaw: {
             compilerOptions: {
-              // From `@galanov-and-co/config-typescript/base.json`, which every
-              // template tsconfig extends. `verbatimModuleSyntax` is not
-              // cosmetic: with it false esbuild ELIDES an import used only in
-              // type position, with it true the import is KEPT. Omitting it
-              // here would transform such a module one way in devkit and
-              // another in the generated project, leaving whatever sits behind
-              // that import invisible until T3.
+              // `target` and `verbatimModuleSyntax` come from
+              // `@galanov-and-co/config-typescript/base.json`, which every
+              // template tsconfig extends. `useDefineForClassFields` is set by
+              // no template tsconfig — it is TypeScript's default under
+              // `target: es2022`, restated so the two agree explicitly.
+              //
+              // `verbatimModuleSyntax` is not cosmetic: with it false esbuild
+              // ELIDES an import used only in type position, with it true the
+              // import is KEPT. Omitting it here would transform such a module
+              // one way in devkit and another in the generated project, leaving
+              // whatever sits behind that import invisible until T3.
               target: 'es2022',
               useDefineForClassFields: true,
               verbatimModuleSyntax: true,
