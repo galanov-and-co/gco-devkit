@@ -237,7 +237,12 @@ const TEMPLATE_PATH = path.resolve(
 async function renderTemplateFixture(componentName = 'main'): Promise<string> {
   const source = await readFile(TEMPLATE_PATH, 'utf-8');
   const eta = new Eta({ tags: ['<%', '%>'], varName: 'it', autoEscape: false, autoTrim: false });
-  return eta.renderString(source, { componentName });
+  // Keep this rendering context aligned with the scaffolder: the template
+  // conditionally mounts the locale switcher from the declared locale set.
+  return eta.renderString(source, {
+    componentName,
+    i18n: { defaultLocale: 'en', locales: ['en'] },
+  });
 }
 
 /** Lint a rendered `.astro` source and return its reports, in order. */
