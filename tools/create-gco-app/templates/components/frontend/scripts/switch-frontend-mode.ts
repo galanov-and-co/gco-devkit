@@ -48,6 +48,9 @@ const ASTRO_CLOUDFLARE_PACKAGE = '@astrojs/cloudflare';
 const ASTRO_CLOUDFLARE_SSR_SPEC = '@astrojs/cloudflare@catalog:';
 const CLOUDFLARE_WORKERS_TYPES_PACKAGE = '@cloudflare/workers-types';
 const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
+const SATORI_STATIC_SPEC = 'satori@catalog:';
+const SATORI_HTML_STATIC_SPEC = 'satori-html@catalog:';
+const RESVG_STATIC_SPEC = '@resvg/resvg-js@catalog:';
 const WRANGLER_TEMPLATE_WORKER_NAME_TOKEN = '{{WORKER_NAME}}';
 const WRANGLER_TEMPLATE_COMPATIBILITY_DATE_TOKEN = '{{COMPATIBILITY_DATE}}';
 const DEFAULT_WORKER_NAME = 'frontend-worker';
@@ -174,7 +177,10 @@ export function getDependencyChanges(mode: Mode): { install: string[]; remove: s
   }
   // static
   return {
-    install: ['satori', 'satori-html', '@resvg/resvg-js'],
+    // Restore the scaffold's exact catalog declarations. Bare `pnpm add`
+    // specs resolve to semver ranges and make static → SSR → static drift in
+    // package.json, pnpm-workspace.yaml and the lockfile.
+    install: [SATORI_STATIC_SPEC, SATORI_HTML_STATIC_SPEC, RESVG_STATIC_SPEC],
     // wrangler is retained in both modes (used by other workspaces via catalog:) — do not remove
     remove: ['workers-og', ASTRO_CLOUDFLARE_PACKAGE, CLOUDFLARE_WORKERS_TYPES_PACKAGE],
   };
@@ -340,19 +346,43 @@ async function removeFileSilent(filePath: string): Promise<void> {
 async function switchDependencies(mode: Mode): Promise<void> {
   const pkg = await readPackageJson();
   const { install, remove } = resolveDependencyOperations(mode, pkg);
+  const devDependencies = { ...(pkg.devDependencies ?? {}) };
 
-  if (install.length > 0) {
-    console.log(`[1/7] Installing dependencies: ${install.join(', ')}`);
-    await runPnpm(['add', '--save-dev', ...install]);
-  } else {
-    console.log('[1/7] Installing dependencies: no changes needed');
+  console.log(
+    install.length > 0
+      ? `[1/7] Installing dependencies: ${install.join(', ')}`
+      : '[1/7] Installing dependencies: no changes needed',
+  );
+  for (const depSpec of install) {
+    const parsed = parseDependencySpec(depSpec);
+    if (parsed.version) devDependencies[parsed.name] = parsed.version;
   }
 
-  if (remove.length > 0) {
-    console.log(`[2/7] Removing dependencies: ${remove.join(', ')}`);
-    await runPnpm(['remove', ...remove]);
-  } else {
-    console.log('[2/7] Removing dependencies: no changes needed');
+  console.log(
+    remove.length > 0
+      ? `[2/7] Removing dependencies: ${remove.join(', ')}`
+      : '[2/7] Removing dependencies: no changes needed',
+  );
+  if (install.length === 0 && remove.length === 0) return;
+
+  for (const depName of remove) delete devDependencies[depName];
+
+  // Keep the generated package stable across a round-trip. `pnpm add` updates
+  // an existing workspace catalog entry when passed `@catalog:` and `pnpm
+  // remove` can rewrite the catalog/lockfile; editing catalog declarations in
+  // package.json first lets a plain install resolve against the unchanged
+  // source-of-truth catalog. Sorting matches the scaffold template and avoids
+  // a package diff caused only by pnpm's key normalization.
+  const sortedDevDependencies = Object.fromEntries(
+    Object.entries(devDependencies).sort(([left], [right]) => left.localeCompare(right)),
+  );
+  await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
+
+  const bareInstalls = install.filter((depSpec) => !parseDependencySpec(depSpec).version);
+  if (bareInstalls.length > 0) {
+    await runPnpm(['add', '--save-dev', ...bareInstalls]);
+  } else if (install.length > 0 || remove.length > 0) {
+    await runPnpm(['install']);
   }
 }
 

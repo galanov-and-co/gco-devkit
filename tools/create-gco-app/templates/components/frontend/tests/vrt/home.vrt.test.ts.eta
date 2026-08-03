@@ -1,5 +1,6 @@
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
 import { expect, test } from '@playwright/test';
 
 /**
@@ -12,8 +13,9 @@ import { expect, test } from '@playwright/test';
  * the VRT config's `testMatch` picks them up automatically.
  */
 test('home page renders consistently @vrt', async ({ page }) => {
-  // Path follows the Astro `base` — see astro.config.ts.
-  await page.goto('<%= basePath %>');
+  // Path follows the Astro `base` plus the default locale — see astro.config.
+  // The base root is a redirect stub under `prefixDefaultLocale: true`.
+  await page.goto('<%= localePath %>');
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveScreenshot('home.png', {
     fullPage: true,

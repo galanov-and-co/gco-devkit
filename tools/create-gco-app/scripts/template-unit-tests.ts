@@ -75,6 +75,9 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
     'imports `@testing-library/svelte` and a `.svelte` component — needs the ' +
     'svelte plugin and a jsdom environment, not just the packages',
+  'templates/components/frontend/src/modules/counter/components/CounterLabelMarkup.unit.test.ts':
+    'imports `@testing-library/svelte`, a `.svelte` component, and generated ' +
+    '`@/paraglide/messages.js` — needs the generated project runtime',
   'templates/components/frontend/src/modules/locale-switcher/components/LocaleSwitcher.unit.test.ts':
     'imports `@testing-library/svelte` and a `.svelte` component, and its ' +
     'subject reads `document.cookie` and `window.location` — needs the svelte ' +
@@ -83,4 +86,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `@/paraglide/messages.js`, which does not exist until the ' +
     "generated project's `pnpm i18n:compile` runs — the whole point of the " +
     'test is that the compiler can succeed and emit nothing',
+  'templates/components/frontend/src/i18n/catalog-parity.unit.test.ts':
+    'reads scaffolder-rendered locales and message catalogs from the generated project `messages/` tree',
+  'templates/components/frontend/src/i18n/markup-message.react.unit.test.tsx':
+    'imports `@testing-library/react` and generated @/paraglide/messages.js, so it needs the generated project runtime',
 };

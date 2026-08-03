@@ -191,7 +191,7 @@ describe('frontend component templates', () => {
     // frontend), which is why the multi case above builds its own graph.
     const sole = await renderTemplate(tplPath, fixtureContext);
     assertNoUnprocessedTags(sole, 'components/frontend/psi.config.json.eta');
-    expect(sole).toContain('"url": "https://test.dev/"');
+    expect(sole).toContain('"url": "https://test.dev/en/"');
     expect(sole).not.toContain('https://test.dev/api');
   });
 

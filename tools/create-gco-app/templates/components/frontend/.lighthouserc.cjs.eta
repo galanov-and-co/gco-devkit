@@ -1,9 +1,10 @@
 <% /*
  * `staticDistDir` publishes `./dist` at the server ROOT, so `url` has to name
- * the path the build actually emits under — which is the Astro `base`
- * (astro.config.ts.eta). Sole frontend: `outDir: 'dist/'`, so `dist/index.html`
- * answers `/`. Two or more: `outDir: 'dist/<name>/'`, so nothing answers `/` and
- * only `/<name>/` exists.
+ * the path the build actually emits under — the Astro `base` plus its default
+ * locale (astro.config.ts.eta). Sole frontend: `outDir: 'dist/'`, so
+ * `dist/<locale>/index.html` answers `/<locale>/`. Two or more:
+ * `outDir: 'dist/<name>/'`, so `dist/<name>/<locale>/index.html` answers only
+ * `/<name>/<locale>/`.
  *
  * This file was a plain `.cjs` copied verbatim until the base became
  * conditional; it is an `.eta` from Phase 2 of the i18n-by-default plan onward
@@ -14,11 +15,12 @@
  */ -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
 module.exports = {
   ci: {
     collect: {
       staticDistDir: './dist',
-      url: ['http://localhost<%= basePath %>'],
+      url: ['http://localhost<%= localePath %>'],
       numberOfRuns: 3,
       settings: {
         formFactor: 'mobile',

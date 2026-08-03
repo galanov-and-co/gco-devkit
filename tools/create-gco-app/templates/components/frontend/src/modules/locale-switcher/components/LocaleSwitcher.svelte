@@ -110,7 +110,7 @@
       onclick={(event) => choose(event, link.tag)}
       class="inline-flex min-h-11 items-center text-sm underline-offset-4 transition-opacity duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary motion-reduce:transition-none {current
         ? 'font-bold text-primary'
-        : 'font-light text-base-content opacity-70 hover:underline hover:opacity-100'}"
+        : 'font-light text-base-content opacity-80 hover:underline hover:opacity-100'}"
     >
       {link.label}
     </a>

@@ -118,6 +118,71 @@ interface SpecI18n {
   locales: string[];
 }
 
+interface DockerInstallInputAudit {
+  installStages: string[];
+  violations: string[];
+}
+
+/**
+ * Audit compile-input availability at every `pnpm install` in a Dockerfile.
+ *
+ * State follows named-stage inheritance, so inputs copied in `base` remain
+ * available to `dev` and `build`, while a new stage starting from an image is
+ * correctly treated as empty. Joining continuations keeps the check tied to
+ * Docker instructions rather than this template's current line wrapping.
+ */
+function auditDockerInstallInputs(source: string, componentPath: string): DockerInstallInputAudit {
+  const stageInputs = new Map<string, Set<'messages' | 'project'>>();
+  const installStages: string[] = [];
+  const violations: string[] = [];
+  let currentStage = '<before FROM>';
+  let available = new Set<'messages' | 'project'>();
+
+  const instructions = source.replace(/\\\r?\n\s*/g, ' ').split(/\r?\n/);
+  for (const rawInstruction of instructions) {
+    const instruction = rawInstruction.trim();
+    if (instruction.length === 0 || instruction.startsWith('#')) continue;
+
+    const from = /^FROM\s+(\S+)(?:\s+AS\s+(\S+))?$/i.exec(instruction);
+    if (from) {
+      available = new Set(stageInputs.get(from[1]!) ?? []);
+      currentStage = from[2] ?? from[1]!;
+      if (from[2]) stageInputs.set(from[2], available);
+      continue;
+    }
+
+    if (/^COPY\s+/i.test(instruction)) {
+      const [, sourcePath, destinationPath] = instruction.split(/\s+/);
+      const copiesComponent =
+        sourcePath === `${componentPath}/` && destinationPath === `./${componentPath}/`;
+      if (
+        copiesComponent ||
+        (sourcePath === `${componentPath}/project.inlang/` &&
+          destinationPath === `./${componentPath}/project.inlang/`)
+      ) {
+        available.add('project');
+      }
+      if (
+        copiesComponent ||
+        (sourcePath === `${componentPath}/messages/` &&
+          destinationPath === `./${componentPath}/messages/`)
+      ) {
+        available.add('messages');
+      }
+    }
+
+    if (/^RUN\s+/i.test(instruction) && /\bpnpm\s+install\b/.test(instruction)) {
+      installStages.push(currentStage);
+      const missing = (['project', 'messages'] as const).filter((input) => !available.has(input));
+      if (missing.length > 0) {
+        violations.push(`${currentStage}: pnpm install precedes ${missing.join(' and ')}`);
+      }
+    }
+  }
+
+  return { installStages, violations };
+}
+
 async function readDeclaredLocales(scaffold: GeneratedScaffold): Promise<SpecI18n> {
   const spec = JSON.parse(await read(scaffold, '.gco.spec.json')) as { i18n: SpecI18n };
   return spec.i18n;
@@ -212,6 +277,20 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
             ).toBe(true);
           }
 
+          // The package's prepare hook compiles those catalogs. Docker must
+          // therefore make both compile inputs available before EVERY install,
+          // including the first install in the shared base stage.
+          const dockerfile = await read(scaffold, frontend.dir, 'Dockerfile');
+          const dockerAudit = auditDockerInstallInputs(dockerfile, frontend.dir);
+          expect(
+            dockerAudit.installStages.length,
+            `${label}: Dockerfile audit found no dependency-install stage`,
+          ).toBeGreaterThan(0);
+          expect(
+            dockerAudit.violations,
+            `${label}: i18n compile inputs must precede every Docker pnpm install`,
+          ).toEqual([]);
+
           // 7. Pages live under the default locale, and NOT at the pages root.
           expect(
             exists(scaffold, frontend.dir, 'src', 'pages', defaultLocale, 'index.astro'),
@@ -252,5 +331,22 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
     expect(SCENARIOS.filter((s) => frontendsOf(s).length >= 2).map((s) => s.slug)).toContain(
       'multi-frontend',
     );
+  });
+
+  it('the Docker audit rejects compile inputs copied after dependency installation', () => {
+    const componentPath = 'frontend/web';
+    const invertedDockerfile = `
+      FROM node:26-slim AS base
+      RUN pnpm install --frozen-lockfile --filter ./${componentPath}...
+      COPY ${componentPath}/project.inlang/ ./${componentPath}/project.inlang/
+      COPY ${componentPath}/messages/ ./${componentPath}/messages/
+      FROM base AS build
+      RUN pnpm install --frozen-lockfile --filter ./${componentPath}...
+    `;
+
+    expect(auditDockerInstallInputs(invertedDockerfile, componentPath)).toEqual({
+      installStages: ['base', 'build'],
+      violations: ['base: pnpm install precedes project and messages'],
+    });
   });
 });

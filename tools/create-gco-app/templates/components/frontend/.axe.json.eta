@@ -2,14 +2,17 @@
  * `path` is appended to `http://localhost:<preview port>` and must resolve to a
  * real page: `scripts/a11y/accessibility-tester.ts` aborts the run on any
  * non-2xx response rather than reporting zero violations against a 404 body.
- * It therefore follows the Astro `base` — see astro.config.ts.eta.
+ * It therefore follows the Astro `base` AND the default locale — see
+ * astro.config.ts.eta. Under `prefixDefaultLocale: true`, the base root is a
+ * redirect stub, not the authored home page.
  */ -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
 {
   "urls": [
     {
-      "path": "<%= basePath %>",
+      "path": "<%= localePath %>",
       "name": "Homepage"
     }
   ],

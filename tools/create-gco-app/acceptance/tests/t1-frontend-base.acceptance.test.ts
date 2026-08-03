@@ -106,7 +106,8 @@ async function assertFrontendBase(
 ): Promise<BasePair> {
   const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${frontend.dir}`;
   const expected = expectedPair(frontend.name, frontendCount);
-  const serving = servingPath(expected);
+  const baseServing = servingPath(expected);
+  const localeServing = `${baseServing}en/`;
 
   const actual = parseBasePair(await read(scaffold, frontend.dir, 'astro.config.ts'), label);
 
@@ -117,28 +118,30 @@ async function assertFrontendBase(
   // was hardcoded before it became conditional.
   const robots = await read(scaffold, frontend.dir, 'public', 'robots.txt');
   expect(robots, `${label}: robots.txt sitemap URL`).toContain(
-    `${serving}sitemap-index.xml`,
+    `${baseServing}sitemap-index.xml`,
   );
 
   const axe = JSON.parse(await read(scaffold, frontend.dir, '.axe.json')) as {
     urls: { path: string }[];
   };
-  expect(axe.urls.map((u) => u.path), `${label}: .axe.json scan path`).toEqual([serving]);
+  expect(axe.urls.map((u) => u.path), `${label}: .axe.json scan path`).toEqual([
+    localeServing,
+  ]);
 
   const lighthouse = await read(scaffold, frontend.dir, '.lighthouserc.cjs');
   expect(lighthouse, `${label}: lighthouse collect URL`).toContain(
-    `url: ['http://localhost${serving}']`,
+    `url: ['http://localhost${localeServing}']`,
   );
 
   const psi = JSON.parse(await read(scaffold, frontend.dir, 'psi.config.json')) as {
     urls: { url: string }[];
   };
   expect(psi.urls[0]!.url, `${label}: psi target URL`).toMatch(
-    new RegExp(`^https://[^/]+${serving.replace(/\//g, '\\/')}$`),
+    new RegExp(`^https://[^/]+${localeServing.replace(/\//g, '\\/')}$`),
   );
 
   const vrt = await read(scaffold, frontend.dir, 'tests', 'vrt', 'home.vrt.test.ts');
-  expect(vrt, `${label}: VRT home goto`).toContain(`page.goto('${serving}')`);
+  expect(vrt, `${label}: VRT home goto`).toContain(`page.goto('${localeServing}')`);
 
   return actual;
 }
@@ -209,7 +212,7 @@ describe('T1 — frontend base follows the frontend count, in lockstep with outD
       const smoke = await read(scaffold, 'e2e', 'smoke.e2e.test.ts');
       const first = frontends[0]!;
       const expected =
-        frontends.length === 1 ? "page.goto('/')" : `page.goto('/${first.name}')`;
+        frontends.length === 1 ? "page.goto('/en/')" : `page.goto('/${first.name}/en/')`;
       expect(smoke, `${scenario.slug}: e2e smoke goto`).toContain(expected);
     }
   });

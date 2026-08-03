@@ -73,12 +73,42 @@ function sliceBalancedBlock(source: string, opener: RegExp): string | null {
 function extractStringArray(source: string, key: string): string[] | null {
   const match = new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`).exec(source);
   if (!match) return null;
-  return [...match[1]!.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+  const entries = [...match[1]!.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+  // An empty literal is a real declaration. A non-literal expression such as
+  // the generated `[...LOCALES]` must instead be resolved from its binding.
+  return entries.length > 0 || match[1]!.trim() === '' ? entries : null;
+}
+
+/** Pull a string-array constant out of the generated locale data module. */
+function extractStringArrayBinding(source: string | null, name: string): string[] | null {
+  if (source === null) return null;
+  const match = new RegExp(`\\b(?:export\\s+)?const\\s+${name}\\s*=\\s*\\[([^\\]]*)\\]`).exec(
+    source,
+  );
+  if (!match) return null;
+  return [...match[1]!.matchAll(/['"]([^'"]+)['"]/g)].map((entry) => entry[1]!);
 }
 
 /** Pull a `<key>: '<value>'` string literal. */
 function extractString(source: string, key: string): string | null {
   const match = new RegExp(`\\b${key}\\s*:\\s*['"]([^'"]+)['"]`).exec(source);
+  return match ? match[1]! : null;
+}
+
+/** Pull a string constant out of the generated locale data module. */
+function extractStringBinding(source: string | null, name: string): string | null {
+  if (source === null) return null;
+  const match = new RegExp(
+    `\\b(?:export\\s+)?const\\s+${name}\\s*=\\s*['"]([^'"]+)['"]`,
+  ).exec(source);
+  return match ? match[1]! : null;
+}
+
+/** Pull an identifier assigned to an object key. */
+function extractIdentifier(source: string, key: string): string | null {
+  const match = new RegExp(`\\b${key}\\s*:\\s*(?:\\[\\s*\\.\\.\\.\\s*)?([A-Za-z_$][\\w$]*)`).exec(
+    source,
+  );
   return match ? match[1]! : null;
 }
 
@@ -88,13 +118,34 @@ interface DerivedLocales {
   defaultLocale?: string | null;
 }
 
-/** Astro's native i18n block: `i18n: { defaultLocale, locales }`. */
-export function readAstroLocales(source: string): DerivedLocales {
+/**
+ * Astro's native i18n block: `i18n: { defaultLocale, locales }`.
+ *
+ * Phase 8 keeps the declaration in `src/i18n/locales.ts` and passes the
+ * imported constants to Astro (`defaultLocale: DEFAULT_LOCALE`,
+ * `locales: [...LOCALES]`). Resolve those data-only bindings without executing
+ * project code; direct literals remain supported for hand-written configs.
+ */
+export function readAstroLocales(
+  source: string,
+  localeModuleSource: string | null = null,
+): DerivedLocales {
   const block = sliceBalancedBlock(source, /\bi18n\s*:\s*\{/);
   if (!block) return { locales: null };
+
+  const localeBinding = extractIdentifier(block, 'locales');
+  const defaultBinding = extractIdentifier(block, 'defaultLocale');
   return {
-    locales: extractStringArray(block, 'locales'),
-    defaultLocale: extractString(block, 'defaultLocale'),
+    locales:
+      extractStringArray(block, 'locales') ??
+      (localeBinding === null
+        ? null
+        : extractStringArrayBinding(localeModuleSource, localeBinding)),
+    defaultLocale:
+      extractString(block, 'defaultLocale') ??
+      (defaultBinding === null
+        ? null
+        : extractStringBinding(localeModuleSource, defaultBinding)),
   };
 }
 
@@ -338,12 +389,15 @@ export const i18nRule: Rule = {
       if (component.type === 'frontend') {
         const source = await readIfPresent(path.join(componentDir, 'astro.config.ts'));
         if (source !== null) {
+          const localeModuleSource = await readIfPresent(
+            path.join(componentDir, 'src/i18n/locales.ts'),
+          );
           results.push(
             ...compareSurface(declared, {
               resource: component.path,
               file: 'astro.config.ts',
               label: 'astro.config.ts i18n',
-              derived: readAstroLocales(source),
+              derived: readAstroLocales(source, localeModuleSource),
               unwiredAction:
                 'Add an `i18n: { defaultLocale, locales }` block to astro.config.ts matching .gco.spec.json',
             }),
