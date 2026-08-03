@@ -3,11 +3,6 @@ name: Full-Stack E2E - CI
 on:
   workflow_call:
     inputs:
-      runs-on:
-        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
-        required: false
-        type: string
-        default: 'ubuntu-latest'
       e2e-path:
         required: false
         type: string
@@ -49,7 +44,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -99,7 +94,7 @@ jobs:
 
   e2e_tests:
     name: Full-Stack E2E Tests
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')

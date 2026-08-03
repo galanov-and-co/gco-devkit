@@ -18,11 +18,6 @@ name: Common - Security Scan
 on:
   workflow_call:
     inputs:
-      runs-on:
-        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
-        required: false
-        type: string
-        default: 'ubuntu-latest'
       config-path:
         description: 'Path to OSV scanner config file (informational; scan:osv reads ./osv-scanner.toml)'
         required: false
@@ -46,7 +41,8 @@ concurrency:
 jobs:
   osv-scan:
     name: OSV Vulnerability Scan
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    # runner-class: Light — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
 
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the

@@ -1,18 +1,13 @@
 name: Reusable Mobile CI
 
-# Quality gates for a mobile (Expo/React Native) component. Everything runs on
-# ubuntu-latest — none of it compiles native code (design §5.11). Native builds
+# Quality gates for a mobile (Expo/React Native) component. These Linux jobs do
+# not compile native code (design §5.11). Native builds
 # and Maestro E2E live in separate per-instance workflows (deploy / e2e-android).
 # Job structure mirrors the workers reusable CI.
 
 on:
   workflow_call:
     inputs:
-      runs-on:
-        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
-        required: false
-        type: string
-        default: 'ubuntu-latest'
       service-path:
         description: 'Path to the mobile app directory (e.g., mobile/app)'
         required: true
@@ -48,7 +43,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -108,7 +103,7 @@ jobs:
 
   unit-tests:
     name: Unit Tests
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -162,7 +157,7 @@ jobs:
 
   integration-tests:
     name: Integration Tests
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
     timeout-minutes: 12
     defaults:
       run:

@@ -3,11 +3,6 @@ name: Frontend - PageSpeed Insights
 on:
   workflow_call:
     inputs:
-      runs-on:
-        description: 'Runner label for this workflow''s portable jobs (DA-3). A caller opts in by passing vars.GCO_RUNNER; an empty string SUPPRESSES this default rather than falling back to it, so every consuming job coalesces to ubuntu-latest explicitly.'
-        required: false
-        type: string
-        default: 'ubuntu-latest'
       frontend-path:
         description: 'Path to the frontend workspace'
         required: false
@@ -18,14 +13,14 @@ on:
         type: string
         default: '26.5.0'
     secrets:
-      # THE ONLY DECLARED ORGANISATION SECRET CONSUMED BY A PORTABLE JOB, and the reason it
+      # THE ONLY DECLARED ORGANISATION SECRET CONSUMED BY A FLEET-ROUTED JOB, and the reason it
       # does not pin this job is recorded here rather than left to be re-derived.
       #
       # DA-7's criterion is "does it hold a credential that can WRITE" — to production, to a
       # package registry, or to app-store distribution. `GOOGLE_PSI_API_KEY` is a Google API
       # key restricted to the PageSpeed Insights API: it buys read-only quota against a public
       # analysis endpoint and grants no write anywhere, so it is not write-capable under that
-      # criterion and this job stays portable. Its worst case on a compromised host is quota
+      # criterion and this job stays fleet-eligible. Its worst case on a compromised host is quota
       # exhaustion against one Google project.
       #
       # `threat-model.md` §9 (A-4) lists this key among the secrets an inheriting caller
@@ -33,7 +28,7 @@ on:
       # 5.8a's explicit mapping bounds. The two statements are consistent; A-4 now says so.
       #
       # AND A GATE GAP THAT IS NOT CLOSED, recorded so nobody reads this comment as coverage:
-      # the 5.10 guard's token rule reads `permissions:` only, so NOTHING gates a portable job
+      # the 5.10 guard's token rule reads `permissions:` only, so NOTHING gates a fleet-routed job
       # that consumes a write-capable SECRET. This job is safe on the merits above, not
       # because a check proved it. Closing that needs the guard to read `on.workflow_call.
       # secrets` against a list of which organisation secrets are write-capable — a list the
@@ -67,7 +62,8 @@ concurrency:
 jobs:
   psi_analysis:
     name: PageSpeed Insights
-    runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    # runner-class: Light — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path || 'frontend' }}
