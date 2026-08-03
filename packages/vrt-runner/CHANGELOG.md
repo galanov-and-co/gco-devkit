@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.0.1...vrt-runner-v2.1.0) (2026-08-03)
+
+
+### Features
+
+* **ci:** make CI parallel-safe and classify every job's runner ([#142](https://github.com/galanov-and-co/gco-devkit/issues/142)) ([9aee5b4](https://github.com/galanov-and-co/gco-devkit/commit/9aee5b45466e851465204215be69005eb9d27952))
+
+
+### Bug Fixes
+
+* **vrt-runner:** align Playwright with scaffold ([#147](https://github.com/galanov-and-co/gco-devkit/issues/147)) ([3fd7f89](https://github.com/galanov-and-co/gco-devkit/commit/3fd7f898d8bccdd88b8e280af8b28575b7933978))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v0.1.0...vrt-runner-v2.0.1) (2026-07-18)
 
 
