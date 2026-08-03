@@ -126,6 +126,11 @@ describe('T1 — VRT container invocation: amd64 pin, no host networking [T1]', 
         const body = scripts[script];
         expect(body, `${label} ${script} must exist`).toBeTypeOf('string');
 
+        expect(
+          body,
+          `${label} ${script} must use the released VRT runner major`,
+        ).toContain('ghcr.io/galanov-and-co/vrt-runner:v2');
+
         // One baseline set is correct for exactly one architecture, and the
         // snapshot filename records only the OS — so an unpinned run on Apple
         // Silicon renders arm64 against amd64 baselines.
