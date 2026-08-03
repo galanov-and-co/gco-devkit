@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.0.0...create-gco-app-v3.1.0) (2026-08-03)
+
+
+### Features
+
+* **ci:** make CI parallel-safe and classify every job's runner ([#142](https://github.com/galanov-and-co/gco-devkit/issues/142)) ([9aee5b4](https://github.com/galanov-and-co/gco-devkit/commit/9aee5b45466e851465204215be69005eb9d27952))
+* **create-gco-app:** give ErrorResponse a required, enumerated error code ([#131](https://github.com/galanov-and-co/gco-devkit/issues/131)) ([5e525f8](https://github.com/galanov-and-co/gco-devkit/commit/5e525f80438cd716e8b71b8a7d061343eb52e85c))
+* **create-gco-app:** make the mobile template multi-locale end to end ([#134](https://github.com/galanov-and-co/gco-devkit/issues/134)) ([e0f67dc](https://github.com/galanov-and-co/gco-devkit/commit/e0f67dc64549a9affac9fa63bb0715b48345c322))
+* **scaffold:** declare project locales in the manifest ([#130](https://github.com/galanov-and-co/gco-devkit/issues/130)) ([c065418](https://github.com/galanov-and-co/gco-devkit/commit/c065418ef9afa1c783faa321747287b7444a0360))
+
+
+### Bug Fixes
+
+* **create-gco-app:** make a freshly scaffolded project installable again ([#135](https://github.com/galanov-and-co/gco-devkit/issues/135)) ([213083e](https://github.com/galanov-and-co/gco-devkit/commit/213083e65fa78a9a6f2124e8670fd3d1e6de358a))
+* **create-gco-app:** make the frontend base conditional on the frontend count ([#132](https://github.com/galanov-and-co/gco-devkit/issues/132)) ([c2d88d2](https://github.com/galanov-and-co/gco-devkit/commit/c2d88d21d1a033f1b10132b28c4a3f4a2f5998a2))
+* **create-gco-app:** pin the Expo-coupled catalog exact and gate it against the SDK ([#141](https://github.com/galanov-and-co/gco-devkit/issues/141)) ([2ba7f6d](https://github.com/galanov-and-co/gco-devkit/commit/2ba7f6d71ffc1e967a478c367a04fd1fac650725))
+* **create-gco-app:** reject a locale fan-out path in a named re-render list ([#146](https://github.com/galanov-and-co/gco-devkit/issues/146)) ([e1b345e](https://github.com/galanov-and-co/gco-devkit/commit/e1b345efcc9aec0b5eac4fdfae4751cbe2231e86))
+* **vrt-runner:** align Playwright with scaffold ([#147](https://github.com/galanov-and-co/gco-devkit/issues/147)) ([3fd7f89](https://github.com/galanov-and-co/gco-devkit/commit/3fd7f898d8bccdd88b8e280af8b28575b7933978))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v2.3.0...create-gco-app-v3.0.0) (2026-07-29)
 
 
