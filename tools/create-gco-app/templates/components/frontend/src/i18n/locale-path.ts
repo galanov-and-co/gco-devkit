@@ -75,6 +75,43 @@ export function basePrefixFromBaseUrl(baseUrl: string): string {
   return bare === '' ? '' : `${bare}/`;
 }
 
+/**
+ * Derive the serving prefix from a localized runtime pathname.
+ *
+ * During Astro 7.1.3 prerendering `import.meta.env.BASE_URL` can be `/` inside
+ * an Astro layout even when the configured base is `/main`; `Astro.url.pathname`
+ * still carries `/main/en/`. The locale segment is therefore the stable
+ * boundary: everything before it is the base, and everything after it is the
+ * page route. `undefined` means the pathname is not localized and lets utility
+ * callers fall back to their existing base source.
+ */
+export function basePrefixFromLocalizedPath(
+  pathname: string,
+  originPathname: string,
+  locales: readonly string[],
+): string | undefined {
+  const segments = pathname.replace(/^\//, '').split('/').filter(Boolean);
+  const originSegments = originPathname.replace(/^\//, '').split('/').filter(Boolean);
+  if (originSegments.length === 0 || !isLocaleSegment(originSegments[0]!, locales)) {
+    return undefined;
+  }
+
+  // Match the page-route suffix, not merely the first locale-looking segment.
+  // A component may itself be named `en`: `/en/de/about/` then has two locale
+  // candidates, but only `de` is followed by the origin route's `about/` tail.
+  // This also survives Astro fallback rewrites, where `pathname` can carry the
+  // default locale while `originPathname` carries the requested locale.
+  const routeSegments = originSegments.slice(1);
+  const localeIndex = segments.findIndex(
+    (segment, index) =>
+      isLocaleSegment(segment, locales) &&
+      segments.slice(index + 1).join('/') === routeSegments.join('/'),
+  );
+  if (localeIndex === -1) return undefined;
+  if (localeIndex === 0) return '';
+  return `${segments.slice(0, localeIndex).join('/')}/`;
+}
+
 export interface LocaleSwapOptions {
   /**
    * The URL to rewrite, relative to the origin: a pathname, optionally carrying

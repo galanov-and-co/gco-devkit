@@ -12,6 +12,9 @@ import type { FontDefinition } from '@/og/shared/og-config.ts';
  * @returns Array of FontDefinition objects for Regular (400) and Bold (700) weights
  */
 export function loadBundledFonts(fontsDir?: string): FontDefinition[] {
+  // CJK cliff: these Roboto files cover Latin only. Before declaring a locale
+  // in another script, supply it here and update `i18n/font-coverage.ts`; the
+  // generated OG image must cover every declared locale's script.
   // Resolves fonts from the project root (process.cwd() = frontend/ during build).
   // This works at build time when Astro compiles the static endpoints.
   const dir = fontsDir ?? path.resolve(process.cwd(), 'src/assets/fonts');

@@ -6,6 +6,7 @@ import { join, extname, relative } from 'path';
 
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
 import { validateSEOData } from '../../src/utils/seo.ts';
+import { thresholdsFor } from '../../src/i18n/seo-thresholds.ts';
 
 // ANSI color codes for colored output
 const colors = {
@@ -18,7 +19,7 @@ const colors = {
   reset: '\x1b[0m',
 } as const;
 
-interface SEOValidationResult {
+export interface SEOValidationResult {
   file: string;
   title?: string;
   description?: string;
@@ -33,6 +34,9 @@ interface SEOValidationResult {
   structuredData?: boolean;
   imagesWithoutAlt?: number;
   totalImages?: number;
+  language?: string;
+  alternates?: SeoAlternate[];
+  noindex?: boolean;
   issues: string[];
   warnings: string[];
 }
@@ -50,6 +54,11 @@ interface ValidationSummary {
 /**
  * Extract SEO data from HTML using JSDOM
  */
+interface SeoAlternate {
+  hrefLang: string;
+  href: string;
+}
+
 interface ExtractedSeoData {
   title?: string;
   description?: string;
@@ -64,6 +73,9 @@ interface ExtractedSeoData {
   structuredData?: boolean;
   imagesWithoutAlt?: number;
   totalImages?: number;
+  language?: string;
+  alternates?: SeoAlternate[];
+  noindex?: boolean;
 }
 
 export function extractSeoData(htmlContent: string, config: SeoValidationConfig): ExtractedSeoData {
@@ -72,7 +84,10 @@ export function extractSeoData(htmlContent: string, config: SeoValidationConfig)
 
   const result: ExtractedSeoData = {
     openGraph: {},
+    alternates: [],
   };
+
+  result.language = document.documentElement.getAttribute('lang')?.trim() || undefined;
 
   // Extract title
   const titleElement = document.querySelector('title');
@@ -89,6 +104,12 @@ export function extractSeoData(htmlContent: string, config: SeoValidationConfig)
 
     if (name === 'description' && content) {
       result.description = content.trim();
+    } else if (name === 'robots' && content) {
+      result.noindex = content
+        .toLowerCase()
+        .split(',')
+        .map((directive) => directive.trim())
+        .includes('noindex');
     } else if (name === 'viewport' && content && config.enhanced.checkViewport) {
       result.viewport = content.trim();
     } else if (meta.hasAttribute('charset') && config.enhanced.checkCharset) {
@@ -117,6 +138,12 @@ export function extractSeoData(htmlContent: string, config: SeoValidationConfig)
     result.canonical = canonicalLink.getAttribute('href')?.trim();
   }
 
+  for (const alternate of document.querySelectorAll('link[rel="alternate"][hreflang][href]')) {
+    const hrefLang = alternate.getAttribute('hreflang')?.trim();
+    const href = alternate.getAttribute('href')?.trim();
+    if (hrefLang && href) result.alternates?.push({ hrefLang, href });
+  }
+
   // Check for structured data (JSON-LD)
   if (config.enhanced.checkStructuredData) {
     const structuredDataScripts = document.querySelectorAll('script[type="application/ld+json"]');
@@ -133,6 +160,74 @@ export function extractSeoData(htmlContent: string, config: SeoValidationConfig)
   }
 
   return result;
+}
+
+/**
+ * Add cross-document alternate-link failures after every generated document has
+ * been parsed. A document must link to every locale version of its canonical
+ * route, those hrefs must be reciprocal, and each page must carry x-default.
+ */
+export function validateHreflangAlternates(
+  results: SEOValidationResult[],
+  defaultLocale: string,
+): void {
+  const pages = results
+    .filter((result): result is SEOValidationResult & { canonical: string; language: string } =>
+      Boolean(result.canonical && result.language),
+    )
+    .filter(
+      // The site root is a noindex negotiation/redirect stub, not an indexable
+      // localized document. It correctly carries neither reciprocal alternates
+      // nor x-default; requiring them there makes a clean scaffold fail SEO.
+      (result) => result.noindex !== true,
+    );
+
+  const pagesByRoute = new Map<string, typeof pages>();
+  for (const page of pages) {
+    const route = localeIndependentRoute(page.canonical, page.language);
+    pagesByRoute.set(route, [...(pagesByRoute.get(route) ?? []), page]);
+  }
+
+  for (const group of pagesByRoute.values()) {
+    const expectedByLanguage = new Map(group.map((page) => [page.language, page.canonical]));
+    for (const page of group) {
+      const alternates = new Map((page.alternates ?? []).map((link) => [link.hrefLang, link.href]));
+      const xDefault = alternates.get('x-default');
+      if (!xDefault) {
+        page.issues.push('Missing x-default hreflang alternate');
+      } else {
+        const expectedDefault = expectedByLanguage.get(defaultLocale);
+        if (expectedDefault === undefined) {
+          page.issues.push(`No canonical page found for default locale ${defaultLocale}`);
+        } else if (xDefault !== expectedDefault) {
+          page.issues.push(
+            `x-default hreflang must point to ${expectedDefault}, found ${xDefault}`,
+          );
+        }
+      }
+
+      for (const [language, canonical] of expectedByLanguage) {
+        const href = alternates.get(language);
+        if (!href) {
+          page.issues.push(`Missing reciprocal hreflang alternate for ${language}`);
+        } else if (href !== canonical) {
+          page.issues.push(`hreflang ${language} must point to ${canonical}, found ${href}`);
+        }
+      }
+    }
+  }
+}
+
+function localeIndependentRoute(canonical: string, language: string): string {
+  try {
+    const url = new URL(canonical);
+    const segments = url.pathname.split('/');
+    const localeIndex = segments.indexOf(language);
+    if (localeIndex !== -1) segments.splice(localeIndex, 1);
+    return `${url.origin}${segments.join('/')}${url.search}${url.hash}`;
+  } catch {
+    return canonical;
+  }
 }
 
 /**
@@ -170,6 +265,9 @@ async function validateHTMLFile(
     result.structuredData = seoData.structuredData;
     result.imagesWithoutAlt = seoData.imagesWithoutAlt;
     result.totalImages = seoData.totalImages;
+    result.language = seoData.language;
+    result.alternates = seoData.alternates;
+    result.noindex = seoData.noindex;
 
     // Critical issues
     if (!seoData.title) {
@@ -207,11 +305,14 @@ async function validateHTMLFile(
 
     // SEO data validation using utility
     if (seoData.title && seoData.description) {
-      const validation = validateSEOData({
-        title: seoData.title,
-        description: seoData.description,
-        canonical: seoData.canonical,
-      });
+      const validation = validateSEOData(
+        {
+          title: seoData.title,
+          description: seoData.description,
+          canonical: seoData.canonical,
+        },
+        thresholdsFor(seoData.language, config.thresholds),
+      );
 
       result.warnings.push(...validation.warnings);
     }
@@ -463,8 +564,7 @@ async function saveResults(
       summary,
       results,
       config: {
-        title: config.title,
-        description: config.description,
+        thresholds: config.thresholds,
         enhanced: config.enhanced,
       },
     };
@@ -530,6 +630,8 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
     (file) => validateHTMLFile(file, config),
     config.processing.maxConcurrency,
   );
+
+  validateHreflangAlternates(results, config.defaultLocale);
 
   // Display results and get summary
   const summary = formatResults(results, config);

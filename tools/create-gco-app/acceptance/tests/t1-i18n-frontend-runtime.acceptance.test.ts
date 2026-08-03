@@ -113,6 +113,55 @@ function parseBase(source: string, label: string): string {
   return match[1]!;
 }
 
+/** The explicit locale map passed to sitemap(), or throw. */
+function parseSitemapI18n(
+  source: string,
+  label: string,
+): { defaultLocale: string; locales: Record<string, string> } {
+  const sitemapAt = source.indexOf('sitemap({');
+  if (sitemapAt === -1) throw new Error(`${label}: astro.config.ts does not call sitemap()`);
+
+  const sitemapSource = source.slice(sitemapAt);
+  const match =
+    /i18n:\s*\{\s*defaultLocale:\s*([^,\n]+),\s*locales:\s*\{([\s\S]*?)\n\s*\},\s*\}/m.exec(
+      sitemapSource,
+    );
+  if (!match) {
+    throw new Error(
+      `${label}: sitemap() has no explicit i18n locale object (an array cannot emit hreflang mappings)`,
+    );
+  }
+
+  const locales: Record<string, string> = {};
+  const entries = match[2]!.matchAll(
+    /^\s*(?:'([^']+)'|([A-Za-z_$][A-Za-z0-9_$]*)):\s*'([^']+)',\s*$/gm,
+  );
+  for (const entry of entries) locales[entry[1] ?? entry[2]!] = entry[3]!;
+
+  return { defaultLocale: match[1]!.trim(), locales };
+}
+
+/** The manifest-derived locale identity carried by the live SEO config. */
+function parseSeoConfigLocales(
+  source: string,
+  label: string,
+): { defaultLocale: string; overrideLocales: string[] } {
+  const defaultMatch = /defaultLocale:\s*'([^']+)'/.exec(source);
+  const overridesMatch = /overrides:\s*\{([\s\S]*?)\n\s*\},\s*\n\s*\},/m.exec(source);
+  if (!defaultMatch || !overridesMatch) {
+    throw new Error(`${label}: SEO threshold config is not derived from the locale manifest`);
+  }
+
+  return {
+    defaultLocale: defaultMatch[1]!,
+    overrideLocales: [
+      ...overridesMatch[1]!.matchAll(
+        /^\s*(?:'([^']+)'|([A-Za-z_$][A-Za-z0-9_$]*)):\s*DEFAULT_SEO_THRESHOLDS,/gm,
+      ),
+    ].map((entry) => entry[1] ?? entry[2]!),
+  };
+}
+
 interface SpecI18n {
   defaultLocale: string;
   locales: string[];
@@ -184,7 +233,9 @@ function auditDockerInstallInputs(source: string, componentPath: string): Docker
 }
 
 async function readDeclaredLocales(scaffold: GeneratedScaffold): Promise<SpecI18n> {
-  const spec = JSON.parse(await read(scaffold, '.gco.spec.json')) as { i18n: SpecI18n };
+  const spec = JSON.parse(await read(scaffold, '.gco.spec.json')) as {
+    i18n: SpecI18n;
+  };
   return spec.i18n;
 }
 
@@ -249,14 +300,73 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
             expectedPrefix,
           );
 
+          // Sitemap's i18n API requires a segment -> hreflang object. Assert
+          // the exact manifest-derived map so an array, a missing locale, or a
+          // second hardcoded locale declaration all fail structurally.
+          const sitemapI18n = parseSitemapI18n(config, label);
+          expect(sitemapI18n.defaultLocale, `${label}: sitemap default locale source`).toBe(
+            'DEFAULT_LOCALE',
+          );
+          expect(sitemapI18n.locales, `${label}: sitemap locale map`).toEqual(
+            Object.fromEntries(locales.map((declaredLocale) => [declaredLocale, declaredLocale])),
+          );
+          expect(
+            Object.prototype.hasOwnProperty.call(sitemapI18n.locales, defaultLocale),
+            `${label}: sitemap locale map omits the default locale`,
+          ).toBe(true);
+
+          const seoConfig = parseSeoConfigLocales(
+            await read(
+              scaffold,
+              frontend.dir,
+              'scripts',
+              'seo',
+              'seo-validation.config.ts',
+            ),
+            label,
+          );
+          expect(seoConfig.defaultLocale, `${label}: SEO default locale`).toBe(defaultLocale);
+          expect(seoConfig.overrideLocales.sort(), `${label}: SEO locale override keys`).toEqual(
+            locales.filter((declaredLocale) => declaredLocale !== defaultLocale).sort(),
+          );
+
+          // Every page-level quality tool must measure the authored locale
+          // page, never the component root's redirect stub. Assert all four
+          // independently so a hardcoded sole- or multi-frontend answer fails
+          // one half of this scenario sweep.
+          const localeLanding = base === '/' ? `/${defaultLocale}/` : `${base}/${defaultLocale}/`;
+          const axe = JSON.parse(await read(scaffold, frontend.dir, '.axe.json')) as {
+            urls: { path: string }[];
+          };
+          expect(
+            axe.urls.map(({ path: target }) => target),
+            `${label}: axe targets`,
+          ).toEqual([localeLanding]);
+          expect(
+            await read(scaffold, frontend.dir, '.lighthouserc.cjs'),
+            `${label}: Lighthouse target`,
+          ).toContain(`url: ['http://localhost${localeLanding}']`);
+          const psi = JSON.parse(await read(scaffold, frontend.dir, 'psi.config.json')) as {
+            urls: { url: string }[];
+          };
+          expect(
+            psi.urls.map(({ url }) => new URL(url).pathname),
+            `${label}: PSI targets`,
+          ).toEqual([localeLanding]);
+          expect(
+            await read(scaffold, frontend.dir, 'tests', 'vrt', 'home.vrt.test.ts'),
+            `${label}: VRT target`,
+          ).toContain(`page.goto('${localeLanding}')`);
+
           // 4. inlang plugins come from node_modules, never a CDN.
           const settings = JSON.parse(
             await read(scaffold, frontend.dir, 'project.inlang', 'settings.json'),
           ) as { baseLocale: string; locales: string[]; modules: string[] };
 
-          expect(settings.modules.length, `${label}: settings.json loads no plugin`).toBeGreaterThan(
-            0,
-          );
+          expect(
+            settings.modules.length,
+            `${label}: settings.json loads no plugin`,
+          ).toBeGreaterThan(0);
           for (const module of settings.modules) {
             expect(module, `${label}: inlang module must be a local path, not a URL`).toMatch(
               /^\.\/node_modules\//,

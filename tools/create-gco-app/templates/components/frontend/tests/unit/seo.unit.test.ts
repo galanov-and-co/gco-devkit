@@ -11,6 +11,7 @@ import {
   validateOGImage,
   validateSEOData,
 } from '../../src/utils/seo';
+import { DEFAULT_SEO_THRESHOLDS } from '../../src/i18n/seo-thresholds.ts';
 
 /** Named here rather than read off the project's manifest — see `locale-path.unit.test.ts`. */
 const LOCALES = ['en', 'de'];
@@ -45,53 +46,84 @@ describe('generateCanonical', () => {
 
 describe('validateSEOData', () => {
   it('passes for a well-formed title + description', () => {
-    const result = validateSEOData({
-      title: 'A perfectly reasonable page title here',
-      description:
-        'A description of an appropriate length — long enough to satisfy ' +
-        'the recommended 120 to 160 character window for search snippets.',
-    });
+    const result = validateSEOData(
+      {
+        title: 'A perfectly reasonable page title here',
+        description:
+          'A description of an appropriate length — long enough to satisfy ' +
+          'the recommended 120 to 160 character window for search snippets.',
+      },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.valid).toBe(true);
     expect(result.warnings).toEqual([]);
   });
 
   it('warns about a too-short title', () => {
-    const result = validateSEOData({ title: 'Short', description: 'x'.repeat(130) });
+    const result = validateSEOData(
+      { title: 'Short', description: 'x'.repeat(130) },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.valid).toBe(false);
     expect(result.warnings.some((w) => w.includes('Title too short'))).toBe(true);
   });
 
   it('warns about a too-long title', () => {
-    const result = validateSEOData({
-      title: 'x'.repeat(70),
-      description: 'x'.repeat(130),
-    });
+    const result = validateSEOData(
+      {
+        title: 'x'.repeat(70),
+        description: 'x'.repeat(130),
+      },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.warnings.some((w) => w.includes('Title too long'))).toBe(true);
   });
 
   it('warns about a too-short description', () => {
-    const result = validateSEOData({
-      title: 'A perfectly reasonable page title here',
-      description: 'short',
-    });
+    const result = validateSEOData(
+      {
+        title: 'A perfectly reasonable page title here',
+        description: 'short',
+      },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.warnings.some((w) => w.includes('Description too short'))).toBe(true);
   });
 
   it('warns about a too-long description', () => {
-    const result = validateSEOData({
-      title: 'A perfectly reasonable page title here',
-      description: 'x'.repeat(200),
-    });
+    const result = validateSEOData(
+      {
+        title: 'A perfectly reasonable page title here',
+        description: 'x'.repeat(200),
+      },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.warnings.some((w) => w.includes('Description too long'))).toBe(true);
   });
 
   it('warns about a non-absolute canonical URL', () => {
-    const result = validateSEOData({
-      title: 'A perfectly reasonable page title here',
-      description: 'x'.repeat(130),
-      canonical: '/relative/path',
-    });
+    const result = validateSEOData(
+      {
+        title: 'A perfectly reasonable page title here',
+        description: 'x'.repeat(130),
+        canonical: '/relative/path',
+      },
+      DEFAULT_SEO_THRESHOLDS,
+    );
     expect(result.warnings.some((w) => w.includes('Canonical URL'))).toBe(true);
+  });
+
+  it('uses the resolved locale threshold rather than an English constant', () => {
+    const data = { title: 'x'.repeat(32), description: 'x'.repeat(140) };
+    const german = {
+      title: { minLength: 35, maxLength: 70 },
+      description: { minLength: 135, maxLength: 180 },
+    };
+
+    expect(validateSEOData(data, DEFAULT_SEO_THRESHOLDS).warnings).toEqual([]);
+    expect(validateSEOData(data, german).warnings).toContain(
+      'Title too short (32 chars). Recommended: 35-70 characters.',
+    );
   });
 });
 
@@ -115,6 +147,24 @@ describe('createWebPageSchema', () => {
       publisher: { name: 'Acme', url: 'https://acme.test' },
     });
     expect(schema.publisher?.['@type']).toBe('Organization');
+  });
+
+  it('emits the language passed by the caller', () => {
+    const english = createWebPageSchema({
+      name: 'Home',
+      description: 'The home page',
+      url: 'https://example.com/en/',
+      inLanguage: 'en',
+    });
+    const german = createWebPageSchema({
+      name: 'Startseite',
+      description: 'Die Startseite',
+      url: 'https://example.com/de/',
+      inLanguage: 'de',
+    });
+
+    expect(english.inLanguage).toBe('en');
+    expect(german.inLanguage).toBe('de');
   });
 });
 
@@ -283,13 +333,17 @@ describe('getOGImagePath', () => {
         // serves. Getting either strip wrong points og:image at a file the
         // build never emits — and `seo:check` passes either way, because it
         // asserts the tag is present, not that it resolves.
-        vi.stubEnv('BASE_URL', '/main');
+        // Astro 7.1.3 can expose `/` here during an Astro-layout prerender even
+        // though the runtime pathname still carries `/main/<locale>/`. The
+        // layout-derived prefix must win over that environment value.
+        vi.stubEnv('BASE_URL', '/');
         for (const locale of LOCALES) {
           expect(
             getOGImagePath({
               url: { pathname: `/main/${locale}/` },
               site: new URL('https://example.com'),
               locales: LOCALES,
+              basePrefix: 'main/',
             }),
           ).toBe('/main/og/index.png');
         }

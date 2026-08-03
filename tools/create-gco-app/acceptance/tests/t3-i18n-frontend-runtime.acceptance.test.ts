@@ -348,6 +348,44 @@ function localeIndex(
   return path.join(frontendRoot, "dist", frontend, locale, "index.html");
 }
 
+async function assertLocaleSeoArtifacts(
+  frontendRoot: string,
+  frontend: string,
+): Promise<void> {
+  const outputRoot = path.join(frontendRoot, "dist", frontend);
+  const sitemap = await readFile(path.join(outputRoot, "sitemap-0.xml"), "utf-8");
+
+  for (const locale of I18N.locales) {
+    expect(
+      sitemap,
+      `${frontend}: sitemap has no ${locale} hreflang alternate`,
+    ).toContain(`hreflang="${locale}"`);
+  }
+
+  for (const locale of I18N.locales) {
+    const html = await readFile(localeIndex(frontendRoot, frontend, locale), "utf-8");
+    const alternateTags = html.match(/<link\b[^>]*\brel="alternate"[^>]*>/g) ?? [];
+    for (const alternate of I18N.locales) {
+      expect(
+        alternateTags.some(
+          (tag) =>
+            tag.includes(`hreflang="${alternate}"`) &&
+            tag.includes(`/${frontend}/${alternate}/`),
+        ),
+        `${frontend}/${locale}: head has no ${alternate} alternate; found ${alternateTags.join(' | ') || 'none'}`,
+      ).toBe(true);
+    }
+    expect(
+      alternateTags.some(
+        (tag) =>
+          tag.includes('hreflang="x-default"') &&
+          tag.includes(`/${frontend}/${I18N.defaultLocale}/`),
+      ),
+      `${frontend}/${locale}: head has no x-default alternate; found ${alternateTags.join(' | ') || 'none'}`,
+    ).toBe(true);
+  }
+}
+
 describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () => {
   let scaffold: GeneratedScaffold;
 
@@ -386,6 +424,7 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
             `${frontend}/${locale} index is empty`,
           ).toBeGreaterThan(0);
         }
+        await assertLocaleSeoArtifacts(root, frontend);
       }
       await runOrThrow(
         frontendPath(scaffold, "main"),

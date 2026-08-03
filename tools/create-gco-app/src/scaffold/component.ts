@@ -199,6 +199,31 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
 ];
 
 /**
+ * Frontend Eta templates whose rendered content or destination path depends on
+ * the manifest locale contract.
+ *
+ * `frontend-locale.test.ts` derives this exact set by rendering every template
+ * under two locale manifests and comparing both output and destination. Keep
+ * this declaration explicit: it is the reviewable inventory for changes that
+ * must remain driven by `.gco.spec.json`, while the derivation prevents it from
+ * becoming a stale mirror.
+ */
+export const FRONTEND_LOCALE_DEPENDENT_ETA: readonly string[] = [
+  '.axe.json.eta',
+  '.lighthouserc.cjs.eta',
+  'astro.config.ts.eta',
+  'project.inlang/settings.json.eta',
+  'psi.config.json.eta',
+  'public/index.html.eta',
+  'public/site.webmanifest.eta',
+  'scripts/seo/seo-validation.config.ts.eta',
+  'src/i18n/locales.ts.eta',
+  'src/pages/__defaultLocale__/_index.meta.ts.eta',
+  'src/pages/__defaultLocale__/index.astro.eta',
+  'tests/vrt/home.vrt.test.ts.eta',
+];
+
+/**
  * Re-render a named subset of a component's `.eta` templates in place.
  *
  * Narrower than `rescaffoldComponentEta`: the caller names exactly which

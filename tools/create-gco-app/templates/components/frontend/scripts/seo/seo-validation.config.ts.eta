@@ -1,21 +1,18 @@
+<% const seoNonDefaultLocales = it.i18n.locales.filter((locale) => locale !== it.i18n.defaultLocale); -%>
 /**
  * SEO Validation Configuration
  *
  * Configure validation rules, thresholds, and patterns for SEO validation
  */
 
-export interface SeoValidationConfig {
-  /** Title length validation thresholds */
-  title: {
-    minLength: number;
-    maxLength: number;
-  };
+import { DEFAULT_SEO_THRESHOLDS, type SeoThresholdTable } from '../../src/i18n/seo-thresholds.ts';
 
-  /** Description length validation thresholds */
-  description: {
-    minLength: number;
-    maxLength: number;
-  };
+export interface SeoValidationConfig {
+  /** The manifest default locale, used to validate x-default targets. */
+  defaultLocale: string;
+
+  /** One locale-aware declaration used by the validation path. */
+  thresholds: SeoThresholdTable;
 
   /** Patterns to detect placeholder text */
   placeholderPatterns: string[];
@@ -58,14 +55,18 @@ export interface SeoValidationConfig {
  * Default SEO validation configuration
  */
 export const defaultConfig: SeoValidationConfig = {
-  title: {
-    minLength: 30,
-    maxLength: 60,
-  },
-
-  description: {
-    minLength: 120,
-    maxLength: 160,
+  defaultLocale: '<%= it.i18n.defaultLocale %>',
+  thresholds: {
+    default: DEFAULT_SEO_THRESHOLDS,
+    // Every non-default market has a reviewable entry from its first commit.
+    // Equal initial bands are deliberate until translated metadata is measured;
+    // `core/rules/frontend/seo.md` requires calibrating each entry per market.
+    overrides: {
+<% for (const locale of seoNonDefaultLocales) { -%>
+<% const seoLocaleKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(locale) ? locale : `'${locale}'`; -%>
+      <%= seoLocaleKey %>: DEFAULT_SEO_THRESHOLDS,
+<% } -%>
+    },
   },
 
   placeholderPatterns: [
@@ -112,8 +113,7 @@ export function loadConfig(overrides?: Partial<SeoValidationConfig>): SeoValidat
   return {
     ...defaultConfig,
     ...overrides,
-    title: { ...defaultConfig.title, ...overrides.title },
-    description: { ...defaultConfig.description, ...overrides.description },
+    thresholds: { ...defaultConfig.thresholds, ...overrides.thresholds },
     enhanced: { ...defaultConfig.enhanced, ...overrides.enhanced },
     processing: { ...defaultConfig.processing, ...overrides.processing },
     reporting: { ...defaultConfig.reporting, ...overrides.reporting },

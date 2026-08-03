@@ -6,7 +6,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 
 import { loadConfig } from './seo-validation.config.ts';
 import type { SeoValidationConfig } from './seo-validation.config.ts';
-import { extractSeoData } from './seo-validation.ts';
+import {
+  extractSeoData,
+  validateHreflangAlternates,
+  type SEOValidationResult,
+} from './seo-validation.ts';
 
 // Mock HTML content for testing
 // noinspection HtmlUnknownTarget,HtmlRequiredLangAttribute
@@ -78,10 +82,8 @@ describe('SEO Validation Configuration', () => {
   it('should load default configuration', () => {
     const config = loadConfig();
 
-    expect(config.title.minLength).toBe(30);
-    expect(config.title.maxLength).toBe(60);
-    expect(config.description.minLength).toBe(120);
-    expect(config.description.maxLength).toBe(160);
+    expect(config.thresholds.default.title).toEqual({ minLength: 30, maxLength: 60 });
+    expect(config.thresholds.default.description).toEqual({ minLength: 120, maxLength: 160 });
     expect(config.placeholderPatterns).toContain('untitled');
     expect(config.enhanced.checkViewport).toBe(true);
     expect(config.reporting.outputDir).toBe('.seo');
@@ -89,7 +91,13 @@ describe('SEO Validation Configuration', () => {
 
   it('should merge configuration overrides', () => {
     const config = loadConfig({
-      title: { minLength: 25, maxLength: 70 },
+      thresholds: {
+        default: {
+          title: { minLength: 25, maxLength: 70 },
+          description: { minLength: 120, maxLength: 160 },
+        },
+        overrides: {},
+      },
       reporting: {
         outputDir: '.seo-test',
         generateJson: true,
@@ -97,11 +105,91 @@ describe('SEO Validation Configuration', () => {
       },
     });
 
-    expect(config.title.minLength).toBe(25);
-    expect(config.title.maxLength).toBe(70);
-    expect(config.description.minLength).toBe(120); // Should keep default
+    expect(config.thresholds.default.title).toEqual({ minLength: 25, maxLength: 70 });
+    expect(config.thresholds.default.description).toEqual({ minLength: 120, maxLength: 160 });
     expect(config.reporting.coloredOutput).toBe(false);
     expect(config.reporting.outputDir).toBe('.seo-test');
+  });
+});
+
+describe('hreflang validation', () => {
+  const en = 'https://example.com/en/about/';
+  const de = 'https://example.com/de/about/';
+
+  function page(
+    file: string,
+    language: string,
+    canonical: string,
+    alternates: SEOValidationResult['alternates'],
+  ): SEOValidationResult {
+    return { file, language, canonical, alternates, issues: [], warnings: [] };
+  }
+
+  it('accepts reciprocal locale alternates and x-default', () => {
+    const results = [
+      page('dist/en/about/index.html', 'en', en, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'de', href: de },
+        { hrefLang: 'x-default', href: en },
+      ]),
+      page('dist/de/about/index.html', 'de', de, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'de', href: de },
+        { hrefLang: 'x-default', href: en },
+      ]),
+    ];
+    validateHreflangAlternates(results, 'en');
+    expect(results.flatMap((result) => result.issues)).toEqual([]);
+  });
+
+  it('reports a removed reciprocal alternate as an issue', () => {
+    const results = [
+      page('dist/en/about/index.html', 'en', en, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'x-default', href: en },
+      ]),
+      page('dist/de/about/index.html', 'de', de, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'de', href: de },
+        { hrefLang: 'x-default', href: en },
+      ]),
+    ];
+    validateHreflangAlternates(results, 'en');
+    expect(results[0]!.issues).toContain('Missing reciprocal hreflang alternate for de');
+  });
+
+  it('reports a missing x-default as an issue', () => {
+    const results = [page('dist/en/about/index.html', 'en', en, [{ hrefLang: 'en', href: en }])];
+    validateHreflangAlternates(results, 'en');
+    expect(results[0]!.issues).toContain('Missing x-default hreflang alternate');
+  });
+
+  it('reports x-default pointing to a non-default locale', () => {
+    const results = [
+      page('dist/en/about/index.html', 'en', en, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'de', href: de },
+        { hrefLang: 'x-default', href: de },
+      ]),
+      page('dist/de/about/index.html', 'de', de, [
+        { hrefLang: 'en', href: en },
+        { hrefLang: 'de', href: de },
+        { hrefLang: 'x-default', href: de },
+      ]),
+    ];
+
+    validateHreflangAlternates(results, 'en');
+    expect(results.flatMap((result) => result.issues)).toContain(
+      `x-default hreflang must point to ${en}, found ${de}`,
+    );
+  });
+
+  it('does not require alternates on the noindex root negotiation stub', () => {
+    const root = page('dist/index.html', 'en', 'https://example.com/', []);
+    root.noindex = true;
+
+    validateHreflangAlternates([root], 'en');
+    expect(root.issues).toEqual([]);
   });
 });
 
@@ -116,6 +204,8 @@ describe('SEO Data Extraction', () => {
     const seoData = extractSeoData(mockHTMLs.complete, config);
 
     expect(seoData.title).toBe('Complete SEO Title');
+    expect(seoData.language).toBe('en');
+    expect(seoData.alternates).toEqual([]);
     expect(seoData.description).toContain('complete description');
     expect(seoData.canonical).toBe('https://example.com/complete');
     expect(seoData.viewport).toBe('width=device-width, initial-scale=1');
