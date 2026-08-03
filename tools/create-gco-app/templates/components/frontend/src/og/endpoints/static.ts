@@ -77,7 +77,8 @@ export const GET: APIRoute = async ({ props }) => {
   // Cast required: satori-html returns VNode; satori's type expects ReactNode.
   const markup = html(htmlString) as unknown as ReactNode;
 
-  // Load bundled fonts at build time (Node.js only)
+  // Load bundled fonts at build time (Node.js only). CJK cliff: the current
+  // Roboto set is Latin-only; keep it aligned with i18n/font-coverage.ts.
   const fonts = loadBundledFonts();
 
   // Render HTML to SVG using satori

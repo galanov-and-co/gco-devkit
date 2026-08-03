@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   basePrefixFromBaseUrl,
+  basePrefixFromLocalizedPath,
   isLocaleSegment,
   pagePrefixes,
   stripLocalePrefix,
@@ -112,6 +113,33 @@ describe('basePrefixFromBaseUrl', () => {
     // both throw on a leading slash or a missing trailing one.
     expect(basePrefixFromBaseUrl('/main').startsWith('/')).toBe(false);
     expect(basePrefixFromBaseUrl('/main').endsWith('/')).toBe(true);
+  });
+});
+
+describe('basePrefixFromLocalizedPath', () => {
+  it('derives the root base from a root-localized path', () => {
+    expect(basePrefixFromLocalizedPath('/en/', '/en/', LOCALES)).toBe('');
+    expect(basePrefixFromLocalizedPath('/de/about/', '/de/about/', LOCALES)).toBe('');
+  });
+
+  it('derives a nested serving base before the locale segment', () => {
+    expect(basePrefixFromLocalizedPath('/main/en/', '/en/', LOCALES)).toBe('main/');
+    expect(basePrefixFromLocalizedPath('/apps/main/pt-BR/about/', '/pt-BR/about/', LOCALES)).toBe(
+      'apps/main/',
+    );
+  });
+
+  it('does not mistake a locale-named component for the locale segment', () => {
+    expect(basePrefixFromLocalizedPath('/en/de/', '/de/', LOCALES)).toBe('en/');
+    expect(basePrefixFromLocalizedPath('/en/en/about/', '/en/about/', LOCALES)).toBe('en/');
+  });
+
+  it('survives an Astro fallback rewrite to the default locale', () => {
+    expect(basePrefixFromLocalizedPath('/en/en/about/', '/de/about/', LOCALES)).toBe('en/');
+  });
+
+  it('returns undefined instead of guessing on an unlocalized path', () => {
+    expect(basePrefixFromLocalizedPath('/main/about/', '/about/', LOCALES)).toBeUndefined();
   });
 });
 

@@ -3,6 +3,7 @@
  */
 
 import { stripLocalePrefix } from '@/i18n/locale-path.ts';
+import type { SeoLengthThresholds } from '@/i18n/seo-thresholds.ts';
 
 // Import for OG image path generation
 interface AstroURL {
@@ -17,6 +18,7 @@ interface WebPageSchema {
   name: string;
   description: string;
   url: string;
+  inLanguage?: string;
   publisher?: OrganizationSchema;
   mainEntity?: Record<string, unknown>;
 }
@@ -69,29 +71,36 @@ export function generateCanonical(pathname: string, baseUrl: string): string {
  * @param data - SEO data to validate
  * @returns Validation results with warnings
  */
-export function validateSEOData(data: { title: string; description: string; canonical?: string }): {
+export function validateSEOData(
+  data: { title: string; description: string; canonical?: string },
+  thresholds: SeoLengthThresholds,
+): {
   valid: boolean;
   warnings: string[];
 } {
   const warnings: string[] = [];
 
   // Title validation
-  if (data.title.length < 30) {
-    warnings.push(`Title too short (${data.title.length} chars). Recommended: 30-60 characters.`);
+  if (data.title.length < thresholds.title.minLength) {
+    warnings.push(
+      `Title too short (${data.title.length} chars). Recommended: ${thresholds.title.minLength}-${thresholds.title.maxLength} characters.`,
+    );
   }
-  if (data.title.length > 60) {
-    warnings.push(`Title too long (${data.title.length} chars). Recommended: 30-60 characters.`);
+  if (data.title.length > thresholds.title.maxLength) {
+    warnings.push(
+      `Title too long (${data.title.length} chars). Recommended: ${thresholds.title.minLength}-${thresholds.title.maxLength} characters.`,
+    );
   }
 
   // Description validation
-  if (data.description.length < 120) {
+  if (data.description.length < thresholds.description.minLength) {
     warnings.push(
-      `Description too short (${data.description.length} chars). Recommended: 120-160 characters.`,
+      `Description too short (${data.description.length} chars). Recommended: ${thresholds.description.minLength}-${thresholds.description.maxLength} characters.`,
     );
   }
-  if (data.description.length > 160) {
+  if (data.description.length > thresholds.description.maxLength) {
     warnings.push(
-      `Description too long (${data.description.length} chars). Recommended: 120-160 characters.`,
+      `Description too long (${data.description.length} chars). Recommended: ${thresholds.description.minLength}-${thresholds.description.maxLength} characters.`,
     );
   }
 
@@ -115,6 +124,7 @@ export function createWebPageSchema(data: {
   name: string;
   description: string;
   url: string;
+  inLanguage?: string;
   publisher?: {
     name: string;
     url: string;
@@ -128,6 +138,10 @@ export function createWebPageSchema(data: {
     description: data.description,
     url: data.url,
   };
+
+  if (data.inLanguage) {
+    schema.inLanguage = data.inLanguage;
+  }
 
   if (data.publisher) {
     schema.publisher = createOrganizationSchema(data.publisher);
@@ -191,6 +205,7 @@ export function getOGImagePath({
   url,
   site,
   locales,
+  basePrefix,
 }: {
   url: AstroURL;
   site: AstroSite;
@@ -200,10 +215,15 @@ export function getOGImagePath({
    * devkit's own test run. `BaseLayout.astro` passes `LOCALES`.
    */
   locales: readonly string[];
+  /**
+   * Serving prefix derived by the layout from the request and origin paths.
+   * This is unambiguous even when the component name is itself a locale tag.
+   */
+  basePrefix?: string;
 }): string {
   // Concatenate without a leading slash on the asset so the result has exactly
   // one slash between base and path.
-  const base = basePath();
+  const base = basePrefix === undefined ? basePath() : basePrefix === '' ? '/' : `/${basePrefix}`;
 
   if (!site) {
     console.warn('Astro.site is not configured. OG images may not work correctly.');

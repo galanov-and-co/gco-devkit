@@ -59,6 +59,7 @@ import { mergeConfig } from 'vite';
 import pkg from './package.json';
 import { resolveDevProxy } from './src/config/dev-proxy';
 import { modeConfig } from './src/config/frontend-mode.ts';
+import { assertOGFontCoverage } from './src/i18n/font-coverage.ts';
 import { DEFAULT_LOCALE, LOCALES } from './src/i18n/locales.ts';
 import { localeUrlPatterns } from './src/i18n/url-patterns.ts';
 
@@ -77,6 +78,11 @@ function resolveSiteUrl(): string {
 }
 
 const siteUrl = resolveSiteUrl();
+
+// Social-card text is rendered during builds in both frontend modes. Stop the
+// build when a newly declared locale needs a script the configured OG fonts do
+// not cover; the pure helper's unit test proves the inversion.
+assertOGFontCoverage(LOCALES);
 
 // https://astro.build/config
 export default defineConfig({
@@ -157,7 +163,25 @@ export default defineConfig({
   outDir: 'dist/<%= it.componentName %>/',
 <% } -%>
   ...modeConfig.astro,
-  integrations: [svelte(), react(), sitemap()],
+  integrations: [
+    svelte(),
+    react(),
+    sitemap({
+      // `@astrojs/sitemap` needs an object whose keys are URL segments and
+      // whose values are hreflang values. Both derive from the manifest's
+      // production locale list, so its sitemap alternates cannot drift from
+      // Astro routing or the generated catalog set.
+      i18n: {
+        defaultLocale: DEFAULT_LOCALE,
+        locales: {
+<% for (const locale of it.i18n.locales) { -%>
+<% const sitemapKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(locale) ? locale : `'${locale}'`; -%>
+          <%= sitemapKey %>: '<%= locale %>',
+<% } -%>
+        },
+      },
+    }),
+  ],
   vite: mergeConfig(
     {
       resolve: {

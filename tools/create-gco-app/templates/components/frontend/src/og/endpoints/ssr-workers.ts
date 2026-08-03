@@ -71,7 +71,8 @@ export const GET: APIRoute = async ({ params, request, site }) => {
 
   const metadata = getOGPageMetadata(route, result?.source ?? {}, pkg.config);
 
-  // Load Roboto fonts from Google Fonts (cached by workers-og via Cache API)
+  // Load Roboto fonts from Google Fonts (cached by workers-og via Cache API).
+  // CJK cliff: this Latin-only family must stay aligned with i18n/font-coverage.ts.
   const [robotoRegular, robotoBold] = await Promise.all([
     loadGoogleFont({ family: 'Roboto', weight: 400 }),
     loadGoogleFont({ family: 'Roboto', weight: 700 }),

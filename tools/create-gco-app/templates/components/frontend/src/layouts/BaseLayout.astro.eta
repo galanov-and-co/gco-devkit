@@ -1,7 +1,9 @@
 ---
 import { SEO } from 'astro-seo';
-import { formatTitle, createWebPageSchema, getOGImagePath, basePath } from '../utils/seo.ts';
-import { LOCALES } from '../i18n/locales.ts';
+import { formatTitle, createWebPageSchema, getOGImagePath } from '../utils/seo.ts';
+import { alternateLinks } from '../i18n/alternate-links.ts';
+import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.ts';
+import { basePrefixFromLocalizedPath, stripLocalePrefix } from '../i18n/locale-path.ts';
 import { openGraphLocale, textDirection } from '../i18n/document-locale.ts';
 import { m } from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -44,10 +46,6 @@ const {
 const locale = getLocale();
 const direction = textDirection(locale);
 
-// Generate OG image path automatically if not provided
-const resolvedOGImage =
-  ogImage || getOGImagePath({ url: Astro.url, site: Astro.site, locales: LOCALES });
-
 // `alt` is user-facing (`core/rules/i18n.md` §2), and the title is interpolated
 // INTO the message rather than concatenated around it — a sentence assembled
 // from a translated fragment plus an English one is not translatable, and word
@@ -71,13 +69,49 @@ const formattedTitle = formatTitle(title, pkg.config.PROJECT_NAME || '<%= it.com
 //
 // The two pathnames differ in a SECOND way, and taking one without the other
 // swaps one wrong canonical for another: `Astro.url.pathname` carries the Astro
-// `base` (`/main/de/`) and `Astro.originPathname` does not (`/de/`). So the base
-// is put back on here — through `basePath()`, never by concatenating
-// `import.meta.env.BASE_URL`, which is not slash-normalized.
-const canonicalURL = new URL(`${basePath()}${Astro.originPathname.replace(/^\//, '')}`, Astro.site);
+// `base` (`/main/de/`) and `Astro.originPathname` does not (`/de/`). Derive that
+// serving prefix from the locale's position in `Astro.url.pathname` rather than
+// `import.meta.env.BASE_URL`: Astro 7.1.3 can expose `/` for the latter during
+// prerender even when the configured base is `/main`.
+const servingBasePrefix = basePrefixFromLocalizedPath(
+  Astro.url.pathname,
+  Astro.originPathname,
+  LOCALES,
+);
+if (servingBasePrefix === undefined) {
+  throw new Error(`Localized page path has no declared locale segment: ${Astro.url.pathname}`);
+}
+const servingBasePath = servingBasePrefix === '' ? '/' : `/${servingBasePrefix}`;
+// Generate OG image path automatically if not provided. Pass the already
+// disambiguated prefix so a locale-named component cannot be mistaken for the
+// route's locale segment.
+const resolvedOGImage =
+  ogImage ||
+  getOGImagePath({
+    url: Astro.url,
+    site: Astro.site,
+    locales: LOCALES,
+    basePrefix: servingBasePrefix,
+  });
+const canonicalURL = new URL(
+  `${servingBasePath}${Astro.originPathname.replace(/^\//, '')}`,
+  Astro.site,
+);
 
 // Site URL configuration from package.json
 const siteUrl = pkg.config.PROD_SITE_URL || 'https://<%= it.domain %>';
+
+// Alternate URLs use the same pre-rewrite pathname as the canonical. Strip the
+// active locale once, then derive both crawler-facing hreflang links and OG
+// locale alternates from that single route identity.
+const { languageAlternates, localeAlternate } = alternateLinks({
+  locales: LOCALES,
+  activeLocale: locale,
+  defaultLocale: DEFAULT_LOCALE,
+  basePrefix: servingBasePrefix,
+  path: stripLocalePrefix(Astro.originPathname, LOCALES),
+  site: Astro.site ?? siteUrl,
+});
 
 // Create structured data if requested
 let structuredDataJSON;
@@ -86,10 +120,11 @@ if (structuredData === 'WebPage') {
     name: formattedTitle,
     description: description,
     url: canonicalURL.href,
+    inLanguage: locale,
     publisher: {
       name: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
       url: siteUrl,
-      logo: `${siteUrl}${basePath()}logo.svg`,
+      logo: `${siteUrl}${servingBasePath}logo.svg`,
     },
   });
 }
@@ -99,18 +134,19 @@ if (structuredData === 'WebPage') {
 <html lang={locale} dir={direction}>
   <!--suppress HtmlRequiredTitleElement -->
   <head>
-    <link rel="icon" type="image/png" href={`${basePath()}favicon-96x96.png`} sizes="96x96" />
-    <link rel="icon" type="image/svg+xml" href={`${basePath()}favicon.svg`} />
-    <link rel="shortcut icon" href={`${basePath()}favicon.ico`} />
-    <link rel="apple-touch-icon" sizes="180x180" href={`${basePath()}apple-touch-icon.png`} />
+    <link rel="icon" type="image/png" href={`${servingBasePath}favicon-96x96.png`} sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href={`${servingBasePath}favicon.svg`} />
+    <link rel="shortcut icon" href={`${servingBasePath}favicon.ico`} />
+    <link rel="apple-touch-icon" sizes="180x180" href={`${servingBasePath}apple-touch-icon.png`} />
     <meta name="apple-mobile-web-app-title" content="<%= it.componentName %>" />
-    <link rel="manifest" href={`${basePath()}site.webmanifest`} />
+    <link rel="manifest" href={`${servingBasePath}site.webmanifest`} />
 
     <SEO
       charset="utf-8"
       title={formattedTitle}
       description={description}
       canonical={canonicalURL.href}
+      languageAlternates={languageAlternates}
       noindex={noindex}
       openGraph={{
         basic: {
@@ -122,6 +158,7 @@ if (structuredData === 'WebPage') {
         optional: {
           description: description,
           locale: openGraphLocale(locale),
+          localeAlternate,
           siteName: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
         },
         image: {
@@ -155,9 +192,9 @@ if (structuredData === 'WebPage') {
           {
             rel: 'icon',
             type: 'image/svg+xml',
-            href: `${basePath()}favicon.svg`,
+            href: `${servingBasePath}favicon.svg`,
           },
-          { rel: 'sitemap', href: `${basePath()}sitemap-index.xml` },
+          { rel: 'sitemap', href: `${servingBasePath}sitemap-index.xml` },
         ],
       }}
     />
