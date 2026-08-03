@@ -1476,7 +1476,7 @@ function frontendChecks(
 
       /**
        * Bootstrap baselines via the scaffold's own `vrt:update` script (which
-       * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v0`
+       * shells out to the published `ghcr.io/galanov-and-co/vrt-runner:v2`
        * image). Idempotent — a second `--update-snapshots` on already-matching
        * baselines is a no-op. Phase-2 and Phase-3 both call this so the order
        * they run in does not matter.

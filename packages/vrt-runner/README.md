@@ -7,7 +7,7 @@ and CI.
 ## Image
 
 - Registry: `ghcr.io/galanov-and-co/vrt-runner`
-- Base: `mcr.microsoft.com/playwright:v1.59.1` (browsers + fonts + libs)
+- Base: `mcr.microsoft.com/playwright:v1.61.1` (browsers + fonts + libs)
 - Adds: `pnpm` via `corepack prepare pnpm@<pinned> --activate`
 - Adds: `serve` (a tiny static-file server) for the playwright `webServer`
 - Sets: `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false`,
@@ -45,8 +45,9 @@ source of truth is `packages/vrt-runner/version.txt`.
 2. Release-please opens a PR bumping `version.txt` and updating
    `CHANGELOG.md`.
 3. Merge the release PR. Release-please pushes a `vrt-runner-vX.Y.Z` tag.
-4. `.github/workflows/publish-vrt-runner.yml` fires on the tag and pushes
-   both `vX.Y.Z` and `vX` tags to `ghcr.io/galanov-and-co/vrt-runner`.
+4. `.github/workflows/devkit-release.yml` classifies the Docker package and
+   invokes `.github/workflows/gco-publish-docker.yml`, which pushes both
+   `vX.Y.Z` and `vX` tags to `ghcr.io/galanov-and-co/vrt-runner`.
 
 ## How Renovate keeps things in sync
 
@@ -82,7 +83,7 @@ docker run --rm --platform=linux/amd64 --ipc=host \
   $VRT_DOCKER_EXTRA_ARGS \
   -v "$(cd ../.. && pwd)":/work \
   -w "/work/frontend/<name>" \
-  ghcr.io/galanov-and-co/vrt-runner:v0 \
+  ghcr.io/galanov-and-co/vrt-runner:v2 \
   pnpm exec playwright test --config=playwright.vrt.config.ts
 ```
 
@@ -132,8 +133,8 @@ default.
 ## Local development of the image
 
 ```sh
-docker build -t ghcr.io/galanov-and-co/vrt-runner:dev packages/vrt-runner/
-docker run --rm ghcr.io/galanov-and-co/vrt-runner:dev pnpm --version
+docker build --platform=linux/amd64 -t ghcr.io/galanov-and-co/vrt-runner:v2 packages/vrt-runner/
+docker run --rm ghcr.io/galanov-and-co/vrt-runner:v2 pnpm --version
 ```
 
 To publish a one-off build manually (the workflow normally handles this):
@@ -141,9 +142,10 @@ To publish a one-off build manually (the workflow normally handles this):
 ```sh
 gh auth token | docker login ghcr.io -u agalanov-n --password-stdin
 docker build \
-  -t ghcr.io/galanov-and-co/vrt-runner:v0.1.0 \
-  -t ghcr.io/galanov-and-co/vrt-runner:v0 \
+  --platform=linux/amd64 \
+  -t ghcr.io/galanov-and-co/vrt-runner:v2.0.1 \
+  -t ghcr.io/galanov-and-co/vrt-runner:v2 \
   packages/vrt-runner/
-docker push ghcr.io/galanov-and-co/vrt-runner:v0.1.0
-docker push ghcr.io/galanov-and-co/vrt-runner:v0
+docker push ghcr.io/galanov-and-co/vrt-runner:v2.0.1
+docker push ghcr.io/galanov-and-co/vrt-runner:v2
 ```
