@@ -221,7 +221,10 @@ jsxRuleTester.run('no-hardcoded-user-string (.tsx)', rule, {
 
 const TEMPLATE_PATH = path.resolve(
   import.meta.dirname,
-  '../../../../tools/create-gco-app/templates/components/frontend/src/pages/index.astro.eta',
+  // The authored page lives under a LOCALE DIRECTORY. `prefixDefaultLocale: true`
+  // puts every locale in the URL, so Astro expects the source one level down and
+  // the scaffolder renders `__defaultLocale__` to the project's default locale.
+  '../../../../tools/create-gco-app/templates/components/frontend/src/pages/__defaultLocale__/index.astro.eta',
 );
 
 /**
@@ -234,7 +237,12 @@ const TEMPLATE_PATH = path.resolve(
 async function renderTemplateFixture(componentName = 'main'): Promise<string> {
   const source = await readFile(TEMPLATE_PATH, 'utf-8');
   const eta = new Eta({ tags: ['<%', '%>'], varName: 'it', autoEscape: false, autoTrim: false });
-  return eta.renderString(source, { componentName });
+  // Keep this rendering context aligned with the scaffolder: the template
+  // conditionally mounts the locale switcher from the declared locale set.
+  return eta.renderString(source, {
+    componentName,
+    i18n: { defaultLocale: 'en', locales: ['en'] },
+  });
 }
 
 /** Lint a rendered `.astro` source and return its reports, in order. */
@@ -266,60 +274,59 @@ function reportedTextOf(message: { messageId?: string | undefined; message: stri
 }
 
 describe('no-hardcoded-user-string against the shipped frontend template', () => {
-  it('reports the literals index.astro.eta carries today, and nothing else', async () => {
+  it('reports nothing: every visible string on the page is an expression', async () => {
     const rendered = await renderTemplateFixture();
 
-    // Sanity: the copy this test is about really is in the rendered template.
-    // Without this, a template edit that removed the copy would leave the
-    // assertions below passing against a file that no longer contains it.
-    expect(rendered).toContain('Your application is ready. Start building here.');
-    expect(rendered).toContain('label="Count"');
+    // Sanity, and the reason this test can be trusted: the page really does
+    // still carry the two visible strings, and it carries them as EXPRESSIONS.
+    // Without these, a template edit that deleted the copy outright would leave
+    // the assertion below passing against a page with nothing to report.
+    expect(rendered).toContain("{m['home.tagline']()}");
+    expect(rendered).toContain('{siteName}');
+    // The English literal moved to `messages/<locale>.json` and is gone from
+    // the markup. A regression that inlines it again reddens here.
+    expect(rendered).not.toContain('Your application is ready. Start building here.');
+    // No directive silences anything — the whole point of routing the heading
+    // through an expression is that none is needed. See the name matrix below.
+    expect(rendered).not.toContain('eslint-disable');
 
-    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([
-      // The `<%= it.componentName %>` heading, which the render turns into a
-      // literal. It is a real finding in a generated project, not an artifact
-      // of this fixture — the page title reaches the DOM untranslated.
-      { messageId: 'hardcodedText', text: 'main' },
-      // The two literals the Definition of Done names.
-      { messageId: 'hardcodedText', text: 'Your application is ready. Start building here.' },
-      { messageId: 'hardcodedAttribute', text: 'Count' },
-    ]);
+    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([]);
   });
 
   /**
-   * The heading is `<%= it.componentName %>`, and `create-gco-app` does not
-   * validate component names at all — `addComponent` checks only for a
-   * duplicate type+name, and the sole name regex in the scaffolder
-   * (`VALID_DB_NAME`) governs databases. So the rendered heading is arbitrary
-   * text, and whether a syntactic rule reports it is a property of the name the
-   * project's owner chose. That variance cannot be removed by tuning the
-   * heuristic; it is pinned here instead, so it is asserted rather than latent.
+   * The heading used to be `<%= it.componentName %>` — an interpolation the Eta
+   * render turns into a TEXT NODE, so whether the rule reported it depended on
+   * the name the project's owner chose. `create-gco-app` does not validate
+   * component names at all (`addComponent` checks only for a duplicate
+   * type+name; the sole name regex, `VALID_DB_NAME`, governs databases), so
+   * `main` reported and `shop.io` and `2048` did not.
    *
-   * The consequence for Phase 8: silence the heading with an expression that
-   * reads the name from config, never with a disable comment. A directive on a
-   * line that reports for `main` but not for `shop.io` is unused in the second
-   * case, and `reportUnusedDisableDirectives` (flat-config default `warn`)
-   * turns that into the warning that fails `eslint . --max-warnings 0`.
+   * That is why the answer is an expression and not an `eslint-disable`
+   * comment. A directive on a line that reports for `main` but not for `2048`
+   * is UNUSED for the second, and `reportUnusedDisableDirectives` (flat-config
+   * default `warn`) turns an unused directive into the warning that fails
+   * `eslint . --max-warnings 0` — a scaffold failing its own lint gate because
+   * of its owner's choice of name.
+   *
+   * The matrix is kept, inverted: the name must now make NO difference. The
+   * names that used to report and the names that never did are both listed, so
+   * a regression in either direction reddens.
    */
   it.each([
-    ['main', true],
-    ['my-app', true],
-    ['storefront', true],
-    ['admin-portal', true],
-    ['shop.io', false],
-    ['2048', false],
-  ])('reports the heading for component name %s: %s', async (componentName, headingReports) => {
-    const messages = lintAstro(await renderTemplateFixture(componentName)).map(reportedTextOf);
+    // Names that reported when the heading was a text node.
+    ['main'],
+    ['my-app'],
+    ['storefront'],
+    ['admin-portal'],
+    // Names that did not — a dotted token, and one with no letters.
+    ['shop.io'],
+    ['2048'],
+  ])('reports nothing for component name %s', async (componentName) => {
+    const rendered = await renderTemplateFixture(componentName);
 
-    // The two literals the Definition of Done names report for every name.
-    expect(messages).toEqual(
-      expect.arrayContaining([
-        { messageId: 'hardcodedText', text: 'Your application is ready. Start building here.' },
-        { messageId: 'hardcodedAttribute', text: 'Count' },
-      ]),
-    );
-    // The heading is the only report that varies with the name.
-    expect(messages).toHaveLength(headingReports ? 3 : 2);
-    expect(messages.some((message) => message.text === componentName)).toBe(headingReports);
+    // The name reaches the page only inside a string literal in the
+    // frontmatter, never as markup text.
+    expect(rendered).toContain(`'${componentName}'`);
+    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([]);
   });
 });

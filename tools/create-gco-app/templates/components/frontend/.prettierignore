@@ -12,6 +12,21 @@ coverage/
 # Generated API clients — formatted by their own codegen step.
 src/generated/
 
+# Paraglide's compiled message runtime — regenerated on every build.
+src/paraglide/
+
+# The inlang SDK writes its own metadata and README beside the settings it
+# reads. It ships a `project.inlang/.gitignore` covering them for git; prettier
+# needs telling separately. `settings.json` is hand-authored and stays checked.
+#
+# The pattern excludes the directory's CONTENTS (`project.inlang/*`), never the
+# directory (`project.inlang/`). Prettier reads this file with gitignore
+# semantics, and those cannot re-include a path underneath an excluded
+# directory: excluding the directory makes the negation below match nothing, and
+# settings.json goes unchecked with no error to say so.
+project.inlang/*
+!project.inlang/settings.json
+
 # Lockfile-adjacent / dependency dirs
 node_modules/
 pnpm-lock.yaml

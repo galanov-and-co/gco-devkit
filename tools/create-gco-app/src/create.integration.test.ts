@@ -586,7 +586,11 @@ describe('createProject — frontend ported parity files', () => {
       'src/og/shared/resolve-page-key.ts',
       'src/og/shared/resolve-site-origin.ts',
       'src/og/shared/assert-page-meta.ts',
-      'src/pages/_index.meta.ts',
+      // Under `prefixDefaultLocale: true` the authored page and its co-located
+      // OG metadata live in the default locale's directory, not at the pages
+      // root. `createProject` here declares no `i18n`, so the default is `en`.
+      'src/pages/en/_index.meta.ts',
+      'src/pages/en/index.astro',
       'src/pages/og/[...route].png.ts',
       'src/config/templates/wrangler.template.toml',
       'src/assets/brand/logo.svg',

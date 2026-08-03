@@ -4,6 +4,17 @@ import { metaSiblingForAstroKey, routeKeyFromGlobKey } from '@/og/shared/resolve
  * Route keys that intentionally have NO OG image and therefore need no
  * `_<page>.meta.ts` sibling. Add a page's route key here to opt it out of the
  * build-time OG-metadata invariant (e.g. a bare redirect or a 404 page).
+ *
+ * EMPTY, and deliberately so under locale-prefixed routing: the site root is
+ * `public/index.html`, a static asset rather than a page, so the one route that
+ * would need an exemption never reaches this invariant. Do not add `index` here
+ * "to be safe" — every `.astro` page in `src/pages/` today is a real page that
+ * must keep its metadata.
+ *
+ * Keys here are `routeKeyFromGlobKey` keys, which KEEP the locale prefix
+ * (`src/pages/en/about.astro` is `en/about`). `ogRouteKeyFromGlobKey`, the
+ * locale-stripped one, addresses the emitted image and is never right for this
+ * set — a key from it would exempt the same page in every locale at once.
  */
 export const OG_EXEMPT_ROUTES: ReadonlySet<string> = new Set<string>([]);
 

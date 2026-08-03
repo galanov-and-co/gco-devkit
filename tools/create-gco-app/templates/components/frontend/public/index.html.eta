@@ -1,0 +1,104 @@
+<%
+/*
+ * `dir` for the default locale, derived — `core/rules/i18n.md` §5 puts `lang`
+ * AND `dir` on every document root, and this file is a document root the build
+ * copies to `dist/index.html` verbatim.
+ *
+ * The script set is a COPY of `RTL_SCRIPTS` in `src/i18n/document-locale.ts`,
+ * and it has to be. That module runs in the browser and in workerd at request
+ * time; this template is rendered by the scaffolder, in Node, before the project
+ * exists — there is no moment at which one could import the other. The two are
+ * held together by `renders public/index.html.eta with a derived dir` in
+ * `src/engine/snapshot.test.ts`, which reads both files as text and fails on a
+ * drifted entry. Edit one, run that test, edit the other.
+ *
+ * `getTextInfo()` would remove the copy and is not used, for the reason that
+ * module records plus one more: `create-gco-app` declares no `engines`, so a
+ * user on a Node that predates the method would get a TypeError from the
+ * SCAFFOLDER — every project, not just an RTL one. `maximize()` is ES2020.
+ */
+-%>
+<% const RTL_SCRIPTS = ['Adlm', 'Arab', 'Aran', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi']; -%>
+<%
+  let defaultLocaleScript;
+  try {
+    defaultLocaleScript = new Intl.Locale(it.i18n.defaultLocale).maximize().script;
+  } catch {
+    defaultLocaleScript = undefined;
+  }
+-%>
+<% const dir = defaultLocaleScript !== undefined && RTL_SCRIPTS.includes(defaultLocaleScript) ? 'rtl' : 'ltr'; -%>
+<!doctype html>
+<!--
+  The site root. A STATIC ASSET, not an Astro route — and that is the whole
+  point of the file.
+
+  `astro.config.ts` sets `i18n.routing.prefixDefaultLocale: true`, so every URL
+  carries a locale and nothing authored answers `/`. A `src/pages/index.astro`
+  would also work — it does NOT damage the localized pages, whatever a passing
+  `conflicts with higher priority route` warning suggests. This file is chosen
+  over one because it is strictly cheaper: it redirects in `content="0"` where
+  Astro's own generated root page waits `content="2"`, it adds no route and so
+  no permanent build warning, and it does not drag in
+  `redirectToDefaultLocale: true`, which would make `src/pages/index.astro`
+  mandatory (`MissingIndexForInternationalizationError`).
+
+  Never ship this file AND a `src/pages/index.astro`. `public/` wins before
+  rendering — Astro logs `Skipping src/pages/index.astro because a file with the
+  same name exists in the public folder: index.html` and the route never runs,
+  so the redirect that is actually served is this one, not the configured one.
+
+  This sends everyone to the default locale, which is NOT locale negotiation:
+  `core/rules/i18n.md` §8 puts negotiation at the site root, in front of the
+  origin, reading `Accept-Language` and any stored preference. That belongs to
+  the edge router, and this file is what it replaces. `noindex` is here so the
+  interim stub never competes with the real pages in a search index.
+
+  The description is NOT search copy — `noindex` makes it inert to crawlers. It
+  is here because `seo:check` treats a missing description as a CRITICAL issue
+  on every file under `dist/`, this stub included, so without it every generated
+  project fails `pnpm build && pnpm seo:check` on its first run. It describes the
+  redirect rather than the product on purpose: worded as page copy it would
+  compete with the real localized home page for the same intent. Keep it between
+  120 and 160 characters (the validator's band, warning-only) and free of the
+  words in `scripts/seo/seo-validation.config.ts`'s `placeholderPatterns`.
+-->
+<html lang="<%= it.i18n.defaultLocale %>" dir="<%= dir %>">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="description"
+      content="Redirect page for the site root. It holds no content of its own and immediately forwards every visitor to this site's primary language edition."
+    />
+    <meta http-equiv="refresh" content="0; url=./<%= it.i18n.defaultLocale %>/" />
+    <link rel="canonical" href="./<%= it.i18n.defaultLocale %>/" />
+    <title><%= it.componentName %></title>
+  </head>
+  <body>
+    <!--
+      Two `core/rules/i18n.md` §5 directives, and they are not the same one.
+
+      `lang="en" dir="ltr"` on the link: this sentence is English whatever
+      `defaultLocale` says, because the stub is what runs BEFORE any locale is
+      chosen and has no catalog to resolve against. Once the root honestly
+      declares `ar`/`rtl`, an unmarked English run inside it is a document
+      claiming a language it is not written in — the marking is what lets the
+      root be honest.
+
+      `<bdi>` around the component name: §5 requires a bidi isolate around
+      user-supplied text interpolated into a differently-directioned sentence,
+      and the name is exactly that — chosen by the project's owner, unvalidated
+      by the scaffolder, so it may be Arabic, Hebrew, or mixed. Without the
+      isolate an RTL name reorders the English sentence around it; `<bdi>`
+      defaults to `dir="auto"` and resolves each name on its own content, which
+      is the only thing that can be right for a value nothing constrains.
+
+      Still English and NOT closed here: the `<meta name="description">` above.
+      An attribute value carries no element to mark, the stub is `noindex`, and
+      Phase 10's edge router replaces this file — so it is recorded rather than
+      worked around.
+    -->
+    <a href="./<%= it.i18n.defaultLocale %>/" lang="en" dir="ltr">Continue to <bdi><%= it.componentName %></bdi></a>
+  </body>
+</html>

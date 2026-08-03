@@ -1,7 +1,8 @@
 <% const components = it.components; -%>
 <% const frontend = components.find((c) => c.type === 'frontend'); -%>
-<% /* Follows the Astro `base`: sole frontend serves at `/`, otherwise `/<name>`. */ -%>
-<% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}`; -%>
+<% /* Follows the Astro base plus default locale; the base root is only a redirect stub. */ -%>
+<% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}/`; -%>
+<% const frontendHome = `${frontendBase}${it.i18n.defaultLocale}/`; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
 <% const worker = components.find((c) => c.type === 'worker'); -%>
 <% const hasHttpComponent = Boolean(frontend || backend || worker); -%>
@@ -13,7 +14,7 @@ import { test } from '@playwright/test';
 
 <% if (frontend) { -%>
 test('frontend home page responds @smoke', async ({ page }) => {
-  await page.goto('<%= frontendBase %>');
+  await page.goto('<%= frontendHome %>');
   await expect(page.getByRole('heading', { name: '<%= frontend.name %>' })).toBeVisible();
 });
 

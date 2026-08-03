@@ -258,14 +258,14 @@ describe('addComponent — a second frontend rebases the first', () => {
     const projectRoot = path.join(tmpDir, 'app');
     const smokePath = path.join(projectRoot, 'e2e', 'smoke.e2e.test.ts');
 
-    expect(await readText(smokePath)).toContain("page.goto('/')");
+    expect(await readText(smokePath)).toContain("page.goto('/en/')");
 
     const result = await addComponent('frontend', 'admin', { projectRoot });
 
     expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
     // Named, not rewritten.
     expect(result.rebasedFiles).not.toContain('e2e/smoke.e2e.test.ts');
-    expect(await readText(smokePath)).toContain("page.goto('/')");
+    expect(await readText(smokePath)).toContain("page.goto('/en/')");
   }, 120_000);
 
   it('reports nothing stale when nothing was rebased', async () => {
@@ -345,17 +345,17 @@ describe('addComponent — a second frontend rebases the first', () => {
     const axe = (await readJson(path.join(mainDir, '.axe.json'))) as {
       urls: { path: string }[];
     };
-    expect(axe.urls.map((u) => u.path)).toEqual(['/main/']);
+    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/']);
     expect(await readText(path.join(mainDir, '.lighthouserc.cjs'))).toContain(
-      "url: ['http://localhost/main/']",
+      "url: ['http://localhost/main/en/']",
     );
     const psi = (await readJson(path.join(mainDir, 'psi.config.json'))) as {
       urls: { url: string }[];
     };
-    expect(psi.urls[0]!.url.endsWith('/main/')).toBe(true);
+    expect(psi.urls[0]!.url.endsWith('/main/en/')).toBe(true);
     expect(
       await readText(path.join(mainDir, 'tests', 'vrt', 'home.vrt.test.ts')),
-    ).toContain("page.goto('/main/')");
+    ).toContain("page.goto('/main/en/')");
   });
 
   it('leaves the existing frontends alone when a THIRD frontend arrives', async () => {

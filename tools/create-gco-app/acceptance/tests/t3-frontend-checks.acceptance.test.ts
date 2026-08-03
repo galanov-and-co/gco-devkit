@@ -13,7 +13,8 @@
  *  |                           |                              | boundary import;  |
  *  |                           |                              | `.svelte` a11y    |
  *  | lint:astro                | runs                         | astro type error  |
- *  | lint:svelte               | svelte-check files > 0       | `.svelte` type err|
+ *  | lint:svelte               | `.svelte` sources > 0;       | `.svelte` type err|
+ *  |                           | completed diagnostics run    |                   |
  *  | test:unit (+coverage)     | tests > 0                    | failing test;     |
  *  |                           |                              | coverage-drop     |
  *  | test:unit (svelte island) | ISLAND-FILE tests > 0        | broken island     |
@@ -48,8 +49,10 @@
  *
  * SVELTE ISLANDS (Phase 4). The `lint:svelte` gate + the `.svelte` compile
  * path of the existing checks are proved non-vacuously here:
- *  - `lint:svelte` positive parses svelte-check's files-checked count (> 0) and
- *    its negative injects a `.svelte` TS error → non-zero exit.
+ *  - `lint:svelte` positive proves the frontend contains `.svelte` sources and
+ *    svelte-check reports a completed diagnostics run; its negative injects a
+ *    `.svelte` TS error → non-zero exit. Current svelte-check prints no checked-
+ *    file count, so claiming one from stdout would be fabricated evidence.
  *  - the Svelte unit-test positive attributes the reporter count to the island
  *    test FILE (a suite-wide `numTotalTests > 0` is VACUOUS w.r.t. `.svelte`
  *    collection); its negative breaks the island assertion.
@@ -100,7 +103,8 @@
  *  |                          | (`index.astro`, `BaseLayout.astro`)             |
  *  | `performance:page-weight`| the per-page budget key is the page path the    |
  *  | — React island           | interpolated `base` produces                    |
- *  | [decisions §4]           | (`/<name>/react-probe`), and the three legs     |
+ *  | [decisions §4]           | (`/<name>/<defaultLocale>/react-probe`), and    |
+ *  |                          | the three legs                                  |
  *  |                          | assert exactly that: no entry FAILS, an entry   |
  *  |                          | keyed `/react-probe` still FAILS, and one keyed |
  *  |                          | on the real per-instance path PASSES            |
@@ -114,13 +118,13 @@
  * per-page BUDGET-KEY property above stays covered.
  */
 
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countEslintFiles,
   countFilesRecursive,
   countStylelintFiles,
-  countSvelteCheckFiles,
   countTestsForFile,
   countTotalTests,
   DEVKIT_ROOT,
@@ -179,6 +183,26 @@ const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
 const gate = requireTier(Tier.T3);
+
+/** Count authored `.svelte` sources, excluding dependency/build/generated trees. */
+async function countSvelteSources(dir: string): Promise<number> {
+  const excluded = new Set(['node_modules', 'dist', 'generated', 'paraglide']);
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+
+  let count = 0;
+  for (const entry of entries) {
+    if (excluded.has(entry.name)) continue;
+    const absolute = path.join(dir, entry.name);
+    if (entry.isDirectory()) count += await countSvelteSources(absolute);
+    else if (entry.isFile() && entry.name.endsWith('.svelte')) count += 1;
+  }
+  return count;
+}
 
 /** Run a frontend `package.json` script; never throws. */
 function feScript(
@@ -523,26 +547,36 @@ function frontendChecks(
     }, 10 * 60_000);
 
     // ── lint:svelte (svelte-check on .svelte islands) ────────────────────
-    // The one NEW emitted check (Phase 1). Positive parses svelte-check's own
-    // files-checked count (§6.4 no-op proof); negative injects a `.svelte` TS
-    // error the type gate must catch.
+    // The one NEW emitted check (Phase 1). Positive proves there are authored
+    // `.svelte` inputs and that svelte-check completed its diagnostics pass;
+    // negative injects a `.svelte` TS error the type gate must catch.
     rows('lint:svelte:p2').skipIf(gate.skip)(
-      'lint:svelte — passes; svelte-check files-checked > 0 [Phase 2]',
+      'lint:svelte — passes; sources exist and diagnostics complete [Phase 2]',
       async () => {
-        const result = await feScript(getScaffold(), name, 'lint:svelte');
+        const scaffold = getScaffold();
+        const frontend = feDir(scaffold);
+        expect(
+          await countSvelteSources(path.join(frontend, 'src')),
+          `frontend ${name} contains 0 authored .svelte sources — no-op (§6.4)`,
+        ).toBeGreaterThan(0);
+
+        const result = await feScript(scaffold, name, 'lint:svelte');
         expect(
           result.exitCode,
           `frontend ${name} lint:svelte failed on a clean scaffold:\n` +
             result.output.slice(-2500),
         ).toBe(0);
-        // §6.4 no-op proof — svelte-check must have inspected > 0 files. A
-        // mis-scoped tsconfig/`svelte-check` invocation that checks nothing
-        // exits 0 vacuously; this parses its COMPLETED summary.
+        // Current svelte-check emits no file count. These are its own start,
+        // diagnostics, and completion markers; together with the non-empty
+        // source count above and the seeded type-error negative below, they
+        // prove the command did real work without inventing a denominator.
         expect(
-          countSvelteCheckFiles(result),
-          `frontend ${name} lint:svelte checked 0 files — no-op (§6.4):\n` +
+          /Loading svelte-check in workspace:[\s\S]*Getting Svelte diagnostics[\s\S]*svelte-check found 0 errors and 0 warnings/i.test(
+            result.output,
+          ),
+          `frontend ${name} lint:svelte did not report a completed diagnostics run:\n` +
             result.output.slice(-1500),
-        ).toBeGreaterThan(0);
+        ).toBe(true);
       },
       8 * 60_000,
     );
@@ -1074,10 +1108,13 @@ function frontendChecks(
           'the report must state that budgets gate on transferSize',
         ).toBe('transferSize');
 
-        const page = pageWeightPage(report, `/${name}`);
+        const pagePath = `/${name}/${await mutations.projectDefaultLocale(
+          scaffold.projectDir,
+        )}`;
+        const page = pageWeightPage(report, pagePath);
         expect(
           page,
-          `no /${name} page in the report — pages: ` +
+          `no ${pagePath} page in the report — pages: ` +
             report.pages.map((p) => p.pagePath).join(', '),
         ).toBeDefined();
 
@@ -1229,10 +1266,13 @@ function frontendChecks(
             result.output.slice(-2500),
         ).not.toBe(0);
 
-        const page = pageWeightPage(report, `/${name}`);
+        const pagePath = `/${name}/${await mutations.projectDefaultLocale(
+          scaffold.projectDir,
+        )}`;
+        const page = pageWeightPage(report, pagePath);
         expect(
           page,
-          `no /${name} page in the report — pages: ` +
+          `no ${pagePath} page in the report — pages: ` +
             report.pages.map((p) => p.pagePath).join(', '),
         ).toBeDefined();
 
@@ -1244,7 +1284,7 @@ function frontendChecks(
         const violations = page!.violations.join('\n');
         expect(
           violations,
-          `the failure must be a \`javascript\` budget violation on /${name} — ` +
+          `the failure must be a \`javascript\` budget violation on ${pagePath} — ` +
             `island payload gated as JS — not some other category or page:\n` +
             result.output.slice(-2500),
         ).toMatch(/javascript transfer size:/);
@@ -1302,8 +1342,9 @@ function frontendChecks(
     //   (a) no entry            → FAILS
     //   (b) entry `/react-probe`→ FAILS — that key matches nothing and falls
     //                              through to `/*`; the page path is
-    //                              `/<componentName>/react-probe` because Astro
-    //                              is configured with `base`/`outDir`. An
+    //                              `/<componentName>/<defaultLocale>/react-probe`
+    //                              because Astro is configured with `base` and
+    //                              locale-prefixed pages. An
     //                              override that "worked" here would be passing
     //                              for the wrong reason.
     //   (c) entry on the real path → PASSES
@@ -1334,7 +1375,8 @@ function frontendChecks(
               throw new Error('react-island build failed:\n' + built.output);
             }
 
-            const pagePath = mutations.reactProbePagePath(name);
+            const locale = await mutations.projectDefaultLocale(copy);
+            const pagePath = mutations.reactProbePagePath(name, locale);
 
             // (a) No per-page entry — the Svelte-sized budget must reject it.
             const noEntry = await runCheck();

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  basePath,
   createBreadcrumbSchema,
   createOrganizationSchema,
   createWebPageSchema,
@@ -10,6 +11,9 @@ import {
   validateOGImage,
   validateSEOData,
 } from '../../src/utils/seo';
+
+/** Named here rather than read off the project's manifest — see `locale-path.unit.test.ts`. */
+const LOCALES = ['en', 'de'];
 
 describe('formatTitle', () => {
   it('returns the bare title when no site name is given', () => {
@@ -148,7 +152,7 @@ describe('createOrganizationSchema', () => {
 
 describe('getOGImagePath', () => {
   it('returns the default image when site is undefined', () => {
-    const path = getOGImagePath({ url: { pathname: '/' }, site: undefined });
+    const path = getOGImagePath({ url: { pathname: '/' }, site: undefined, locales: LOCALES });
     expect(path).toContain('images/og-default.jpg');
   });
 
@@ -156,6 +160,7 @@ describe('getOGImagePath', () => {
     const path = getOGImagePath({
       url: { pathname: '/' },
       site: new URL('https://example.com'),
+      locales: LOCALES,
     });
     expect(path.endsWith('og/index.png')).toBe(true);
   });
@@ -164,6 +169,7 @@ describe('getOGImagePath', () => {
     const path = getOGImagePath({
       url: { pathname: '/blog/post/' },
       site: new URL('https://example.com'),
+      locales: LOCALES,
     });
     expect(path.endsWith('og/blog/post.png')).toBe(true);
   });
@@ -183,41 +189,130 @@ describe('getOGImagePath', () => {
 
     it("root base: leaves the route alone and prefixes with '/'", () => {
       vi.stubEnv('BASE_URL', '/');
-      expect(getOGImagePath({ url: { pathname: '/' }, site: new URL('https://example.com') })).toBe(
-        '/og/index.png',
-      );
+      expect(
+        getOGImagePath({
+          url: { pathname: '/' },
+          site: new URL('https://example.com'),
+          locales: LOCALES,
+        }),
+      ).toBe('/og/index.png');
       expect(
         getOGImagePath({
           url: { pathname: '/blog/post/' },
           site: new URL('https://example.com'),
+          locales: LOCALES,
         }),
       ).toBe('/og/blog/post.png');
     });
 
     it('prefixed base: strips the base from the route and re-prefixes it', () => {
-      // Astro normalises BASE_URL to a trailing slash, so `base: '/main'` in
-      // astro.config.ts reaches this function as `/main/`.
       vi.stubEnv('BASE_URL', '/main/');
       expect(
         getOGImagePath({
           url: { pathname: '/main/' },
           site: new URL('https://example.com'),
+          locales: LOCALES,
         }),
       ).toBe('/main/og/index.png');
       expect(
         getOGImagePath({
           url: { pathname: '/main/blog/post/' },
           site: new URL('https://example.com'),
+          locales: LOCALES,
         }),
       ).toBe('/main/og/blog/post.png');
     });
 
     it('prefixed base: the default image is base-prefixed too', () => {
       vi.stubEnv('BASE_URL', '/main/');
-      expect(getOGImagePath({ url: { pathname: '/main/' }, site: undefined })).toBe(
-        '/main/images/og-default.jpg',
-      );
+      expect(
+        getOGImagePath({ url: { pathname: '/main/' }, site: undefined, locales: LOCALES }),
+      ).toBe('/main/images/og-default.jpg');
     });
+
+    /**
+     * `import.meta.env.BASE_URL` is NOT normalized: `base: '/main'` in
+     * `astro.config.ts` arrives here as `/main`, measured on Astro 7.1.3. The
+     * cases above pass with a naive concatenation because they hand it the
+     * already-slashed form — the shape the app never actually sees.
+     */
+    it('prefixed base with NO trailing slash: still emits exactly one separator', () => {
+      vi.stubEnv('BASE_URL', '/main');
+      expect(
+        getOGImagePath({
+          url: { pathname: '/main/' },
+          site: new URL('https://example.com'),
+          locales: LOCALES,
+        }),
+      ).toBe('/main/og/index.png');
+      expect(
+        getOGImagePath({
+          url: { pathname: '/main/blog/post/' },
+          site: new URL('https://example.com'),
+          locales: LOCALES,
+        }),
+      ).toBe('/main/og/blog/post.png');
+      expect(
+        getOGImagePath({ url: { pathname: '/main/' }, site: undefined, locales: LOCALES }),
+      ).toBe('/main/images/og-default.jpg');
+    });
+
+    describe('under a locale prefix', () => {
+      it('root base: every locale shares one image', () => {
+        vi.stubEnv('BASE_URL', '/');
+        for (const locale of LOCALES) {
+          expect(
+            getOGImagePath({
+              url: { pathname: `/${locale}/` },
+              site: new URL('https://example.com'),
+              locales: LOCALES,
+            }),
+          ).toBe('/og/index.png');
+          expect(
+            getOGImagePath({
+              url: { pathname: `/${locale}/blog/post/` },
+              site: new URL('https://example.com'),
+              locales: LOCALES,
+            }),
+          ).toBe('/og/blog/post.png');
+        }
+      });
+
+      it('prefixed base: the base comes off, then the locale', () => {
+        // The pathname shape a two-frontend, multi-locale project actually
+        // serves. Getting either strip wrong points og:image at a file the
+        // build never emits — and `seo:check` passes either way, because it
+        // asserts the tag is present, not that it resolves.
+        vi.stubEnv('BASE_URL', '/main');
+        for (const locale of LOCALES) {
+          expect(
+            getOGImagePath({
+              url: { pathname: `/main/${locale}/` },
+              site: new URL('https://example.com'),
+              locales: LOCALES,
+            }),
+          ).toBe('/main/og/index.png');
+        }
+      });
+    });
+  });
+});
+
+describe('basePath', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('leaves an already-slashed base alone', () => {
+    vi.stubEnv('BASE_URL', '/');
+    expect(basePath()).toBe('/');
+    vi.stubEnv('BASE_URL', '/main/');
+    expect(basePath()).toBe('/main/');
+  });
+
+  it('appends the separator Astro does not', () => {
+    vi.stubEnv('BASE_URL', '/main');
+    expect(basePath()).toBe('/main/');
   });
 });
 

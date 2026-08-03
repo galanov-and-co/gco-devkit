@@ -10,11 +10,13 @@ export default defineConfig(
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
     // Measure the unit-tested production tree only — `src/utils/**` carries the
-    // pure logic (`seo.ts`, `og-image-options.ts`) and `src/og/shared/**` the OG
-    // key-mapping + build-time invariant (`resolve-page-key.ts`, `assert-page-meta.ts`).
+    // pure logic (`seo.ts`, `og-image-options.ts`), `src/og/shared/**` the OG
+    // key-mapping + build-time invariant (`resolve-page-key.ts`, `assert-page-meta.ts`),
+    // and `src/i18n/**` the locale derivations both of those depend on (the
+    // declared-locale module and the base-aware Paraglide URL patterns).
     // A broad `src/**` would pull OG-rendering / config wiring into the 90% gate (no
     // unit tests by design) and trip istanbul's vitest-4 uncovered-pass double-instrument.
-    coverageInclude: ['src/utils/**/*', 'src/og/shared/**/*'],
+    coverageInclude: ['src/utils/**/*', 'src/og/shared/**/*', 'src/i18n/**/*'],
     coverageExclude: [
       'src/generated/**/*', // Generated clients — tested via integration tests
       // OG-rendering wiring — satori template, bundled fonts, config constants, and

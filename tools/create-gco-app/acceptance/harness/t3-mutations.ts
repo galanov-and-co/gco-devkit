@@ -65,6 +65,39 @@ async function patchFile(
   await writeFile(abs, after, 'utf-8');
 }
 
+/** Read the generated project's declared default locale. */
+export async function projectDefaultLocale(projectDir: string): Promise<string> {
+  const manifestPath = path.join(projectDir, '.gco.spec.json');
+  if (!(await isFile(manifestPath))) missing(manifestPath);
+
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf-8')) as {
+    i18n?: { defaultLocale?: unknown };
+  };
+  const locale = manifest.i18n?.defaultLocale;
+  if (typeof locale !== 'string' || locale.length === 0) {
+    throw new Error(
+      `Phase-3 mutation precondition failed: ${manifestPath} has no valid ` +
+        '`i18n.defaultLocale`.',
+    );
+  }
+  return locale;
+}
+
+/** Resolve a file co-located under the generated default-locale page. */
+async function defaultLocalePageFile(
+  projectDir: string,
+  name: string,
+  file: string,
+): Promise<string> {
+  return path.join(
+    projectDir,
+    frontendDir(name),
+    'src/pages',
+    await projectDefaultLocale(projectDir),
+    file,
+  );
+}
+
 // ─── root checks ─────────────────────────────────────────────────────────────
 
 /**
@@ -361,15 +394,11 @@ export async function mutateFrontendLintAstro(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = path.join(
-    projectDir,
-    frontendDir(name),
-    'src/pages/index.astro',
-  );
+  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
-      '---\nimport BaseLayout',
-      '---\nconst __t3AstroProbe: number = "not a number";\nimport BaseLayout',
+      '---\n',
+      '---\nconst __t3AstroProbe: number = "not a number";\n',
     ),
   );
 }
@@ -463,11 +492,7 @@ export async function mutateFrontendA11y(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = path.join(
-    projectDir,
-    frontendDir(name),
-    'src/pages/index.astro',
-  );
+  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
       '<main class="mx-auto max-w-4xl p-8">',
@@ -489,11 +514,7 @@ export async function mutateFrontendSeo(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const meta = path.join(
-    projectDir,
-    frontendDir(name),
-    'src/pages/_index.meta.ts',
-  );
+  const meta = await defaultLocalePageFile(projectDir, name, '_index.meta.ts');
   await patchFile(meta, (content) =>
     content.replace(/title: '[^']*'/, "title: 'untitled'"),
   );
@@ -518,9 +539,8 @@ export async function mutateFrontendPerfBudget(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const fe = path.join(projectDir, frontendDir(name));
   const bloat = buildBudgetBreachingMarkup();
-  const page = path.join(fe, 'src/pages/index.astro');
+  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace('</main>', `  ${bloat}</main>`),
   );
@@ -576,15 +596,19 @@ export async function mutateFrontendIslandPayload(
 /**
  * Page path the React-fallback proof's probe page builds to.
  *
- * NOT `/react-probe`. Astro is configured with `base: '/<componentName>'` and
- * `outDir: 'dist/<componentName>/'`, so the checker's `htmlFileToPagePath`
- * yields `/<componentName>/react-probe`. A per-page budget entry keyed
+ * NOT `/react-probe`. Astro is configured with `base: '/<componentName>'`, and
+ * pages live below the generated default-locale directory, so the checker's
+ * `htmlFileToPagePath` yields
+ * `/<componentName>/<defaultLocale>/react-probe`. A per-page budget entry keyed
  * `/react-probe` matches nothing and falls through to `/*` — decisions §4
  * requires the override to be keyed on the real path, and the proof exercises
  * both keys to show the difference is real rather than asserted.
  */
-export function reactProbePagePath(frontendName: string): string {
-  return `/${frontendName}/react-probe`;
+export function reactProbePagePath(
+  frontendName: string,
+  defaultLocale: string,
+): string {
+  return `/${frontendName}/${defaultLocale}/react-probe`;
 }
 
 /** Route key of the probe page, used for its `_<page>.meta.ts` sibling. */
@@ -633,7 +657,11 @@ export async function mutateFrontendReactIsland(
     'utf-8',
   );
 
-  const pagesDir = path.join(fe, 'src/pages');
+  const pagesDir = path.join(
+    fe,
+    'src/pages',
+    await projectDefaultLocale(projectDir),
+  );
   if (!(await isFile(path.join(pagesDir, 'index.astro')))) {
     missing(path.join(pagesDir, 'index.astro'));
   }
@@ -654,7 +682,7 @@ export async function mutateFrontendReactIsland(
     path.join(pagesDir, `${REACT_PROBE_ROUTE}.astro`),
     [
       '---',
-      "import BaseLayout from '../layouts/BaseLayout.astro';",
+      "import BaseLayout from '../../layouts/BaseLayout.astro';",
       "import { ReactProbe } from '@/modules/react-probe/ReactProbe.tsx';",
       `import { meta } from './_${REACT_PROBE_ROUTE}.meta.ts';`,
       '---',
@@ -880,7 +908,7 @@ export async function mutateFrontendSvelteTest(
   name: string,
 ): Promise<void> {
   await patchFile(svelteIslandTest(projectDir, name), (content) =>
-    content.replace("'Count: 0'", "'Count: 999'"),
+    content.replace('`${defaultLabel()}: 0`', '`${defaultLabel()}: 999`'),
   );
 }
 
@@ -1597,11 +1625,7 @@ export async function mutateFrontendVrtStyle(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = path.join(
-    projectDir,
-    frontendDir(name),
-    'src/pages/index.astro',
-  );
+  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
       '<main class="mx-auto max-w-4xl p-8">',

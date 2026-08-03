@@ -38,6 +38,10 @@ export default defineConfig([
       '.seo',
       '.wrangler',
       'src/generated/**/*',
+      // Paraglide's compiled message runtime — generated on every build from
+      // `messages/<locale>.json`. It already carries its own `/* eslint-disable */`
+      // header; ignoring it here keeps a `--max-warnings 0` gate off generated code.
+      'src/paraglide/**/*',
     ],
   },
 

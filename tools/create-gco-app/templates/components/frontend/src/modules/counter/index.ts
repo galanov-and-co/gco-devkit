@@ -1,8 +1,8 @@
 /**
  * REMOVABLE REFERENCE EXAMPLE — the `counter` module. To remove it, delete this whole
  * directory (`src/modules/counter/`) AND its single consumer: the clearly-commented
- * `<Counter>` mount in `src/pages/index.astro` (both its frontmatter import and the mount
- * block). Nothing else depends on it.
+ * `<Counter>` mount in `src/pages/<defaultLocale>/index.astro` (both its frontmatter
+ * import and the mount block). Nothing else depends on it.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * ISLAND ROI GATE — read this before adding an island of your own.

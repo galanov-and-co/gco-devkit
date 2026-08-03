@@ -92,6 +92,33 @@ export default defineConfig({
 `;
 }
 
+/** The Phase 8 generated Astro config, whose values are imported constants. */
+function generatedAstroConfig(): string {
+  return `
+import { defineConfig } from 'astro/config';
+import { DEFAULT_LOCALE, LOCALES } from './src/i18n/locales.ts';
+
+export default defineConfig({
+  i18n: {
+    defaultLocale: DEFAULT_LOCALE,
+    locales: [...LOCALES],
+    routing: { prefixDefaultLocale: true, fallbackType: 'rewrite' },
+  },
+});
+`;
+}
+
+function writeLocaleModule(defaultLocale: string, locales: string[]): void {
+  const file = path.join(tmpRoot, FRONTEND.path, 'src/i18n/locales.ts');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    `export const DEFAULT_LOCALE = '${defaultLocale}';\nexport const LOCALES = [${locales
+      .map((locale) => `'${locale}'`)
+      .join(', ')}] as const;\n`,
+  );
+}
+
 /** An app.config.ts wired with the expo-localization plugin. */
 function appConfig(locales: string[]): string {
   return `
@@ -179,6 +206,40 @@ describe('i18n rule — a consistent project', () => {
 // ─── Surface 1: astro.config.ts ───────────────────────────────────────────────
 
 describe('i18n rule — astro.config.ts drift', () => {
+  it('resolves the generated imported locale constants without a false error', async () => {
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', generatedAstroConfig());
+    writeLocaleModule('en', ['en', 'de']);
+    writeCatalogs(FRONTEND, ['en', 'de']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    expect(results).toEqual([]);
+  });
+
+  it('fires when the generated locale constant loses a declared locale', async () => {
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', generatedAstroConfig());
+    writeLocaleModule('en', ['de']);
+    writeCatalogs(FRONTEND, ['en', 'de']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    const astro = results.filter((result) => result.file === 'astro.config.ts');
+    expect(astro).toHaveLength(1);
+    expect(astro[0]?.message).toContain('missing declared locale(s): en');
+  });
+
+  it('fires when the generated default-locale constant contradicts the manifest', async () => {
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', generatedAstroConfig());
+    writeLocaleModule('de', ['en', 'de']);
+    writeCatalogs(FRONTEND, ['en', 'de']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    const astro = results.filter((result) => result.file === 'astro.config.ts');
+    expect(astro).toHaveLength(1);
+    expect(astro[0]?.message).toContain('defaults to "de" but .gco.spec.json declares "en"');
+  });
+
   it('fires when a declared locale is missing from the Astro locale list', async () => {
     const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
     writeComponentFile(FRONTEND, 'astro.config.ts', astroConfig('en', ['en']));

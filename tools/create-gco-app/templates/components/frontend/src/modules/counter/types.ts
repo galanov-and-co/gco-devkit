@@ -6,6 +6,6 @@
  * `counter` reference example; see `./index.ts` for the island ROI gate.
  */
 export interface CounterProps {
-  /** Text shown before the running count. Defaults to `'Count'`. */
+  /** Text shown before the running count. Defaults to the `home.counterLabel` message. */
   label?: string;
 }

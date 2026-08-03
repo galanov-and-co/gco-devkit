@@ -2,6 +2,8 @@
  * SEO utility functions for consistent meta tag management and structured data generation
  */
 
+import { stripLocalePrefix } from '@/i18n/locale-path.ts';
+
 // Import for OG image path generation
 interface AstroURL {
   pathname: string;
@@ -164,15 +166,44 @@ export function createOrganizationSchema(data: {
 }
 
 /**
+ * The Astro `base`, guaranteed to end in a slash.
+ *
+ * `import.meta.env.BASE_URL` is NOT normalized: `base: '/main'` in
+ * `astro.config.ts` reaches the app as `/main`, so every
+ * `` `${import.meta.env.BASE_URL}favicon.svg` `` in the codebase emits
+ * `/mainfavicon.svg`. That is a 404 on every asset of every frontend that
+ * shares a domain — and it is invisible to a project with a single frontend,
+ * where the base is `/` and the concatenation happens to be right.
+ *
+ * Always build base-relative URLs through this. Measured on Astro 7.1.3.
+ */
+export function basePath(): string {
+  const base: string = import.meta.env.BASE_URL;
+  return base.endsWith('/') ? base : `${base}/`;
+}
+
+/**
  * Generate Open Graph image path for OG image build-time generation
  * @param params - URL and site information from Astro
  * @returns Generated OG image path
  */
-export function getOGImagePath({ url, site }: { url: AstroURL; site: AstroSite }): string {
-  // Astro normalizes BASE_URL to always have a trailing slash (e.g. `/main/`,
-  // or `/` when no base is configured). Concatenate without a leading slash on
-  // the asset so the result has exactly one slash between base and path.
-  const base = import.meta.env.BASE_URL;
+export function getOGImagePath({
+  url,
+  site,
+  locales,
+}: {
+  url: AstroURL;
+  site: AstroSite;
+  /**
+   * The project's declared locales. Passed rather than imported: the declaration
+   * module is scaffolder-rendered, and importing it would take this file out of
+   * devkit's own test run. `BaseLayout.astro` passes `LOCALES`.
+   */
+  locales: readonly string[];
+}): string {
+  // Concatenate without a leading slash on the asset so the result has exactly
+  // one slash between base and path.
+  const base = basePath();
 
   if (!site) {
     console.warn('Astro.site is not configured. OG images may not work correctly.');
@@ -187,6 +218,15 @@ export function getOGImagePath({ url, site }: { url: AstroURL; site: AstroSite }
   if (base !== '/' && route.startsWith(base)) {
     route = route.slice(base.length);
   }
+
+  // …and never locale-prefixed either. Every locale is prefixed in the URL
+  // (`core/rules/i18n.md` §8), so `/de/about/` must resolve to the SAME image as
+  // `/en/about/` — `ogRouteKeyFromGlobKey` strips the locale on the emitting
+  // side, and the two derivations only agree if both do. Leaving the locale on
+  // here asks for `/og/de.png`, which is never built: a 404 `og:image` on every
+  // non-default locale that `seo:check` reports as green, because it asserts the
+  // tag exists rather than that it resolves.
+  route = stripLocalePrefix(route, locales);
 
   // Remove leading slash
   if (route.startsWith('/')) {
