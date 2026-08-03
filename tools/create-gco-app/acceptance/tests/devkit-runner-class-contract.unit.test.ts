@@ -1,436 +1,518 @@
 /**
- * UNIT — every job in a `gco-*` reusable is classified (DA-3), no routable job
- * carries a write-scoped built-in token (DE-13), every reusable declares its
- * `permissions:` explicitly, and no caller that opts into the fleet inherits
- * secrets (plan steps 5.10 / 5.10a).
+ * UNIT — DA-12's complete runner-routing contract.
  *
- * WHY A UNIT TEST AND NOT A LINT RULE. `eslint` is invoked by NO gco-devkit
- * workflow, so a lint rule enforces nothing on a pull request here. This file
- * sits beside `devkit-reusable-workflow-contract.unit.test.ts` — registered per
- * `devkit/rules/reusable-workflows.md` §5 — where the default `pnpm test`, and so
- * `devkit-ci.yml`, runs it on every PR.
+ * Every reusable owns each job's Light, General, Medium or literal-hosted route;
+ * no reusable interface or current/generated caller may select a runner. The
+ * exact 32-job fleet map and hosted-only inventory below are copied from
+ * target-runner-topology.md and checked against every local direct job.
  *
- * WHY A GATE AT ALL. A classification only a human applies is not a control. The
- * failure mode it prevents is the quiet one: a credential-bearing job routed onto
- * a persistent, Docker-privileged, shared host produces no red check and no
- * visible symptom — DA-7's whole argument is that the compromise is invisible
- * until it is a production one.
- *
- * Leaf imports only (`harness/runner-class.js`, `harness/reusable-contract.js`),
- * never `harness/index.js`: the barrel drags `capabilities`, `shared-scaffolds`
- * and `live-stack` into the default `pnpm test` graph, under a run that declares
- * no `GCO_ACCEPTANCE_CAPS`.
+ * Leaf imports only: importing the acceptance harness barrel installs process
+ * signal handlers and would turn this fast PR gate into an acceptance run.
  */
 
-import { readFile, readdir } from 'node:fs/promises';
-import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
-import { describe, expect, it } from 'vitest';
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { describe, expect, it } from "vitest";
 
-import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { DEVKIT_ROOT } from "../harness/devkit-root.js";
+import { asRecord } from "../harness/reusable-contract.js";
 import {
-  asRecord,
-  interfaceFor,
-  refFilename,
-} from '../harness/reusable-contract.js';
-import {
-  classNameOf,
+  callerRunnerArgumentProblems,
+  callerRunnerArgumentProblemsFromText,
   de13WriteScopes,
   jobRoutings,
-  validateCallerOptIn,
+  reusableRunnerInputProblems,
+  routeForRunsOn,
   validateJobRouting,
   validateTokenReach,
-  type CallerCall,
   type JobRouting,
-} from '../harness/runner-class.js';
+  type RunnerRoute,
+} from "../harness/runner-class.js";
 
-const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
+const WORKFLOWS = path.join(DEVKIT_ROOT, ".github", "workflows");
+const WORKFLOW_TEMPLATES = path.join(
+  DEVKIT_ROOT,
+  "tools",
+  "create-gco-app",
+  "templates",
+  ".github",
+  "workflows",
+);
+
+/** All 32 fleet-routable jobs from target-runner-topology.md. */
+const FLEET_ROUTE_CONTRACT = new Map<string, RunnerRoute>([
+  ["gco-secret-scan.yml#secret-scan", "LIGHT"],
+  ["gco-osv-scan.yml#osv-scan", "LIGHT"],
+  ["gco-semgrep.yml#semgrep", "GENERAL"],
+  ["gco-doctor.yml#doctor", "LIGHT"],
+  ["gco-d1-ci.yml#build", "LIGHT"],
+  ["gco-frontend-psi.yml#psi_analysis", "LIGHT"],
+  ["gco-openapi-ci.yml#quality", "LIGHT"],
+  ["gco-openapi-ci.yml#manifest-gate", "LIGHT"],
+  ["gco-mobile-ci.yml#lint", "GENERAL"],
+  ["gco-mobile-ci.yml#unit-tests", "GENERAL"],
+  ["gco-mobile-ci.yml#integration-tests", "GENERAL"],
+  ["gco-workers-ci.yml#build", "GENERAL"],
+  ["gco-workers-ci.yml#unit-tests", "GENERAL"],
+  ["gco-workers-ci.yml#integration-tests", "GENERAL"],
+  ["gco-workers-ci.yml#lint", "LIGHT"],
+  ["gco-workers-ci.yml#bundle-size", "LIGHT"],
+  ["gco-frontend-ci.yml#setup", "LIGHT"],
+  ["gco-frontend-ci.yml#build_frontend", "GENERAL"],
+  ["gco-frontend-ci.yml#unit_tests", "GENERAL"],
+  ["gco-frontend-ci.yml#integration_tests", "GENERAL"],
+  ["gco-frontend-ci.yml#lint_checks", "LIGHT"],
+  ["gco-frontend-ci.yml#accessibility_tests", "GENERAL"],
+  ["gco-frontend-ci.yml#seo_validation", "LIGHT"],
+  ["gco-frontend-ci.yml#page_weight_budgets", "LIGHT"],
+  ["gco-e2e-ci.yml#lint", "LIGHT"],
+  ["gco-e2e-ci.yml#e2e_tests", "MEDIUM"],
+  ["gco-go-ci.yml#quality", "MEDIUM"],
+  ["gco-go-ci.yml#docker-build", "GENERAL"],
+  ["devkit-ci.yml#ci", "GENERAL"],
+  ["devkit-ci.yml#renovate-config", "LIGHT"],
+  ["gco-infra/.github/workflows/ci.yml#quality", "LIGHT"],
+  ["gco-iam/.github/workflows/utils-ci.yml#quality", "GENERAL"],
+]);
+
+/**
+ * Complete hosted-only table, expanded to one entry per job. Entries outside
+ * this repository are a durable cross-repo ledger; local direct entries are
+ * also re-derived from the real workflows below.
+ */
+const HOSTED_ROUTE_CONTRACT = new Set([
+  "gco-frontend-ci.yml#performance_checks",
+  "gco-frontend-ci.yml#visual_regression_tests",
+  "gco-frontend-vrt-baselines.yml#generate_baselines",
+  "gco-mobile-e2e-android.yml#android-e2e",
+  "devkit-renovate.yml#renovate",
+  "gco-check-overrides.yml#check-overrides",
+  "gco-cleanup-storage.yml#cleanup-artifacts",
+  "gco-cleanup-storage.yml#cleanup-caches",
+  "gco-wiki/.github/workflows/ci.yml#validate",
+  "gco-frontend-deploy-production.yml#validate-inputs",
+  "gco-frontend-deploy-production.yml#check-release-exists",
+  "gco-frontend-deploy-production.yml#deploy-frontend-production",
+  "gco-frontend-deploy-staging.yml#validate-inputs",
+  "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
+  "gco-go-deploy.yml#validate",
+  "gco-go-deploy.yml#deploy",
+  "gco-mobile-deploy.yml#store-release",
+  "gco-mobile-deploy.yml#ota-update",
+  "gco-publish-docker.yml#publish",
+  "gco-publish-npm.yml#publish",
+  "gco-release-deploy-staging.yml#deploy",
+  "gco-release-upload-artifacts.yml#upload",
+  "gco-release.yml#release-please",
+  "gco-workers-deploy.yml#validate",
+  "gco-workers-deploy.yml#migrate-d1",
+  "gco-workers-deploy.yml#deploy",
+  "devkit-publish-manual.yml#publish",
+  "devkit-release.yml#release-please",
+  "devkit-release.yml#classify",
+  "devkit-release.yml#publish-npm",
+  "devkit-release.yml#publish-docker",
+  "devkit-tag-actions.yml#tag",
+  "gco-infra/.github/workflows/postgres-image.yml#build",
+  "gco-infra/.github/workflows/runner-image.yml#build",
+  "gco-wiki/.github/workflows/release.yml#release-please",
+  "gco-wiki/.github/workflows/release.yml#publish-npm",
+  "gco-iam/.github/workflows/check-overrides.yml#check-overrides",
+  "gco-iam/.github/workflows/cleanup-storage.yml#cleanup",
+  "gco-iam/.github/workflows/fe-deploy-production.yml#deploy",
+  "gco-iam/.github/workflows/fe-deploy-staging.yml#deploy",
+  "gco-iam/.github/workflows/fe-generate-vrt-baselines.yml#generate",
+  "gco-iam/.github/workflows/release.yml#release",
+  "gco-iam/.github/workflows/release.yml#upload-release-artifacts",
+  "gco-iam/.github/workflows/release.yml#migrate-d1-staging",
+  "gco-iam/.github/workflows/release.yml#deploy-staging",
+  "gco-iam/.github/workflows/workers-deploy.yml#deploy",
+  "nightale/.github/workflows/check-overrides.yml#check-overrides",
+  "nightale/.github/workflows/cleanup-storage.yml#cleanup",
+  "nightale/.github/workflows/mobile-app-e2e-android.yml#e2e",
+  "nightale/.github/workflows/mobile-deploy.yml#deploy",
+  "nightale/.github/workflows/release.yml#release",
+  "nightale/.github/workflows/release.yml#upload-release-artifacts",
+  "nightale/.github/workflows/release.yml#deploy-staging",
+  "nightale/.github/workflows/renovate.yml#renovate",
+]);
+
+const LOCAL_HOSTED_DIRECT = new Set(
+  [...HOSTED_ROUTE_CONTRACT].filter(
+    (entry) =>
+      !entry.includes("/") &&
+      !entry.startsWith("devkit-publish-manual.yml#") &&
+      !entry.startsWith("devkit-release.yml#publish-"),
+  ),
+);
 
 async function workflowFiles(prefix: string): Promise<string[]> {
   const all = await readdir(WORKFLOWS);
-  return all.filter((f) => f.startsWith(prefix) && f.endsWith('.yml')).sort();
+  return all
+    .filter((file) => file.startsWith(prefix) && file.endsWith(".yml"))
+    .sort();
 }
 
-async function readWorkflow(file: string): Promise<{ text: string; doc: unknown }> {
-  const text = await readFile(path.join(WORKFLOWS, file), 'utf-8');
-  return { text, doc: parseYaml(text) as unknown };
+async function readWorkflow(file: string): Promise<unknown> {
+  return parseYaml(
+    await readFile(path.join(WORKFLOWS, file), "utf8"),
+  ) as unknown;
 }
 
-/** A job's effective permissions: a job-level block overrides the workflow one. */
+async function filesRecursively(root: string): Promise<string[]> {
+  const entries = await readdir(root, { withFileTypes: true });
+  const paths = await Promise.all(
+    entries.map(async (entry) => {
+      const full = path.join(root, entry.name);
+      return entry.isDirectory() ? filesRecursively(full) : [full];
+    }),
+  );
+  return paths.flat().sort();
+}
+
 function effectivePerms(doc: unknown, jobKey: string): unknown {
   const root = asRecord(doc);
-  const job = asRecord(asRecord(root?.['jobs'])?.[jobKey]);
-  return job?.['permissions'] ?? root?.['permissions'];
+  const job = asRecord(asRecord(root?.["jobs"])?.[jobKey]);
+  return job?.["permissions"] ?? root?.["permissions"];
 }
 
-describe('gco-* reusables — every job is classified (5.10)', () => {
-  it('the derivation reads real files — 26 reusables carrying 51 jobs', async () => {
-    // The tripwire that stops everything below from being vacuous. A glob that
-    // resolved to nothing would make every `for` loop pass trivially, which is
-    // exactly the shape `security-scanning.md` §1 calls out: a gate that reports
-    // green having scanned nothing.
-    const files = await workflowFiles('gco-');
-    expect(files.length, 'no gco-*.yml found — the guard is reading the wrong directory').toBe(26);
+async function observedLocalRoutings(): Promise<{
+  routings: JobRouting[];
+  docs: Map<string, unknown>;
+}> {
+  const files = [
+    ...(await workflowFiles("gco-")),
+    "devkit-ci.yml",
+    "devkit-release.yml",
+    "devkit-renovate.yml",
+    "devkit-tag-actions.yml",
+  ];
+  const docs = new Map<string, unknown>();
+  const routings: JobRouting[] = [];
+  for (const file of files) {
+    const doc = await readWorkflow(file);
+    docs.set(file, doc);
+    routings.push(...jobRoutings(file, doc));
+  }
+  return { routings, docs };
+}
 
-    let jobs = 0;
-    for (const f of files) {
-      const { text } = await readWorkflow(f);
-      jobs += jobRoutings(text).length;
-    }
-    expect(
-      jobs,
-      'the reusable job count moved — re-derive the classification from the files ' +
-        'rather than adjusting this number',
-    ).toBe(51);
-  });
+describe("DA-12 reusable-owned routing — exact positive contract", () => {
+  it("pins the complete 32-job fleet map and re-derives all 30 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(32);
+    const expectedLocal = new Map(
+      [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
+    );
+    expect(expectedLocal.size).toBe(30);
 
-  it('every job consumes the input or carries a literal plus a class comment', async () => {
+    const { routings } = await observedLocalRoutings();
+    const actualFleet = new Map<string, RunnerRoute>();
     const problems: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { text } = await readWorkflow(f);
-      for (const r of jobRoutings(text)) {
-        problems.push(...validateJobRouting(r).map((p) => `${f}: ${p}`));
-      }
+    for (const routing of routings) {
+      const identity = `${routing.workflowFile}#${routing.jobKey}`;
+      const expected = expectedLocal.get(identity);
+      problems.push(...validateJobRouting(routing, expected));
+      if (routing.route && routing.route !== "HOSTED")
+        actualFleet.set(identity, routing.route);
     }
-    expect(problems, problems.join('\n')).toEqual([]);
+    expect(problems, problems.join("\n")).toEqual([]);
+    expect([...actualFleet].sort()).toEqual([...expectedLocal].sort());
   });
 
-  it('no job consuming the input carries a DE-13 write scope', async () => {
+  it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(54);
+    const { routings } = await observedLocalRoutings();
+    const actualHosted = new Set(
+      routings
+        .filter((routing) => routing.route === "HOSTED")
+        .map((routing) => `${routing.workflowFile}#${routing.jobKey}`),
+    );
+    expect([...actualHosted].sort()).toEqual([...LOCAL_HOSTED_DIRECT].sort());
+
+    const pageWeight = routings.find(
+      (routing) =>
+        routing.workflowFile === "gco-frontend-ci.yml" &&
+        routing.jobKey === "page_weight_budgets",
+    );
+    const lighthouse = routings.find(
+      (routing) =>
+        routing.workflowFile === "gco-frontend-ci.yml" &&
+        routing.jobKey === "performance_checks",
+    );
+    expect(pageWeight?.jobName).toBe("Page Weight Budgets");
+    expect(pageWeight?.route).toBe("LIGHT");
+    expect(lighthouse?.jobName).toBe("Performance Tests");
+    expect(lighthouse?.route).toBe("HOSTED");
+  });
+
+  it("all 26 reusables expose no runner-selection input", async () => {
+    const files = await workflowFiles("gco-");
+    expect(files).toHaveLength(26);
     const problems: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { text, doc } = await readWorkflow(f);
-      for (const r of jobRoutings(text)) {
-        problems.push(
-          ...validateTokenReach(r.jobKey, r.consumesInput, effectivePerms(doc, r.jobKey)).map(
-            (p) => `${f}: ${p}`,
-          ),
-        );
-      }
-    }
-    expect(problems, problems.join('\n')).toEqual([]);
-  });
-
-  it('every gco-* reusable declares an explicit permissions block', async () => {
-    // `core/rules/devops/cicd.md` §7, and it is not a style rule:
-    // `default_workflow_permissions` is `write` in the organisation and in all
-    // eleven repositories, so a workflow with no block receives write access to
-    // every scope. This is step 5.0c's second directive, gated rather than stated.
-    const missing: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { doc } = await readWorkflow(f);
-      if (!asRecord(asRecord(doc)?.['permissions'])) missing.push(f);
-    }
-    expect(missing, `no explicit permissions: block in ${missing.join(', ')}`).toEqual([]);
-  });
-
-  it('a reusable with a portable job declares the runs-on input, and one without does not', async () => {
-    // Both directions. A pinned-in-every-job reusable must NOT accept the input:
-    // an input invites a caller to override it (DA-3), and a caller that "opts in"
-    // to a workflow which silently ignores the value gets a rollout that does
-    // nothing while every check passes — harder to notice than a red one.
-    for (const f of await workflowFiles('gco-')) {
-      const { text, doc } = await readWorkflow(f);
-      const routings = jobRoutings(text);
-      const declared = asRecord(
-        asRecord(asRecord(asRecord(doc)?.['on'])?.['workflow_call'])?.['inputs'],
+    for (const file of files) {
+      problems.push(
+        ...reusableRunnerInputProblems(file, await readWorkflow(file)),
       );
-      const hasInput = Boolean(declared?.['runs-on']);
-      const anyPortable = routings.some((r) => r.consumesInput);
-      expect(hasInput, `${f}: input/consumer mismatch`).toBe(anyPortable);
-      if (hasInput) {
-        const spec = asRecord(declared!['runs-on']);
-        expect(spec?.['default'], `${f}: runs-on input must default to ubuntu-latest`).toBe(
-          'ubuntu-latest',
-        );
-        expect(spec?.['required'], `${f}: runs-on input must not be required`).toBe(false);
-      }
     }
+    expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it('the pinned classes are the four DA-3 names, and every class is represented', async () => {
-    const seen = new Map<string, number>();
-    for (const f of await workflowFiles('gco-')) {
-      const { text } = await readWorkflow(f);
-      for (const r of jobRoutings(text)) {
-        const name = r.consumesInput ? 'portable' : (classNameOf(r.declaredClass) ?? '<none>');
-        seen.set(name, (seen.get(name) ?? 0) + 1);
-      }
+  it("no fleet route carries a DE-13 write-scoped built-in token", async () => {
+    const { routings, docs } = await observedLocalRoutings();
+    const problems: string[] = [];
+    for (const routing of routings) {
+      problems.push(
+        ...validateTokenReach(
+          `${routing.workflowFile}#${routing.jobKey}`,
+          routing.route,
+          effectivePerms(docs.get(routing.workflowFile), routing.jobKey),
+        ),
+      );
     }
-    // Re-derived from the files, per JOB rather than per workflow file. DA-3's
-    // table records 34; DE-13 pins nine more, and 5.4c returns two of those.
-    expect(seen.get('portable')).toBe(27);
-    expect(seen.get('credential-bearing')).toBe(20);
-    expect(seen.get('slot-expensive')).toBe(2);
-    expect(seen.get('calibrated')).toBe(1);
-    expect(seen.get('architecture-bound')).toBe(1);
-    expect(seen.get('<none>')).toBeUndefined();
+    expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it('no gco-* reusable declares a job-level permissions override', async () => {
-    // DE-13 and threat-model.md §3 both reason from "the workflow-level block
-    // governs every job in the file". That is a property of today's files, not a
-    // law — assert it rather than assume it, because a job-level override would
-    // silently invalidate the per-file reasoning above.
+  it("every reusable declares explicit workflow permissions and no job override", async () => {
+    const missing: string[] = [];
     const overrides: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { doc } = await readWorkflow(f);
-      const jobs = asRecord(asRecord(doc)?.['jobs']) ?? {};
-      for (const [k, v] of Object.entries(jobs)) {
-        if (asRecord(v)?.['permissions'] !== undefined) overrides.push(`${f}#${k}`);
+    for (const file of await workflowFiles("gco-")) {
+      const doc = await readWorkflow(file);
+      const root = asRecord(doc);
+      if (!asRecord(root?.["permissions"])) missing.push(file);
+      for (const [jobKey, rawJob] of Object.entries(
+        asRecord(root?.["jobs"]) ?? {},
+      )) {
+        if (asRecord(rawJob)?.["permissions"] !== undefined)
+          overrides.push(`${file}#${jobKey}`);
       }
     }
-    expect(overrides, `job-level permissions override in ${overrides.join(', ')}`).toEqual([]);
+    expect(missing, `missing permissions: ${missing.join(", ")}`).toEqual([]);
+    expect(
+      overrides,
+      `job permission overrides: ${overrides.join(", ")}`,
+    ).toEqual([]);
   });
 });
 
-describe('gco-* reusables — every one declares a concurrency group (5.12b)', () => {
-  // WHY THIS IS GATED RATHER THAN STATED. `devkit/rules/reusable-workflows.md` §8 has
-  // required a block since before this plan, and 12 of 26 did not have one. §8's
-  // insufficiency condition was added one pass before this test, and three reusables
-  // that DID have a block were still keyed wrongly — two of them (`gco-e2e-ci`,
-  // `gco-openapi-ci`) in shapes the scaffolder emits today. A rule that only a human
-  // applies is not a control, which is this plan's own thesis applied to itself.
+describe("gco-* reusables — every one declares a safe concurrency group", () => {
   const REF_ONLY_BY_DESIGN = [
-    'gco-check-overrides.yml',
-    'gco-cleanup-storage.yml',
-    'gco-doctor.yml',
-    'gco-osv-scan.yml',
-    'gco-release.yml',
+    "gco-check-overrides.yml",
+    "gco-cleanup-storage.yml",
+    "gco-doctor.yml",
+    "gco-osv-scan.yml",
+    "gco-release.yml",
   ];
 
-  it('all 26 declare a concurrency block', async () => {
+  it("all 26 declare a concurrency block", async () => {
     const missing: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { doc } = await readWorkflow(f);
-      if (!asRecord(asRecord(doc)?.['concurrency'])?.['group']) missing.push(f);
+    for (const file of await workflowFiles("gco-")) {
+      const doc = await readWorkflow(file);
+      if (!asRecord(asRecord(doc)?.["concurrency"])?.["group"])
+        missing.push(file);
     }
-    expect(missing, `no concurrency group in ${missing.join(', ')}`).toEqual([]);
+    expect(missing, `no concurrency group in ${missing.join(", ")}`).toEqual(
+      [],
+    );
   });
 
-  it('only the known one-call-per-repository reusables key on the ref alone', async () => {
-    // The tripwire. Inside a CALLED workflow `${{ github.ref }}` resolves to the
-    // CALLER's ref, so it is identical across every `strategy.matrix` leg of one
-    // calling job AND across two workflows calling the reusable in one run — the
-    // second cancels the first. A group may key on the ref alone only where the
-    // reusable is invoked once per repository per run, which is a property of how
-    // callers use it and cannot be read off the reusable. So it is a LIST, and
-    // growing it has to be a deliberate act rather than a default.
+  it("only known one-call-per-repository reusables key on the ref alone", async () => {
     const refOnly: string[] = [];
-    for (const f of await workflowFiles('gco-')) {
-      const { doc } = await readWorkflow(f);
-      const group = asRecord(asRecord(doc)?.['concurrency'])?.['group'];
-      if (typeof group !== 'string') continue;
-      if (!group.includes('inputs.') && !group.includes('github.workflow')) refOnly.push(f);
+    for (const file of await workflowFiles("gco-")) {
+      const doc = await readWorkflow(file);
+      const group = asRecord(asRecord(doc)?.["concurrency"])?.["group"];
+      if (typeof group !== "string") continue;
+      if (!group.includes("inputs.") && !group.includes("github.workflow"))
+        refOnly.push(file);
     }
     expect(
       refOnly.sort(),
-      'a reusable started keying on the ref alone. Inside a called workflow that is the ' +
-        "CALLER's ref, so two invocations in one run share it and the second cancels the " +
-        'first. Key on the input that distinguishes them, or add it to this list with a ' +
-        'reason if it truly cannot be called twice per run',
+      "a reusable started keying on the caller ref alone; two invocations in one run " +
+        "would share the group and cancel one another",
     ).toEqual(REF_ONLY_BY_DESIGN);
   });
 });
 
-describe('gco-* reusables — the rules reject what they claim to (negative)', () => {
-  const routing = (over: Partial<JobRouting>): JobRouting => ({
-    jobKey: 'build',
-    runsOn: "${{ inputs.runs-on || 'ubuntu-latest' }}",
-    declaredClass: undefined,
-    consumesInput: true,
-    ...over,
-  });
-
-  it('a literal with no class comment is rejected; one with a class passes', () => {
-    expect(
-      validateJobRouting(routing({ runsOn: 'ubuntu-latest', consumesInput: false })).join(),
-    ).toContain("no '# runner-class:' comment");
-    expect(
-      validateJobRouting(
-        routing({
-          runsOn: 'ubuntu-latest',
-          consumesInput: false,
-          declaredClass: 'architecture-bound',
-        }),
-      ),
-    ).toEqual([]);
-  });
-
-  it('a credential-bearing literal that does not name the credential KIND is rejected', () => {
-    expect(
-      validateJobRouting(
-        routing({
-          runsOn: 'ubuntu-latest',
-          consumesInput: false,
-          declaredClass: 'credential-bearing',
-        }),
-      ).join(),
-    ).toContain('which kind'.toUpperCase());
-    for (const kind of [
-      'credential-bearing (write-capable organisation secret)',
-      'credential-bearing (write-scoped built-in token)',
-    ]) {
-      expect(
-        validateJobRouting(
-          routing({ runsOn: 'ubuntu-latest', consumesInput: false, declaredClass: kind }),
-        ),
-      ).toEqual([]);
+describe("DA-12 callers — current and generated negative controls", () => {
+  it("no current devkit caller passes a runner argument", async () => {
+    const files = await workflowFiles("devkit-");
+    const problems: string[] = [];
+    let callsSeen = 0;
+    for (const file of files) {
+      const audit = callerRunnerArgumentProblems(
+        file,
+        await readWorkflow(file),
+      );
+      callsSeen += audit.callsSeen;
+      problems.push(...audit.problems);
     }
+    expect(callsSeen).toBeGreaterThan(0);
+    expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it('consuming the input WITHOUT the || coalesce is rejected', () => {
-    // The defect this exists for: an empty caller value SUPPRESSES an input's
-    // default rather than falling back to it, so `${{ inputs.runs-on }}` alone
-    // turns "clear GCO_RUNNER to roll back" into a 24-hour silent queue.
-    expect(validateJobRouting(routing({ runsOn: '${{ inputs.runs-on }}' })).join()).toContain(
-      'SUPPRESSES',
+  it("no generated caller template passes a runner argument", async () => {
+    const files = (await filesRecursively(WORKFLOW_TEMPLATES)).filter((file) =>
+      /\.ya?ml(?:\.eta)?$/.test(file),
     );
-    expect(validateJobRouting(routing({}))).toEqual([]);
-  });
-
-  it("a job declared 'portable' while carrying a literal is rejected", () => {
-    expect(
-      validateJobRouting(
-        routing({ runsOn: 'ubuntu-latest', consumesInput: false, declaredClass: 'portable' }),
-      ).join(),
-    ).toContain('only one that consumes');
-  });
-
-  it('an unknown class name is rejected', () => {
-    expect(
-      validateJobRouting(
-        routing({ runsOn: 'ubuntu-latest', consumesInput: false, declaredClass: 'cheap' }),
-      ).join(),
-    ).toContain('unknown runner class');
-  });
-
-  it('each DE-13 scope pins, and pull-requests: write deliberately does not', () => {
-    for (const scope of ['packages', 'contents', 'actions', 'security-events']) {
-      // One key per fixture. An earlier draft wrote `{ [scope]: 'write', contents:
-      // 'read' }`, where the literal `contents` silently overwrote the computed
-      // one and the `contents` iteration asserted nothing.
-      expect(
-        validateTokenReach('publish', true, { [scope]: 'write' }).join(),
-        `${scope}: write must pin a job`,
-      ).toContain('credential-bearing');
+    const problems: string[] = [];
+    let callsSeen = 0;
+    for (const file of files) {
+      const relative = path.relative(WORKFLOW_TEMPLATES, file);
+      const audit = callerRunnerArgumentProblemsFromText(
+        relative,
+        await readFile(file, "utf8"),
+      );
+      callsSeen += audit.callsSeen;
+      problems.push(...audit.problems);
     }
-    // The exclusion, asserted rather than described. `gco-secret-scan` carries
-    // exactly this shape and the plan requires it ON the fleet — if this flipped,
-    // the cutover would lose its own acceptance test.
-    expect(
-      validateTokenReach('secret-scan', true, {
-        'contents': 'read',
-        'pull-requests': 'write',
-      }),
-    ).toEqual([]);
-    // A read scope of the same name does not pin.
-    expect(validateTokenReach('build', true, { packages: 'read' })).toEqual([]);
-    // And a pinned job may carry any scope at all.
-    expect(validateTokenReach('publish', false, { packages: 'write' })).toEqual([]);
-  });
-
-  it('de13WriteScopes reports every granted scope, not just the first', () => {
-    expect(
-      de13WriteScopes({ 'contents': 'write', 'packages': 'write', 'pull-requests': 'write' }).sort(),
-    ).toEqual(['contents', 'packages']);
-    expect(de13WriteScopes(undefined)).toEqual([]);
-  });
-
-  it('jobRoutings binds a class comment to the job it precedes, not a later one', () => {
-    // "Nearest above, within the job" rather than "anywhere in the job": a comment
-    // left behind by a deleted job must not vouch for the next one.
-    const text = [
-      'jobs:',
-      '  pinned:',
-      '    # runner-class: architecture-bound',
-      '    runs-on: ubuntu-latest',
-      '  unclassified:',
-      '    runs-on: ubuntu-latest',
-      '',
-    ].join('\n');
-    const rs = jobRoutings(text);
-    expect(rs.map((r) => r.jobKey)).toEqual(['pinned', 'unclassified']);
-    expect(rs[0]!.declaredClass).toBe('architecture-bound');
-    expect(rs[1]!.declaredClass).toBeUndefined();
-    expect(validateJobRouting(rs[1]!).join()).toContain("no '# runner-class:' comment");
+    expect(files.length).toBeGreaterThan(20);
+    expect(callsSeen).toBeGreaterThan(20);
+    expect(problems, problems.join("\n")).toEqual([]);
   });
 });
 
-describe('callers — opting into the fleet bounds secret exposure in the same edit (5.10a)', () => {
-  it('no devkit caller passes the runs-on input while inheriting secrets', async () => {
-    const problems: string[] = [];
-    let callsSeen = 0;
-
-    for (const f of await workflowFiles('devkit-')) {
-      const { doc } = await readWorkflow(f);
-      const jobs = asRecord(asRecord(doc)?.['jobs']) ?? {};
-      for (const [jobKey, rawJob] of Object.entries(jobs)) {
-        const job = asRecord(rawJob);
-        const ref = typeof job?.['uses'] === 'string' ? job['uses'] : undefined;
-        if (!ref) continue;
-        const basename = refFilename(ref);
-        if (!basename.startsWith('gco-')) continue;
-        callsSeen += 1;
-
-        const withRec = asRecord(job?.['with']);
-        const rawSecrets = job?.['secrets'];
-        const iface = await interfaceFor(
-          ref.startsWith('./')
-            ? `galanov-and-co/gco-devkit/.github/workflows/${basename}@v1`
-            : ref,
-        );
-        const call: CallerCall = {
-          callerFile: f,
-          jobKey,
-          passesRunsOn: Boolean(withRec && 'runs-on' in withRec),
-          secrets:
-            rawSecrets === 'inherit'
-              ? 'inherit'
-              : asRecord(rawSecrets)
-                ? new Set(Object.keys(asRecord(rawSecrets)!))
-                : undefined,
-          declaredSecrets: iface?.secrets ? [...iface.secrets.keys()] : [],
-        };
-        problems.push(...validateCallerOptIn(call));
-      }
-    }
-
-    expect(callsSeen, 'no devkit-* caller of a gco-* reusable found — the scan is vacuous')
-      .toBeGreaterThan(0);
-    expect(problems, problems.join('\n')).toEqual([]);
+describe("DA-12 routing rules — meaningful negative proofs", () => {
+  const routing = (runsOn: string): JobRouting => ({
+    workflowFile: "fixture.yml",
+    jobKey: "build",
+    jobName: "Build",
+    runsOn,
+    route: routeForRunsOn(runsOn),
   });
 
-  it('the caller rule rejects inherit and an unmapped secret, and accepts a full map', () => {
-    const base: CallerCall = {
-      callerFile: 'fe-ci.yml',
-      jobKey: 'ci',
-      passesRunsOn: true,
-      secrets: 'inherit',
-      declaredSecrets: ['PACKAGES_READ_TOKEN', 'LHCI_GITHUB_APP_TOKEN'],
-    };
+  it("rejects legacy and unknown route variables", () => {
+    for (const variable of ["GCO_RUNNER", "GCO_RUNNER_FAST"]) {
+      const problems = validateJobRouting(
+        routing(`\${{ vars.${variable} || 'ubuntu-latest' }}`),
+      ).join("\n");
+      expect(problems).toContain(variable);
+      expect(problems).toContain("must be one exact");
+    }
+  });
 
-    expect(validateCallerOptIn(base).join()).toContain('UNDECLARED');
-
+  it("rejects caller-owned runner expressions and reusable inputs", () => {
     expect(
-      validateCallerOptIn({ ...base, secrets: new Set(['PACKAGES_READ_TOKEN']) }).join(),
-    ).toContain('LHCI_GITHUB_APP_TOKEN');
+      validateJobRouting(
+        routing("${{ inputs.runs-on || 'ubuntu-latest' }}"),
+      ).join("\n"),
+    ).toContain("caller-owned");
+    const doc = {
+      on: {
+        workflow_call: { inputs: { "runner-label": { required: false } } },
+      },
+    };
+    expect(
+      reusableRunnerInputProblems("fixture.yml", doc).join("\n"),
+    ).toContain("runner-label");
+  });
 
-    // A caller with no secrets block at all is the same defect, not a pass:
-    // PACKAGES_READ_TOKEN is `required: false`, so the job runs and degrades.
-    expect(validateCallerOptIn({ ...base, secrets: undefined }).join()).toContain(
-      'PACKAGES_READ_TOKEN',
+  it("rejects a wrong tier and loss of a literal hosted exclusion", () => {
+    expect(
+      validateJobRouting(
+        routing("${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}"),
+        "LIGHT",
+      ).join("\n"),
+    ).toContain("expected LIGHT, observed GENERAL");
+    expect(
+      validateJobRouting(
+        routing("${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}"),
+        "HOSTED",
+      ).join("\n"),
+    ).toContain("expected HOSTED, observed LIGHT");
+  });
+
+  it("rejects a missing fallback and accepts all four exact forms", () => {
+    expect(
+      validateJobRouting(routing("${{ vars.GCO_RUNNER_LIGHT }}")).join("\n"),
+    ).toContain("must be one exact");
+    for (const runsOn of [
+      "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
+      "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
+      "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+      "ubuntu-latest",
+    ]) {
+      expect(validateJobRouting(routing(runsOn))).toEqual([]);
+    }
+  });
+
+  it("rejects runner arguments in callers without weakening exact secret/interface checks", () => {
+    const audit = callerRunnerArgumentProblems("caller.yml", {
+      jobs: {
+        ci: {
+          uses: "owner/repo/.github/workflows/gco-ci.yml@v1",
+          with: {
+            "runs-on": "${{ vars.GCO_RUNNER_LIGHT }}",
+            "service-path": "frontend",
+          },
+          secrets: {
+            PACKAGES_READ_TOKEN: "${{ secrets.PACKAGES_READ_TOKEN }}",
+          },
+        },
+      },
+    });
+    expect(audit.callsSeen).toBe(1);
+    expect(audit.problems).toEqual([
+      "caller.yml#ci: passes forbidden runner-selection argument 'runs-on'",
+    ]);
+  });
+
+  it("raw Eta caller audit rejects with.runs-on and accepts the clean counterpart", () => {
+    const clean = [
+      "<% if (it.enabled) { -%>",
+      "jobs:",
+      "  ci:",
+      "    uses: galanov-and-co/gco-devkit/.github/workflows/gco-frontend-ci.yml@v1",
+      "    with:",
+      "      frontend-path: <%= it.componentPath %>",
+      "    secrets:",
+      "      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}",
+      "<% } -%>",
+      "",
+    ].join("\n");
+    const forbidden = clean.replace(
+      "      frontend-path: <%= it.componentPath %>",
+      [
+        "      runs-on: ${{ vars.GCO_RUNNER_LIGHT }}",
+        "      frontend-path: <%= it.componentPath %>",
+      ].join("\n"),
     );
 
+    const cleanAudit = callerRunnerArgumentProblemsFromText(
+      "clean.yml.eta",
+      clean,
+    );
+    expect(cleanAudit.callsSeen).toBe(1);
+    expect(cleanAudit.problems).toEqual([]);
+
+    const forbiddenAudit = callerRunnerArgumentProblemsFromText(
+      "forbidden.yml.eta",
+      forbidden,
+    );
+    expect(forbiddenAudit.callsSeen).toBe(1);
+    expect(forbiddenAudit.problems).toEqual([
+      "forbidden.yml.eta#ci: passes forbidden runner-selection argument 'runs-on'",
+    ]);
+  });
+
+  it("preserves the DE-13 scope boundary", () => {
     expect(
-      validateCallerOptIn({
-        ...base,
-        secrets: new Set(['PACKAGES_READ_TOKEN', 'LHCI_GITHUB_APP_TOKEN']),
+      de13WriteScopes({
+        contents: "write",
+        packages: "write",
+        "pull-requests": "write",
+      }).sort(),
+    ).toEqual(["contents", "packages"]);
+    expect(
+      validateTokenReach("publish", "LIGHT", { packages: "write" }).join("\n"),
+    ).toContain("may reach a self-hosted runner");
+    expect(
+      validateTokenReach("publish", "HOSTED", { packages: "write" }),
+    ).toEqual([]);
+    expect(
+      validateTokenReach("secret-scan", "LIGHT", {
+        contents: "read",
+        "pull-requests": "write",
       }),
     ).toEqual([]);
-
-    // A caller that does NOT opt in keeps `secrets: inherit` legitimately — the
-    // narrowed `core/rules/secrets.md` §4 preserves the prohibition on explicit
-    // mapping for reusables whose jobs all run GitHub-hosted.
-    expect(validateCallerOptIn({ ...base, passesRunsOn: false })).toEqual([]);
   });
 });

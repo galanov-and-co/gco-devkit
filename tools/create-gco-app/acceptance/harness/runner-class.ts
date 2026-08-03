@@ -1,256 +1,225 @@
 /**
- * The job-classification contract (plan steps 5.10 / 5.10a).
+ * The reusable-owned runner-routing contract (DA-12, plan steps 6.3-6.5).
  *
- * DA-3 puts every job in exactly one of five classes, and only the PORTABLE class
- * may consume a `runs-on` input. A classification only a human applies is not a
- * control, so these are the pure rules a gate asserts:
+ * Reusable jobs no longer accept a caller-selected runner. Each routable job
+ * owns exactly one of three independently reversible organization-variable
+ * routes; deliberately excluded jobs keep literal `ubuntu-latest`.
  *
- *  1. Every job in a `gco-*` reusable either CONSUMES the `runs-on` input or
- *     carries a LITERAL plus a `# runner-class:` comment naming its class.
- *  2. A job whose built-in token carries a DE-13 write scope may not consume the
- *     input — that is the credential-bearing class, and it takes a literal.
- *  3. Every `gco-*` reusable declares an explicit `permissions:` block.
- *     `default_workflow_permissions` is `write` organisation-wide, so an absent
- *     block is not a neutral omission (`core/rules/devops/cicd.md` §7).
- *  4. Caller side: a caller that PASSES the input must not use `secrets: inherit`
- *     and must map every secret its reusable declares.
- *
- * WHY THE COMMENT IS PARSED FROM RAW TEXT. A YAML parser drops comments, and the
- * class is carried by a comment on purpose — it has to be legible at the line the
- * reader is looking at, not in a table two files away. So rule 1 reads the raw
- * lines and rules 2-4 read the parsed document; each function takes what it needs.
- *
- * WHY THESE ARE PURE FUNCTIONS. `core/rules/devops/security-scanning.md` §1: a
- * gate is trusted only after it has been observed FAILING. Every rule here is
- * exercised in both directions against inlined fixtures in the test beside it, so
- * the negative direction does not depend on the state of the repository.
+ * These helpers are pure so the owning unit test can prove every rejection in
+ * both directions without mutating a real workflow.
  */
 
-import { asRecord } from './reusable-contract.js';
+import { asRecord } from "./reusable-contract.js";
 
-/**
- * The four scopes that make a built-in token credential-bearing (DE-13).
- *
- * `pull-requests: write` is deliberately absent, and the exclusion is
- * load-bearing rather than an oversight: `gco-secret-scan` carries
- * `contents: read` + `pull-requests: write` and nothing else, and the plan's own
- * acceptance test requires it to run ON the fleet. Its worst case is authored by
- * the repository and is visible and reversible — a comment, a label, a review —
- * and it executes nothing later, which is what separates it from these four.
- * TRIGGER: if `required_approving_review_count` ever rises above 0 at the
- * organisation or in any repository ruleset, an approval starts gating merges and
- * `pull-requests` belongs in this list.
- */
-export const DE13_WRITE_SCOPES = [
-  'packages',
-  'contents',
-  'actions',
-  'security-events',
-] as const;
+export const RUNNER_ROUTE_EXPRESSIONS = {
+  LIGHT: "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
+  GENERAL: "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
+  MEDIUM: "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+  HOSTED: "ubuntu-latest",
+} as const;
 
-/** The five classes of DA-3. */
-export const RUNNER_CLASSES = [
-  'portable',
-  'architecture-bound',
-  'slot-expensive',
-  'calibrated',
-  'credential-bearing',
-] as const;
-
-export type RunnerClass = (typeof RUNNER_CLASSES)[number];
+export type RunnerRoute = keyof typeof RUNNER_ROUTE_EXPRESSIONS;
 
 export interface JobRouting {
+  workflowFile: string;
   jobKey: string;
-  /** The raw `runs-on:` value, trimmed. */
+  jobName: string;
   runsOn: string;
-  /** The class named by the nearest preceding `# runner-class:` comment, if any. */
-  declaredClass: string | undefined;
-  /** True when `runs-on` interpolates the workflow's own `inputs.runs-on`. */
-  consumesInput: boolean;
+  route: RunnerRoute | undefined;
 }
 
-const JOB_KEY_RE = /^ {2}([A-Za-z0-9_-]+):\s*$/;
-const RUNS_ON_RE = /^ {4}runs-on:\s*(.+?)\s*$/;
-const CLASS_COMMENT_RE = /^\s*#\s*runner-class:\s*(.+?)\s*$/;
+/** The four built-in-token scopes that require a hosted runner (DE-13). */
+export const DE13_WRITE_SCOPES = [
+  "packages",
+  "contents",
+  "actions",
+  "security-events",
+] as const;
 
-/**
- * Read every job's routing out of a workflow's RAW text.
- *
- * The class comment is the nearest `# runner-class:` line above the `runs-on:`
- * key within the same job — "nearest above" rather than "anywhere in the job" so
- * that a comment left behind by a deleted job cannot vouch for a later one.
- */
-export function jobRoutings(text: string): JobRouting[] {
-  const lines = text.split('\n');
+function isRunnerSelectionKey(key: string): boolean {
+  const normalized = key.toLowerCase();
+  return normalized === "runs-on" || normalized.includes("runner");
+}
+
+export function routeForRunsOn(runsOn: string): RunnerRoute | undefined {
+  for (const [route, expression] of Object.entries(RUNNER_ROUTE_EXPRESSIONS)) {
+    if (runsOn === expression) return route as RunnerRoute;
+  }
+  return undefined;
+}
+
+/** Read direct jobs only; reusable-caller jobs have `uses:` and no `runs-on`. */
+export function jobRoutings(workflowFile: string, doc: unknown): JobRouting[] {
+  const jobs = asRecord(asRecord(doc)?.["jobs"]) ?? {};
   const out: JobRouting[] = [];
-  let inJobs = false;
-  let jobKey: string | undefined;
-  let pendingClass: string | undefined;
 
-  for (const line of lines) {
-    if (line === 'jobs:') {
-      inJobs = true;
-      continue;
-    }
-    if (!inJobs) continue;
-
-    const jm = JOB_KEY_RE.exec(line);
-    if (jm) {
-      jobKey = jm[1];
-      pendingClass = undefined;
-      continue;
-    }
-
-    const cm = CLASS_COMMENT_RE.exec(line);
-    if (cm) {
-      pendingClass = cm[1];
-      continue;
-    }
-
-    const rm = RUNS_ON_RE.exec(line);
-    if (rm && jobKey) {
-      const runsOn = rm[1]!;
-      out.push({
-        jobKey,
-        runsOn,
-        declaredClass: pendingClass,
-        consumesInput: /\binputs\.runs-on\b/.test(runsOn),
-      });
-      pendingClass = undefined;
-    }
+  for (const [jobKey, rawJob] of Object.entries(jobs)) {
+    const job = asRecord(rawJob);
+    const runsOn = job?.["runs-on"];
+    if (typeof runsOn !== "string") continue;
+    const rawName = job?.["name"];
+    out.push({
+      workflowFile,
+      jobKey,
+      jobName: typeof rawName === "string" ? rawName : jobKey,
+      runsOn,
+      route: routeForRunsOn(runsOn),
+    });
   }
   return out;
 }
 
-/** The bare class name, stripped of any parenthesised credential kind. */
-export function classNameOf(declared: string | undefined): string | undefined {
-  if (!declared) return undefined;
-  return declared.replace(/\s*\(.*$/, '').trim();
+/** Reject legacy/unknown route variables, caller inputs, malformed fallbacks and wrong tiers. */
+export function validateJobRouting(
+  routing: JobRouting,
+  expectedRoute?: RunnerRoute,
+): string[] {
+  const where = `${routing.workflowFile}#${routing.jobKey}`;
+  const problems: string[] = [];
+
+  if (/\binputs\.[A-Za-z0-9_-]*runner|\binputs\.runs-on/.test(routing.runsOn)) {
+    problems.push(
+      `${where}: runner selection is caller-owned through an inputs.* expression`,
+    );
+  }
+
+  const variables = [
+    ...routing.runsOn.matchAll(/\bvars\.([A-Za-z0-9_]+)/g),
+  ].map((m) => m[1]);
+  for (const variable of variables) {
+    if (
+      !["GCO_RUNNER_LIGHT", "GCO_RUNNER_GENERAL", "GCO_RUNNER_MEDIUM"].includes(
+        variable!,
+      )
+    ) {
+      problems.push(
+        `${where}: uses legacy or unknown route variable ${variable}`,
+      );
+    }
+  }
+
+  if (!routing.route) {
+    problems.push(
+      `${where}: runs-on must be one exact GCO_RUNNER_LIGHT/GENERAL/MEDIUM expression ` +
+        `with an ubuntu-latest fallback, or literal ubuntu-latest`,
+    );
+  } else if (expectedRoute && routing.route !== expectedRoute) {
+    problems.push(
+      `${where}: expected ${expectedRoute}, observed ${routing.route}`,
+    );
+  }
+  return [...new Set(problems)];
+}
+
+/** Every `gco-*` reusable must expose no runner-selection input at all. */
+export function reusableRunnerInputProblems(
+  workflowFile: string,
+  doc: unknown,
+): string[] {
+  const root = asRecord(doc);
+  const workflowCall = asRecord(asRecord(root?.["on"])?.["workflow_call"]);
+  const inputs = asRecord(workflowCall?.["inputs"]) ?? {};
+  return Object.keys(inputs)
+    .filter(isRunnerSelectionKey)
+    .map(
+      (key) =>
+        `${workflowFile}: workflow_call declares forbidden runner-selection input '${key}'`,
+    );
+}
+
+export interface CallerRunnerArgumentAudit {
+  callsSeen: number;
+  problems: string[];
+}
+
+/** Reject runner-selection arguments on every job that calls a reusable workflow. */
+export function callerRunnerArgumentProblems(
+  workflowFile: string,
+  doc: unknown,
+): CallerRunnerArgumentAudit {
+  const jobs = asRecord(asRecord(doc)?.["jobs"]) ?? {};
+  const problems: string[] = [];
+  let callsSeen = 0;
+
+  for (const [jobKey, rawJob] of Object.entries(jobs)) {
+    const job = asRecord(rawJob);
+    if (typeof job?.["uses"] !== "string") continue;
+    callsSeen += 1;
+    const withRecord = asRecord(job?.["with"]) ?? {};
+    for (const key of Object.keys(withRecord).filter(isRunnerSelectionKey)) {
+      problems.push(
+        `${workflowFile}#${jobKey}: passes forbidden runner-selection argument '${key}'`,
+      );
+    }
+  }
+  return { callsSeen, problems };
 }
 
 /**
- * Step 5.6b: a credential-bearing literal must say WHICH KIND of credential pins
- * it, because the two have different revocation stories — a write-capable
- * organisation secret is rotated by hand and is unbounded until somebody does,
- * while a write-scoped built-in token expires by itself.
+ * Raw-text counterpart for Eta workflow templates, whose control-flow lines are
+ * intentionally not valid YAML until rendered. It recognizes only the stable
+ * thin-caller shape (`jobs.<job>.uses` plus sibling `with:`), so interpolation
+ * inside unrelated values cannot create a false call.
  */
-export function credentialKindDeclared(declared: string): boolean {
-  return /\bsecret\b/.test(declared) || /\btoken\b/.test(declared);
-}
-
-/** Rule 1 + the 5.6b refinement, for one job. Returns problems, [] when clean. */
-export function validateJobRouting(r: JobRouting): string[] {
+export function callerRunnerArgumentProblemsFromText(
+  workflowFile: string,
+  text: string,
+): CallerRunnerArgumentAudit {
+  let jobKey: string | undefined;
+  let reusableCall = false;
+  let inWith = false;
+  let callsSeen = 0;
   const problems: string[] = [];
-  if (r.consumesInput) {
-    if (!/\|\|\s*'ubuntu-latest'/.test(r.runsOn)) {
+
+  for (const line of text.split("\n")) {
+    const jobMatch = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (jobMatch) {
+      jobKey = jobMatch[1];
+      reusableCall = false;
+      inWith = false;
+      continue;
+    }
+    if (!jobKey) continue;
+    if (/^ {4}uses:\s*\S/.test(line)) {
+      reusableCall = true;
+      callsSeen += 1;
+      continue;
+    }
+    if (/^ {4}with:\s*$/.test(line)) {
+      inWith = reusableCall;
+      continue;
+    }
+    if (/^ {4}\S/.test(line)) inWith = false;
+    if (!inWith) continue;
+    const inputMatch = /^ {6}([A-Za-z0-9_-]+):/.exec(line);
+    const key = inputMatch?.[1];
+    if (key && isRunnerSelectionKey(key)) {
       problems.push(
-        `${r.jobKey}: consumes inputs.runs-on without an explicit ` +
-          `|| 'ubuntu-latest' coalesce — an EMPTY caller value SUPPRESSES the input ` +
-          `default rather than falling back to it, so clearing GCO_RUNNER would make ` +
-          `this job unschedulable and queue it for 24 hours instead of rolling it back`,
+        `${workflowFile}#${jobKey}: passes forbidden runner-selection argument '${key}'`,
       );
     }
-    return problems;
   }
-
-  const name = classNameOf(r.declaredClass);
-  if (!name) {
-    problems.push(
-      `${r.jobKey}: carries a literal runs-on with no '# runner-class:' comment — ` +
-        `every job belongs to exactly one of DA-3's five classes, and a reader must ` +
-        `be able to tell which without re-deriving it`,
-    );
-    return problems;
-  }
-  if (!(RUNNER_CLASSES as readonly string[]).includes(name)) {
-    problems.push(
-      `${r.jobKey}: unknown runner class '${name}' — expected one of ${RUNNER_CLASSES.join(', ')}`,
-    );
-    return problems;
-  }
-  if (name === 'portable') {
-    problems.push(
-      `${r.jobKey}: declared 'portable' but carries a literal — the portable class ` +
-        `is the only one that consumes the runs-on input`,
-    );
-  }
-  if (name === 'credential-bearing' && !credentialKindDeclared(r.declaredClass!)) {
-    problems.push(
-      `${r.jobKey}: credential-bearing literal does not name WHICH KIND of credential ` +
-        `pins it (5.6b) — a write-capable organisation secret is hand-rotated and ` +
-        `unbounded, a write-scoped built-in token expires by itself`,
-    );
-  }
-  return problems;
+  return { callsSeen, problems };
 }
 
-/** Every DE-13 write scope granted by a `permissions:` map. */
+/** Every DE-13 write scope granted by a permissions map. */
 export function de13WriteScopes(perms: unknown): string[] {
   const map = asRecord(perms);
   if (!map) return [];
-  return DE13_WRITE_SCOPES.filter((s) => map[s] === 'write');
+  return DE13_WRITE_SCOPES.filter((scope) => map[scope] === "write");
 }
 
-/**
- * Rule 2. A job whose token carries a DE-13 write scope is credential-bearing and
- * must not be routable by a caller. Returns problems, [] when clean.
- */
+/** A fleet-routable job may not carry a write-scoped built-in token. */
 export function validateTokenReach(
   jobKey: string,
-  consumesInput: boolean,
+  route: RunnerRoute | undefined,
   effectivePerms: unknown,
 ): string[] {
   const scopes = de13WriteScopes(effectivePerms);
-  if (consumesInput && scopes.length > 0) {
+  if (route && route !== "HOSTED" && scopes.length > 0) {
     return [
-      `${jobKey}: consumes the runs-on input while its built-in token carries ` +
-        `${scopes.map((s) => `${s}: write`).join(', ')} — DE-13 makes that job ` +
-        `credential-bearing, and a credential-bearing job takes a literal. Either ` +
-        `pin it, or remove the scope if it is vestigial (as 5.4c did for the scans)`,
-    ];
-  }
-  return [];
-}
-
-export interface CallerCall {
-  callerFile: string;
-  jobKey: string;
-  /** Does this call pass the `runs-on` input? */
-  passesRunsOn: boolean;
-  /** `'inherit'`, the set of explicitly mapped names, or undefined for no block. */
-  secrets: 'inherit' | Set<string> | undefined;
-  /** Secret names the called reusable declares. */
-  declaredSecrets: string[];
-}
-
-/**
- * Rule 4 (step 5.10a). Opting a job onto the fleet and bounding its secret
- * exposure must be ONE change that cannot be made separately.
- *
- * This cannot be left to discipline. `secrets: inherit` is observed to deliver
- * UNDECLARED organisation secrets to a called workflow (run 30643843329, against
- * a negative control), so classification by `runs-on` bounds delivery not at all
- * — the caller's `secrets:` line does. And `PACKAGES_READ_TOKEN` is
- * `required: false`, so a forgotten mapping does not fail the job: it degrades
- * silently to a weaker token with a warning.
- */
-export function validateCallerOptIn(call: CallerCall): string[] {
-  if (!call.passesRunsOn) return [];
-  const where = `${call.callerFile}#${call.jobKey}`;
-  if (call.secrets === 'inherit') {
-    return [
-      `${where}: passes the runs-on input AND uses 'secrets: inherit' — inherit ` +
-        `delivers UNDECLARED organisation secrets to the called workflow, so a job ` +
-        `that may run on a self-hosted runner must map each consumed secret by name`,
-    ];
-  }
-  const mapped = call.secrets ?? new Set<string>();
-  const missing = call.declaredSecrets.filter((s) => !mapped.has(s));
-  if (missing.length > 0) {
-    return [
-      `${where}: passes the runs-on input but does not map ${missing.join(', ')} — ` +
-        `the reusable declares them, and PACKAGES_READ_TOKEN is required: false, so a ` +
-        `forgotten mapping degrades silently to a weaker token instead of failing`,
+      `${jobKey}: route ${route} may reach a self-hosted runner while its built-in token carries ` +
+        `${scopes.map((scope) => `${scope}: write`).join(", ")}`,
     ];
   }
   return [];
