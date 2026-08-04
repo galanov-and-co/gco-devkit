@@ -263,6 +263,38 @@ function lintAstro(source: string): Linter.LintMessage[] {
   );
 }
 
+/** Lint a Svelte island source with the parser the scaffold's ESLint config uses. */
+function lintSvelte(source: string): Linter.LintMessage[] {
+  return new Linter().verify(
+    source,
+    {
+      files: ['**/*.svelte'],
+      languageOptions: { parser: svelteParser, ecmaVersion: 2022, sourceType: 'module' },
+      plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
+      rules: { 'local/no-hardcoded-user-string': 'error' },
+    } as never,
+    'Counter.svelte',
+  );
+}
+
+/** Lint JSX after removing the two TypeScript-only tokens espree cannot parse. */
+function lintTsx(source: string): Linter.LintMessage[] {
+  return new Linter().verify(
+    source,
+    {
+      files: ['**/*.tsx'],
+      languageOptions: {
+        ecmaVersion: 2022,
+        sourceType: 'module',
+        parserOptions: { ecmaFeatures: { jsx: true } },
+      },
+      plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
+      rules: { 'local/no-hardcoded-user-string': 'error' },
+    },
+    'markup-message.react.tsx',
+  );
+}
+
 /** The offending text a report quotes, so assertions read as data not prose. */
 const QUOTED_TEXT = /"([^"]*)"/;
 
@@ -328,5 +360,62 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
     // frontmatter, never as markup text.
     expect(rendered).toContain(`'${componentName}'`);
     expect(lintAstro(rendered).map(reportedTextOf)).toEqual([]);
+  });
+
+  it('rejects literal seeds and preserves the expression boundary in the real Astro, Svelte, and JSX examples', async () => {
+    const renderedAstro = await renderTemplateFixture();
+    const sveltePath = path.resolve(
+      import.meta.dirname,
+      '../../../../tools/create-gco-app/templates/components/frontend/src/modules/counter/components/Counter.svelte',
+    );
+    const reactPath = path.resolve(
+      import.meta.dirname,
+      '../../../../tools/create-gco-app/templates/components/frontend/src/i18n/markup-message.react.tsx',
+    );
+    // The tested Svelte/JSX remain the template's real component bodies. Strip
+    // only TypeScript syntax because these focused parser fixtures use espree;
+    // this rule sees markup, not type annotations.
+    const svelte = (await readFile(sveltePath, 'utf-8'))
+      .replace("  import type { CounterProps } from '../types';\n", '')
+      .replace('  let { label }: CounterProps = $props();', '  let { label } = $props();')
+      .replace('  function increment(): void {', '  function increment() {');
+    const jsx = (await readFile(reactPath, 'utf-8'))
+      .replace("import type { ReactNode } from 'react';\n", '')
+      .replace('(): ReactNode {', '() {');
+
+    const astroLiteralReports = lintAstro(
+      renderedAstro.replace("{m['home.tagline']()}", 'New Astro copy'),
+    );
+    const svelteLiteralReports = lintSvelte(
+      svelte.replace("{label ?? m['home.counterLabel']()}", 'New Svelte copy'),
+    );
+    const jsxLiteralReports = lintTsx(`${jsx}\nconst seed = <span>New JSX copy</span>;`);
+    for (const reports of [astroLiteralReports, svelteLiteralReports, jsxLiteralReports]) {
+      expect(reports).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ ruleId: 'local/no-hardcoded-user-string' }),
+        ]),
+      );
+    }
+
+    // The expression forms are the documented deliberate boundary. Include
+    // both text children and user-facing attributes in each parser dialect.
+    expect(
+      lintAstro(
+        renderedAstro
+          .replace("{m['home.tagline']()}", "{'New Astro copy'}")
+          .concat("\n<input placeholder={'Search'} />"),
+      ),
+    ).toEqual([]);
+    expect(
+      lintSvelte(
+        svelte
+          .replace("{label ?? m['home.counterLabel']()}", "{'New Svelte copy'}")
+          .concat("\n<input placeholder={'Search'} />"),
+      ),
+    ).toEqual([]);
+    expect(
+      lintTsx(`${jsx}\nconst seed = <><span>{'New JSX copy'}</span><input placeholder={'Search'} /></>;`),
+    ).toEqual([]);
   });
 });

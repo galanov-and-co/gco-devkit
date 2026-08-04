@@ -168,6 +168,55 @@ describe('frontend component templates', () => {
     expect(output).toContain('test.dev');
   });
 
+  it('renders @galanov-and-co/i18n as a catalog dependency', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/package.json.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+    const pkg = JSON.parse(output) as { dependencies?: Record<string, string> };
+
+    expect(pkg.dependencies?.['@galanov-and-co/i18n']).toBe('catalog:');
+  });
+
+  it('renders lint-safe locale and SEO imports plus array syntax', async () => {
+    const localeRouter = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'components/frontend/src/locale-router.ts.eta'),
+      fixtureContext,
+    );
+    const seoUnit = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'components/frontend/tests/unit/seo.unit.test.ts'),
+      fixtureContext,
+    );
+    const alternateLinks = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'components/frontend/src/i18n/alternate-links.ts'),
+      fixtureContext,
+    );
+
+    expect(localeRouter.indexOf("from './i18n/locale-router.ts'"))
+      .toBeLessThan(localeRouter.indexOf("from './i18n/locales.ts'"));
+    expect(seoUnit.indexOf("from '../../src/i18n/seo-thresholds.ts'"))
+      .toBeLessThan(seoUnit.indexOf("from '../../src/utils/seo'"));
+    expect(alternateLinks).toContain('languageAlternates: { hrefLang: string; href: string }[];');
+    expect(alternateLinks).not.toContain('Array<{ hrefLang: string; href: string }>');
+  });
+
+  it('renders SEO locale overrides in Prettier-safe single- and multi-locale forms', async () => {
+    const tplPath = path.join(
+      TEMPLATES_DIR,
+      'components/frontend/scripts/seo/seo-validation.config.ts.eta',
+    );
+    const singleLocale = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      i18n: { defaultLocale: 'en', locales: ['en'] },
+    });
+    const multiLocale = await renderTemplate(tplPath, fixtureContext);
+
+    // A multi-line empty object is a Prettier violation in a generated app.
+    // The single-locale scaffold must emit the canonical one-line form.
+    expect(singleLocale).toContain('overrides: {},');
+    expect(singleLocale).not.toContain('overrides: {\n    },');
+    // Non-default locales keep their explicit, reviewable threshold entry.
+    expect(multiLocale).toContain('overrides: {\n      de: DEFAULT_SEO_THRESHOLDS,\n    },');
+  });
+
   it('renders psi.config.json.eta with domain + the path its base implies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/psi.config.json.eta');
 
@@ -320,6 +369,27 @@ describe('frontend component templates', () => {
     assertNoUnprocessedTags(output, '.github/workflows/frontend/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('edge/workers/api');
+  });
+});
+
+describe('mobile component templates', () => {
+  it('renders i18n and FormatJS packages as catalog dependencies', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/mobile/package.json.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+    const pkg = JSON.parse(output) as { dependencies?: Record<string, string> };
+
+    for (const dependency of [
+      '@galanov-and-co/i18n',
+      '@formatjs/intl-getcanonicallocales',
+      '@formatjs/intl-locale',
+      '@formatjs/intl-pluralrules',
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-relativetimeformat',
+      '@formatjs/intl-listformat',
+    ]) {
+      expect(pkg.dependencies?.[dependency]).toBe('catalog:');
+    }
   });
 });
 

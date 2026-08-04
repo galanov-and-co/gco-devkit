@@ -15,6 +15,39 @@ describe('dependency sources', () => {
     expect(sources.catalogVersion('@eslint/js')).toBe('^10.0.1');
   });
 
+  it('keeps first-party shared packages on published floor ranges', async () => {
+    const sources = await getDependencySources();
+
+    // A bare version defeats the maturity-gate fallback: if that exact publish
+    // is still younger than seven days, pnpm has no mature version to choose.
+    expect(sources.catalogVersion('@galanov-and-co/i18n')).toMatch(/^\^\d+\.\d+\.0$/);
+    expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(/^\^\d+\.\d+\.0$/);
+  });
+
+  it('provides every React Native Intl polyfill peer from the catalog', async () => {
+    const sources = await getDependencySources();
+
+    expect(
+      [
+        '@formatjs/intl-getcanonicallocales',
+        '@formatjs/intl-locale',
+        '@formatjs/intl-pluralrules',
+        '@formatjs/intl-numberformat',
+        '@formatjs/intl-datetimeformat',
+        '@formatjs/intl-relativetimeformat',
+        '@formatjs/intl-listformat',
+      ].map((name) => sources.catalogVersion(name)),
+    ).toEqual([
+      '^3.0.0',
+      '^5.0.0',
+      '6.3.13',
+      '9.3.14',
+      '7.5.2',
+      '12.3.13',
+      '8.3.13',
+    ]);
+  });
+
   it('loads backend go version and require entries', async () => {
     const sources = await getDependencySources();
 

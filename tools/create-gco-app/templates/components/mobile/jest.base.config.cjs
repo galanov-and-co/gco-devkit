@@ -22,13 +22,14 @@ module.exports = {
   // Reproduces jest-expo's default transformIgnorePatterns (the `.pnpm` entry is
   // what makes pnpm's nested store work — under pnpm it already forces transform
   // of the whole store, so the per-package names below are belt-and-suspenders)
-  // and EXTENDS the whitelist with MSW + its ESM tree, Uniwind, and gluestack-ui's
-  // ESM tree (@gluestack-ui, @legendapp/motion, react-aria/react-stately + their
-  // @react-* scopes, tailwind-variants) so they get transformed rather than
-  // required raw. react-native-svg/-worklets and @expo/html-elements are already
-  // covered by the `react-native`/`@expo` prefixes above.
+  // and EXTENDS the whitelist with the published ESM i18n runtime, MSW + its ESM
+  // tree, Uniwind, and gluestack-ui's ESM tree (@gluestack-ui,
+  // @legendapp/motion, react-aria/react-stately + their @react-* scopes,
+  // tailwind-variants) so they get transformed rather than required raw.
+  // react-native-svg/-worklets and @expo/html-elements are already covered by
+  // the `react-native`/`@expo` prefixes above.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
+    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

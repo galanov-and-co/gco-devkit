@@ -90,4 +90,6 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'reads scaffolder-rendered locales and message catalogs from the generated project `messages/` tree',
   'templates/components/frontend/src/i18n/markup-message.react.unit.test.tsx':
     'imports `@testing-library/react` and generated @/paraglide/messages.js, so it needs the generated project runtime',
+  'templates/components/frontend/src/i18n/format.unit.test.ts':
+    'imports `@galanov-and-co/i18n`, which is a generated frontend runtime dependency and is intentionally not installed in devkit',
 };

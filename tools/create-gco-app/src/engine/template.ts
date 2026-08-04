@@ -4,6 +4,8 @@ import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { DatabaseResource, I18nConfig } from '../manifest/read.js';
+import { resolveFormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
+import type { FormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
 
 /** A single project component (frontend, worker, go). */
 export interface Component {
@@ -35,6 +37,8 @@ export interface TemplateContext {
    * context-construction site must supply it, and `tsc` is what enforces that.
    */
   i18n: I18nConfig;
+  /** Package-specific static locale-data imports for the mobile root layout. */
+  formatJsLocaleData?: FormatJsLocaleData;
   /**
    * Locale-scoped rendering: the single locale a per-locale fan-out template is
    * being emitted for (`messages/__locale__.json` → one file per declared
@@ -143,7 +147,16 @@ export async function renderTemplate(
 
   if (path.extname(templatePath) === '.eta') {
     const dependencies = context.dependencies ?? (await getDependencySources());
-    const rendered = eta.renderString(source, { ...context, dependencies });
+    const isMobileRootLayout = templatePath.endsWith(
+      path.join('components', 'mobile', 'src', 'app', '_layout.tsx.eta'),
+    );
+    const rendered = eta.renderString(source, {
+      ...context,
+      dependencies,
+      ...(isMobileRootLayout
+        ? { formatJsLocaleData: resolveFormatJsLocaleData(context.i18n.locales) }
+        : {}),
+    });
     return rendered;
   }
 

@@ -5,8 +5,8 @@ import { JSDOM } from 'jsdom';
 import { join, extname, relative } from 'path';
 
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
-import { validateSEOData } from '../../src/utils/seo.ts';
 import { thresholdsFor } from '../../src/i18n/seo-thresholds.ts';
+import { validateSEOData } from '../../src/utils/seo.ts';
 
 // ANSI color codes for colored output
 const colors = {

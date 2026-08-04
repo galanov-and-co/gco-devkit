@@ -44,6 +44,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -360,6 +361,7 @@ async function assertGluestackBakeIn(
     dependencies?: Record<string, string>;
   };
   const deps = pkg.dependencies ?? {};
+  expect(deps['@galanov-and-co/i18n'], `${mode}: i18n runtime dep`).toBe('catalog:');
   expect(deps['@gluestack-ui/core'], `${mode}: @gluestack-ui/core dep`).toBe('catalog:');
   expect(deps['@gluestack-ui/utils'], `${mode}: @gluestack-ui/utils dep`).toBe('catalog:');
   // Native/SDK-coupled modules ride the FROZEN mobile catalog.
@@ -375,6 +377,10 @@ async function assertGluestackBakeIn(
     deps['react-native-svg'],
     `${mode}: react-native-svg must ride catalog:mobile`,
   ).toBe('catalog:mobile');
+  expect(
+    existsSync(appAbs('src/utils/format.ts')),
+    `${mode}: mobile format boundary is missing`,
+  ).toBe(true);
 
   // (b) the committed provider DEFAULTS mode to "system" (not just the mount) —
   // the shipped gluestack default is 'dark', which would force dark (§4).

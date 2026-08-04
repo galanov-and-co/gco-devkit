@@ -34,6 +34,7 @@ import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.j
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
+import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
 
 export type ComponentType = Component['type'];
 
@@ -333,6 +334,11 @@ export async function addComponent(
 
   // 2. Read manifest
   const manifest = await readManifest(projectRoot);
+
+  // Validate the mobile Intl boundary before writing any component files.
+  if (type === 'mobile') {
+    resolveFormatJsLocaleData(manifest.spec.i18n.locales);
+  }
 
   // 3. Validate — no duplicate type+name
   const duplicate = manifest.spec.components.find(

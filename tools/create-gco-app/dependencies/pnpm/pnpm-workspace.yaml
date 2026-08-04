@@ -11,6 +11,13 @@ catalog:
   '@commitlint/config-conventional': ^21.0.0
   '@eslint/js': ^10.0.1
   '@faker-js/faker': ^10.4.0
+  '@formatjs/intl-datetimeformat': 7.5.2
+  '@formatjs/intl-getcanonicallocales': ^3.0.0
+  '@formatjs/intl-listformat': 8.3.13
+  '@formatjs/intl-locale': ^5.0.0
+  '@formatjs/intl-numberformat': 9.3.14
+  '@formatjs/intl-pluralrules': 6.3.13
+  '@formatjs/intl-relativetimeformat': 12.3.13
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^2.0.1
   '@galanov-and-co/config-eslint': ^2.0.1
@@ -19,7 +26,8 @@ catalog:
   '@galanov-and-co/config-typescript': ^2.0.1
   '@galanov-and-co/create-worktree': ^2.0.1
   '@galanov-and-co/d1-migrate': ^2.0.1
-  '@galanov-and-co/eslint-rules': ^2.0.1
+  '@galanov-and-co/eslint-rules': ^2.1.0
+  '@galanov-and-co/i18n': ^2.0.0
   '@galanov-and-co/gco-doctor': ^2.0.1
   '@galanov-and-co/openapi-toolkit': ^2.0.3
   '@galanov-and-co/postgres-migrate': ^2.0.1
