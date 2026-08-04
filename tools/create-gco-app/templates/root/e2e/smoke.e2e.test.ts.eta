@@ -1,6 +1,5 @@
 <% const components = it.components; -%>
 <% const frontend = components.find((c) => c.type === 'frontend'); -%>
-<% /* Follows the Astro base plus default locale; the base root is only a redirect stub. */ -%>
 <% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}/`; -%>
 <% const frontendHome = `${frontendBase}${it.i18n.defaultLocale}/`; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>

@@ -28,19 +28,16 @@
  *
  *  5. **The home page at `src/pages/index.astro`.** Under
  *     `prefixDefaultLocale: true` the authored pages live at
- *     `src/pages/<locale>/` and the root is served by `public/index.html`. A
+ *     `src/pages/<locale>/` and the root is owned by the locale router. A
  *     root-level page does not corrupt anything — measured on Astro 7.1.3, the
  *     localized pages are byte-identical with and without it — but it is the
- *     losing half of a settled choice: `public/index.html` redirects in
- *     `content="0"` against Astro's `content="2"`, and a route at `/` spawns
+ *     losing half of a settled choice: the former `public/index.html` redirected
+ *     in `content="0"` against Astro's `content="2"`, and a route at `/` spawns
  *     localized clones that lose to the real pages and log a permanent
  *     `conflicts with higher priority route` warning that reads like a defect.
- *     Shipping both is worse still: `public/` shadows the route before
- *     rendering (`Skipping src/pages/index.astro because a file with the same
- *     name exists in the public folder`), so the configured redirect is dead
- *     code. Both cases build GREEN on 7.1.3 — a warning is all you get, and it
- *     arrives concatenated onto the tail of a progress line. So this stays a
- *     design guard, not a corruption guard.
+ *     The edge router replaces that asset so both deployment modes can honor
+ *     the stored locale before `Accept-Language`. This stays a design guard,
+ *     because a root Astro page still builds green with only a soft warning.
  *
  * Render-only (no install). Sweeps every scenario that has a frontend, on both
  * entry points, because `addComponent` renders a component against the graph as
@@ -416,11 +413,11 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
               'locale and those routes win, so every locale would serve this file',
           ).toBe(false);
 
-          // 8. The root is a static asset instead, so it cannot collide.
+          // 8. No static root asset may shadow the locale router.
           expect(
             exists(scaffold, frontend.dir, 'public', 'index.html'),
-            `${label}: no public/index.html — the site root would 404`,
-          ).toBe(true);
+            `${label}: public/index.html shadows root locale negotiation`,
+          ).toBe(false);
 
           asserted.push(frontend.dir);
         }

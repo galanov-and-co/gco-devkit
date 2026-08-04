@@ -472,7 +472,13 @@ export async function addComponent(
     workflowFiles,
     rebasedFiles,
     removedBuildOutput,
-    staleAfterRebase: staleAfterRebase(projectRoot, rebasedFiles),
+    staleAfterRebase: staleAfterRebase(
+      projectRoot,
+      rebasedFiles,
+      component.type === 'frontend'
+        ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
+        : undefined,
+    ),
     ambiguouslyUnbound,
   };
 }
@@ -501,6 +507,14 @@ export const FRONTEND_BASE_STALE_AFTER_REBASE: readonly string[] = [
 ];
 
 /**
+ * Per-frontend generated files that become stale when a sole frontend moves
+ * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
+ * relative to each existing frontend because every component owns its own
+ * `wrangler.toml`.
+ */
+export const FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = ['wrangler.toml'];
+
+/**
  * The subset of `FRONTEND_BASE_STALE_AFTER_REBASE` this project actually has.
  *
  * The user owns these files and may legitimately have deleted or renamed them,
@@ -509,11 +523,21 @@ export const FRONTEND_BASE_STALE_AFTER_REBASE: readonly string[] = [
  * the silence. The devkit-side failure this guards against (someone renames the
  * TEMPLATE) is caught by `frontend-base.test.ts`, not here.
  */
-function staleAfterRebase(projectRoot: string, rebasedFiles: string[]): string[] {
+function staleAfterRebase(
+  projectRoot: string,
+  rebasedFiles: string[],
+  rebasedFrontend?: Component,
+): string[] {
   if (rebasedFiles.length === 0) return [];
-  return FRONTEND_BASE_STALE_AFTER_REBASE.filter((relPath) =>
+  const rootStale = FRONTEND_BASE_STALE_AFTER_REBASE.filter((relPath) =>
     existsSync(path.join(projectRoot, relPath)),
   );
+  if (!rebasedFrontend) return rootStale;
+
+  const frontendStale = FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) =>
+    path.join(rebasedFrontend.path, relPath),
+  ).filter((relPath) => existsSync(path.join(projectRoot, relPath)));
+  return [...rootStale, ...frontendStale];
 }
 
 /**

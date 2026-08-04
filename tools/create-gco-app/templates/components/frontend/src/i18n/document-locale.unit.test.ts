@@ -21,10 +21,9 @@ import { openGraphLocale, textDirection } from './document-locale.ts';
  * a locale here that reaches it.
  *
  * This file used to exercise `Arab` and `Hebr` only, which left ten of the
- * twelve entries asserted by nothing at all: deleting `'Thaa'` from the set —
- * and from its copy in `public/index.html.eta` — was measured to leave all 64
- * tests across this file and `snapshot.test.ts` green, while a scaffold
- * declaring `dv` shipped `dir="ltr"` on every page and on the root stub.
+ * twelve entries asserted by nothing at all: deleting `'Thaa'` from the set was
+ * measured to leave all 64 tests across this file and `snapshot.test.ts` green,
+ * while a scaffold declaring `dv` shipped `dir="ltr"` on every page.
  *
  * The drift guard in `snapshot.test.ts` cannot catch that and is not supposed
  * to: it holds the two lists EQUAL TO EACH OTHER, so a symmetrical deletion is

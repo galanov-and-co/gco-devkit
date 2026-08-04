@@ -257,3 +257,45 @@ describe('frontend base — base and outDir move in lockstep', () => {
     }
   });
 });
+
+describe('frontend base — locale router mounts only at the component root', () => {
+  async function renderWrangler(
+    template: 'wrangler.static.template.toml.eta' | 'wrangler.template.toml.eta',
+    components: Component[],
+  ): Promise<string> {
+    return renderTemplate(
+      path.join(FRONTEND_TEMPLATE_DIR, 'src/config/templates', template),
+      contextFor(components),
+    );
+  }
+
+  it('renders the static router at / for a sole frontend, with ASSETS bound', async () => {
+    const rendered = await renderWrangler('wrangler.static.template.toml.eta', [MAIN]);
+    expect(rendered).toContain('main = "src/locale-router.ts"');
+    expect(rendered).toContain('binding = "ASSETS"');
+    expect(rendered).toContain('run_worker_first = ["/"]');
+    expect(rendered).toContain('not_found_handling = "404-page"');
+    expect(rendered).not.toContain('/*');
+    expect(rendered).not.toContain('/main/');
+  });
+
+  it('renders the Worker entry with the same exact component root', async () => {
+    const templatePath = path.join(FRONTEND_TEMPLATE_DIR, 'src/locale-router.ts.eta');
+    const sole = await renderTemplate(templatePath, contextFor([MAIN]));
+    const multi = await renderTemplate(templatePath, contextFor([MAIN, ADMIN]));
+
+    expect(sole).toContain("componentRoot: '/'");
+    expect(multi).toContain("componentRoot: '/main/'");
+    expect(multi).toContain('export default createLocaleRouter');
+  });
+
+  it('renders both mode templates at the named root for a multi-frontend project', async () => {
+    for (const template of ['wrangler.static.template.toml.eta', 'wrangler.template.toml.eta'] as const) {
+      const rendered = await renderWrangler(template, [MAIN, ADMIN]);
+      expect(rendered).toContain('run_worker_first = ["/main", "/main/"]');
+      expect(rendered).not.toContain('run_worker_first = ["/"]');
+      expect(rendered).not.toContain('/*');
+
+    }
+  });
+});

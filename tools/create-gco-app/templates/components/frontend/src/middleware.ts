@@ -1,6 +1,12 @@
 import { defineMiddleware } from 'astro:middleware';
 
+import { localeRedirect, normalizeFallbackRewriteResponse } from '@/i18n/locale-router.ts';
+import { DEFAULT_LOCALE, LOCALES } from '@/i18n/locales.ts';
 import { paraglideMiddleware } from '@/paraglide/server.js';
+
+const componentRoot = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
 
 /**
  * Resolve the request's locale for the message runtime.
@@ -56,8 +62,22 @@ import { paraglideMiddleware } from '@/paraglide/server.js';
  *    carry.
  */
 export const onRequest = defineMiddleware((context, next) => {
+  // Runtime negotiation owns only this component's root. The same response
+  // builder and pure negotiator power the static Worker entrypoint, so cookie,
+  // Accept-Language, status and cache semantics cannot drift between modes.
+  if (!context.isPrerendered) {
+    const redirect = localeRedirect(context.request, {
+      locales: LOCALES,
+      defaultLocale: DEFAULT_LOCALE,
+      componentRoot,
+    });
+    if (redirect) return redirect;
+  }
+
   const request = context.isPrerendered ? new Request(context.url) : context.request;
   const effectiveRequestUrl = new URL(context.originPathname, context.url);
 
-  return paraglideMiddleware(request, () => next(), { effectiveRequestUrl });
+  return paraglideMiddleware(request, async () => normalizeFallbackRewriteResponse(await next()), {
+    effectiveRequestUrl,
+  });
 });

@@ -412,6 +412,14 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
 
       for (const frontend of FRONTENDS) {
         const root = frontendPath(scaffold, frontend);
+        expect(
+          existsSync(path.join(root, "public", "index.html")),
+          `${frontend}: static root stub shadows locale negotiation`,
+        ).toBe(false);
+        expect(
+          existsSync(path.join(root, "dist", frontend, "index.html")),
+          `${frontend}: build emitted a root document after the stub was removed`,
+        ).toBe(false);
         for (const locale of I18N.locales) {
           const index = localeIndex(root, frontend, locale);
           expect(
@@ -425,6 +433,7 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
           ).toBeGreaterThan(0);
         }
         await assertLocaleSeoArtifacts(root, frontend);
+        await runOrThrow(root, "pnpm", ["run", "seo:check"], `${frontend} SEO without root stub`);
       }
       await runOrThrow(
         frontendPath(scaffold, "main"),
@@ -445,6 +454,14 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
           ["run", "mode:static"],
           `${frontend} initial mode:static`,
         );
+        const wrangler = await readFile(path.join(cwd, "wrangler.toml"), "utf-8");
+        expect(wrangler).toContain('main = "src/locale-router.ts"');
+        expect(wrangler).toContain('binding = "ASSETS"');
+        expect(wrangler).toContain(
+          `run_worker_first = ["/${frontend}", "/${frontend}/"]`,
+        );
+        expect(wrangler).not.toContain("/*");
+        expect(wrangler).not.toContain("{{");
         await build(scaffold.projectDir, frontend);
       }
       // The generated project intentionally starts without git.  Establishing
@@ -465,6 +482,11 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
           ["run", "mode:ssr"],
           `${frontend} mode:ssr`,
         );
+        const ssrWrangler = await readFile(path.join(cwd, "wrangler.toml"), "utf-8");
+        expect(ssrWrangler).toContain(
+          `run_worker_first = ["/${frontend}", "/${frontend}/"]`,
+        );
+        expect(ssrWrangler).not.toContain("{{");
         await build(scaffold.projectDir, frontend);
         await runOrThrow(
           cwd,

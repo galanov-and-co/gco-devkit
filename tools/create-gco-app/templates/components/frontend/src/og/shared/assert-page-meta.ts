@@ -5,11 +5,11 @@ import { metaSiblingForAstroKey, routeKeyFromGlobKey } from '@/og/shared/resolve
  * `_<page>.meta.ts` sibling. Add a page's route key here to opt it out of the
  * build-time OG-metadata invariant (e.g. a bare redirect or a 404 page).
  *
- * EMPTY, and deliberately so under locale-prefixed routing: the site root is
- * `public/index.html`, a static asset rather than a page, so the one route that
- * would need an exemption never reaches this invariant. Do not add `index` here
- * "to be safe" — every `.astro` page in `src/pages/` today is a real page that
- * must keep its metadata.
+ * EMPTY, and deliberately so under locale-prefixed routing: the component root
+ * is handled by the deployed Worker's locale router rather than an Astro page,
+ * so it never reaches this invariant. Do not add `index` here "to be safe" —
+ * every `.astro` page in `src/pages/` today is a real page that must keep its
+ * metadata.
  *
  * Keys here are `routeKeyFromGlobKey` keys, which KEEP the locale prefix
  * (`src/pages/en/about.astro` is `en/about`). `ogRouteKeyFromGlobKey`, the

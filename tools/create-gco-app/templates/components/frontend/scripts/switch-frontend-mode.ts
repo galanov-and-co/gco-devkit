@@ -12,7 +12,7 @@
  *  2. Remove old dependencies
  *  3. Swap frontend-mode.ts re-export
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
- *  5. Create wrangler.toml from the mode-specific template (rendered with project defaults)
+ *  5. Create wrangler.toml from the mode-specific Eta-rendered template (then substitute project defaults)
  *  6. Create/remove public/.assetsignore
  *  7. Update package.json preview/deploy scripts
  */
@@ -21,6 +21,8 @@ import { execa } from 'execa';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { renderWranglerTomlTemplate } from './wrangler-template.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -51,8 +53,6 @@ const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
 const SATORI_STATIC_SPEC = 'satori@catalog:';
 const SATORI_HTML_STATIC_SPEC = 'satori-html@catalog:';
 const RESVG_STATIC_SPEC = '@resvg/resvg-js@catalog:';
-const WRANGLER_TEMPLATE_WORKER_NAME_TOKEN = '{{WORKER_NAME}}';
-const WRANGLER_TEMPLATE_COMPATIBILITY_DATE_TOKEN = '{{COMPATIBILITY_DATE}}';
 const DEFAULT_WORKER_NAME = 'frontend-worker';
 
 // ---------------------------------------------------------------------------
@@ -141,22 +141,12 @@ export function formatCompatibilityDate(date: Date): string {
 }
 
 /**
- * Renders wrangler.toml template with dynamic values.
- */
-export function renderWranglerTomlTemplate(
-  template: string,
-  context: { workerName: string; compatibilityDate: string },
-): string {
-  return template
-    .replaceAll(WRANGLER_TEMPLATE_WORKER_NAME_TOKEN, context.workerName)
-    .replaceAll(WRANGLER_TEMPLATE_COMPATIBILITY_DATE_TOKEN, context.compatibilityDate);
-}
-
-/**
- * Returns the wrangler template filename for the given mode. Both modes generate a
- * wrangler.toml; only the template shape differs.
- * Static mode: assets-only Workers Static Assets config (no `main`).
- * SSR mode:    Worker script (`main`) + assets config.
+ * Returns the rendered wrangler template filename for the given mode. The
+ * scaffold source is `.toml.eta`, but Eta removes that suffix before this mode
+ * script reads it. Both modes generate a wrangler.toml; only the template shape
+ * differs.
+ * Static mode: thin locale-router Worker (`main`) + assets config.
+ * SSR mode:    Astro Worker entrypoint (`main`) + assets config.
  */
 export function wranglerTemplateFilename(mode: Mode): string {
   return mode === 'static' ? 'wrangler.static.template.toml' : 'wrangler.template.toml';
