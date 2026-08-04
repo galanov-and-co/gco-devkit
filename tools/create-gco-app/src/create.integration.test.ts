@@ -557,6 +557,33 @@ describe('createProject — full create (all component types)', () => {
 // ─── 1b. Frontend ported parity files ────────────────────────────────────────
 
 describe('createProject — frontend ported parity files', () => {
+  it('builds before the page-weight step in quality:local', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'fe-quality',
+      org: 'test-org',
+      domain: 'fe-quality.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const pkg = await readJson(path.join(targetDir, 'frontend', 'main', 'package.json')) as {
+      scripts: Record<string, string>;
+    };
+    expect(pkg.scripts['performance:page-weight']).toBe(
+      'tsx scripts/performance/assert-page-weight-budgets.ts',
+    );
+    expect(pkg.scripts['quality:local']?.split(' && ').slice(-2)).toEqual([
+      'pnpm build',
+      'pnpm performance:page-weight',
+    ]);
+  });
+
   it('ports SEO, OG, test setup, and config files into the frontend component', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -573,6 +600,11 @@ describe('createProject — frontend ported parity files', () => {
     });
 
     const feRoot = path.join(targetDir, 'frontend', 'main');
+
+    // The rule is an error, not a warning: generated projects use
+    // `eslint --max-warnings 0`, so this is the literal-copy gate they receive.
+    const eslint = await readText(path.join(feRoot, 'eslint.config.js'));
+    expect(eslint).toMatch(/'local\/no-hardcoded-user-string': 'error'/);
 
     // Finding #10 — SEO/OG sources
     const ogFiles = [

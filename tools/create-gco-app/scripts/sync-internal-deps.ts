@@ -9,6 +9,20 @@ const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
 const WORKSPACE_FILE = path.join(PACKAGE_ROOT, 'dependencies/pnpm/pnpm-workspace.yaml');
 const INTERNAL_DIRS = ['packages', 'tools', 'configs'] as const;
 const INTERNAL_SCOPE = '@galanov-and-co/';
+const PUBLISHED_FLOOR_RANGE_PACKAGES = new Set([
+  '@galanov-and-co/eslint-rules',
+  '@galanov-and-co/i18n',
+]);
+
+function internalCatalogRange(name: string, version: string): string {
+  if (!PUBLISHED_FLOOR_RANGE_PACKAGES.has(name)) return `^${version}`;
+
+  const [major, minor] = version.split('.');
+  if (!major || !minor) {
+    throw new Error(`Cannot derive a published floor range from ${name}@${version}`);
+  }
+  return `^${major}.${minor}.0`;
+}
 
 async function collectInternalVersions(): Promise<Map<string, string>> {
   const versions = new Map<string, string>();
@@ -25,7 +39,7 @@ async function collectInternalVersions(): Promise<Map<string, string>> {
       if (!existsSync(pkgPath)) continue;
       const pkg = JSON.parse(await readFile(pkgPath, 'utf-8')) as { name?: string; version?: string };
       if (typeof pkg.name === 'string' && pkg.name.startsWith(INTERNAL_SCOPE) && typeof pkg.version === 'string') {
-        versions.set(pkg.name, `^${pkg.version}`);
+        versions.set(pkg.name, internalCatalogRange(pkg.name, pkg.version));
       }
     }
   }

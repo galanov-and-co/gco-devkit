@@ -30,12 +30,14 @@
     "scaffold:dev:watch": "tsx scripts/dev-scaffold.ts --watch",
     "sync:internal-deps": "tsx scripts/sync-internal-deps.ts",
     "sync:internal-deps:check": "tsx scripts/sync-internal-deps.ts --check",
+    "sync:formatjs-locale-data": "tsx scripts/sync-formatjs-locale-data.ts",
+    "sync:formatjs-locale-data:check": "tsx scripts/sync-formatjs-locale-data.ts --check",
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "lint": "eslint .",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",
-    "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check:templates && pnpm test"
+    "quality:local": "pnpm lint:tsc && pnpm sync:formatjs-locale-data:check && pnpm lint && pnpm format:check:templates && pnpm test"
   },
   "dependencies": {
     "@clack/prompts": "^1.3.0",

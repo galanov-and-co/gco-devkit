@@ -39,7 +39,7 @@
     "seo:check": "tsx scripts/seo/seo-validation-cli.ts",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm performance:page-weight"
+    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm build && pnpm performance:page-weight"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
@@ -124,5 +124,8 @@
     "vitest": "catalog:",
     "wrangler": "catalog:",
     "zod": "catalog:"
+  },
+  "dependencies": {
+    "@galanov-and-co/i18n": "catalog:"
   }
 }

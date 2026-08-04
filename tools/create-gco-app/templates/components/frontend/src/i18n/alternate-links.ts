@@ -18,7 +18,7 @@ export interface AlternateLinksOptions {
 
 /** The two alternate representations rendered by `astro-seo`. */
 export interface AlternateLinks {
-  languageAlternates: Array<{ hrefLang: string; href: string }>;
+  languageAlternates: { hrefLang: string; href: string }[];
   localeAlternate: string[];
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_SEO_THRESHOLDS } from '../../src/i18n/seo-thresholds.ts';
 import {
   basePath,
   createBreadcrumbSchema,
@@ -11,7 +12,6 @@ import {
   validateOGImage,
   validateSEOData,
 } from '../../src/utils/seo';
-import { DEFAULT_SEO_THRESHOLDS } from '../../src/i18n/seo-thresholds.ts';
 
 /** Named here rather than read off the project's manifest — see `locale-path.unit.test.ts`. */
 const LOCALES = ['en', 'de'];

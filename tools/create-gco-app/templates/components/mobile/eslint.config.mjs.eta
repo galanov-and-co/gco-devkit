@@ -94,7 +94,18 @@ export default defineConfig([
     rules: {
       // allowedInfraModules: [] -- add cross-cutting infra modules here
       'local/module-boundary': ['error', { allowedInfraModules: [] }],
+      // User-facing copy belongs in the message catalog. Dynamic expressions
+      // are intentionally outside this syntactic rule's boundary.
+      'local/no-hardcoded-user-string': 'error',
     },
+  },
+
+  // React Native Intl polyfills have a required side-effect order: the
+  // `@galanov-and-co` entry must run before its @formatjs dependencies, which
+  // intentionally conflicts with alphabetical import/order (see _layout.tsx).
+  {
+    files: ['src/app/_layout.tsx'],
+    rules: { 'import/order': 'off' },
   },
 
   // 6. Thin route files (src/app/**) — expo-router routes are a composition

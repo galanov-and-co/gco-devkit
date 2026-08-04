@@ -41,6 +41,7 @@ import {
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { DEFAULT_I18N } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nConfig } from './manifest/read.js';
+import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -433,6 +434,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
+
+  // Fail before creating the target directory: mobile must be able to emit a
+  // real static locale-data import for every declared locale and Intl package.
+  if ((components.mobile?.length ?? 0) > 0) {
+    resolveFormatJsLocaleData(i18n.locales);
+  }
 
   const databaseEntries: [DatabaseType, string][] = [
     ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),

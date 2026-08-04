@@ -384,6 +384,21 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
             ).toBe(true);
           }
 
+          // The common formatting boundary is a runtime dependency, never a
+          // literal version in an individual component. A presence-only check
+          // would let a hand-pinned package silently drift from the catalog.
+          const pkg = JSON.parse(await read(scaffold, frontend.dir, 'package.json')) as {
+            dependencies?: Record<string, string>;
+          };
+          expect(
+            pkg.dependencies?.['@galanov-and-co/i18n'],
+            `${label}: @galanov-and-co/i18n must use the shared catalog`,
+          ).toBe('catalog:');
+          expect(
+            exists(scaffold, frontend.dir, 'src', 'i18n', 'format.ts'),
+            `${label}: frontend format boundary is missing`,
+          ).toBe(true);
+
           // The package's prepare hook compiles those catalogs. Docker must
           // therefore make both compile inputs available before EVERY install,
           // including the first install in the shared base stage.

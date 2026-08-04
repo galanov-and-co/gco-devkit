@@ -13,7 +13,10 @@ import { rm, readFile, stat, writeFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import ts from 'typescript';
+import { Linter } from 'eslint';
+import localPlugin from '@galanov-and-co/eslint-rules';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
@@ -33,6 +36,8 @@ import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
 
+const requireFromTest = createRequire(import.meta.url);
+
 async function fileExists(filePath: string): Promise<boolean> {
   try {
     await stat(filePath);
@@ -48,6 +53,24 @@ async function readJson(filePath: string): Promise<Record<string, unknown>> {
 
 async function readText(filePath: string): Promise<string> {
   return readFile(filePath, 'utf-8');
+}
+
+/** Run the exact local rule the rendered mobile ESLint config enables. */
+function lintUserStrings(source: string) {
+  return new Linter().verify(
+    source,
+    {
+      files: ['**/*.tsx'],
+      languageOptions: {
+        ecmaVersion: 2022,
+        sourceType: 'module',
+        parserOptions: { ecmaFeatures: { jsx: true } },
+      },
+      plugins: { local: localPlugin },
+      rules: { 'local/no-hardcoded-user-string': 'error' },
+    },
+    'src/app/index.tsx',
+  );
 }
 
 function makeTargetDir(): string {
@@ -358,6 +381,30 @@ describe('createProject — mobile component', () => {
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
   });
 
+  it('transforms the published ESM i18n package in both Jest suites', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const mobileDir = path.join(targetDir, 'mobile', 'app');
+    const base = await readText(path.join(mobileDir, 'jest.base.config.cjs'));
+
+    const allowlist = /node_modules\/\(\?!\(([^)]*)\)\)/
+      .exec(base)?.[1]
+      ?.split('|');
+    expect(allowlist?.filter((entry) => entry.startsWith('@galanov-and-co'))).toEqual([
+      '@galanov-and-co/i18n',
+    ]);
+
+    for (const configName of [
+      'jest.unit.config.js',
+      'jest.integration.config.js',
+    ]) {
+      const config = await readText(path.join(mobileDir, configName));
+      expect(config.match(/require\('\.\/jest\.base\.config\.cjs'\)/g)).toHaveLength(
+        1,
+      );
+      expect(config.match(/\.\.\.base,/g)).toHaveLength(1);
+    }
+  });
+
   it('catalogues uniwind in the default (non-Expo-SDK) catalog', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
@@ -596,6 +643,188 @@ describe('createProject — mobile component', () => {
     }
     // The E2E assertion hangs off identity, not copy.
     expect(screen).toContain('testID="welcome-heading"');
+  });
+
+  it('enables literal user-string linting, while preserving its expression-form boundary', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const base = path.join(targetDir, 'mobile', 'app');
+    const eslint = await readText(path.join(base, 'eslint.config.mjs'));
+    const screen = await readText(path.join(base, 'src', 'app', 'index.tsx'));
+
+    // The test reads the emitted config, not the raw Eta file: a scaffold must
+    // actually gate the rule at error severity for --max-warnings 0 to matter.
+    expect(eslint).toMatch(/'local\/no-hardcoded-user-string': 'error'/);
+
+    // Seed a literal in the real welcome-screen example. This is the form the
+    // syntactic rule promises to reject, and the named report proves the gate
+    // did not merely load an unknown or inert rule.
+    const literalSeed = screen.replace("{t('home.cta')}", 'Start building');
+    expect(lintUserStrings(literalSeed)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'local/no-hardcoded-user-string',
+          messageId: 'hardcodedText',
+        }),
+      ]),
+    );
+
+    // The rule intentionally cannot decide whether an expression reaches a
+    // catalog. Record the designed green bound in the same real example: both
+    // an expression child and an expression-valued user-facing attribute pass.
+    const expressionSeed = screen
+      .replace("{t('home.cta')}", "{'Start building'}")
+      .replace('<Button>', "<Button accessibilityLabel={'Start building'}>");
+    expect(lintUserStrings(expressionSeed)).toEqual([]);
+  });
+
+  it('loads React Native Intl polyfills and manifest-derived locale data before app startup', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      // `iw` and `deu` are valid aliases. FormatJS locale-data paths use a
+      // package-specific CLDR distinction: default regions collapse (`pt-BR`
+      // -> `pt`), while every available region/script stays exact. A duplicate
+      // alias must not duplicate an import.
+      i18n: {
+        defaultLocale: 'en',
+        locales: [
+          'en',
+          'en-GB',
+          'iw',
+          'he',
+          'deu',
+          'de',
+          'pt-BR',
+          'pt-PT',
+          'zh-Hant',
+          'zh-Hant-HK',
+          'sr-Latn-BA',
+          'ff-Latn-BF',
+          'sr-Cyrl-BA',
+          'ku-Latn-IQ',
+          'zh-Hans-HK',
+          'zh-TW',
+          'kok-Latn',
+        ],
+      },
+      install: false,
+      git: false,
+    });
+    const layout = await readText(
+      path.join(targetDir, 'mobile', 'app', 'src', 'app', '_layout.tsx'),
+    );
+
+    const polyfill = "import '@galanov-and-co/i18n/polyfill/react-native';";
+    const assertion = 'assertIntlCapabilities(SUPPORTED_LOCALES.map(toLocaleTag));';
+    expect(layout).toContain(polyfill);
+    expect(layout).toContain("import '@formatjs/intl-datetimeformat/add-golden-tz.js';");
+    for (const localeDataTag of [
+      'de',
+      'en',
+      'ff',
+      'he',
+      'kok-Latn',
+      'ku',
+      'pt',
+      'pt-PT',
+      'sr',
+      'zh',
+    ]) {
+      expect(layout).toContain(
+        `import '@formatjs/intl-pluralrules/locale-data/${localeDataTag}.js';`,
+      );
+    }
+    for (const localeDataTag of [
+      'de',
+      'en',
+      'en-GB',
+      'ff-Latn-BF',
+      'he',
+      'kok-Latn',
+      'ku-Latn-IQ',
+      'pt',
+      'pt-PT',
+      'sr-Cyrl-BA',
+      'sr-Latn-BA',
+      'zh-Hans-HK',
+      'zh-Hant',
+      'zh-Hant-HK',
+    ]) {
+      for (const formatPackage of [
+        'intl-numberformat',
+        'intl-datetimeformat',
+        'intl-relativetimeformat',
+        'intl-listformat',
+      ]) {
+        expect(layout).toContain(
+          `import '@formatjs/${formatPackage}/locale-data/${localeDataTag}.js';`,
+        );
+      }
+    }
+    expect(layout).not.toContain('/locale-data/iw.js');
+    expect(layout).not.toContain('/locale-data/deu.js');
+    expect(layout).not.toContain('/locale-data/pt-BR.js');
+    expect(layout).not.toContain('@formatjs/intl-pluralrules/locale-data/zh-Hant.js');
+    const emittedLocaleDataModules = [
+      ...layout.matchAll(/import '(@formatjs\/intl-[^']+\/locale-data\/[^']+\.js)';/g),
+    ].map((match) => match[1]!);
+    expect(emittedLocaleDataModules.length).toBeGreaterThan(0);
+    for (const moduleName of emittedLocaleDataModules) {
+      expect(() => requireFromTest.resolve(moduleName)).not.toThrow();
+    }
+    expect(layout).toContain(assertion);
+    expect(layout.indexOf(polyfill)).toBeLessThan(layout.indexOf(assertion));
+    expect(layout.indexOf("locale-data/de.js")).toBeLessThan(layout.indexOf(assertion));
+  });
+
+  it('rejects a mobile locale with incomplete FormatJS data before writing a scaffold', async () => {
+    const targetDir = makeTargetDir();
+    await expect(
+      createProject({
+        projectName: 'unsupported-mobile-locale',
+        org: 'galanov-and-co',
+        domain: 'example.test',
+        targetDir,
+        components: { mobile: ['app'] },
+        databases: {},
+        i18n: { defaultLocale: 'co', locales: ['co'] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(/co.*@formatjs\/intl-pluralrules/);
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+
+  it('rejects an unsupported mobile add without changing the existing project', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'unsupported-mobile-add',
+      org: 'galanov-and-co',
+      domain: 'example.test',
+      targetDir,
+      components: {},
+      databases: {},
+      i18n: { defaultLocale: 'co', locales: ['co'] },
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const manifestPath = path.join(targetDir, '.gco.spec.json');
+    const manifestBefore = await readText(manifestPath);
+
+    await expect(
+      addComponent('mobile', 'app', { projectRoot: targetDir }),
+    ).rejects.toThrow(/co.*@formatjs\/intl-pluralrules/);
+
+    expect(await readText(manifestPath)).toBe(manifestBefore);
+    expect(await fileExists(path.join(targetDir, 'mobile'))).toBe(false);
   });
 });
 
