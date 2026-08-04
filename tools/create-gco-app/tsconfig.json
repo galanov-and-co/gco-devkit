@@ -6,6 +6,12 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "acceptance/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.ts",
+    "acceptance/**/*.ts",
+    "vitest.config.ts",
+    "vitest.acceptance.config.ts"
+  ],
   "exclude": ["node_modules", "dist", ".scaffolded-dev-app"]
 }

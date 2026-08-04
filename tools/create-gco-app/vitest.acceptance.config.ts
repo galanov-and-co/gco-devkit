@@ -68,10 +68,10 @@ export default defineConfig({
     // serially so T2/T3 scenarios do not contend; within a file, tests are
     // ordered by the suite author. Vitest 4 promoted the old `poolOptions`
     // to top-level: `fileParallelism: false` + `maxWorkers: 1` is the
-    // single-fork equivalent.
+    // single-fork equivalent. Vitest 4 no longer exposes the old
+    // `minWorkers` pool option on this config shape.
     pool: 'forks',
     fileParallelism: false,
     maxWorkers: 1,
-    minWorkers: 1,
   },
 });
