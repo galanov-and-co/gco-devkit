@@ -6,8 +6,8 @@
  * dependencies — see openapi-manifest-check.mjs for why the TypeScript sources
  * are not executed through a `#!/usr/bin/env tsx` shebang.
  */
-import { register } from "tsx/esm/api";
+import { register } from 'tsx/esm/api';
 
 register();
 
-await import("../src/build.ts");
+await import('../src/build.ts');

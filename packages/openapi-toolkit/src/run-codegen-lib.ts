@@ -2,12 +2,12 @@
  * Shared library for run-codegen.ts — exported for unit testing.
  */
 
-import fs from "node:fs";
-import path from "node:path";
+import fs from 'node:fs';
+import path from 'node:path';
 
-import { hasMakefileTarget } from "./check-manifest-coverage-lib.js";
-import { parseConfig, resolveConfigPath } from "./config-parser.js";
-import type { ComponentConfig } from "./config-types.js";
+import { hasMakefileTarget } from './check-manifest-coverage-lib.js';
+import { parseConfig, resolveConfigPath } from './config-parser.js';
+import type { ComponentConfig } from './config-types.js';
 
 export type { ComponentConfig };
 
@@ -31,19 +31,16 @@ export interface Consumer {
 // Language defaults
 // ---------------------------------------------------------------------------
 
-const LANGUAGE_DEFAULTS: Record<
-  string,
-  { runner: string; target: string; check: string }
-> = {
+const LANGUAGE_DEFAULTS: Record<string, { runner: string; target: string; check: string }> = {
   go: {
-    runner: "make",
-    target: "openapi-codegen",
-    check: "openapi-codegen-check",
+    runner: 'make',
+    target: 'openapi-codegen',
+    check: 'openapi-codegen-check',
   },
   ts: {
-    runner: "pnpm",
-    target: "openapi:codegen",
-    check: "openapi:codegen:check",
+    runner: 'pnpm',
+    target: 'openapi:codegen',
+    check: 'openapi:codegen:check',
   },
 };
 
@@ -60,13 +57,11 @@ const LANGUAGE_DEFAULTS: Record<
  * - Neither → throws (undetectable — directory must contain exactly one)
  */
 export function detectLanguage(componentAbsPath: string): string {
-  const hasMakefile = fs.existsSync(path.join(componentAbsPath, "Makefile"));
-  const hasPackageJson = fs.existsSync(
-    path.join(componentAbsPath, "package.json"),
-  );
+  const hasMakefile = fs.existsSync(path.join(componentAbsPath, 'Makefile'));
+  const hasPackageJson = fs.existsSync(path.join(componentAbsPath, 'package.json'));
 
-  if (hasMakefile && !hasPackageJson) return "go";
-  if (hasPackageJson && !hasMakefile) return "ts";
+  if (hasMakefile && !hasPackageJson) return 'go';
+  if (hasPackageJson && !hasMakefile) return 'ts';
 
   if (hasMakefile && hasPackageJson) {
     throw new Error(
@@ -97,10 +92,7 @@ export function detectLanguage(componentAbsPath: string): string {
  * @param openapiDir - Directory containing OpenAPI spec files (defaults to
  *   directory containing configPath).
  */
-export function loadComponents(
-  configPath: string,
-  openapiDir?: string,
-): ComponentConfig[] {
+export function loadComponents(configPath: string, openapiDir?: string): ComponentConfig[] {
   const config = parseConfig(configPath, openapiDir);
   return config.components.filter((c) => c.api !== undefined);
 }
@@ -114,10 +106,7 @@ export function loadComponents(
  * fields). Language is auto-detected from the component directory
  * (Makefile → go, package.json → ts).
  */
-export function resolveComponent(
-  component: ComponentConfig,
-  repoRoot: string,
-): Consumer {
+export function resolveComponent(component: ComponentConfig, repoRoot: string): Consumer {
   const componentAbsPath = path.resolve(repoRoot, component.path);
   const language = detectLanguage(componentAbsPath);
   const defaults = LANGUAGE_DEFAULTS[language];
@@ -151,51 +140,40 @@ export function resolveComponent(
  *
  * Returns an array of error messages (empty if all consumers are compliant).
  */
-export function validateComponentCompliance(
-  consumers: Consumer[],
-  repoRoot: string,
-): string[] {
+export function validateComponentCompliance(consumers: Consumer[], repoRoot: string): string[] {
   const errors: string[] = [];
 
   for (const consumer of consumers) {
     const consumerAbsPath = path.resolve(repoRoot, consumer.path);
 
-    if (consumer.language === "go") {
-      const makefilePath = path.join(consumerAbsPath, "Makefile");
+    if (consumer.language === 'go') {
+      const makefilePath = path.join(consumerAbsPath, 'Makefile');
       if (!fs.existsSync(makefilePath)) {
-        errors.push(
-          `Component "${consumer.path}": Makefile not found at ${makefilePath}`,
-        );
+        errors.push(`Component "${consumer.path}": Makefile not found at ${makefilePath}`);
         continue;
       }
-      const content = fs.readFileSync(makefilePath, "utf8");
+      const content = fs.readFileSync(makefilePath, 'utf8');
       if (!hasMakefileTarget(content, consumer.target)) {
         errors.push(
           `Component "${consumer.path}": Makefile is missing target "${consumer.target}"`,
         );
       }
       if (!hasMakefileTarget(content, consumer.check)) {
-        errors.push(
-          `Component "${consumer.path}": Makefile is missing target "${consumer.check}"`,
-        );
+        errors.push(`Component "${consumer.path}": Makefile is missing target "${consumer.check}"`);
       }
-    } else if (consumer.language === "ts") {
-      const pkgPath = path.join(consumerAbsPath, "package.json");
+    } else if (consumer.language === 'ts') {
+      const pkgPath = path.join(consumerAbsPath, 'package.json');
       if (!fs.existsSync(pkgPath)) {
-        errors.push(
-          `Component "${consumer.path}": package.json not found at ${pkgPath}`,
-        );
+        errors.push(`Component "${consumer.path}": package.json not found at ${pkgPath}`);
         continue;
       }
       let pkg: { scripts?: Record<string, string> };
       try {
-        pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
+        pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
           scripts?: Record<string, string>;
         };
       } catch {
-        errors.push(
-          `Component "${consumer.path}": package.json is not valid JSON`,
-        );
+        errors.push(`Component "${consumer.path}": package.json is not valid JSON`);
         continue;
       }
       if (!pkg.scripts?.[consumer.target]) {

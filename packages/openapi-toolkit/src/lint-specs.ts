@@ -5,12 +5,12 @@
  * Also checks for cross-spec path collisions: two specs sharing the same layer prefix
  * must not define the same route path, as they would conflict at runtime
  */
-import { load } from "js-yaml";
-import fs from "node:fs/promises";
-import path from "node:path";
+import { load } from 'js-yaml';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
-import { parseConfig } from "./config-parser.js";
-import { runRedocly } from "./redocly.js";
+import { parseConfig } from './config-parser.js';
+import { runRedocly } from './redocly.js';
 
 interface SpecEntry {
   /** Spec filename relative to packageDir (e.g. "server.yaml"). */
@@ -26,23 +26,18 @@ interface OpenApiDoc {
   [key: string]: unknown;
 }
 
-async function checkPathCollisions(
-  specs: SpecEntry[],
-  packageDir: string,
-): Promise<void> {
+async function checkPathCollisions(specs: SpecEntry[], packageDir: string): Promise<void> {
   // Map of "prefix + prefixed path" -> filename that claimed it first.
   const seen = new Map<string, string>();
   const errors: string[] = [];
 
   for (const spec of specs) {
     const specPath = path.join(packageDir, spec.filename);
-    const raw = await fs.readFile(specPath, "utf8");
+    const raw = await fs.readFile(specPath, 'utf8');
     const doc = load(raw) as OpenApiDoc;
 
     for (const routePath of Object.keys(doc.paths ?? {})) {
-      const normalized = routePath.startsWith("/")
-        ? routePath
-        : `/${routePath}`;
+      const normalized = routePath.startsWith('/') ? routePath : `/${routePath}`;
       const key = `${spec.prefix}${normalized}`;
       if (seen.has(key)) {
         errors.push(
@@ -56,7 +51,7 @@ async function checkPathCollisions(
 
   if (errors.length > 0) {
     throw new Error(
-      `Cross-spec path collisions detected:\n${errors.map((e) => `  - ${e}`).join("\n")}`,
+      `Cross-spec path collisions detected:\n${errors.map((e) => `  - ${e}`).join('\n')}`,
     );
   }
 }
@@ -67,12 +62,12 @@ function collectOperationIds(
   errors: string[],
   seen: Map<string, string>,
 ): void {
-  if (!methodSpec || typeof methodSpec !== "object") {
+  if (!methodSpec || typeof methodSpec !== 'object') {
     return;
   }
 
-  const operationId = (methodSpec as Record<string, unknown>)["operationId"];
-  if (typeof operationId !== "string" || operationId.length === 0) {
+  const operationId = (methodSpec as Record<string, unknown>)['operationId'];
+  if (typeof operationId !== 'string' || operationId.length === 0) {
     return;
   }
 
@@ -85,31 +80,28 @@ function collectOperationIds(
   seen.set(operationId, specName);
 }
 
-async function checkOperationIdCollisions(
-  specs: SpecEntry[],
-  packageDir: string,
-): Promise<void> {
+async function checkOperationIdCollisions(specs: SpecEntry[], packageDir: string): Promise<void> {
   const seen = new Map<string, string>();
   const errors: string[] = [];
 
   const httpMethods = new Set([
-    "get",
-    "put",
-    "post",
-    "delete",
-    "options",
-    "head",
-    "patch",
-    "trace",
+    'get',
+    'put',
+    'post',
+    'delete',
+    'options',
+    'head',
+    'patch',
+    'trace',
   ]);
 
   for (const spec of specs) {
     const specPath = path.join(packageDir, spec.filename);
-    const raw = await fs.readFile(specPath, "utf8");
+    const raw = await fs.readFile(specPath, 'utf8');
     const doc = load(raw) as OpenApiDoc;
 
     for (const pathItem of Object.values(doc.paths ?? {})) {
-      if (!pathItem || typeof pathItem !== "object") {
+      if (!pathItem || typeof pathItem !== 'object') {
         continue;
       }
 
@@ -124,13 +116,13 @@ async function checkOperationIdCollisions(
 
   if (errors.length > 0) {
     throw new Error(
-      `Cross-spec operationId collisions detected:\n${errors.map((e) => `  - ${e}`).join("\n")}`,
+      `Cross-spec operationId collisions detected:\n${errors.map((e) => `  - ${e}`).join('\n')}`,
     );
   }
 }
 
 export async function lintSpecs(packageDir: string): Promise<void> {
-  const configPath = path.join(packageDir, "config.yaml");
+  const configPath = path.join(packageDir, 'config.yaml');
   const config = parseConfig(configPath, packageDir);
 
   // Only components with api blocks have source spec files to lint.
@@ -144,6 +136,6 @@ export async function lintSpecs(packageDir: string): Promise<void> {
   await checkPathCollisions(specs, packageDir);
   await checkOperationIdCollisions(specs, packageDir);
 
-  const filesToLint = ["common.yaml", ...specs.map((s) => s.filename)];
-  await runRedocly(["lint", ...filesToLint], packageDir);
+  const filesToLint = ['common.yaml', ...specs.map((s) => s.filename)];
+  await runRedocly(['lint', ...filesToLint], packageDir);
 }

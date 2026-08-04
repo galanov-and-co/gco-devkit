@@ -2,36 +2,31 @@
  * Shared library for check-manifest-coverage.ts — exported for unit testing.
  */
 
-import fs from "node:fs";
-import path from "node:path";
+import fs from 'node:fs';
+import path from 'node:path';
 
-import { parseConfig } from "./config-parser.js";
+import { parseConfig } from './config-parser.js';
 
 /**
  * Walk `edge/workers/*` directories.
  * Returns relative paths (from REPO_ROOT) for any service whose package.json
  * contains an `openapi:codegen` script.
  */
-export function discoverWorkersServices(
-  workersRoot: string,
-  repoRoot: string,
-): string[] {
+export function discoverWorkersServices(workersRoot: string, repoRoot: string): string[] {
   const results: string[] = [];
   if (!fs.existsSync(workersRoot)) {
     return results;
   }
   for (const entry of fs.readdirSync(workersRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const pkgPath = path.join(workersRoot, entry.name, "package.json");
+    const pkgPath = path.join(workersRoot, entry.name, 'package.json');
     if (!fs.existsSync(pkgPath)) continue;
     try {
-      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
         scripts?: Record<string, string>;
       };
-      if (pkg.scripts?.["openapi:codegen"]) {
-        results.push(
-          path.relative(repoRoot, path.join(workersRoot, entry.name)),
-        );
+      if (pkg.scripts?.['openapi:codegen']) {
+        results.push(path.relative(repoRoot, path.join(workersRoot, entry.name)));
       }
     } catch {
       // Ignore unparseable package.json
@@ -45,10 +40,7 @@ export function discoverWorkersServices(
  * Returns relative paths (from REPO_ROOT) for any service whose Makefile
  * contains an `openapi-codegen` target.
  */
-export function discoverGoServices(
-  serverRoot: string,
-  repoRoot: string,
-): string[] {
+export function discoverGoServices(serverRoot: string, repoRoot: string): string[] {
   const results: string[] = [];
   if (!fs.existsSync(serverRoot)) {
     return results;
@@ -57,9 +49,9 @@ export function discoverGoServices(
     if (!entry.isDirectory()) continue;
     // Walk one level deeper (e.g., server/api/)
     const serviceDir = path.join(serverRoot, entry.name);
-    const makefilePath = path.join(serviceDir, "Makefile");
+    const makefilePath = path.join(serviceDir, 'Makefile');
     if (fs.existsSync(makefilePath)) {
-      const content = fs.readFileSync(makefilePath, "utf8");
+      const content = fs.readFileSync(makefilePath, 'utf8');
       if (hasOpenApiCodegenTarget(content)) {
         results.push(path.relative(repoRoot, serviceDir));
       }
@@ -68,13 +60,11 @@ export function discoverGoServices(
       try {
         for (const sub of fs.readdirSync(serviceDir, { withFileTypes: true })) {
           if (!sub.isDirectory()) continue;
-          const subMakefile = path.join(serviceDir, sub.name, "Makefile");
+          const subMakefile = path.join(serviceDir, sub.name, 'Makefile');
           if (fs.existsSync(subMakefile)) {
-            const content = fs.readFileSync(subMakefile, "utf8");
+            const content = fs.readFileSync(subMakefile, 'utf8');
             if (hasOpenApiCodegenTarget(content)) {
-              results.push(
-                path.relative(repoRoot, path.join(serviceDir, sub.name)),
-              );
+              results.push(path.relative(repoRoot, path.join(serviceDir, sub.name)));
             }
           }
         }
@@ -90,12 +80,9 @@ export function discoverGoServices(
  * Returns true if a Makefile contains a declaration for the given target name.
  * Matches lines like "target:" or "target: dep".
  */
-export function hasMakefileTarget(
-  makefileContent: string,
-  targetName: string,
-): boolean {
-  return makefileContent.split("\n").some((line) => {
-    const colonIndex = line.indexOf(":");
+export function hasMakefileTarget(makefileContent: string, targetName: string): boolean {
+  return makefileContent.split('\n').some((line) => {
+    const colonIndex = line.indexOf(':');
     if (colonIndex === -1) return false;
     const before = line.slice(0, colonIndex).trimEnd();
     return before === targetName;
@@ -106,7 +93,7 @@ export function hasMakefileTarget(
  * Returns true if a Makefile contains an `openapi-codegen` target declaration.
  */
 export function hasOpenApiCodegenTarget(makefileContent: string): boolean {
-  return hasMakefileTarget(makefileContent, "openapi-codegen");
+  return hasMakefileTarget(makefileContent, 'openapi-codegen');
 }
 
 /**
@@ -126,10 +113,7 @@ export function hasOpenApiCodegenTarget(makefileContent: string): boolean {
  * Frontend components (no codegen target) are included here but never matched
  * by `discoverWorkersServices`/`discoverGoServices`, so they are inert.
  */
-export function loadComponentPaths(
-  configPath: string,
-  openapiDir?: string,
-): Set<string> {
+export function loadComponentPaths(configPath: string, openapiDir?: string): Set<string> {
   const config = parseConfig(configPath, openapiDir);
   return new Set(config.components.map((c) => c.path));
 }

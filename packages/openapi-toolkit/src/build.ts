@@ -8,13 +8,13 @@
  * --package-dir is resolved against process.cwd().
  */
 
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
-import { bundleSpecs } from "./bundle-specs.js";
-import { cleanDist } from "./clean-dist.js";
-import { lintSpecs } from "./lint-specs.js";
+import { bundleSpecs } from './bundle-specs.js';
+import { cleanDist } from './clean-dist.js';
+import { lintSpecs } from './lint-specs.js';
 
 // ---------------------------------------------------------------------------
 // Argument parsing
@@ -22,22 +22,22 @@ import { lintSpecs } from "./lint-specs.js";
 
 function parseArgs(argv: string[]): { packageDir: string; check: boolean } {
   const args = argv.slice(2);
-  let packageDirRaw = "";
+  let packageDirRaw = '';
   let check = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     const next = args[i + 1];
-    if (arg === "--package-dir" && next !== undefined) {
+    if (arg === '--package-dir' && next !== undefined) {
       packageDirRaw = next;
       i++;
-    } else if (arg === "--check") {
+    } else if (arg === '--check') {
       check = true;
     }
   }
 
   if (!packageDirRaw) {
-    throw new Error("Missing required argument: --package-dir");
+    throw new Error('Missing required argument: --package-dir');
   }
 
   const packageDir = path.resolve(process.cwd(), packageDirRaw);
@@ -49,7 +49,7 @@ function parseArgs(argv: string[]): { packageDir: string; check: boolean } {
 // ---------------------------------------------------------------------------
 
 function isENOENT(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
 async function copyDir(source: string, target: string): Promise<void> {
@@ -106,19 +106,16 @@ async function listFiles(dir: string, base: string = dir): Promise<string[]> {
 }
 
 async function assertEqualDirs(left: string, right: string): Promise<void> {
-  const [leftFiles, rightFiles] = await Promise.all([
-    listFiles(left),
-    listFiles(right),
-  ]);
+  const [leftFiles, rightFiles] = await Promise.all([listFiles(left), listFiles(right)]);
 
   if (JSON.stringify(leftFiles) !== JSON.stringify(rightFiles)) {
-    throw new Error("generated OpenAPI artifacts differ (file set mismatch)");
+    throw new Error('generated OpenAPI artifacts differ (file set mismatch)');
   }
 
   for (const file of leftFiles) {
     const [leftContent, rightContent] = await Promise.all([
-      fs.readFile(path.join(left, file), "utf8"),
-      fs.readFile(path.join(right, file), "utf8"),
+      fs.readFile(path.join(left, file), 'utf8'),
+      fs.readFile(path.join(right, file), 'utf8'),
     ]);
 
     if (leftContent !== rightContent) {
@@ -142,11 +139,9 @@ async function runBuild(packageDir: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 async function runCheck(packageDir: string): Promise<void> {
-  const distDir = path.join(packageDir, "dist");
-  const tempRoot = await fs.mkdtemp(
-    path.join(os.tmpdir(), "openapi-build-check-"),
-  );
-  const snapshotDir = path.join(tempRoot, "dist-snapshot");
+  const distDir = path.join(packageDir, 'dist');
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openapi-build-check-'));
+  const snapshotDir = path.join(tempRoot, 'dist-snapshot');
 
   try {
     await copyDir(distDir, snapshotDir);
@@ -154,7 +149,7 @@ async function runCheck(packageDir: string): Promise<void> {
     await runBuild(packageDir);
 
     await assertEqualDirs(distDir, snapshotDir);
-    console.log("generated OpenAPI artifacts are up to date");
+    console.log('generated OpenAPI artifacts are up to date');
   } finally {
     // Restore dist/ from the snapshot so --check is non-destructive on
     // BOTH success and failure. On success, dist already equals the

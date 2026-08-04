@@ -11,13 +11,13 @@
  * - Supports `default` and non-2xx/422 response codes (maps to ErrorResponse)
  */
 
-import { load } from "js-yaml";
+import { load } from 'js-yaml';
 
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
 
-export type ResponseCode = number | "default";
+export type ResponseCode = number | 'default';
 
 export interface OperationEntry {
   operationId: string;
@@ -76,7 +76,7 @@ interface Operation {
   parameters?: Parameter[];
   requestBody?: unknown;
   responses?: Record<string, ResponseObject | null>;
-  "x-workers-handler-mode"?: string;
+  'x-workers-handler-mode'?: string;
 }
 
 interface Parameter {
@@ -92,16 +92,7 @@ interface ResponseObject {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const HTTP_METHODS = [
-  "get",
-  "post",
-  "put",
-  "patch",
-  "delete",
-  "head",
-  "options",
-  "trace",
-] as const;
+const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'] as const;
 
 // v2 assumption: operationIds in edge.yaml are camelCase (enforced by the upstream
 // operationId lint in packages/openapi). Capitalizing the first character is sufficient
@@ -116,7 +107,7 @@ function is2xx(code: string): boolean {
 }
 
 function parseResponseCode(code: string): ResponseCode {
-  if (code === "default") return "default";
+  if (code === 'default') return 'default';
   return parseInt(code, 10);
 }
 
@@ -139,18 +130,16 @@ export function parseOperations(specContent: string): ParseResult {
       const operation = pathItem[method];
       if (!operation) continue;
 
-      const handlerMode = operation["x-workers-handler-mode"];
+      const handlerMode = operation['x-workers-handler-mode'];
       if (handlerMode !== undefined) {
-        if (handlerMode !== "manual") {
+        if (handlerMode !== 'manual') {
           throw new Error(
             `Operation "${operation.operationId ?? `${method.toUpperCase()} ${path}`}": invalid x-workers-handler-mode value "${handlerMode}" (only "manual" is supported)`,
           );
         }
         // manual mode: still require operationId
         if (!operation.operationId) {
-          throw new Error(
-            `Operation at ${method.toUpperCase()} ${path}: missing operationId`,
-          );
+          throw new Error(`Operation at ${method.toUpperCase()} ${path}: missing operationId`);
         }
         manualEntries.push({
           operationId: operation.operationId,
@@ -162,21 +151,18 @@ export function parseOperations(specContent: string): ParseResult {
 
       // (a) missing operationId
       if (!operation.operationId) {
-        throw new Error(
-          `Operation at ${method.toUpperCase()} ${path}: missing operationId`,
-        );
+        throw new Error(`Operation at ${method.toUpperCase()} ${path}: missing operationId`);
       }
       const operationId = operation.operationId;
       const pascal = capitalizeFirst(operationId);
 
       // Gather parameters
       const params = operation.parameters ?? [];
-      const hasQueryParams = params.some((p) => p.in === "query");
-      const hasPathParams = params.some((p) => p.in === "path");
+      const hasQueryParams = params.some((p) => p.in === 'query');
+      const hasPathParams = params.some((p) => p.in === 'path');
 
       // Detect request body
-      const hasBody =
-        operation.requestBody !== undefined && operation.requestBody !== null;
+      const hasBody = operation.requestBody !== undefined && operation.requestBody !== null;
 
       // Gather response codes
       const responses = operation.responses ?? {};
@@ -186,15 +172,13 @@ export function parseOperations(specContent: string): ParseResult {
 
       // (c) zero 2xx response codes
       if (twxxCodes.length === 0) {
-        throw new Error(
-          `Operation "${operationId}": no 2xx response code defined`,
-        );
+        throw new Error(`Operation "${operationId}": no 2xx response code defined`);
       }
 
       // (b) more than one 2xx response code
       if (twxxCodes.length > 1) {
         throw new Error(
-          `Operation "${operationId}": more than one 2xx response code (${twxxCodes.join(", ")})`,
+          `Operation "${operationId}": more than one 2xx response code (${twxxCodes.join(', ')})`,
         );
       }
 
@@ -204,7 +188,7 @@ export function parseOperations(specContent: string): ParseResult {
       // (e) non-application/json content type on 2xx response
       const successResponse = responses[successCode];
       const content = successResponse?.content;
-      if (!content || !("application/json" in content)) {
+      if (!content || !('application/json' in content)) {
         throw new Error(
           `Operation "${operationId}": 2xx response must have application/json content`,
         );
@@ -270,7 +254,7 @@ export function generateStrictContract(
           (op) =>
             `  { operationId: '${op.operationId}', path: '${op.path}', method: '${op.method}' },`,
         )
-        .join("\n") +
+        .join('\n') +
       `\n] as const;\n`;
     return (
       banner +
@@ -292,9 +276,7 @@ export function generateStrictContract(
     op.responseCodes.some((c) => c === 422),
   );
   // ErrorResponse is only needed for "default" response codes (named numeric codes use the success schema)
-  const usesErrorResponse = operations.some((op) =>
-    op.responseCodes.some((c) => c === "default"),
-  );
+  const usesErrorResponse = operations.some((op) => op.responseCodes.some((c) => c === 'default'));
   const usesErrorTypes = usesRequestValidationError || usesErrorResponse;
 
   // Collect all symbols to import from the Zod module
@@ -312,16 +294,16 @@ export function generateStrictContract(
     zodSymbols.push(op.responseSymbol);
   }
 
-  const zodImportLines = zodSymbols.map((s) => `  ${s},`).join("\n");
+  const zodImportLines = zodSymbols.map((s) => `  ${s},`).join('\n');
 
   // Build error type import line if needed
   const errorTypeNames: string[] = [];
-  if (usesRequestValidationError) errorTypeNames.push("RequestValidationError");
-  if (usesErrorResponse) errorTypeNames.push("ErrorResponse");
+  if (usesRequestValidationError) errorTypeNames.push('RequestValidationError');
+  if (usesErrorResponse) errorTypeNames.push('ErrorResponse');
   const errorsImportLine =
     usesErrorTypes && errorTypeNames.length > 0
-      ? `import type { ${errorTypeNames.join(", ")} } from './edge.errors.js';\n`
-      : "";
+      ? `import type { ${errorTypeNames.join(', ')} } from './edge.errors.js';\n`
+      : '';
 
   // Result type aliases (discriminated union per operation)
   const resultTypeAliases = operations
@@ -332,9 +314,7 @@ export function generateStrictContract(
       const arms: string[] = [];
 
       // 2xx arm
-      arms.push(
-        `  | { status: ${op.successStatus}; body: z.infer<typeof ${op.responseSymbol}> }`,
-      );
+      arms.push(`  | { status: ${op.successStatus}; body: z.infer<typeof ${op.responseSymbol}> }`);
 
       // 422 arm (if present)
       if (op.responseCodes.includes(422)) {
@@ -342,24 +322,20 @@ export function generateStrictContract(
       }
 
       // default/other non-2xx arms (excluding 422, which is handled above)
-      const otherCodes = op.responseCodes.filter(
-        (c) => c !== op.successStatus && c !== 422,
-      );
+      const otherCodes = op.responseCodes.filter((c) => c !== op.successStatus && c !== 422);
       for (const code of otherCodes) {
-        if (code === "default") {
+        if (code === 'default') {
           // Generic fallback: ErrorResponse (no schema-specific type available)
           arms.push(`  | { status: number; body: ErrorResponse }`);
         } else {
           // Named numeric non-2xx code: reuse the success response schema type
-          arms.push(
-            `  | { status: ${code}; body: z.infer<typeof ${op.responseSymbol}> }`,
-          );
+          arms.push(`  | { status: ${code}; body: z.infer<typeof ${op.responseSymbol}> }`);
         }
       }
 
-      return `export type ${resultTypeName} =\n${arms.join("\n")};`;
+      return `export type ${resultTypeName} =\n${arms.join('\n')};`;
     })
-    .join("\n\n");
+    .join('\n\n');
 
   // Handler type members
   const handlerMembers = operations
@@ -379,13 +355,13 @@ export function generateStrictContract(
       if (reqProps.length > 0) {
         return (
           `  ${op.operationId}: (req: {\n` +
-          `${reqProps.join("\n")}\n` +
+          `${reqProps.join('\n')}\n` +
           `  }) => Promise<${resultTypeName}>;`
         );
       }
       return `  ${op.operationId}: () => Promise<${resultTypeName}>;`;
     })
-    .join("\n");
+    .join('\n');
 
   // Route registrations
   const routeRegistrations = operations
@@ -401,8 +377,7 @@ export function generateStrictContract(
         validators.push(`zValidator('json', ${op.bodySymbol})`);
       }
 
-      const validatorArgs =
-        validators.length > 0 ? `, ${validators.join(", ")}` : "";
+      const validatorArgs = validators.length > 0 ? `, ${validators.join(', ')}` : '';
       const methodCall = `app.${op.method}('${op.path}'${validatorArgs}, async (c) => {`;
 
       const reqArgProps: string[] = [];
@@ -420,7 +395,7 @@ export function generateStrictContract(
       if (reqArgProps.length > 0) {
         handlerCall =
           `    const result = await h.${op.operationId}({\n` +
-          `${reqArgProps.join("\n")}\n` +
+          `${reqArgProps.join('\n')}\n` +
           `    });`;
       } else {
         handlerCall = `    const result = await h.${op.operationId}();`;
@@ -433,7 +408,7 @@ export function generateStrictContract(
         `  });`
       );
     })
-    .join("\n");
+    .join('\n');
 
   const manualConst =
     manual.length > 0
@@ -443,9 +418,9 @@ export function generateStrictContract(
             (op) =>
               `  { operationId: '${op.operationId}', path: '${op.path}', method: '${op.method}' },`,
           )
-          .join("\n") +
+          .join('\n') +
         `\n] as const;\n`
-      : "";
+      : '';
 
   return (
     `// GENERATED — DO NOT EDIT — run \`pnpm openapi:codegen\`\n` +

@@ -78,11 +78,8 @@ export function createClient(defaultBaseUrl: string): {
    * @param options - Optional RequestInit (method, headers, body, signal, etc.).
    * @returns Discriminated-union response wrapper: { data: T, status, headers }.
    */
-  async function customInstance<T>(
-    url: string,
-    options?: RequestInit,
-  ): Promise<T> {
-    const fullUrl = baseUrl.replace(/\/$/, "") + "/" + url.replace(/^\//, "");
+  async function customInstance<T>(url: string, options?: RequestInit): Promise<T> {
+    const fullUrl = baseUrl.replace(/\/$/, '') + '/' + url.replace(/^\//, '');
 
     let response: Response;
 
@@ -110,14 +107,11 @@ export function createClient(defaultBaseUrl: string): {
       }
       throw new Error(
         `HTTP ${response.status}: ${response.statusText}` +
-          (body !== null ? ` — ${JSON.stringify(body)}` : ""),
+          (body !== null ? ` — ${JSON.stringify(body)}` : ''),
       );
     }
 
-    if (
-      response.status === 204 ||
-      response.headers.get("content-length") === "0"
-    ) {
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
       return {
         data: undefined,
         status: response.status,
