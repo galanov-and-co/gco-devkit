@@ -144,7 +144,11 @@ function parseSeoConfigLocales(
   label: string,
 ): { defaultLocale: string; overrideLocales: string[] } {
   const defaultMatch = /defaultLocale:\s*'([^']+)'/.exec(source);
-  const overridesMatch = /overrides:\s*\{([\s\S]*?)\n\s*\},\s*\n\s*\},/m.exec(source);
+  // Prettier keeps a single-locale scaffold's empty map inline (`overrides:
+  // {},`) and expands a populated map over multiple lines. Match both shapes;
+  // requiring a newline before the overrides close made every default scaffold
+  // look as though it had lost its manifest-derived SEO declaration.
+  const overridesMatch = /overrides:\s*\{([\s\S]*?)\},\s*\n\s*\},/m.exec(source);
   if (!defaultMatch || !overridesMatch) {
     throw new Error(`${label}: SEO threshold config is not derived from the locale manifest`);
   }
@@ -469,6 +473,23 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
     expect(auditDockerInstallInputs(invertedDockerfile, componentPath)).toEqual({
       installStages: ['base', 'build'],
       violations: ['base: pnpm install precedes project and messages'],
+    });
+  });
+
+  it('the SEO locale parser accepts Prettier canonical empty overrides', () => {
+    const singleLocaleConfig = `
+      export const defaultConfig = {
+        defaultLocale: 'en',
+        thresholds: {
+          default: DEFAULT_SEO_THRESHOLDS,
+          overrides: {},
+        },
+      };
+    `;
+
+    expect(parseSeoConfigLocales(singleLocaleConfig, 'single-locale fixture')).toEqual({
+      defaultLocale: 'en',
+      overrideLocales: [],
     });
   });
 });
