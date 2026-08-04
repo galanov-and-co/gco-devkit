@@ -29,6 +29,8 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,
+  acceptanceLiveStackTimeoutMs,
   cleanupDir,
   copyScaffold,
   countEslintFiles,
@@ -240,6 +242,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
   let scaffold: GeneratedScaffold;
   let workspaceCopy: string;
   let liveProject: string | undefined;
+  const liveStackTimeoutMs = acceptanceLiveStackTimeoutMs();
 
   beforeAll(async () => {
     if (skip) return;
@@ -258,8 +261,8 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
     // stack even if `startLiveStack` throws.
     liveProject = liveStackProjectName(scaffold.projectDir);
     await prepareLiveStack(scaffold.projectDir);
-    await startLiveStack(scaffold.projectDir, { timeoutMs: 10 * 60_000 });
-  }, 15 * 60_000);
+    await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
+  }, liveStackTimeoutMs + ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS);
 
   afterAll(async () => {
     if (liveProject) {
