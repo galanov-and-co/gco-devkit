@@ -268,6 +268,30 @@ describe('addComponent — a second frontend rebases the first', () => {
     expect(await readText(smokePath)).toContain("page.goto('/en/')");
   }, 120_000);
 
+  it('reports a generated wrangler.toml whose root route becomes stale after rebase', async () => {
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: path.join(tmpDir, 'app'),
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const projectRoot = path.join(tmpDir, 'app');
+    const wranglerPath = path.join(projectRoot, 'frontend', 'main', 'wrangler.toml');
+    await writeFile(wranglerPath, 'run_worker_first = ["/"]\n', 'utf-8');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot });
+
+    expect(result.staleAfterRebase).toContain('frontend/main/wrangler.toml');
+    // Reported rather than rewritten: its content is derived by the user's mode
+    // switch and the CLI must not silently replace a checked-in deployment file.
+    expect(await readText(wranglerPath)).toContain('run_worker_first = ["/"]');
+  }, 120_000);
+
   it('reports nothing stale when nothing was rebased', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });

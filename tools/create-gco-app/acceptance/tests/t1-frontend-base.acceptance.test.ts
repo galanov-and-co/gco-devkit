@@ -143,6 +143,25 @@ async function assertFrontendBase(
   const vrt = await read(scaffold, frontend.dir, 'tests', 'vrt', 'home.vrt.test.ts');
   expect(vrt, `${label}: VRT home goto`).toContain(`page.goto('${localeServing}')`);
 
+  const workerFirst =
+    expected.base === '/'
+      ? 'run_worker_first = ["/"]'
+      : `run_worker_first = ["${expected.base}", "${expected.base}/"]`;
+  for (const template of ['wrangler.static.template.toml', 'wrangler.template.toml']) {
+    const wrangler = await read(
+      scaffold,
+      frontend.dir,
+      'src',
+      'config',
+      'templates',
+      template,
+    );
+    expect(wrangler, `${label}: ${template} exact component-root routes`).toContain(workerFirst);
+    expect(wrangler, `${label}: ${template} must not intercept localized assets`).not.toContain(
+      '/*',
+    );
+  }
+
   return actual;
 }
 
@@ -211,9 +230,14 @@ describe('T1 — frontend base follows the frontend count, in lockstep with outD
       const scaffold = created.get(scenario.slug)!;
       const smoke = await read(scaffold, 'e2e', 'smoke.e2e.test.ts');
       const first = frontends[0]!;
-      const expected =
-        frontends.length === 1 ? "page.goto('/en/')" : `page.goto('/${first.name}/en/')`;
-      expect(smoke, `${scenario.slug}: e2e smoke goto`).toContain(expected);
+      const root = frontends.length === 1 ? '/' : `/${first.name}/`;
+      const home = `${root}en/`;
+      expect(smoke, `${scenario.slug}: e2e smoke enters the localized home`).toContain(
+        `page.goto('${home}')`,
+      );
+      expect(smoke, `${scenario.slug}: local Astro smoke must not expect edge routing`).not.toContain(
+        `page.goto('${root}')`,
+      );
     }
   });
 });

@@ -6,7 +6,6 @@
  * 1. The rendered output contains no unprocessed template tags (<%)
  * 2. Key parameterized values appear in the output
  */
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
@@ -309,65 +308,6 @@ describe('frontend component templates', () => {
     // point every translated page at the default locale.
     expect(output).toContain('Astro.originPathname');
     expect(output).not.toContain('new URL(Astro.url.pathname, Astro.site)');
-  });
-
-  /**
-   * The root stub is a document root too, and the scaffolder is what renders it.
-   *
-   * Its RTL script list is a copy of `RTL_SCRIPTS` in the template tree's
-   * `src/i18n/document-locale.ts` — unavoidably, since one is Node-at-scaffold-time
-   * and the other browser-at-request-time and neither can import the other. The
-   * third assertion is what stops the copy drifting: it compares the two lists as
-   * TEXT, which is the only comparison available across that boundary.
-   */
-  it('renders public/index.html.eta with a derived dir, in lockstep with document-locale.ts', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/public/index.html.eta');
-
-    const rtl = await renderTemplate(tplPath, {
-      ...fixtureContext,
-      componentName: 'main',
-      i18n: { defaultLocale: 'ar', locales: ['ar', 'en'] },
-    });
-    assertNoUnprocessedTags(rtl, 'components/frontend/public/index.html.eta');
-    expect(rtl).toContain('<html lang="ar" dir="rtl">');
-
-    const ltr = await renderTemplate(tplPath, {
-      ...fixtureContext,
-      componentName: 'main',
-      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
-    });
-    assertNoUnprocessedTags(ltr, 'components/frontend/public/index.html.eta');
-    expect(ltr).toContain('<html lang="en" dir="ltr">');
-
-    // The stub's own copy is English whatever the root declares — it runs
-    // before any locale is chosen — so it marks itself, and the interpolated
-    // component name gets the bidi isolate `core/rules/i18n.md` §5 requires
-    // around user-supplied text in a differently-directioned sentence.
-    // Anchored to the `<a>`. A bare `toContain('lang="en" dir="ltr"')` passes on
-    // the file's own explanatory comment, which quotes the markup it is
-    // explaining — measured: deleting the attributes left that assertion green.
-    expect(rtl).toMatch(/<a[^>]*\slang="en"[^>]*\sdir="ltr"/);
-    expect(rtl).toContain('<bdi>main</bdi>');
-
-    // Drift guard. Both files spell the set as a bracketed list of quoted
-    // four-letter script codes, so one extractor reads both.
-    const scriptCodes = (source: string): string[] =>
-      [...source.matchAll(/'([A-Z][a-z]{3})'/g)].map((match) => match[1] ?? '').sort();
-
-    const templateSource = await readFile(tplPath, 'utf-8');
-    const moduleSource = await readFile(
-      path.join(TEMPLATES_DIR, 'components/frontend/src/i18n/document-locale.ts'),
-      'utf-8',
-    );
-    const fromTemplate = scriptCodes(templateSource.slice(0, templateSource.indexOf('<!doctype')));
-    const fromModule = scriptCodes(
-      moduleSource.slice(moduleSource.indexOf('const RTL_SCRIPTS'), moduleSource.indexOf(']);')),
-    );
-
-    // Denominator: without it, two extractors that both matched nothing would
-    // agree, and the guard would pass while guarding nothing.
-    expect(fromModule.length).toBeGreaterThan(5);
-    expect(fromTemplate).toEqual(fromModule);
   });
 
   it('renders frontend ci.yml.eta with component name and path', async () => {

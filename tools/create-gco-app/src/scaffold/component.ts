@@ -195,6 +195,9 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'playwright.vrt.config.ts.eta',
   'psi.config.json.eta',
   'public/robots.txt.eta',
+  'src/config/templates/wrangler.static.template.toml.eta',
+  'src/config/templates/wrangler.template.toml.eta',
+  'src/locale-router.ts.eta',
   'tests/vrt/home.vrt.test.ts.eta',
 ];
 
@@ -214,7 +217,6 @@ export const FRONTEND_LOCALE_DEPENDENT_ETA: readonly string[] = [
   'astro.config.ts.eta',
   'project.inlang/settings.json.eta',
   'psi.config.json.eta',
-  'public/index.html.eta',
   'public/site.webmanifest.eta',
   'scripts/seo/seo-validation.config.ts.eta',
   'src/i18n/locales.ts.eta',

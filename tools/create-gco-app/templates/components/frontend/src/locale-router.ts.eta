@@ -1,0 +1,13 @@
+<% const frontendCount = it.components.filter((component) => component.type === 'frontend').length; -%>
+<% const componentRoot = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
+import { DEFAULT_LOCALE, LOCALES } from './i18n/locales.ts';
+import { createLocaleRouter } from './i18n/locale-router.ts';
+
+// The scaffolder renders the same component root used by Astro and Wrangler.
+// Keeping it explicit avoids guessing from request segments: a frontend may
+// itself be named like a locale or like a one-segment asset path.
+export default createLocaleRouter({
+  locales: LOCALES,
+  defaultLocale: DEFAULT_LOCALE,
+  componentRoot: '<%= componentRoot %>',
+});
