@@ -5,7 +5,7 @@
   "configs/playwright": "2.0.1",
   "packages/workers-logging": "2.0.1",
   "packages/eslint-rules": "2.1.0",
-  "packages/i18n": "0.0.0",
+  "packages/i18n": "2.0.1",
   "packages/openapi-toolkit": "2.0.3",
   "tools/start-stack": "2.0.1",
   "tools/check-stale-overrides": "2.0.1",
