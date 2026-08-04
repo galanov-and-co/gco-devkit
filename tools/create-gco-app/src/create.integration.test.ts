@@ -313,6 +313,13 @@ describe('createProject — full create (all component types)', () => {
     expect(
       await fileExists(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts')),
     ).toBe(true);
+    const smoke = await readFile(
+      path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'),
+      'utf8',
+    );
+    expect(smoke).toContain(
+      "test.skip('no HTTP components selected for smoke coverage', () => undefined);",
+    );
   });
 
   it('creates frontend/main/ directory', async () => {
@@ -680,6 +687,28 @@ describe('createProject — frontend ported parity files', () => {
 // ─── 2. Frontend-only create ──────────────────────────────────────────────────
 
 describe('createProject — frontend-only', () => {
+  it('renders the single smoke test without a trailing blank line', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'frontend-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const smoke = await readFile(
+      path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'),
+      'utf8',
+    );
+    expect(smoke).not.toMatch(/\n\n$/);
+  });
+
   it('creates frontend directory but no edge/ or server/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1159,7 +1188,21 @@ describe('createProject — single compose.yaml', () => {
     expect(services['migrate-ready']).toBeDefined();
     const workerService = services['worker-api'] as Record<string, unknown>;
     const dependsOn = workerService['depends_on'] as Record<string, unknown>;
-    expect(dependsOn['migrate-ready']).toBeDefined();
+    expect(dependsOn['worker-d1-ready-api']).toBeDefined();
+    expect(workerService['volumes']).toEqual(['wrangler-state-api:/app/edge/.wrangler']);
+    expect(services['worker-d1-migrate-api-db']).toBeDefined();
+    expect(services['worker-d1-ready-api']).toBeDefined();
+    // Compose `up --wait` needs a Worker readiness signal, not merely a
+    // running Wrangler process. Probe the same unstripped route Hono serves;
+    // Traefik only becomes relevant after this direct-container check is green.
+    const healthcheck = workerService['healthcheck'] as Record<string, unknown>;
+    expect(healthcheck['test']).toEqual([
+      'CMD',
+      'node',
+      '-e',
+      "fetch('http://127.0.0.1:8787/edge/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+    ]);
+    expect(healthcheck['retries']).toBe(12);
     const migrateReadyDependsOn = (services['migrate-ready'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
     expect(migrateReadyDependsOn['d1-migrate-db']).toBeDefined();
     expect(parsed['include']).toBeUndefined();
@@ -1212,6 +1255,7 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const volumes = parsed['volumes'] as Record<string, unknown>;
     expect(volumes['wrangler-state']).toBeDefined();
+    expect(volumes['wrangler-state-api']).toBeDefined();
     // Stateless go (no postgres binding): no pgdata volume.
     expect(volumes['pgdata-dev']).toBeUndefined();
   });

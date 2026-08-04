@@ -209,6 +209,7 @@ export {
   countTestsForFile,
   golangciLintRan,
   countPlaywrightTests,
+  playwrightTestFailed,
   parseLicenseViolations,
   licenseResolutionRan,
   looksLikeLicenseNetworkFailure,

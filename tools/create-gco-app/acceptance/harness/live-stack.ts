@@ -565,9 +565,58 @@ export async function startLiveStack(
     { cwd: projectDir, timeoutMs },
   );
   if (result.exitCode !== 0) {
+    // `docker compose up --wait` reports only the service lifecycle in its
+    // own failure output (for example, "postgres-migrate-main ... exit 1").
+    // The actionable error is in the one-shot service's container log, so
+    // collect it before the caller's `afterAll` tears the partially started
+    // project down. Diagnostics must never mask the original `up` failure.
+    const diagnosticArgs = [
+      'compose',
+      '-p',
+      projectName,
+      '-f',
+      'compose.yaml',
+      '-f',
+      'compose.acceptance.yaml',
+    ];
+    const [status, logs] = await Promise.allSettled([
+      runCapture('docker', [...diagnosticArgs, 'ps', '--all'], {
+        cwd: projectDir,
+        timeoutMs: 30_000,
+      }),
+      runCapture(
+        'docker',
+        [
+          ...diagnosticArgs,
+          'logs',
+          '--no-color',
+          '--tail',
+          '200',
+          'd1-migrate-main',
+          'd1-migrate-audit',
+          'postgres-migrate-main',
+          'postgres-migrate-analytics',
+        ],
+        { cwd: projectDir, timeoutMs: 30_000 },
+      ),
+    ]);
+    const formatDiagnostic = (
+      label: string,
+      capture: PromiseSettledResult<Awaited<ReturnType<typeof runCapture>>>,
+      tail: number,
+    ): string => {
+      if (capture.status === 'rejected') {
+        const reason =
+          capture.reason instanceof Error ? capture.reason.message : String(capture.reason);
+        return `${label} capture failed: ${reason}`;
+      }
+      return `${label} (exit ${capture.value.exitCode}):\n${capture.value.output.slice(-tail)}`;
+    };
     throw new Error(
       `live-stack: docker compose up failed in ${projectDir} ` +
-        `(exit ${result.exitCode}):\n${result.output.slice(-3000)}`,
+        `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
+        `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
+        formatDiagnostic('migration logs --tail 200', logs, 12_000),
     );
   }
   return { projectName };

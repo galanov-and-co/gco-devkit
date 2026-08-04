@@ -163,6 +163,14 @@ describe('createProject — mobile component', () => {
     expect(await fileExists(path.join(base, 'eslint.config.mjs.eta'))).toBe(false);
   });
 
+  it('makes the linked i18n package visible to Metro outside the generated workspace', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const metro = await readText(path.join(targetDir, 'mobile', 'app', 'metro.config.js'));
+
+    expect(metro).toContain("require.resolve('@galanov-and-co/i18n')");
+    expect(metro).toContain('config.watchFolders = [monorepoRoot, i18nPackageRoot]');
+  });
+
   it('joins the pnpm workspace as a package member', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {

@@ -6,11 +6,18 @@ const { withUniwindConfig } = require('uniwind/metro');
 
 const projectRoot = __dirname;
 const monorepoRoot = path.resolve(projectRoot, '../..');
+// `use-local-deps` installs this package as a `link:` whose real target is the
+// devkit checkout, outside the generated monorepo. Metro requires symlink
+// targets to be visible through `watchFolders`; otherwise the package root can
+// resolve in Node/TypeScript while its exported React Native polyfill fails
+// only at bundle time. For a normal registry install this resolves inside the
+// monorepo's pnpm store and is a harmless duplicate root.
+const i18nPackageRoot = path.resolve(require.resolve('@galanov-and-co/i18n'), '../..');
 
 const config = getDefaultConfig(projectRoot);
 
 // 1. Watch all files within the monorepo.
-config.watchFolders = [monorepoRoot];
+config.watchFolders = [monorepoRoot, i18nPackageRoot];
 
 // 2. Resolve packages from the app's own store AND the workspace root store
 //    (pnpm hoists shared deps to the root `node_modules`).

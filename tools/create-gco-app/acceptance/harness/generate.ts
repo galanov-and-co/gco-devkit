@@ -33,6 +33,7 @@ import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
 import { mirrorOverridesToWorkspace } from './local-deps.js';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
+import { acceptanceMinimumReleaseAge } from './maturity-gate.js';
 
 // Re-exported so the harness barrel and its existing consumers are unchanged.
 // The definition lives in `devkit-root.js` because the devkit-only tests that
@@ -138,9 +139,11 @@ async function runLockfileOnly(projectDir: string): Promise<void> {
  * `ERR_PNPM_NO_MATURE_MATCHING_VERSION` during lockfile resolution / frozen
  * install, aborting the whole run (globalSetup) before a single test executes.
  *
- * So: in the throwaway ONLY, zero the gate (`minimumReleaseAge: 0`) before
- * install. The template's value is unchanged; unit/snapshot tests assert the
- * template directly and never route through this generation path.
+ * So: in the throwaway ONLY, default the gate to zero before install. A frozen
+ * run may set `GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE` to a small nonzero number
+ * of minutes when a just-published registry release is itself broken. The
+ * template's value is unchanged; unit/snapshot tests assert the template
+ * directly and never route through this generation path.
  *
  * WHAT THIS COSTS — read before citing an acceptance run as evidence. A gate
  * trip here is NOT necessarily "a transient environment failure, not a scaffold
@@ -166,9 +169,10 @@ async function relaxMaturityGate(projectDir: string): Promise<void> {
   } catch {
     return; // no workspace file (shouldn't happen) — nothing to relax.
   }
+  const age = acceptanceMinimumReleaseAge();
   const relaxed = content.replace(
     /^(\s*)minimumReleaseAge:\s*\d+\s*$/m,
-    '$1minimumReleaseAge: 0',
+    `$1minimumReleaseAge: ${age}`,
   );
   if (relaxed !== content) await writeFile(wsPath, relaxed, 'utf-8');
 }

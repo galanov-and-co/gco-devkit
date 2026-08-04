@@ -209,7 +209,10 @@ export function countTestsForFile(
  * report parses.
  */
 export function countPlaywrightTests(result: CommandResult): number {
-  const parsed = extractJson(result.stdout);
+  // Playwright's JSON reporter has moved its report between stdout and stderr
+  // across releases. `output` preserves their emission order, so it is the
+  // only stream that reliably contains the report from the live smoke run.
+  const parsed = extractPlaywrightReport(result.output);
   if (!parsed || typeof parsed !== 'object') return 0;
   // Playwright JSON: { suites: [ { specs: [ { tests: [...] } ], suites:[...] } ] }
   let count = 0;
@@ -236,6 +239,107 @@ export function countPlaywrightTests(result: CommandResult): number {
     if (typeof expected === 'number') count = expected;
   }
   return count;
+}
+
+/**
+ * Return whether a named Playwright spec has a failed attempt in its JSON
+ * report. Used by the live negative to prove that the intentionally broken
+ * worker health probe — rather than startup or runner fallout — caused red.
+ */
+export function playwrightTestFailed(
+  result: CommandResult,
+  title: string,
+): boolean {
+  const parsed = extractPlaywrightReport(result.output);
+  if (!parsed || typeof parsed !== 'object') return false;
+
+  const walkSuites = (suites: unknown): boolean => {
+    if (!Array.isArray(suites)) return false;
+    for (const suite of suites) {
+      if (!suite || typeof suite !== 'object') continue;
+      const specs = (suite as { specs?: unknown }).specs;
+      if (Array.isArray(specs)) {
+        for (const spec of specs) {
+          if (!spec || typeof spec !== 'object') continue;
+          if ((spec as { title?: unknown }).title !== title) continue;
+          const tests = (spec as { tests?: unknown }).tests;
+          if (!Array.isArray(tests)) continue;
+          for (const test of tests) {
+            if (!test || typeof test !== 'object') continue;
+            const results = (test as { results?: unknown }).results;
+            if (
+              Array.isArray(results) &&
+              results.some(
+                (attempt) =>
+                  attempt &&
+                  typeof attempt === 'object' &&
+                  (attempt as { status?: unknown }).status === 'failed',
+              )
+            ) {
+              return true;
+            }
+          }
+        }
+      }
+      if (walkSuites((suite as { suites?: unknown }).suites)) return true;
+    }
+    return false;
+  };
+
+  return walkSuites((parsed as { suites?: unknown }).suites);
+}
+
+/**
+ * Find Playwright's report in mixed command output. Docker/Corepack can print
+ * JSON of their own before Playwright does, so generic "first JSON object"
+ * extraction is deliberately not safe here. A Playwright report is selected
+ * only when it carries Playwright's numeric final `stats.expected`. A generic
+ * tool can emit a top-level `suites` array too, so that shape alone is not a
+ * safe fallback.
+ */
+function extractPlaywrightReport(text: string): Record<string, unknown> | undefined {
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    const candidate = parseBalancedJsonObject(text, start);
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+    const report = candidate as Record<string, unknown>;
+    const stats = report['stats'];
+    if (
+      stats &&
+      typeof stats === 'object' &&
+      typeof (stats as { expected?: unknown }).expected === 'number'
+    ) {
+      return report;
+    }
+  }
+  return undefined;
+}
+
+function parseBalancedJsonObject(text: string, start: number): unknown {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, index + 1));
+        } catch {
+          return undefined;
+        }
+      }
+    }
+  }
+  return undefined;
 }
 
 // ─── scan:osv licence gate: violation-table parsing ──────────────────────────

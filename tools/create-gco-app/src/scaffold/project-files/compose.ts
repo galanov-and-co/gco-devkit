@@ -152,18 +152,13 @@ function buildFrontendService(component: Component): Record<string, unknown> {
 
 function buildWorkerService(
   component: Component,
-  hasMigrateReady: boolean,
-  bindsD1: boolean,
+  d1ReadyKey: string | undefined,
 ): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
-  // D1-bound workers persist to the SHARED `/app/edge/.wrangler` path so they
-  // read the local D1 state the d1-migrate service writes there (F1). A worker
-  // with no D1 keeps a per-worker subpath so its KV/R2/secrets don't clobber
-  // siblings. wrangler `--persist-to` is one dir for ALL of a process's local
-  // state, so D1 sharing forces the whole dir to be shared.
-  const persistMount = bindsD1
-    ? 'wrangler-state:/app/edge/.wrangler'
-    : `wrangler-state:/app/edge/.wrangler/${component.name}`;
+  // A workerd process owns its complete Miniflare SQLite state directory.
+  // Sharing it makes concurrent workers corrupt/lock each other, even when
+  // they bind different D1 databases.
+  const persistMount = `wrangler-state-${component.name}:/app/edge/.wrangler`;
   const service: Record<string, unknown> = {
     build: buildWithNpmrcSecret({
       context: '.',
@@ -175,6 +170,22 @@ function buildWorkerService(
       `traefik.http.routers.${routerKey}.rule=PathPrefix(\`/edge/${component.name}\`)`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=8787`,
     ],
+    // `docker compose up --wait` only waits for a container to start unless
+    // it has a healthcheck. Wrangler starts asynchronously, so without this
+    // the live e2e smoke test can reach Traefik before the Worker accepts its
+    // own `/edge/<name>/health` route.
+    healthcheck: {
+      test: [
+        'CMD',
+        'node',
+        '-e',
+        `fetch('http://127.0.0.1:8787/edge/${component.name}/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`,
+      ],
+      interval: '5s',
+      timeout: '3s',
+      retries: 12,
+      start_period: '10s',
+    },
     volumes: [persistMount],
     develop: {
       watch: [
@@ -191,11 +202,43 @@ function buildWorkerService(
     },
   };
 
-  if (hasMigrateReady) {
-    service['depends_on'] = { 'migrate-ready': { condition: 'service_completed_successfully' } };
+  if (d1ReadyKey) {
+    service['depends_on'] = { [d1ReadyKey]: { condition: 'service_completed_successfully' } };
   }
 
   return service;
+}
+
+/** Add per-worker D1 migrations: each state volume is mutated by one init chain. */
+function ensureWorkerD1Migrations(
+  services: yaml.YAMLMap,
+  volumes: yaml.YAMLMap,
+  component: Component,
+  allDatabases: DatabaseResource[],
+): string | undefined {
+  const databases = (component.databases ?? [])
+    .map((name) => allDatabases.find((db) => db.type === 'd1' && db.name === name))
+    .filter((db): db is DatabaseResource => db !== undefined);
+  const stateVolume = `wrangler-state-${component.name}`;
+  if (!serviceKeyExists(volumes, stateVolume)) {
+    volumes.add(new yaml.Pair(new yaml.Scalar(stateVolume), new yaml.Scalar(null)));
+  }
+  if (databases.length === 0) return undefined;
+
+  let previous: string | undefined;
+  for (const db of databases) {
+    const key = `worker-d1-migrate-${component.name}-${db.name}`;
+    if (!serviceKeyExists(services, key)) {
+      services.add(new yaml.Pair(new yaml.Scalar(key), toNode(buildD1MigrateService(db, previous, stateVolume))));
+    }
+    previous = key;
+  }
+  const readyKey = `worker-d1-ready-${component.name}`;
+  const ready = buildMigrateBarrierService(databases.map((db) => `worker-d1-migrate-${component.name}-${db.name}`));
+  const index = services.items.findIndex((pair) => getMapKey(pair) === readyKey);
+  if (index >= 0) services.items[index] = new yaml.Pair(new yaml.Scalar(readyKey), toNode(ready));
+  else services.add(new yaml.Pair(new yaml.Scalar(readyKey), toNode(ready)));
+  return readyKey;
 }
 
 interface BackendServiceOptions {
@@ -360,17 +403,25 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
   }
 }
 
-function buildD1MigrateService(db: DatabaseResource): Record<string, unknown> {
-  return {
+function buildD1MigrateService(
+  db: DatabaseResource,
+  previousD1MigrateKey: string | undefined,
+  stateVolume = 'wrangler-state',
+): Record<string, unknown> {
+  const service: Record<string, unknown> = {
     build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${db.path}/Dockerfile`,
     }),
-    // Shared D1 persist dir (F1): the d1-migrate container writes local D1
-    // state here and every worker bound to a D1 mounts the same path, so
-    // migrations applied here are visible to those workers at runtime.
-    volumes: ['wrangler-state:/app/edge/.wrangler'],
+    // This chain has exclusive ownership of its Miniflare SQLite state dir.
+    volumes: [`${stateVolume}:/app/edge/.wrangler`],
   };
+  if (previousD1MigrateKey) {
+    service['depends_on'] = {
+      [previousD1MigrateKey]: { condition: 'service_completed_successfully' },
+    };
+  }
+  return service;
 }
 
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {
@@ -479,9 +530,6 @@ export async function updateCompose(
     }
 
     case 'worker': {
-      if (!serviceKeyExists(volumes, 'wrangler-state')) {
-        volumes.add(new yaml.Pair(new yaml.Scalar('wrangler-state'), new yaml.Scalar(null)));
-      }
       if (!serviceKeyExists(services, serviceKey)) {
         const allMigrateKeys = [
           ...findServicesByPrefix(services, 'd1-migrate-'),
@@ -492,16 +540,11 @@ export async function updateCompose(
             ensureMigrateBarrier(services, key);
           }
         }
-        const hasMigrateReady = serviceKeyExists(services, 'migrate-ready');
-        // A worker that binds ≥1 D1 shares the wrangler-state persist path
-        // with the d1-migrate service(s) so it reads migrated D1 state (F1).
-        const bindsD1 = (component.databases ?? []).some((dbName) =>
-          allDatabases.some((d) => d.type === 'd1' && d.name === dbName),
-        );
+        const d1ReadyKey = ensureWorkerD1Migrations(services, volumes, component, allDatabases);
         services.add(
           new yaml.Pair(
             new yaml.Scalar(serviceKey),
-            toNode(buildWorkerService(component, hasMigrateReady, bindsD1)),
+            toNode(buildWorkerService(component, d1ReadyKey)),
           ),
         );
       }
@@ -595,6 +638,15 @@ export async function updateComposeForComponent(
     } else {
       services.add(new yaml.Pair(new yaml.Scalar(serviceKey), fresh));
     }
+  } else if (component.type === 'worker') {
+    const d1ReadyKey = ensureWorkerD1Migrations(services, volumes, component, allDatabases);
+    const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
+    const fresh = toNode(buildWorkerService(component, d1ReadyKey));
+    if (idx >= 0) {
+      services.items[idx] = new yaml.Pair(new yaml.Scalar(serviceKey), fresh);
+    } else {
+      services.add(new yaml.Pair(new yaml.Scalar(serviceKey), fresh));
+    }
   }
 
   await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
@@ -621,7 +673,14 @@ export async function updateComposeForDatabase(
     }
     const migrateKey = `d1-migrate-${db.name}`;
     if (!serviceKeyExists(services, migrateKey)) {
-      services.add(new yaml.Pair(new yaml.Scalar(migrateKey), toNode(buildD1MigrateService(db))));
+      const existingD1Migrations = findServicesByPrefix(services, 'd1-migrate-');
+      const previousD1MigrateKey = existingD1Migrations[existingD1Migrations.length - 1];
+      services.add(
+        new yaml.Pair(
+          new yaml.Scalar(migrateKey),
+          toNode(buildD1MigrateService(db, previousD1MigrateKey)),
+        ),
+      );
     }
     const wasFirstMigrate = !serviceKeyExists(services, 'migrate-ready');
     ensureMigrateBarrier(services, migrateKey);

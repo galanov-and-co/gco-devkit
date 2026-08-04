@@ -26,6 +26,7 @@
  */
 
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
@@ -35,6 +36,7 @@ import {
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
+  playwrightTestFailed,
   prepareLiveStack,
   requireCapabilities,
   requireTier,
@@ -59,6 +61,46 @@ function e2eScript(
     cwd: path.join(scaffold.projectDir, 'e2e'),
     timeout,
   });
+}
+
+/**
+ * Wait until the restarted Worker accepts an HTTP request, regardless of the
+ * response status. The Phase-3 mutation deliberately turns `/health` into a
+ * 404, so Compose health waiting would reject the very state this test needs.
+ */
+async function waitForBrokenWorkerToStart(
+  projectDir: string,
+  projectName: string,
+): Promise<void> {
+  let lastOutput = '';
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const probe = await runCommand(
+      'docker',
+      [
+        'compose',
+        '-p',
+        projectName,
+        '-f',
+        'compose.yaml',
+        '-f',
+        'compose.acceptance.yaml',
+        'exec',
+        '-T',
+        'worker-api',
+        'node',
+        '-e',
+        "fetch('http://127.0.0.1:8787/edge/api/health').then(() => process.exit(0)).catch(() => process.exit(1))",
+      ],
+      { cwd: projectDir, timeout: 10_000 },
+    );
+    if (probe.exitCode === 0) return;
+    lastOutput = probe.output;
+    await delay(2_000);
+  }
+  throw new Error(
+    'worker-api did not begin serving HTTP after its negative rebuild:\n' +
+      lastOutput.slice(-2000),
+  );
 }
 
 describe('T3 — e2e package checks (full-multi-stack) [T3]', () => {
@@ -282,7 +324,6 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
           'up',
           '-d',
           '--build',
-          '--wait',
           'worker-api',
         ],
         {
@@ -294,6 +335,12 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         rebuild.exitCode,
         'worker-api rebuild failed:\n' + rebuild.output.slice(-2000),
       ).toBe(0);
+      // The intentionally broken route makes worker-api's healthcheck fail,
+      // so `docker compose up --wait` cannot be used for this negative. Wait
+      // only for an HTTP response (including the expected 404) before running
+      // Playwright; the reporter assertion below proves the named route probe,
+      // not a startup race, is what failed.
+      await waitForBrokenWorkerToStart(scaffold.projectDir, liveProject!);
 
       const result = await runCommand(
         'pnpm',
@@ -314,8 +361,13 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
       expect(
         result.exitCode,
         'live smoke run must FAIL when the worker /health endpoint is ' +
-          'broken:\n' + result.output.slice(-3000),
+        'broken:\n' + result.output.slice(-3000),
       ).not.toBe(0);
+      expect(
+        playwrightTestFailed(result, 'worker health endpoint responds @smoke'),
+        'the worker health smoke test must be the failing Playwright spec:\n' +
+          result.output.slice(-3000),
+      ).toBe(true);
     },
     18 * 60_000,
   );

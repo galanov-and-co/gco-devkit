@@ -57,13 +57,8 @@ RUN mkdir -p <%= wranglerPersistDir %> && \
 
 USER node
 
-<% if (boundD1s.length > 0) { -%>
-# This worker binds ≥1 D1, so `--persist-to` is the SHARED wrangler-state path
-# (`wrangler-state:/app/edge/.wrangler` in compose.yaml). The d1-migrate service
-# writes local D1 state there, so this worker reads migrated data (F1).
-<% } else { -%>
-# This worker binds no D1, so `--persist-to` is its per-worker subpath of the
-# shared wrangler-state volume (`wrangler-state:/app/edge/.wrangler/<name>`) —
-# isolated miniflare state (KV/R2/secrets) without clobbering siblings.
-<% } -%>
+# Every worker gets its own `wrangler-state-<name>` volume at this path. For
+# D1-bound workers, a serial per-worker migration chain populates that same
+# volume before Wrangler starts; no two long-running workerd processes share
+# Miniflare's SQLite state.
 CMD ["pnpm", "wrangler", "dev", "--local", "--ip", "0.0.0.0", "--persist-to", "<%= wranglerPersistDir %>"]

@@ -16,20 +16,18 @@ test('frontend home page responds @smoke', async ({ page }) => {
   await page.goto('<%= frontendHome %>');
   await expect(page.getByRole('heading', { name: '<%= frontend.name %>' })).toBeVisible();
 });
-
 <% } -%>
 <% if (backend) { -%>
-test('backend health endpoint responds @smoke', async ({ request }) => {
+<%= frontend ? '\n' : '' %>test('backend health endpoint responds @smoke', async ({ request }) => {
   const response = await request.get('/api/<%= backend.name %>/health');
   expect(response.ok()).toBe(true);
 
   const body = (await response.json()) as { status?: unknown };
   expect(body.status).toBeDefined();
 });
-
 <% } -%>
 <% if (worker) { -%>
-test('worker health endpoint responds @smoke', async ({ request }) => {
+<%= frontend || backend ? '\n' : '' %>test('worker health endpoint responds @smoke', async ({ request }) => {
   const response = await request.get('/edge/<%= worker.name %>/health');
   expect(response.ok()).toBe(true);
 
@@ -38,5 +36,5 @@ test('worker health endpoint responds @smoke', async ({ request }) => {
 });
 <% } -%>
 <% if (!hasHttpComponent) { -%>
-test.skip('no HTTP components selected for smoke coverage', () => {});
+test.skip('no HTTP components selected for smoke coverage', () => undefined);
 <% } -%>

@@ -21,7 +21,9 @@
  *  - one `<type>-<name>` service per component: `frontend-<n>`, `worker-<n>`,
  *    `go-<n>`.
  *  - per D1 database: `d1-migrate-<db>`, plus a single shared `migrate-ready`
- *    barrier when ≥1 D1 OR ≥1 postgres exists.
+ *    barrier when ≥1 D1 OR ≥1 postgres exists. When exactly one D1 makes a
+ *    Worker binding unambiguous, that Worker also gets its worker-scoped
+ *    `worker-d1-migrate-<worker>-<db>` and `worker-d1-ready-<worker>` services.
  *  - per postgres database: `postgres-<db>` + `postgres-migrate-<db>`, plus the
  *    shared `migrate-ready` barrier.
  * The `pgdata-<db>-dev` entries are top-level VOLUMES, not services, so they
@@ -63,6 +65,12 @@ function expectedServiceKeys(scenario: Scenario): string[] {
 
   for (const db of d1s) {
     keys.add(`d1-migrate-${db.name}`);
+  }
+  if (d1s.length === 1) {
+    for (const worker of scenario.components.filter((c) => c.type === 'worker')) {
+      keys.add(`worker-d1-migrate-${worker.name}-${d1s[0]!.name}`);
+      keys.add(`worker-d1-ready-${worker.name}`);
+    }
   }
   for (const db of postgres) {
     keys.add(`postgres-${db.name}`);
