@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v2.0.1...eslint-rules-v2.1.0) (2026-08-04)
+
+
+### Features
+
+* **packages:** add @galanov-and-co/i18n and the no-hardcoded-user-string lint ([#133](https://github.com/galanov-and-co/gco-devkit/issues/133)) ([411f656](https://github.com/galanov-and-co/gco-devkit/commit/411f6560a9295338cf4a08f462b17a1b9b00cbc6))
+* **scaffolder:** add frontend i18n runtime by default ([#150](https://github.com/galanov-and-co/gco-devkit/issues/150)) ([afaf43f](https://github.com/galanov-and-co/gco-devkit/commit/afaf43f244c1b19e101e2370adafbacf2411f44c))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v1.0.0...eslint-rules-v2.0.1) (2026-07-18)
 
 
