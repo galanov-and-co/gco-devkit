@@ -592,8 +592,11 @@ export async function startLiveStack(
           '--no-color',
           '--tail',
           '200',
-          'd1-migrate-main',
-          'd1-migrate-audit',
+          // The one-shot migration services of the `full-multi-stack` shape.
+          // Its two D1s make every worker binding ambiguous, so no worker
+          // migrates a D1 and no `worker-d1-migrate-*` service exists here —
+          // naming one would make `compose logs` exit non-zero and cost us
+          // the postgres logs too, which is the diagnostic we actually need.
           'postgres-migrate-main',
           'postgres-migrate-analytics',
         ],

@@ -323,17 +323,17 @@ function buildMigrateBarrierService(migrationServiceNames: string[]): Record<str
   };
 }
 
-/** Return true if a service node is an application service that needs to wait for migrations. */
+/**
+ * Return true if a service node is an application service that needs to wait
+ * for the shared `migrate-ready` barrier.
+ *
+ * Workers are deliberately NOT matched here. Each worker owns its own
+ * `wrangler-state-<name>` volume and its own `worker-d1-migrate-*` chain
+ * (`ensureWorkerD1Migrations`), so it depends on `worker-d1-ready-<name>`
+ * rather than on the barrier — and it must not be gated behind an unrelated
+ * postgres migration.
+ */
 function isAppServiceNeedingMigrations(serviceNode: yaml.YAMLMap): boolean {
-  // Worker: any mount whose source is the shared wrangler-state volume.
-  const volumes = serviceNode.get('volumes');
-  if (volumes instanceof yaml.YAMLSeq) {
-    for (const item of volumes.items) {
-      if (item instanceof yaml.Scalar && String(item.value).startsWith('wrangler-state:')) {
-        return true;
-      }
-    }
-  }
   // Go backend with a bound postgres: has DB_PRIMARY_URL environment variable.
   const env = serviceNode.get('environment');
   if (env instanceof yaml.YAMLMap) {
@@ -378,7 +378,8 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
   for (const pair of services.items) {
     const serviceKey = getMapKey(pair);
     if (
-      serviceKey.startsWith('d1-migrate-') ||
+      serviceKey.startsWith('worker-d1-migrate-') ||
+      serviceKey.startsWith('worker-d1-ready-') ||
       serviceKey.startsWith('postgres-migrate-') ||
       serviceKey.startsWith('postgres-') || // per-DB postgres containers
       serviceKey === 'migrate-ready' ||
@@ -406,7 +407,10 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
 function buildD1MigrateService(
   db: DatabaseResource,
   previousD1MigrateKey: string | undefined,
-  stateVolume = 'wrangler-state',
+  // Required, with no default: the only correct value is the owning worker's
+  // own `wrangler-state-<worker>` volume. A default would silently resurrect
+  // the shared-volume chain that `updateComposeForDatabase` no longer emits.
+  stateVolume: string,
 ): Record<string, unknown> {
   const service: Record<string, unknown> = {
     build: buildWithNpmrcSecret({
@@ -531,10 +535,9 @@ export async function updateCompose(
 
     case 'worker': {
       if (!serviceKeyExists(services, serviceKey)) {
-        const allMigrateKeys = [
-          ...findServicesByPrefix(services, 'd1-migrate-'),
-          ...findServicesByPrefix(services, 'postgres-migrate-'),
-        ];
+        // Postgres only: D1 migrations are per-worker and never join the
+        // shared barrier (`ensureWorkerD1Migrations`).
+        const allMigrateKeys = findServicesByPrefix(services, 'postgres-migrate-');
         if (allMigrateKeys.length > 0) {
           for (const key of allMigrateKeys) {
             ensureMigrateBarrier(services, key);
@@ -568,10 +571,9 @@ export async function updateCompose(
       }
 
       if (!serviceKeyExists(services, serviceKey)) {
-        const allMigrateKeys = [
-          ...findServicesByPrefix(services, 'd1-migrate-'),
-          ...findServicesByPrefix(services, 'postgres-migrate-'),
-        ];
+        // Postgres only: D1 migrations are per-worker and never join the
+        // shared barrier (`ensureWorkerD1Migrations`).
+        const allMigrateKeys = findServicesByPrefix(services, 'postgres-migrate-');
         if (allMigrateKeys.length > 0) {
           for (const key of allMigrateKeys) {
             ensureMigrateBarrier(services, key);
@@ -654,7 +656,7 @@ export async function updateComposeForComponent(
 
 /**
  * Update compose.yaml for a newly added DB resource.
- * - D1: adds `d1-migrate-{name}` service + `wrangler-state` volume
+ * - D1: nothing — the per-worker migration chain owns D1 (see the branch body)
  * - Postgres: adds `postgres-{name}` container + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
  */
 export async function updateComposeForDatabase(
@@ -668,25 +670,17 @@ export async function updateComposeForDatabase(
   ensureNpmrcSecret(doc);
 
   if (db.type === 'd1') {
-    if (!serviceKeyExists(volumes, 'wrangler-state')) {
-      volumes.add(new yaml.Pair(new yaml.Scalar('wrangler-state'), new yaml.Scalar(null)));
-    }
-    const migrateKey = `d1-migrate-${db.name}`;
-    if (!serviceKeyExists(services, migrateKey)) {
-      const existingD1Migrations = findServicesByPrefix(services, 'd1-migrate-');
-      const previousD1MigrateKey = existingD1Migrations[existingD1Migrations.length - 1];
-      services.add(
-        new yaml.Pair(
-          new yaml.Scalar(migrateKey),
-          toNode(buildD1MigrateService(db, previousD1MigrateKey)),
-        ),
-      );
-    }
-    const wasFirstMigrate = !serviceKeyExists(services, 'migrate-ready');
-    ensureMigrateBarrier(services, migrateKey);
-    if (wasFirstMigrate) {
-      addMigrateReadyToAppServices(services);
-    }
+    // Deliberately emits nothing. A D1 database is only ever read by a worker,
+    // and each worker's migrations run in its OWN `worker-d1-migrate-*` chain
+    // against its OWN `wrangler-state-<worker>` volume — see
+    // `ensureWorkerD1Migrations`. A top-level `d1-migrate-<db>` service would
+    // migrate a `wrangler-state` volume no container mounts: an extra image
+    // build and an extra migration container per `docker compose up`, whose
+    // only observable effect is to hold the `migrate-ready` barrier — and
+    // therefore every Go service — until it finishes.
+    //
+    // An unbound D1 correctly gets no compose service at all; binding it to a
+    // worker (`updateComposeForComponent`) is what creates its migration chain.
   } else if (db.type === 'postgres') {
     // Per-DB container + per-DB volume + per-DB migrate service.
     const dbIndex = existingPostgresContainerKeys(services).length;

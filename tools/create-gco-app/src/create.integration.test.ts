@@ -1184,8 +1184,11 @@ describe('createProject — single compose.yaml', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
     expect(services['worker-api']).toBeDefined();
-    expect(services['d1-migrate-db']).toBeDefined();
-    expect(services['migrate-ready']).toBeDefined();
+    // D1 migrations are per-worker. No top-level `d1-migrate-<db>` and no
+    // shared `migrate-ready` barrier: the only thing that reads a D1 is the
+    // worker that binds it, and it owns its own state volume + chain.
+    expect(services['d1-migrate-db']).toBeUndefined();
+    expect(services['migrate-ready']).toBeUndefined();
     const workerService = services['worker-api'] as Record<string, unknown>;
     const dependsOn = workerService['depends_on'] as Record<string, unknown>;
     expect(dependsOn['worker-d1-ready-api']).toBeDefined();
@@ -1203,8 +1206,16 @@ describe('createProject — single compose.yaml', () => {
       "fetch('http://127.0.0.1:8787/edge/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
     ]);
     expect(healthcheck['retries']).toBe(12);
-    const migrateReadyDependsOn = (services['migrate-ready'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
-    expect(migrateReadyDependsOn['d1-migrate-db']).toBeDefined();
+    // The worker's own barrier is what gates it, and it gates on the worker's
+    // own migration chain — the property the deleted shared barrier used to
+    // assert, now stated where it is actually true.
+    const workerReadyDependsOn = (services['worker-d1-ready-api'] as Record<string, unknown>)[
+      'depends_on'
+    ] as Record<string, unknown>;
+    expect(workerReadyDependsOn['worker-d1-migrate-api-db']).toBeDefined();
+    // …and that chain migrates the volume the worker actually mounts.
+    const workerMigrate = services['worker-d1-migrate-api-db'] as Record<string, unknown>;
+    expect(workerMigrate['volumes']).toEqual(['wrangler-state-api:/app/edge/.wrangler']);
     expect(parsed['include']).toBeUndefined();
   });
 
@@ -1232,7 +1243,8 @@ describe('createProject — single compose.yaml', () => {
     expect(services['go-svc']).toBeDefined();
     // Stateless go: no postgres unless explicitly bound.
     expect(services['postgres']).toBeUndefined();
-    expect(services['d1-migrate-db']).toBeDefined();
+    expect(services['worker-d1-migrate-api-db']).toBeDefined();
+    expect(services['d1-migrate-db']).toBeUndefined();
     expect(parsed['include']).toBeUndefined();
   });
 
@@ -1254,8 +1266,10 @@ describe('createProject — single compose.yaml', () => {
     const content = await readText(path.join(targetDir, 'compose.yaml'));
     const parsed = parseYaml(content) as Record<string, unknown>;
     const volumes = parsed['volumes'] as Record<string, unknown>;
-    expect(volumes['wrangler-state']).toBeDefined();
     expect(volumes['wrangler-state-api']).toBeDefined();
+    // The shared volume is gone, not merely unmounted: declaring it is what
+    // let a second migration chain write state no container reads.
+    expect(volumes['wrangler-state']).toBeUndefined();
     // Stateless go (no postgres binding): no pgdata volume.
     expect(volumes['pgdata-dev']).toBeUndefined();
   });
