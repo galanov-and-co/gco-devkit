@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './exec.js';
-import { countPlaywrightTests, playwrightTestFailed } from './t3.js';
+import { countPlaywrightTests, countSvelteCheckFiles, playwrightTestFailed } from './t3.js';
 
 function result(output: string): CommandResult {
   return {
@@ -79,5 +79,39 @@ describe('Playwright JSON no-op proofs', () => {
         'worker health endpoint responds @smoke',
       ),
     ).toBe(false);
+  });
+});
+
+describe('svelte-check denominator — both output shapes', () => {
+  // svelte-check >=4.7.0 picks its output shape from `process.env.CLAUDECODE`,
+  // so the SAME correct scaffold prints one shape in CI and the other under an
+  // agent harness. A `lint:svelte` assertion that matched only the human prose
+  // therefore failed a green scaffold. Both shapes are pinned here so the
+  // denominator can never again depend on who ran the suite.
+  it('reads the file count from the machine summary (agent harness shape)', () => {
+    expect(
+      countSvelteCheckFiles(
+        result(
+          '1785904547113 START "/tmp/project/frontend/main"\n' +
+            '1785904547234 COMPLETED 2009 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS\n',
+        ),
+      ),
+    ).toBe(2009);
+  });
+
+  it('reads the file count from the human summary (CI shape)', () => {
+    expect(
+      countSvelteCheckFiles(
+        result(
+          'Loading svelte-check in workspace: /tmp/project/frontend/main\n' +
+            'Getting Svelte diagnostics...\n' +
+            'svelte-check found 0 errors and 0 warnings in 2009 files\n',
+        ),
+      ),
+    ).toBe(2009);
+  });
+
+  it('returns 0 when neither shape carries a count — the no-op signal', () => {
+    expect(countSvelteCheckFiles(result('Loading svelte-check in workspace: /x\n'))).toBe(0);
   });
 });

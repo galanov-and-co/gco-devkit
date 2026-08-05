@@ -122,12 +122,20 @@ function extractJsonArray(text: string): unknown[] {
 /**
  * Count the files a `svelte-check` (the scaffolded `lint:svelte`) run
  * type-checked — the §6.4 "did real work" denominator for the Svelte island
- * type gate. svelte-check 4.x, when its stdout is NOT a TTY (every harness
- * spawn), emits a machine-style summary line:
+ * type gate.
+ *
+ * BOTH shapes must be handled, and the reason is not TTY-ness, as this comment
+ * previously claimed. svelte-check ≥4.7.0's `getOutputFormat` returns `machine`
+ * when `process.env.CLAUDECODE === '1'` and `human-verbose` otherwise — so the
+ * shape depends on **who runs the suite**, not on how its stdout is attached.
+ * Under an agent harness it emits:
  *   `<ms> COMPLETED <files> FILES <errors> ERRORS <warnings> WARNINGS <n> FILES_WITH_PROBLEMS`
- * The `<files>` figure is the total number of files svelte-check inspected. A
- * fallback matches the human summary (`... in N files`). Returns 0 when neither
- * form is present — itself the no-op signal (svelte-check inspected nothing).
+ * and in CI, the human summary (`... in N files`). Anything asserting on one
+ * shape's prose reports on its caller instead of on the scaffold.
+ *
+ * The `<files>` figure is the total number of files svelte-check inspected.
+ * Returns 0 when neither form is present — itself the no-op signal
+ * (svelte-check inspected nothing).
  */
 export function countSvelteCheckFiles(result: CommandResult): number {
   const machine = /COMPLETED\s+(\d+)\s+FILES\b/i.exec(result.output);
