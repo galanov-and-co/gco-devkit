@@ -20,10 +20,12 @@
  *  - `traefik` — always present (the local reverse proxy).
  *  - one `<type>-<name>` service per component: `frontend-<n>`, `worker-<n>`,
  *    `go-<n>`.
- *  - per D1 database: `d1-migrate-<db>`, plus a single shared `migrate-ready`
- *    barrier when ≥1 D1 OR ≥1 postgres exists.
+ *  - per D1 database: NOTHING on its own. Only the Worker that binds a D1
+ *    migrates it, through its worker-scoped `worker-d1-migrate-<worker>-<db>`
+ *    and `worker-d1-ready-<worker>` services — emitted only when exactly one
+ *    D1 makes the binding unambiguous.
  *  - per postgres database: `postgres-<db>` + `postgres-migrate-<db>`, plus the
- *    shared `migrate-ready` barrier.
+ *    shared `migrate-ready` barrier, which is postgres-only.
  * The `pgdata-<db>-dev` entries are top-level VOLUMES, not services, so they
  * are intentionally absent from the expected service set.
  */
@@ -61,15 +63,24 @@ function expectedServiceKeys(scenario: Scenario): string[] {
   const d1s = scenario.databases.filter((d) => d.type === 'd1');
   const postgres = scenario.databases.filter((d) => d.type === 'postgres');
 
-  for (const db of d1s) {
-    keys.add(`d1-migrate-${db.name}`);
+  // D1 emits NO top-level `d1-migrate-<db>` service. A D1 is read only by the
+  // worker that binds it, and that worker owns its own migration chain against
+  // its own `wrangler-state-<worker>` volume. Exactly one D1 in the scenario
+  // means every worker binds it implicitly; two or more is ambiguous, so no
+  // worker binds anything and NO D1 migration service exists at all. Because
+  // this set is asserted for EXACT equality, the omission is itself the guard.
+  if (d1s.length === 1) {
+    for (const worker of scenario.components.filter((c) => c.type === 'worker')) {
+      keys.add(`worker-d1-migrate-${worker.name}-${d1s[0]!.name}`);
+      keys.add(`worker-d1-ready-${worker.name}`);
+    }
   }
   for (const db of postgres) {
     keys.add(`postgres-${db.name}`);
     keys.add(`postgres-migrate-${db.name}`);
   }
-  // A single shared readiness barrier when the stack has any migrated DB.
-  if (d1s.length > 0 || postgres.length > 0) {
+  // The shared readiness barrier is postgres-only: D1 readiness is per-worker.
+  if (postgres.length > 0) {
     keys.add('migrate-ready');
   }
   return [...keys].sort();

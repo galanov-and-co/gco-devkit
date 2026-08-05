@@ -4,11 +4,11 @@
  * Exported for use by build pipeline and codegen scripts.
  */
 
-import { load } from "js-yaml";
-import fs from "node:fs";
-import path from "node:path";
+import { load } from 'js-yaml';
+import fs from 'node:fs';
+import path from 'node:path';
 
-import type { ApiBlock, ComponentConfig, Config } from "./config-types.js";
+import type { ApiBlock, ComponentConfig, Config } from './config-types.js';
 
 export type { ApiBlock, ComponentConfig, Config };
 
@@ -21,7 +21,7 @@ export type { ApiBlock, ComponentConfig, Config };
  * Callers may also pass a fully qualified config file path directly.
  */
 export function resolveConfigPath(repoRoot: string): string {
-  return path.join(repoRoot, "packages", "openapi", "config.yaml");
+  return path.join(repoRoot, 'packages', 'openapi', 'config.yaml');
 }
 
 // ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ interface RawComponent {
   clientMode?: unknown;
 }
 
-const CLIENT_MODES = ["fetch", "react-query"] as const;
+const CLIENT_MODES = ['fetch', 'react-query'] as const;
 
 interface RawConfig {
   components?: unknown;
@@ -54,34 +54,30 @@ interface RawConfig {
 function validateApiBlock(raw: RawApiBlock, componentName: string): ApiBlock {
   const { openapi, prefix } = raw;
 
-  if (typeof openapi !== "string" || openapi.trim() === "") {
-    throw new Error(
-      `Component "${componentName}": api.openapi must be a non-empty string`,
-    );
+  if (typeof openapi !== 'string' || openapi.trim() === '') {
+    throw new Error(`Component "${componentName}": api.openapi must be a non-empty string`);
   }
-  if (typeof prefix !== "string" || !prefix.startsWith("/")) {
-    throw new Error(
-      `Component "${componentName}": api.prefix must start with "/"`,
-    );
+  if (typeof prefix !== 'string' || !prefix.startsWith('/')) {
+    throw new Error(`Component "${componentName}": api.prefix must start with "/"`);
   }
 
   return { openapi, prefix };
 }
 
 function validateComponent(raw: RawComponent, index: number): ComponentConfig {
-  const label = typeof raw.name === "string" ? `"${raw.name}"` : `#${index}`;
+  const label = typeof raw.name === 'string' ? `"${raw.name}"` : `#${index}`;
 
-  if (typeof raw.name !== "string" || raw.name.trim() === "") {
+  if (typeof raw.name !== 'string' || raw.name.trim() === '') {
     throw new Error(`Component ${label}: name must be a non-empty string`);
   }
-  if (typeof raw.path !== "string" || raw.path.trim() === "") {
+  if (typeof raw.path !== 'string' || raw.path.trim() === '') {
     throw new Error(`Component ${label}: path must be a non-empty string`);
   }
 
   const component: ComponentConfig = { name: raw.name, path: raw.path };
 
   if (raw.api !== undefined && raw.api !== null) {
-    if (typeof raw.api !== "object" || Array.isArray(raw.api)) {
+    if (typeof raw.api !== 'object' || Array.isArray(raw.api)) {
       throw new Error(`Component ${label}: api must be an object`);
     }
     component.api = validateApiBlock(raw.api, raw.name);
@@ -92,10 +88,8 @@ function validateComponent(raw: RawComponent, index: number): ComponentConfig {
       throw new Error(`Component ${label}: calls must be an array`);
     }
     for (const entry of raw.calls) {
-      if (typeof entry !== "string") {
-        throw new Error(
-          `Component ${label}: all calls entries must be strings`,
-        );
+      if (typeof entry !== 'string') {
+        throw new Error(`Component ${label}: all calls entries must be strings`);
       }
     }
     component.calls = raw.calls as string[];
@@ -103,11 +97,11 @@ function validateComponent(raw: RawComponent, index: number): ComponentConfig {
 
   if (raw.clientMode !== undefined && raw.clientMode !== null) {
     if (
-      typeof raw.clientMode !== "string" ||
+      typeof raw.clientMode !== 'string' ||
       !(CLIENT_MODES as readonly string[]).includes(raw.clientMode)
     ) {
       throw new Error(
-        `Component ${label}: clientMode must be one of ${CLIENT_MODES.map((m) => `"${m}"`).join(", ")}`,
+        `Component ${label}: clientMode must be one of ${CLIENT_MODES.map((m) => `"${m}"`).join(', ')}`,
       );
     }
     component.clientMode = raw.clientMode as (typeof CLIENT_MODES)[number];
@@ -131,37 +125,37 @@ function findCycle(components: ComponentConfig[]): string[] | null {
   }
 
   // white = unvisited, gray = in-stack, black = done
-  const color = new Map<string, "white" | "gray" | "black">();
+  const color = new Map<string, 'white' | 'gray' | 'black'>();
   for (const c of components) {
-    color.set(c.name, "white");
+    color.set(c.name, 'white');
   }
 
   const stack: string[] = [];
 
   function dfs(node: string): string[] | null {
-    color.set(node, "gray");
+    color.set(node, 'gray');
     stack.push(node);
 
     for (const neighbour of graph.get(node) ?? []) {
       const nc = color.get(neighbour);
-      if (nc === "gray") {
+      if (nc === 'gray') {
         // Cycle detected — slice from where the cycle starts
         const cycleStart = stack.indexOf(neighbour);
         return [...stack.slice(cycleStart), neighbour];
       }
-      if (nc === "white") {
+      if (nc === 'white') {
         const result = dfs(neighbour);
         if (result !== null) return result;
       }
     }
 
     stack.pop();
-    color.set(node, "black");
+    color.set(node, 'black');
     return null;
   }
 
   for (const c of components) {
-    if (color.get(c.name) === "white") {
+    if (color.get(c.name) === 'white') {
       const result = dfs(c.name);
       if (result !== null) return result;
     }
@@ -178,10 +172,7 @@ function findCycle(components: ComponentConfig[]): string[] | null {
  * Run all cross-component validation rules.
  * Returns an array of error messages (empty if valid).
  */
-export function validateComponents(
-  components: ComponentConfig[],
-  openapiDir: string,
-): string[] {
+export function validateComponents(components: ComponentConfig[], openapiDir: string): string[] {
   const errors: string[] = [];
 
   // Rule 2: unique names
@@ -198,9 +189,7 @@ export function validateComponents(
   const seenPaths = new Set<string>();
   for (const c of components) {
     if (seenPaths.has(c.path)) {
-      errors.push(
-        `Duplicate component path: "${c.path}" (component "${c.name}")`,
-      );
+      errors.push(`Duplicate component path: "${c.path}" (component "${c.name}")`);
     }
     seenPaths.add(c.path);
   }
@@ -235,9 +224,7 @@ export function validateComponents(
         errors.push(`Component "${c.name}" calls unknown component "${dep}"`);
       } else if (target.api === undefined) {
         // Rule 5: called component has no api block
-        errors.push(
-          `Component "${c.name}" calls "${dep}", but "${dep}" has no api block`,
-        );
+        errors.push(`Component "${c.name}" calls "${dep}", but "${dep}" has no api block`);
       }
     }
   }
@@ -245,7 +232,7 @@ export function validateComponents(
   // Rule 6: no cycles
   const cycle = findCycle(components);
   if (cycle !== null) {
-    errors.push(`Cycle detected in calls graph: ${cycle.join(" → ")}`);
+    errors.push(`Cycle detected in calls graph: ${cycle.join(' → ')}`);
   }
 
   // Rule 7: api.openapi files must exist under packages/openapi/
@@ -253,9 +240,7 @@ export function validateComponents(
     if (c.api) {
       const specPath = path.join(openapiDir, c.api.openapi);
       if (!fs.existsSync(specPath)) {
-        errors.push(
-          `Component "${c.name}": api.openapi file not found: ${specPath}`,
-        );
+        errors.push(`Component "${c.name}": api.openapi file not found: ${specPath}`);
       }
     }
   }
@@ -293,7 +278,7 @@ export function parseConfig(configPath: string, openapiDir?: string): Config {
     throw new Error(`Config file not found: ${configPath}`);
   }
 
-  const raw = fs.readFileSync(configPath, "utf8");
+  const raw = fs.readFileSync(configPath, 'utf8');
   let parsed: RawConfig;
   try {
     parsed = load(raw) as RawConfig;
@@ -301,7 +286,7 @@ export function parseConfig(configPath: string, openapiDir?: string): Config {
     throw new Error(`Failed to parse config.yaml: ${String(err)}`);
   }
 
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`Invalid config.yaml: root must be an object`);
   }
 
@@ -312,22 +297,18 @@ export function parseConfig(configPath: string, openapiDir?: string): Config {
     throw new Error(`Invalid config.yaml: "components" must be an array`);
   }
 
-  const components: ComponentConfig[] = parsed.components.map(
-    (raw: unknown, i: number) => {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-        throw new Error(`Component #${i}: must be an object`);
-      }
-      return validateComponent(raw, i);
-    },
-  );
+  const components: ComponentConfig[] = parsed.components.map((raw: unknown, i: number) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`Component #${i}: must be an object`);
+    }
+    return validateComponent(raw, i);
+  });
 
   const resolvedOpenapiDir = openapiDir ?? path.dirname(configPath);
   const errors = validateComponents(components, resolvedOpenapiDir);
 
   if (errors.length > 0) {
-    throw new Error(
-      `config.yaml validation failed:\n${errors.map((e) => `  - ${e}`).join("\n")}`,
-    );
+    throw new Error(`config.yaml validation failed:\n${errors.map((e) => `  - ${e}`).join('\n')}`);
   }
 
   return { components };

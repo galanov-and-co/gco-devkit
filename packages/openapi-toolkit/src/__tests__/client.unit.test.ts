@@ -10,10 +10,10 @@
  * but the implementation always constructs a Request for consistency).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createClient } from "../client.js";
-import type { Interceptor } from "../client.js";
+import { createClient } from '../client.js';
+import type { Interceptor } from '../client.js';
 
 // ---------------------------------------------------------------------------
 // Fetch mock helpers
@@ -22,7 +22,7 @@ import type { Interceptor } from "../client.js";
 function makeJsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { 'Content-Type': 'application/json' },
   });
 }
 
@@ -30,7 +30,7 @@ function makeJsonResponse(body: unknown, status = 200): Response {
 function callUrl(call: unknown[]): string {
   const arg = call[0];
   if (arg instanceof Request) return arg.url;
-  if (typeof arg === "string") return arg;
+  if (typeof arg === 'string') return arg;
   return String(arg);
 }
 
@@ -39,7 +39,7 @@ function callMethod(call: unknown[]): string {
   const arg = call[0];
   if (arg instanceof Request) return arg.method;
   const init = call[1] as RequestInit | undefined;
-  return (init?.method ?? "GET").toString();
+  return (init?.method ?? 'GET').toString();
 }
 
 /** Extract headers from a fetch call as a plain record. */
@@ -61,10 +61,10 @@ async function callBodyText(call: unknown[]): Promise<string> {
   const arg = call[0];
   if (arg instanceof Request) return arg.text();
   const init = call[1] as RequestInit | undefined;
-  if (!init?.body) return "";
-  if (typeof init.body === "string") return init.body;
+  if (!init?.body) return '';
+  if (typeof init.body === 'string') return init.body;
   if (init.body instanceof Blob) return init.body.text();
-  return "";
+  return '';
 }
 
 /** Extract the signal from a fetch call. */
@@ -84,10 +84,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   // Use mockImplementation (not mockResolvedValue) so each call gets a fresh
   // Response instance — Response bodies can only be consumed once.
-  fetchMock = vi
-    .fn()
-    .mockImplementation(() => Promise.resolve(makeJsonResponse({ ok: true })));
-  vi.stubGlobal("fetch", fetchMock);
+  fetchMock = vi.fn().mockImplementation(() => Promise.resolve(makeJsonResponse({ ok: true })));
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
@@ -98,32 +96,32 @@ afterEach(() => {
 // Factory behaviour
 // ---------------------------------------------------------------------------
 
-describe("createClient — factory", () => {
-  it("returns customInstance and configure", () => {
-    const client = createClient("/api");
-    expect(typeof client.customInstance).toBe("function");
-    expect(typeof client.configure).toBe("function");
+describe('createClient — factory', () => {
+  it('returns customInstance and configure', () => {
+    const client = createClient('/api');
+    expect(typeof client.customInstance).toBe('function');
+    expect(typeof client.configure).toBe('function');
   });
 
-  it("each call returns a separate isolated instance", () => {
-    const a = createClient("/a");
-    const b = createClient("/b");
+  it('each call returns a separate isolated instance', () => {
+    const a = createClient('/a');
+    const b = createClient('/b');
     expect(a).not.toBe(b);
   });
 
-  it("configure on instance A does not affect instance B", async () => {
-    const a = createClient("/a");
-    const b = createClient("/b");
+  it('configure on instance A does not affect instance B', async () => {
+    const a = createClient('/a');
+    const b = createClient('/b');
 
-    a.configure({ baseUrl: "/changed" });
+    a.configure({ baseUrl: '/changed' });
 
-    await a.customInstance("/health", { method: "GET" });
-    await b.customInstance("/health", { method: "GET" });
+    await a.customInstance('/health', { method: 'GET' });
+    await b.customInstance('/health', { method: 'GET' });
 
     const urlA = callUrl(fetchMock.mock.calls[0] as unknown[]);
     const urlB = callUrl(fetchMock.mock.calls[1] as unknown[]);
-    expect(urlA).toContain("/changed");
-    expect(urlB).toContain("/b");
+    expect(urlA).toContain('/changed');
+    expect(urlB).toContain('/b');
   });
 });
 
@@ -131,34 +129,34 @@ describe("createClient — factory", () => {
 // Base URL usage
 // ---------------------------------------------------------------------------
 
-describe("createClient — base URL", () => {
-  it("uses the default base URL set at construction", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/health", { method: "GET" });
+describe('createClient — base URL', () => {
+  it('uses the default base URL set at construction', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/health', { method: 'GET' });
     const url = callUrl(fetchMock.mock.calls[0] as unknown[]);
-    expect(url).toBe("/api/health");
+    expect(url).toBe('/api/health');
   });
 
-  it("configure() updates the base URL for subsequent requests", async () => {
-    const { customInstance, configure } = createClient("/old");
-    configure({ baseUrl: "/new" });
-    await customInstance("/health", { method: "GET" });
+  it('configure() updates the base URL for subsequent requests', async () => {
+    const { customInstance, configure } = createClient('/old');
+    configure({ baseUrl: '/new' });
+    await customInstance('/health', { method: 'GET' });
     const url = callUrl(fetchMock.mock.calls[0] as unknown[]);
-    expect(url).toBe("/new/health");
+    expect(url).toBe('/new/health');
   });
 
-  it("trailing slash on base URL is normalised", async () => {
-    const { customInstance } = createClient("/api/");
-    await customInstance("/health", { method: "GET" });
+  it('trailing slash on base URL is normalised', async () => {
+    const { customInstance } = createClient('/api/');
+    await customInstance('/health', { method: 'GET' });
     const url = callUrl(fetchMock.mock.calls[0] as unknown[]);
-    expect(url).toBe("/api/health");
+    expect(url).toBe('/api/health');
   });
 
-  it("leading slash on url path is normalised", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("health", { method: "GET" });
+  it('leading slash on url path is normalised', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('health', { method: 'GET' });
     const url = callUrl(fetchMock.mock.calls[0] as unknown[]);
-    expect(url).toBe("/api/health");
+    expect(url).toBe('/api/health');
   });
 });
 
@@ -166,50 +164,50 @@ describe("createClient — base URL", () => {
 // HTTP method and request body
 // ---------------------------------------------------------------------------
 
-describe("createClient — HTTP method and body", () => {
-  it("uses the method from RequestInit", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/echo", {
-      method: "POST",
-      body: JSON.stringify({ msg: "hi" }),
+describe('createClient — HTTP method and body', () => {
+  it('uses the method from RequestInit', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/echo', {
+      method: 'POST',
+      body: JSON.stringify({ msg: 'hi' }),
     });
     const method = callMethod(fetchMock.mock.calls[0] as unknown[]);
-    expect(method).toBe("POST");
+    expect(method).toBe('POST');
   });
 
-  it("uppercases the method", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/health", { method: "get" });
+  it('uppercases the method', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/health', { method: 'get' });
     // Request constructor normalises the method for us
     const method = callMethod(fetchMock.mock.calls[0] as unknown[]);
-    expect(method.toUpperCase()).toBe("GET");
+    expect(method.toUpperCase()).toBe('GET');
   });
 
-  it("passes body through to the fetch call", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/echo", {
-      method: "POST",
+  it('passes body through to the fetch call', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/echo', {
+      method: 'POST',
       body: JSON.stringify({ x: 1 }),
     });
     const text = await callBodyText(fetchMock.mock.calls[0] as unknown[]);
     expect(JSON.parse(text)).toStrictEqual({ x: 1 });
   });
 
-  it("sends no body for GET requests without body", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/health", { method: "GET" });
+  it('sends no body for GET requests without body', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/health', { method: 'GET' });
     const text = await callBodyText(fetchMock.mock.calls[0] as unknown[]);
-    expect(text).toBe("");
+    expect(text).toBe('');
   });
 
-  it("merges extra headers from RequestInit", async () => {
-    const { customInstance } = createClient("/api");
-    await customInstance("/health", {
-      method: "GET",
-      headers: { "X-Request-ID": "abc" },
+  it('merges extra headers from RequestInit', async () => {
+    const { customInstance } = createClient('/api');
+    await customInstance('/health', {
+      method: 'GET',
+      headers: { 'X-Request-ID': 'abc' },
     });
     const headers = callHeaders(fetchMock.mock.calls[0] as unknown[]);
-    expect(headers["x-request-id"] ?? headers["X-Request-ID"]).toBe("abc");
+    expect(headers['x-request-id'] ?? headers['X-Request-ID']).toBe('abc');
   });
 });
 
@@ -217,30 +215,30 @@ describe("createClient — HTTP method and body", () => {
 // Interceptors
 // ---------------------------------------------------------------------------
 
-describe("createClient — interceptors", () => {
-  it("interceptor receives the Request and can modify headers", async () => {
-    const { customInstance, configure } = createClient("http://localhost/api");
+describe('createClient — interceptors', () => {
+  it('interceptor receives the Request and can modify headers', async () => {
+    const { customInstance, configure } = createClient('http://localhost/api');
 
     const authInterceptor: Interceptor = (req) => {
       const next = new Request(req, {
         headers: {
           ...Object.fromEntries(req.headers),
-          Authorization: "Bearer token",
+          Authorization: 'Bearer token',
         },
       });
       return next;
     };
 
     configure({ interceptors: [authInterceptor] });
-    await customInstance("/health", { method: "GET" });
+    await customInstance('/health', { method: 'GET' });
 
     const call = fetchMock.mock.calls[0] as unknown[];
     const request = call[0] as Request;
-    expect(request.headers.get("Authorization")).toBe("Bearer token");
+    expect(request.headers.get('Authorization')).toBe('Bearer token');
   });
 
-  it("interceptors run in order", async () => {
-    const { customInstance, configure } = createClient("http://localhost/api");
+  it('interceptors run in order', async () => {
+    const { customInstance, configure } = createClient('http://localhost/api');
     const order: number[] = [];
 
     const first: Interceptor = (req) => {
@@ -253,19 +251,19 @@ describe("createClient — interceptors", () => {
     };
 
     configure({ interceptors: [first, second] });
-    await customInstance("/health", { method: "GET" });
+    await customInstance('/health', { method: 'GET' });
 
     expect(order).toStrictEqual([1, 2]);
   });
 
-  it("configure() replaces existing interceptors", async () => {
-    const { customInstance, configure } = createClient("http://localhost/api");
+  it('configure() replaces existing interceptors', async () => {
+    const { customInstance, configure } = createClient('http://localhost/api');
     const calls: string[] = [];
 
     configure({
       interceptors: [
         (req) => {
-          calls.push("old");
+          calls.push('old');
           return req;
         },
       ],
@@ -273,32 +271,32 @@ describe("createClient — interceptors", () => {
     configure({
       interceptors: [
         (req) => {
-          calls.push("new");
+          calls.push('new');
           return req;
         },
       ],
     });
 
-    await customInstance("/health", { method: "GET" });
-    expect(calls).toStrictEqual(["new"]);
+    await customInstance('/health', { method: 'GET' });
+    expect(calls).toStrictEqual(['new']);
   });
 
-  it("configure() without interceptors does not reset existing interceptors", async () => {
-    const { customInstance, configure } = createClient("http://localhost/api");
+  it('configure() without interceptors does not reset existing interceptors', async () => {
+    const { customInstance, configure } = createClient('http://localhost/api');
     const calls: string[] = [];
 
     configure({
       interceptors: [
         (req) => {
-          calls.push("kept");
+          calls.push('kept');
           return req;
         },
       ],
     });
-    configure({ baseUrl: "http://localhost/api" }); // no interceptors field
+    configure({ baseUrl: 'http://localhost/api' }); // no interceptors field
 
-    await customInstance("/health", { method: "GET" });
-    expect(calls).toStrictEqual(["kept"]);
+    await customInstance('/health', { method: 'GET' });
+    expect(calls).toStrictEqual(['kept']);
   });
 });
 
@@ -306,38 +304,34 @@ describe("createClient — interceptors", () => {
 // Error handling
 // ---------------------------------------------------------------------------
 
-describe("createClient — error handling", () => {
-  it("throws when response is not ok", async () => {
-    fetchMock.mockResolvedValue(
-      new Response(null, { status: 404, statusText: "Not Found" }),
-    );
-    const { customInstance } = createClient("/api");
-    await expect(customInstance("/missing", { method: "GET" })).rejects.toThrow(
-      "HTTP 404",
-    );
+describe('createClient — error handling', () => {
+  it('throws when response is not ok', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 404, statusText: 'Not Found' }));
+    const { customInstance } = createClient('/api');
+    await expect(customInstance('/missing', { method: 'GET' })).rejects.toThrow('HTTP 404');
   });
 
-  it("returns response wrapper with data, status and headers on success", async () => {
+  it('returns response wrapper with data, status and headers on success', async () => {
     fetchMock.mockResolvedValue(makeJsonResponse({ value: 42 }));
-    const { customInstance } = createClient("/api");
+    const { customInstance } = createClient('/api');
     const result = await customInstance<{
       data: { value: number };
       status: number;
       headers: Headers;
-    }>("/resource", { method: "GET" });
+    }>('/resource', { method: 'GET' });
     expect(result.data).toStrictEqual({ value: 42 });
     expect(result.status).toBe(200);
     expect(result.headers).toBeInstanceOf(Headers);
   });
 
-  it("returns wrapper with undefined data for 204 responses", async () => {
+  it('returns wrapper with undefined data for 204 responses', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-    const { customInstance } = createClient("/api");
+    const { customInstance } = createClient('/api');
     const result = await customInstance<{
       data: undefined;
       status: number;
       headers: Headers;
-    }>("/resource", { method: "DELETE" });
+    }>('/resource', { method: 'DELETE' });
     expect(result.data).toBeUndefined();
     expect(result.status).toBe(204);
   });
@@ -347,13 +341,13 @@ describe("createClient — error handling", () => {
 // AbortSignal pass-through
 // ---------------------------------------------------------------------------
 
-describe("createClient — AbortSignal", () => {
-  it("passes signal from RequestInit to the fetch call", async () => {
+describe('createClient — AbortSignal', () => {
+  it('passes signal from RequestInit to the fetch call', async () => {
     const controller = new AbortController();
-    const { customInstance } = createClient("/api");
+    const { customInstance } = createClient('/api');
 
-    await customInstance("/health", {
-      method: "GET",
+    await customInstance('/health', {
+      method: 'GET',
       signal: controller.signal,
     });
 

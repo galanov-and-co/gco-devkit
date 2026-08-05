@@ -1,4 +1,5 @@
-# Dockerfile for D1 migrations — used only by the d1-migrate-<%= it.dbName %> Compose service.
+# Dockerfile for D1 migrations — used only by the worker-d1-migrate-<worker>-<%= it.dbName %>
+# Compose service of each worker that binds this database.
 FROM node:26-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -30,19 +31,17 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter "@d1/<%= it.dbName %>"
 
-# Mirror the worker Dockerfile: run as `node` and pre-create the shared
-# wrangler-state dir with the right ownership. The worker container mounts
-# the same `wrangler-state` named volume, so if d1-migrate runs first as
-# root the worker (USER node) can't write to it.
+# Run as `node` and pre-create the worker-owned wrangler-state dir with the
+# right ownership. A migration service and its worker mount the same volume.
 RUN mkdir -p /app/edge/.wrangler && \
     chown -R node:node /app/edge/.wrangler && \
     chown -R node:node /app/<%= it.dbPath %>
 
 USER node
 
-# Persist local D1 (miniflare) state to the shared wrangler-state path.
+# Persist local D1 (miniflare) state to this migration chain's state path.
 # `d1-migrate local` reads D1_PERSIST_DIR and passes it to `wrangler … --persist-to`,
-# so migrations land where every worker bound to this D1 reads them.
+# so migrations land in the state volume owned by this migration chain.
 ENV D1_PERSIST_DIR=/app/edge/.wrangler
 
 CMD ["pnpm", "--filter", "@d1/<%= it.dbName %>", "db:migrate:local"]

@@ -1,15 +1,11 @@
-import {
-  createTsConfig,
-  createTestConfig,
-  prettierConfig,
-} from "@galanov-and-co/config-eslint";
-import local from "@galanov-and-co/eslint-rules";
-import { defineConfig } from "eslint/config";
-import globals from "globals";
+import { createTsConfig, createTestConfig, prettierConfig } from '@galanov-and-co/config-eslint';
+import local from '@galanov-and-co/eslint-rules';
+import { defineConfig } from 'eslint/config';
+import globals from 'globals';
 
 export default defineConfig([
   {
-    ignores: ["node_modules", "coverage", "src/__tests__/fixtures/**"],
+    ignores: ['node_modules', 'coverage', 'src/__tests__/fixtures/**'],
   },
 
   // ============================================================================
@@ -17,8 +13,8 @@ export default defineConfig([
   // ============================================================================
   {
     ...createTsConfig(globals.node, import.meta.dirname),
-    files: ["**/*.ts"],
-    ignores: ["src/__tests__/**"],
+    files: ['**/*.ts'],
+    ignores: ['src/__tests__/**'],
   },
 
   // ============================================================================
@@ -26,7 +22,7 @@ export default defineConfig([
   // ============================================================================
   {
     ...createTestConfig(local, globals.node, import.meta.dirname),
-    files: ["src/__tests__/**/*.ts"],
+    files: ['src/__tests__/**/*.ts'],
   },
 
   // Prettier last to disable conflicting rules

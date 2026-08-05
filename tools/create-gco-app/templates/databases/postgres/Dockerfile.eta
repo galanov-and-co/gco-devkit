@@ -48,4 +48,6 @@ RUN chown -R node:node /app/<%= it.dbPath %>
 
 USER node
 
-CMD ["pnpm", "--filter", "@postgres/<%= it.dbName %>", "db:migrate:local"]
+# A fresh schema owns an empty `migrations/` directory (only `.gitkeep`). Goose
+# treats that as an error, but a zero-migration starter database is valid.
+CMD ["sh", "-c", "if find ./<%= it.dbPath %> -type f -path '*/migrations/*.sql' -print -quit | grep -q .; then exec pnpm --filter @postgres/<%= it.dbName %> db:migrate:local; fi; echo 'No SQL migrations found; skipping.'"]

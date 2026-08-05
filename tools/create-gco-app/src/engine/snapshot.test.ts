@@ -615,6 +615,11 @@ describe('postgres database templates', () => {
     assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
     expect(output).toContain('goose');
     expect(output).toContain('pnpm');
+    // A starter schema has only migrations/.gitkeep. Goose exits 1 on that
+    // valid empty state, so the migration container must no-op before calling
+    // the shared runner and only run once a real SQL migration exists.
+    expect(output).toContain("find ./server/postgres/core -type f -path '*/migrations/*.sql' -print -quit");
+    expect(output).toContain('No SQL migrations found; skipping.');
   });
 
   it('renders databases/postgres-schema/schema.sql.eta', async () => {

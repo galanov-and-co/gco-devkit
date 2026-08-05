@@ -6,8 +6,8 @@
  * Runs under plain `node` and registers tsx from this package's own
  * dependencies — see openapi-manifest-check.mjs for why.
  */
-import { register } from "tsx/esm/api";
+import { register } from 'tsx/esm/api';
 
 register();
 
-await import("../src/workers-strict-gen.ts");
+await import('../src/workers-strict-gen.ts');

@@ -209,6 +209,7 @@ export {
   countTestsForFile,
   golangciLintRan,
   countPlaywrightTests,
+  playwrightTestFailed,
   parseLicenseViolations,
   licenseResolutionRan,
   looksLikeLicenseNetworkFailure,
@@ -281,3 +282,9 @@ export {
   type PreparedLiveStack,
   type StartedLiveStack,
 } from './live-stack.js';
+
+export {
+  ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,
+  ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
+  acceptanceLiveStackTimeoutMs,
+} from './live-stack-timeout.js';

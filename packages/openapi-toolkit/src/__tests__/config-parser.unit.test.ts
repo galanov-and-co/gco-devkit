@@ -1,7 +1,7 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import {
   type ApiBlock,
@@ -10,7 +10,7 @@ import {
   parseConfig,
   resolveConfigPath,
   validateComponents,
-} from "../config-parser.js";
+} from '../config-parser.js';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -19,7 +19,7 @@ import {
 let tmpDir: string;
 
 beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "config-parser-test-"));
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'config-parser-test-'));
 });
 
 afterEach(() => {
@@ -29,12 +29,12 @@ afterEach(() => {
 function writeTmp(relPath: string, content: string): string {
   const abs = path.join(tmpDir, relPath);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, content, "utf8");
+  fs.writeFileSync(abs, content, 'utf8');
   return abs;
 }
 
 function touchSpec(name: string): void {
-  writeTmp(name, "openapi: 3.0.0\n");
+  writeTmp(name, 'openapi: 3.0.0\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -63,21 +63,19 @@ components:
 
 /** Write a valid config.yaml and the referenced spec files. */
 function writeValidConfig(): string {
-  touchSpec("server.yaml");
-  touchSpec("edge.yaml");
-  return writeTmp("config.yaml", VALID_YAML);
+  touchSpec('server.yaml');
+  touchSpec('edge.yaml');
+  return writeTmp('config.yaml', VALID_YAML);
 }
 
 // ---------------------------------------------------------------------------
 // resolveConfigPath
 // ---------------------------------------------------------------------------
 
-describe("resolveConfigPath", () => {
-  test("returns packages/openapi/config.yaml under the given root", () => {
-    const result = resolveConfigPath("/some/repo");
-    expect(result).toBe(
-      path.join("/some/repo", "packages", "openapi", "config.yaml"),
-    );
+describe('resolveConfigPath', () => {
+  test('returns packages/openapi/config.yaml under the given root', () => {
+    const result = resolveConfigPath('/some/repo');
+    expect(result).toBe(path.join('/some/repo', 'packages', 'openapi', 'config.yaml'));
   });
 });
 
@@ -85,47 +83,47 @@ describe("resolveConfigPath", () => {
 // parseConfig — happy path
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — happy path", () => {
-  test("parses a valid config and returns typed Config", () => {
+describe('parseConfig — happy path', () => {
+  test('parses a valid config and returns typed Config', () => {
     const configPath = writeValidConfig();
     const config: Config = parseConfig(configPath, tmpDir);
 
     expect(config.components).toHaveLength(3);
   });
 
-  test("backend-api component has expected shape", () => {
+  test('backend-api component has expected shape', () => {
     const configPath = writeValidConfig();
     const { components } = parseConfig(configPath, tmpDir);
-    const backend = components.find((c) => c.name === "backend-api");
+    const backend = components.find((c) => c.name === 'backend-api');
 
     expect(backend).toBeDefined();
-    expect(backend?.path).toBe("backend/api");
-    expect(backend?.api?.openapi).toBe("server.yaml");
-    expect(backend?.api?.prefix).toBe("/api");
+    expect(backend?.path).toBe('backend/api');
+    expect(backend?.api?.openapi).toBe('server.yaml');
+    expect(backend?.api?.prefix).toBe('/api');
     expect(backend?.calls).toBeUndefined();
   });
 
-  test("workers-api component has expected calls", () => {
+  test('workers-api component has expected calls', () => {
     const configPath = writeValidConfig();
     const { components } = parseConfig(configPath, tmpDir);
-    const workers = components.find((c) => c.name === "workers-api");
+    const workers = components.find((c) => c.name === 'workers-api');
 
-    expect(workers?.calls).toEqual(["backend-api"]);
+    expect(workers?.calls).toEqual(['backend-api']);
   });
 
-  test("frontend component has no api block", () => {
+  test('frontend component has no api block', () => {
     const configPath = writeValidConfig();
     const { components } = parseConfig(configPath, tmpDir);
-    const frontend = components.find((c) => c.name === "frontend");
+    const frontend = components.find((c) => c.name === 'frontend');
 
     expect(frontend?.api).toBeUndefined();
-    expect(frontend?.calls).toEqual(["backend-api", "workers-api"]);
+    expect(frontend?.calls).toEqual(['backend-api', 'workers-api']);
   });
 
-  test("openapiDir defaults to the directory containing configPath", () => {
-    touchSpec("server.yaml");
-    touchSpec("edge.yaml");
-    const configPath = writeTmp("config.yaml", VALID_YAML);
+  test('openapiDir defaults to the directory containing configPath', () => {
+    touchSpec('server.yaml');
+    touchSpec('edge.yaml');
+    const configPath = writeTmp('config.yaml', VALID_YAML);
     // No explicit openapiDir — should default to tmpDir (same dir as config.yaml)
     expect(() => parseConfig(configPath)).not.toThrow();
   });
@@ -135,32 +133,28 @@ describe("parseConfig — happy path", () => {
 // parseConfig — Rule 1: components non-empty
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — Rule 1: components is an array", () => {
-  test("throws when components key is missing", () => {
-    const p = writeTmp("config.yaml", "foo: bar\n");
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /"components" must be an array/,
-    );
+describe('parseConfig — Rule 1: components is an array', () => {
+  test('throws when components key is missing', () => {
+    const p = writeTmp('config.yaml', 'foo: bar\n');
+    expect(() => parseConfig(p, tmpDir)).toThrow(/"components" must be an array/);
   });
 
-  test("accepts an empty components array (zero-spec / clean-slate config)", () => {
-    const p = writeTmp("config.yaml", "components: []\n");
+  test('accepts an empty components array (zero-spec / clean-slate config)', () => {
+    const p = writeTmp('config.yaml', 'components: []\n');
     const config = parseConfig(p, tmpDir);
     expect(config.components).toEqual([]);
   });
 
-  test("throws when config root is not an object", () => {
-    const p = writeTmp("config.yaml", "- just\n- a\n- list\n");
+  test('throws when config root is not an object', () => {
+    const p = writeTmp('config.yaml', '- just\n- a\n- list\n');
     expect(() => parseConfig(p, tmpDir)).toThrow(/root must be an object/);
   });
 
-  test("throws when file is empty", () => {
-    const p = writeTmp("config.yaml", "");
+  test('throws when file is empty', () => {
+    const p = writeTmp('config.yaml', '');
     // js-yaml v5 throws on an empty document (v4 returned undefined), so an
     // empty file now surfaces via parseConfig's parse-failure wrapper.
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /Failed to parse config\.yaml/,
-    );
+    expect(() => parseConfig(p, tmpDir)).toThrow(/Failed to parse config\.yaml/);
   });
 });
 
@@ -168,15 +162,13 @@ describe("parseConfig — Rule 1: components is an array", () => {
 // parseConfig — file-level errors
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — file errors", () => {
-  test("throws when config file does not exist", () => {
-    expect(() => parseConfig("/no/such/config.yaml", tmpDir)).toThrow(
-      /not found/,
-    );
+describe('parseConfig — file errors', () => {
+  test('throws when config file does not exist', () => {
+    expect(() => parseConfig('/no/such/config.yaml', tmpDir)).toThrow(/not found/);
   });
 
-  test("throws when YAML is invalid", () => {
-    const p = writeTmp("config.yaml", "components:\n  - : bad\n    : yaml\n");
+  test('throws when YAML is invalid', () => {
+    const p = writeTmp('config.yaml', 'components:\n  - : bad\n    : yaml\n');
     expect(() => parseConfig(p, tmpDir)).toThrow(/Failed to parse/);
   });
 });
@@ -185,81 +177,67 @@ describe("parseConfig — file errors", () => {
 // parseConfig — component field validation
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — component field validation", () => {
+describe('parseConfig — component field validation', () => {
   function singleComponent(yaml: string): string {
-    return writeTmp("config.yaml", `components:\n${yaml}`);
+    return writeTmp('config.yaml', `components:\n${yaml}`);
   }
 
-  test("throws when component name is missing", () => {
-    touchSpec("server.yaml");
-    const p = singleComponent("  - path: backend/api\n");
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /name must be a non-empty string/,
-    );
+  test('throws when component name is missing', () => {
+    touchSpec('server.yaml');
+    const p = singleComponent('  - path: backend/api\n');
+    expect(() => parseConfig(p, tmpDir)).toThrow(/name must be a non-empty string/);
   });
 
-  test("throws when component path is missing", () => {
-    touchSpec("server.yaml");
-    const p = singleComponent("  - name: foo\n");
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /path must be a non-empty string/,
-    );
+  test('throws when component path is missing', () => {
+    touchSpec('server.yaml');
+    const p = singleComponent('  - name: foo\n');
+    expect(() => parseConfig(p, tmpDir)).toThrow(/path must be a non-empty string/);
   });
 
-  test("throws when component is not an object", () => {
-    const p = singleComponent("  - just-a-string\n");
+  test('throws when component is not an object', () => {
+    const p = singleComponent('  - just-a-string\n');
     expect(() => parseConfig(p, tmpDir)).toThrow(/must be an object/);
   });
 
-  test("throws when api block is not an object", () => {
-    const p = singleComponent(
-      "  - name: foo\n    path: foo\n    api: not-an-object\n",
-    );
+  test('throws when api block is not an object', () => {
+    const p = singleComponent('  - name: foo\n    path: foo\n    api: not-an-object\n');
     expect(() => parseConfig(p, tmpDir)).toThrow(/api must be an object/);
   });
 
-  test("throws when api.openapi is missing", () => {
-    const p = singleComponent(
-      "  - name: foo\n    path: foo\n    api:\n      prefix: /api\n",
-    );
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /api.openapi must be a non-empty string/,
-    );
+  test('throws when api.openapi is missing', () => {
+    const p = singleComponent('  - name: foo\n    path: foo\n    api:\n      prefix: /api\n');
+    expect(() => parseConfig(p, tmpDir)).toThrow(/api.openapi must be a non-empty string/);
   });
 
-  test("throws when api.openapi is an empty string", () => {
+  test('throws when api.openapi is an empty string', () => {
     const p = singleComponent(
       '  - name: foo\n    path: foo\n    api:\n      openapi: ""\n      prefix: /api\n',
     );
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /api.openapi must be a non-empty string/,
-    );
+    expect(() => parseConfig(p, tmpDir)).toThrow(/api.openapi must be a non-empty string/);
   });
 
-  test("throws when api.prefix does not start with /", () => {
-    touchSpec("server.yaml");
+  test('throws when api.prefix does not start with /', () => {
+    touchSpec('server.yaml');
     const p = singleComponent(
-      "  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: api\n",
+      '  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: api\n',
     );
     expect(() => parseConfig(p, tmpDir)).toThrow(/api.prefix must start with/);
   });
 
-  test("throws when calls is not an array", () => {
-    touchSpec("server.yaml");
+  test('throws when calls is not an array', () => {
+    touchSpec('server.yaml');
     const p = singleComponent(
-      "  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: /api\n    calls: some-string\n",
+      '  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: /api\n    calls: some-string\n',
     );
     expect(() => parseConfig(p, tmpDir)).toThrow(/calls must be an array/);
   });
 
-  test("throws when calls contains a non-string entry", () => {
-    touchSpec("server.yaml");
+  test('throws when calls contains a non-string entry', () => {
+    touchSpec('server.yaml');
     const p = singleComponent(
-      "  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: /api\n    calls: [123]\n",
+      '  - name: foo\n    path: foo\n    api:\n      openapi: server.yaml\n      prefix: /api\n    calls: [123]\n',
     );
-    expect(() => parseConfig(p, tmpDir)).toThrow(
-      /calls entries must be strings/,
-    );
+    expect(() => parseConfig(p, tmpDir)).toThrow(/calls entries must be strings/);
   });
 });
 
@@ -267,25 +245,21 @@ describe("parseConfig — component field validation", () => {
 // validateComponents — Rule 2: unique names
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 2: unique names", () => {
-  test("returns error for duplicate component names", () => {
-    const comp: ComponentConfig = { name: "foo", path: "a" };
-    const dup: ComponentConfig = { name: "foo", path: "b" };
+describe('validateComponents — Rule 2: unique names', () => {
+  test('returns error for duplicate component names', () => {
+    const comp: ComponentConfig = { name: 'foo', path: 'a' };
+    const dup: ComponentConfig = { name: 'foo', path: 'b' };
     const errors = validateComponents([comp, dup], tmpDir);
-    expect(
-      errors.some((e) => e.includes('Duplicate component name: "foo"')),
-    ).toBe(true);
+    expect(errors.some((e) => e.includes('Duplicate component name: "foo"'))).toBe(true);
   });
 
-  test("no error for unique names", () => {
+  test('no error for unique names', () => {
     const components: ComponentConfig[] = [
-      { name: "foo", path: "a" },
-      { name: "bar", path: "b" },
+      { name: 'foo', path: 'a' },
+      { name: 'bar', path: 'b' },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(
-      errors.filter((e) => e.includes("Duplicate component name")),
-    ).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('Duplicate component name'))).toHaveLength(0);
   });
 });
 
@@ -293,25 +267,21 @@ describe("validateComponents — Rule 2: unique names", () => {
 // validateComponents — Rule 3: unique paths
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 3: unique paths", () => {
-  test("returns error for duplicate component paths", () => {
-    const comp: ComponentConfig = { name: "foo", path: "same/path" };
-    const dup: ComponentConfig = { name: "bar", path: "same/path" };
+describe('validateComponents — Rule 3: unique paths', () => {
+  test('returns error for duplicate component paths', () => {
+    const comp: ComponentConfig = { name: 'foo', path: 'same/path' };
+    const dup: ComponentConfig = { name: 'bar', path: 'same/path' };
     const errors = validateComponents([comp, dup], tmpDir);
-    expect(
-      errors.some((e) => e.includes('Duplicate component path: "same/path"')),
-    ).toBe(true);
+    expect(errors.some((e) => e.includes('Duplicate component path: "same/path"'))).toBe(true);
   });
 
-  test("no error for unique paths", () => {
+  test('no error for unique paths', () => {
     const components: ComponentConfig[] = [
-      { name: "foo", path: "path/a" },
-      { name: "bar", path: "path/b" },
+      { name: 'foo', path: 'path/a' },
+      { name: 'bar', path: 'path/b' },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(
-      errors.filter((e) => e.includes("Duplicate component path")),
-    ).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('Duplicate component path'))).toHaveLength(0);
   });
 });
 
@@ -319,28 +289,26 @@ describe("validateComponents — Rule 3: unique paths", () => {
 // validateComponents — Rule 4: calls references known names
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 4: calls references existing names", () => {
-  test("returns error when calls references unknown component", () => {
-    const components: ComponentConfig[] = [
-      { name: "foo", path: "a", calls: ["nonexistent"] },
-    ];
+describe('validateComponents — Rule 4: calls references existing names', () => {
+  test('returns error when calls references unknown component', () => {
+    const components: ComponentConfig[] = [{ name: 'foo', path: 'a', calls: ['nonexistent'] }];
     const errors = validateComponents(components, tmpDir);
     expect(errors.some((e) => e.includes('"nonexistent"'))).toBe(true);
     expect(errors.some((e) => e.includes('"foo"'))).toBe(true);
   });
 
-  test("no error when calls references a known component with api", () => {
-    touchSpec("server.yaml");
+  test('no error when calls references a known component with api', () => {
+    touchSpec('server.yaml');
     const api: ApiBlock = {
-      openapi: "server.yaml",
-      prefix: "/api",
+      openapi: 'server.yaml',
+      prefix: '/api',
     };
     const components: ComponentConfig[] = [
-      { name: "backend", path: "backend/api", api },
-      { name: "frontend", path: "frontend", calls: ["backend"] },
+      { name: 'backend', path: 'backend/api', api },
+      { name: 'frontend', path: 'frontend', calls: ['backend'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.filter((e) => e.includes("calls unknown"))).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('calls unknown'))).toHaveLength(0);
   });
 });
 
@@ -348,30 +316,28 @@ describe("validateComponents — Rule 4: calls references existing names", () =>
 // validateComponents — Rule 5: called components must have api
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 5: called components must have api block", () => {
-  test("returns error when called component has no api", () => {
+describe('validateComponents — Rule 5: called components must have api block', () => {
+  test('returns error when called component has no api', () => {
     const components: ComponentConfig[] = [
-      { name: "no-api", path: "no-api" },
-      { name: "consumer", path: "consumer", calls: ["no-api"] },
+      { name: 'no-api', path: 'no-api' },
+      { name: 'consumer', path: 'consumer', calls: ['no-api'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes('"no-api" has no api block'))).toBe(
-      true,
-    );
+    expect(errors.some((e) => e.includes('"no-api" has no api block'))).toBe(true);
   });
 
-  test("no error when called component has an api block", () => {
-    touchSpec("server.yaml");
+  test('no error when called component has an api block', () => {
+    touchSpec('server.yaml');
     const api: ApiBlock = {
-      openapi: "server.yaml",
-      prefix: "/api",
+      openapi: 'server.yaml',
+      prefix: '/api',
     };
     const components: ComponentConfig[] = [
-      { name: "provider", path: "provider", api },
-      { name: "consumer", path: "consumer", calls: ["provider"] },
+      { name: 'provider', path: 'provider', api },
+      { name: 'consumer', path: 'consumer', calls: ['provider'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.filter((e) => e.includes("no api block"))).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('no api block'))).toHaveLength(0);
   });
 });
 
@@ -379,70 +345,68 @@ describe("validateComponents — Rule 5: called components must have api block",
 // validateComponents — Rule 6: no cycles
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 6: no cycles in calls graph", () => {
-  test("detects a direct self-loop", () => {
-    const components: ComponentConfig[] = [
-      { name: "foo", path: "a", calls: ["foo"] },
-    ];
+describe('validateComponents — Rule 6: no cycles in calls graph', () => {
+  test('detects a direct self-loop', () => {
+    const components: ComponentConfig[] = [{ name: 'foo', path: 'a', calls: ['foo'] }];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes("Cycle detected"))).toBe(true);
-    expect(errors.some((e) => e.includes("foo"))).toBe(true);
+    expect(errors.some((e) => e.includes('Cycle detected'))).toBe(true);
+    expect(errors.some((e) => e.includes('foo'))).toBe(true);
   });
 
-  test("detects a two-node cycle and includes both nodes in the path", () => {
-    touchSpec("a.yaml");
-    touchSpec("b.yaml");
-    const apiA: ApiBlock = { openapi: "a.yaml", prefix: "/a" };
-    const apiB: ApiBlock = { openapi: "b.yaml", prefix: "/b" };
+  test('detects a two-node cycle and includes both nodes in the path', () => {
+    touchSpec('a.yaml');
+    touchSpec('b.yaml');
+    const apiA: ApiBlock = { openapi: 'a.yaml', prefix: '/a' };
+    const apiB: ApiBlock = { openapi: 'b.yaml', prefix: '/b' };
     const components: ComponentConfig[] = [
-      { name: "a", path: "service-a", api: apiA, calls: ["b"] },
-      { name: "b", path: "service-b", api: apiB, calls: ["a"] },
+      { name: 'a', path: 'service-a', api: apiA, calls: ['b'] },
+      { name: 'b', path: 'service-b', api: apiB, calls: ['a'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes("Cycle detected"))).toBe(true);
-    const cycleError = errors.find((e) => e.includes("Cycle detected")) ?? "";
+    expect(errors.some((e) => e.includes('Cycle detected'))).toBe(true);
+    const cycleError = errors.find((e) => e.includes('Cycle detected')) ?? '';
     expect(cycleError).toMatch(/a.*→.*b|b.*→.*a/);
   });
 
-  test("detects a transitive cycle a→b→c→a", () => {
-    touchSpec("a.yaml");
-    touchSpec("b.yaml");
-    touchSpec("c.yaml");
-    const apiA: ApiBlock = { openapi: "a.yaml", prefix: "/a" };
-    const apiB: ApiBlock = { openapi: "b.yaml", prefix: "/b" };
-    const apiC: ApiBlock = { openapi: "c.yaml", prefix: "/c" };
+  test('detects a transitive cycle a→b→c→a', () => {
+    touchSpec('a.yaml');
+    touchSpec('b.yaml');
+    touchSpec('c.yaml');
+    const apiA: ApiBlock = { openapi: 'a.yaml', prefix: '/a' };
+    const apiB: ApiBlock = { openapi: 'b.yaml', prefix: '/b' };
+    const apiC: ApiBlock = { openapi: 'c.yaml', prefix: '/c' };
     const components: ComponentConfig[] = [
-      { name: "a", path: "sa", api: apiA, calls: ["b"] },
-      { name: "b", path: "sb", api: apiB, calls: ["c"] },
-      { name: "c", path: "sc", api: apiC, calls: ["a"] },
+      { name: 'a', path: 'sa', api: apiA, calls: ['b'] },
+      { name: 'b', path: 'sb', api: apiB, calls: ['c'] },
+      { name: 'c', path: 'sc', api: apiC, calls: ['a'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes("Cycle detected"))).toBe(true);
+    expect(errors.some((e) => e.includes('Cycle detected'))).toBe(true);
   });
 
-  test("no error for a valid DAG", () => {
-    touchSpec("server.yaml");
-    touchSpec("edge.yaml");
+  test('no error for a valid DAG', () => {
+    touchSpec('server.yaml');
+    touchSpec('edge.yaml');
     const apiBackend: ApiBlock = {
-      openapi: "server.yaml",
-      prefix: "/api",
+      openapi: 'server.yaml',
+      prefix: '/api',
     };
     const apiWorkers: ApiBlock = {
-      openapi: "edge.yaml",
-      prefix: "/edge",
+      openapi: 'edge.yaml',
+      prefix: '/edge',
     };
     const components: ComponentConfig[] = [
-      { name: "backend", path: "backend/api", api: apiBackend },
+      { name: 'backend', path: 'backend/api', api: apiBackend },
       {
-        name: "workers",
-        path: "workers/api",
+        name: 'workers',
+        path: 'workers/api',
         api: apiWorkers,
-        calls: ["backend"],
+        calls: ['backend'],
       },
-      { name: "frontend", path: "frontend", calls: ["backend", "workers"] },
+      { name: 'frontend', path: 'frontend', calls: ['backend', 'workers'] },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.filter((e) => e.includes("Cycle"))).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('Cycle'))).toHaveLength(0);
   });
 });
 
@@ -450,27 +414,27 @@ describe("validateComponents — Rule 6: no cycles in calls graph", () => {
 // validateComponents — Rule 7: api.openapi file exists
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 7: api.openapi file exists", () => {
-  test("returns error when spec file does not exist", () => {
+describe('validateComponents — Rule 7: api.openapi file exists', () => {
+  test('returns error when spec file does not exist', () => {
     const api: ApiBlock = {
-      openapi: "missing.yaml",
-      prefix: "/api",
+      openapi: 'missing.yaml',
+      prefix: '/api',
     };
-    const components: ComponentConfig[] = [{ name: "foo", path: "foo", api }];
+    const components: ComponentConfig[] = [{ name: 'foo', path: 'foo', api }];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes("missing.yaml"))).toBe(true);
-    expect(errors.some((e) => e.includes("not found"))).toBe(true);
+    expect(errors.some((e) => e.includes('missing.yaml'))).toBe(true);
+    expect(errors.some((e) => e.includes('not found'))).toBe(true);
   });
 
-  test("no error when spec file exists", () => {
-    touchSpec("server.yaml");
+  test('no error when spec file exists', () => {
+    touchSpec('server.yaml');
     const api: ApiBlock = {
-      openapi: "server.yaml",
-      prefix: "/api",
+      openapi: 'server.yaml',
+      prefix: '/api',
     };
-    const components: ComponentConfig[] = [{ name: "foo", path: "foo", api }];
+    const components: ComponentConfig[] = [{ name: 'foo', path: 'foo', api }];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.filter((e) => e.includes("not found"))).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('not found'))).toHaveLength(0);
   });
 });
 
@@ -478,41 +442,39 @@ describe("validateComponents — Rule 7: api.openapi file exists", () => {
 // validateComponents — Rule 8: no duplicate api.openapi values
 // ---------------------------------------------------------------------------
 
-describe("validateComponents — Rule 8: no duplicate api.openapi values", () => {
-  test("returns error for duplicate api.openapi filenames", () => {
-    touchSpec("server.yaml");
+describe('validateComponents — Rule 8: no duplicate api.openapi values', () => {
+  test('returns error for duplicate api.openapi filenames', () => {
+    touchSpec('server.yaml');
     const api: ApiBlock = {
-      openapi: "server.yaml",
-      prefix: "/api",
+      openapi: 'server.yaml',
+      prefix: '/api',
     };
     const components: ComponentConfig[] = [
-      { name: "foo", path: "a", api },
-      { name: "bar", path: "b", api: { ...api, prefix: "/other" } },
+      { name: 'foo', path: 'a', api },
+      { name: 'bar', path: 'b', api: { ...api, prefix: '/other' } },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(errors.some((e) => e.includes("Duplicate api.openapi"))).toBe(true);
+    expect(errors.some((e) => e.includes('Duplicate api.openapi'))).toBe(true);
     expect(errors.some((e) => e.includes('"server.yaml"'))).toBe(true);
   });
 
-  test("no error when api.openapi values are unique", () => {
-    touchSpec("a.yaml");
-    touchSpec("b.yaml");
+  test('no error when api.openapi values are unique', () => {
+    touchSpec('a.yaml');
+    touchSpec('b.yaml');
     const components: ComponentConfig[] = [
       {
-        name: "foo",
-        path: "a",
-        api: { openapi: "a.yaml", prefix: "/a" },
+        name: 'foo',
+        path: 'a',
+        api: { openapi: 'a.yaml', prefix: '/a' },
       },
       {
-        name: "bar",
-        path: "b",
-        api: { openapi: "b.yaml", prefix: "/b" },
+        name: 'bar',
+        path: 'b',
+        api: { openapi: 'b.yaml', prefix: '/b' },
       },
     ];
     const errors = validateComponents(components, tmpDir);
-    expect(
-      errors.filter((e) => e.includes("Duplicate api.openapi")),
-    ).toHaveLength(0);
+    expect(errors.filter((e) => e.includes('Duplicate api.openapi'))).toHaveLength(0);
   });
 });
 
@@ -520,8 +482,8 @@ describe("validateComponents — Rule 8: no duplicate api.openapi values", () =>
 // parseConfig — validation error accumulation
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — multiple errors reported together", () => {
-  test("throws with all validation errors listed", () => {
+describe('parseConfig — multiple errors reported together', () => {
+  test('throws with all validation errors listed', () => {
     // Two components with same name AND duplicate path
     const yaml = `
 components:
@@ -530,7 +492,7 @@ components:
   - name: dup
     path: same/path
 `.trim();
-    const p = writeTmp("config.yaml", yaml);
+    const p = writeTmp('config.yaml', yaml);
     let caught: Error | null = null;
     try {
       parseConfig(p, tmpDir);
@@ -538,8 +500,8 @@ components:
       caught = e as Error;
     }
     expect(caught).not.toBeNull();
-    expect(caught?.message).toContain("Duplicate component name");
-    expect(caught?.message).toContain("Duplicate component path");
+    expect(caught?.message).toContain('Duplicate component name');
+    expect(caught?.message).toContain('Duplicate component path');
   });
 });
 
@@ -547,7 +509,7 @@ components:
 // clientMode (per-component orval client flavour, Path B)
 // ---------------------------------------------------------------------------
 
-describe("parseConfig — clientMode", () => {
+describe('parseConfig — clientMode', () => {
   const CLIENT_MODE_YAML = (mode: string): string =>
     `
 components:
@@ -564,27 +526,25 @@ components:
 `.trim();
 
   function writeClientModeConfig(mode: string): string {
-    touchSpec("edge.yaml");
-    return writeTmp("config.yaml", CLIENT_MODE_YAML(mode));
+    touchSpec('edge.yaml');
+    return writeTmp('config.yaml', CLIENT_MODE_YAML(mode));
   }
 
-  test("parses clientMode: react-query on a consumer", () => {
-    const configPath = writeClientModeConfig("react-query");
+  test('parses clientMode: react-query on a consumer', () => {
+    const configPath = writeClientModeConfig('react-query');
     const { components } = parseConfig(configPath, tmpDir);
-    const mobile = components.find((c) => c.name === "mobile-app");
-    expect(mobile?.clientMode).toBe("react-query");
-    expect(mobile?.calls).toEqual(["workers-api"]);
+    const mobile = components.find((c) => c.name === 'mobile-app');
+    expect(mobile?.clientMode).toBe('react-query');
+    expect(mobile?.calls).toEqual(['workers-api']);
   });
 
-  test("parses clientMode: fetch explicitly", () => {
-    const configPath = writeClientModeConfig("fetch");
+  test('parses clientMode: fetch explicitly', () => {
+    const configPath = writeClientModeConfig('fetch');
     const { components } = parseConfig(configPath, tmpDir);
-    expect(components.find((c) => c.name === "mobile-app")?.clientMode).toBe(
-      "fetch",
-    );
+    expect(components.find((c) => c.name === 'mobile-app')?.clientMode).toBe('fetch');
   });
 
-  test("clientMode is undefined when omitted (default fetch behaviour)", () => {
+  test('clientMode is undefined when omitted (default fetch behaviour)', () => {
     const configPath = writeValidConfig();
     const { components } = parseConfig(configPath, tmpDir);
     for (const c of components) {
@@ -592,11 +552,9 @@ components:
     }
   });
 
-  test("rejects an unknown clientMode value", () => {
-    const configPath = writeClientModeConfig("swr");
-    expect(() => parseConfig(configPath, tmpDir)).toThrow(
-      /clientMode must be one of/,
-    );
+  test('rejects an unknown clientMode value', () => {
+    const configPath = writeClientModeConfig('swr');
+    expect(() => parseConfig(configPath, tmpDir)).toThrow(/clientMode must be one of/);
   });
 });
 
@@ -604,8 +562,8 @@ components:
 // Type re-export sanity check
 // ---------------------------------------------------------------------------
 
-describe("type exports", () => {
-  test("Config, ComponentConfig, ApiBlock are assignable from parser output", () => {
+describe('type exports', () => {
+  test('Config, ComponentConfig, ApiBlock are assignable from parser output', () => {
     const configPath = writeValidConfig();
     const config: Config = parseConfig(configPath, tmpDir);
     const first: ComponentConfig = config.components[0]!;

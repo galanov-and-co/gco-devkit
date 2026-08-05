@@ -36,15 +36,19 @@ import {
 /**
  * Service keys a clean `full-stack` compose.yaml must expose. Derived from the
  * scaffolder's compose assembly: `traefik` base + `<type>-<name>` per
- * component + the per-D1 migrate pair (`d1-migrate-<db>` + `migrate-ready`).
+ * component + the worker-scoped D1 chain. The scenario's single D1 makes
+ * `worker:api`'s binding unambiguous, so that worker — and only that worker —
+ * migrates it, against its own `wrangler-state-api` volume. There is no
+ * top-level `d1-migrate-main` and no shared `migrate-ready`: that barrier is
+ * postgres-only, and this scenario has no postgres.
  */
 const EXPECTED_FULL_STACK_SERVICES = [
   'traefik',
   'frontend-main',
   'worker-api',
   'go-api',
-  'd1-migrate-main',
-  'migrate-ready',
+  'worker-d1-migrate-api-main',
+  'worker-d1-ready-api',
 ];
 
 describe('acceptance proof-of-life — full-stack [T1]', () => {

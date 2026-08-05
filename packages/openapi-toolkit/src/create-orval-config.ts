@@ -1,4 +1,4 @@
-import type { Options, OutputOptions } from "orval";
+import type { Options, OutputOptions } from 'orval';
 
 export interface CreateOrvalConfigOptions {
   /** Spec name, e.g. 'edge' or 'frontend'. Used as the config key. */
@@ -11,13 +11,13 @@ export interface CreateOrvalConfigOptions {
   /** Output target path relative to the config file location. */
   output: string;
   /** Orval output mode. */
-  mode: "single" | "tags-split";
+  mode: 'single' | 'tags-split';
   /**
    * Orval client type. `react-query` emits TanStack Query hooks over the same
    * `customInstance` mutator as `fetch` — the mutator IS the HTTP layer, so no
    * `httpClient` is needed (orval routes hook requests through it).
    */
-  client: "zod" | "fetch" | "react-query";
+  client: 'zod' | 'fetch' | 'react-query';
   /** Optional mutator for the fetch client. */
   mutator?: { path: string; name: string };
   /** Whether to generate MSW mock handlers alongside the client. */
@@ -59,37 +59,23 @@ export interface CreateOrvalConfigOptions {
  * });
  * ```
  */
-export function createOrvalConfig(
-  options: CreateOrvalConfigOptions,
-): Record<string, Options> {
-  const {
-    specName,
-    inputPath,
-    output,
-    mode,
-    client,
-    mutator,
-    mock,
-    generateParamAndBodySchemas,
-  } = options;
+export function createOrvalConfig(options: CreateOrvalConfigOptions): Record<string, Options> {
+  const { specName, inputPath, output, mode, client, mutator, mock, generateParamAndBodySchemas } =
+    options;
 
-  const overrideOptions: OutputOptions["override"] = {
-    ...(mutator !== undefined
-      ? { mutator: { path: mutator.path, name: mutator.name } }
-      : {}),
+  const overrideOptions: OutputOptions['override'] = {
+    ...(mutator !== undefined ? { mutator: { path: mutator.path, name: mutator.name } } : {}),
     ...(generateParamAndBodySchemas === true
       ? { zod: { generate: { param: true, body: true } } }
       : {}),
   };
 
-  const outputOptions: Options["output"] = {
+  const outputOptions: Options['output'] = {
     target: output,
     client,
     mode,
     ...(mock !== undefined ? { mock } : {}),
-    ...(Object.keys(overrideOptions).length > 0
-      ? { override: overrideOptions }
-      : {}),
+    ...(Object.keys(overrideOptions).length > 0 ? { override: overrideOptions } : {}),
   };
 
   return {

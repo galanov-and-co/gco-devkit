@@ -15,22 +15,19 @@
  *   6. Aggregate results; exit non-zero if any component or client codegen failed
  */
 
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
-import { parseConfig } from "./config-parser.js";
-import type { Config } from "./config-types.js";
-import {
-  runClientCodegen,
-  runClientCodegenCheck,
-} from "./generate-client-codegen.js";
+import { parseConfig } from './config-parser.js';
+import type { Config } from './config-types.js';
+import { runClientCodegen, runClientCodegenCheck } from './generate-client-codegen.js';
 import {
   type Consumer,
   resolveComponent,
   resolveConfigPath,
   validateComponentCompliance,
-} from "./run-codegen-lib.js";
+} from './run-codegen-lib.js';
 
 // The repo root is the directory the codegen is invoked FROM (`process.cwd()`),
 // per the documented contract (see config-parser.ts). A previous `__dirname`-
@@ -42,20 +39,20 @@ import {
 // the normal case and correct for linked installs too.
 const REPO_ROOT = process.cwd();
 
-const isCheck = process.argv.includes("--check");
+const isCheck = process.argv.includes('--check');
 
 // ---------------------------------------------------------------------------
 // Step 1: Pre-build @packages/openapi
 // ---------------------------------------------------------------------------
 
-console.log("Building @packages/openapi...");
+console.log('Building @packages/openapi...');
 try {
-  execSync("pnpm --filter @packages/openapi run build", {
+  execSync('pnpm --filter @packages/openapi run build', {
     cwd: REPO_ROOT,
-    stdio: "inherit",
+    stdio: 'inherit',
   });
 } catch {
-  console.error("ERROR: @packages/openapi build failed");
+  console.error('ERROR: @packages/openapi build failed');
   process.exit(1);
 }
 
@@ -64,23 +61,20 @@ try {
 // ---------------------------------------------------------------------------
 
 const configPath = resolveConfigPath(REPO_ROOT);
-const openapiDir = path.join(REPO_ROOT, "packages", "openapi");
+const openapiDir = path.join(REPO_ROOT, 'packages', 'openapi');
 
 let fullConfig: Config;
 try {
   fullConfig = parseConfig(configPath, openapiDir);
 } catch (err) {
-  console.error(
-    "\nFailed to load config.yaml:",
-    err instanceof Error ? err.message : String(err),
-  );
+  console.error('\nFailed to load config.yaml:', err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
 
 const rawComponents = fullConfig.components.filter((c) => c.api !== undefined);
 
 console.log(
-  `\nFound ${rawComponents.length} component(s) with api blocks: ${rawComponents.map((c) => c.name).join(", ")}`,
+  `\nFound ${rawComponents.length} component(s) with api blocks: ${rawComponents.map((c) => c.name).join(', ')}`,
 );
 
 // ---------------------------------------------------------------------------
@@ -89,21 +83,16 @@ console.log(
 
 let consumers: Consumer[];
 try {
-  consumers = rawComponents.map((component) =>
-    resolveComponent(component, REPO_ROOT),
-  );
+  consumers = rawComponents.map((component) => resolveComponent(component, REPO_ROOT));
 } catch (err) {
-  console.error(
-    "\nComponent resolution failed:",
-    err instanceof Error ? err.message : String(err),
-  );
+  console.error('\nComponent resolution failed:', err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
 
 const complianceErrors = validateComponentCompliance(consumers, REPO_ROOT);
 
 if (complianceErrors.length > 0) {
-  console.error("\nComponent compliance validation failed:");
+  console.error('\nComponent compliance validation failed:');
   for (const err of complianceErrors) {
     console.error(`  - ${err}`);
   }
@@ -116,7 +105,7 @@ if (complianceErrors.length > 0) {
 
 interface ComponentResult {
   path: string;
-  status: "pass" | "fail";
+  status: 'pass' | 'fail';
   error?: string;
 }
 
@@ -129,7 +118,7 @@ for (const consumer of consumers) {
   if (!fs.existsSync(consumerDir)) {
     results.push({
       path: consumer.path,
-      status: "fail",
+      status: 'fail',
       error: `Directory not found: ${consumer.path}`,
     });
     continue;
@@ -139,12 +128,12 @@ for (const consumer of consumers) {
   console.log(`\nRunning [${consumer.path}]: ${cmd}`);
 
   try {
-    execSync(cmd, { cwd: consumerDir, stdio: "inherit" });
-    results.push({ path: consumer.path, status: "pass" });
+    execSync(cmd, { cwd: consumerDir, stdio: 'inherit' });
+    results.push({ path: consumer.path, status: 'pass' });
   } catch (err) {
     results.push({
       path: consumer.path,
-      status: "fail",
+      status: 'fail',
       error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -157,28 +146,23 @@ for (const consumer of consumers) {
 interface ClientResult {
   caller: string;
   called: string;
-  status: "pass" | "fail";
+  status: 'pass' | 'fail';
   error?: string;
 }
 
 let clientResults: ClientResult[] = [];
 
 {
-  const hasCallsEdges = fullConfig.components.some(
-    (c) => (c.calls ?? []).length > 0,
-  );
+  const hasCallsEdges = fullConfig.components.some((c) => (c.calls ?? []).length > 0);
 
   if (hasCallsEdges) {
-    console.log("\nRunning client codegen for calls edges...");
+    console.log('\nRunning client codegen for calls edges...');
     try {
       clientResults = isCheck
         ? await runClientCodegenCheck(fullConfig, REPO_ROOT)
         : await runClientCodegen(fullConfig, REPO_ROOT);
     } catch (err) {
-      console.error(
-        "\nClient codegen failed:",
-        err instanceof Error ? err.message : String(err),
-      );
+      console.error('\nClient codegen failed:', err instanceof Error ? err.message : String(err));
       process.exit(1);
     }
   }
@@ -188,35 +172,35 @@ let clientResults: ClientResult[] = [];
 // Step 6: Aggregate and report
 // ---------------------------------------------------------------------------
 
-const passed = results.filter((r) => r.status === "pass");
-const failed = results.filter((r) => r.status === "fail");
+const passed = results.filter((r) => r.status === 'pass');
+const failed = results.filter((r) => r.status === 'fail');
 
-const clientPassed = clientResults.filter((r) => r.status === "pass");
-const clientFailed = clientResults.filter((r) => r.status === "fail");
+const clientPassed = clientResults.filter((r) => r.status === 'pass');
+const clientFailed = clientResults.filter((r) => r.status === 'fail');
 
-console.log("\n" + "─".repeat(60));
-console.log(`OpenAPI codegen ${isCheck ? "check " : ""}summary`);
-console.log("─".repeat(60));
+console.log('\n' + '─'.repeat(60));
+console.log(`OpenAPI codegen ${isCheck ? 'check ' : ''}summary`);
+console.log('─'.repeat(60));
 
 if (results.length > 0) {
-  console.log("Self-codegen:");
+  console.log('Self-codegen:');
   for (const r of results) {
-    const icon = r.status === "pass" ? "PASS" : "FAIL";
-    const extra = r.error ? ` — ${r.error}` : "";
+    const icon = r.status === 'pass' ? 'PASS' : 'FAIL';
+    const extra = r.error ? ` — ${r.error}` : '';
     console.log(`  ${icon}  ${r.path}${extra}`);
   }
 }
 
 if (clientResults.length > 0) {
-  console.log("Client codegen:");
+  console.log('Client codegen:');
   for (const r of clientResults) {
-    const icon = r.status === "pass" ? "PASS" : "FAIL";
-    const extra = r.error ? ` — ${r.error}` : "";
+    const icon = r.status === 'pass' ? 'PASS' : 'FAIL';
+    const extra = r.error ? ` — ${r.error}` : '';
     console.log(`  ${icon}  ${r.caller} → ${r.called}${extra}`);
   }
 }
 
-console.log("─".repeat(60));
+console.log('─'.repeat(60));
 
 const totalPassed = passed.length + clientPassed.length;
 const totalAll = results.length + clientResults.length;
@@ -231,7 +215,7 @@ if (failed.length > 0 || clientFailed.length > 0) {
 // ---------------------------------------------------------------------------
 
 function buildCommand(runner: string, target: string): string {
-  if (runner === "make") {
+  if (runner === 'make') {
     return `make ${target}`;
   }
   return `${runner} run ${target}`;

@@ -15,10 +15,88 @@
 import { describe, expect, it } from 'vitest';
 import { SCENARIOS, getScenario } from './scenarios.js';
 
+/**
+ * The required acceptance contract, deliberately independent of `SCENARIOS`.
+ * Tests that merely iterate the production array become weaker when an entry is
+ * deleted; this inventory keeps every required slug and its material shape
+ * anchored even if that deletion is coordinated across generic scenario loops.
+ */
+const REQUIRED_SCENARIO_SHAPES = [
+  { slug: 'root-only', components: [], databases: [] },
+  { slug: 'single-worker', components: ['worker:api'], databases: [] },
+  {
+    slug: 'worker-plus-d1',
+    components: ['worker:api'],
+    databases: ['d1:main'],
+  },
+  {
+    slug: 'multi-worker',
+    components: ['worker:api', 'worker:edge'],
+    databases: [],
+  },
+  { slug: 'go-only', components: ['go:api'], databases: [] },
+  {
+    slug: 'multi-go',
+    components: ['go:api', 'go:worker'],
+    databases: [],
+  },
+  { slug: 'frontend-only', components: ['frontend:main'], databases: [] },
+  {
+    slug: 'multi-frontend',
+    components: ['frontend:main', 'frontend:admin'],
+    databases: [],
+  },
+  {
+    slug: 'single-postgres',
+    components: ['go:api'],
+    databases: ['postgres:main'],
+  },
+  {
+    slug: 'multi-postgres',
+    components: ['go:api'],
+    databases: ['postgres:main', 'postgres:analytics'],
+  },
+  {
+    slug: 'multi-schema-d1',
+    components: ['worker:api'],
+    databases: ['d1:main', 'd1:audit'],
+  },
+  { slug: 'mobile-only', components: ['mobile:app'], databases: [] },
+  {
+    slug: 'full-stack',
+    components: ['frontend:main', 'worker:api', 'go:api'],
+    databases: ['d1:main'],
+  },
+  {
+    slug: 'full-multi-stack',
+    components: [
+      'frontend:main',
+      'frontend:admin',
+      'worker:api',
+      'worker:edge',
+      'go:api',
+      'go:worker',
+      'mobile:rider',
+      'mobile:driver',
+    ],
+    databases: ['d1:main', 'd1:audit', 'postgres:main', 'postgres:analytics'],
+  },
+] as const;
+
 describe('the acceptance scenario matrix', () => {
   it('carries 14 scenarios: the 13 §9 verification shapes plus full-multi-stack', () => {
     expect(SCENARIOS).toHaveLength(14);
     expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(13);
+  });
+
+  it('retains every required scenario slug and material component/database shape', () => {
+    const actual = SCENARIOS.map((scenario) => ({
+      slug: scenario.slug,
+      components: scenario.components.map(({ type, name }) => `${type}:${name}`),
+      databases: scenario.databases.map(({ type, name }) => `${type}:${name}`),
+    }));
+
+    expect(actual).toEqual(REQUIRED_SCENARIO_SHAPES);
   });
 
   it('places full-multi-stack in the 14th slot, last', () => {

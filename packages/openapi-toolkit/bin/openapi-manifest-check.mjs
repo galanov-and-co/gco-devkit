@@ -9,8 +9,8 @@
  * depend on tsx: pnpm links only direct dependencies' bins into
  * node_modules/.bin, so tsx being our dependency does not put it on PATH.
  */
-import { register } from "tsx/esm/api";
+import { register } from 'tsx/esm/api';
 
 register();
 
-await import("../src/check-manifest-coverage.ts");
+await import('../src/check-manifest-coverage.ts');

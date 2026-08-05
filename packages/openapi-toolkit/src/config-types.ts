@@ -17,7 +17,7 @@ export interface ApiBlock {
  * - `react-query` — TanStack Query hooks over the same mutator; opt-in for
  *   client apps (mobile) that want caching / dedup / retry from the generator.
  */
-export type ClientMode = "fetch" | "react-query";
+export type ClientMode = 'fetch' | 'react-query';
 
 /** A single component in the graph. */
 export interface ComponentConfig {

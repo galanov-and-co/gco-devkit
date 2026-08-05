@@ -667,6 +667,14 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
       components: { name: string; databases?: string[] }[];
     };
     expect(spec.components[0]!.databases).toEqual(['audit']);
+
+    const compose = parseYaml(await readFile(path.join(tmpDir, 'compose.yaml'), 'utf8')) as Record<string, unknown>;
+    const services = compose['services'] as Record<string, Record<string, unknown>>;
+    expect(services['worker-api']!['volumes']).toEqual(['wrangler-state-api:/app/edge/.wrangler']);
+    expect(services['worker-d1-migrate-api-audit']).toBeDefined();
+    expect(services['worker-api']!['depends_on']).toEqual({
+      'worker-d1-ready-api': { condition: 'service_completed_successfully' },
+    });
   });
 
   it('appends an additional binding to an already-bound worker', async () => {
@@ -683,6 +691,53 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
       components: { name: string; databases?: string[] }[];
     };
     expect(spec.components[0]!.databases).toEqual(['main', 'audit']);
+
+    const compose = parseYaml(await readFile(path.join(tmpDir, 'compose.yaml'), 'utf8')) as Record<string, unknown>;
+    const services = compose['services'] as Record<string, Record<string, unknown>>;
+    expect(services['worker-d1-migrate-api-audit']!['depends_on']).toEqual({
+      'worker-d1-migrate-api-main': { condition: 'service_completed_successfully' },
+    });
+    expect(services['worker-d1-ready-api']!['depends_on']).toEqual({
+      'worker-d1-migrate-api-main': { condition: 'service_completed_successfully' },
+      'worker-d1-migrate-api-audit': { condition: 'service_completed_successfully' },
+    });
+  });
+
+  it('isolates two D1-bound workers into distinct migration chains and state volumes', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addDatabase('d1', 'audit', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addComponent('worker', 'edge', { projectRoot: tmpDir });
+    await addBinding('api', 'main', { projectRoot: tmpDir });
+    await addBinding('edge', 'audit', { projectRoot: tmpDir });
+
+    const compose = parseYaml(
+      await readFile(path.join(tmpDir, 'compose.yaml'), 'utf8'),
+    ) as Record<string, unknown>;
+    const services = compose['services'] as Record<string, Record<string, unknown>>;
+
+    expect(services['worker-api']!['volumes']).toEqual([
+      'wrangler-state-api:/app/edge/.wrangler',
+    ]);
+    expect(services['worker-edge']!['volumes']).toEqual([
+      'wrangler-state-edge:/app/edge/.wrangler',
+    ]);
+    expect(services['worker-d1-migrate-api-main']!['volumes']).toEqual([
+      'wrangler-state-api:/app/edge/.wrangler',
+    ]);
+    expect(services['worker-d1-migrate-edge-audit']!['volumes']).toEqual([
+      'wrangler-state-edge:/app/edge/.wrangler',
+    ]);
+    expect(services['worker-api']!['depends_on']).toEqual({
+      'worker-d1-ready-api': { condition: 'service_completed_successfully' },
+    });
+    expect(services['worker-edge']!['depends_on']).toEqual({
+      'worker-d1-ready-edge': { condition: 'service_completed_successfully' },
+    });
+    expect(services['worker-d1-migrate-api-main']!['depends_on']).toBeUndefined();
+    expect(services['worker-d1-migrate-edge-audit']!['depends_on']).toBeUndefined();
+    expect(services['worker-d1-migrate-api-audit']).toBeUndefined();
+    expect(services['worker-d1-migrate-edge-main']).toBeUndefined();
   });
 
   it('re-renders wrangler.toml to include the new D1 binding', async () => {
@@ -997,15 +1052,25 @@ describe('addDatabase d1 analytics', () => {
     expect((spec['components'] as unknown[]).length).toBe(0);
   });
 
-  it('adds d1-migrate-analytics service to compose.yaml', async () => {
+  it('an unbound d1 emits no compose service; binding a worker creates its chain', async () => {
     await addDatabase('d1', 'analytics', { projectRoot: tmpDir });
 
     const composePath = path.join(tmpDir, 'compose.yaml');
     expect(await fileExists(composePath)).toBe(true);
 
-    const content = await readText(composePath);
-    expect(content).toContain('d1-migrate-analytics');
-    expect(content).toContain('edge/d1/analytics/Dockerfile');
+    // Nothing reads a D1 except the worker that binds it, so an unbound D1
+    // gets no migration container and no `d1-migrate-<db>` service at all.
+    const before = await readText(composePath);
+    expect(before).not.toContain('d1-migrate-analytics');
+    expect(before).not.toContain('edge/d1/analytics/Dockerfile');
+
+    // Adding a worker with exactly one D1 present binds it implicitly — and
+    // THAT is what emits the migration chain, against the worker's own volume.
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    const after = await readText(composePath);
+    expect(after).toContain('worker-d1-migrate-api-analytics');
+    expect(after).toContain('edge/d1/analytics/Dockerfile');
   });
 
   it('throws when adding the same d1 database twice', async () => {
@@ -1168,11 +1233,11 @@ describe('duplicate detection', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
-// 7. migrate-ready barrier service
+// 7. migration barriers (per-worker D1 + shared postgres)
 // ──────────────────────────────────────────────────────────────
 
-describe('migrate-ready barrier', () => {
-  it('worker depends on migrate-ready when database is added after worker', async () => {
+describe('migration barriers', () => {
+  it('an unbound worker gets no D1 migration chain and no shared barrier', async () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
 
@@ -1180,29 +1245,43 @@ describe('migrate-ready barrier', () => {
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
 
-    const workerDependsOn = (services['worker-api'] as Record<string, unknown>)['depends_on'] as Record<string, unknown>;
-    expect(workerDependsOn['migrate-ready']).toBeDefined();
-    expect(workerDependsOn['d1-migrate-main']).toBeUndefined();
+    const workerDependsOn = (services['worker-api'] as Record<string, unknown>)['depends_on'];
+    expect(workerDependsOn).toBeUndefined();
 
-    const migrateReady = services['migrate-ready'] as Record<string, unknown>;
-    expect(migrateReady).toBeDefined();
-    const barrierDependsOn = migrateReady['depends_on'] as Record<string, unknown>;
-    expect(barrierDependsOn['d1-migrate-main']).toBeDefined();
+    // The D1 arrived after the worker, so nothing binds it: no chain for it,
+    // and no `migrate-ready` — that barrier now belongs to postgres alone.
+    expect(services['worker-d1-migrate-api-main']).toBeUndefined();
+    expect(services['d1-migrate-main']).toBeUndefined();
+    expect(services['migrate-ready']).toBeUndefined();
   });
 
-  it('migrate-ready depends_on includes both services when second database is added', async () => {
+  it('a worker bound to two D1s serializes its own migration chain', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addDatabase('d1', 'second', { projectRoot: tmpDir });
+    await addBinding('api', 'main', { projectRoot: tmpDir });
+    await addBinding('api', 'second', { projectRoot: tmpDir });
 
     const content = await readFile(path.join(tmpDir, 'compose.yaml'), 'utf-8');
     const parsed = parseYaml(content) as Record<string, unknown>;
     const services = parsed['services'] as Record<string, unknown>;
 
-    const migrateReady = services['migrate-ready'] as Record<string, unknown>;
-    expect(migrateReady).toBeDefined();
-    const barrierDependsOn = migrateReady['depends_on'] as Record<string, unknown>;
-    expect(barrierDependsOn['d1-migrate-main']).toBeDefined();
-    expect(barrierDependsOn['d1-migrate-second']).toBeDefined();
+    const ready = services['worker-d1-ready-api'] as Record<string, unknown>;
+    expect(ready).toBeDefined();
+    const readyDependsOn = ready['depends_on'] as Record<string, unknown>;
+    expect(readyDependsOn['worker-d1-migrate-api-main']).toBeDefined();
+    expect(readyDependsOn['worker-d1-migrate-api-second']).toBeDefined();
+
+    // Both migration containers write ONE worker's Miniflare SQLite persist
+    // directory. Compose otherwise starts both barrier dependencies in
+    // parallel, which can make the second migration exit SQLITE_BUSY.
+    const secondMigrate = services['worker-d1-migrate-api-second'] as Record<string, unknown>;
+    const secondDependsOn = secondMigrate['depends_on'] as Record<string, unknown>;
+    expect(secondDependsOn['worker-d1-migrate-api-main']).toEqual({
+      condition: 'service_completed_successfully',
+    });
+    // …and both write that worker's own volume, never a shared one.
+    expect(secondMigrate['volumes']).toEqual(['wrangler-state-api:/app/edge/.wrangler']);
   });
 
   it('frontend-only project has no migrate-ready service in compose', async () => {

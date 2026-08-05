@@ -11,12 +11,12 @@
  * - `findOrphanClientDirs`    — detect orphaned generated client directories
  */
 
-import fs from "node:fs";
-import path from "node:path";
-import type { Options } from "orval";
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Options } from 'orval';
 
-import type { ClientMode, ComponentConfig, Config } from "./config-types.js";
-import { createOrvalConfig } from "./create-orval-config.js";
+import type { ClientMode, ComponentConfig, Config } from './config-types.js';
+import { createOrvalConfig } from './create-orval-config.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -83,9 +83,7 @@ export function resolveCallsEdges(config: Config): CallsEdge[] {
       const called = byName.get(calledName);
       if (called === undefined) {
         // config-parser already validates this — guard for safety
-        throw new Error(
-          `Component "${caller.name}" calls unknown component "${calledName}"`,
-        );
+        throw new Error(`Component "${caller.name}" calls unknown component "${calledName}"`);
       }
       // Defensively filter out called components without an api block.
       // The config parser (validation rule 5) already rejects these, so this
@@ -118,12 +116,7 @@ export function resolveCallsEdges(config: Config): CallsEdge[] {
 export function buildClientOrvalConfig(
   params: BuildClientOrvalConfigParams,
 ): Record<string, Options> {
-  const {
-    callerAbsPath,
-    openapiDistDir,
-    called,
-    clientMode = "fetch",
-  } = params;
+  const { callerAbsPath, openapiDistDir, called, clientMode = 'fetch' } = params;
 
   if (!called.api) {
     throw new Error(
@@ -132,20 +125,14 @@ export function buildClientOrvalConfig(
   }
 
   const specAbsPath = path.join(openapiDistDir, called.api.openapi);
-  const outputAbsPath = path.join(
-    callerAbsPath,
-    "src",
-    "generated",
-    "clients",
-    called.name,
-  );
+  const outputAbsPath = path.join(callerAbsPath, 'src', 'generated', 'clients', called.name);
   const mutatorAbsPath = path.join(
     callerAbsPath,
-    "src",
-    "generated",
-    "clients",
+    'src',
+    'generated',
+    'clients',
     called.name,
-    "client.ts",
+    'client.ts',
   );
 
   // Orval config paths are relative to the caller's directory.
@@ -154,9 +141,9 @@ export function buildClientOrvalConfig(
     specName: called.name,
     inputPath: specAbsPath,
     output: outputAbsPath,
-    mode: "tags-split",
+    mode: 'tags-split',
     client: clientMode,
-    mutator: { path: mutatorAbsPath, name: "customInstance" },
+    mutator: { path: mutatorAbsPath, name: 'customInstance' },
   });
 }
 
@@ -198,7 +185,7 @@ export function buildClientTs(params: BuildClientTsParams): string {
     `  return _client.customInstance<T>(url, options);`,
     `}`,
     ``,
-  ].join("\n");
+  ].join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -208,18 +195,15 @@ export function buildClientTs(params: BuildClientTsParams): string {
 /**
  * Compute the absolute path of the generated client directory for a calls edge.
  */
-export function clientOutputDir(
-  callerAbsPath: string,
-  calledName: string,
-): string {
-  return path.join(callerAbsPath, "src", "generated", "clients", calledName);
+export function clientOutputDir(callerAbsPath: string, calledName: string): string {
+  return path.join(callerAbsPath, 'src', 'generated', 'clients', calledName);
 }
 
 /**
  * Compute the absolute path of the `src/generated/clients/` root for a caller.
  */
 export function clientsRootDir(callerAbsPath: string): string {
-  return path.join(callerAbsPath, "src", "generated", "clients");
+  return path.join(callerAbsPath, 'src', 'generated', 'clients');
 }
 
 /**
@@ -231,10 +215,7 @@ export function clientsRootDir(callerAbsPath: string): string {
  * @returns Set of called component names that are expected to have a generated
  *   client directory under `src/generated/clients/`.
  */
-export function expectedClientDirNames(
-  config: Config,
-  callerName: string,
-): Set<string> {
+export function expectedClientDirNames(config: Config, callerName: string): Set<string> {
   const edges = resolveCallsEdges(config);
   const names = new Set<string>();
   for (const { caller, called } of edges) {
@@ -255,10 +236,7 @@ export function expectedClientDirNames(
  * @param expected      - Set of expected called component names.
  * @returns Array of absolute paths to orphaned client directories.
  */
-export function findOrphanClientDirs(
-  callerAbsPath: string,
-  expected: Set<string>,
-): string[] {
+export function findOrphanClientDirs(callerAbsPath: string, expected: Set<string>): string[] {
   const clientsRoot = clientsRootDir(callerAbsPath);
   if (!fs.existsSync(clientsRoot)) {
     return [];
@@ -276,19 +254,13 @@ export function findOrphanClientDirs(
 /**
  * Compute the absolute path of the generated index.ts for a calls edge.
  */
-export function clientIndexPath(
-  callerAbsPath: string,
-  calledName: string,
-): string {
-  return path.join(clientOutputDir(callerAbsPath, calledName), "index.ts");
+export function clientIndexPath(callerAbsPath: string, calledName: string): string {
+  return path.join(clientOutputDir(callerAbsPath, calledName), 'index.ts');
 }
 
 /**
  * Compute the absolute path of the generated client.ts for a calls edge.
  */
-export function clientTsPath(
-  callerAbsPath: string,
-  calledName: string,
-): string {
-  return path.join(clientOutputDir(callerAbsPath, calledName), "client.ts");
+export function clientTsPath(callerAbsPath: string, calledName: string): string {
+  return path.join(clientOutputDir(callerAbsPath, calledName), 'client.ts');
 }

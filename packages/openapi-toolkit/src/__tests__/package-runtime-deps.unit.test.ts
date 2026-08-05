@@ -9,16 +9,16 @@
  * a consumer machine. That is invisible to a workspace install, so it is
  * asserted here instead.
  */
-import fs from "node:fs";
-import { createRequire } from "node:module";
-import { builtinModules } from "node:module";
-import path from "node:path";
-import ts from "typescript";
-import { describe, expect, test } from "vitest";
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { builtinModules } from 'node:module';
+import path from 'node:path';
+import ts from 'typescript';
+import { describe, expect, test } from 'vitest';
 
-import { REDOCLY_PACKAGE, resolveRedoclyBin } from "../redocly.js";
+import { REDOCLY_PACKAGE, resolveRedoclyBin } from '../redocly.js';
 
-const PACKAGE_ROOT = path.resolve(import.meta.dirname, "..", "..");
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 interface Manifest {
   name: string;
@@ -27,13 +27,13 @@ interface Manifest {
 }
 
 const manifest = JSON.parse(
-  fs.readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8"),
+  fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'),
 ) as Manifest;
 
 const dependencies = Object.keys(manifest.dependencies ?? {});
 
 // Interpreters every machine already has; they are not npm packages.
-const AMBIENT_INTERPRETERS = new Set(["node", "sh", "bash"]);
+const AMBIENT_INTERPRETERS = new Set(['node', 'sh', 'bash']);
 
 // ---------------------------------------------------------------------------
 // Shipped source discovery
@@ -51,7 +51,7 @@ function shippedSourceFiles(): string[] {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === "__tests__") continue;
+        if (entry.name === '__tests__') continue;
         walk(abs);
       } else if (/\.(ts|mjs|js)$/.test(entry.name)) {
         files.push(abs);
@@ -59,8 +59,8 @@ function shippedSourceFiles(): string[] {
     }
   };
 
-  walk(path.join(PACKAGE_ROOT, "bin"));
-  walk(path.join(PACKAGE_ROOT, "src"));
+  walk(path.join(PACKAGE_ROOT, 'bin'));
+  walk(path.join(PACKAGE_ROOT, 'src'));
   return files.sort();
 }
 
@@ -78,7 +78,7 @@ function shippedSourceFiles(): string[] {
 function runtimeSpecifiers(file: string): string[] {
   const source = ts.createSourceFile(
     file,
-    fs.readFileSync(file, "utf8"),
+    fs.readFileSync(file, 'utf8'),
     ts.ScriptTarget.Latest,
     true,
   );
@@ -92,18 +92,13 @@ function runtimeSpecifiers(file: string): string[] {
   };
 
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isImportDeclaration(node) &&
-      node.importClause?.isTypeOnly !== true
-    ) {
+    if (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) {
       record(node.moduleSpecifier);
     } else if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
       record(node.moduleSpecifier);
     } else if (ts.isCallExpression(node)) {
-      const isDynamicImport =
-        node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire =
-        ts.isIdentifier(node.expression) && node.expression.text === "require";
+      const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
       if (isDynamicImport || isRequire) {
         record(node.arguments[0]);
       }
@@ -120,13 +115,13 @@ function runtimeSpecifiers(file: string): string[] {
  * installed for it: relative paths, node builtins, and self-references.
  */
 function packageOf(specifier: string): string | null {
-  if (specifier.startsWith(".") || specifier.startsWith("/")) return null;
-  if (specifier.startsWith("node:")) return null;
+  if (specifier.startsWith('.') || specifier.startsWith('/')) return null;
+  if (specifier.startsWith('node:')) return null;
   if (builtinModules.includes(specifier)) return null;
 
-  const segments = specifier.split("/");
-  const name = specifier.startsWith("@")
-    ? segments.slice(0, 2).join("/")
+  const segments = specifier.split('/');
+  const name = specifier.startsWith('@')
+    ? segments.slice(0, 2).join('/')
     : (segments[0] ?? specifier);
 
   return name === manifest.name ? null : name;
@@ -136,8 +131,8 @@ function packageOf(specifier: string): string | null {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("shipped runtime dependencies", () => {
-  test("every package the shipped sources import is declared in dependencies", () => {
+describe('shipped runtime dependencies', () => {
+  test('every package the shipped sources import is declared in dependencies', () => {
     const undeclared: string[] = [];
 
     for (const file of shippedSourceFiles()) {
@@ -153,19 +148,16 @@ describe("shipped runtime dependencies", () => {
     expect([...new Set(undeclared)].sort()).toEqual([]);
   });
 
-  test("every bin shebang interpreter is declared in dependencies", () => {
+  test('every bin shebang interpreter is declared in dependencies', () => {
     const undeclared: string[] = [];
 
     for (const [name, binPath] of Object.entries(manifest.bin)) {
-      const source = fs.readFileSync(path.join(PACKAGE_ROOT, binPath), "utf8");
+      const source = fs.readFileSync(path.join(PACKAGE_ROOT, binPath), 'utf8');
       const shebang = /^#!\/usr\/bin\/env\s+(\S+)/.exec(source);
       const interpreter = shebang?.[1];
       if (interpreter === undefined) continue;
 
-      if (
-        !AMBIENT_INTERPRETERS.has(interpreter) &&
-        !dependencies.includes(interpreter)
-      ) {
+      if (!AMBIENT_INTERPRETERS.has(interpreter) && !dependencies.includes(interpreter)) {
         undeclared.push(`bin "${name}" runs under "${interpreter}"`);
       }
     }
@@ -173,12 +165,12 @@ describe("shipped runtime dependencies", () => {
     expect(undeclared).toEqual([]);
   });
 
-  test("the redocly CLI the toolkit shells out to is declared and resolvable", () => {
+  test('the redocly CLI the toolkit shells out to is declared and resolvable', () => {
     expect(dependencies).toContain(REDOCLY_PACKAGE);
     expect(fs.existsSync(resolveRedoclyBin())).toBe(true);
   });
 
-  test("declared dependencies resolve from the package itself", () => {
+  test('declared dependencies resolve from the package itself', () => {
     const require = createRequire(import.meta.url);
 
     for (const name of dependencies) {

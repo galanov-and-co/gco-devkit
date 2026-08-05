@@ -1,5 +1,5 @@
-import { NoUnexpectedSkips } from "@galanov-and-co/vitest-no-skips";
-import { defineConfig } from "vitest/config";
+import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
+import { defineConfig } from 'vitest/config';
 
 // The bare `vitest run` (`test` script) uses vitest's default glob. This config
 // only adds the skip-gate reporter — it deliberately omits `include` so the
@@ -13,12 +13,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     reporters: [
-      "default",
+      'default',
       new NoUnexpectedSkips({
         allow: [
           {
-            file: "**/client-codegen.integration.test.ts",
-            fullName: "client codegen integration — generated files*",
+            file: '**/client-codegen.integration.test.ts',
+            fullName: 'client codegen integration — generated files*',
           },
         ],
       }),

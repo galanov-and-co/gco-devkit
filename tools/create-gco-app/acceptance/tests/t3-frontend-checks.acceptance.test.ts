@@ -125,6 +125,7 @@ import {
   countEslintFiles,
   countFilesRecursive,
   countStylelintFiles,
+  countSvelteCheckFiles,
   countTestsForFile,
   countTotalTests,
   DEVKIT_ROOT,
@@ -566,17 +567,20 @@ function frontendChecks(
           `frontend ${name} lint:svelte failed on a clean scaffold:\n` +
             result.output.slice(-2500),
         ).toBe(0);
-        // Current svelte-check emits no file count. These are its own start,
-        // diagnostics, and completion markers; together with the non-empty
-        // source count above and the seeded type-error negative below, they
-        // prove the command did real work without inventing a denominator.
+        // The denominator comes from svelte-check's own summary via
+        // `countSvelteCheckFiles`, which reads BOTH of its output shapes.
+        // Matching one shape's prose instead makes the row's outcome depend on
+        // WHO RUNS IT: svelte-check ≥4.7.0 returns `machine` output when
+        // `process.env.CLAUDECODE === '1'` and `human-verbose` otherwise
+        // (`getOutputFormat`), so a human-only regex passes in CI and fails
+        // under an agent harness on a byte-identical, correct scaffold. A gate
+        // that reports on its caller is not a gate.
         expect(
-          /Loading svelte-check in workspace:[\s\S]*Getting Svelte diagnostics[\s\S]*svelte-check found 0 errors and 0 warnings/i.test(
-            result.output,
-          ),
-          `frontend ${name} lint:svelte did not report a completed diagnostics run:\n` +
+          countSvelteCheckFiles(result),
+          `frontend ${name} lint:svelte type-checked 0 files — no-op (§6.4). ` +
+            `Neither output shape carried a file count:\n` +
             result.output.slice(-1500),
-        ).toBe(true);
+        ).toBeGreaterThan(0);
       },
       8 * 60_000,
     );

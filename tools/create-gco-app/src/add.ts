@@ -896,7 +896,9 @@ export async function addBinding(
   };
 
   // Re-run compose for the component so go-side DB env reflects the binding.
-  // Worker-side compose is binding-independent; this is a no-op there today.
+  // This is NOT a no-op on the worker side: a worker's D1 migration chain
+  // (`worker-d1-migrate-<worker>-<db>` + `worker-d1-ready-<worker>`) is derived
+  // from its bindings, so binding a D1 is what creates that chain.
   await updateComposeForComponent(projectRoot, updatedComponent, updatedManifest.spec.databases);
 
   // Re-render the component's .eta templates so per-binding files (worker
