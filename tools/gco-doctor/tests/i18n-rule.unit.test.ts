@@ -517,6 +517,80 @@ describe('i18n rule — declared tags are BCP 47', () => {
   });
 });
 
+// ─── The pseudo-locale bounds ─────────────────────────────────────────────────
+
+/**
+ * `core/rules/i18n.md` §1 PERMITS a pseudo-locale in `i18n.locales` and bounds
+ * it. This tool is the only validator that reads a HAND-EDITED `.gco.spec.json`,
+ * so every case here is written to a real spec file and read back through
+ * `readManifest` — the path a user walks, and the one no CLI validation covers.
+ * Asserting against a manifest object instead would prove the branch works while
+ * saying nothing about whether anything can reach it.
+ */
+describe('i18n rule — the pseudo-locale bounds, on a hand-edited manifest', () => {
+  const pseudoBounded = (results: { message: string }[]): string[] =>
+    results.filter((r) => /pseudo-locale/i.test(r.message)).map((r) => r.message);
+
+  it('accepts a well-formed en-XA declaration', async () => {
+    writeSpec({ defaultLocale: 'en', locales: ['en', 'en-XA'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(results).toEqual([]);
+  });
+
+  // The regression this must never become: a project scaffolded before the plan
+  // declares no pseudo-locale, and the tightened bounds ship to it as a
+  // published package on its next dependency bump.
+  it('leaves a declaration with no pseudo-locale alone', async () => {
+    writeSpec({ defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(results).toEqual([]);
+  });
+
+  it('fires on two pseudo-locales', async () => {
+    writeSpec({ defaultLocale: 'en', locales: ['en', 'en-XA', 'de-XA'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(pseudoBounded(results).join('\n')).toContain('at most one');
+  });
+
+  // The four tags the old acceptance encoding — `tag.endsWith('-xa')` — missed
+  // outright. Each is a pseudo-locale by region range and none is declarable.
+  it.each(['ar-XB', 'fr-QM', 'pt-AA', 'es-ZZ'])('fires on the unsanctioned %s', async (tag) => {
+    writeSpec({ defaultLocale: 'en', locales: ['en', tag] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(pseudoBounded(results).join('\n')).toContain('region subtag');
+  });
+
+  it('fires on a non-en default declared alongside a pseudo-locale', async () => {
+    writeSpec({ defaultLocale: 'de', locales: ['de', 'en-XA'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(pseudoBounded(results).join('\n')).toContain('i18n.defaultLocale is "de"');
+  });
+
+  it('fires on a pseudo-locale as the default locale', async () => {
+    writeSpec({ defaultLocale: 'en-XA', locales: ['en-XA', 'en'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(pseudoBounded(results).join('\n')).toContain(
+      'i18n.defaultLocale "en-XA" is a pseudo-locale',
+    );
+  });
+
+  // Ordering, not the default-locale bound, is what keeps `Accept-Language:
+  // en-US` off the pseudo-locale — negotiation takes the FIRST language-subtag
+  // match in declaration order.
+  it('fires on a pseudo-locale listed before the default', async () => {
+    writeSpec({ defaultLocale: 'en', locales: ['en-XA', 'en'] });
+
+    const results = await i18nRule.run(tmpRoot, await readManifest(tmpRoot));
+    expect(pseudoBounded(results).join('\n')).toContain('before the default locale');
+  });
+});
+
 // ─── Severity + registration ──────────────────────────────────────────────────
 
 describe('i18n rule — wiring', () => {

@@ -4,8 +4,9 @@
  *
  * `.gco.spec.json`'s `i18n` block is the single source of truth for a project's
  * locales: Astro's locale list, Expo's `supportedLocales`, and the catalog
- * directories are all derived from it. Two failure modes make it worth a
- * scenario-wide sweep:
+ * directories are all derived from it — the mobile ones from its USER-FACING
+ * view, which drops the pseudo-locale (`core/rules/i18n.md` §1). Two failure
+ * modes make it worth a scenario-wide sweep:
  *
  *  1. **A shape that emits no block.** The block is written once, in
  *     `writeRootManifest`. A scenario whose scaffold path skips it ships a
@@ -32,6 +33,7 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { canonicalizeLocaleTag } from '../../src/i18n/locale-tag.js';
+import { checkPseudoLocaleBounds } from '../../src/i18n/pseudo-locale.js';
 
 interface SpecI18n {
   defaultLocale?: unknown;
@@ -89,14 +91,20 @@ async function assertWellFormedI18n(scaffold: GeneratedScaffold): Promise<string
     tags.length,
   );
 
-  // The manifest carries PRODUCTION locales only. A pseudo-locale is a dev-build
-  // artifact; listing one here would ship it as a market.
-  for (const tag of tags) {
-    expect(
-      tag.toLowerCase().endsWith('-xa'),
-      `${label}: "${tag}" is a pseudo-locale and must not be declared`,
-    ).toBe(false);
-  }
+  // `core/rules/i18n.md` §1 PERMITS a pseudo-locale here and bounds it. This
+  // used to be a flat `tag.toLowerCase().endsWith('-xa')` ban, which was both
+  // too strict — it blocked the declaration the rule now allows — and too loose:
+  // it saw `en-XA` and missed `ar-XB`, `fr-QM`, `pt-AA` and `es-ZZ`, which are
+  // pseudo-locales by the same private-use region range. The bounds are the
+  // scaffolder's own definition (`src/i18n/pseudo-locale.ts`), not a second one
+  // written here — a second definition is how this suite came to accept tags
+  // `--locale` rejects, and vice versa.
+  expect(
+    checkPseudoLocaleBounds({ defaultLocale: defaultLocale as string, locales: tags }).map(
+      (v) => v.message,
+    ),
+    `${label}: the i18n block violates core/rules/i18n.md §1's pseudo-locale bounds`,
+  ).toEqual([]);
 
   return tags;
 }

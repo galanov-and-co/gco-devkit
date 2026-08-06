@@ -51,10 +51,29 @@ export const DEVKIT_RUNNABLE_TEMPLATE_TREES = [
   'templates/root',
 ] as const;
 
+/**
+ * DEVKIT-owned tests that must run in the `templates` project rather than the
+ * `scaffolder` one, because they IMPORT a template module.
+ *
+ * The frontend template's tsconfig extends `astro/tsconfigs/strict`, which only
+ * a generated project installs, and Vite rethrows when an `extends` will not
+ * resolve — so the `scaffolder` project cannot transform a template file at all.
+ * The `templates` project is where those compiler options are restated inline.
+ *
+ * `parity/` is a directory of its own precisely so this stays a one-way street:
+ * the `scaffolder` project collects `src/`, `scripts/` and `acceptance/`, so a
+ * test placed in any of those would be collected by BOTH projects and the
+ * scaffolder run would fail at import.
+ */
+export const DEVKIT_TESTS_NEEDING_THE_TEMPLATE_TRANSFORM = [
+  'parity/**/*.unit.test.{ts,tsx}',
+] as const;
+
 /** The vitest `include` for the `templates` project. */
-export const TEMPLATE_UNIT_TEST_INCLUDE = DEVKIT_RUNNABLE_TEMPLATE_TREES.map(
-  (tree) => `${tree}/**/*.unit.test.{ts,tsx}`,
-);
+export const TEMPLATE_UNIT_TEST_INCLUDE = [
+  ...DEVKIT_RUNNABLE_TEMPLATE_TREES.map((tree) => `${tree}/**/*.unit.test.{ts,tsx}`),
+  ...DEVKIT_TESTS_NEEDING_THE_TEMPLATE_TRANSFORM,
+];
 
 /** The Jest bucket: a different RUNNER, not a different dependency set. */
 export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;

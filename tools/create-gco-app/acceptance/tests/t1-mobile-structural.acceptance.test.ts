@@ -32,8 +32,10 @@
  *     (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit`) each declare a glob that
  *     matches ≥1 scaffold file (§6.5 no-op guard, per instance).
  *  9. i18n derivation — the `expo-localization` plugin block is present, its
- *     `supportedLocales` equals the manifest's `i18n.locales`, and there is one
- *     `messages/<tag>.json` catalog per declared locale AT THE COMPONENT ROOT.
+ *     `supportedLocales` equals the manifest's USER-FACING locales, and there is
+ *     one `messages/<tag>.json` catalog per user-facing locale AT THE COMPONENT
+ *     ROOT. Mobile ships no pseudo-locale, so the two views coincide on every
+ *     scenario here, none of which declares one.
  *     Run at TWO locale counts: every scenario in the matrix is single-locale,
  *     and at one locale a DERIVED surface and a hardcoded `['en']` are the same
  *     bytes — so a second scaffold declares three locales and is the only thing
@@ -247,7 +249,10 @@ async function assertMobileInstance(
 /**
  * (9) i18n derivation — every locale surface a mobile component owns is derived
  * from `.gco.spec.json`'s `i18n` block, the single source of truth
- * (`core/rules/i18n.md` §1).
+ * (`core/rules/i18n.md` §1) — specifically from its USER-FACING view, since
+ * mobile ships no pseudo-locale. One must reach neither `supportedLocales`, nor
+ * `SUPPORTED_LOCALES`, nor the mobile `messages/` directory. No scenario in this
+ * matrix declares one, so every assertion below sees the two views coincide.
  *
  * Two surfaces, two different silent failures:
  *
@@ -305,7 +310,7 @@ async function assertMobileI18n(
     .sort();
   expect(
     catalogs,
-    `${mode}: mobile/${name}/messages must hold exactly one catalog per declared locale`,
+    `${mode}: mobile/${name}/messages must hold exactly one catalog per user-facing locale`,
   ).toEqual([...declared].sort());
 
   // The fan-out template itself must never ship, and `src/i18n/` — the location

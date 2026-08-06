@@ -40,11 +40,12 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
     <LocaleSwitcher client:load />
 
 <% } else { -%>
-    {/* This project declares ONE locale, so no switcher is mounted and none of */}
-    {/* its code is bundled: a control with a single option is not a control. */}
-    {/* `src/modules/locale-switcher/` still ships, tested and ready — declare a */}
-    {/* second locale (`core/how-to/add-a-locale.md`) and mount it here with */}
-    {/* `<LocaleSwitcher client:load />`, importing it above. */}
+    {/* This project declares ONE locale a reader can choose — a pseudo-locale, */}
+    {/* if one is declared, is never offered — so no switcher is mounted and */}
+    {/* none of its code is bundled: a control with a single option is not a */}
+    {/* control. `src/modules/locale-switcher/` still ships, tested and ready — */}
+    {/* declare a second market locale (`core/how-to/add-a-locale.md`) and mount */}
+    {/* it here with `<LocaleSwitcher client:load />`, importing it above. */}
     {/* The guard is the SCAFFOLDER's, not a runtime `LOCALES.length > 1`: an */}
     {/* unmounted island still costs 2.2 kB gzip on this page, because importing */}
     {/* the module pulls its code into the chunk the Counter island loads. */}

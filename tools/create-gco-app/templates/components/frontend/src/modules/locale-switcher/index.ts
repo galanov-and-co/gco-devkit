@@ -43,17 +43,21 @@
  * with this component holding only the markup that presents it.
  *
  * The page mounts this island only when the project declares MORE THAN ONE
- * locale, and that decision is the SCAFFOLDER's — `index.astro.eta` emits the
- * import and the mount, or neither. A runtime `{LOCALES.length > 1 && …}` guard
+ * USER-FACING locale, and that decision is the SCAFFOLDER's — `index.astro.eta`
+ * emits the import and the mount, or neither. USER-FACING, not declared: a
+ * pseudo-locale is never offered in a switcher (`core/rules/i18n.md` §3), so it
+ * must not be counted towards mounting one either — counting the raw declared
+ * list would mount a control with exactly one option on a project whose only
+ * other locale is a pseudo-locale. A runtime `{LOCALES.length > 1 && …}` guard
  * was measured and rejected: it renders nothing, but importing the module still
  * pulls its code into the chunk the Counter island loads, costing **2.2 kB
  * gzip** on a single-locale page for a control that is never shown. A control
  * with one option is not a control, and paying for one is exactly what the gate
  * above forbids.
  *
- * So on a single-locale project this module ships, tested, and is imported by
- * nothing. Declaring a second locale is `core/how-to/add-a-locale.md`, and
- * mounting it is one line in the page.
+ * So on a single-market project this module ships, tested, and is imported by
+ * nothing. Declaring a second market locale is `core/how-to/add-a-locale.md`,
+ * and mounting it is one line in the page.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 export { default as LocaleSwitcher } from './components/LocaleSwitcher.svelte';

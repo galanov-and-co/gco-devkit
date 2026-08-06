@@ -17,13 +17,21 @@ export interface DatabaseResource {
  * surface (Astro's locale list, Expo's `supportedLocales`, the catalog
  * directories) is reconciled against by `gco-doctor`'s `i18n` rule.
  *
- * `locales` carries PRODUCTION locales only. A pseudo-locale is a dev-build
- * artifact and is never declared here.
+ * `locales` MAY carry one pseudo-locale alongside the market locales, bounded by
+ * `core/rules/i18n.md` §1: at most one, region subtag `XA`, `defaultLocale` `en`,
+ * and appended AFTER the default. Surfaces a user, crawler or operating system
+ * sees derive from the user-facing view of this list, which drops it —
+ * `pseudo-locale.ts` holds both the predicate and the bounds.
  */
 export interface I18nConfig {
-  /** BCP 47 tag served when no locale is negotiated. A member of `locales`. */
+  /**
+   * BCP 47 tag served when no locale is negotiated. A member of `locales`, but
+   * not necessarily its first entry: `resolveLocaleFlags`'s both-flags path
+   * returns the list in `--locale` order, so `--locale de --locale en
+   * --default-locale en` declares `['de', 'en']` with the default at index 1.
+   */
   defaultLocale: string;
-  /** BCP 47 tags the project ships, in declaration order. */
+  /** BCP 47 tags the project declares, in declaration order. */
   locales: string[];
 }
 

@@ -32,10 +32,12 @@ function keysOf(tag: string): string[] {
 }
 
 describe('message catalogs', () => {
-  it('ships exactly one catalog per declared locale', () => {
-    // The manifest is the single source of truth: a catalog with no declared
-    // locale, or a declared locale with no catalog, is the same drift
-    // `gco-doctor --rule i18n` reports against `.gco.spec.json`.
+  it('ships exactly one catalog per supported locale', () => {
+    // The manifest is the single source of truth, and `SUPPORTED_LOCALES` is its
+    // user-facing view — mobile excludes the pseudo-locale entirely, so this
+    // compares against the view, not against the whole declared list. A catalog
+    // with no supported locale, or a supported locale with no catalog, is the
+    // same drift `gco-doctor --rule i18n` reports against `.gco.spec.json`.
     expect(catalogTags()).toEqual([...SUPPORTED_LOCALES].sort());
   });
 

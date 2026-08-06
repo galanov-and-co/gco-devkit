@@ -7,6 +7,11 @@
  * this module are all derived from it and must not diverge. Adding a locale is
  * `core/how-to/add-a-locale.md`, not an edit here alone.
  *
+ * Those four take the FULL declared list, pseudo-locale included — that is what
+ * makes the pseudo-locale route, and what makes Paraglide compile its catalog at
+ * all. §1's sanctioned divergence is elsewhere: a surface a user, crawler or
+ * operating system sees derives from the declared list's USER-FACING view.
+ *
  * No logic lives here on purpose. Anything importing this module can only be
  * exercised inside a generated project, so the locale arithmetic sits in
  * `./locale-path.ts`, which takes its locales as an argument and is tested in
@@ -25,7 +30,12 @@
 export const DEFAULT_LOCALE = '<%= it.i18n.defaultLocale %>';
 
 /**
- * Every production locale, default first. Never contains a pseudo-locale.
+ * Every declared locale, in DECLARATION order. The default locale is a member
+ * but is not necessarily first — `--locale de --locale en --default-locale en`
+ * declares `['de', 'en']`. A pseudo-locale, where one is declared, is appended
+ * last (`core/rules/i18n.md` §1), and that ordering is load-bearing: negotiation
+ * takes the first language-subtag match in declaration order, so `en` preceding
+ * `en-XA` is what stops every `en-*` header resolving to the pseudo-locale.
  *
  * `as const` is load-bearing, not stylistic: Astro types `i18n.fallback` as a
  * map keyed by the NON-DEFAULT locale literals, and it can only compute that set

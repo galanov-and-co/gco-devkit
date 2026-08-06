@@ -2,7 +2,17 @@ import { openGraphLocale } from './document-locale.ts';
 
 /** Inputs shared by document-head and Open Graph alternate metadata. */
 export interface AlternateLinksOptions {
-  /** Every production locale, in the spelling used in URL segments. */
+  /**
+   * The locales to emit alternates for, in the spelling used in URL segments.
+   *
+   * This is a USER-FACING list: `hreflang` and the Open Graph locale alternates
+   * are crawler-facing, so a pseudo-locale must never appear among them
+   * (`core/rules/i18n.md` §1, §3). Pass the narrowed list, not every declared
+   * locale — and note that the caller's OTHER locale argument, the one handed to
+   * `stripLocalePrefix`, must stay FULL, or the pseudo route's own prefix is not
+   * recognised and every alternate on that page is emitted double-prefixed,
+   * silently.
+   */
   locales: readonly string[];
   /** The locale represented by the page currently being rendered. */
   activeLocale: string;

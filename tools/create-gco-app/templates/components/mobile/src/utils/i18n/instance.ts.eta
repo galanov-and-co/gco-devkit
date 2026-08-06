@@ -1,6 +1,11 @@
 <%
-// One import identifier per declared locale. A tag is not a valid JS identifier
-// (`pt-BR`), so non-alphanumerics collapse to `_`.
+// One import identifier per locale this app ships. That set must be exactly the
+// set `locales.ts.eta` renders into SUPPORTED_LOCALES and exactly the set the
+// catalog fan-out emits — an import whose catalog was not emitted is a reference
+// to a file that does not exist, and the app stops compiling. Mobile ships no
+// pseudo-locale (`core/rules/i18n.md` §1), so none may be imported here.
+// A tag is not a valid JS identifier (`pt-BR`), so non-alphanumerics collapse
+// to `_`.
 const localeIdent = (tag) => `catalog_${tag.replace(/[^a-zA-Z0-9]/g, '_')}`;
 // Prettier (quoteProps: as-needed) strips quotes from an object key that does
 // not need them, so emit them the same way or format:check fails.

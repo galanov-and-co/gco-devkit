@@ -465,7 +465,7 @@ describe('createProject — mobile component', () => {
     }
   });
 
-  it('declares the manifest locales natively via the expo-localization plugin', async () => {
+  it('declares the manifest’s user-facing locales natively via the expo-localization plugin', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -487,7 +487,7 @@ describe('createProject — mobile component', () => {
     expect(appConfig).toContain('supportsRTL: true');
   });
 
-  it('emits one message catalog per declared locale, at the COMPONENT ROOT', async () => {
+  it('emits one message catalog per user-facing locale, at the COMPONENT ROOT', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({

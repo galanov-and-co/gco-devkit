@@ -5,9 +5,9 @@
  * Takes its locales as an ARGUMENT, for the reason `./locale-path.ts` states:
  * the project's declaration lives in a scaffolder-rendered module, and a module
  * that imports it can only be tested inside a generated project. Passing them in
- * also lets a case name the locales it is about — which is what makes the
- * pseudo-locale exclusion below testable at all, since no project ever declares
- * one.
+ * also lets a case name the locales it is about — which matters here, because
+ * `LOCALES` may or may not carry a pseudo-locale depending on what the project
+ * declared, and the exclusion below must be provable either way.
  */
 
 /** One entry in a language switcher. */
@@ -34,11 +34,13 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
  *
- * `core/rules/i18n.md` §3 bars it from a language switcher outright. It is also
- * never in `i18n.locales` (§1), so on a correctly declared project this filter
- * removes nothing; it is the guard for the case where a pseudo-locale reaches
- * the switcher through some OTHER list — the Astro `i18n.locales` block, or a
- * compiled Paraglide runtime, both of which do carry it when it is enabled.
+ * `core/rules/i18n.md` §3 bars it from a language switcher outright. §1 PERMITS
+ * one in `i18n.locales` — bounded: at most one, region `XA`, `en` default,
+ * listed after the default — so on a declaring project this filter removes
+ * exactly that tag, and on a project that declares none it removes nothing. It
+ * also guards the case where a pseudo-locale reaches the switcher through some
+ * OTHER list: the Astro `i18n.locales` block, or a compiled Paraglide runtime,
+ * both of which carry the full declared set.
  *
  * A tag that does not parse is not a pseudo-locale: it is a malformed tag, and
  * the manifest is what rejects those.

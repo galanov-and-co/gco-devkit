@@ -5,10 +5,10 @@
  * given inputs this project never declares: `src/i18n/locale-path.unit.test.ts`
  * for the path-swapping cases, `locale-preference.unit.test.ts` for every
  * cookie attribute, `locale-choices.unit.test.ts` for the pseudo-locale
- * exclusion — which can ONLY be exercised by seeding `en-XA`, since
- * `core/rules/i18n.md` §1 keeps one out of `i18n.locales` and therefore out of
- * this component's input forever. What is left here is what only a rendered
- * component can answer.
+ * exclusion — which is exercised by seeding tags directly, since
+ * `core/rules/i18n.md` §1 permits at most one declared pseudo-locale and permits
+ * none, so this component's input covers at most one case and possibly zero.
+ * What is left here is what only a rendered component can answer.
  *
  * Every case is driven off `LOCALES`/`DEFAULT_LOCALE` rather than named
  * locales, so the file is truthful in a single-locale project and in a

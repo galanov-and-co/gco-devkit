@@ -101,3 +101,52 @@ describe('resolveLocaleFlags — guards', () => {
     });
   });
 });
+
+/**
+ * A pseudo-locale is never REQUESTED. `core/rules/i18n.md` §1 permits one in the
+ * manifest and bounds it; the scaffolder is what emits it under those bounds.
+ *
+ * The refusal is at the shared `canonicalize`, so it covers BOTH flags and every
+ * one of `resolveLocaleFlags`'s return paths. The message must name the reason:
+ * a raw "not a valid BCP 47 locale tag" would be wrong — `en-XA` is perfectly
+ * well-formed and `canonicalizeLocaleTag` accepts it — and would send the user
+ * hunting for a typo that is not there.
+ */
+describe('resolveLocaleFlags — the pseudo-locale is not requestable', () => {
+  it.each(['en-XA', 'ar-XB', 'fr-QM', 'pt-AA', 'es-ZZ', 'de-XA'])(
+    'refuses --locale %s with a named message',
+    (tag) => {
+      expect(() => resolveLocaleFlags({ locales: [tag] })).toThrow(/is a pseudo-locale/);
+    },
+  );
+
+  it.each(['en-XA', 'ar-XB', 'fr-QM', 'pt-AA', 'es-ZZ'])(
+    'refuses --default-locale %s with a named message',
+    (tag) => {
+      expect(() => resolveLocaleFlags({ defaultLocale: tag })).toThrow(/is a pseudo-locale/);
+    },
+  );
+
+  it('refuses a pseudo-locale alongside market locales', () => {
+    expect(() => resolveLocaleFlags({ locales: ['en', 'de', 'en-XA'] })).toThrow(
+      /"en-XA" is a pseudo-locale/,
+    );
+  });
+
+  // The refusal names the pseudo-locale, not a malformed tag — the two send the
+  // reader to different places.
+  it('does not report a pseudo-locale as malformed', () => {
+    expect(() => resolveLocaleFlags({ locales: ['en-XA'] })).not.toThrow(
+      /not a valid BCP 47 locale tag/,
+    );
+  });
+
+  // The accepting side: a market locale whose region is NOT private-use still
+  // resolves, so the guard is a filter rather than a wall.
+  it.each(['pt-BR', 'de-CH', 'en-US', 'zh-Hant-TW'])('still accepts the market locale %s', (tag) => {
+    expect(resolveLocaleFlags({ locales: ['en', tag] })).toEqual({
+      defaultLocale: 'en',
+      locales: ['en', tag],
+    });
+  });
+});

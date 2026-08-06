@@ -11,6 +11,7 @@
 import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nConfig } from '../manifest/read.js';
 import { canonicalizeLocaleTag } from './locale-tag.js';
+import { isPseudoLocale } from './pseudo-locale.js';
 
 /** Raw CLI input — both flags are optional. */
 export interface LocaleFlags {
@@ -32,6 +33,19 @@ function canonicalize(tag: string, flag: string): string {
       `Invalid ${flag} "${tag}": not a valid BCP 47 locale tag (expected e.g. "en", "de", "pt-BR").`,
     );
   }
+  // A pseudo-locale is never REQUESTED. `core/rules/i18n.md` §1 permits one in
+  // the manifest and bounds it — at most one, region `XA`, `en` default, listed
+  // after the default — and the scaffolder is what emits it under those bounds.
+  // Accepting one here would let a flag write a declaration the bounds reject,
+  // and the failure would surface three surfaces downstream as a doctor report
+  // on a manifest the CLI itself wrote. A named message beats a raw error.
+  if (isPseudoLocale(canonical)) {
+    throw new Error(
+      `Invalid ${flag} "${tag}": "${canonical}" is a pseudo-locale (its region subtag is ` +
+        `private-use). A pseudo-locale is not a market and is not requested — the scaffolder ` +
+        `emits it, bounded by core/rules/i18n.md §1. Drop the flag.`,
+    );
+  }
   return canonical;
 }
 
@@ -42,8 +56,13 @@ function canonicalize(tag: string, flag: string): string {
  * - `--locale` only → the first one becomes the default.
  * - `--default-locale` only → it becomes the sole locale.
  *
- * Throws on a malformed tag, a duplicate `--locale`, or a `--default-locale`
- * that is not among the declared locales.
+ * Throws on a malformed tag, a pseudo-locale supplied through either flag, a
+ * duplicate `--locale`, or a `--default-locale` that is not among the declared
+ * locales.
+ *
+ * The list comes back in DECLARATION order. The default locale is a member of it
+ * but is not necessarily first: `--locale de --locale en --default-locale en`
+ * returns `['de', 'en']`.
  */
 export function resolveLocaleFlags(flags: LocaleFlags): I18nConfig {
   const locales: string[] = [];

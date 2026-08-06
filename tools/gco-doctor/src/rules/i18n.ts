@@ -5,6 +5,7 @@ import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
+import { checkPseudoLocaleBounds } from '../i18n/pseudo-locale.js';
 
 /**
  * i18n — reconcile every derived locale surface against the manifest.
@@ -17,6 +18,20 @@ import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
  * declared but absent from `supportedLocales` produces an app the OS will never
  * offer in that language, and the failure is silent on every device that does
  * not speak it.
+ *
+ * One divergence is SANCTIONED, and `core/rules/i18n.md` §1 says so: a surface a
+ * user, crawler or operating system sees derives from the block's USER-FACING
+ * view — the declared list minus the pseudo-locale. Mobile ships no
+ * pseudo-locale at all, so `supportedLocales` and the MOBILE catalog directory
+ * must be reconciled against that narrower view rather than the whole list.
+ * Astro's locale list and the FRONTEND catalog directory stay on the full
+ * declared list, and that guarantee must not be spent while exempting mobile:
+ * the catalog comparison is SHARED by both component types.
+ *
+ * That mobile exemption is NOT yet implemented — see the "Current devkit gap"
+ * note in `core/rules/i18n.md` §3. Until it is, this rule reconciles every
+ * surface against the full declared list, so a hand-declared pseudo-locale is
+ * reported as a mobile divergence.
  *
  * Three surfaces, per component type:
  *
@@ -365,6 +380,22 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
       });
     }
     seen.add(locale);
+  }
+
+  // `core/rules/i18n.md` §1 PERMITS a pseudo-locale here, bounded. This is the
+  // only validator that reads a hand-edited `.gco.spec.json`, so it is the only
+  // place those bounds are seen on a manifest the CLI never wrote — and a
+  // declaration that escapes them is not cosmetic: a pseudo-locale listed before
+  // the default makes every `en-*` header negotiate to mangled copy, and a
+  // non-`en` default makes the fixed `en-XA` tag a locale of a language the
+  // project does not ship.
+  for (const violation of checkPseudoLocaleBounds(declared)) {
+    results.push({
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: violation.message,
+      action: violation.action,
+    });
   }
 
   return results;
