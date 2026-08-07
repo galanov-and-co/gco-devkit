@@ -322,7 +322,7 @@ jobs:
       # PROJECT-looking steps" assertion fails on the `pnpm …` line further down.
       # Bucketed `infra`, this step is exempt from the §2 "maps to a scaffolded
       # script" check, so that mapping is asserted directly instead — by
-      # `acceptance/tests/devkit-pseudo-drift-guard.unit.test.ts`, which also
+      # `acceptance/tests/devkit-pseudo-ci-guards.unit.test.ts`, which also
       # EXECUTES this guard against both project shapes.
       - name: Pseudo-locale catalog drift check
         run: |
@@ -338,6 +338,50 @@ jobs:
       - name: Svelte lint
         if: inputs.svelte
         run: pnpm run lint:svelte
+
+      # The pseudo-locale LEAK SWEEP runs LAST in this job, and after its own
+      # artifact download, deliberately: `format:check` and `lint:code` above run
+      # over the working tree, and materializing `dist/` before them would put
+      # built output in front of gates that have never had to ignore it.
+      #
+      # It runs HERE rather than in a job of its own because the fleet's runner
+      # routing is a fixed 32-job contract; an eleventh frontend job would be a
+      # topology change this plan does not own. `lint_checks` is also the one
+      # dist-consuming placement with no `enable-*` input in front of it — the
+      # sweep is an i18n correctness gate and must not switch off with SEO or
+      # performance — and it already hosts the drift check, so both pseudo-locale
+      # guards sit together.
+      #
+      # SAME dist as every other artifact gate: `frontend-dist-<suffix>`, the
+      # artifact `build_frontend` uploaded and page-weight, Lighthouse, a11y, VRT
+      # and SEO all download. The sweep is therefore an assertion about the build
+      # those gates graded, not about a second build of its own.
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.frontend-path }}/dist
+
+      # Pseudo-locale leak sweep — layer 1 of the same two no-op layers as the
+      # drift check above, and for the same reason: this workflow reaches every
+      # existing repository the moment the moving `v1` tag moves, and a project
+      # scaffolded before the sweep existed has no `i18n:leak-sweep` script, where
+      # `pnpm run` exits 1. Layer 2 is inside the script and answers the two
+      # different questions "does this project DECLARE a pseudo-locale" and "is
+      # this frontend in a mode that emits build-time HTML at all".
+      #
+      # The `if [ … ]` opening is deliberate, for the reason stated on the drift
+      # check: it is what buckets this step `infra` in the acceptance suite's CI
+      # classifier, and `devkit-pseudo-ci-guards.unit.test.ts` asserts the
+      # script mapping and EXECUTES this guard against both project shapes
+      # instead.
+      - name: Pseudo-locale leak sweep
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:leak-sweep']")" != "true" ]; then
+            echo "i18n:leak-sweep — SKIPPED: this project declares no \`i18n:leak-sweep\` script — typically one scaffolded before the pseudo-locale leak sweep existed, or one that removed the script deliberately."
+            exit 0
+          fi
+          pnpm run i18n:leak-sweep
 
   page_weight_budgets:
     name: Page Weight Budgets

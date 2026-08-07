@@ -1,0 +1,265 @@
+/**
+ * The FIRST no-op layer of both pseudo-locale CI steps — the one in the reusable
+ * workflow — demonstrated rather than reasoned about.
+ *
+ * Two steps carry it, added by different phases and to different ends: the
+ * catalog drift check, and the leak sweep. They are covered together because the
+ * guard is the same mechanism with the same failure modes, and a copy of it that
+ * nobody executed is exactly how the second one would rot.
+ *
+ * Three things make it worth executing rather than reading:
+ *
+ *  1. **Reach.** `gco-frontend-ci.yml` reaches every existing repository the
+ *     moment the moving `v1` tag moves. A project scaffolded before either
+ *     script existed does not have it, and `pnpm run` on a missing script exits
+ *     1 — so without this guard the tag move reddens repos that never opted into
+ *     anything.
+ *  2. **Nothing else covers it.** The acceptance suite's §2 mapping check
+ *     buckets these steps `infra` (their bodies open with a shell guard), so the
+ *     check that every project-script step names a real scaffolded script does
+ *     not reach the `pnpm run …` inside them. That mapping is asserted here
+ *     instead, directly against the frontend template's `package.json.eta`.
+ *  3. **Location.** Each guard reads `./package.json` and each script reads the
+ *     component's own tree, so a step is the check it claims to be only where
+ *     its working directory is the frontend component. Move it to a job with no
+ *     `defaults.run.working-directory` and it inspects the REPOSITORY ROOT,
+ *     finds no script, prints SKIPPED and exits 0 for every consumer, forever —
+ *     with the step's own body unchanged, so nothing that reads only the body
+ *     can see it. The owning job's resolved working directory is asserted.
+ *
+ * Each guard is extracted from the workflow rather than restated, so a test that
+ * passes cannot be describing a step the workflow no longer has.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
+
+const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
+
+/** Where each guard runs. `${{ inputs.frontend-path }}`, or the guard is inert. */
+const REQUIRED_WORKING_DIRECTORY = '${{ inputs.frontend-path }}';
+
+/**
+ * The guarded steps, and what each one's skip message must name.
+ *
+ * The `skipPhrase` is not decoration: a guard that skipped with a generic
+ * message would be indistinguishable in a CI log from the check having run and
+ * found nothing, which is the whole failure mode the two-layer design exists to
+ * make visible.
+ */
+const GUARDED_STEPS = [
+  {
+    step: 'Pseudo-locale catalog drift check',
+    script: 'i18n:pseudo:check',
+    skipPhrase: 'scaffolded before the pseudo-locale generator',
+  },
+  {
+    step: 'Pseudo-locale leak sweep',
+    script: 'i18n:leak-sweep',
+    skipPhrase: 'scaffolded before the pseudo-locale leak sweep',
+  },
+] as const;
+
+interface WorkflowJob {
+  defaults?: { run?: { 'working-directory'?: string } };
+  steps?: { name?: string; run?: string; 'working-directory'?: string }[];
+}
+
+interface WorkflowShape {
+  jobs: Record<string, WorkflowJob>;
+}
+
+/** Every job carrying the step, with the working directory that step resolves to. */
+async function findGuard(
+  stepName: string,
+): Promise<{ job: string; run: string; workingDirectory: string | undefined }[]> {
+  const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+  return Object.entries(doc.jobs).flatMap(([job, body]) =>
+    (body.steps ?? [])
+      .filter((step) => step.name === stepName && step.run !== undefined)
+      .map((step) => ({
+        job,
+        run: step.run!,
+        // A step-level `working-directory` wins over the job default; neither
+        // present means the repository root.
+        workingDirectory: step['working-directory'] ?? body.defaults?.run?.['working-directory'],
+      })),
+  );
+}
+
+async function readGuard(stepName: string): Promise<string> {
+  const found = await findGuard(stepName);
+  if (found.length === 0) {
+    throw new Error(
+      `${WORKFLOW} has no \`${stepName}\` step with a \`run:\` body — that check is unwired`,
+    );
+  }
+  return found[0]!.run;
+}
+
+const created: string[] = [];
+
+afterEach(async () => {
+  for (const dir of created.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+/** A project directory carrying just the `package.json` a guard inspects. */
+async function makeProject(scripts: Record<string, string>): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-guard-'));
+  created.push(dir);
+  await writeFile(
+    path.join(dir, 'package.json'),
+    JSON.stringify({ name: 'fixture', scripts }, null, 2),
+    'utf-8',
+  );
+  return dir;
+}
+
+/**
+ * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
+ * guard DECIDED — skip, or hand over to the script — without needing an
+ * installed project.
+ */
+async function runGuard(
+  stepName: string,
+  cwd: string,
+): Promise<{ status: number; out: string; ranPnpm: boolean }> {
+  await writeFile(path.join(cwd, 'pnpm'), '#!/bin/sh\necho "PNPM-INVOKED $*"\nexit 0\n', {
+    mode: 0o755,
+  });
+  const result = spawnSync('sh', ['-e', '-c', await readGuard(stepName)], {
+    cwd,
+    encoding: 'utf-8',
+    env: { ...process.env, PATH: `${cwd}:${process.env['PATH'] ?? ''}` },
+  });
+  const out = `${result.stdout}${result.stderr}`;
+  return { status: result.status ?? -1, out, ranPnpm: out.includes('PNPM-INVOKED') };
+}
+
+describe.each(GUARDED_STEPS)(
+  'the reusable workflow’s `$step` step',
+  ({ step, script, skipPhrase }) => {
+    it('runs in the FRONTEND directory, in exactly one job', async () => {
+      // The guard reads `./package.json` and the check reads the component's own
+      // tree, so the step is only the check it claims to be if its working
+      // directory is the frontend component. Move it to a job with no
+      // `defaults.run.working-directory` and it inspects the REPOSITORY ROOT
+      // package.json, finds no script, prints SKIPPED and exits 0 — for every
+      // consumer, forever, with the job green. Nothing else would report that:
+      // the guard's own body is unchanged, so a body-only assertion passes.
+      const found = await findGuard(step);
+
+      expect(found.map((entry) => entry.job)).toHaveLength(1);
+      expect(found[0]!.workingDirectory, `${step} runs in ${found[0]!.job}`).toBe(
+        REQUIRED_WORKING_DIRECTORY,
+      );
+    });
+
+    it('runs the script the frontend template actually declares', async () => {
+      expect(await readGuard(step)).toContain(`pnpm run ${script}`);
+
+      // Read as TEXT, not parsed: `package.json.eta` is an Eta template, and a
+      // future control block in it would turn a JSON.parse here into a failure
+      // about the wrong thing.
+      const template = await readFile(
+        path.join(PACKAGE_ROOT, 'templates/components/frontend/package.json.eta'),
+        'utf-8',
+      );
+      expect(template).toContain(`"${script}":`);
+    });
+
+    it('NO-OPS with a named reason on a project scaffolded before this plan', async () => {
+      // No such script — the shape every existing repository has when the `v1`
+      // tag moves. `pnpm run <missing>` exits 1, so a guard that let this
+      // through would redden every one of them.
+      const result = await runGuard(step, await makeProject({ build: 'astro build' }));
+
+      expect(result.status).toBe(0);
+      expect(result.ranPnpm).toBe(false);
+      expect(result.out).toContain('SKIPPED');
+      expect(result.out).toContain(skipPhrase);
+    });
+
+    it('HANDS OVER to the script on a project that declares it', async () => {
+      const result = await runGuard(step, await makeProject({ [script]: 'tsx some-cli.ts' }));
+
+      expect(result.status).toBe(0);
+      expect(result.ranPnpm).toBe(true);
+      expect(result.out).toContain(`run ${script}`);
+      // Positive control on the negative above: the skip message must be absent
+      // here, or "SKIPPED" would be an assertion about nothing.
+      expect(result.out).not.toContain('SKIPPED');
+    });
+  },
+);
+
+/**
+ * The leak sweep grades a BUILD, so its job has to have one — and it has to be
+ * the same build every other artifact gate graded, or the sweep is a statement
+ * about a `dist/` nobody else saw.
+ *
+ * Both halves are asserted from the workflow rather than restated: the artifact
+ * name the sweep's job downloads, and the set of artifact names every other
+ * dist-consuming job downloads. A rename on either side fails here.
+ */
+describe('the leak sweep’s dist', () => {
+  const DIST_ARTIFACT = 'frontend-dist-${{ needs.setup.outputs.artifact-suffix }}';
+
+  interface DownloadStep {
+    name?: string;
+    uses?: string;
+    with?: { name?: string; path?: string };
+  }
+
+  async function jobs(): Promise<Record<string, { steps?: DownloadStep[] }>> {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as {
+      jobs: Record<string, { steps?: DownloadStep[] }>;
+    };
+    return doc.jobs;
+  }
+
+  it('is the SAME artifact every other dist-consuming job downloads', async () => {
+    const all = await jobs();
+    const distDownloads = Object.entries(all).flatMap(([job, body]) =>
+      (body.steps ?? [])
+        .filter((step) => (step.uses ?? '').startsWith('actions/download-artifact'))
+        .filter((step) => (step.with?.path ?? '').endsWith('/dist'))
+        .map((step) => ({ job, artifact: step.with?.name })),
+    );
+
+    // Denominator: this is not one job's setting, it is the set every gate
+    // shares. An empty or single-entry set would make the equality below vacuous.
+    expect(distDownloads.length).toBeGreaterThan(1);
+    expect(new Set(distDownloads.map((entry) => entry.artifact))).toEqual(
+      new Set([DIST_ARTIFACT]),
+    );
+    expect(distDownloads.map((entry) => entry.job)).toContain('lint_checks');
+  });
+
+  it('lands AFTER every step that lints the working tree', async () => {
+    // `format:check` and `lint:code` run over the tree. Materializing `dist/`
+    // in front of them puts built output under gates that have never had to
+    // ignore it — a failure that would look like a template defect.
+    const steps = (await jobs())['lint_checks']?.steps ?? [];
+    const names = steps.map((step) => step.name ?? '');
+    const download = names.findIndex(
+      (name, index) =>
+        name === 'Download dist artifact' &&
+        (steps[index]?.with?.path ?? '').endsWith('/dist'),
+    );
+    const sweep = names.indexOf('Pseudo-locale leak sweep');
+
+    expect(download).toBeGreaterThanOrEqual(0);
+    expect(sweep).toBeGreaterThan(download);
+    for (const lintStep of ['Format check', 'Code lint', 'TypeScript check']) {
+      expect(names.indexOf(lintStep), `${lintStep} runs before dist is materialized`).toBeLessThan(
+        download,
+      );
+    }
+  });
+});

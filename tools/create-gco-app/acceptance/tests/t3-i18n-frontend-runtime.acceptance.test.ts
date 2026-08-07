@@ -594,127 +594,41 @@ const PSEUDO_TAG = "en-XA";
 const PSEUDO_FRONTEND = "main";
 
 /**
- * A vitest file seeded INTO the generated project that drives both negotiator
- * entry points through their real wiring.
+ * The pseudo row runs on the MULTI-FRONTEND scenario, deliberately.
  *
- * Written into the project rather than asserted from here, and that is the
- * whole design: `negotiate-locale.ts` is a pure function taking a `locales`
- * argument, so unit-testing it proves nothing about which list the CALLERS
- * pass. `src/locale-router.ts` and `src/middleware.ts` are the two callers —
- * one per deployment mode — and each is imported here as the deployment imports
- * it, so the argument under test is the one that actually ships.
+ * The two variables that matter here are "declares a pseudo-locale" and "has two
+ * or more frontends", and they had never been crossed: this row scaffolded
+ * `frontend-only`, and the two-frontend coverage elsewhere declared no
+ * pseudo-locale. Everything passed, and the leak sweep was nevertheless broken
+ * on every multi-frontend declaring project — reading the locale from path
+ * segment 0, which is the Astro `base` there, so it saw zero pseudo documents,
+ * failed permanently, and reported the pseudo page's own `lang` as a leak.
  *
- * **Every negative is paired with a positive control in the same run.** "No
- * pseudo redirect" is an absence assertion: it passes just as happily against a
- * router that threw, a middleware that returned nothing, or a header the
- * harness dropped in transit. So `Accept-Language: de` must still resolve to
- * `/de/`, and a legitimate `de` cookie must still be honoured. A run that
- * negotiated NOTHING fails instead of passing.
+ * Crossing them is the test that would have caught it. It also costs one extra
+ * frontend's install, which is why it is stated here rather than left to look
+ * like an arbitrary scenario choice.
  */
-function negotiationProbe(): string {
-  return [
-    "import { describe, expect, it } from 'vitest';",
-    "",
-    "import { LOCALE_COOKIE_NAME } from '../i18n/locale-preference.ts';",
-    "import { LOCALES, USER_FACING_LOCALES } from '../i18n/locales.ts';",
-    "import router from '../locale-router.ts';",
-    "",
-    "const ROOT = 'https://example.com/';",
-    "const env = { ASSETS: { fetch: async () => new Response('asset') } };",
-    "",
-    "/** The static Worker entry point, driven exactly as the deployment drives it. */",
-    "async function workerNegotiate(headers: Record<string, string>): Promise<string | null> {",
-    "  const response = await router.fetch(new Request(ROOT, { headers }), env);",
-    "  return response.headers.get('Location');",
-    "}",
-    "",
-    "/** The SSR entry point. A deployment runs ONE of the two, never both. */",
-    "async function ssrNegotiate(headers: Record<string, string>): Promise<string | null> {",
-    "  const { onRequest } = await import('../middleware.ts');",
-    "  const context = {",
-    "    isPrerendered: false,",
-    "    request: new Request(ROOT, { headers }),",
-    "    url: new URL(ROOT),",
-    "    originPathname: '/',",
-    "  };",
-    "  const handler = onRequest as unknown as (",
-    "    c: unknown,",
-    "    n: () => unknown,",
-    "  ) => Promise<Response>;",
-    "  const result = await handler(context, () => new Response('next'));",
-    "  return result.headers.get('Location');",
-    "}",
-    "",
-    "const ENTRY_POINTS = [",
-    "  ['static Worker', workerNegotiate],",
-    "  ['SSR middleware', ssrNegotiate],",
-    "] as const;",
-    "",
-    "describe.each(ENTRY_POINTS)('%s locale negotiation', (_label, negotiate) => {",
-    "  // POSITIVE CONTROLS FIRST, and they are not decoration. Every assertion",
-    "  // below them is an ABSENCE assertion, and an absence assertion passes just",
-    "  // as happily against a router that threw, a middleware that returned",
-    "  // nothing, or a header the harness dropped in transit. These two must",
-    "  // succeed in the same run, so a run that negotiated NOTHING fails.",
-    "  it('POSITIVE CONTROL: still negotiates a market from Accept-Language', async () => {",
-    "    expect(await negotiate({ 'Accept-Language': 'de' })).toBe('https://example.com/de/');",
-    "  });",
-    "",
-    "  it('POSITIVE CONTROL: still honours a legitimate stored preference', async () => {",
-    "    expect(await negotiate({ Cookie: `${LOCALE_COOKIE_NAME}=de` })).toBe(",
-    "      'https://example.com/de/',",
-    "    );",
-    "  });",
-    "",
-    "  it('does not resolve an explicit Accept-Language pseudo-locale', async () => {",
-    "    // The one header case that reaches the pseudo-locale on a conforming",
-    "    // project: an EXACT canonical match. A visitor is unlikely to send it by",
-    "    // accident but it is trivially reachable, and it lands them on mangled",
-    "    // bracketed copy, on a page that is noindex and therefore invisible to",
-    "    // every SEO gate.",
-    "    const location = await negotiate({ 'Accept-Language': 'en-XA' });",
-    "    expect(location).not.toContain('en-XA');",
-    "    expect(location).toBe('https://example.com/en/');",
-    "  });",
-    "",
-    "  it('does not honour a pseudo-locale cookie', async () => {",
-    "    // Sharper than the header: `core/rules/i18n.md` §8 makes a stored",
-    "    // preference PERMANENT, so a pseudo-locale cookie accepted once is",
-    "    // accepted forever.",
-    "    const location = await negotiate({ Cookie: `${LOCALE_COOKIE_NAME}=en-XA` });",
-    "    expect(location).not.toContain('en-XA');",
-    "    expect(location).toBe('https://example.com/en/');",
-    "  });",
-    "",
-    "  it('rejects the cookie even when a pseudo Accept-Language agrees with it', async () => {",
-    "    expect(",
-    "      await negotiate({",
-    "        Cookie: `${LOCALE_COOKIE_NAME}=en-XA`,",
-    "        'Accept-Language': 'en-XA',",
-    "      }),",
-    "    ).toBe('https://example.com/en/');",
-    "  });",
-    "",
-    "  it('still resolves an en-US header to en, not to the pseudo-locale', async () => {",
-    "    // Negotiation does not stop at an exact match: it falls back to the FIRST",
-    "    // language-subtag match in DECLARATION ORDER. `en` preceding `en-XA` is",
-    "    // what makes this safe, and that ordering is a bound, not an incidental.",
-    "    expect(await negotiate({ 'Accept-Language': 'en-US' })).toBe('https://example.com/en/');",
-    "  });",
-    "});",
-    "",
-    "describe('the two exported views', () => {",
-    "  it('declares the pseudo-locale and narrows it out of the user-facing view', () => {",
-    "    // The denominator for every assertion above. Without it, a build whose",
-    "    // pseudo-locale silently failed to be declared at all would satisfy the",
-    "    // whole file — having nothing to negotiate is not the same as refusing.",
-    "    expect([...LOCALES]).toContain('en-XA');",
-    "    expect([...USER_FACING_LOCALES]).not.toContain('en-XA');",
-    "  });",
-    "});",
-    "",
-  ].join("\n");
-}
+const PSEUDO_SCENARIO = "multi-frontend";
+
+/** Where that scenario emits this frontend's build, relative to `dist/`. */
+const PSEUDO_OUTPUT_PREFIX = PSEUDO_FRONTEND;
+
+/**
+ * WHERE THE NEGOTIATION ASSERTIONS LIVE — read this before looking for them here.
+ *
+ * They are no longer seeded into the project by this file. They SHIP in it:
+ * `src/i18n/pseudo-negotiation.unit.test.ts` is part of the frontend template, so
+ * every scaffolded project runs them in its own unit suite, on its own CI. This
+ * row runs that shipped file rather than a copy of it, which is strictly stronger
+ * — a copy could pass here while the shipped one was broken or absent.
+ *
+ * What it asserts is unchanged and is stated there: both entry points
+ * (`src/locale-router.ts` for the static Worker, `src/middleware.ts` for SSR),
+ * driven as the deployment drives them, with every negative paired with a
+ * positive control in the same run, so a run that negotiated NOTHING fails
+ * instead of passing.
+ */
+const SHIPPED_NEGOTIATION_TEST = 'src/i18n/pseudo-negotiation.unit.test.ts';
 
 /**
  * A vitest file seeded INTO the generated project that RENDERS the real
@@ -792,8 +706,16 @@ function switcherProbe(): string {
  * Assert every rendered-page property the pseudo-locale filtering owes, on the
  * BUILT dist rather than on configuration.
  */
-async function assertPseudoBuildArtifacts(frontendRoot: string): Promise<void> {
-  const outputRoot = path.join(frontendRoot, "dist");
+async function assertPseudoBuildArtifacts(
+  frontendRoot: string,
+  outputPrefix: string,
+): Promise<void> {
+  // `base` and `outDir` move in lockstep (`astro.config.ts`), so a project with
+  // two or more frontends emits `dist/<name>/…`, not `dist/…`. Taking the
+  // prefix as an ARGUMENT rather than assuming `dist/` is what lets this row run
+  // on the multi-frontend scenario — and that shape is the one that found the
+  // leak sweep reading the wrong path segment.
+  const outputRoot = path.join(frontendRoot, "dist", outputPrefix);
   const read = async (...parts: string[]): Promise<string> =>
     readFile(path.join(outputRoot, ...parts), "utf-8");
 
@@ -876,7 +798,7 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
 
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario("frontend-only"), {
+    scaffold = await generateViaCreate(getScenario(PSEUDO_SCENARIO), {
       generateLockfile: true,
       i18n: PSEUDO_I18N,
     });
@@ -893,26 +815,15 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
       const root = frontendPath(scaffold, PSEUDO_FRONTEND);
 
       // 1. Negotiation, before anything is built — it needs no artifact, which
-      //    is exactly why the leak sweep cannot cover it.
+      //    is exactly why the leak sweep cannot cover it. The assertions SHIP in
+      //    the template (see `SHIPPED_NEGOTIATION_TEST` above); this runs them
+      //    in a real installed project rather than a copy of them.
+      //
+      //    The `astro:middleware` alias they need lives in the project's own
+      //    `tests/helpers/vitest-helpers.ts`, so it is exercised here too — a
+      //    probe-local alias would have hidden a broken one.
       const probeDir = path.join(root, "src", "t3-negotiation");
       await mkdir(probeDir, { recursive: true });
-      await writeFile(
-        path.join(probeDir, "pseudo-negotiation.unit.test.ts"),
-        negotiationProbe(),
-        "utf-8",
-      );
-      // `astro:middleware` is a VIRTUAL module: outside an Astro build Vite
-      // cannot resolve the specifier at all, so import analysis fails before
-      // any mock could run — `vi.mock` is the wrong instrument here and an
-      // alias is the right one. `defineMiddleware` is an identity wrapper, so
-      // the stub replaces nothing under test: the argument this probe exists to
-      // check is the `locales` list the middleware hands the negotiator, and
-      // that code is imported exactly as it ships.
-      await writeFile(
-        path.join(probeDir, "astro-middleware-stub.ts"),
-        "export const defineMiddleware = <T>(handler: T): T => handler;\n",
-        "utf-8",
-      );
       // The switcher's must-stay-full argument, proven on a RENDERED component
       // rather than on source text: stand the reader on `/en-XA/guide/`, click
       // `de`, and read the navigation target the handler actually computed.
@@ -921,29 +832,18 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
         switcherProbe(),
         "utf-8",
       );
+      // Coverage off, and nothing else: the base config is otherwise the one the
+      // project's own `pnpm test:unit` uses, so a run here cannot pass on a
+      // configuration the project does not have.
       const probeConfig = path.join(root, "vitest.t3-negotiation.config.ts");
       await writeFile(
         probeConfig,
         [
-          "import path from 'node:path';",
           "import { defineConfig, mergeConfig } from 'vitest/config';",
           "",
           "import base from './vitest.unit.config.ts';",
           "",
-          "export default mergeConfig(",
-          "  base,",
-          "  defineConfig({",
-          "    test: {",
-          "      coverage: { enabled: false },",
-          "      alias: {",
-          "        'astro:middleware': path.resolve(",
-          "          import.meta.dirname,",
-          "          'src/t3-negotiation/astro-middleware-stub.ts',",
-          "        ),",
-          "      },",
-          "    },",
-          "  }),",
-          ");",
+          "export default mergeConfig(base, defineConfig({ test: { coverage: { enabled: false } } }));",
           "",
         ].join("\n"),
         "utf-8",
@@ -957,7 +857,7 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
             "vitest",
             "run",
             "--config=vitest.t3-negotiation.config.ts",
-            "src/t3-negotiation/pseudo-negotiation.unit.test.ts",
+            SHIPPED_NEGOTIATION_TEST,
             "src/t3-negotiation/pseudo-switcher.unit.test.ts",
           ],
           "pseudo-locale negotiation at both entry points, and the switcher's locale swap",
@@ -969,7 +869,7 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
 
       // 2. Rendered output.
       await build(scaffold.projectDir, PSEUDO_FRONTEND);
-      await assertPseudoBuildArtifacts(root);
+      await assertPseudoBuildArtifacts(root, PSEUDO_OUTPUT_PREFIX);
 
       // 3. `seo:check` green. This is what makes the noindex/alternates pair
       //    atomic rather than ordered: narrowed alternates while the pseudo
@@ -977,6 +877,45 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
       //    page, because the reciprocity validator skips noindex documents and
       //    its findings are issues, not warnings.
       await runOrThrow(root, "pnpm", ["run", "seo:check"], "pseudo-locale SEO validation");
+
+      // 4. The LEAK SWEEP, against the build made just above.
+      //
+      // This is the only place in either repository where the sweep runs over a
+      // real `astro build` rather than a hand-built fixture tree. Its unit tests
+      // construct documents by hand precisely so they can construct leaks that
+      // today's template cannot emit; that leaves the complementary risk — a
+      // template that stops emitting what the sweep reads, or a sweep that
+      // cannot parse what Astro actually writes — covered by nothing else.
+      //
+      // Its stdout is asserted, not just its exit code: a clean sweep and a
+      // no-op both exit 0, and only the message tells them apart. The sweep's
+      // own positive precondition makes the "no-op" case a failure here anyway,
+      // but the assertion says so at THIS level rather than relying on it.
+      //
+      // The `of which 1 pseudo` clause is asserted as DEFENCE IN DEPTH, and the
+      // reason is worth stating precisely because the obvious one is wrong: it
+      // is NOT that "no leak" could otherwise be printed for a build with no
+      // pseudo document. It could not — zero pseudo documents makes the sweep's
+      // own precondition return `unproven`, `runOrThrow` throws on the non-zero
+      // exit, and the clean line is never printed at all.
+      //
+      // What it actually buys: this row is the only place the multi-frontend
+      // output layout (`dist/main/en-XA/`) is exercised end to end, and the
+      // count is the one part of the clean line that would change if the sweep
+      // started finding the pseudo route somewhere unexpected — two pseudo
+      // documents, or one found under a base it should not have matched. It
+      // pins the number, not the existence.
+      const sweep = await runOrThrow(
+        root,
+        "pnpm",
+        ["run", "i18n:leak-sweep"],
+        "pseudo-locale leak sweep on the built dist",
+      );
+      expect(sweep).toContain(`no leak of "${PSEUDO_TAG}"`);
+      expect(
+        sweep,
+        "the sweep's pseudo-document COUNT changed: expected exactly 1 under the Astro base",
+      ).toContain("of which 1 pseudo");
     },
     45 * 60_000,
   );

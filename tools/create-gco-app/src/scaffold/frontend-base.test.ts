@@ -304,8 +304,15 @@ describe('frontend base — locale router mounts only at the component root', ()
     const sole = await renderTemplate(templatePath, contextFor([MAIN]));
     const multi = await renderTemplate(templatePath, contextFor([MAIN, ADMIN]));
 
-    expect(sole).toContain("componentRoot: '/'");
-    expect(multi).toContain("componentRoot: '/main/'");
+    // The root is now a NAMED export the router reads, because a test driving
+    // this entry point has to ask for the one address it negotiates at — and a
+    // probe that hardcoded `/` passes on a sole frontend while negotiating
+    // nothing on a multi-frontend one. Assert the export AND that the router is
+    // wired to it, or the constant could be right while the router used another.
+    expect(sole).toContain("export const COMPONENT_ROOT = '/'");
+    expect(multi).toContain("export const COMPONENT_ROOT = '/main/'");
+    expect(sole).toContain('componentRoot: COMPONENT_ROOT');
+    expect(multi).toContain('componentRoot: COMPONENT_ROOT');
     expect(multi).toContain('export default createLocaleRouter');
   });
 

@@ -585,10 +585,19 @@ describe('createProject — frontend ported parity files', () => {
     expect(pkg.scripts['performance:page-weight']).toBe(
       'tsx scripts/performance/assert-page-weight-budgets.ts',
     );
-    expect(pkg.scripts['quality:local']?.split(' && ').slice(-2)).toEqual([
-      'pnpm build',
-      'pnpm performance:page-weight',
-    ]);
+    // ORDER, not the exact tail: every step after `pnpm build` reads `dist/`,
+    // and more than one of them does now (the pseudo-locale leak sweep joined
+    // page weight). Asserting the last two entries would have to be rewritten
+    // by each such step, and would say nothing about the one thing that must
+    // hold — that the build comes first.
+    const steps = pkg.scripts['quality:local']?.split(' && ') ?? [];
+    const build = steps.indexOf('pnpm build');
+    expect(build).toBeGreaterThanOrEqual(0);
+    for (const distConsumer of ['pnpm performance:page-weight', 'pnpm i18n:leak-sweep']) {
+      expect(steps.indexOf(distConsumer), `${distConsumer} runs after the build`).toBeGreaterThan(
+        build,
+      );
+    }
   });
 
   it('ports SEO, OG, test setup, and config files into the frontend component', async () => {

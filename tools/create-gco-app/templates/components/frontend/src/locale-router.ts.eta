@@ -3,10 +3,23 @@
 import { createLocaleRouter } from './i18n/locale-router.ts';
 import { DEFAULT_LOCALE, USER_FACING_LOCALES } from './i18n/locales.ts';
 
-// The scaffolder renders the same component root used by Astro and Wrangler.
-// Keeping it explicit avoids guessing from request segments: a frontend may
-// itself be named like a locale or like a one-segment asset path.
-//
+/**
+ * This frontend's own root — `/` when it is the only frontend, `/<name>/` when
+ * it is one of several.
+ *
+ * The scaffolder renders the same component root used by Astro and Wrangler.
+ * Keeping it explicit avoids guessing from request segments: a frontend may
+ * itself be named like a locale or like a one-segment asset path.
+ *
+ * Exported rather than inlined below because it is the ONE address this router
+ * negotiates at: every other path is delegated straight to asset serving. A test
+ * that drives this entry point has to ask for this address specifically, and a
+ * test that hardcoded `/` would pass on a single-frontend project and silently
+ * negotiate nothing on a multi-frontend one — receiving the asset fall-through
+ * and no `Location` header at all.
+ */
+export const COMPONENT_ROOT = '<%= componentRoot %>';
+
 // USER-FACING, not `LOCALES`, and for the reason `src/middleware.ts` states at
 // its own call: `core/rules/i18n.md` §3 bars a pseudo-locale from
 // `Accept-Language` and from a stored preference, and this one argument carries
@@ -17,5 +30,5 @@ import { DEFAULT_LOCALE, USER_FACING_LOCALES } from './i18n/locales.ts';
 export default createLocaleRouter({
   locales: USER_FACING_LOCALES,
   defaultLocale: DEFAULT_LOCALE,
-  componentRoot: '<%= componentRoot %>',
+  componentRoot: COMPONENT_ROOT,
 });

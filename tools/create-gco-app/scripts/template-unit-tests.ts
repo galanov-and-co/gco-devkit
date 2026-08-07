@@ -89,6 +89,11 @@ export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;
 export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/scripts/seo/seo-validation.unit.test.ts':
     'its subject `seo-validation.ts` imports `jsdom`',
+  'templates/components/frontend/scripts/i18n/leak-sweep-scan.unit.test.ts':
+    'its subject `leak-sweep-scan.ts` imports `jsdom`',
+  'templates/components/frontend/scripts/frontend-mode.unit.test.ts':
+    'it imports `switch-frontend-mode.ts` — the only other writer of the file it ' +
+    'parses — and that module imports `execa`, a generated-project dependency',
   'templates/components/frontend/scripts/performance/assert-page-weight-budgets.unit.test.ts':
     'imports `jsdom`, and its subject imports `es-module-lexer`',
   'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
@@ -105,6 +110,10 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `@/paraglide/messages.js`, which does not exist until the ' +
     "generated project's `pnpm i18n:compile` runs — the whole point of the " +
     'test is that the compiler can succeed and emit nothing',
+  'templates/components/frontend/src/i18n/pseudo-negotiation.unit.test.ts':
+    'imports the two deployed negotiation entry points — `src/middleware.ts` needs ' +
+    'the `astro:middleware` alias and generated `@/paraglide/server.js`, and ' +
+    '`src/locale-router.ts` is scaffolder-rendered',
   'templates/components/frontend/src/i18n/catalog-parity.unit.test.ts':
     'reads scaffolder-rendered locales and message catalogs from the generated project `messages/` tree',
   'templates/components/frontend/src/i18n/markup-message.react.unit.test.tsx':

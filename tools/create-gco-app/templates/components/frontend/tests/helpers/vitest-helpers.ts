@@ -19,6 +19,14 @@ import type { ViteUserConfig } from 'vitest/config';
 const PROJECT_ALIASES = {
   '@': `${import.meta.dirname}/../../src`,
   '#pkg': `${import.meta.dirname}/../../package.json`,
+  // `astro:middleware` is a VIRTUAL module supplied by the Astro build. Vite
+  // cannot resolve the specifier outside one, so a test that imports
+  // `src/middleware.ts` — the SSR locale-negotiation entry point — fails at
+  // import analysis, before any `vi.mock` factory could run. An alias is the
+  // only instrument that works here. The stub is an identity wrapper, exactly
+  // as Astro's own `defineMiddleware` is, so the middleware under test is the
+  // one that ships.
+  'astro:middleware': `${import.meta.dirname}/astro-middleware-stub.ts`,
 };
 
 interface CoverageThresholds {
