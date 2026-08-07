@@ -1,20 +1,30 @@
 import { EventEmitter } from 'events';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 
-const mockSpawn = vi.fn();
-const mockExecFile = vi.fn();
-const mockReadFile = vi.fn();
+/** The `execFile` callback shape the manager passes in. */
+type ExecFileCallback = (error: Error | null, stdout: string, stderr: string) => void;
 
-vi.mock('child_process', () => ({
-  spawn: (...args: unknown[]): unknown => mockSpawn(...args),
-  execFile: (...args: unknown[]): unknown => mockExecFile(...args),
-}));
+const mockSpawn = vi.fn<(bin: string, argv: string[], options: unknown) => unknown>();
+const mockExecFile =
+  vi.fn<(bin: string, argv: string[], options: unknown, cb: ExecFileCallback) => unknown>();
+const mockReadFile = vi.fn<(path: string, encoding: string) => Promise<string>>();
+const mockUnlink = vi.fn<(path: string) => Promise<void>>();
 
-const mockUnlink = vi.fn();
+// Both mock factories declare a `default` alongside the named exports. The
+// scaffolded project's vitest resolves these builtins through Vite, which
+// requires the default export to exist even though the source imports only
+// named ones — without it the module fails to load and every test in the file
+// errors before it runs.
+vi.mock('child_process', () => {
+  const spawn = (...args: Parameters<typeof mockSpawn>): unknown => mockSpawn(...args);
+  const execFile = (...args: Parameters<typeof mockExecFile>): unknown => mockExecFile(...args);
+  return { spawn, execFile, default: { spawn, execFile } };
+});
 
 vi.mock('fs/promises', () => {
-  const readFile = (...args: unknown[]): unknown => mockReadFile(...args);
-  const unlink = (...args: unknown[]): unknown => mockUnlink(...args);
+  const readFile = (...args: Parameters<typeof mockReadFile>): Promise<string> =>
+    mockReadFile(...args);
+  const unlink = (...args: Parameters<typeof mockUnlink>): Promise<void> => mockUnlink(...args);
   return { readFile, unlink, default: { readFile, unlink } };
 });
 
@@ -79,10 +89,16 @@ const noLock = (): void => {
 };
 
 /** The argv of the Nth `spawn` call (0-indexed). */
-const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] as string[];
+const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] ?? [];
 
 /** The argv of the Nth `execFile` call (0-indexed). */
-const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] as string[];
+const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] ?? [];
+
+/** `isPortOpen` answering `open` for exactly the given ports. */
+const onlyOpenOn =
+  (...ports: number[]) =>
+  (port: number): Promise<boolean> =>
+    Promise.resolve(ports.includes(port));
 
 describe('portFromServerOutput', () => {
   it('reads the port out of Astro’s coloured start banner', () => {
@@ -100,7 +116,7 @@ describe('portFromServerOutput', () => {
 });
 
 describe('ServerManager', () => {
-  let portOpen: ReturnType<typeof vi.spyOn>;
+  let portOpen: MockInstance<(port: number) => Promise<boolean>>;
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -108,14 +124,7 @@ describe('ServerManager', () => {
 
     child = new FakeChild();
     mockSpawn.mockImplementation(() => child);
-    mockExecFile.mockImplementation(
-      (
-        _bin: string,
-        _argv: string[],
-        _options: unknown,
-        cb: (e: Error | null, out: string, err: string) => void,
-      ) => cb(null, '', ''),
-    );
+    mockExecFile.mockImplementation((_bin, _argv, _options, cb) => cb(null, '', ''));
     noLock();
     // The default world: the port is FREE until a server is spawned, and open
     // afterwards. `startPreviewServer` probes it before spawning — a port that
@@ -123,9 +132,7 @@ describe('ServerManager', () => {
     // simply always-open would model the wrong situation for every test.
     portOpen = vi
       .spyOn(ServerManager.prototype, 'isPortOpen')
-      .mockImplementation(async () => mockSpawn.mock.calls.length > 0) as unknown as ReturnType<
-      typeof vi.spyOn
-    >;
+      .mockImplementation(() => Promise.resolve(mockSpawn.mock.calls.length > 0));
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
@@ -176,7 +183,7 @@ describe('ServerManager', () => {
     it('never falls back to the requested port when another process holds it', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       // 4321 answers throughout (the squatter); 4322 is where Astro lands.
-      portOpen.mockImplementation(async (port: number) => port === 4321 || port === 4322);
+      portOpen.mockImplementation(onlyOpenOn(4321, 4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => child.say(4322));
         return child;
@@ -189,7 +196,7 @@ describe('ServerManager', () => {
 
     it('warns up front that the requested port is taken', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      portOpen.mockImplementation(async (port: number) => port === 4321 || port === 4322);
+      portOpen.mockImplementation(onlyOpenOn(4321, 4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => child.say(4322));
         return child;
@@ -203,7 +210,7 @@ describe('ServerManager', () => {
     it('fails rather than guess when the squatter is there and astro reports nothing', async () => {
       vi.useFakeTimers();
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      portOpen.mockImplementation(async (port: number) => port === 4321);
+      portOpen.mockImplementation(onlyOpenOn(4321));
 
       const started = createManager().startPreviewServer(4321);
       const assertion = expect(started).rejects.toThrow(/was already taken/);
@@ -231,7 +238,7 @@ describe('ServerManager', () => {
      */
     it('takes the bound port from the URL astro printed, not the one requested', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      portOpen.mockImplementation(async (port: number) => port === 4322);
+      portOpen.mockImplementation(onlyOpenOn(4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => child.say(4322));
         return child;
@@ -312,7 +319,7 @@ describe('ServerManager', () => {
       // has to survive across polls — the ordering that makes this test fail
       // the moment a clean exit is treated as terminal again.
       let serving = false;
-      portOpen.mockImplementation(async () => serving);
+      portOpen.mockImplementation(() => Promise.resolve(serving));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => child.daemonize(0));
         setTimeout(() => {
@@ -335,7 +342,7 @@ describe('ServerManager', () => {
 
     it('reports the daemon’s port from the lock file, not the requested one', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      portOpen.mockImplementation(async (port: number) => port === 4322);
+      portOpen.mockImplementation(onlyOpenOn(4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => {
           mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://localhost:4322' }));
@@ -434,7 +441,7 @@ describe('ServerManager', () => {
     it('refuses a listening port it cannot attribute to a process it manages', async () => {
       // Astro printed a URL, something is serving there — but the child is gone
       // and no daemon is recorded, so nothing ties that server to this run.
-      portOpen.mockImplementation(async (port: number) => port === 4322);
+      portOpen.mockImplementation(onlyOpenOn(4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => {
           child.say(4322);
@@ -605,7 +612,7 @@ describe('ServerManager', () => {
     describe('daemonized server', () => {
       const startDaemonized = async (): Promise<ServerManager> => {
         let openPorts = false;
-        portOpen.mockImplementation(async () => openPorts);
+        portOpen.mockImplementation(() => Promise.resolve(openPorts));
         mockSpawn.mockImplementation(() => {
           queueMicrotask(() => {
             mockReadFile.mockResolvedValue(lockJson());
@@ -653,13 +660,8 @@ describe('ServerManager', () => {
 
       it('does not throw when `astro preview stop` fails', async () => {
         const manager = await startDaemonized();
-        mockExecFile.mockImplementation(
-          (
-            _bin: string,
-            _argv: string[],
-            _options: unknown,
-            cb: (e: Error | null, out: string, err: string) => void,
-          ) => cb(new Error('stop exploded'), '', ''),
+        mockExecFile.mockImplementation((_bin, _argv, _options, cb) =>
+          cb(new Error('stop exploded'), '', ''),
         );
 
         await expect(manager.cleanup()).resolves.toBeUndefined();

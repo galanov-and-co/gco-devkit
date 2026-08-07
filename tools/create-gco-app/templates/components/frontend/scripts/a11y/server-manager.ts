@@ -143,22 +143,22 @@ export class ServerManager {
       return false;
     }
 
-    return new Promise<boolean>((resolve_) => {
+    return new Promise<boolean>((_resolve) => {
       const socket = new net.Socket();
 
       socket.setTimeout(TIMEOUTS.PORT_CHECK);
       socket.on('connect', () => {
         socket.destroy();
-        resolve_(true);
+        _resolve(true);
       });
 
       socket.on('timeout', () => {
         socket.destroy();
-        resolve_(false);
+        _resolve(false);
       });
 
       socket.on('error', () => {
-        resolve_(false);
+        _resolve(false);
       });
 
       socket.connect(port, 'localhost');
@@ -255,7 +255,7 @@ export class ServerManager {
       console.error('[astro preview error]:', chunk.trim());
     });
 
-    const spawnFailure = new Promise<never>((_, reject) => {
+    const spawnFailure = new Promise<never>((_resolve, reject) => {
       child.once('error', (error: Error) => {
         reject(new Error(`Failed to start server: ${error.message}`));
       });
@@ -515,7 +515,7 @@ export class ServerManager {
   private runAstro(args: string[], timeout: number): Promise<void> {
     const argv = [this.astroBin, 'preview', ...args, '--root', this.projectRoot];
 
-    return new Promise<void>((resolve_, reject) => {
+    return new Promise<void>((_resolve, reject) => {
       execFile(
         process.execPath,
         argv,
@@ -530,7 +530,7 @@ export class ServerManager {
             );
             return;
           }
-          resolve_();
+          _resolve();
         },
       );
     });
@@ -623,7 +623,7 @@ export class ServerManager {
    */
   private signal(child: ChildProcess | null, pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
     try {
-      if (child && child.exitCode === null && child.signalCode === null) {
+      if (child?.exitCode === null && child.signalCode === null) {
         child.kill(signal);
         return;
       }
@@ -666,7 +666,7 @@ export class ServerManager {
   }
 
   private sleep(ms: number): Promise<void> {
-    return new Promise((resolve_) => setTimeout(resolve_, ms));
+    return new Promise((_resolve) => setTimeout(_resolve, ms));
   }
 }
 
