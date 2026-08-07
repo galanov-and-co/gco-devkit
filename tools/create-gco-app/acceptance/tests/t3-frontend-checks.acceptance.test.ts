@@ -22,7 +22,9 @@
  *  | test:unit (arch fitness)  | FITNESS-FILE tests > 0       | shared→modules    |
  *  |                           | (file-attributed, green)     | `.svelte` import  |
  *  | test:integration          | tests > 0                    | failing test      |
- *  | a11y                      | runs vs dist/                | `<img>` no alt    |
+ *  | a11y                      | REPORT: pages scanned > 0,   | `<img>` no alt    |
+ *  |                           | all served 200; NO preview   |                   |
+ *  |                           | daemon left listening        |                   |
  *  | seo:check                 | runs                         | break a <title>   |
  *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
  *  |                           | attributed, and walked       | document;         |
@@ -133,6 +135,7 @@ import {
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
+  readNewestA11yReport,
   readNewestPageWeightReport,
   requireCapabilities,
   requireTier,
@@ -257,25 +260,55 @@ async function installBrowsers(
   }
 }
 
+/** The port the scaffolded a11y check asks Astro for. */
+const A11Y_PREVIEW_PORT = 4321;
+
 /**
- * Kill any process bound to the a11y preview port (4321). The scaffolded
- * a11y script's own cleanup uses `pkill -f "astro preview"`, which does NOT
- * match the actual `node …/astro.mjs preview` command line, so a preview
- * spawned by a prior a11y invocation can survive into the next one. The next
- * a11y invocation then sees "Server already running on port 4321", uses that
- * external server, and runs against STALE content (a Phase-3 negative against
- * a mutated copy then silently passes because the existing server still
- * serves the unmutated original — a §6.4 false-positive).
+ * The pids, if any, holding the a11y preview port.
  *
- * Killing by port (`lsof -ti :4321`) is reliable across the various
- * astro-preview process shapes (pnpm wrapper, node, serve, …) and idempotent
- * (a no-match `kill` is a no-op).
+ * `lsof -ti` is used rather than a process-name match because the daemon's
+ * command line is `node …/astro.mjs preview` — the shape that `pkill -f "astro
+ * preview"`, the scaffolded script's original cleanup, could never match.
  */
-async function killPort4321(): Promise<void> {
-  await runCommand('sh', ['-c', 'lsof -ti :4321 | xargs -r kill -9 2>/dev/null || true'], {
-    cwd: '/tmp',
-    timeout: 10_000,
-  });
+async function pidsOnPreviewPort(): Promise<string[]> {
+  const result = await runCommand(
+    'sh',
+    ['-c', `lsof -ti :${A11Y_PREVIEW_PORT} || true`],
+    { cwd: '/tmp', timeout: 10_000 },
+  );
+  return result.output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^\d+$/.test(line));
+}
+
+/**
+ * Kill anything bound to the a11y preview port — a SAFETY NET, not the
+ * mechanism under test.
+ *
+ * The scaffolded script now stops its own daemon (`astro preview stop`, then a
+ * SIGKILL escalation if the port survives), and the Phase-2 row asserts the
+ * port is free BEFORE this runs. That ordering matters: leak detection has to
+ * happen before the net catches anything, or this helper would hide the very
+ * regression it was written for.
+ *
+ * It stays because the alternative is worse. Historically the script signalled
+ * the `pnpm` wrapper rather than the `node …/astro.mjs preview` grandchild and
+ * then fell back to a `pkill` pattern that matched neither, so every run leaked
+ * a listener; the next invocation adopted it and scanned STALE content — a
+ * Phase-3 negative against a mutated copy passing because the surviving server
+ * still served the unmutated original (a §6.4 false-positive). A crashed or
+ * timed-out run can still leave a daemon behind, and this keeps that from
+ * poisoning the rest of the file.
+ *
+ * Idempotent: a no-match `kill` is a no-op.
+ */
+async function killPreviewPort(): Promise<void> {
+  await runCommand(
+    'sh',
+    ['-c', `lsof -ti :${A11Y_PREVIEW_PORT} | xargs -r kill -9 2>/dev/null || true`],
+    { cwd: '/tmp', timeout: 10_000 },
+  );
 }
 
 /**
@@ -985,13 +1018,14 @@ function frontendChecks(
     rows('a11y:p2').skipIf(gate.skip)('a11y — passes against the built dist/ [Phase 2]', async () => {
       const scaffold = getScaffold();
       await ensureBuilt();
-      // Guard against a leaked preview server from a prior a11y run (e.g.
-      // the other frontend instance's Phase 2). See `killPort4321` rationale.
-      await killPort4321();
+      // Guard against a leaked preview server from a crashed prior run (e.g.
+      // the other frontend instance's Phase 2). See `killPreviewPort`.
+      await killPreviewPort();
       const result = await feScript(scaffold, name, 'a11y', [], 10 * 60_000);
-      // Always tear down after — the scaffold script's own cleanup misses the
-      // child process so the server can survive the script's exit.
-      await killPort4321();
+      // Read the leak BEFORE the safety net fires — `killPreviewPort` below
+      // would erase the evidence.
+      const leaked = await pidsOnPreviewPort();
+      await killPreviewPort();
       expect(
         result.exitCode,
         `frontend ${name} a11y failed:\n` + result.output.slice(-2500),
@@ -1009,13 +1043,39 @@ function frontendChecks(
         `frontend ${name} a11y produced no output — possible no-op:\n` +
           emitted.slice(-2000),
       ).toBe(true);
+
+      // §6.4 no-op proof, from the JSON report rather than the printed summary.
+      // The string match above is inert against the failure this row exists to
+      // catch: a run that never reaches a page still prints the word
+      // "accessibility" a dozen times. What distinguishes a real check is that
+      // axe ANALYZED something, and only the report says so.
+      const report = await readNewestA11yReport(feDir(scaffold));
+      expect(
+        report.summary.totalPages,
+        `a11y reported 0 scanned pages — it exited 0 without analyzing anything`,
+      ).toBeGreaterThan(0);
+      expect(
+        report.scannedPages.map((p) => p.httpStatus),
+        `every scanned page must have been served a 200 by the preview server`,
+      ).toEqual(report.scannedPages.map(() => 200));
+
+      // The check must not outlive itself. Astro 7 daemonizes `astro preview`
+      // under an agentic environment, so a harness that does not stop the
+      // daemon leaves a listener behind; the next run adopts it and scans the
+      // PREVIOUS build. Exit 0 says nothing about this either way.
+      expect(
+        leaked,
+        `a11y left a preview server listening on ${A11Y_PREVIEW_PORT} ` +
+          `(pids ${leaked.join(', ')}) — the next run would scan it instead of ` +
+          `its own build`,
+      ).toEqual([]);
     }, 14 * 60_000);
 
     rows('a11y:p3').skipIf(gate.skip)(
       'a11y — fails on an <img> without alt [Phase 3]',
       async () => {
         const scaffold = getScaffold();
-        await killPort4321();
+        await killPreviewPort();
         const result = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
@@ -1034,7 +1094,7 @@ function frontendChecks(
           },
           { label: `fe-${name}-a11y-neg`, excludeNodeModules: false },
         );
-        await killPort4321();
+        await killPreviewPort();
         expect(
           result.exitCode,
           `frontend ${name} a11y must FAIL on a missing-alt <img>:\n` +
