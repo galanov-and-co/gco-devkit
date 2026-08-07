@@ -1,22 +1,22 @@
 /**
  * T1 structural — a scaffold whose manifest declares the pseudo-locale emits a
- * TRANSFORMED frontend catalog, and a mobile component in the SAME scaffold
- * still receives an untransformed English copy.
+ * TRANSFORMED frontend catalog, and NO catalog at all for a mobile component in
+ * the SAME scaffold.
  *
- * The two halves look contradictory and are the point. This change scopes the
- * TRANSFORM, not the EMISSION:
+ * The fan-out is COMPONENT-AWARE, and the two halves are the point:
  *
  *  - **Frontend** — `messages/en-XA.json` is the default catalog put through the
  *    generator. Asserted on VALUES, never on the file existing: an English copy
  *    passes `catalog-parity` (key sets only) and every existence check, and is
  *    exactly what a fan-out that forgot to transform would leave behind.
- *  - **Mobile** — `messages/en-XA.json` is byte-identical to `messages/en.json`,
- *    and it is emitted deliberately. `instance.ts` imports one catalog per
- *    DECLARED locale, statically. Stop emitting the file here and any mobile
- *    scaffold created before the step that removes those imports references a
- *    file that does not exist and stops compiling. This file asserts the
- *    intermediate state is a WORKING one, by resolving every import the
- *    generated `instance.ts` makes.
+ *  - **Mobile** — no `messages/en-XA.json` is emitted, and no `instance.ts`
+ *    import names one. Those two move TOGETHER: `instance.ts` imports every
+ *    catalog statically, so removing the file while an import still names it
+ *    stops the app compiling, and leaving the file while nothing imports it is
+ *    dead weight in every user's production bundle — which is the decisive
+ *    reason mobile ships no pseudo-locale. This file asserts the emitted state
+ *    is a WORKING one by resolving every import the generated `instance.ts`
+ *    makes, and by counting them against what mobile ships.
  *
  * Unqualified, "a declaring scaffold emits a transformed catalog" contradicts
  * that on a full-stack scaffold — hence both assertions here, over ONE scaffold
@@ -169,23 +169,35 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
       expect(asserted).toHaveLength(componentsOf('frontend').length);
     });
 
-    it(`${mode}: every MOBILE receives an untransformed copy, and still compiles`, async () => {
+    it(`${mode}: no MOBILE component ships a pseudo catalog, and every import still resolves`, async () => {
+      // This assertion INVERTED when the mobile exclusion landed, and the
+      // inversion is the point. Until then, a mobile component of a declaring
+      // project received an untransformed English `en-XA.json`: the transform
+      // was scoped to frontends but the EMISSION was not, deliberately, because
+      // `instance.ts` imports one catalog per shipped locale statically and
+      // removing the file while an import named it stops the app compiling.
+      // Emission and imports were removed together; this is the state after.
+      //
+      // Mobile ships no pseudo-locale at all, for bundle shape rather than
+      // store exposure: those static imports have no per-locale splitting, so a
+      // pseudo catalog would ride into every user's production bundle.
       const scaffold = scaffolds.get(mode)!;
       const asserted: string[] = [];
 
       for (const mobile of componentsOf('mobile')) {
         const label = `${mode} ${mobile.dir}`;
 
-        // Byte-identical, not merely key-equal: this is the intermediate state
-        // the frontend assertion above must NOT be silently generalized onto.
         expect(
-          await read(scaffold, mobile.dir, 'messages', `${PSEUDO}.json`),
-          `${label}: the mobile pseudo catalog was transformed — this change scopes the transform to frontends`,
-        ).toBe(await read(scaffold, mobile.dir, 'messages', `${DEFAULT_LOCALE}.json`));
+          existsSync(
+            path.join(scaffold.projectDir, mobile.dir, 'messages', `${PSEUDO}.json`),
+          ),
+          `${label}: a pseudo catalog reached a mobile component — it would ship in every production bundle`,
+        ).toBe(false);
 
-        // The compile proof, stated as the failure mode itself: `instance.ts`
-        // imports one catalog per DECLARED locale, statically. Every one of
-        // those specifiers must resolve to a file that was actually emitted.
+        // The compile proof, unchanged in form and now carrying the narrowed
+        // denominator: `instance.ts` imports one catalog per locale mobile
+        // SHIPS, statically, and every specifier must resolve to a file that
+        // was actually emitted.
         const instancePath = path.join(mobile.dir, 'src', 'utils', 'i18n', 'instance.ts');
         const instance = await read(scaffold, instancePath);
         const specifiers = [...instance.matchAll(/^import .* from '(\.\.[^']*\.json)';$/gm)].map(
@@ -194,13 +206,14 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
 
         // Denominator: zero imports would satisfy the loop vacuously, and zero
         // imports is also a real defect (no catalog reaches the runtime).
-        expect(specifiers.length, `${label}: instance.ts imports no catalog`).toBe(
-          SEEDED_I18N.locales.length,
+        const userFacing = SEEDED_I18N.locales.filter((tag) => tag !== PSEUDO);
+        expect(specifiers.length, `${label}: instance.ts catalog import count`).toBe(
+          userFacing.length,
         );
         expect(
           specifiers.some((s) => s.endsWith(`${PSEUDO}.json`)),
-          `${label}: instance.ts imports no pseudo catalog — the emission must not be removed before the imports are`,
-        ).toBe(true);
+          `${label}: instance.ts still imports the pseudo catalog, which is no longer emitted — the app does not compile`,
+        ).toBe(false);
 
         const importerDir = path.dirname(path.join(scaffold.projectDir, instancePath));
         for (const specifier of specifiers) {

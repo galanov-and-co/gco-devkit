@@ -2,7 +2,7 @@
 import { SEO } from 'astro-seo';
 import { formatTitle, createWebPageSchema, getOGImagePath } from '../utils/seo.ts';
 import { alternateLinks } from '../i18n/alternate-links.ts';
-import { DEFAULT_LOCALE, LOCALES } from '../i18n/locales.ts';
+import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '../i18n/locales.ts';
 import { basePrefixFromLocalizedPath, stripLocalePrefix } from '../i18n/locale-path.ts';
 import { openGraphLocale, textDirection } from '../i18n/document-locale.ts';
 import { m } from '@/paraglide/messages.js';
@@ -45,6 +45,28 @@ const {
 // each other rather than to a constant.
 const locale = getLocale();
 const direction = textDirection(locale);
+
+// Is this document the pseudo-locale's? `core/rules/i18n.md` §3 makes a
+// pseudo-locale page non-indexable, and `noindex` — not a `robots.txt`
+// `Disallow` — is the mechanism: a disallowed URL is never fetched, so its
+// `noindex` is never read, and the directive would publish the otherwise
+// unlinked path in a world-readable file.
+//
+// This is ALSO what keeps `seo:check` green, and that coupling is the reason
+// this line and the narrowed `locales:` below are ONE change rather than two.
+// The hreflang reciprocity validator SKIPS `noindex` documents
+// (`scripts/seo/seo-validation.ts`), so it is `noindex` that takes the pseudo
+// page out of the comparison set. Narrow the alternates while the pseudo page
+// is still indexable and it is the DEFAULT-locale page that fails reciprocity —
+// it no longer points at a page that still points back — and those findings are
+// issues, not advisory warnings. Never merge one half of this.
+//
+// Membership, not `isPseudoLocale`: the tuple this narrows from is rendered by
+// the scaffolder, so the answer needs no predicate at runtime. Widened to
+// `readonly string[]` because `USER_FACING_LOCALES` is a literal tuple and
+// `locale` is the message runtime's `string`.
+const isPseudoLocaleRoute = !(USER_FACING_LOCALES as readonly string[]).includes(locale);
+const isNoindex = noindex || isPseudoLocaleRoute;
 
 // `alt` is user-facing (`core/rules/i18n.md` §2), and the title is interpolated
 // INTO the message rather than concatenated around it — a sentence assembled
@@ -104,8 +126,22 @@ const siteUrl = pkg.config.PROD_SITE_URL || 'https://<%= it.domain %>';
 // Alternate URLs use the same pre-rewrite pathname as the canonical. Strip the
 // active locale once, then derive both crawler-facing hreflang links and OG
 // locale alternates from that single route identity.
+//
+// TWO LOCALE LISTS, ONE CALL, AND THEY ARE NOT INTERCHANGEABLE.
+//
+// `locales:` is the crawler-facing SET — the hreflang alternates and the OG
+// locale alternates — so it takes the USER-FACING view (`core/rules/i18n.md`
+// §3: never in an `hreflang` set). `path:` is route ARITHMETIC over the address
+// this request actually arrived at, so it takes the FULL declared list.
+//
+// Narrowing that second argument fails SILENTLY. `stripLocalePrefix` returns
+// the path unchanged when its first segment is not in the list it was given, so
+// on the pseudo route the prefix is never stripped and every hreflang on the
+// page is emitted double-prefixed — `/en/en-XA/about/`. Nothing throws, nothing
+// fails the build, and the URLs 404 for crawlers. Do not tidy it onto
+// `USER_FACING_LOCALES`.
 const { languageAlternates, localeAlternate } = alternateLinks({
-  locales: LOCALES,
+  locales: USER_FACING_LOCALES,
   activeLocale: locale,
   defaultLocale: DEFAULT_LOCALE,
   basePrefix: servingBasePrefix,
@@ -147,7 +183,7 @@ if (structuredData === 'WebPage') {
       description={description}
       canonical={canonicalURL.href}
       languageAlternates={languageAlternates}
-      noindex={noindex}
+      noindex={isNoindex}
       openGraph={{
         basic: {
           title: title,
@@ -180,7 +216,7 @@ if (structuredData === 'WebPage') {
         meta: [
           { name: 'viewport', content: 'width=device-width, initial-scale=1' },
           { name: 'generator', content: Astro.generator },
-          { name: 'robots', content: noindex ? 'noindex,nofollow' : 'index,follow' },
+          { name: 'robots', content: isNoindex ? 'noindex,nofollow' : 'index,follow' },
           ...(process.env['AUTHOR_NAME']
             ? [{ name: 'author', content: process.env['AUTHOR_NAME'] }]
             : []),

@@ -170,7 +170,7 @@ describe('i18n rule — a consistent project', () => {
 
     const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
     expect(results.map((r) => r.message)).toContain(
-      'astro.config.ts i18n declares no locales, but .gco.spec.json declares de',
+      'astro.config.ts i18n declares no locales, but this surface must carry de',
     );
   });
 
@@ -311,7 +311,7 @@ export default defineConfig({
 // ─── Surface 2: Expo supportedLocales ─────────────────────────────────────────
 
 describe('i18n rule — Expo supportedLocales drift', () => {
-  it('fires when supportedLocales is missing a declared locale', async () => {
+  it('fires when supportedLocales is missing a user-facing locale', async () => {
     const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de'] };
     writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
     writeCatalogs(MOBILE, ['en', 'de']);
@@ -324,7 +324,7 @@ describe('i18n rule — Expo supportedLocales drift', () => {
     expect(expo[0]?.resource).toBe('mobile/app');
   });
 
-  it('fires when supportedLocales carries an undeclared locale', async () => {
+  it('fires when supportedLocales carries a locale the manifest never declared', async () => {
     const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
     writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en', 'ja']));
     writeCatalogs(MOBILE, ['en']);
@@ -395,6 +395,127 @@ describe('i18n rule — catalog directory drift', () => {
     const catalogs = results.filter((r) => r.file === 'messages/');
     expect(catalogs).toHaveLength(1);
     expect(catalogs[0]?.message).toContain('declares no locales');
+  });
+});
+
+// ─── The pseudo-locale exemption, per surface ─────────────────────────────────
+
+/**
+ * `core/rules/i18n.md` §1's one sanctioned divergence: the mobile surfaces
+ * reconcile against the USER-FACING view, everything else against the whole
+ * declared list.
+ *
+ * Every case here is a PAIR, and the pairing is the point. An exemption is a
+ * check being switched off, so a suite that only asserted "the exempted case is
+ * silent" would be satisfied by a rule that had stopped comparing the surface at
+ * all. Each exemption therefore gets its inversion — the state the exemption
+ * must still report — and the shared catalog surface additionally gets a
+ * positive frontend case, because that call site serves both component types and
+ * is the one place this can silently spend a guarantee it does not own.
+ */
+describe('i18n rule — the pseudo-locale exemption', () => {
+  const PSEUDO: I18nConfig = { defaultLocale: 'en', locales: ['en', 'en-XA'] };
+
+  it('keeps the FRONTEND catalog guarantee live on a pseudo-declaring project', async () => {
+    // THE positive control for the shared `messages/` call site. A frontend
+    // ships the pseudo catalog — it is what makes Paraglide compile the locale
+    // at all — so a missing `en-XA.json` here is a real defect and must still be
+    // named. If the mobile exemption were ever applied to the block rather than
+    // branched on `component.type`, this test goes quiet, and nothing else
+    // would report it.
+    writeComponentFile(FRONTEND, 'astro.config.ts', astroConfig('en', ['en', 'en-XA']));
+    writeCatalogs(FRONTEND, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [FRONTEND]));
+    const catalogs = results.filter((r) => r.file === 'messages/');
+    expect(catalogs).toHaveLength(1);
+    expect(catalogs[0]?.message).toContain('missing declared locale(s): en-XA');
+    expect(catalogs[0]?.resource).toBe('frontend/main');
+  });
+
+  it('keeps the Astro locale list on the FULL declared list', async () => {
+    // Surface 1 is not exempted at all: routing carries every declared locale,
+    // and `BaseLayout` throws on a route whose locale is absent from it.
+    writeComponentFile(FRONTEND, 'astro.config.ts', astroConfig('en', ['en']));
+    writeCatalogs(FRONTEND, ['en', 'en-XA']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [FRONTEND]));
+    const astro = results.filter((r) => r.file === 'astro.config.ts');
+    expect(astro).toHaveLength(1);
+    expect(astro[0]?.message).toContain('missing declared locale(s): en-XA');
+  });
+
+  it('does not report a pseudo-locale absent from Expo supportedLocales', async () => {
+    // The exemption itself: this absence is the wiring working.
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
+    writeCatalogs(MOBILE, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [MOBILE]));
+    expect(results).toEqual([]);
+  });
+
+  it('REPORTS a pseudo-locale that reached Expo supportedLocales', async () => {
+    // The inversion, and the direction the rule was previously blind in: before
+    // the narrowing this tag was genuinely declared, so the undeclared-locale
+    // branch could not see it — and this list is what reaches
+    // `CFBundleLocalizations` and the store listing.
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en', 'en-XA']));
+    writeCatalogs(MOBILE, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [MOBILE]));
+    const expo = results.filter((r) => r.file === 'app.config.ts');
+    expect(expo).toHaveLength(1);
+    expect(expo[0]?.message).toContain('carries pseudo-locale(s) it must not: en-XA');
+    // NOT the undeclared wording — it IS declared, and sending the reader to
+    // `.gco.spec.json` to add it would be sending them to fix the wrong file.
+    expect(expo[0]?.message).not.toContain('undeclared');
+  });
+
+  it('does not report a pseudo catalog missing from a MOBILE component', async () => {
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
+    writeCatalogs(MOBILE, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [MOBILE]));
+    expect(results.filter((r) => r.file === 'messages/')).toEqual([]);
+  });
+
+  it('REPORTS a pseudo catalog that reached a MOBILE component', async () => {
+    // The static imports in `instance.ts` pull every catalog in `messages/`
+    // into the production bundle, which is the whole reason mobile ships none.
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
+    writeCatalogs(MOBILE, ['en', 'en-XA']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [MOBILE]));
+    const catalogs = results.filter((r) => r.file === 'messages/');
+    expect(catalogs).toHaveLength(1);
+    expect(catalogs[0]?.message).toContain('carries pseudo-locale(s) it must not: en-XA');
+  });
+
+  it('still reports a missing MARKET locale on the exempted mobile surfaces', async () => {
+    // The exemption narrows by exactly one tag and no more. A `de` missing from
+    // `supportedLocales` and from the mobile catalog directory is still two
+    // reports on a pseudo-declaring project.
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de', 'en-XA'] };
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
+    writeCatalogs(MOBILE, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [MOBILE]));
+    expect(results.map((r) => r.message)).toEqual([
+      expect.stringContaining('supportedLocales is missing declared locale(s): de'),
+      expect.stringContaining('catalog directory is missing declared locale(s): de'),
+    ]);
+  });
+
+  it('passes a correctly wired full-stack pseudo-declaring project', async () => {
+    // One project, both component types, both views of the same declaration —
+    // the state a seeded scaffold is actually in.
+    writeComponentFile(FRONTEND, 'astro.config.ts', astroConfig('en', ['en', 'en-XA']));
+    writeCatalogs(FRONTEND, ['en', 'en-XA']);
+    writeComponentFile(MOBILE, 'app.config.ts', appConfig(['en']));
+    writeCatalogs(MOBILE, ['en']);
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(PSEUDO, [FRONTEND, MOBILE]));
+    expect(results).toEqual([]);
   });
 });
 

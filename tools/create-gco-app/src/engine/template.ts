@@ -6,6 +6,7 @@ import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { DatabaseResource, I18nConfig } from '../manifest/read.js';
 import { resolveFormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
 import type { FormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
+import { userFacingLocales } from '../i18n/pseudo-locale.js';
 
 /** A single project component (frontend, worker, go). */
 export interface Component {
@@ -39,6 +40,23 @@ export interface TemplateContext {
   i18n: I18nConfig;
   /** Package-specific static locale-data imports for the mobile root layout. */
   formatJsLocaleData?: FormatJsLocaleData;
+  /**
+   * `i18n.locales` minus any pseudo-locale — the USER-FACING view
+   * `core/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
+   * derive from.
+   *
+   * SUPPLIED BY `renderTemplate`, not by a context-construction site. Every
+   * `.eta` render gets it, computed from that render's own `i18n.locales`, so it
+   * cannot fall out of step with the declaration it narrows and no caller can
+   * forget it. It is optional on the interface for exactly that reason —
+   * callers must NOT set it.
+   *
+   * Which templates take this view and which take the full `it.i18n.locales` is
+   * a PER-ARGUMENT decision, not a per-file one: `BaseLayout.astro.eta` and
+   * `LocaleSwitcher.svelte` each pass a locale list twice with opposite
+   * requirements. See `templates/components/frontend/src/i18n/locales.ts.eta`.
+   */
+  userFacingLocales?: readonly string[];
   /**
    * Locale-scoped rendering: the single locale a per-locale fan-out template is
    * being emitted for (`messages/__locale__.json` → one file per declared
@@ -153,6 +171,10 @@ export async function renderTemplate(
     const rendered = eta.renderString(source, {
       ...context,
       dependencies,
+      // Computed here, unconditionally, and AFTER the spread so a caller cannot
+      // supply a stale narrowing. Every `.eta` template can reach
+      // `it.userFacingLocales`; whether it should is decided per argument.
+      userFacingLocales: userFacingLocales(context.i18n.locales),
       ...(isMobileRootLayout
         ? { formatJsLocaleData: resolveFormatJsLocaleData(context.i18n.locales) }
         : {}),

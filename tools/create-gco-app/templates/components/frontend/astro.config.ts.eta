@@ -83,6 +83,20 @@ const siteUrl = resolveSiteUrl();
 // build when a newly declared locale needs a script the configured OG fonts do
 // not cover; the pure helper's unit test proves the inversion.
 assertOGFontCoverage(LOCALES);
+<% const sitemapExcluded = it.i18n.locales.filter((l) => !it.userFacingLocales.includes(l)); -%>
+<% if (sitemapExcluded.length > 0) { -%>
+
+/**
+ * Locale segments the sitemap must never publish — the pseudo-locale
+ * (`core/rules/i18n.md` §3).
+ *
+ * Hoisted to module scope so it is built once rather than per page, and matched
+ * as a whole path SEGMENT: `/en-XA/` is excluded, `/en/en-XA-guide/` is not.
+ * `astro.config.ts.eta`'s render test evaluates this exact predicate against
+ * both, so the segment claim is tested rather than asserted in a comment.
+ */
+const EXCLUDED_SEGMENTS = new Set([<%= sitemapExcluded.map((l) => `'${l}'`).join(', ') %>]);
+<% } -%>
 
 // https://astro.build/config
 export default defineConfig({
@@ -150,6 +164,19 @@ export default defineConfig({
     svelte(),
     react(),
     sitemap({
+<% if (sitemapExcluded.length > 0) { -%>
+      // Keep the pseudo-locale's routes out of the sitemap entirely
+      // (`core/rules/i18n.md` §3). This is the EXCLUSION mechanism, and the
+      // `i18n.locales` map below is not: the integration walks its route set
+      // unconditionally and that map only decorates, so dropping an entry from
+      // it strips a route's alternates and leaves the `<loc>` published.
+      //
+      // Emitted only when a pseudo-locale is declared, so a project that
+      // declares none carries no dead predicate. Matched on a whole path
+      // SEGMENT, so a page whose own path merely contains the tag is not
+      // excluded with it.
+      filter: (page) => !new URL(page).pathname.split('/').some((s) => EXCLUDED_SEGMENTS.has(s)),
+<% } -%>
       // `@astrojs/sitemap` needs an object whose keys are URL segments and
       // whose values are hreflang values. Both derive from the manifest's FULL
       // declared locale list, so its sitemap alternates cannot drift from Astro

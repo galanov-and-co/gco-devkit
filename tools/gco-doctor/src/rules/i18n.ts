@@ -5,7 +5,7 @@ import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
-import { checkPseudoLocaleBounds } from '../i18n/pseudo-locale.js';
+import { checkPseudoLocaleBounds, userFacingLocales } from '../i18n/pseudo-locale.js';
 
 /**
  * i18n — reconcile every derived locale surface against the manifest.
@@ -28,16 +28,26 @@ import { checkPseudoLocaleBounds } from '../i18n/pseudo-locale.js';
  * declared list, and that guarantee must not be spent while exempting mobile:
  * the catalog comparison is SHARED by both component types.
  *
- * That mobile exemption is NOT yet implemented — see the "Current devkit gap"
- * note in `core/rules/i18n.md` §3. Until it is, this rule reconciles every
- * surface against the full declared list, so a hand-declared pseudo-locale is
- * reported as a mobile divergence.
+ * **The per-surface view is a VALUE, not a branch.** `SurfaceCheck.expected`
+ * carries the list a given surface must equal, and every call site resolves it
+ * for the component it is reporting on. That is deliberate: surface 3 below is
+ * SHARED between the two component types, so an exemption written as a property
+ * of the call site would exempt the frontend along with mobile.
  *
- * Three surfaces, per component type:
+ * The exemption cuts BOTH ways on the surfaces it applies to. A declared
+ * pseudo-locale absent from `supportedLocales` is not reported — that is the
+ * wiring working. A pseudo-locale PRESENT in it is reported, which it could not
+ * be while the comparison ran against the whole declared list: the tag was
+ * genuinely declared, so the undeclared-locale branch was blind to it and
+ * mobile's exclusion was unenforced in the direction that ships the tag to the
+ * store.
  *
- *   1. `astro.config.ts` `i18n.locales` / `i18n.defaultLocale`  (frontend)
- *   2. `app.config.ts` expo-localization `supportedLocales`     (mobile)
- *   3. `messages/<tag>.json` catalog files                      (frontend + mobile)
+ * Three surfaces, per component type, with the view each takes:
+ *
+ *   1. `astro.config.ts` `i18n.locales` / `i18n.defaultLocale`  (frontend; FULL)
+ *   2. `app.config.ts` expo-localization `supportedLocales`     (mobile; user-facing)
+ *   3. `messages/<tag>.json` catalog files                      (frontend, FULL —
+ *      and mobile, user-facing: one surface, two views)
  *
  * ## The unwired-surface carve-out
  *
@@ -192,6 +202,23 @@ interface SurfaceCheck {
   derived: DerivedLocales;
   /** The remedy when the surface carries no locale configuration at all. */
   unwiredAction: string;
+  /**
+   * The locale list THIS surface must equal — `core/rules/i18n.md` §1's
+   * per-surface view, resolved by the caller.
+   *
+   * **This field exists because the exemption cannot be attached to a call
+   * site.** There are three `compareSurface` callers and only one of them is
+   * mobile-exclusive: the `astro.config.ts` comparison is frontend-only, the
+   * `supportedLocales` comparison is mobile-only, and the CATALOG DIRECTORY
+   * comparison is SHARED — it runs for frontend and mobile alike, gated by
+   * `CATALOG_COMPONENT_TYPES`. Exempting the pseudo-locale there as "the mobile
+   * catalog exemption", without discriminating on `component.type`, would
+   * silently switch off the FRONTEND catalog guarantee: `messages/en-XA.json`
+   * could go missing from a frontend and nothing would report it. Every caller
+   * resolves this field for the component it is reporting on, so the narrowing
+   * is a value rather than a branch someone can forget to write.
+   */
+  expected: readonly string[];
 }
 
 /**
@@ -201,7 +228,7 @@ interface SurfaceCheck {
  */
 function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[] {
   const results: RuleResult[] = [];
-  const { resource, file, label, derived } = check;
+  const { resource, file, label, derived, expected } = check;
 
   if (derived.locales === null) {
     // Suppress only when the declaration is exactly what the templates already
@@ -215,7 +242,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
       results.push({
         resource,
         file,
-        message: `${label} declares no locales, but .gco.spec.json declares ${declared.locales.join(', ')}`,
+        // `expected`, not `declared.locales`: on a surface §1 narrows, naming
+        // the whole declaration here would tell the reader to wire in the very
+        // pseudo-locale the comparison below would then report.
+        message: `${label} declares no locales, but this surface must carry ${expected.join(', ')}`,
         action: check.unwiredAction,
       });
     }
@@ -226,10 +256,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
     return results;
   }
 
-  const declaredSet = new Set(declared.locales);
+  const expectedSet = new Set(expected);
   const derivedSet = new Set(derived.locales);
 
-  const missing = declared.locales.filter((l) => !derivedSet.has(l));
+  const missing = expected.filter((l) => !derivedSet.has(l));
   if (missing.length > 0) {
     results.push({
       resource,
@@ -239,13 +269,36 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
     });
   }
 
-  const extra = derived.locales.filter((l) => !declaredSet.has(l));
-  if (extra.length > 0) {
+  // Two different defects wear the same shape here, and they need different
+  // words. A tag the MANIFEST never declared is an undeclared locale. A tag the
+  // manifest DID declare, on a surface §1 narrows, is a pseudo-locale that
+  // reached a surface it must never reach — and calling that "undeclared" would
+  // send the reader to `.gco.spec.json` to add a declaration that is already
+  // there. This branch is also the answer to a question the rule could not
+  // previously ask: before the narrowing, an `en-XA` sitting INSIDE
+  // `supportedLocales` was genuinely declared, so nothing reported it, and
+  // mobile's exclusion was unenforced in the one direction that ships the tag to
+  // the App Store.
+  const declaredSet = new Set(declared.locales);
+  const extra = derived.locales.filter((l) => !expectedSet.has(l));
+  const excluded = extra.filter((l) => declaredSet.has(l));
+  const undeclared = extra.filter((l) => !declaredSet.has(l));
+
+  if (excluded.length > 0) {
     results.push({
       resource,
       file,
-      message: `${label} declares undeclared locale(s): ${extra.join(', ')}`,
-      action: `Remove ${extra.join(', ')} from ${label}, or declare them in .gco.spec.json i18n.locales`,
+      message: `${label} carries pseudo-locale(s) it must not: ${excluded.join(', ')}`,
+      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales but core/rules/i18n.md §1 keeps it off this surface`,
+    });
+  }
+
+  if (undeclared.length > 0) {
+    results.push({
+      resource,
+      file,
+      message: `${label} declares undeclared locale(s): ${undeclared.join(', ')}`,
+      action: `Remove ${undeclared.join(', ')} from ${label}, or declare them in .gco.spec.json i18n.locales`,
     });
   }
 
@@ -429,6 +482,11 @@ export const i18nRule: Rule = {
               file: 'astro.config.ts',
               label: 'astro.config.ts i18n',
               derived: readAstroLocales(source, localeModuleSource),
+              // FULL declared list. Astro routing carries every locale — a
+              // pseudo-locale must route like any other or `BaseLayout` throws
+              // on its route. §1's narrowing is for surfaces a reader, crawler
+              // or OS sees; this is not one.
+              expected: declared.locales,
               unwiredAction:
                 'Add an `i18n: { defaultLocale, locales }` block to astro.config.ts matching .gco.spec.json',
             }),
@@ -445,6 +503,15 @@ export const i18nRule: Rule = {
               file: 'app.config.ts',
               label: 'expo-localization supportedLocales',
               derived: readExpoLocales(source),
+              // USER-FACING. This surface reaches `CFBundleLocalizations`,
+              // `locales_config.xml` and the store listing, so §1's sanctioned
+              // divergence applies in both directions here: a declared
+              // pseudo-locale ABSENT from this list is the wiring working, and
+              // one PRESENT in it is a defect the rule now names.
+              //
+              // This is the one mobile-EXCLUSIVE call site. The catalog
+              // comparison below is not.
+              expected: userFacingLocales(declared.locales),
               unwiredAction:
                 'Add the expo-localization plugin with `supportedLocales` matching .gco.spec.json',
             }),
@@ -452,14 +519,31 @@ export const i18nRule: Rule = {
         }
       }
 
+      // SHARED by frontend AND mobile — the one call site in this rule that
+      // serves two component types. The narrowing therefore BRANCHES ON
+      // `component.type` rather than being applied to the block: a frontend
+      // ships the pseudo catalog (it is what makes Paraglide compile the locale
+      // at all), and mobile ships none, because its runtime imports every
+      // catalog statically and a pseudo catalog would ride into every user's
+      // production bundle.
+      //
+      // Applying a flat mobile exemption here is the one way this plan could
+      // silently switch off a guarantee it does not own: the FRONTEND catalog
+      // directory would stop being reconciled against the declaration, a
+      // missing `messages/en-XA.json` would go unreported, and nothing anywhere
+      // would say so. `tests/i18n-rule.unit.test.ts` carries a positive test
+      // that the frontend guarantee still fires on a pseudo-declaring project.
       if (CATALOG_COMPONENT_TYPES.has(component.type)) {
+        const catalogExpected =
+          component.type === 'mobile' ? userFacingLocales(declared.locales) : declared.locales;
         results.push(
           ...compareSurface(declared, {
             resource: component.path,
             file: `${CATALOG_DIR}/`,
             label: `the ${CATALOG_DIR}/ catalog directory`,
             derived: { locales: await readCatalogLocales(componentDir) },
-            unwiredAction: `Create ${CATALOG_DIR}/<tag>.json for every locale in .gco.spec.json i18n.locales`,
+            expected: catalogExpected,
+            unwiredAction: `Create ${CATALOG_DIR}/<tag>.json for each of: ${catalogExpected.join(', ')}`,
           }),
         );
       }

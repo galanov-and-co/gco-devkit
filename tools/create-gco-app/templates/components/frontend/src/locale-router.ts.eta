@@ -1,13 +1,21 @@
 <% const frontendCount = it.components.filter((component) => component.type === 'frontend').length; -%>
 <% const componentRoot = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 import { createLocaleRouter } from './i18n/locale-router.ts';
-import { DEFAULT_LOCALE, LOCALES } from './i18n/locales.ts';
+import { DEFAULT_LOCALE, USER_FACING_LOCALES } from './i18n/locales.ts';
 
 // The scaffolder renders the same component root used by Astro and Wrangler.
 // Keeping it explicit avoids guessing from request segments: a frontend may
 // itself be named like a locale or like a one-segment asset path.
+//
+// USER-FACING, not `LOCALES`, and for the reason `src/middleware.ts` states at
+// its own call: `core/rules/i18n.md` §3 bars a pseudo-locale from
+// `Accept-Language` and from a stored preference, and this one argument carries
+// both — `negotiateLocale` validates the cookie against the same list it
+// matches the header against. This is the STATIC-mode entry point; the SSR
+// middleware is the other, and narrowing one without the other leaves the mode
+// nobody tested wide open.
 export default createLocaleRouter({
-  locales: LOCALES,
+  locales: USER_FACING_LOCALES,
   defaultLocale: DEFAULT_LOCALE,
   componentRoot: '<%= componentRoot %>',
 });

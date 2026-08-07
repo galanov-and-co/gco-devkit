@@ -493,3 +493,167 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
     });
   });
 });
+
+/**
+ * T1 — the per-argument classification, on rendered source.
+ *
+ * Render-only, and deliberately so: everything asserted here is a property of
+ * WHICH EXPORT AN ARGUMENT NAMES, which is visible in the emitted file and needs
+ * no install. The consequences — a double-prefixed hreflang, a pseudo-locale in
+ * a sitemap, a negotiated pseudo redirect — are rendered-page facts and live at
+ * T3, in `t3-i18n-frontend-runtime.acceptance.test.ts`.
+ *
+ * The classification is PER ARGUMENT, not per file. Two components pass a
+ * locale list twice with opposite requirements, and in both the second argument
+ * must stay on the full declared list. Both failures are silent: no throw, no
+ * build failure, no red gate. This file is the cheapest thing that fails when
+ * someone "tidies" one of them.
+ */
+describe('T1 — the pseudo-locale narrowing is per-argument [T1]', () => {
+  const I18N = { defaultLocale: 'en', locales: ['en', 'de', 'en-XA'] };
+  const PSEUDO = 'en-XA';
+
+  let scaffold: GeneratedScaffold;
+
+  beforeAll(async () => {
+    scaffold = await generateViaCreate(
+      SCENARIOS.find((s) => s.slug === 'frontend-only')!,
+      { generateLockfile: false, i18n: I18N },
+    );
+  }, 6 * 60_000);
+
+  afterAll(async () => {
+    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  const FE = 'frontend/main';
+
+  it('exports both views, with the pseudo-locale in the declared one only', async () => {
+    const source = await read(scaffold, FE, 'src', 'i18n', 'locales.ts');
+
+    expect(source).toContain("export const LOCALES = ['en', 'de', 'en-XA'] as const;");
+    expect(source).toContain("export const USER_FACING_LOCALES = ['en', 'de'] as const;");
+  });
+
+  it('BaseLayout narrows the hreflang set and keeps stripLocalePrefix FULL', async () => {
+    const source = await read(scaffold, FE, 'src', 'layouts', 'BaseLayout.astro');
+
+    // The two arguments sit inside ONE `alternateLinks` call.
+    expect(source).toContain('locales: USER_FACING_LOCALES,');
+    expect(source).toContain('path: stripLocalePrefix(Astro.originPathname, LOCALES),');
+    // …and the narrow export must not have reached the second one. Asserted as
+    // the exact wrong call rather than by counting occurrences, so the message
+    // names the defect.
+    expect(
+      source,
+      'stripLocalePrefix was narrowed — every hreflang on the pseudo page is now double-prefixed, silently',
+    ).not.toContain('stripLocalePrefix(Astro.originPathname, USER_FACING_LOCALES)');
+  });
+
+  it('the switcher narrows its choices and keeps swapLocaleInPath FULL', async () => {
+    const source = await read(
+      scaffold,
+      FE,
+      'src',
+      'modules',
+      'locale-switcher',
+      'components',
+      'LocaleSwitcher.svelte',
+    );
+
+    expect(source).toContain('localeChoices(USER_FACING_LOCALES)');
+    // `swapLocaleInPath`'s guard validates only the TARGET locale, so omitting
+    // the CURRENT page's locale returns `/de/en-XA/about/` and the surrounding
+    // try/catch cannot see it — nothing was thrown.
+    expect(source).toMatch(/swapLocaleInPath\(\{[\s\S]*?locales: LOCALES,/);
+    expect(source).not.toMatch(/swapLocaleInPath\(\{[\s\S]*?locales: USER_FACING_LOCALES,/);
+  });
+
+  it('both negotiator entry points take the user-facing view', async () => {
+    // Not the shared function — it has one `locales` argument and both the
+    // cookie path and the header path go through it. What can be wrong is which
+    // list each CALLER hands it, and a deployment runs one of the two.
+    const middleware = await read(scaffold, FE, 'src', 'middleware.ts');
+    const worker = await read(scaffold, FE, 'src', 'locale-router.ts');
+
+    expect(middleware).toContain('locales: USER_FACING_LOCALES,');
+    expect(middleware).not.toContain('locales: LOCALES,');
+    expect(worker).toContain('locales: USER_FACING_LOCALES,');
+    expect(worker).not.toContain('locales: LOCALES,');
+  });
+
+  it('routing, the OG endpoints and the URL patterns stay on the FULL list', async () => {
+    // The complement, and it is not decorative: an implementation that had
+    // swapped the export globally would satisfy every narrowing assertion above
+    // and break the pseudo route outright — `BaseLayout` throws on a route whose
+    // locale is absent from the list it was given.
+    const config = await read(scaffold, FE, 'astro.config.ts');
+    expect(config).toContain('locales: [...LOCALES],');
+    expect(config).toContain('locales: LOCALES,'); // localeUrlPatterns
+    expect(config).toContain('assertOGFontCoverage(LOCALES);');
+
+    for (const endpoint of ['ssr-workers.ts', 'static.ts']) {
+      const source = await read(scaffold, FE, 'src', 'og', 'endpoints', endpoint);
+      expect(source, `${endpoint}: the OG endpoints stay on the full list by decision`).toContain(
+        'LOCALES',
+      );
+      expect(source).not.toContain('USER_FACING_LOCALES');
+    }
+  });
+
+  it('project.inlang stays on the FULL list, so Paraglide compiles the pseudo catalog', async () => {
+    // Narrowing this raises NO error. Paraglide simply compiles no pseudo
+    // messages, and every downstream pseudo assertion then passes against an
+    // empty catalog — three phases before anything would notice.
+    const settings = JSON.parse(
+      await read(scaffold, FE, 'project.inlang', 'settings.json'),
+    ) as { locales: string[] };
+
+    expect(settings.locales).toEqual(I18N.locales);
+  });
+
+  it('the sitemap keeps every declared locale in its map and excludes the route by filter', async () => {
+    const config = await read(scaffold, FE, 'astro.config.ts');
+
+    // The map must NOT lose the entry: the integration walks its route set
+    // unconditionally, so removing it strips that route's alternates and leaves
+    // the `<loc>` published.
+    const sitemapI18n = parseSitemapI18n(config, 'pseudo-declaring sitemap');
+    expect(sitemapI18n.locales).toEqual(
+      Object.fromEntries(I18N.locales.map((locale) => [locale, locale])),
+    );
+    // Exclusion is the `filter` option.
+    expect(config).toContain(`const EXCLUDED_SEGMENTS = new Set(['${PSEUDO}']);`);
+  });
+
+  it('the SEO threshold map carries the markets and not the pseudo-locale', async () => {
+    const parsed = parseSeoConfigLocales(
+      await read(scaffold, FE, 'scripts', 'seo', 'seo-validation.config.ts'),
+      'pseudo-declaring SEO config',
+    );
+
+    expect(parsed.overrideLocales.sort()).toEqual(['de']);
+  });
+
+  it('the frontend still ships the pseudo catalog, transformed', async () => {
+    // The frontend exclusion is at the SURFACES, not at the catalog: the
+    // catalog is what Paraglide compiles, and the pseudo page's whole purpose is
+    // to render it.
+    const catalog = JSON.parse(
+      await read(scaffold, FE, 'messages', `${PSEUDO}.json`),
+    ) as Record<string, unknown>;
+    const defaultCatalog = JSON.parse(
+      await read(scaffold, FE, 'messages', `${I18N.defaultLocale}.json`),
+    ) as Record<string, unknown>;
+
+    expect(Object.keys(catalog).sort()).toEqual(Object.keys(defaultCatalog).sort());
+    // Asserted on VALUES, not on the file existing: an untransformed English
+    // copy has the same key set.
+    const changed = Object.keys(defaultCatalog).filter(
+      (key) => !key.startsWith('$') && catalog[key] !== defaultCatalog[key],
+    );
+    expect(changed.length, 'the pseudo catalog is an untransformed English copy').toBeGreaterThan(
+      0,
+    );
+  });
+});

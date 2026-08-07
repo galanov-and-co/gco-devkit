@@ -6,7 +6,7 @@
 // `i18n.fallback` rewriting this one until they get pages of their own.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { Counter } from '@/modules/counter';
-<% if (it.i18n.locales.length > 1) { -%>
+<% if (it.userFacingLocales.length > 1) { -%>
 import { LocaleSwitcher } from '@/modules/locale-switcher';
 <% } -%>
 import { m } from '@/paraglide/messages.js';
@@ -32,7 +32,7 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
 
 <BaseLayout title={meta.title} description={meta.description} structuredData="WebPage">
   <main class="mx-auto max-w-4xl p-8">
-<% if (it.i18n.locales.length > 1) { -%>
+<% if (it.userFacingLocales.length > 1) { -%>
     {/* `client:load`, not `client:visible`: this sits above the fold and a */}
     {/* navigation control that only starts working once it has been scrolled */}
     {/* into view is a control that does not work. */}
@@ -49,6 +49,9 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
     {/* The guard is the SCAFFOLDER's, not a runtime `LOCALES.length > 1`: an */}
     {/* unmounted island still costs 2.2 kB gzip on this page, because importing */}
     {/* the module pulls its code into the chunk the Counter island loads. */}
+    {/* It counts the USER-FACING locales, so a single-market project that also */}
+    {/* declares a pseudo-locale still lands here rather than shipping a rail */}
+    {/* with one name on it. */}
 <% } -%>
     <div class="mb-8 text-center">
       <h1 class="mb-4 text-5xl font-bold">{siteName}</h1>

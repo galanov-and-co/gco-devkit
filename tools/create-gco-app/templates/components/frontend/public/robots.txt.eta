@@ -1,4 +1,19 @@
 <% /* Sitemap URL follows the Astro `base` — see astro.config.ts.eta. */ -%>
+<%
+/*
+ * A DECLARED PSEUDO-LOCALE GETS NO `Disallow` HERE, DELIBERATELY, and this note
+ * is the record of that decision (`core/rules/i18n.md` §3 requires the page be
+ * non-indexable; `noindex` is the mechanism).
+ *
+ * The two defeat each other. A disallowed URL is never fetched, so the
+ * `noindex` on it is never read — and a disallowed-but-linked URL can still be
+ * indexed as a bare URL with no title. Worse, a `Disallow` line PUBLISHES the
+ * otherwise unlinked path in a world-readable file, which is the opposite of
+ * what it was added for. `noindex` keeps the page crawlable and de-indexed,
+ * which is the intended outcome. It is also what keeps hreflang reciprocity
+ * green, since `seo:check` skips `noindex` documents.
+ */
+-%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
 User-agent: *

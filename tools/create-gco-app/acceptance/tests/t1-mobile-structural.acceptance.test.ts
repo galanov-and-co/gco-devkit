@@ -251,8 +251,14 @@ async function assertMobileInstance(
  * from `.gco.spec.json`'s `i18n` block, the single source of truth
  * (`core/rules/i18n.md` §1) — specifically from its USER-FACING view, since
  * mobile ships no pseudo-locale. One must reach neither `supportedLocales`, nor
- * `SUPPORTED_LOCALES`, nor the mobile `messages/` directory. No scenario in this
- * matrix declares one, so every assertion below sees the two views coincide.
+ * `SUPPORTED_LOCALES`, nor the mobile `messages/` directory.
+ *
+ * **The two views are passed in SEPARATELY, not derived here.** No scenario in
+ * this matrix declares a pseudo-locale, so `declared` and `userFacing` coincide
+ * everywhere except the one scenario built for it — and a helper that computed
+ * the narrowing itself would be running the same predicate the scaffolder ran,
+ * so a wrong predicate would satisfy both sides at once. Each caller states what
+ * mobile must ship.
  *
  * Two surfaces, two different silent failures:
  *
@@ -271,6 +277,9 @@ async function assertMobileI18n(
   scaffold: GeneratedScaffold,
   name: string,
   expectedLocales: string[],
+  /** What mobile must actually ship. Defaults to the declaration, which is the
+   *  same thing on every project that declares no pseudo-locale. */
+  expectedUserFacing: string[] = expectedLocales,
 ): Promise<void> {
   const { projectDir, mode } = scaffold;
   const appDir = path.join(projectDir, 'mobile', name);
@@ -298,8 +307,9 @@ async function assertMobileI18n(
   const supported = [...pluginBlock.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]!);
   expect(
     supported,
-    `${mode}: supportedLocales must equal the manifest's i18n.locales, in order`,
-  ).toEqual(declared);
+    `${mode}: supportedLocales must equal the manifest's USER-FACING i18n.locales, in order — ` +
+      `this list reaches CFBundleLocalizations and the store listing`,
+  ).toEqual(expectedUserFacing);
   expect(pluginBlock, `${mode}: supportsRTL must be enabled`).toMatch(/supportsRTL:\s*true/);
 
   // Catalogs: one per locale, at the COMPONENT ROOT.
@@ -311,7 +321,7 @@ async function assertMobileI18n(
   expect(
     catalogs,
     `${mode}: mobile/${name}/messages must hold exactly one catalog per user-facing locale`,
-  ).toEqual([...declared].sort());
+  ).toEqual([...expectedUserFacing].sort());
 
   // The fan-out template itself must never ship, and `src/i18n/` — the location
   // the doctor does NOT read — must not exist.
@@ -332,7 +342,7 @@ async function assertMobileI18n(
     >,
   ).sort();
   expect(defaultKeys.length, `${mode}: default catalog is empty`).toBeGreaterThan(0);
-  for (const tag of declared) {
+  for (const tag of expectedUserFacing) {
     if (tag === defaultLocale) continue;
     const keys = Object.keys(
       (await readJsonFile(projectDir, `mobile/${name}/messages/${tag}.json`)) as Record<
@@ -541,6 +551,127 @@ describe('T1 — mobile i18n derivation at MORE THAN ONE locale [T1]', () => {
     );
     expect(locales).toContain("SUPPORTED_LOCALES = ['en', 'de', 'pt-BR']");
   });
+});
+
+describe('T1 — mobile excludes a DECLARED pseudo-locale entirely [T1]', () => {
+  // The only scaffold in this file whose declaration and user-facing view
+  // differ, and therefore the only one that can tell "mobile derives from the
+  // manifest" from "mobile derives from the manifest's user-facing view". Both
+  // entry points, because `add` re-reads the block off the manifest rather than
+  // receiving it.
+  //
+  // The decisive reason mobile is excluded is BUNDLE SHAPE, not store exposure:
+  // `instance.ts` imports every catalog statically with no per-locale
+  // splitting, so a pseudo catalog would ride into every user's production
+  // bundle. Store exposure is real too, and it is what `supportedLocales`
+  // carries.
+  const DECLARED = ['en', 'de', 'en-XA'];
+  const USER_FACING = ['en', 'de'];
+  const i18n = { defaultLocale: 'en', locales: DECLARED };
+
+  let created: GeneratedScaffold;
+  let added: GeneratedScaffold;
+
+  beforeAll(async () => {
+    const scenario = getScenario('mobile-only');
+    created = await generateViaCreate(scenario, { generateLockfile: false, i18n });
+    added = await generateViaAdd(scenario, { generateLockfile: false, i18n });
+  }, 6 * 60_000);
+
+  afterAll(async () => {
+    if (created) await cleanupDir(created.scenarioDir);
+    if (added) await cleanupDir(added.scenarioDir);
+  });
+
+  for (const mode of ['create', 'add'] as const) {
+    it(`${mode}: the pseudo-locale is declared but reaches no mobile surface`, async () => {
+      await assertMobileI18n(
+        mode === 'create' ? created : added,
+        'app',
+        DECLARED,
+        USER_FACING,
+      );
+    });
+  }
+
+  it('narrows the SUPPORTED_LOCALES producer itself', async () => {
+    // The producer, asserted directly. Everything else in this describe reads a
+    // surface that DERIVES from it — `app.config.ts`, the catalogs, the
+    // imports — and `SUPPORTED_LOCALES` additionally feeds seven usage sites
+    // across five consumer files that no acceptance assertion reaches: the
+    // device-locale resolver, the root layout's Intl capability assertion,
+    // i18next's `lng`/`supportedLngs`, and the project's own unit expectations.
+    //
+    // Added after a mutation proved the gap: putting this producer back on the
+    // full declared list left every other assertion in this file GREEN, because
+    // none of them read this file.
+    const locales = await readFile(
+      path.join(created.projectDir, 'mobile', 'app', 'src', 'utils', 'i18n', 'locales.ts'),
+      'utf-8',
+    );
+
+    expect(locales).toContain(`SUPPORTED_LOCALES = ['en', 'de'] as const;`);
+    expect(locales, 'the pseudo-locale reached the mobile producer').not.toContain('en-XA');
+  });
+
+  it('imports exactly the emitted catalogs, and no pseudo catalog', async () => {
+    // The paired failure this holds shut. A catalog on disk that nothing
+    // imports is a market shipping as English; an IMPORT whose catalog was not
+    // emitted is `TS2307` and the app stops compiling. Both directions are
+    // asserted, because the fan-out and this file are held together by hand —
+    // `gco-doctor` reads `app.config.ts` and `messages/`, never `instance.ts`.
+    const appDir = path.join(created.projectDir, 'mobile', 'app');
+    const instance = await readFile(
+      path.join(appDir, 'src', 'utils', 'i18n', 'instance.ts'),
+      'utf-8',
+    );
+
+    const imported = [...instance.matchAll(/\.\.\/\.\.\/\.\.\/messages\/([^']+)\.json/g)]
+      .map((m) => m[1]!)
+      .sort();
+    expect(imported).toEqual([...USER_FACING].sort());
+
+    const files = await listScaffoldFiles(created.projectDir);
+    const onDisk = files
+      .filter((f) => f.startsWith('mobile/app/messages/') && f.endsWith('.json'))
+      .map((f) => path.posix.basename(f, '.json'))
+      .sort();
+    expect(onDisk, 'every emitted mobile catalog is imported, and vice versa').toEqual(imported);
+  });
+
+  it('the FRONTEND of the same project still ships the pseudo catalog', async () => {
+    // The complement, and the reason it is asserted from the mobile file: the
+    // exclusion is MOBILE's, not the project's. The frontend catalog is what
+    // makes Paraglide compile the locale at all, so an implementation that
+    // narrowed the fan-out project-wide would pass every assertion above and
+    // silently produce an empty pseudo catalog three phases downstream.
+    // `full-multi-stack`, NOT `full-stack`: the latter declares no mobile
+    // component at all, so "mobile ships no pseudo catalog" would hold against
+    // an empty set. The denominators below are what make that impossible to
+    // reintroduce.
+    const scenario = getScenario('full-multi-stack');
+    const scaffold = await generateViaCreate(scenario, { generateLockfile: false, i18n });
+    try {
+      const files = await listScaffoldFiles(scaffold.projectDir);
+      const catalogsUnder = (root: string): string[] =>
+        files
+          .filter((f) => new RegExp(`^${root}/[^/]+/messages/.+\\.json$`).test(f))
+          .map((f) => path.posix.basename(f, '.json'));
+
+      const frontendCatalogs = catalogsUnder('frontend');
+      expect(frontendCatalogs.length, 'no frontend catalogs found at all').toBeGreaterThan(0);
+      expect(frontendCatalogs).toContain('en-XA');
+
+      const mobileCatalogs = catalogsUnder('mobile');
+      expect(mobileCatalogs.length, 'no mobile catalogs found at all').toBeGreaterThan(0);
+      expect(mobileCatalogs).not.toContain('en-XA');
+      // …and the markets ARE there, so the absence above is a filter rather
+      // than a fan-out that emitted nothing for mobile.
+      expect(new Set(mobileCatalogs)).toEqual(new Set(['en', 'de']));
+    } finally {
+      await cleanupDir(scaffold.scenarioDir);
+    }
+  }, 6 * 60_000);
 });
 
 describe('T1 — mobile per-instance structural (full-multi-stack, §6.7) [T1]', () => {

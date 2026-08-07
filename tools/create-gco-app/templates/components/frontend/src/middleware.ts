@@ -1,7 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 
 import { localeRedirect, normalizeFallbackRewriteResponse } from '@/i18n/locale-router.ts';
-import { DEFAULT_LOCALE, LOCALES } from '@/i18n/locales.ts';
+import { DEFAULT_LOCALE, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { paraglideMiddleware } from '@/paraglide/server.js';
 
 const componentRoot = import.meta.env.BASE_URL.endsWith('/')
@@ -66,8 +66,19 @@ export const onRequest = defineMiddleware((context, next) => {
   // builder and pure negotiator power the static Worker entrypoint, so cookie,
   // Accept-Language, status and cache semantics cannot drift between modes.
   if (!context.isPrerendered) {
+    // USER-FACING, not `LOCALES`. `core/rules/i18n.md` §3: a pseudo-locale is
+    // never resolved from `Accept-Language` or a stored preference. Both paths
+    // run through this one argument — `negotiateLocale` takes a single `locales`
+    // list and validates the cookie against it before it looks at any header —
+    // so narrowing it here covers the cookie too, and the cookie is the sharper
+    // of the two: §8 makes a stored preference permanent, so a pseudo-locale
+    // accepted once is accepted forever.
+    //
+    // This is the SSR entry point. The static Worker has its own, in
+    // `src/locale-router.ts`, and it must be narrowed there as well — a
+    // deployment runs one of the two, never both.
     const redirect = localeRedirect(context.request, {
-      locales: LOCALES,
+      locales: USER_FACING_LOCALES,
       defaultLocale: DEFAULT_LOCALE,
       componentRoot,
     });

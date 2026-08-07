@@ -20,7 +20,7 @@
  */
 
 /** Every locale this app ships — user-facing only, canonical BCP 47 spelling. */
-export const SUPPORTED_LOCALES = [<%= it.i18n.locales.map(quoted).join(', ') %>] as const;
+export const SUPPORTED_LOCALES = [<%= it.userFacingLocales.map(quoted).join(', ') %>] as const;
 
 /** The locale served when the device asks for one this app does not ship. */
 export const DEFAULT_LOCALE = <%= quoted(it.i18n.defaultLocale) %>;

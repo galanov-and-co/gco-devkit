@@ -18,7 +18,14 @@ const propKey = (tag) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(tag) ? tag : `'${tag
 // is a prefix of another the two orders differ (pt-BR.json sorts before pt.json,
 // while pt sorts before pt-BR), and the scaffolded app lints with
 // --max-warnings 0.
-const sortedLocales = [...it.i18n.locales].sort((a, b) =>
+// USER-FACING, and this is the same set the catalog fan-out emits for a mobile
+// component and the same set `locales.ts.eta` renders into SUPPORTED_LOCALES.
+// All three must move together: an import whose catalog was not emitted is a
+// reference to a file that does not exist and the app stops compiling, and a
+// catalog nothing imports is dead weight in the bundle. `gco-doctor` reads
+// `app.config.ts` and `messages/`, never this file, so it cannot report the
+// mismatch — the fan-out and these two loops are held together by hand.
+const sortedLocales = [...it.userFacingLocales].sort((a, b) =>
   `${a}.json`.localeCompare(`${b}.json`),
 );
 -%>
@@ -56,7 +63,7 @@ void i18n.use(initReactI18next).init({
   fallbackLng: DEFAULT_LOCALE,
   supportedLngs: SUPPORTED_LOCALES,
   resources: {
-<% for (const tag of it.i18n.locales) { -%>
+<% for (const tag of it.userFacingLocales) { -%>
     <%= propKey(tag) %>: { translation: <%= localeIdent(tag) %> },
 <% } -%>
   },

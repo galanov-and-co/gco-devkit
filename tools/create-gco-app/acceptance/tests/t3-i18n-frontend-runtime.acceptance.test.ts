@@ -1,10 +1,24 @@
 /**
- * Phase 8's ONE shared two-locale T3 artifact case.
+ * The T3 i18n artifact cases. **TWO scaffolds, each exceptional in a different
+ * way**, and neither is one of the shared global scaffolds — those stay
+ * read-only and single-locale, so mutating one would violate the harness
+ * contract.
  *
- * This is deliberately not a third global scaffold: it is the one exceptional
- * i18n shape and it keeps its built `dist/` directories alive for assertions
- * added by Phases 9 and 10.  The ordinary shared scaffolds stay read-only and
- * single-locale, so mutating one would violate the harness contract.
+ *  1. **Two-locale, two-frontend** (`multi-frontend`, `['en','de']`) — Phase 8's
+ *     case. It keeps its built `dist/` directories alive for assertions added by
+ *     Phases 9 and 10, and it owns hydration, the static → SSR → static
+ *     round-trip, and the structural routing negative.
+ *  2. **Pseudo-declaring, sole frontend** (`frontend-only`,
+ *     `['en','de','en-XA']`) — the locale-filtering case. It is a separate
+ *     scaffold rather than a third locale on the first because the two ask
+ *     different questions: the case above is about a non-root `base` across two
+ *     frontends, and this one is about what a crawler, a reader and a negotiator
+ *     see on a project that declares a pseudo-locale. Folding them together
+ *     would make every assertion here conditional on a `/main/` prefix it does
+ *     not need.
+ *
+ * Each pays its own install. That is the cost of the second shape, and it is
+ * why there are exactly two here and not one per question.
  */
 
 import { existsSync } from "node:fs";
@@ -569,5 +583,401 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
       );
     },
     55 * 60_000,
+  );
+});
+
+// ─── The pseudo-locale, on rendered output ────────────────────────────────────
+
+/** A frontend-only project declaring a market locale AND the pseudo-locale. */
+const PSEUDO_I18N = { defaultLocale: "en", locales: ["en", "de", "en-XA"] };
+const PSEUDO_TAG = "en-XA";
+const PSEUDO_FRONTEND = "main";
+
+/**
+ * A vitest file seeded INTO the generated project that drives both negotiator
+ * entry points through their real wiring.
+ *
+ * Written into the project rather than asserted from here, and that is the
+ * whole design: `negotiate-locale.ts` is a pure function taking a `locales`
+ * argument, so unit-testing it proves nothing about which list the CALLERS
+ * pass. `src/locale-router.ts` and `src/middleware.ts` are the two callers —
+ * one per deployment mode — and each is imported here as the deployment imports
+ * it, so the argument under test is the one that actually ships.
+ *
+ * **Every negative is paired with a positive control in the same run.** "No
+ * pseudo redirect" is an absence assertion: it passes just as happily against a
+ * router that threw, a middleware that returned nothing, or a header the
+ * harness dropped in transit. So `Accept-Language: de` must still resolve to
+ * `/de/`, and a legitimate `de` cookie must still be honoured. A run that
+ * negotiated NOTHING fails instead of passing.
+ */
+function negotiationProbe(): string {
+  return [
+    "import { describe, expect, it } from 'vitest';",
+    "",
+    "import { LOCALE_COOKIE_NAME } from '../i18n/locale-preference.ts';",
+    "import { LOCALES, USER_FACING_LOCALES } from '../i18n/locales.ts';",
+    "import router from '../locale-router.ts';",
+    "",
+    "const ROOT = 'https://example.com/';",
+    "const env = { ASSETS: { fetch: async () => new Response('asset') } };",
+    "",
+    "/** The static Worker entry point, driven exactly as the deployment drives it. */",
+    "async function workerNegotiate(headers: Record<string, string>): Promise<string | null> {",
+    "  const response = await router.fetch(new Request(ROOT, { headers }), env);",
+    "  return response.headers.get('Location');",
+    "}",
+    "",
+    "/** The SSR entry point. A deployment runs ONE of the two, never both. */",
+    "async function ssrNegotiate(headers: Record<string, string>): Promise<string | null> {",
+    "  const { onRequest } = await import('../middleware.ts');",
+    "  const context = {",
+    "    isPrerendered: false,",
+    "    request: new Request(ROOT, { headers }),",
+    "    url: new URL(ROOT),",
+    "    originPathname: '/',",
+    "  };",
+    "  const handler = onRequest as unknown as (",
+    "    c: unknown,",
+    "    n: () => unknown,",
+    "  ) => Promise<Response>;",
+    "  const result = await handler(context, () => new Response('next'));",
+    "  return result.headers.get('Location');",
+    "}",
+    "",
+    "const ENTRY_POINTS = [",
+    "  ['static Worker', workerNegotiate],",
+    "  ['SSR middleware', ssrNegotiate],",
+    "] as const;",
+    "",
+    "describe.each(ENTRY_POINTS)('%s locale negotiation', (_label, negotiate) => {",
+    "  // POSITIVE CONTROLS FIRST, and they are not decoration. Every assertion",
+    "  // below them is an ABSENCE assertion, and an absence assertion passes just",
+    "  // as happily against a router that threw, a middleware that returned",
+    "  // nothing, or a header the harness dropped in transit. These two must",
+    "  // succeed in the same run, so a run that negotiated NOTHING fails.",
+    "  it('POSITIVE CONTROL: still negotiates a market from Accept-Language', async () => {",
+    "    expect(await negotiate({ 'Accept-Language': 'de' })).toBe('https://example.com/de/');",
+    "  });",
+    "",
+    "  it('POSITIVE CONTROL: still honours a legitimate stored preference', async () => {",
+    "    expect(await negotiate({ Cookie: `${LOCALE_COOKIE_NAME}=de` })).toBe(",
+    "      'https://example.com/de/',",
+    "    );",
+    "  });",
+    "",
+    "  it('does not resolve an explicit Accept-Language pseudo-locale', async () => {",
+    "    // The one header case that reaches the pseudo-locale on a conforming",
+    "    // project: an EXACT canonical match. A visitor is unlikely to send it by",
+    "    // accident but it is trivially reachable, and it lands them on mangled",
+    "    // bracketed copy, on a page that is noindex and therefore invisible to",
+    "    // every SEO gate.",
+    "    const location = await negotiate({ 'Accept-Language': 'en-XA' });",
+    "    expect(location).not.toContain('en-XA');",
+    "    expect(location).toBe('https://example.com/en/');",
+    "  });",
+    "",
+    "  it('does not honour a pseudo-locale cookie', async () => {",
+    "    // Sharper than the header: `core/rules/i18n.md` §8 makes a stored",
+    "    // preference PERMANENT, so a pseudo-locale cookie accepted once is",
+    "    // accepted forever.",
+    "    const location = await negotiate({ Cookie: `${LOCALE_COOKIE_NAME}=en-XA` });",
+    "    expect(location).not.toContain('en-XA');",
+    "    expect(location).toBe('https://example.com/en/');",
+    "  });",
+    "",
+    "  it('rejects the cookie even when a pseudo Accept-Language agrees with it', async () => {",
+    "    expect(",
+    "      await negotiate({",
+    "        Cookie: `${LOCALE_COOKIE_NAME}=en-XA`,",
+    "        'Accept-Language': 'en-XA',",
+    "      }),",
+    "    ).toBe('https://example.com/en/');",
+    "  });",
+    "",
+    "  it('still resolves an en-US header to en, not to the pseudo-locale', async () => {",
+    "    // Negotiation does not stop at an exact match: it falls back to the FIRST",
+    "    // language-subtag match in DECLARATION ORDER. `en` preceding `en-XA` is",
+    "    // what makes this safe, and that ordering is a bound, not an incidental.",
+    "    expect(await negotiate({ 'Accept-Language': 'en-US' })).toBe('https://example.com/en/');",
+    "  });",
+    "});",
+    "",
+    "describe('the two exported views', () => {",
+    "  it('declares the pseudo-locale and narrows it out of the user-facing view', () => {",
+    "    // The denominator for every assertion above. Without it, a build whose",
+    "    // pseudo-locale silently failed to be declared at all would satisfy the",
+    "    // whole file — having nothing to negotiate is not the same as refusing.",
+    "    expect([...LOCALES]).toContain('en-XA');",
+    "    expect([...USER_FACING_LOCALES]).not.toContain('en-XA');",
+    "  });",
+    "});",
+    "",
+  ].join("\n");
+}
+
+/**
+ * A vitest file seeded INTO the generated project that RENDERS the real
+ * switcher on a pseudo-locale page and clicks it.
+ *
+ * This is the `swapLocaleInPath` must-stay-full argument, proven by OUTPUT
+ * rather than by reading the source. The failure it guards is silent: that
+ * guard validates only the TARGET locale, so omitting the CURRENT page's locale
+ * from the list returns `/de/en-XA/about/` — a wrong URL, not an exception, and
+ * the component's own try/catch cannot see it.
+ *
+ * A reader reaches `/en-XA/` by URL, never by the switcher (the switcher does
+ * not offer it), which is exactly why this case needs constructing rather than
+ * waiting to be hit.
+ *
+ * WHAT THIS DOES AND DOES NOT PROVE: it renders the real component in jsdom and
+ * observes the navigation target the click handler computes. It is the rendered
+ * component's actual output, not a source-text assertion — but it is not a real
+ * browser, so it proves the URL arithmetic, not the navigation.
+ */
+function switcherProbe(): string {
+  return [
+    "import { render, screen, fireEvent } from '@testing-library/svelte';",
+    "import { beforeEach, describe, expect, it, vi } from 'vitest';",
+    "",
+    "import LocaleSwitcher from '@/modules/locale-switcher/components/LocaleSwitcher.svelte';",
+    "import { LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';",
+    "",
+    "const assign = vi.fn();",
+    "",
+    "beforeEach(() => {",
+    "  assign.mockClear();",
+    "  // Stand the reader on the PSEUDO page — reachable by URL only.",
+    "  Object.defineProperty(window, 'location', {",
+    "    configurable: true,",
+    "    value: { pathname: '/en-XA/guide/', search: '', hash: '', assign },",
+    "  });",
+    "});",
+    "",
+    "describe('swapping locale FROM a pseudo-locale page', () => {",
+    "  it('produces a single-prefix URL, not a double-prefixed one', () => {",
+    "    render(LocaleSwitcher);",
+    "    const de = screen",
+    "      .getAllByRole('link')",
+    "      .find((link) => link.getAttribute('hreflang') === 'de');",
+    "    expect(de, 'the switcher offers no de link to click').toBeDefined();",
+    "",
+    "    fireEvent.click(de!);",
+    "",
+    "    expect(assign).toHaveBeenCalledTimes(1);",
+    "    const target = assign.mock.calls[0]?.[0] as string;",
+    "    // The defect, named: the old prefix was not recognised, so it was not",
+    "    // replaced, and both segments survive.",
+    "    expect(target, 'double-prefixed — swapLocaleInPath was given the narrow list').not.toContain(",
+    "      '/de/en-XA/',",
+    "    );",
+    "    expect(target).toBe('/de/guide/');",
+    "  });",
+    "",
+    "  it('offers no pseudo-locale to swap TO', () => {",
+    "    // The companion: the argument that DOES narrow. Both are in one file so",
+    "    // a change that collapsed them onto one export fails here.",
+    "    render(LocaleSwitcher);",
+    "    const offered = screen.getAllByRole('link').map((l) => l.getAttribute('hreflang'));",
+    "",
+    "    expect(offered).toEqual([...USER_FACING_LOCALES]);",
+    "    expect([...LOCALES]).toContain('en-XA');",
+    "  });",
+    "});",
+    "",
+  ].join("\n");
+}
+
+/**
+ * Assert every rendered-page property the pseudo-locale filtering owes, on the
+ * BUILT dist rather than on configuration.
+ */
+async function assertPseudoBuildArtifacts(frontendRoot: string): Promise<void> {
+  const outputRoot = path.join(frontendRoot, "dist");
+  const read = async (...parts: string[]): Promise<string> =>
+    readFile(path.join(outputRoot, ...parts), "utf-8");
+
+  // (a) The route exists and is a real page. The pseudo-locale is an ORDINARY
+  //     DECLARED LOCALE; nothing here removes its route.
+  const pseudoHtml = await read(PSEUDO_TAG, "index.html");
+  expect(pseudoHtml.length, "pseudo route emitted an empty document").toBeGreaterThan(0);
+
+  // (b) STEP 18's POSITIVE PROOF. `project.inlang/settings.json` stays on the
+  //     full declared list, and narrowing it raises no error at all — Paraglide
+  //     would simply compile no pseudo messages, and every assertion in this
+  //     function would then hold against an empty catalog. So prove the catalog
+  //     is non-empty by finding transformed copy on the page: the bracket
+  //     delimiters the generator wraps every value in.
+  const catalog = JSON.parse(
+    await readFile(path.join(frontendRoot, "messages", `${PSEUDO_TAG}.json`), "utf-8"),
+  ) as Record<string, unknown>;
+  const catalogValues = Object.entries(catalog)
+    .filter(([key]) => !key.startsWith("$"))
+    .map(([, value]) => value)
+    .filter((value): value is string => typeof value === "string");
+  expect(catalogValues.length, "the pseudo catalog is empty").toBeGreaterThan(0);
+
+  const onPage = catalogValues.filter((value) => pseudoHtml.includes(value));
+  expect(
+    onPage.length,
+    "no pseudo catalog value reached the rendered page — the catalog compiled to nothing",
+  ).toBeGreaterThan(0);
+
+  // (c) `noindex` on the pseudo page, and NOT on a market page. Both halves:
+  //     a layout that marked every page noindex would pass the first alone.
+  expect(pseudoHtml).toMatch(/<meta[^>]+name="robots"[^>]+content="noindex,nofollow"/);
+  for (const market of ["en", "de"]) {
+    const html = await read(market, "index.html");
+    expect(html, `${market} must stay indexable`).toMatch(
+      /<meta[^>]+name="robots"[^>]+content="index,follow"/,
+    );
+  }
+
+  // (d) No hreflang set names the pseudo-locale — on ANY page, including the
+  //     pseudo page's own. `core/rules/i18n.md` §3.
+  for (const locale of [...PSEUDO_I18N.locales]) {
+    const html = await read(locale, "index.html");
+    const alternates = html.match(/<link\b[^>]*\brel="alternate"[^>]*>/g) ?? [];
+    expect(
+      alternates.filter((tag) => tag.includes(`hreflang="${PSEUDO_TAG}"`)),
+      `${locale}: an hreflang alternate names the pseudo-locale`,
+    ).toEqual([]);
+    expect(alternates.length, `${locale}: no alternates emitted at all`).toBeGreaterThan(0);
+
+    // (e) The `path:` argument stayed FULL. Narrow it and `stripLocalePrefix`
+    //     stops recognising the pseudo route's own prefix, so every alternate
+    //     ON THAT PAGE is emitted double-prefixed — `/en/en-XA/` — silently.
+    //     This is the only place that failure is visible.
+    for (const tag of PSEUDO_I18N.locales) {
+      expect(
+        alternates.filter((alternate) => alternate.includes(`/${tag}/${PSEUDO_TAG}/`)),
+        `${locale}: a double-prefixed alternate — the stripLocalePrefix argument was narrowed`,
+      ).toEqual([]);
+    }
+  }
+
+  // (f) The generated sitemap XML — not the configuration. Removing the entry
+  //     from the integration's `i18n.locales` map strips ALTERNATES only and
+  //     leaves the `<loc>`; the `filter` option is what excludes the route.
+  const sitemapFiles = ["sitemap-0.xml", "sitemap-index.xml"];
+  for (const file of sitemapFiles) {
+    const xml = await read(file);
+    expect(xml, `${file} names the pseudo-locale`).not.toContain(PSEUDO_TAG);
+  }
+  // Denominator: the sitemap is not empty of everything.
+  const sitemap = await read("sitemap-0.xml");
+  for (const market of ["en", "de"]) {
+    expect(sitemap, `sitemap lost the ${market} route`).toContain(`/${market}/`);
+  }
+}
+
+describe("T3 — a declared pseudo-locale is filtered from every rendered surface [T3]", () => {
+  let scaffold: GeneratedScaffold;
+
+  beforeAll(async () => {
+    if (gate.skip) return;
+    scaffold = await generateViaCreate(getScenario("frontend-only"), {
+      generateLockfile: true,
+      i18n: PSEUDO_I18N,
+    });
+    await install(scaffold);
+  }, 30 * 60_000);
+
+  afterAll(async () => {
+    if (!gate.skip && scaffold) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  it.skipIf(gate.skip)(
+    `negotiation at both entry points, rendered-page exclusions, and the pseudo catalog's non-empty compile (${gate.reason})`,
+    async () => {
+      const root = frontendPath(scaffold, PSEUDO_FRONTEND);
+
+      // 1. Negotiation, before anything is built — it needs no artifact, which
+      //    is exactly why the leak sweep cannot cover it.
+      const probeDir = path.join(root, "src", "t3-negotiation");
+      await mkdir(probeDir, { recursive: true });
+      await writeFile(
+        path.join(probeDir, "pseudo-negotiation.unit.test.ts"),
+        negotiationProbe(),
+        "utf-8",
+      );
+      // `astro:middleware` is a VIRTUAL module: outside an Astro build Vite
+      // cannot resolve the specifier at all, so import analysis fails before
+      // any mock could run — `vi.mock` is the wrong instrument here and an
+      // alias is the right one. `defineMiddleware` is an identity wrapper, so
+      // the stub replaces nothing under test: the argument this probe exists to
+      // check is the `locales` list the middleware hands the negotiator, and
+      // that code is imported exactly as it ships.
+      await writeFile(
+        path.join(probeDir, "astro-middleware-stub.ts"),
+        "export const defineMiddleware = <T>(handler: T): T => handler;\n",
+        "utf-8",
+      );
+      // The switcher's must-stay-full argument, proven on a RENDERED component
+      // rather than on source text: stand the reader on `/en-XA/guide/`, click
+      // `de`, and read the navigation target the handler actually computed.
+      await writeFile(
+        path.join(probeDir, "pseudo-switcher.unit.test.ts"),
+        switcherProbe(),
+        "utf-8",
+      );
+      const probeConfig = path.join(root, "vitest.t3-negotiation.config.ts");
+      await writeFile(
+        probeConfig,
+        [
+          "import path from 'node:path';",
+          "import { defineConfig, mergeConfig } from 'vitest/config';",
+          "",
+          "import base from './vitest.unit.config.ts';",
+          "",
+          "export default mergeConfig(",
+          "  base,",
+          "  defineConfig({",
+          "    test: {",
+          "      coverage: { enabled: false },",
+          "      alias: {",
+          "        'astro:middleware': path.resolve(",
+          "          import.meta.dirname,",
+          "          'src/t3-negotiation/astro-middleware-stub.ts',",
+          "        ),",
+          "      },",
+          "    },",
+          "  }),",
+          ");",
+          "",
+        ].join("\n"),
+        "utf-8",
+      );
+      try {
+        await runOrThrow(
+          root,
+          "pnpm",
+          [
+            "exec",
+            "vitest",
+            "run",
+            "--config=vitest.t3-negotiation.config.ts",
+            "src/t3-negotiation/pseudo-negotiation.unit.test.ts",
+            "src/t3-negotiation/pseudo-switcher.unit.test.ts",
+          ],
+          "pseudo-locale negotiation at both entry points, and the switcher's locale swap",
+        );
+      } finally {
+        await rm(probeDir, { recursive: true, force: true });
+        await rm(probeConfig, { force: true });
+      }
+
+      // 2. Rendered output.
+      await build(scaffold.projectDir, PSEUDO_FRONTEND);
+      await assertPseudoBuildArtifacts(root);
+
+      // 3. `seo:check` green. This is what makes the noindex/alternates pair
+      //    atomic rather than ordered: narrowed alternates while the pseudo
+      //    page is still indexable reddens hreflang reciprocity on the DEFAULT
+      //    page, because the reciprocity validator skips noindex documents and
+      //    its findings are issues, not warnings.
+      await runOrThrow(root, "pnpm", ["run", "seo:check"], "pseudo-locale SEO validation");
+    },
+    45 * 60_000,
   );
 });
