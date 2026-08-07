@@ -19,7 +19,7 @@ import type { CommandResult } from './exec.js';
 /**
  * The branch every fixture works on after {@link initGitScaffold}.
  *
- * A `test/` prefix is one of the conventional-commit prefixes `core/rules/git.md`
+ * A `test/` prefix is one of the conventional-commit prefixes `portfolio/rules/git.md`
  * §2 allows, so the guards must leave it alone — which is exactly the NO-OP leg
  * the T3 protocol asserts.
  */

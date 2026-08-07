@@ -7,7 +7,7 @@ name: Reusable Mobile Deploy
 # Store releases are the DEFAULT path (§10.3); OTA (EAS Update) is an explicit
 # opt-in for urgent JS/asset-only fixes. Binaries build on EAS infrastructure
 # (§5.12) — this workflow needs the EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets.
-# The Sentry org/project are PUBLIC CONFIG (core/rules/secrets.md §2), so they
+# The Sentry org/project are PUBLIC CONFIG (portfolio/rules/secrets.md §2), so they
 # arrive as `sentry-org` / `sentry-project` INPUTS — the caller feeds them from
 # its repo `vars.*` — never as secrets. Production store submission uses EAS
 # Submit (--auto-submit). The caller owns the workflow_dispatch human input
@@ -55,7 +55,7 @@ on:
 permissions:
   contents: read
 
-# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. Keyed identically to the workers/release deploy reusables so a mobile
 # deploy serialises per app + environment.
 concurrency:

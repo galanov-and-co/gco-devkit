@@ -13,7 +13,7 @@ name: Mobile - Deploy
 # Binaries build on EAS infrastructure (§5.12) — the reusable needs the
 # EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets, both shared org secrets reached via
 # `secrets: inherit`. SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG
-# (core/rules/secrets.md §2), so they travel as INPUTS fed from repo `vars.*` —
+# (portfolio/rules/secrets.md §2), so they travel as INPUTS fed from repo `vars.*` —
 # set `SENTRY_ORG` and `SENTRY_PROJECT` under Settings → Secrets and variables →
 # Actions → Variables. Production store submission uses EAS Submit
 # (--auto-submit).

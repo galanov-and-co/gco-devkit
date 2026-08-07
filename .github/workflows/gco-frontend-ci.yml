@@ -465,7 +465,7 @@ jobs:
 
           if [ -z "$samples" ]; then
             # Distinguish "ran and found nothing" from "could not run"
-            # (core/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
+            # (portfolio/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
             # must have written reports; one that failed may legitimately have written none,
             # and masking its failure with a second one helps nobody.
             if [ "${{ steps.lighthouse.outcome }}" = "success" ]; then

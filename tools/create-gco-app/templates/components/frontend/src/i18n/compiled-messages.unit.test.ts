@@ -50,7 +50,7 @@ const catalog = Object.fromEntries(
 /** Catalog keys. */
 const catalogKeys = Object.keys(catalog);
 
-/** `{name}` — the placeholder syntax `core/rules/i18n.md` §3 fixes the catalog to. */
+/** `{name}` — the placeholder syntax `portfolio/rules/i18n.md` §3 fixes the catalog to. */
 const PLACEHOLDER = /\{(\w+)\}/g;
 
 /** Every catalog key carrying at least one placeholder, with those placeholders' names. */
@@ -94,7 +94,7 @@ describe('the compiled message runtime', () => {
   /**
    * Placeholders actually SUBSTITUTE, through the runtime the app mounts.
    *
-   * `core/rules/i18n.md` §3 fixes the catalog at single-brace `{name}` and pairs
+   * `portfolio/rules/i18n.md` §3 fixes the catalog at single-brace `{name}` and pairs
    * that with a test resolving an interpolated message through the real
    * instance — because the delimiter failure is silent in both directions. The
    * assertions above cannot see it: they check that a function EXISTS per key,

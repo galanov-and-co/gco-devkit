@@ -80,7 +80,7 @@ function makeTargetDir(): string {
   );
 }
 
-/** JSX attributes `core/rules/i18n.md` §2 classifies as user-facing. */
+/** JSX attributes `portfolio/rules/i18n.md` §2 classifies as user-facing. */
 const USER_FACING_JSX_ATTRIBUTES: ReadonlySet<string> = new Set([
   'accessibilityHint',
   'accessibilityLabel',
@@ -190,7 +190,7 @@ describe('createProject — mobile component', () => {
     // Then pin the one invariant that is a RULE, not a version: the mobile catalog
     // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
     // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
-    // core/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
+    // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
     // stealth bump to 10, which must be a deliberate rule change.
     expect(
       ws.catalogs?.['mobile']?.['eslint'],
@@ -518,7 +518,7 @@ describe('createProject — mobile component', () => {
     expect(await fileExists(path.join(appDir, 'src', 'i18n'))).toBe(false);
 
     // Non-default catalogs start as a copy of the default — the translator's
-    // starting point (`core/how-to/add-a-locale.md` §3), and the state the
+    // starting point (`portfolio/how-to/add-a-locale.md` §3), and the state the
     // key-set parity gate is defined against.
     const en = await readJson(path.join(appDir, 'messages', 'en.json'));
     for (const tag of ['de', 'pt-BR']) {
@@ -1125,14 +1125,14 @@ describe('mobile workflows — rendering', () => {
     // Thin caller delegates to the shared reusable — the OTA-gated store-release
     // / ota-update jobs now live inside gco-mobile-deploy.yml. The caller maps
     // the dispatch input through and inherits the shared secrets
-    // (core/rules/secrets.md §4).
+    // (portfolio/rules/secrets.md §4).
     expect(deploy.jobs?.['deploy']?.uses).toBe(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1',
     );
     expect(deploy.jobs?.['deploy']?.with?.['publish-ota']).toBe('${{ inputs.publish-ota }}');
     expect(deploy.jobs?.['deploy']?.secrets).toBe('inherit');
     // SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG — they travel as inputs fed
-    // from repo `vars.*`, never as secrets (core/rules/secrets.md §2).
+    // from repo `vars.*`, never as secrets (portfolio/rules/secrets.md §2).
     expect(deploy.jobs?.['deploy']?.with?.['sentry-org']).toBe('${{ vars.SENTRY_ORG }}');
     expect(deploy.jobs?.['deploy']?.with?.['sentry-project']).toBe(
       '${{ vars.SENTRY_PROJECT }}',

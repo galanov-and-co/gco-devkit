@@ -130,7 +130,7 @@ describe('seedWikiSection', () => {
         '',
         '| Section | What it is | Repository |',
         '|---------|------------|------------|',
-        '| `core` | Universal standards | — |',
+        '| `portfolio` | Portfolio-wide standards | — |',
         '',
         '## Maintenance',
         '',

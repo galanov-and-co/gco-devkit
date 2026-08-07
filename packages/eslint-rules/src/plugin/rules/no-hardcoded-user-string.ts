@@ -16,7 +16,7 @@
  *     the text visitor at all.
  *   - `.tsx`/`.jsx` — plain JSX, the same `JSXText`/`JSXAttribute` shapes.
  *
- * Attributes are opt-in by name: the four `core/rules/i18n.md` §2 calls
+ * Attributes are opt-in by name: the four `portfolio/rules/i18n.md` §2 calls
  * user-facing, plus `label` — five in total, enumerated at
  * `USER_FACING_ATTRIBUTES` below. `class`, `data-testid`, `href` and the rest
  * carry developer strings and are not reported.
@@ -51,7 +51,7 @@
 import type { Rule } from 'eslint';
 
 /**
- * The attributes `core/rules/i18n.md` §2 names as user-facing, plus `label`.
+ * The attributes `portfolio/rules/i18n.md` §2 names as user-facing, plus `label`.
  *
  * `label` earns its place because every HTML attribute of that name renders
  * (`<option>`, `<optgroup>`, `<track>`) and because a component prop called

@@ -50,7 +50,7 @@ catalog:
   # deprecated; Astro integration is `paraglideVitePlugin` + `src/middleware.ts`
   # with no adapter package at all. These render an inline-markup message into
   # framework nodes, which is the only alternative to concatenating translated
-  # fragments (`core/rules/i18n.md` §2 forbids that).
+  # fragments (`portfolio/rules/i18n.md` §2 forbids that).
   '@inlang/paraglide-js-react': ^1.0.2
   '@inlang/paraglide-js-svelte': ^1.0.3
   # The inlang plugin that READS `messages/<locale>.json`. Not optional and not

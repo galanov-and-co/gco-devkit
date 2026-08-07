@@ -7,7 +7,7 @@ import { splitAroundToken } from '@/utils/i18n';
 
 /**
  * The file path the body message points at. Developer-facing, so it is NOT
- * translated (`core/rules/i18n.md` §2) — it goes through the message as an
+ * translated (`portfolio/rules/i18n.md` §2) — it goes through the message as an
  * interpolation argument, and the catalog never carries a copy of it.
  */
 const SOURCE_PATH = 'src/app/index.tsx';

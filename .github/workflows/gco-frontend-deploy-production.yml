@@ -30,7 +30,7 @@ on:
 permissions:
   contents: read
 
-# core/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
+# portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. This reusable always targets production (no environment input), so the
 # environment segment is the literal `production`.
 concurrency:

@@ -1,7 +1,7 @@
 /**
  * Locale resolution — device preference → a locale the app actually ships.
  *
- * The contract is `core/rules/i18n.md` §1: resolve an unsupported tag by REGION
+ * The contract is `portfolio/rules/i18n.md` §1: resolve an unsupported tag by REGION
  * FALLBACK first, then to `defaultLocale` (`de-CH` → `de` → `en`). Falling
  * straight to the default instead would serve English to a Swiss-German device
  * whose language the app ships — the failure nobody reports, because the app is

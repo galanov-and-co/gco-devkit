@@ -8,7 +8,7 @@ differ by platform (Paraglide on web, i18next on mobile) and are wired by the sc
 
 ## Why it exists
 
-Two directives in `core/rules/i18n.md` §4 are the whole of it:
+Two directives in `portfolio/rules/i18n.md` §4 are the whole of it:
 
 - *Pass the locale explicitly to every formatting call. Never rely on the runtime's ambient locale.*
 - *Never call an `Intl` constructor inline.*

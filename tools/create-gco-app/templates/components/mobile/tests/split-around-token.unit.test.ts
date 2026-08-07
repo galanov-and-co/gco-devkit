@@ -1,7 +1,7 @@
 /**
  * Unit test for `src/utils/i18n/split-around-token.ts` — the mechanism that lets
  * ONE catalog message carry an emphasised fragment without inline markup
- * (`core/rules/i18n.md` §3).
+ * (`portfolio/rules/i18n.md` §3).
  *
  * The property that matters is the degenerate case: a translation that drops the
  * placeholder must lose the EMPHASIS, never the TEXT. A helper that returned the

@@ -3,7 +3,7 @@
  * can be rendered differently — an emphasised file path, a highlighted code
  * span — without putting markup in the catalog.
  *
- * WHY NOT `<Trans>`: `core/rules/i18n.md` §3 restricts message syntax to plain
+ * WHY NOT `<Trans>`: `portfolio/rules/i18n.md` §3 restricts message syntax to plain
  * interpolation and ICU plural/select, and permits inline markup ONLY where the
  * alternative is concatenation. It is not, here: the message stays ONE key
  * (`Edit {path} to get started.`), the translator controls the whole sentence
@@ -12,7 +12,7 @@
  * order cannot drift — which is the property §2's no-concatenation rule exists
  * to protect. Keeping markup out of the catalog is also what keeps it readable
  * by the web runtime, which speaks a different markup syntax
- * (`core/overview/i18n.md`, "Why the message runtimes differ by platform").
+ * (`portfolio/overview/i18n.md`, "Why the message runtimes differ by platform").
  *
  * The token is the INTERPOLATED value, never a translated fragment — a file
  * path is developer-facing and stays untranslated (§2).

@@ -4,7 +4,7 @@
 # (Maestro CLI on PATH — see the mobile dev-setup how-to). Keep the flow set to
 # 1–2 smoke checks; an E2E test must earn its place.
 #
-# Assert on the `testID`, never on the copy (core/rules/i18n.md §9). The heading
+# Assert on the `testID`, never on the copy (portfolio/rules/i18n.md §9). The heading
 # renders from the message catalog, so `assertVisible: 'Welcome'` would fail the
 # moment the app ships a second language OR someone rewords the English — and it
 # cannot be parameterized out of the problem: Maestro forwards `${VAR}` into the

@@ -28,7 +28,7 @@ on:
 
   workflow_dispatch: {}
 
-# Auto-cancel superseded runs (core/rules/devops/cicd.md §6). Load-bearing here rather
+# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6). Load-bearing here rather
 # than a formality: the triggers above carry no `paths:` filter, so every push to a PR
 # branch queues a whole-repo scan, and nothing else would cancel the one it supersedes.
 # The sibling scans get this from their reusables (`gco-secret-scan.yml`,
@@ -75,4 +75,4 @@ jobs:
       # portfolio, and no other repo scans them — a consuming repo renders a thin caller,
       # never the reusable's body. If devkit does not scan them, nobody does.
       scan-paths: "."
-    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (core/rules/secrets.md §4).
+    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (portfolio/rules/secrets.md §4).

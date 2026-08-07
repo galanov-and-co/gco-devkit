@@ -81,7 +81,7 @@ const execFileAsync = promisify(execFile);
 
 /**
  * The canonical `check:guards`, READ FROM `gco-devkit/package.json` rather than
- * restated here. `core/rules/devops/security-scanning.md` §7 requires every
+ * restated here. `portfolio/rules/devops/security-scanning.md` §7 requires every
  * repository to declare both branch guards AND to run this in its own gate.
  *
  * WHY THIS IS ASSERTED HERE AND NOT ONLY IN T3. The `lefthook.yml` D7 checks in
