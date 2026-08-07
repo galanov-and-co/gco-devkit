@@ -1,66 +1,77 @@
 #!/usr/bin/env tsx
 import { AccessibilityTester } from './accessibility-tester.ts';
 import { ConfigManager } from './config-manager.ts';
-import { DELAYS } from './constants.ts';
 import { ReportGenerator } from './report-generator.ts';
 import { ServerManager } from './server-manager.ts';
 
-async function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+const serverManager = new ServerManager();
+let shuttingDown = false;
+
+/**
+ * Stop the preview server, at most once.
+ *
+ * This used to live in a `finally` block guarding a `try` that ended in
+ * `process.exit()` — which never runs it: `process.exit()` tears the process
+ * down where it stands rather than unwinding, so the server survived every
+ * single run. Every exit path now awaits this first.
+ */
+async function shutdown(): Promise<void> {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  console.info('Cleaning up resources...');
+  await serverManager.cleanup();
 }
 
-async function main(): Promise<void> {
+/** Run the check. @returns the process exit code. */
+async function run(): Promise<number> {
   console.log('♿ Starting Accessibility Check...\n');
   console.info('Starting accessibility check process');
 
   const configManager = new ConfigManager(import.meta.url);
-  const serverManager = new ServerManager();
-  let accessibilityTester: AccessibilityTester;
-  let reportGenerator: ReportGenerator;
+
+  // Load configuration and ensure the report directory exists
+  console.info('Loading configuration...');
+  const config = await configManager.loadConfig();
+  const reportDir = await configManager.createReportDirectory();
+
+  // Initialize modules with configuration
+  const accessibilityTester = new AccessibilityTester(config);
+  const reportGenerator = new ReportGenerator(config, reportDir);
+
+  // Verify browser availability
+  console.info('Verifying Playwright browser availability...');
+  await accessibilityTester.verifyBrowserAvailable();
+
+  // Reuse a preview server already running for this project, otherwise start one
+  console.info('Checking for existing server...');
+  const serverInfo =
+    (await serverManager.checkExistingServer()) ?? (await serverManager.startPreviewServer());
+
+  // Get URLs to test — from the port the server ACTUALLY bound, not the one asked for
+  const urls = configManager.getTestUrls(serverInfo.port);
+  console.info('Test URLs configured', { count: urls.length, urls });
+
+  // Run accessibility checks
+  console.info('Running accessibility checks...');
+  const report = await accessibilityTester.runAxeCheck(urls);
+
+  // Generate and save the report
+  console.info('Generating report...');
+  await reportGenerator.generateReport(report, urls.length);
+
+  // Display results
+  reportGenerator.displayResults(report);
+
+  return reportGenerator.getExitCode(report);
+}
+
+async function main(): Promise<void> {
+  let exitCode = 1;
 
   try {
-    // Load configuration and ensure the report directory exists
-    console.info('Loading configuration...');
-    const config = await configManager.loadConfig();
-    const reportDir = await configManager.createReportDirectory();
-
-    // Initialize modules with configuration
-    accessibilityTester = new AccessibilityTester(config);
-    reportGenerator = new ReportGenerator(config, reportDir);
-
-    // Verify browser availability
-    console.info('Verifying Playwright browser availability...');
-    await accessibilityTester.verifyBrowserAvailable();
-
-    // Check if a server is already running (CI environment)
-    console.info('Checking for existing server...');
-    let serverInfo = await serverManager.checkExistingServer();
-
-    if (!serverInfo) {
-      serverInfo = await serverManager.startPreviewServer();
-
-      // Wait a bit more for the server to fully start
-      await sleep(DELAYS.SERVER_INITIAL_WAIT);
-    }
-
-    // Get URLs to test
-    const urls = configManager.getTestUrls(serverInfo.port);
-    console.info('Test URLs configured', { count: urls.length, urls });
-
-    // Run accessibility checks
-    console.info('Running accessibility checks...');
-    const report = await accessibilityTester.runAxeCheck(urls);
-
-    // Generate and save the report
-    console.info('Generating report...');
-    await reportGenerator.generateReport(report, urls.length);
-
-    // Display results
-    reportGenerator.displayResults(report);
-
-    // Exit with the appropriate code
-    const exitCode = reportGenerator.getExitCode(report);
-    process.exit(exitCode);
+    exitCode = await run();
   } catch (error) {
     console.error(
       'Accessibility check failed',
@@ -68,28 +79,24 @@ async function main(): Promise<void> {
       error instanceof Error ? error : new Error(String(error)),
     );
     console.error('❌ Accessibility check failed:', error);
-    process.exit(1);
-  } finally {
-    // Clean up server
-    console.info('Cleaning up resources...');
-    await serverManager.cleanup();
+    exitCode = 1;
   }
+
+  await shutdown();
+  process.exit(exitCode);
 }
 
 // Handle process interruption with structured logging
-process.on('SIGINT', () => {
-  console.info('Received SIGINT, cleaning up...');
-  console.log('\n\u2139\ufe0f Received SIGINT, cleaning up...');
-  process.exit(0);
-});
+function handleSignal(signal: 'SIGINT' | 'SIGTERM'): void {
+  console.info(`Received ${signal}, cleaning up...`);
+  console.log(`\nℹ️ Received ${signal}, cleaning up...`);
+  void shutdown().finally(() => process.exit(0));
+}
 
-process.on('SIGTERM', () => {
-  console.info('Received SIGTERM, cleaning up...');
-  console.log('\n\u2139\ufe0f Received SIGTERM, cleaning up...');
-  process.exit(0);
-});
+process.on('SIGINT', () => handleSignal('SIGINT'));
+process.on('SIGTERM', () => handleSignal('SIGTERM'));
 
-main().catch((error) => {
+main().catch((error: unknown) => {
   console.error(
     'Unhandled error in main process',
     {},

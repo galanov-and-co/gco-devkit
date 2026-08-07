@@ -1,0 +1,671 @@
+import { EventEmitter } from 'events';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+
+/** The `execFile` callback shape the manager passes in. */
+type ExecFileCallback = (error: Error | null, stdout: string, stderr: string) => void;
+
+const mockSpawn = vi.fn<(bin: string, argv: string[], options: unknown) => unknown>();
+const mockExecFile =
+  vi.fn<(bin: string, argv: string[], options: unknown, cb: ExecFileCallback) => unknown>();
+const mockReadFile = vi.fn<(path: string, encoding: string) => Promise<string>>();
+const mockUnlink = vi.fn<(path: string) => Promise<void>>();
+
+// Both mock factories declare a `default` alongside the named exports. The
+// scaffolded project's vitest resolves these builtins through Vite, which
+// requires the default export to exist even though the source imports only
+// named ones — without it the module fails to load and every test in the file
+// errors before it runs.
+vi.mock('child_process', () => {
+  const spawn = (...args: Parameters<typeof mockSpawn>): unknown => mockSpawn(...args);
+  const execFile = (...args: Parameters<typeof mockExecFile>): unknown => mockExecFile(...args);
+  return { spawn, execFile, default: { spawn, execFile } };
+});
+
+vi.mock('fs/promises', () => {
+  const readFile = (...args: Parameters<typeof mockReadFile>): Promise<string> =>
+    mockReadFile(...args);
+  const unlink = (...args: Parameters<typeof mockUnlink>): Promise<void> => mockUnlink(...args);
+  return { readFile, unlink, default: { readFile, unlink } };
+});
+
+import { TIMEOUTS } from './constants.js';
+import { ServerManager, portFromServerOutput } from './server-manager.js';
+
+const PROJECT_ROOT = '/tmp/project';
+const ASTRO_BIN = '/tmp/project/node_modules/astro/bin/astro.mjs';
+const CHILD_PID = 5150;
+const DAEMON_PID = 4242;
+
+/**
+ * A stand-in for the `astro preview` child process.
+ *
+ * `exitCode`/`signalCode` are settable because the real `ChildProcess` exposes
+ * them, and the manager reads them to tell a running server from a reaped one.
+ */
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter();
+  stderr = new EventEmitter();
+  pid: number | undefined = CHILD_PID;
+  exitCode: number | null = null;
+  signalCode: NodeJS.Signals | null = null;
+  /**
+   * Sending a signal does not itself settle the process — the real
+   * `ChildProcess` leaves `exitCode`/`signalCode` null until it actually dies.
+   * A fake that flipped them on `kill()` would make the SIGTERM→SIGKILL
+   * escalation look like it targets a reaped pid when it does not.
+   */
+  kill = vi.fn(() => true);
+
+  /** Emit the start banner a foreground `astro preview` prints. */
+  say(port: number): void {
+    this.stdout.emit('data', Buffer.from(`\n astro  v7.1.6 ready in 42 ms\n`));
+    this.stdout.emit('data', Buffer.from(`┃ Local    http://localhost:${port}/\n`));
+  }
+
+  /** Behave like a foreground process that daemonized and returned. */
+  daemonize(code = 0): void {
+    this.exitCode = code;
+    this.emit('exit', code, null);
+  }
+}
+
+let child: FakeChild;
+
+const createManager = (): ServerManager =>
+  new ServerManager({ projectRoot: PROJECT_ROOT, astroBin: ASTRO_BIN });
+
+const lockJson = (overrides: Partial<{ pid: number; port: number; url: string }> = {}): string =>
+  JSON.stringify({
+    pid: DAEMON_PID,
+    port: 4321,
+    url: 'http://localhost:4321',
+    background: true,
+    startedAt: '2026-08-07T00:00:00.000Z',
+    ...overrides,
+  });
+
+const noLock = (): void => {
+  mockReadFile.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+};
+
+/** The argv of the Nth `spawn` call (0-indexed). */
+const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] ?? [];
+
+/** The argv of the Nth `execFile` call (0-indexed). */
+const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] ?? [];
+
+/** `isPortOpen` answering `open` for exactly the given ports. */
+const onlyOpenOn =
+  (...ports: number[]) =>
+  (port: number): Promise<boolean> =>
+    Promise.resolve(ports.includes(port));
+
+describe('portFromServerOutput', () => {
+  it('reads the port out of Astro’s coloured start banner', () => {
+    const banner = `[42m astro [0m v7.1.6 ready\n[2m┃[0m Local    [36mhttp://localhost:4399/[0m\n`;
+    expect(portFromServerOutput(banner)).toBe(4399);
+  });
+
+  it('accepts 127.0.0.1 as well as localhost', () => {
+    expect(portFromServerOutput('serving http://127.0.0.1:5000/')).toBe(5000);
+  });
+
+  it('returns null when no local URL has been printed yet', () => {
+    expect(portFromServerOutput('astro  v7.1.6 ready in 42 ms')).toBeNull();
+  });
+});
+
+describe('ServerManager', () => {
+  let portOpen: MockInstance<(port: number) => Promise<boolean>>;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+
+    child = new FakeChild();
+    mockSpawn.mockImplementation(() => child);
+    mockExecFile.mockImplementation((_bin, _argv, _options, cb) => cb(null, '', ''));
+    noLock();
+    // The default world: the port is FREE until a server is spawned, and open
+    // afterwards. `startPreviewServer` probes it before spawning — a port that
+    // already answers means Astro will bind elsewhere — so a mock that is
+    // simply always-open would model the wrong situation for every test.
+    portOpen = vi
+      .spyOn(ServerManager.prototype, 'isPortOpen')
+      .mockImplementation(() => Promise.resolve(mockSpawn.mock.calls.length > 0));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('startPreviewServer — invocation', () => {
+    /**
+     * The half of the regression that made the port unsettable.
+     * `pnpm run preview -- --port <n>` put the flag after a bare `--`, which
+     * yargs-parser drops into `_`; `flags.port` was therefore never defined and
+     * the server bound 4321 whatever was asked for. Asserting the exact argv is
+     * what makes that unrepeatable — a `--` anywhere in it fails here.
+     */
+    it('passes --port straight to astro, with no `--` separator', async () => {
+      await createManager().startPreviewServer(4399);
+
+      expect(spawnArgv()).not.toContain('--');
+      expect(spawnArgv()).toEqual([ASTRO_BIN, 'preview', '--port', '4399', '--root', PROJECT_ROOT]);
+      expect(mockSpawn.mock.calls[0]?.[0]).toBe(process.execPath);
+    });
+
+    it('defaults to port 4321', async () => {
+      await createManager().startPreviewServer();
+
+      expect(spawnArgv()).toContain('4321');
+    });
+
+    it('rejects a port outside the allowed range without spawning anything', async () => {
+      await expect(createManager().startPreviewServer(80)).rejects.toThrow(/Invalid preview port/);
+      expect(mockSpawn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('startPreviewServer — the requested port is already taken', () => {
+    /**
+     * Astro increments past an occupied port rather than failing (it does not
+     * set Vite's `strictPort`). So when something is ALREADY listening on the
+     * requested port before the spawn, that port answering proves the squatter
+     * is there, not that the server started. A first cut trusted it anyway and
+     * pointed axe at the other process: 0 pages scanned, and on a squatter that
+     * served real HTML it would have scanned the wrong site instead.
+     */
+    it('never falls back to the requested port when another process holds it', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      // 4321 answers throughout (the squatter); 4322 is where Astro lands.
+      portOpen.mockImplementation(onlyOpenOn(4321, 4322));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.say(4322));
+        return child;
+      });
+
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info.port).toBe(4322);
+    });
+
+    it('warns up front that the requested port is taken', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      portOpen.mockImplementation(onlyOpenOn(4321, 4322));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.say(4322));
+        return child;
+      });
+
+      await createManager().startPreviewServer(4321);
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('already in use'));
+    });
+
+    it('fails rather than guess when the squatter is there and astro reports nothing', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      portOpen.mockImplementation(onlyOpenOn(4321));
+
+      const started = createManager().startPreviewServer(4321);
+      const assertion = expect(started).rejects.toThrow(/was already taken/);
+      await vi.advanceTimersByTimeAsync(TIMEOUTS.SERVER_READY + 1_000);
+      await assertion;
+    });
+  });
+
+  describe('startPreviewServer — foreground astro (no lock file)', () => {
+    it('reports the running child as the server', async () => {
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info).toEqual({
+        pid: CHILD_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: true,
+      });
+    });
+
+    /**
+     * Astro takes the port from the listening socket and does not set Vite's
+     * `strictPort`, so a busy port is silently incremented. On a version that
+     * writes no lock file the printed URL is the only record of where it landed.
+     */
+    it('takes the bound port from the URL astro printed, not the one requested', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      portOpen.mockImplementation(onlyOpenOn(4322));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.say(4322));
+        return child;
+      });
+
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info.port).toBe(4322);
+      expect(info.url).toBe('http://localhost:4322');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('bound port 4322'));
+    });
+
+    it('does not warn when the bound port is the requested one', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await createManager().startPreviewServer(4321);
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('fails with astro’s stderr and the missing-dist hint when the child dies', async () => {
+      portOpen.mockResolvedValue(false);
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          child.stderr.emit('data', Buffer.from('Cannot find dist/'));
+          child.exitCode = 1;
+          child.emit('exit', 1, null);
+        });
+        return child;
+      });
+
+      const started = createManager().startPreviewServer(4321);
+      await expect(started).rejects.toThrow(/Cannot find dist/);
+    });
+
+    /**
+     * A start that gives up halfway is the likeliest way to strand a daemon —
+     * Astro may already have forked one before whatever went wrong. Throwing
+     * without tearing that down would hand the next run a server to adopt.
+     */
+    it('kills the child and stops any daemon when the start fails', async () => {
+      vi.useFakeTimers();
+      portOpen.mockResolvedValue(false);
+      mockReadFile.mockResolvedValue(lockJson());
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+
+      const started = createManager().startPreviewServer(4321);
+      const assertion = expect(started).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(TIMEOUTS.SERVER_READY + 1_000);
+      await assertion;
+
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+      expect(execArgv()).toEqual([ASTRO_BIN, 'preview', 'stop', '--root', PROJECT_ROOT]);
+    });
+
+    it('fails when the port never opens', async () => {
+      vi.useFakeTimers();
+      portOpen.mockResolvedValue(false);
+
+      const started = createManager().startPreviewServer(4321);
+      const assertion = expect(started).rejects.toThrow(/did not accept connections/);
+      await vi.advanceTimersByTimeAsync(TIMEOUTS.SERVER_READY + 1_000);
+      await assertion;
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+    });
+  });
+
+  describe('startPreviewServer — daemonizing astro (7.2+ under an agent)', () => {
+    /**
+     * THE regression. Astro 7.2 forks a detached daemon when it detects an
+     * agentic environment, so the foreground process exits 0 the moment the
+     * server is up. The old harness registered `on('exit')` and treated any
+     * exit as fatal, reporting `failed to start (exit code: 0)` against a
+     * healthy server.
+     */
+    it('treats an immediate exit 0 as a successful start, not a failure', async () => {
+      // The exit is observed BEFORE the daemon is reachable, so tolerating it
+      // has to survive across polls — the ordering that makes this test fail
+      // the moment a clean exit is treated as terminal again.
+      let serving = false;
+      portOpen.mockImplementation(() => Promise.resolve(serving));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.daemonize(0));
+        setTimeout(() => {
+          mockReadFile.mockResolvedValue(lockJson());
+          serving = true;
+        }, 10);
+        return child;
+      });
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: true,
+      });
+    });
+
+    it('reports the daemon’s port from the lock file, not the requested one', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      portOpen.mockImplementation(onlyOpenOn(4322));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://localhost:4322' }));
+          child.daemonize(0);
+        });
+        return child;
+      });
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info.port).toBe(4322);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('bound port 4322'));
+    });
+
+    /** Exit 0 with nothing listening and no lock file is a no-op, not a start. */
+    it('fails when the child exits 0 having started nothing', async () => {
+      portOpen.mockResolvedValue(false);
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.daemonize(0));
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(
+        /exited 0 without leaving a running server/,
+      );
+    });
+
+    it('ignores a lock file whose process is gone', async () => {
+      portOpen.mockResolvedValue(false);
+      mockReadFile.mockResolvedValue(lockJson());
+      vi.spyOn(process, 'kill').mockImplementation(() => {
+        throw new Error('ESRCH');
+      });
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => child.daemonize(0));
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(
+        /exited 0 without leaving a running server/,
+      );
+    });
+
+    /**
+     * The race that a first cut of this file got wrong, and which the scaffold
+     * reproduced on the very first real run: a daemonizing Astro brings the
+     * port up and exits in the SAME tick, so whichever is observed first decides
+     * the classification. Here the port is already open when the child exits,
+     * which is exactly the ordering that previously made the harness record the
+     * dead foreground child as the server and SIGTERM a reaped pid — leaving
+     * the daemon listening.
+     *
+     * The lock file's pid is the discriminator, so the ordering cannot matter.
+     */
+    it('identifies the daemon even when the port opens before the child is reaped', async () => {
+      mockReadFile.mockResolvedValue(lockJson());
+      portOpen.mockResolvedValue(true);
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+      // The child is still un-reaped: `exitCode`/`signalCode` are null and no
+      // `exit` event has fired, yet the daemon is already serving.
+
+      const info = await createManager().startPreviewServer(4321);
+
+      expect(info.pid).toBe(DAEMON_PID);
+      expect(info.pid).not.toBe(CHILD_PID);
+      // …and the stray foreground process is not left running.
+      expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+    });
+
+    /**
+     * Astro 7.2 in a NON-agent environment (plain CI) writes a lock file from
+     * the foreground process itself, so `lock.pid === child.pid`. That is a
+     * process this script owns and must signal — running `astro preview stop`
+     * against it would be the wrong handle.
+     */
+    it('treats a lock file naming the child itself as a foreground server', async () => {
+      mockReadFile.mockResolvedValue(lockJson({ pid: CHILD_PID }));
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+
+      const manager = createManager();
+      const info = await manager.startPreviewServer(4321);
+      expect(info.pid).toBe(CHILD_PID);
+
+      portOpen.mockResolvedValue(false);
+      await manager.cleanup();
+      expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+      expect(mockExecFile).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Something is listening, the child is gone, and no daemon is recorded:
+     * whatever answers on that port is not this run's server. Scanning it is
+     * how a check passes against another directory's `dist/`.
+     */
+    it('refuses a listening port it cannot attribute to a process it manages', async () => {
+      // Astro printed a URL, something is serving there — but the child is gone
+      // and no daemon is recorded, so nothing ties that server to this run.
+      portOpen.mockImplementation(onlyOpenOn(4322));
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          child.say(4322);
+          child.exitCode = 0;
+        });
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(
+        /server of unknown provenance/,
+      );
+    });
+  });
+
+  describe('checkExistingServer', () => {
+    it('adopts a live server recorded in this project’s lock file', async () => {
+      mockReadFile.mockResolvedValue(lockJson());
+      portOpen.mockResolvedValue(true);
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: false,
+      });
+      expect(mockReadFile).toHaveBeenCalledWith('/tmp/project/.astro/preview.json', 'utf8');
+    });
+
+    it('returns null when there is no lock file', async () => {
+      expect(await createManager().checkExistingServer()).toBeNull();
+    });
+
+    it('returns null when the recorded process is gone', async () => {
+      mockReadFile.mockResolvedValue(lockJson());
+      vi.spyOn(process, 'kill').mockImplementation(() => {
+        throw new Error('ESRCH');
+      });
+
+      expect(await createManager().checkExistingServer()).toBeNull();
+    });
+
+    /**
+     * A foreign process holding 4321 is not this project's preview server.
+     * Adopting one is how a check ends up asserting against another directory's
+     * `dist/` and passing on content it never rebuilt.
+     */
+    it('never adopts a server on the strength of the port alone', async () => {
+      portOpen.mockResolvedValue(true);
+
+      expect(await createManager().checkExistingServer()).toBeNull();
+    });
+
+    it('returns null when the lock is live but nothing is listening', async () => {
+      mockReadFile.mockResolvedValue(lockJson());
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+      portOpen.mockResolvedValue(false);
+
+      expect(await createManager().checkExistingServer()).toBeNull();
+    });
+  });
+
+  describe('cleanup', () => {
+    it('does nothing when no server was ever started', async () => {
+      await createManager().cleanup();
+
+      expect(mockSpawn).not.toHaveBeenCalled();
+      expect(mockExecFile).not.toHaveBeenCalled();
+    });
+
+    it('leaves a pre-existing server alone', async () => {
+      mockReadFile.mockResolvedValue(lockJson());
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+      const manager = createManager();
+      await manager.checkExistingServer();
+
+      await manager.cleanup();
+
+      expect(mockExecFile).not.toHaveBeenCalled();
+    });
+
+    describe('foreground server', () => {
+      it('signals the child it owns', async () => {
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+        portOpen.mockResolvedValue(false);
+
+        await manager.cleanup();
+
+        expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+        expect(mockExecFile).not.toHaveBeenCalled();
+      });
+
+      /**
+       * The no-leak guarantee. A SIGTERM that returns is not the same as the
+       * port being free — anything still answering there outlives the check and
+       * the next run scans it instead of its own build.
+       */
+      it('escalates to SIGKILL when the port survives SIGTERM', async () => {
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+        vi.useFakeTimers();
+
+        const cleaned = manager.cleanup();
+        await vi.advanceTimersByTimeAsync(2 * TIMEOUTS.SERVER_RELEASE + 2_000);
+        await cleaned;
+
+        expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+      });
+
+      it('does not escalate when the port is released', async () => {
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+        portOpen.mockResolvedValue(false);
+
+        await manager.cleanup();
+
+        expect(child.kill).not.toHaveBeenCalledWith('SIGKILL');
+      });
+
+      /**
+       * A signal-killed server cannot remove its own lock file — only
+       * `astro preview stop` does that. Leaving one behind makes
+       * `astro preview status` report a server this check already shut down.
+       */
+      it('discards the lock file the killed server could not remove', async () => {
+        mockReadFile.mockResolvedValue(lockJson({ pid: CHILD_PID }));
+        vi.spyOn(process, 'kill').mockReturnValue(true);
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+
+        portOpen.mockResolvedValue(false);
+        vi.spyOn(process, 'kill').mockImplementation(() => {
+          throw new Error('ESRCH'); // the server is gone now
+        });
+        await manager.cleanup();
+
+        expect(mockUnlink).toHaveBeenCalledWith('/tmp/project/.astro/preview.json');
+      });
+
+      it('leaves a lock file whose process is still alive', async () => {
+        mockReadFile.mockResolvedValue(lockJson({ pid: CHILD_PID }));
+        vi.spyOn(process, 'kill').mockReturnValue(true);
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+
+        portOpen.mockResolvedValue(false);
+        await manager.cleanup();
+
+        expect(mockUnlink).not.toHaveBeenCalled();
+      });
+
+      it('is idempotent — a second cleanup signals nothing more', async () => {
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+        portOpen.mockResolvedValue(false);
+
+        await manager.cleanup();
+        const callsAfterFirst = child.kill.mock.calls.length;
+        await manager.cleanup();
+
+        expect(child.kill.mock.calls.length).toBe(callsAfterFirst);
+      });
+    });
+
+    describe('daemonized server', () => {
+      const startDaemonized = async (): Promise<ServerManager> => {
+        let openPorts = false;
+        portOpen.mockImplementation(() => Promise.resolve(openPorts));
+        mockSpawn.mockImplementation(() => {
+          queueMicrotask(() => {
+            mockReadFile.mockResolvedValue(lockJson());
+            openPorts = true;
+            child.daemonize(0);
+          });
+          return child;
+        });
+        vi.spyOn(process, 'kill').mockReturnValue(true);
+
+        const manager = createManager();
+        await manager.startPreviewServer(4321);
+        openPorts = false;
+        return manager;
+      };
+
+      /**
+       * A daemon is not this process's child, so signalling the handle would
+       * reach nothing. `astro preview stop` is the only thing that can end it —
+       * the previous harness sent SIGTERM to a `pnpm` wrapper and then ran
+       * `pkill -f "astro preview"`, which never matched `node …/astro.mjs
+       * preview`, so every run leaked a listener.
+       */
+      it('stops the daemon with `astro preview stop`', async () => {
+        const manager = await startDaemonized();
+
+        await manager.cleanup();
+
+        expect(execArgv()).toEqual([ASTRO_BIN, 'preview', 'stop', '--root', PROJECT_ROOT]);
+        expect(child.kill).not.toHaveBeenCalled();
+      });
+
+      it('force-kills the recorded daemon pid when the port survives stop', async () => {
+        const manager = await startDaemonized();
+        portOpen.mockResolvedValue(true);
+        const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+        vi.useFakeTimers();
+
+        const cleaned = manager.cleanup();
+        await vi.advanceTimersByTimeAsync(2 * TIMEOUTS.SERVER_RELEASE + 2_000);
+        await cleaned;
+
+        expect(kill).toHaveBeenCalledWith(DAEMON_PID, 'SIGKILL');
+      });
+
+      it('does not throw when `astro preview stop` fails', async () => {
+        const manager = await startDaemonized();
+        mockExecFile.mockImplementation((_bin, _argv, _options, cb) =>
+          cb(new Error('stop exploded'), '', ''),
+        );
+
+        await expect(manager.cleanup()).resolves.toBeUndefined();
+      });
+    });
+  });
+});
