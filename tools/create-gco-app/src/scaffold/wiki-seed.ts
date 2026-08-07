@@ -103,10 +103,17 @@ function renderStubDoc(name: string): string {
   ].join('\n');
 }
 
+/** The heading and table header every emitter below writes — one definition, so the
+ *  create-from-scratch branch and the append fallback cannot drift apart. */
+const SECTIONS_HEADING = '## Sections';
+const TABLE_HEADER = ['| Section | What it is | Repository |', '|---------|------------|------------|'];
+
 /**
  * Insert (or ensure) a `<name>` row in the wiki `INDEX.md` section map. Idempotent:
- * a row for `name` is added at most once. Falls back to appending a `## Sections`
- * bullet list when the expected table cannot be located.
+ * a row for `name` is added at most once. When no section table can be located,
+ * appends a fresh `## Sections` table — never a bullet list: the fallback's own
+ * output has to be re-parseable by the next run, or a second project appends a
+ * second heading instead of a row.
  *
  * The heading is matched as `Sections|Members`. The corpus renamed it to
  * `## Sections` when it merged its shared-standards section into `portfolio/`
@@ -116,23 +123,23 @@ function renderStubDoc(name: string): string {
  * either.
  *
  * Anchoring on the table's `| Section |` header row instead was considered and
- * rejected: that text is prose too, so it is no more stable than the heading, and
- * it would mean scanning every table in the file and risking a match on one that
- * is not the section map.
+ * rejected: it would mean scanning every table in the file and risking a match on
+ * one that is not the section map. (Not because that text is less renameable —
+ * `208446a` in fact renamed the heading and left the table header untouched.)
  */
 function updateIndex(indexPath: string, name: string, org: string): void {
   const repo = `https://github.com/${org}/${name}`;
   const rowCell = `\`${name}\``;
+  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
 
   if (!fs.existsSync(indexPath)) {
     const content = [
       '# GCO Wiki — Portfolio Map',
       '',
-      '## Sections',
+      SECTIONS_HEADING,
       '',
-      '| Section | What it is | Repository |',
-      '|---------|------------|------------|',
-      `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`,
+      ...TABLE_HEADER,
+      newRow,
       '',
     ].join('\n');
     fs.writeFileSync(indexPath, content, 'utf8');
@@ -149,7 +156,6 @@ function updateIndex(indexPath: string, name: string, org: string): void {
   if (alreadyListed) return;
 
   const sectionsIdx = lines.findIndex((l) => /^#{1,6}\s+(sections|members)\b/i.test(l.trim()));
-  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
 
   if (sectionsIdx !== -1) {
     // Find the table body under that heading and append after its last
@@ -175,11 +181,13 @@ function updateIndex(indexPath: string, name: string, org: string): void {
     }
   }
 
-  // No section table found — append a fresh Sections block with a bullet.
+  // No section table found — append a fresh Sections block. It carries the table
+  // header, not a bullet, so the next run finds a table under this heading and
+  // inserts a row into it rather than appending a second heading.
   const suffix = raw.endsWith('\n') ? '' : '\n';
   fs.writeFileSync(
     indexPath,
-    `${raw}${suffix}\n## Sections\n\n- ${rowCell} — ${repo}\n`,
+    `${raw}${suffix}\n${SECTIONS_HEADING}\n\n${TABLE_HEADER.join('\n')}\n${newRow}\n`,
     'utf8',
   );
 }

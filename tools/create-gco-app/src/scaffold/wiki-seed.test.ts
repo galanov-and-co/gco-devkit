@@ -201,6 +201,46 @@ describe('seedWikiSection', () => {
     expect(idx).not.toContain(`- \`my-proj\` —`);
   });
 
+  /**
+   * The append fallback has to emit output its OWN next run can parse. A bullet
+   * list cannot be: the next run finds the heading it just wrote, scans for `|`
+   * rows beneath it, finds none, and appends a *second* `## Sections` heading.
+   *
+   * Three runs (alpha, beta, alpha) against an index with no recognised heading
+   * is what makes that observable — one run cannot see it, and the idempotent
+   * third run pins that a table row satisfies `alreadyListed` just as a bullet did.
+   */
+  it('append fallback emits a re-parseable table, so a later run adds a row not a heading', async () => {
+    const { corpusRoot } = await makeWorkspace(true);
+    const checkout = path.dirname(corpusRoot);
+    const indexPath = path.join(corpusRoot, 'INDEX.md');
+    await writeFile(
+      indexPath,
+      ['# GCO Wiki — Portfolio Map', '', '## Overview', '', 'No section map here.', ''].join('\n'),
+      'utf8',
+    );
+
+    seedWikiSection(checkout, 'alpha', 'test-org');
+    seedWikiSection(checkout, 'beta', 'test-org');
+    seedWikiSection(checkout, 'alpha', 'test-org');
+
+    const idx = await readFile(indexPath, 'utf8');
+    const lines = idx.split('\n');
+
+    // Exactly one heading — the second run inserted into the first run's table.
+    expect(lines.filter((l) => /^#{1,6}\s+sections\b/i.test(l.trim()))).toHaveLength(1);
+    // The fallback wrote a table, not a bullet list.
+    expect(idx).toContain('| Section | What it is | Repository |');
+    expect(idx).not.toMatch(/^- `/m);
+    // Both projects are table rows, and `alpha` was not duplicated by run three.
+    expect(lines.filter((l) => l.includes('`alpha`'))).toHaveLength(1);
+    for (const name of ['alpha', 'beta']) {
+      expect(idx).toContain(
+        `| \`${name}\` | Project scaffolded by create-gco-app. | https://github.com/test-org/${name} |`,
+      );
+    }
+  });
+
   it('creates a fresh INDEX.md using the corpus `## Sections` heading', async () => {
     const { projectDir, corpusRoot } = await makeWorkspace(true);
     const checkout = path.dirname(corpusRoot);
