@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext, Component } from '../engine/template.js';
+import { isPseudoLocale } from '../i18n/pseudo-locale.js';
+import { pseudoLocalizeCatalogJson } from '../i18n/pseudo-transform.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { existsSync } from 'node:fs';
@@ -61,13 +63,34 @@ async function collectFiles(dir: string): Promise<string[]> {
  *
  * The emitted catalogs start byte-identical — the default locale's copy is the
  * starting point a translator edits, exactly as `core/how-to/add-a-locale.md` §3
- * prescribes (`cp messages/en.json messages/de.json`).
+ * prescribes (`cp messages/en.json messages/de.json`) — with ONE exception, the
+ * pseudo-locale on a FRONTEND component. See `pseudoCatalogApplies`.
  */
 const LOCALE_FANOUT_TOKEN = '__locale__';
 
 /** True when `relPath` is a per-locale fan-out template. */
 function isLocaleFanout(relPath: string): boolean {
   return path.basename(relPath).startsWith(`${LOCALE_FANOUT_TOKEN}.`);
+}
+
+/**
+ * Which fanned-out catalogs are pseudo-localized rather than copied: the
+ * pseudo-locale's, on a **frontend** component only.
+ *
+ * The component-type half looks like an oversight and is not. A mobile component
+ * whose project declares the pseudo-locale still RECEIVES a `messages/en-XA.json`
+ * here — an untransformed English copy, exactly as today — because
+ * `instance.ts.eta` emits one static `import` per declared locale. Stop emitting
+ * the file and every mobile scaffold created between this change and the one that
+ * removes those imports references a file that does not exist, and stops
+ * compiling. Emission and imports are removed together, atomically, by the
+ * mobile-exclusion step; until then the intermediate state is a working mobile
+ * app carrying one inert untransformed catalog.
+ *
+ * The TRANSFORM is this change's scope; the EMISSION is not.
+ */
+function pseudoCatalogApplies(componentType: Component['type'], locale: string): boolean {
+  return componentType === 'frontend' && isPseudoLocale(locale);
 }
 
 /**
@@ -147,7 +170,10 @@ export async function scaffoldComponent(
         const localeRelPath = destRelPath.replace(LOCALE_FANOUT_TOKEN, locale);
         const localeDestPath = path.join(componentDestDir, localeRelPath);
         const rendered = await renderTemplate(srcPath, { ...context, locale });
-        await writeFile(localeDestPath, rendered, 'utf-8');
+        const emitted = pseudoCatalogApplies(component.type, locale)
+          ? pseudoLocalizeCatalogJson(rendered)
+          : rendered;
+        await writeFile(localeDestPath, emitted, 'utf-8');
         componentFiles.push(path.join(component.path, localeRelPath));
       }
       continue;
