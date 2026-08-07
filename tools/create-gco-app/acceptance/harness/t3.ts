@@ -740,6 +740,72 @@ export function pageWeightPage(
   return report.pages.find((page) => page.pagePath === pagePath);
 }
 
+// ─── §6.4 no-op proof: a11y ──────────────────────────────────────────────────
+
+/**
+ * The JSON report the `a11y` check writes under `.a11y/`.
+ *
+ * A STRUCTURAL SUBSET, on the same terms as {@link PageWeightReport}: only the
+ * fields an acceptance proof reads are declared.
+ */
+export interface A11yReport {
+  readonly summary: {
+    readonly totalPages: number;
+    readonly totalViolations: number;
+    readonly passed: boolean;
+  };
+  readonly scannedPages: readonly { readonly url: string; readonly httpStatus: number }[];
+}
+
+/**
+ * Read the newest `.a11y/accessibility-report-*.json` under a frontend directory.
+ *
+ * Exit 0 is not evidence that this check did anything: for its whole life it
+ * shelled out to `pnpm run preview -- --port …`, and once Astro 7 started
+ * daemonizing `preview` under an agentic environment the harness misreported a
+ * healthy server as `failed to start (exit code: 0)`. The mirror-image failure —
+ * a run that starts nothing, scans nothing and reports success — is what the
+ * caller's `totalPages > 0` assertion is against, and it can only be made from
+ * the report.
+ *
+ * Newest by MTIME, for the same one-second-filename-resolution reason as
+ * {@link readNewestPageWeightReport}.
+ *
+ * @param frontendPath - absolute path of the frontend component directory
+ * @throws when no report exists — a missing report means the check never ran.
+ */
+export async function readNewestA11yReport(frontendPath: string): Promise<A11yReport> {
+  const reportDir = path.join(frontendPath, '.a11y');
+  let names: string[];
+  try {
+    names = await readdir(reportDir);
+  } catch {
+    names = [];
+  }
+  const candidates = names.filter(
+    (n) => n.startsWith('accessibility-report-') && n.endsWith('.json'),
+  );
+  if (candidates.length === 0) {
+    throw new Error(
+      `No .a11y/accessibility-report-*.json under ${frontendPath} — ` +
+        `a11y did not write a report, so any assertion about what it scanned ` +
+        `would be vacuous.`,
+    );
+  }
+
+  let newest = '';
+  let newestMs = -1;
+  for (const name of candidates) {
+    const abs = path.join(reportDir, name);
+    const mtimeMs = (await stat(abs)).mtimeMs;
+    if (mtimeMs > newestMs) {
+      newestMs = mtimeMs;
+      newest = abs;
+    }
+  }
+  return JSON.parse(await readFile(newest, 'utf-8')) as A11yReport;
+}
+
 // ─── Per-instance batteries (§6.7) ───────────────────────────────────────────
 
 /**
