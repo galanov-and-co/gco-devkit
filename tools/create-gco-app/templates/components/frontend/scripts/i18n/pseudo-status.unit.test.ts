@@ -156,8 +156,8 @@ describe('the registry', () => {
    * exists for — but it does not yet discriminate between two live script gates,
    * and it will only start to when a script gate arrives that reads no manifest.
    *
-   * The three file-backed gates have no CLI to read; the table above and its
-   * `why` are their only guard, which is why each carries one.
+   * The file-backed gates have no CLI to read; the table above and its `why`
+   * are their only guard, which is why each carries one.
    */
   it('agrees with which CLIs actually read the manifest', async () => {
     const componentRoot = path.resolve(import.meta.dirname, '../..');

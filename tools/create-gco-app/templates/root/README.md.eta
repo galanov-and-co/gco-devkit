@@ -146,7 +146,7 @@ label renders as `[Çöûñţ ·]`. Each part of that is a detector, and reading
 ### Working with it
 
 ```bash
-cd frontend/<name>
+cd frontend/<%= (it.components.find((c) => c.type === 'frontend') ?? { name: '<name>' }).name %>
 pnpm i18n:pseudo          # regenerate messages/<%= pseudoLocales[0] %>.json after editing the default catalog
 pnpm i18n:pseudo:status   # which pseudo-locale gates are armed on this project
 pnpm build && pnpm preview   # then open /<%= pseudoLocales[0] %>/

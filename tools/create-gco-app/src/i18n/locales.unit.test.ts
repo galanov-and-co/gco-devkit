@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { resolveLocaleFlags } from './locales.js';
 import { checkPseudoLocaleBounds } from './pseudo-locale.js';
@@ -205,8 +207,43 @@ describe('resolveLocaleFlags — the pseudo-locale is emitted, bounded', () => {
     expect(resolved.locales.filter((tag) => tag === PSEUDO)).toHaveLength(1);
   });
 
-  it('emits from all four paths — the denominator for the table above', () => {
-    expect(PATHS).toHaveLength(4);
+  /**
+   * The denominator, DERIVED from the subject rather than restated.
+   *
+   * `PATHS` claims to cover every one of `resolveLocaleFlags`'s return paths, and
+   * a hard-coded `toHaveLength(4)` cannot tell "the table covers them all" from
+   * "the table has four rows". A FIFTH return path added to the resolver would
+   * leave this table silently under-covering — the stale-enumeration failure, in
+   * the test whose whole claim is exhaustiveness.
+   *
+   * So the count is read out of the resolver's own source. Every return in that
+   * function goes through `withScaffoldedPseudoLocale`, which is the property
+   * being covered, so counting those call sites counts exactly the paths this
+   * table must have a row for.
+   */
+  it('covers every return path the resolver actually has', async () => {
+    const source = await readFile(
+      path.join(import.meta.dirname, 'locales.ts'),
+      'utf-8',
+    );
+    const body = source.slice(source.indexOf('export function resolveLocaleFlags'));
+    const returnPaths = [...body.matchAll(/return withScaffoldedPseudoLocale\(/g)].length;
+
+    // Denominator on the derivation itself: a regex that stopped matching would
+    // report zero and make the equality below trivially satisfiable by an empty
+    // table.
+    expect(
+      returnPaths,
+      'no `return withScaffoldedPseudoLocale(` in resolveLocaleFlags — either the resolver was ' +
+        'restructured or this derivation can no longer see its return paths',
+    ).toBeGreaterThan(0);
+
+    expect(
+      PATHS.length,
+      `resolveLocaleFlags has ${returnPaths} return path(s) and this table has ${PATHS.length} ` +
+        'row(s). Every path must have one, or the emission is unproven on the paths nobody listed.',
+    ).toBe(returnPaths);
+
     expect(PATHS.every(([, flags]) => resolveLocaleFlags(flags).locales.includes(PSEUDO))).toBe(
       true,
     );

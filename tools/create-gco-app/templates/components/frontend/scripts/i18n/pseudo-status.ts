@@ -37,8 +37,8 @@
  * assertion inflates every rendered text node and needs no locale; the transform
  * property tests grade the generator itself; and the negotiation companion
  * assertion states its property as an implication that holds whether or not a
- * pseudo-locale is declared. All three grade a project that declares none, so
- * reporting them `inapplicable` there would be a false statement about a gate
+ * pseudo-locale is declared. Each of them grades a project that declares none,
+ * so reporting them `inapplicable` there would be a false statement about a gate
  * that runs.
  */
 
@@ -206,8 +206,8 @@ export function statusFor(input: StatusInput): StatusReport {
     // disarmed for a pseudo-locale it never declared is exactly the punishment
     // every no-op layer in this repo exists to avoid. The consequence, stated so
     // nobody reads more into a green run: on a project declaring no
-    // pseudo-locale, this report does not tell you the three declaration-gated
-    // gates are still there.
+    // pseudo-locale, this report does not tell you the declaration-gated gates
+    // are still there.
     if (spec.needsPseudoLocale && pseudoLocale === null) {
       return {
         id: spec.id,

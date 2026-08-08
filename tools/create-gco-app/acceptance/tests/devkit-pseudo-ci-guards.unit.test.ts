@@ -159,19 +159,58 @@ async function runGuard(
  * workflow and not added to `GUARDED_STEPS` is executed by nothing, and the
  * table above would still read as complete — the stale-enumeration failure, in
  * the one file whose value is that each guard was actually run.
+ *
+ * **Derived from the step NAME, not from the invocation.** An earlier version
+ * matched `pnpm run (i18n:…)` in the `run:` body, which made the derivation blind
+ * to the same step invoked as `pnpm i18n:x`, through `pnpm exec`, or under a
+ * script name outside the `i18n:` namespace — and blind on BOTH sides at once, so
+ * the equality still read as complete. Every one of these steps is named
+ * `Pseudo-locale …`, which no invocation spelling can change.
+ *
+ * **The residual bound, stated rather than left to be discovered:** a
+ * pseudo-locale step named something that does not begin with `Pseudo-locale` is
+ * still invisible here. That is a naming convention this file now enforces for
+ * the ones that exist, not a property it can prove of a step nobody named.
  */
+const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
+
 describe('the guarded-step table covers every pseudo-locale step in the workflow', () => {
   it('matches the workflow’s own set, both ways', async () => {
     const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
-    const inWorkflow = Object.values(doc.jobs)
+    const named = Object.values(doc.jobs)
       .flatMap((body) => body.steps ?? [])
-      .flatMap((step) => [...(step.run ?? '').matchAll(/pnpm run (i18n:[\w:-]+)/g)])
-      .map((match) => match[1]!);
+      .filter((step) => step.run !== undefined && PSEUDO_STEP_NAME.test(step.name ?? ''))
+      .map((step) => step.name!);
 
-    // Denominator: a parse that found nothing would satisfy any equality below
+    // Denominator: a walk that found nothing would satisfy any equality below
     // that was written the wrong way round.
-    expect(inWorkflow.length).toBeGreaterThan(0);
-    expect(new Set(inWorkflow)).toEqual(new Set(GUARDED_STEPS.map((entry) => entry.script)));
+    expect(
+      named.length,
+      'no `Pseudo-locale …` step with a `run:` body in the workflow — the naming convention this ' +
+        'derivation rests on has changed, and it can no longer see any of them',
+    ).toBeGreaterThan(0);
+    expect(
+      new Set(named),
+      'a `Pseudo-locale …` step exists in the workflow that `GUARDED_STEPS` does not register — ' +
+        'so nothing executes its guard — or a registered one is gone from the workflow',
+    ).toEqual(new Set(GUARDED_STEPS.map((entry) => entry.step)));
+  });
+
+  it('hands over to a script whose name the frontend template declares', async () => {
+    // The second half of the pairing: the step names above are matched to the
+    // scripts they invoke, so a step registered under the right NAME but wired
+    // to a script that does not exist still fails. Read from the guard body
+    // rather than assumed, and tolerant of the invocation spelling.
+    for (const entry of GUARDED_STEPS) {
+      const body = await readGuard(entry.step);
+      expect(
+        new RegExp(`pnpm (?:run |exec )?${entry.script.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(
+          body,
+        ),
+        `${entry.step} does not invoke \`${entry.script}\` in any spelling`,
+      ).toBe(true);
+    }
+    expect(GUARDED_STEPS.length).toBeGreaterThan(0);
   });
 });
 
