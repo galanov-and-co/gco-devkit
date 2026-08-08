@@ -22,7 +22,7 @@ const sortedLocales = [...it.i18n.locales].sort((a, b) =>
  * `<I18nextProvider>` in `src/app/_layout.tsx`.
  *
  * Catalogs live at the COMPONENT ROOT (`messages/<tag>.json`), not under `src/`.
- * That is where `gco-doctor --rule i18n` and `core/how-to/add-a-locale.md` §3
+ * That is where `gco-doctor --rule i18n` and `portfolio/how-to/add-a-locale.md` §3
  * both look, and the web half of the portfolio uses the same layout. Catalogs
  * kept anywhere else are not reported as missing while the project has a single
  * locale — the doctor's unwired-surface carve-out suppresses it — so the mistake
@@ -56,7 +56,7 @@ void i18n.use(initReactI18next).init({
 <% } -%>
   },
   // Catalogs are FLAT maps keyed by a dot-namespaced key (`home.title`) — the
-  // shape `core/rules/i18n.md` §3 mandates, and the one the web runtime reads.
+  // shape `portfolio/rules/i18n.md` §3 mandates, and the one the web runtime reads.
   // i18next would otherwise treat `.` as a nesting separator, resolving a
   // nestable key by a different path than a non-nestable one.
   keySeparator: false,

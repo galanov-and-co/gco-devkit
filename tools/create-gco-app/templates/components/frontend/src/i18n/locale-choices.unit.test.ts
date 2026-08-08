@@ -2,7 +2,7 @@
  * What the language switcher offers.
  *
  * The pseudo-locale cases seed `en-XA` EXPLICITLY. That is the only way this
- * exclusion can be tested at all: `core/rules/i18n.md` §1 keeps pseudo-locales
+ * exclusion can be tested at all: `portfolio/rules/i18n.md` §1 keeps pseudo-locales
  * out of `i18n.locales`, so a project's declaration never contains one and an
  * assertion driven off it would pass against an empty filter and prove nothing.
  * The subject takes its locales as an argument precisely so a case can hand it

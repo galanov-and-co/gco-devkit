@@ -60,7 +60,7 @@ export const defaultConfig: SeoValidationConfig = {
     default: DEFAULT_SEO_THRESHOLDS,
     // Every non-default market has a reviewable entry from its first commit.
     // Equal initial bands are deliberate until translated metadata is measured;
-    // `core/rules/frontend/seo.md` requires calibrating each entry per market.
+    // `portfolio/rules/frontend/seo.md` requires calibrating each entry per market.
 <% if (seoNonDefaultLocales.length === 0) { -%>
     overrides: {},
 <% } else { -%>

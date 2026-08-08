@@ -88,10 +88,10 @@ assertOGFontCoverage(LOCALES);
 export default defineConfig({
   site: siteUrl,
   // Locale routing. Derived from `src/i18n/locales.ts`, which the scaffolder
-  // renders from `.gco.spec.json` — `core/rules/i18n.md` §1 makes that block the
+  // renders from `.gco.spec.json` — `portfolio/rules/i18n.md` §1 makes that block the
   // single source of truth and forbids this list from diverging from it.
   //
-  // `prefixDefaultLocale: true` is `core/rules/i18n.md` §8: EVERY locale is
+  // `prefixDefaultLocale: true` is `portfolio/rules/i18n.md` §8: EVERY locale is
   // prefixed, including the default. Nothing authored answers the component
   // root: the deployed Worker's exact-root router negotiates the locale and
   // redirects there. Local `astro dev` therefore returns 404 at the root; local

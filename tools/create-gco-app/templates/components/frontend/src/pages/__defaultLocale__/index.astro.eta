@@ -1,6 +1,6 @@
 ---
 // This page lives under a LOCALE DIRECTORY (`src/pages/<defaultLocale>/`), not
-// at the root of `src/pages/`. `core/rules/i18n.md` §8 prefixes every locale in
+// at the root of `src/pages/`. `portfolio/rules/i18n.md` §8 prefixes every locale in
 // the URL including the default, so Astro's `prefixDefaultLocale: true` expects
 // the authored pages one level down. The other locales' routes are produced by
 // `i18n.fallback` rewriting this one until they get pages of their own.
@@ -16,7 +16,7 @@ import { meta } from './_index.meta.ts';
 // The site's own name — a proper noun the project's owner chose, and the one
 // visible string on this page that must NOT go through the catalog: translating
 // a product name is wrong, and a catalog key whose value is the same in every
-// locale is what `core/rules/i18n.md` §3's loanword clause exists to keep out.
+// locale is what `portfolio/rules/i18n.md` §3's loanword clause exists to keep out.
 //
 // Read from config rather than written as a literal, and that is load-bearing
 // rather than stylistic. `local/no-hardcoded-user-string` sees the RENDERED
@@ -43,7 +43,7 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
     {/* This project declares ONE locale, so no switcher is mounted and none of */}
     {/* its code is bundled: a control with a single option is not a control. */}
     {/* `src/modules/locale-switcher/` still ships, tested and ready — declare a */}
-    {/* second locale (`core/how-to/add-a-locale.md`) and mount it here with */}
+    {/* second locale (`portfolio/how-to/add-a-locale.md`) and mount it here with */}
     {/* `<LocaleSwitcher client:load />`, importing it above. */}
     {/* The guard is the SCAFFOLDER's, not a runtime `LOCALES.length > 1`: an */}
     {/* unmounted island still costs 2.2 kB gzip on this page, because importing */}

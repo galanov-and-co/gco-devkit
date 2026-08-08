@@ -27,7 +27,7 @@ import Counter from './Counter.svelte';
 import { m } from '@/paraglide/messages.js';
 
 /**
- * The label is never written out as a literal here. `core/rules/i18n.md` §9
+ * The label is never written out as a literal here. `portfolio/rules/i18n.md` §9
  * forbids asserting on user-facing copy, and the default label is no longer a
  * hardcoded prop default — it is `home.counterLabel` resolved from the catalog,
  * so `'Count: 0'` would make `messages/en.json` a file you cannot reword without

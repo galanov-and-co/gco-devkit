@@ -3,9 +3,10 @@ presets, and the `create-gco-app` scaffolder. Its shared knowledge lives in the 
 served by the `gco-wiki-mcp` MCP server — the source of truth for all development work. Always use the
 MCP tools before relying on your own knowledge or reading files directly.
 
-In the corpus, `core/` holds universal standards and each portfolio member has its own section
-(`devkit/`, `iam/`, `infra/`, …) for member-specific rules, how-tos, and overviews. This repo maps to
-the **`devkit/`** section (a member's rule overrides `core/` for that member).
+The corpus has one section per portfolio member (`devkit/`, `iam/`, `infra/`, …) plus `portfolio/`,
+which holds the standards they all share and the portfolio's own work. Every section may carry
+`rules/`, `how-to/`, `overview/`, and `planning/`. This repo maps to the **`devkit/`** section
+(a member's rule overrides `portfolio/` at the same within-section path for that member).
 
 ## Start Here
 
@@ -13,25 +14,25 @@ Call `orient()` at the start of every task unless it's already been called. It r
 portfolio-aware orientation: the corpus model, a per-task discovery protocol, and a one-line member
 index. Then discover and load what the task needs:
 
-- `docsIndex("devkit")` — scope the catalog to `core` (always first) plus this member's section.
+- `docsIndex("devkit")` — scope the catalog to `portfolio` (always first) plus this member's section.
 - `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
-  (e.g. `docs(["core/how-to/ai/dev-workflow.md", "devkit/how-to/..."])`).
+  (e.g. `docs(["portfolio/how-to/ai/dev-workflow.md", "devkit/how-to/..."])`).
 
 Discovery flow: `orient()` → `docsIndex("devkit")` → `docs()`.
 
-Report a **Discovery Log** — what you scoped and what you loaded, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `core/how-to/ai/dev-workflow.md` §1.
+Report a **Discovery Log** — what you scoped and what you loaded, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `portfolio/how-to/ai/dev-workflow.md` §1.
 
 ## Workflow
 
-Follow the universal workflow in `core/how-to/ai/dev-workflow.md` (surfaced via `gco-wiki-mcp` from the
-`gco-wiki` corpus). Call `docs(["core/how-to/ai/dev-workflow.md"])` or `orient()` for the full protocol.
+Follow the universal workflow in `portfolio/how-to/ai/dev-workflow.md` (surfaced via `gco-wiki-mcp` from the
+`gco-wiki` corpus). Call `docs(["portfolio/how-to/ai/dev-workflow.md"])` or `orient()` for the full protocol.
 
 ## Guardrails
 
-- Never implement without reading the `core/` and relevant `devkit/` rules for the affected scopes first
+- Never implement without reading the `portfolio/` and relevant `devkit/` rules for the affected scopes first
 - Never commit without running quality gates (discover from package.json/Makefile)
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
 - If MCP tools are unavailable, read the `gco-wiki` corpus on disk directly: start from
-  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/core/how-to/ai/dev-workflow.md` (clone
+  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/portfolio/how-to/ai/dev-workflow.md` (clone
   `galanov-and-co/gco-wiki` beside this repo if the checkout is missing)

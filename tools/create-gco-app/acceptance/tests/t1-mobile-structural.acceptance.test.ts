@@ -247,7 +247,7 @@ async function assertMobileInstance(
 /**
  * (9) i18n derivation — every locale surface a mobile component owns is derived
  * from `.gco.spec.json`'s `i18n` block, the single source of truth
- * (`core/rules/i18n.md` §1).
+ * (`portfolio/rules/i18n.md` §1).
  *
  * Two surfaces, two different silent failures:
  *

@@ -10,7 +10,7 @@
  *   - `<checkout>/wiki/<name>/overview/overview.md` — a minimal, validator-passing
  *     stub (valid frontmatter with a non-empty `description`, an H1, and a body —
  *     NOT a bare `.gitkeep`, which would trip the empty-category warning).
- *   - a `<name>` row in `<checkout>/wiki/INDEX.md`'s member map.
+ *   - a `<name>` row in `<checkout>/wiki/INDEX.md`'s section map.
  *
  * When no checkout is reachable we print clone instructions instead of failing —
  * seeding is a convenience, never a hard prerequisite.
@@ -103,24 +103,43 @@ function renderStubDoc(name: string): string {
   ].join('\n');
 }
 
+/** The heading and table header every emitter below writes — one definition, so the
+ *  create-from-scratch branch and the append fallback cannot drift apart. */
+const SECTIONS_HEADING = '## Sections';
+const TABLE_HEADER = ['| Section | What it is | Repository |', '|---------|------------|------------|'];
+
 /**
- * Insert (or ensure) a `<name>` member row in the wiki `INDEX.md` map. Idempotent:
- * a row for `name` is added at most once. Falls back to appending a `## Members`
- * bullet list when the expected member table cannot be located.
+ * Insert (or ensure) a `<name>` row in the wiki `INDEX.md` section map. Idempotent:
+ * a row for `name` is added at most once. When no section table can be located,
+ * appends a fresh `## Sections` table — never a bullet list: the fallback's own
+ * output has to be re-parseable by the next run, or a second project appends a
+ * second heading instead of a row.
+ *
+ * The heading is matched as `Sections|Members`. The corpus renamed it to
+ * `## Sections` when it merged its shared-standards section into `portfolio/`
+ * (gco-wiki `208446a`) — `portfolio` is a section that is not a member — but a
+ * published CLI runs against whatever checkout is on disk, which may still be
+ * the older shape. Matching both is the only form that inserts correctly into
+ * either.
+ *
+ * Anchoring on the table's `| Section |` header row instead was considered and
+ * rejected: it would mean scanning every table in the file and risking a match on
+ * one that is not the section map. (Not because that text is less renameable —
+ * `208446a` in fact renamed the heading and left the table header untouched.)
  */
 function updateIndex(indexPath: string, name: string, org: string): void {
   const repo = `https://github.com/${org}/${name}`;
   const rowCell = `\`${name}\``;
+  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
 
   if (!fs.existsSync(indexPath)) {
     const content = [
       '# GCO Wiki — Portfolio Map',
       '',
-      '## Members',
+      SECTIONS_HEADING,
       '',
-      '| Section | What it is | Repository |',
-      '|---------|------------|------------|',
-      `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`,
+      ...TABLE_HEADER,
+      newRow,
       '',
     ].join('\n');
     fs.writeFileSync(indexPath, content, 'utf8');
@@ -136,15 +155,14 @@ function updateIndex(indexPath: string, name: string, org: string): void {
   );
   if (alreadyListed) return;
 
-  const membersIdx = lines.findIndex((l) => /^#{1,6}\s+members\b/i.test(l.trim()));
-  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
+  const sectionsIdx = lines.findIndex((l) => /^#{1,6}\s+(sections|members)\b/i.test(l.trim()));
 
-  if (membersIdx !== -1) {
-    // Find the member table body under the Members heading and append after its
-    // last contiguous `|` row.
+  if (sectionsIdx !== -1) {
+    // Find the table body under that heading and append after its last
+    // contiguous `|` row.
     let firstTableRow = -1;
     let lastTableRow = -1;
-    for (let i = membersIdx + 1; i < lines.length; i++) {
+    for (let i = sectionsIdx + 1; i < lines.length; i++) {
       const trimmed = (lines[i] ?? '').trimStart();
       if (trimmed.startsWith('|')) {
         if (firstTableRow === -1) firstTableRow = i;
@@ -163,11 +181,13 @@ function updateIndex(indexPath: string, name: string, org: string): void {
     }
   }
 
-  // No member table found — append a fresh Members section with a bullet.
+  // No section table found — append a fresh Sections block. It carries the table
+  // header, not a bullet, so the next run finds a table under this heading and
+  // inserts a row into it rather than appending a second heading.
   const suffix = raw.endsWith('\n') ? '' : '\n';
   fs.writeFileSync(
     indexPath,
-    `${raw}${suffix}\n## Members\n\n- ${rowCell} — ${repo}\n`,
+    `${raw}${suffix}\n${SECTIONS_HEADING}\n\n${TABLE_HEADER.join('\n')}\n${newRow}\n`,
     'utf8',
   );
 }

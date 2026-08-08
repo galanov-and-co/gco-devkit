@@ -117,7 +117,10 @@ describe('seedWikiSection', () => {
     expect(content).not.toMatch(/docs\(\[/);
   });
 
-  it('adds a member row to INDEX.md and is idempotent', async () => {
+  // Back-compat: a published CLI can meet a checkout predating the `## Sections`
+  // rename, so the legacy heading must still take a table row rather than the
+  // append fallback. Kept deliberately, not left over.
+  it('adds a row to a legacy `## Members` INDEX.md and is idempotent', async () => {
     const { projectDir, corpusRoot } = await makeWorkspace(true);
     const checkout = path.dirname(corpusRoot);
     const indexPath = path.join(corpusRoot, 'INDEX.md');
@@ -130,7 +133,7 @@ describe('seedWikiSection', () => {
         '',
         '| Section | What it is | Repository |',
         '|---------|------------|------------|',
-        '| `core` | Universal standards | — |',
+        '| `portfolio` | Portfolio-wide standards | — |',
         '',
         '## Maintenance',
         '',
@@ -148,6 +151,105 @@ describe('seedWikiSection', () => {
     expect(rowCount).toBe(1);
     // Inserted into the member table, above Maintenance.
     expect(idx.indexOf('`my-proj`')).toBeLessThan(idx.indexOf('## Maintenance'));
+  });
+
+  /**
+   * The real corpus heading is `## Sections`, not `## Members` — renamed when
+   * the corpus merged its shared-standards section into `portfolio/` (gco-wiki
+   * `208446a`), because `portfolio` is not a member.
+   *
+   * This fixture is the shape `wiki/INDEX.md` actually has. Against a matcher
+   * that only accepts `Members`, `updateIndex` finds no table, falls through to
+   * the append branch, and bolts a bogus `## Members` bullet list onto the end
+   * of the live index below `## Maintenance` — on every scaffold run, silently.
+   * The `## Members` test above cannot see that: its fixture carries the one
+   * heading the broken matcher still recognises.
+   */
+  it('inserts into the table under the real `## Sections` heading', async () => {
+    const { projectDir, corpusRoot } = await makeWorkspace(true);
+    const checkout = path.dirname(corpusRoot);
+    const indexPath = path.join(corpusRoot, 'INDEX.md');
+    await writeFile(
+      indexPath,
+      [
+        '# GCO Wiki — Portfolio Map',
+        '',
+        '## Sections',
+        '',
+        '| Section | What it is | Repository |',
+        '|---------|------------|------------|',
+        '| `portfolio` | Portfolio-wide standards | — |',
+        '',
+        '## Maintenance',
+        '',
+        'Update when a section is added.',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
+
+    const idx = await readFile(indexPath, 'utf8');
+    // A table row, not a bullet, and inside the existing table.
+    expect(idx).toContain(
+      '| `my-proj` | Project scaffolded by create-gco-app. | https://github.com/test-org/my-proj |',
+    );
+    expect(idx.indexOf('`my-proj`')).toBeLessThan(idx.indexOf('## Maintenance'));
+    // The append fallback did not fire: no second heading was invented.
+    expect(idx).not.toContain('## Members');
+    expect(idx).not.toContain(`- \`my-proj\` —`);
+  });
+
+  /**
+   * The append fallback has to emit output its OWN next run can parse. A bullet
+   * list cannot be: the next run finds the heading it just wrote, scans for `|`
+   * rows beneath it, finds none, and appends a *second* `## Sections` heading.
+   *
+   * Three runs (alpha, beta, alpha) against an index with no recognised heading
+   * is what makes that observable — one run cannot see it, and the idempotent
+   * third run pins that a table row satisfies `alreadyListed` just as a bullet did.
+   */
+  it('append fallback emits a re-parseable table, so a later run adds a row not a heading', async () => {
+    const { corpusRoot } = await makeWorkspace(true);
+    const checkout = path.dirname(corpusRoot);
+    const indexPath = path.join(corpusRoot, 'INDEX.md');
+    await writeFile(
+      indexPath,
+      ['# GCO Wiki — Portfolio Map', '', '## Overview', '', 'No section map here.', ''].join('\n'),
+      'utf8',
+    );
+
+    seedWikiSection(checkout, 'alpha', 'test-org');
+    seedWikiSection(checkout, 'beta', 'test-org');
+    seedWikiSection(checkout, 'alpha', 'test-org');
+
+    const idx = await readFile(indexPath, 'utf8');
+    const lines = idx.split('\n');
+
+    // Exactly one heading — the second run inserted into the first run's table.
+    expect(lines.filter((l) => /^#{1,6}\s+sections\b/i.test(l.trim()))).toHaveLength(1);
+    // The fallback wrote a table, not a bullet list.
+    expect(idx).toContain('| Section | What it is | Repository |');
+    expect(idx).not.toMatch(/^- `/m);
+    // Both projects are table rows, and `alpha` was not duplicated by run three.
+    expect(lines.filter((l) => l.includes('`alpha`'))).toHaveLength(1);
+    for (const name of ['alpha', 'beta']) {
+      expect(idx).toContain(
+        `| \`${name}\` | Project scaffolded by create-gco-app. | https://github.com/test-org/${name} |`,
+      );
+    }
+  });
+
+  it('creates a fresh INDEX.md using the corpus `## Sections` heading', async () => {
+    const { projectDir, corpusRoot } = await makeWorkspace(true);
+    const checkout = path.dirname(corpusRoot);
+
+    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
+
+    const idx = await readFile(path.join(corpusRoot, 'INDEX.md'), 'utf8');
+    expect(idx).toContain('## Sections');
+    expect(idx).not.toContain('## Members');
   });
 });
 

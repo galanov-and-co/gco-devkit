@@ -40,7 +40,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     );
     expect(iface).toBeDefined();
     // `sentry-org` / `sentry-project` are INPUTS, not secrets: they are public
-    // config (core/rules/secrets.md §2) fed from the caller's `vars.*`.
+    // config (portfolio/rules/secrets.md §2) fed from the caller's `vars.*`.
     expect([...iface!.inputs.keys()].sort()).toEqual([
       'environment',
       'publish-ota',

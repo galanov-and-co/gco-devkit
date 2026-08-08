@@ -3,7 +3,7 @@
  * (secrets-management plan, Phase 3).
  *
  * Proves the scaffolder emits env templates aligned to the portfolio tier model
- * (`core/rules/secrets.md`) and starter guidance pointing the owner at the
+ * (`portfolio/rules/secrets.md`) and starter guidance pointing the owner at the
  * product's values-free gco-wiki secrets listing:
  *
  *  - frontend `.env.example` — public config stays inline; the deploy/CI

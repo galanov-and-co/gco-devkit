@@ -525,7 +525,7 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
 
     for (const wf of [release, workersDeploy, goDeploy]) {
       const group = wf.concurrency?.group;
-      expect(group, `${wf.file}: no concurrency group (core/rules/devops/cicd.md §12)`).toBeDefined();
+      expect(group, `${wf.file}: no concurrency group (portfolio/rules/devops/cicd.md §12)`).toBeDefined();
       expect(group).toContain('inputs.service-path');
       expect(group).toContain('inputs.environment');
       expect(

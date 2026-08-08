@@ -3,14 +3,14 @@
  *
  * NOT a removable reference example, unlike `../counter/`. It is the only thing
  * in the project that writes the stored locale preference
- * (`@/i18n/locale-preference.ts`), which `core/rules/i18n.md` §8 requires to
+ * (`@/i18n/locale-preference.ts`), which `portfolio/rules/i18n.md` §8 requires to
  * outrank `Accept-Language` permanently. Delete it and the preference is never
  * recorded, silently — every visit re-negotiates from the browser's header.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * ISLAND ROI GATE — why this one is an island, measured against `../counter/`.
  *
- * Islands are the exception. `core/rules/frontend/tech-stack.md` §2 admits one
+ * Islands are the exception. `portfolio/rules/frontend/tech-stack.md` §2 admits one
  * only when static Astro markup plus CSS — or a tiny inline `<script>` — cannot
  * deliver the interactivity. Two of the three things this control does are on
  * the far side of that line, and one is not; all three are stated so the trade
@@ -23,7 +23,7 @@
  *
  *  2. Writing the cookie. Static markup and CSS cannot write a cookie at all,
  *     under any arrangement — there is no declarative form of it. Without it,
- *     `core/rules/i18n.md` §8's stored preference does not exist.
+ *     `portfolio/rules/i18n.md` §8's stored preference does not exist.
  *
  *  3. Preserving the reader's PLACE. The query string and the fragment are
  *     runtime facts: a link baked at build time cannot carry `?q=…#section`
@@ -35,7 +35,7 @@
  * Why not the inline `<script>` the rule offers before an island: it would have
  * to restate the declared locale list and the switcher's own accessible name as
  * literals inside the page, and a user-facing literal in a page is precisely
- * what `core/rules/i18n.md` §2 forbids and what the message runtime exists to
+ * what `portfolio/rules/i18n.md` §2 forbids and what the message runtime exists to
  * remove. It would also sit outside the modulith, outside `svelte-check`, and
  * outside any unit test. The interactivity is small; the correctness surface —
  * six path-swapping cases, a cookie contract another component reads, and a
@@ -52,7 +52,7 @@
  * above forbids.
  *
  * So on a single-locale project this module ships, tested, and is imported by
- * nothing. Declaring a second locale is `core/how-to/add-a-locale.md`, and
+ * nothing. Declaring a second locale is `portfolio/how-to/add-a-locale.md`, and
  * mounting it is one line in the page.
  * ─────────────────────────────────────────────────────────────────────────────
  */

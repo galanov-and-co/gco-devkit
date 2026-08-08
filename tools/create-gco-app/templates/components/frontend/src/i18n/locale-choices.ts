@@ -34,7 +34,7 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
  *
- * `core/rules/i18n.md` §3 bars it from a language switcher outright. It is also
+ * `portfolio/rules/i18n.md` §3 bars it from a language switcher outright. It is also
  * never in `i18n.locales` (§1), so on a correctly declared project this filter
  * removes nothing; it is the guard for the case where a pseudo-locale reaches
  * the switcher through some OTHER list — the Astro `i18n.locales` block, or a

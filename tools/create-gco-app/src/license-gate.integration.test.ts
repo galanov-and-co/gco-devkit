@@ -71,14 +71,14 @@ const CATALOG_SOURCE = path.join(
 const FIRST_PARTY_SCOPE = '@galanov-and-co/';
 
 /**
- * The allowlist, byte-identical to `core/rules/devops/licenses.md` §1. Written
+ * The allowlist, byte-identical to `portfolio/rules/devops/licenses.md` §1. Written
  * out here rather than extracted from the template so a silent narrowing of the
  * emitted string fails instead of asserting itself. Comma-separated, no spaces.
  */
 const LICENSE_ALLOWLIST =
   'MIT,MIT-0,Apache-2.0,ISC,BSD-2-Clause,BSD-3-Clause,0BSD,BlueOak-1.0.0,CC0-1.0,Unlicense,Python-2.0,MPL-2.0,LGPL-3.0-or-later,OFL-1.1';
 
-/** The exact markers `core/rules/devops/licenses.md` §6 mandates. */
+/** The exact markers `portfolio/rules/devops/licenses.md` §6 mandates. */
 const BEGIN_MARKER =
   '# --- BEGIN template-managed overrides (generated first-party + baseline; do not hand-edit) ---';
 const END_MARKER =
@@ -463,7 +463,7 @@ describe('scan:osv — the emitted gate', () => {
 
   /**
    * gco-devkit's OWN root `package.json` is declaration site #2 of the four
-   * `core/rules/devops/licenses.md` §1 lists, and until this test it had NO
+   * `portfolio/rules/devops/licenses.md` §1 lists, and until this test it had NO
    * guard of any kind.
    *
    * The rule is explicit that there is no propagation channel in either

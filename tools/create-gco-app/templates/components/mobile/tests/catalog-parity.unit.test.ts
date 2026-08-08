@@ -1,5 +1,5 @@
 /**
- * Catalog key-set parity (`core/rules/i18n.md` §3): every non-default catalog
+ * Catalog key-set parity (`portfolio/rules/i18n.md` §3): every non-default catalog
  * carries EXACTLY the default locale's key set — no missing keys, no orphans.
  *
  * A missing key is a blank string or a raw message key on screen in one language

@@ -19,7 +19,7 @@ import { getDependencySources } from './sources.js';
 const EXPO_GLOBS = ['@expo/*', '@react-native/*', 'expo', 'expo-*'];
 
 // MUST STAY GATED — absent from bundledNativeModules and never checked by
-// expo-doctor, so they keep the 7-day buffer (core/rules/mobile/security.md §5).
+// expo-doctor, so they keep the 7-day buffer (portfolio/rules/mobile/security.md §5).
 // IMPORTED, never re-listed: a copy here would leave every assertion below green
 // when the real set in `expo-coupled.ts` is the only thing edited.
 

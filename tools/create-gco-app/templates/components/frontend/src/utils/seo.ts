@@ -240,7 +240,7 @@ export function getOGImagePath({
   }
 
   // …and never locale-prefixed either. Every locale is prefixed in the URL
-  // (`core/rules/i18n.md` §8), so `/de/about/` must resolve to the SAME image as
+  // (`portfolio/rules/i18n.md` §8), so `/de/about/` must resolve to the SAME image as
   // `/en/about/` — `ogRouteKeyFromGlobKey` strips the locale on the emitting
   // side, and the two derivations only agree if both do. Leaving the locale on
   // here asks for `/og/de.png`, which is never built: a 404 `og:image` on every

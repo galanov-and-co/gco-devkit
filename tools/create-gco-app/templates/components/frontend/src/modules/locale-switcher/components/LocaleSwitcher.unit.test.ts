@@ -6,7 +6,7 @@
  * for the path-swapping cases, `locale-preference.unit.test.ts` for every
  * cookie attribute, `locale-choices.unit.test.ts` for the pseudo-locale
  * exclusion — which can ONLY be exercised by seeding `en-XA`, since
- * `core/rules/i18n.md` §1 keeps one out of `i18n.locales` and therefore out of
+ * `portfolio/rules/i18n.md` §1 keeps one out of `i18n.locales` and therefore out of
  * this component's input forever. What is left here is what only a rendered
  * component can answer.
  *
@@ -78,7 +78,7 @@ afterEach(() => {
 describe('LocaleSwitcher', () => {
   it('is a navigation landmark named from the catalog', () => {
     // The name is READ from the message the component reads, never written out
-    // — `core/rules/i18n.md` §9 forbids asserting on user-facing copy, and the
+    // — `portfolio/rules/i18n.md` §9 forbids asserting on user-facing copy, and the
     // subject here is that the label goes through the runtime at all.
     render(LocaleSwitcher);
 

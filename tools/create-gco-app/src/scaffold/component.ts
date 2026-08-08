@@ -60,7 +60,7 @@ async function collectFiles(dir: string): Promise<string[]> {
  * template, so the fan-out has to live here.
  *
  * The emitted catalogs start byte-identical — the default locale's copy is the
- * starting point a translator edits, exactly as `core/how-to/add-a-locale.md` §3
+ * starting point a translator edits, exactly as `portfolio/how-to/add-a-locale.md` §3
  * prescribes (`cp messages/en.json messages/de.json`).
  */
 const LOCALE_FANOUT_TOKEN = '__locale__';

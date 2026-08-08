@@ -1,7 +1,7 @@
 <% const quoted = (tag) => `'${tag}'`; -%>
 /**
  * The project's locale declaration, DERIVED from `.gco.spec.json`'s `i18n`
- * block — the single source of truth (`core/rules/i18n.md` §1). Astro's locale
+ * block — the single source of truth (`portfolio/rules/i18n.md` §1). Astro's locale
  * list, the Expo `supportedLocales` in `app.config.ts`, and the catalog files in
  * `messages/` all derive from the same block, and `gco-doctor --rule i18n`
  * reconciles them.
