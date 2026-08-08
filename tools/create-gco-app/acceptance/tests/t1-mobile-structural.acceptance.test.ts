@@ -36,10 +36,11 @@
  *     one `messages/<tag>.json` catalog per user-facing locale AT THE COMPONENT
  *     ROOT. Mobile ships no pseudo-locale, so the two views coincide on every
  *     scenario here, none of which declares one.
- *     Run at TWO locale counts: every scenario in the matrix is single-locale,
- *     and at one locale a DERIVED surface and a hardcoded `['en']` are the same
- *     bytes — so a second scaffold declares three locales and is the only thing
- *     that can tell them apart.
+ *     Run at TWO MARKET counts: every scenario in the matrix is single-market
+ *     (the scaffolder's own default, `['en', 'en-XA']`, of which mobile ships
+ *     `['en']`), and at one market locale a DERIVED mobile surface and a
+ *     hardcoded `['en']` are the same bytes — so a second scaffold declares
+ *     three market locales and is the only thing that can tell them apart.
  *
  * STRUCTURAL only (Phase 1 generate, no install) — cheap and always-run,
  * independent of capability gating.
@@ -331,7 +332,8 @@ async function assertMobileI18n(
   expect(
     files.filter((f) => f.startsWith(`mobile/${name}/src/i18n/`)),
     `${mode}: catalogs/runtime must not live at src/i18n — gco-doctor reads ` +
-      `<componentDir>/messages, and at one locale the mismatch is not reported`,
+      `<componentDir>/messages, and while the declaration is one a project can ` +
+      `carry unwired the mismatch is not reported`,
   ).toEqual([]);
 
   // Every non-default catalog starts as a copy of the default: that is the

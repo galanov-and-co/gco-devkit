@@ -341,6 +341,23 @@ describe('the positive precondition', () => {
     // that is not there.
     expect(formatReport(unproven)).not.toContain(LEAK_REMEDIES.leaked);
 
+    // THE POSITIVE DIRECTION, on the status that matters most: a `leaked`
+    // report must CARRY its remedy. Asserting only that the leaked remedy is
+    // absent from an unproven report is satisfied by a `LEAK_REMEDIES.leaked`
+    // that never prints anywhere at all.
+    const leaked = sweep({
+      pseudoTag: TAG,
+      documents: [
+        doc({ references: [reference({ element: 'link[rel="alternate"] (#2)' })] }),
+        pseudo,
+      ],
+      evidence: PROVEN,
+    });
+    expect(leaked.status).toBe('leaked');
+    expect(leaked.findings.length, 'no finding, so the remedy has nothing to accompany').toBe(1);
+    expect(formatReport(leaked)).toContain(LEAK_REMEDIES.leaked);
+    expect(formatReport(leaked)).not.toContain(LEAK_REMEDIES.unproven);
+
     const clean = sweep({ pseudoTag: TAG, documents: [doc(), pseudo], evidence: PROVEN });
     expect(clean.status).toBe('clean');
     expect(formatReport(clean)).not.toContain('\u2192');

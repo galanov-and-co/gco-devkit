@@ -1,8 +1,8 @@
 /**
  * The T3 i18n artifact cases. **TWO scaffolds, each exceptional in a different
  * way**, and neither is one of the shared global scaffolds — those stay
- * read-only and single-locale, so mutating one would violate the harness
- * contract.
+ * read-only and single-MARKET (`['en', 'en-XA']`, the scaffolder's own default),
+ * so mutating one would violate the harness contract.
  *
  *  1. **Two-locale, two-frontend** (`multi-frontend`, `['en','de']`) — Phase 8's
  *     case. It keeps its built `dist/` directories alive for assertions added by

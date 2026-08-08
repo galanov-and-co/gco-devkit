@@ -195,9 +195,17 @@ export interface UnclassifiedMeta {
  * pseudo-locale, so it mounts no switcher and emits no `a[hreflang]` endonym —
  * and an entry exempting endonyms would be reported DEAD on every new project.
  *
- * The precondition is resolved from the DECLARATION, the same fact the mount
+ * The precondition is resolved from the DECLARATION — the same INPUT the mount
  * guard reads — never from "did the element turn up", which would be circular
  * and would silence a genuinely dead entry.
+ *
+ * It is nonetheless a SECOND IMPLEMENTATION of that guard's threshold, not the
+ * same one: the guard is an Eta condition the scaffolder evaluates while
+ * rendering the page, this is TypeScript evaluated at sweep time, and neither
+ * tree can import the other. The two are held to one number by a gate —
+ * `acceptance/tests/devkit-switcher-precondition.unit.test.ts` in the
+ * scaffolder's own repository, which reads each threshold out of its own source
+ * — exactly as `locale-tag.ts` and `pseudo-locale.ts` are held.
  */
 export type AllowlistPrecondition = 'locale-switcher';
 

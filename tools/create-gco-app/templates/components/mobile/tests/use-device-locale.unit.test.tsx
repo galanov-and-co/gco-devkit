@@ -11,10 +11,11 @@
  * change; the emulator half of this proof is the manual Android journey in the
  * phase's validation, which this test does not replace.
  *
- * A single-locale scaffold ships one language, so "it switched to German" is not
- * assertable here. `cimode` — i18next's own always-available language — stands
- * in as the "current language is not what the device wants" state, which is the
- * condition the hook exists to correct.
+ * A single-MARKET scaffold ships one language — mobile drops the pseudo-locale,
+ * so its user-facing view of `['en', 'en-XA']` is `['en']` — so "it switched to
+ * German" is not assertable here. `cimode` — i18next's own always-available
+ * language — stands in as the "current language is not what the device wants"
+ * state, which is the condition the hook exists to correct.
  */
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';

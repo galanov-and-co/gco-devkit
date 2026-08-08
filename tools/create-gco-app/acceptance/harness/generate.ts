@@ -83,13 +83,19 @@ export interface GenerateOptions {
    */
   generateLockfile?: boolean;
   /**
-   * Locale declaration for the generated project. Default: the scaffolder's own
-   * (`en` only).
+   * Locale declaration for the generated project.
    *
-   * Every scenario in the matrix is single-locale, and a single-locale scaffold
-   * cannot tell a DERIVED locale surface from a hardcoded `['en']` — both
-   * produce the same bytes. A test that needs to prove derivation passes a
-   * second locale here.
+   * OMITTED ⇒ the scaffolder's own default, which is `['en', 'en-XA']`: one
+   * MARKET locale plus the pseudo-locale. Omitting this is therefore NOT how a
+   * scenario opts out of the pseudo-locale — passing an explicit
+   * `{ defaultLocale: 'en', locales: ['en'] }` is.
+   *
+   * Every scenario in the matrix is single-MARKET, and at one market locale a
+   * DERIVED mobile surface and a hardcoded `['en']` are the same bytes — mobile
+   * drops the pseudo-locale, so its user-facing view is exactly `['en']`. (On
+   * the frontend the two diverged the day the scaffolder began declaring a
+   * pseudo-locale: `LOCALES` renders `['en', 'en-XA']`.) A test that needs to
+   * prove the MOBILE derivation passes a second market locale here.
    */
   i18n?: { defaultLocale: string; locales: string[] };
 }

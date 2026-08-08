@@ -145,8 +145,10 @@ function parseSeoConfigLocales(
   label: string,
 ): { defaultLocale: string; overrideLocales: string[] } {
   const defaultMatch = /defaultLocale:\s*'([^']+)'/.exec(source);
-  // Prettier keeps a single-locale scaffold's empty map inline (`overrides:
-  // {},`) and expands a populated map over multiple lines. Match both shapes;
+  // Prettier keeps a single-MARKET scaffold's empty map inline (`overrides:
+  // {},`) — the map is keyed on USER-FACING non-default locales, of which such a
+  // project has none — and expands a populated map over multiple lines. Match
+  // both shapes;
   // requiring a newline before the overrides close made every default scaffold
   // look as though it had lost its manifest-derived SEO declaration.
   const overridesMatch = /overrides:\s*\{([\s\S]*?)\},\s*\n\s*\},/m.exec(source);

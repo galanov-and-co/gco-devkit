@@ -128,8 +128,10 @@ try {
         allowlist: STRING_COVERAGE_ALLOWLIST,
         // From the DECLARATION, not from the page: an allowlist entry whose
         // surface is conditional on the project's shape must be judged against
-        // the same fact the surface's own mount guard reads, or "the element is
-        // absent" and "the entry is dead" become the same statement.
+        // the same INPUT the surface's own mount guard reads, or "the element is
+        // absent" and "the entry is dead" become the same statement. The
+        // threshold applied to that input is a second implementation of the
+        // guard's, held to it by a gate in the scaffolder's repository.
         userFacingLocales: declaration.locales.filter((tag) => !isPseudoLocale(tag)).length,
       });
 

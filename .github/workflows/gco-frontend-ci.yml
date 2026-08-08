@@ -335,9 +335,9 @@ jobs:
       # Pseudo-locale gate STATUS — the same layer-1 guard, for a report rather
       # than a gate.
       #
-      # Three of the pseudo-locale gates read `i18n.locales` and no-op when it
-      # declares no pseudo-locale, so ONE edit to `.gco.spec.json` switches three
-      # checks off at once with every job still green. This step is what refuses
+      # Several pseudo-locale gates read `i18n.locales` and no-op when it declares
+      # none, so ONE edit to `.gco.spec.json` switches every declaration-gated
+      # check off at once with every job still green. This step is what refuses
       # that silently: it prints each gate's armed/disarmed/inapplicable state and
       # exits 1 when a gate APPLIES to the project and is not wired.
       #

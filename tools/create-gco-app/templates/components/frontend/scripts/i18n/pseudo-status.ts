@@ -2,14 +2,17 @@
  * `pnpm i18n:pseudo:status` — the armed/disarmed state of every pseudo-locale
  * gate, in one report.
  *
- * WHY IT EXISTS. Three of the gates below no-op, by design, when the manifest
- * declares no pseudo-locale: the drift check, the leak sweep and the
- * string-coverage sweep each read `i18n.locales`, find nothing to do, print a
- * named reason and exit 0. That is correct for a project that never wanted one —
- * and it means a SINGLE edit to `.gco.spec.json` turns three gates off at once
- * while every pipeline stays green. Two more can be turned off by deleting a
- * file. Nothing else in the project answers "are they on?", because each gate
- * only ever speaks for itself.
+ * WHY IT EXISTS. Some of the gates below no-op, by design, when the manifest
+ * declares no pseudo-locale: each of them reads `i18n.locales`, finds nothing to
+ * do, prints a named reason and exits 0. That is correct for a project that never
+ * wanted one — and it means a SINGLE edit to `.gco.spec.json` turns EVERY
+ * declaration-gated check off at once while every pipeline stays green. The rest
+ * can be turned off by deleting a file. Nothing else in the project answers "are
+ * they on?", because each gate only ever speaks for itself.
+ *
+ * No count is written down here, deliberately: `GATES` below is the register, the
+ * report prints the partition at runtime, and a number in this docblock would go
+ * stale the day a gate is added — silently, because prose is what no gate reads.
  *
  * WHAT IT ANSWERS, AND WHAT IT DOES NOT. This reports WIRING: whether each gate
  * is present and reachable on this project, in this mode, under this

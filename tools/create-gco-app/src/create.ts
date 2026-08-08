@@ -59,8 +59,16 @@ export interface CreateOptions {
   /** Absolute path where the project is created */
   targetDir: string;
   /**
-   * The project's locale declaration. Defaults to the single-locale `en` —
-   * there is no i18n-less scaffold, so every project gets the block.
+   * The project's locale declaration.
+   *
+   * OMITTED ⇒ the scaffolder authors one, through `resolveLocaleFlags({})` —
+   * today `{ defaultLocale: 'en', locales: ['en', 'en-XA'] }`, one market locale
+   * plus the pseudo-locale. There is no i18n-less scaffold, so every project
+   * gets the block.
+   *
+   * SUPPLIED ⇒ passed through VERBATIM, and that is how a caller opts OUT of the
+   * pseudo-locale: an explicit `{ defaultLocale: 'en', locales: ['en'] }` is the
+   * shape every "no-ops when none is declared" proof in this repository rests on.
    */
   i18n?: I18nConfig;
   components: {

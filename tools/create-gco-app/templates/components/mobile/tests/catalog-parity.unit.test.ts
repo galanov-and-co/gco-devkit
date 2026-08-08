@@ -58,7 +58,8 @@ describe('message catalogs', () => {
       expect({ tag, keys: keysOf(tag) }).toEqual({ tag, keys: expected });
       compared.push(tag);
     }
-    // In the single-locale default this loop body runs ZERO times, so a green
+    // In the single-MARKET default this loop body runs ZERO times — mobile's
+    // user-facing view of `['en', 'en-XA']` is exactly `['en']` — so a green
     // result here says nothing about parity — read it as "not yet load-bearing",
     // not as "parity holds". Pinning the compared set to the declaration keeps
     // that honest from the second market on: a loop that silently stops

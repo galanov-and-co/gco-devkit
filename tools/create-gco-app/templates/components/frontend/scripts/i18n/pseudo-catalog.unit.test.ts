@@ -3,10 +3,13 @@
  * it FAILS on a hand-edited catalog, PASSES on a generated one, and NO-OPS with
  * a named reason on a project declaring no pseudo-locale.
  *
- * The no-op is the state most worth a test. It is the common case — no project
- * declares a pseudo-locale by default — and its failure mode is silence: a check
- * that no-ops for the WRONG reason (a manifest it could not find, a locale list
- * it could not read) exits 0 exactly like a check that no-ops for the right one.
+ * The no-op is the state most worth a test. A scaffolded project DOES declare a
+ * pseudo-locale, so the no-op is now the OPT-OUT path — a project that removed
+ * it, or one scaffolded before it existed — and that is what makes it worth
+ * pinning rather than less: its failure mode is silence. A check that no-ops for
+ * the WRONG reason (a manifest it could not find, a locale list it could not
+ * read) exits 0 exactly like a check that no-ops for the right one, and the
+ * wrong reason would now be a project whose gate quietly stopped grading it.
  * So the reason is part of the contract and is asserted on, not just the status.
  *
  * The last group SPAWNS THE CLI rather than calling the module, because the CLI
