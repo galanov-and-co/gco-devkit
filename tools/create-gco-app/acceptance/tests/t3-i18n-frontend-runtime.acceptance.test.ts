@@ -856,8 +856,18 @@ async function assertStringCoverageClean(frontendRoot: string): Promise<void> {
   // mean the classification lost a locus somewhere.
   expect(loci, `nothing was graded:\n${report}`).toBeGreaterThan(0);
   expect(text + attribute + title + meta + jsonLd).toBe(loci);
+  // ALL FIVE kinds carry a floor, `attribute` included. Omitting it left the one
+  // locus kind `devkit-user-facing-attributes.unit.test.ts` exists to protect
+  // ungraded here, and it is not legitimately zero on this scenario: the pseudo
+  // page carries exactly ONE, measured. It is `LocaleSwitcher`'s `aria-label`,
+  // established by mutation rather than by inspection — renaming that attribute
+  // in the template takes this count from 1 to 0 and reddens this line. The
+  // switcher mounts because this project declares two USER-FACING locales, so
+  // this floor is a property of THIS scenario; do not carry it to a scaffold
+  // that mounts no switcher without measuring that scaffold.
   for (const [kind, count] of [
     ["text", text],
+    ["attribute", attribute],
     ["title", title],
     ["meta", meta],
     ["json-ld", jsonLd],
@@ -927,24 +937,55 @@ async function withoutPseudoDeclaration(
 }
 
 /**
- * The sweep's EXIT 1, proven by seeding a string that never reached the catalog
- * into the built pseudo document.
+ * The sweep's EXIT 1, proven by writing a user-facing literal into a PAGE
+ * SOURCE, rebuilding, and reading the report.
  *
- * Seeded into `dist/` rather than into a page source, deliberately, and the
- * boundary is worth stating because it is what this does NOT prove. It proves
- * the whole instrument on real Astro output — the parser, the locus
- * classification, the allowlist match, the predicate, the report, and the exit
- * code — but not that a literal written in an `.astro` page survives the build,
- * which is Astro's behaviour rather than this gate's. The alternative costs two
- * more `astro build` runs in a row that already carries one, and would leave
- * the built tree carrying the probe unless a third rebuilt it.
+ * The source seed is the whole point, and it is what an earlier revision seeding
+ * `dist/` directly could not give. A string that never reached the catalog
+ * originates in an `.astro` page, not in built output, so the chain this gate
+ * exists for is: literal in source → survives `astro build` → lands in the
+ * pseudo document Astro's `i18n.fallback` generates → parsed → classified →
+ * missed by the allowlist → reported with its location → exit 1. Seeding `dist/`
+ * proved everything from "parsed" rightwards and asserted nothing about the two
+ * steps before it — including that the pseudo route, which is a FALLBACK
+ * rendering of the default-locale page rather than an authored one, carries an
+ * authored literal at all.
  *
- * The document is restored byte-for-byte, asserted, so nothing after this reads
- * a `dist/` this function wrote.
+ * It is also what makes the sweep and `local/no-hardcoded-user-string` provably
+ * independent instruments (plan 5.6): eslint is not run here, so the sweep
+ * catches this literal on its own.
+ *
+ * COST, measured rather than assumed: exactly ONE extra `astro build`. The
+ * source is restored in a `finally` and the restore is asserted byte-for-byte;
+ * `dist/` is then REMOVED rather than rebuilt, so this row pays for one build
+ * and not two, and a step added after it fails loudly on a missing build instead
+ * of quietly grading output carrying the probe.
  */
-async function assertStringCoverageReportsAHardcodedString(
+async function assertStringCoverageReportsAHardcodedSourceString(
+  scaffoldDir: string,
   frontendRoot: string,
 ): Promise<void> {
+  const page = path.join(
+    frontendRoot,
+    "src",
+    "pages",
+    PSEUDO_I18N.defaultLocale,
+    "index.astro",
+  );
+  const original = await readFile(page, "utf-8");
+  // Letters outside any bracket run, so the rendered text node carries copy the
+  // pseudo transform never touched — the exact shape of a string an author
+  // typed into markup instead of the catalog.
+  const hardcoded = "Beta preview copy that never reached the catalog";
+  const seeded = original.replace(
+    "  </main>",
+    `    <p data-t3-string-coverage-probe>${hardcoded}</p>\n  </main>`,
+  );
+  expect(
+    seeded,
+    "the probe did not land — the page source no longer closes with `  </main>`",
+  ).not.toBe(original);
+
   const document = path.join(
     frontendRoot,
     "dist",
@@ -952,27 +993,36 @@ async function assertStringCoverageReportsAHardcodedString(
     PSEUDO_TAG,
     "index.html",
   );
-  const original = await readFile(document, "utf-8");
-  // Letters outside any bracket run, so the residue carries text — the exact
-  // shape of a string written as a literal in markup.
-  const hardcoded = "Beta preview copy that never reached the catalog";
-  const seeded = original.replace(
-    "</body>",
-    `<p data-t3-string-coverage-probe>${hardcoded}</p></body>`,
-  );
-  expect(seeded, "the probe did not land — no </body> in the built document").not.toBe(original);
-
   let result: CommandResult;
+  let builtDocument: string;
+  const startedAt = Date.now();
   try {
-    await writeFile(document, seeded, "utf-8");
+    await writeFile(page, seeded, "utf-8");
+    await build(scaffoldDir, PSEUDO_FRONTEND);
+    builtDocument = await readFile(document, "utf-8");
     result = await runCommand("pnpm", ["run", "i18n:string-coverage"], {
       cwd: frontendRoot,
       timeout: 12 * 60_000,
     });
   } finally {
-    await writeFile(document, original, "utf-8");
+    await writeFile(page, original, "utf-8");
   }
-  expect(await readFile(document, "utf-8"), "the built document was not restored").toBe(original);
+  // The DoD box this row satisfies is conditional on the extra build being
+  // affordable, so the cost is printed rather than argued about.
+  console.log(
+    `[t3-string-coverage] source seed + rebuild + sweep: ${Math.round((Date.now() - startedAt) / 1000)}s`,
+  );
+  expect(await readFile(page, "utf-8"), "the page source was not restored").toBe(original);
+  await rm(path.join(frontendRoot, "dist"), { recursive: true, force: true });
+
+  // THE STEP THE dist SEED COULD NOT MAKE: the literal survived the build and
+  // reached the pseudo route, which is generated by fallback rather than
+  // authored. Asserted before the report, so a failure here reads as "the
+  // literal never arrived" rather than as "the sweep missed it".
+  expect(
+    builtDocument,
+    "the seeded literal did not survive `astro build` into the pseudo document",
+  ).toContain(hardcoded);
 
   // EXIT 1 — a finding — and not exit 2, which is the sweep unable to answer.
   expect(
@@ -986,7 +1036,11 @@ async function assertStringCoverageReportsAHardcodedString(
   expect(result.output).toMatch(/\bp \(#\d+\) #text=/);
   // Exactly one finding: the probe. More would mean the seeding disturbed
   // something else, and the run would be evidence about the wrong thing.
-  expect(result.output).toContain("1 finding(s)");
+  // Anchored against a preceding digit — `toContain("1 finding(s)")` also
+  // passes on `11 finding(s)`, which is the opposite of what it claims.
+  expect(result.output, `expected exactly 1 finding:\n${result.output.slice(-3000)}`).toMatch(
+    /(?<!\d)1 finding\(s\)/u,
+  );
 }
 
 describe("T3 — a declared pseudo-locale is filtered from every rendered surface [T3]", () => {
@@ -1162,7 +1216,10 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
       //    passing. Everything above it is an absence assertion plus an exit
       //    code, and every one of them survives `process.exitCode = 1` being
       //    deleted from the CLI.
-      await assertStringCoverageReportsAHardcodedString(root);
+      //
+      //    LAST, and it must stay last: it rebuilds with a seeded page source
+      //    and then removes `dist/` instead of rebuilding it a second time.
+      await assertStringCoverageReportsAHardcodedSourceString(scaffold.projectDir, root);
     },
     45 * 60_000,
   );

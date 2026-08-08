@@ -18,16 +18,30 @@
  * ## The rule's scope, stated rather than implied
  *
  * It reads the module a script names directly, and only that module. A script
- * that learned the path from an imported helper instead of writing it would not
- * be detected — no consumer does that today, and both callers assert a non-empty
- * result, so the rule going blind fails rather than quietly returning nothing.
+ * that learned the path from an imported helper instead of writing it is NOT
+ * detected, and the callers' denominators do not close that hole: they assert
+ * `consumers > 0`, `examined > consumers` and a floor of known readers, all of
+ * which stay green while a fourth reader is silently dropped. What the
+ * denominators catch is the rule going blind ENTIRELY — pointed at the wrong
+ * tree, or matching nothing. A single missed reader is invisible here and is
+ * caught only by the ordering failure it eventually causes.
+ *
+ * The same holds for a path a module builds by interpolation from the START:
+ * a template literal is collected whole, so `` `dist/${locale}` `` matches and
+ * `` `${root}/dist` `` does not. Both shapes are pinned in
+ * `dist-consumers.unit.test.ts` as the behaviour it actually has, not the
+ * behaviour it should have.
  *
  * Literals are collected by a scanner that skips comments rather than by a
- * regex over the raw text. That is not fastidiousness: `scripts/frontend-mode.ts`
- * and `scripts/i18n/pseudo-catalog-cli.ts` both discuss `dist/` at length in
- * prose and read it never, and `pseudo-catalog-cli.ts` runs BEFORE the build —
- * so a text match would report the ordering assertion as broken on a correct
- * chain.
+ * regex over the raw text, and the reason is measurable in this template rather
+ * than fastidious. Of the scripts `quality:local` hands to a module, the only
+ * NON-consumer is `scripts/i18n/pseudo-catalog-cli.ts` — and it contains the
+ * letters `dist` exactly once, in a comment, inside the word `distinct`. It
+ * also runs BEFORE the build, so a raw text match would report a correct chain
+ * as broken. (`scripts/frontend-mode.ts` discusses `dist/` in prose and reads it
+ * never, but no `package.json` script names it — `mode:static`/`mode:ssr` run
+ * `switch-frontend-mode.ts` — so it is never passed to `readsBuildOutput` and
+ * justifies nothing here.)
  */
 
 /** `'dist'`, `'./dist'`, `'dist/en-XA'` — a literal naming the build output. */
@@ -36,9 +50,15 @@ const DIST_PATH = /^\.?\/?dist(\/|$)/u;
 /**
  * Every string literal in a TypeScript module, comments skipped.
  *
- * Template literals are collected whole (their `${}` parts included as text),
- * which is harmless here: the question asked of the result is only whether some
- * literal names `dist`.
+ * A hand-rolled lexer with two limitations, pinned by its unit test rather than
+ * left to be rediscovered:
+ *
+ *  - Template literals are collected whole, `${}` parts included as raw text.
+ *    So a path interpolated at the front (`` `${root}/dist` ``) yields a literal
+ *    that does not start with `dist` and is not recognised.
+ *  - A regex literal containing a quote character (`/['"]/`) opens a string run,
+ *    which then swallows source up to the next matching quote. No module in the
+ *    template does that; a future one would lose literals silently.
  */
 export function stringLiterals(source: string): string[] {
   const found: string[] = [];
@@ -86,6 +106,9 @@ export function readsBuildOutput(source: string): boolean {
   return stringLiterals(source).some((literal) => DIST_PATH.test(literal.trim()));
 }
 
+/** `tsx scripts/x.ts`, `node scripts/x.mts` — with or without arguments. */
+const MODULE_INVOCATION = /^(?:tsx|node)\s+(\S+\.[cm]?ts)(?:\s|$)/u;
+
 /**
  * The module a `package.json` script executes, or `undefined` when the script is
  * not a module invocation (`paraglide-js compile`, `astro build`, a `&&` chain).
@@ -93,9 +116,23 @@ export function readsBuildOutput(source: string): boolean {
  * Trailing arguments are allowed — `tsx scripts/i18n/pseudo-catalog-cli.ts
  * --check` is the same module as without them, and excluding it would drop the
  * clearest NON-consumer in the chain from the denominator.
+ *
+ * A leading wrapper that hands the real command over after `--` is stripped
+ * ONCE, and only when the direct form did not match. That shape is in this very
+ * template (`performance:psi` is `dotenv -- tsx
+ * scripts/performance/pagespeed-insights.ts`); without the strip, a dist reader
+ * written that way would vanish from `examined` AND from `consumers`, which is
+ * indistinguishable from a script that reads nothing.
+ *
+ * Retried once rather than repeatedly, so `tsx x.ts -- something` still resolves
+ * to `x.ts` via the direct match rather than being re-split.
  */
 export function scriptModule(command: string): string | undefined {
-  return /^(?:tsx|node)\s+(\S+\.[cm]?ts)(?:\s|$)/u.exec(command.trim())?.[1];
+  const trimmed = command.trim();
+  const direct = MODULE_INVOCATION.exec(trimmed)?.[1];
+  if (direct !== undefined) return direct;
+  const delegated = /^\S+(?:\s+\S+)*?\s+--\s+(.+)$/u.exec(trimmed)?.[1];
+  return delegated === undefined ? undefined : MODULE_INVOCATION.exec(delegated)?.[1];
 }
 
 export interface DistConsumerScan {
