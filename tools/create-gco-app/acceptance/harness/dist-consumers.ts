@@ -33,13 +33,24 @@
  * behaviour it should have.
  *
  * Literals are collected by a scanner that skips comments rather than by a
- * regex over the raw text, and the reason is measurable in this template rather
- * than fastidious. Of the scripts `quality:local` hands to a module, the only
- * NON-consumer is `scripts/i18n/pseudo-catalog-cli.ts` — and it contains the
- * letters `dist` exactly once, in a comment, inside the word `distinct`. It
- * also runs BEFORE the build, so a raw text match would report a correct chain
- * as broken. (`scripts/frontend-mode.ts` discusses `dist/` in prose and reads it
- * never, but no `package.json` script names it — `mode:static`/`mode:ssr` run
+ * regex over the raw text, and the reason is measured in this template rather
+ * than assumed. The witness is `scripts/i18n/string-coverage-cli.ts`, a REAL
+ * dist reader (`const DIST_DIR = 'dist'`) whose long leading docblock carries
+ * quote characters in prose. Strip the comment handling and those quotes open
+ * string runs that swallow source, `'dist'` among it: the module's collected
+ * `dist` literals go `['dist']` → `[]` and a floor member of BOTH callers turns
+ * into a non-consumer while every denominator they print stays healthy. That is
+ * the dangerous direction, and `dist-consumers.unit.test.ts` executes it.
+ *
+ * The NON-consumer among the scripts `quality:local` hands to a module is
+ * `scripts/i18n/pseudo-catalog-cli.ts`, and comment-skipping is NOT what keeps
+ * it out: its single `dist` is the unquoted prose `distinct` in a comment, which
+ * no quoted-run scanner collects either way, and `DIST_PATH` is anchored so
+ * `distinct` could not match even if it were collected. It also runs BEFORE the
+ * build, so a raw text match would report a correct chain as broken — which is
+ * why the anchoring matters, not why the stripper does.
+ * (`scripts/frontend-mode.ts` discusses `dist/` in prose and reads it never, but
+ * no `package.json` script names it — `mode:static`/`mode:ssr` run
  * `switch-frontend-mode.ts` — so it is never passed to `readsBuildOutput` and
  * justifies nothing here.)
  */

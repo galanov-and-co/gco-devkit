@@ -20,9 +20,14 @@
  *    is a visible decision rather than an accident, and so the docblock's
  *    statement of them cannot drift from the code.
  *
- * The comment-skipping justification is EXECUTED against the real template
- * module it is about rather than restated: the previous docblock named two files
- * as prose that would false-positive, and neither claim survived being checked.
+ * The comment-skipping justification is EXECUTED against a real template module
+ * whose verdict DEPENDS on it — `string-coverage-cli.ts`, where deleting the
+ * comment branches empties the collected `dist` literals — rather than against a
+ * module that merely happens to be a non-consumer. Earlier drafts named files as
+ * prose that would false-positive; none of those claims survived being checked,
+ * and `pseudo-catalog-cli.ts` is kept here as the non-consumer it is, under a
+ * name that does not credit the stripper for a verdict the anchored `DIST_PATH`
+ * produces on its own.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -142,16 +147,55 @@ describe('the frontend template, read rather than described', () => {
     expect(scriptModule(psi!)).toBe('scripts/performance/pagespeed-insights.ts');
   });
 
-  it('the comment-stripper is what keeps pseudo-catalog-cli.ts out of the consumers', async () => {
+  // The comment-stripper's justification, executed against a module whose
+  // verdict actually DEPENDS on it. Measured with both comment branches deleted
+  // from `stringLiterals`: this module's collected `dist` literals go
+  // `['dist']` → `[]` and `readsBuildOutput` goes `true` → `false`, because the
+  // quote characters in its prose docblock open string runs that swallow the
+  // real `const DIST_DIR = 'dist'`. It is a floor member of BOTH callers, so the
+  // regression the stripper prevents is a genuine dist reader going silent while
+  // every denominator stays healthy.
+  it('the comment-stripper is load-bearing for string-coverage-cli.ts, whose dist literal sits behind a quote-carrying comment', async () => {
+    const source = await readFile(
+      path.join(FRONTEND_TEMPLATE, 'scripts/i18n/string-coverage-cli.ts'),
+      'utf-8',
+    );
+
+    // A NECESSARY part of the shape, not a sufficient one — the swallow depends
+    // on how the quotes pair up, which is not worth pinning. What this catches
+    // is the witness quietly ceasing to be one: no quote in the leading
+    // docblock, or the literal moved above it.
+    const docblock = source.slice(0, source.indexOf('*/'));
+    const commentQuotes = docblock.match(/['"`]/gu) ?? [];
+    expect(commentQuotes.length, 'the docblock no longer carries a quote character').toBeGreaterThan(
+      0,
+    );
+    expect(source.indexOf('*/')).toBeLessThan(source.indexOf('const DIST_DIR'));
+
+    // Denominator: the exact dist literal, not "at least one". Without the
+    // comment branches this list is empty and the assertion below inverts.
+    const distLiterals = stringLiterals(source).filter((literal) =>
+      /^\.?\/?dist(\/|$)/u.test(literal.trim()),
+    );
+    expect(distLiterals).toEqual(['dist']);
+    expect(readsBuildOutput(source)).toBe(true);
+  });
+
+  it('pseudo-catalog-cli.ts is the non-consumer, kept out by the anchored path rule rather than by the stripper', async () => {
     const source = await readFile(
       path.join(FRONTEND_TEMPLATE, 'scripts/i18n/pseudo-catalog-cli.ts'),
       'utf-8',
     );
-    // The docblock's claim, executed: the letters appear, exactly once, and only
-    // inside `distinct` — so a raw text scan would call this a dist reader.
+    // The letters appear exactly once, and only inside `distinct` — as UNQUOTED
+    // prose, which is why the stripper is irrelevant here: no quoted-run scanner
+    // collects it with or without comment handling. What keeps the verdict right
+    // is `DIST_PATH` being anchored (`distinct` cannot match `dist(/|$)`).
     const occurrences = source.match(/dist/gu) ?? [];
     expect(occurrences.length, 'pseudo-catalog-cli.ts no longer contains `dist` at all').toBe(1);
     expect(source).toContain('distinct');
+    const literals = stringLiterals(source);
+    expect(literals.length, 'no literals collected at all — the scan went blind').toBeGreaterThan(0);
+    expect(literals.filter((literal) => literal.includes('dist'))).toEqual([]);
     // The rule's answer: not a reader. This script runs BEFORE the build, so a
     // false positive here reports a correct ordering chain as broken.
     expect(readsBuildOutput(source)).toBe(false);
