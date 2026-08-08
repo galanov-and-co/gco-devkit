@@ -63,6 +63,11 @@ const GUARDED_STEPS = [
     script: 'i18n:leak-sweep',
     skipPhrase: 'scaffolded before the pseudo-locale leak sweep',
   },
+  {
+    step: 'Pseudo-locale string coverage',
+    script: 'i18n:string-coverage',
+    skipPhrase: 'scaffolded before the pseudo-locale string-coverage sweep',
+  },
 ] as const;
 
 interface WorkflowJob {

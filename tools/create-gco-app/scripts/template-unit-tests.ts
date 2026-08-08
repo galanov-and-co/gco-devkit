@@ -91,6 +91,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'its subject `seo-validation.ts` imports `jsdom`',
   'templates/components/frontend/scripts/i18n/leak-sweep-scan.unit.test.ts':
     'its subject `leak-sweep-scan.ts` imports `jsdom`',
+  'templates/components/frontend/scripts/i18n/string-coverage-scan.unit.test.ts':
+    'its subject `string-coverage-scan.ts` imports `jsdom`',
   'templates/components/frontend/scripts/frontend-mode.unit.test.ts':
     'it imports `switch-frontend-mode.ts` — the only other writer of the file it ' +
     'parses — and that module imports `execa`, a generated-project dependency',

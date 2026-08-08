@@ -339,10 +339,11 @@ jobs:
         if: inputs.svelte
         run: pnpm run lint:svelte
 
-      # The pseudo-locale LEAK SWEEP runs LAST in this job, and after its own
-      # artifact download, deliberately: `format:check` and `lint:code` above run
-      # over the working tree, and materializing `dist/` before them would put
-      # built output in front of gates that have never had to ignore it.
+      # The two DIST-READING pseudo-locale sweeps run LAST in this job, and after
+      # their shared artifact download, deliberately: `format:check` and
+      # `lint:code` above run over the working tree, and materializing `dist/`
+      # before them would put built output in front of gates that have never had
+      # to ignore it.
       #
       # It runs HERE rather than in a job of its own because the fleet's runner
       # routing is a fixed 32-job contract; an eleventh frontend job would be a
@@ -382,6 +383,32 @@ jobs:
             exit 0
           fi
           pnpm run i18n:leak-sweep
+
+      # Pseudo-locale STRING-COVERAGE sweep — the same two no-op layers again,
+      # for the same reason, and reading the SAME `dist/` the step above already
+      # downloaded. The two sweeps ask opposite questions of the same build: the
+      # leak sweep matches the locale TAG and never the strings; this one grades
+      # the STRINGS on the pseudo page and never the tag.
+      #
+      # The LAYOUT half of this plan's enforcement is deliberately NOT here. It
+      # is a Playwright spec in the frontend template's `tests/vrt/`, discovered
+      # by `playwright.vrt.config.ts`'s `testMatch`, and it runs in the
+      # `visual_regression_tests` job below, which already exists and already
+      # runs `pnpm run vrt:check`. It needs no step of its own, and it does not
+      # travel on this workflow's moving major tag — it reaches new scaffolds
+      # only. Do not "complete the pair" by adding one here.
+      #
+      # The `if [ … ]` opening is deliberate, for the reason stated on the drift
+      # check: it is what buckets this step `infra` in the acceptance suite's CI
+      # classifier, and `devkit-pseudo-ci-guards.unit.test.ts` asserts the script
+      # mapping and EXECUTES this guard against both project shapes instead.
+      - name: Pseudo-locale string coverage
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:string-coverage']")" != "true" ]; then
+            echo "i18n:string-coverage — SKIPPED: this project declares no \`i18n:string-coverage\` script — typically one scaffolded before the pseudo-locale string-coverage sweep existed, or one that removed the script deliberately."
+            exit 0
+          fi
+          pnpm run i18n:string-coverage
 
   page_weight_budgets:
     name: Page Weight Budgets

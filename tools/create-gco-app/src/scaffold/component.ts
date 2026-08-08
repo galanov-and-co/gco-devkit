@@ -259,6 +259,7 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'src/config/templates/wrangler.template.toml.eta',
   'src/locale-router.ts.eta',
   'tests/vrt/home.vrt.test.ts.eta',
+  'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
 /**
@@ -287,6 +288,7 @@ export const FRONTEND_LOCALE_DEPENDENT_ETA: readonly string[] = [
   'src/pages/__defaultLocale__/_index.meta.ts.eta',
   'src/pages/__defaultLocale__/index.astro.eta',
   'tests/vrt/home.vrt.test.ts.eta',
+  'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
 /**
