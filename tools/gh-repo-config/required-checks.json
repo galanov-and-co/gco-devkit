@@ -31,6 +31,7 @@
     "gco-wiki": ["secret-scan / Secret Scan"],
     "gco-iam": ["secret-scan / Secret Scan"],
     "gco-infra": ["secret-scan / Secret Scan"],
+    "gco-portfolio": ["secret-scan / Secret Scan"],
     "nightale": []
   }
 }
