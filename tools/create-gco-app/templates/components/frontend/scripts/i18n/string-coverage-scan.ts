@@ -48,6 +48,26 @@
  * cannot become uncovered without someone being told; the same shape
  * `scripts/template-unit-tests.ts` uses for its two buckets.
  *
+ * **What it is keyed BY, stated because the alarm's scope is exactly this list:**
+ * `name`, then `property`, then `itemprop` — the first the element carries.
+ * `itemprop` is in the list because microdata metadata is copy (`<meta
+ * itemprop="name" content="…">` is a title), so keying only on `name`/`property`
+ * would let a whole metadata vocabulary through unseen.
+ *
+ * Two cases are decided by the HTML specification rather than by judgement, and
+ * neither is a silent skip:
+ *
+ *  - A `<meta>` keyed ONLY by `http-equiv` is a pragma directive — an HTTP
+ *    response header in element form. It is machine by construction, is counted
+ *    as such, and needs no bucket entry, for the same reason JSON-LD's `@`
+ *    keywords are decided in code rather than in the allowlist.
+ *  - A `<meta content>` carrying NONE of those four attributes is a FINDING.
+ *    There is nothing to classify it by, and it renders nowhere — which makes it
+ *    a defect in the page rather than a `<meta>` this sweep may skip.
+ *
+ * A `<meta>` with no `content` at all (`<meta charset="utf-8">`) carries no value
+ * and is not counted: there is no string there to grade.
+ *
  * @see ./string-coverage.ts — the property and the buckets
  * @see ./string-coverage-allowlist.ts — the committed exception list
  */
@@ -67,6 +87,9 @@ import { COPY_BEARING_META, NON_COPY_META, USER_FACING_ATTRIBUTES } from './stri
 
 /** Elements whose character data is never rendered copy. */
 const NON_COPY_TEXT_PARENTS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
+
+/** Stands in for the key a `<meta content>` would have been classified by. */
+export const UNKEYED_META = '(no name, property, itemprop or http-equiv)';
 
 /** What one scan produced. */
 export interface ScanResult {
@@ -254,9 +277,25 @@ export async function scanPseudoDocuments(options: {
       if (tag === 'meta') {
         const content_ = element.getAttribute('content');
         if (content_ === null) continue;
-        const name = element.getAttribute('name') ?? element.getAttribute('property') ?? '';
-        if (name === '') continue;
         metasSeen += 1;
+        // The first of the three that carries a NON-EMPTY value. `??` alone
+        // would stop at a present-but-empty `name=""` and call the element
+        // unkeyed while its `property` sat right beside it.
+        const name =
+          ['name', 'property', 'itemprop']
+            .map((attribute) => element.getAttribute(attribute) ?? '')
+            .find((value) => value !== '') ?? '';
+        if (name === '') {
+          // A pragma directive is an HTTP header in element form — machine by
+          // specification, not by anyone's judgement, so it is counted rather
+          // than reported and needs no bucket entry.
+          if ((element.getAttribute('http-equiv') ?? '') !== '') {
+            metasNonCopy += 1;
+            continue;
+          }
+          unclassifiedMetas.push({ file, name: UNKEYED_META, content: content_ });
+          continue;
+        }
         // `Object.hasOwn`, not `in`: `'toString' in COPY_BEARING_META` is true,
         // so a `<meta name="toString">` would be classified copy-bearing off the
         // prototype chain and silently escape the completeness alarm.

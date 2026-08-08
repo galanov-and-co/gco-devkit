@@ -34,6 +34,7 @@ import {
   runCommand,
   Tier,
   withMutatedCopy,
+  type CommandResult,
   type GeneratedScaffold,
 } from "../harness/index.js";
 
@@ -793,6 +794,201 @@ async function assertPseudoBuildArtifacts(
   }
 }
 
+/**
+ * Run the string-coverage sweep on the built tree and assert its REPORT, with
+ * every denominator the sweep prints.
+ *
+ * The exit code alone is worth little here: a clean sweep, a no-op and an SSR
+ * skip all exit 0, and only the message tells them apart. The counts are the
+ * part that would change if the sweep started reading the wrong path segment,
+ * grading the wrong documents, or carrying an allowlist entry that has stopped
+ * matching.
+ *
+ * The report's shape is parsed rather than substring-matched, so an assertion
+ * here cannot pass against a line that no longer carries the number it claims
+ * to be about.
+ */
+async function assertStringCoverageClean(frontendRoot: string): Promise<void> {
+  const report = await runOrThrow(
+    frontendRoot,
+    "pnpm",
+    ["run", "i18n:string-coverage"],
+    "pseudo-locale string coverage on the built dist",
+  );
+  expect(report).toContain("every user-facing string is catalog-sourced or allowlisted");
+
+  const shape =
+    /(\d+) covered locus\(es\) \((\d+) text, (\d+) attribute, (\d+) title, (\d+) meta, (\d+) json-ld\) across (\d+) pseudo document\(s\) of (\d+) swept; (\d+) bracketed, (\d+) allowlisted \((\d+)\/(\d+) entries live\); (\d+) <meta content> seen \((\d+) copy-bearing, (\d+) machine\)/;
+  const matched = shape.exec(report);
+  expect(
+    matched,
+    `the sweep's report line no longer carries its counts:\n${report}`,
+  ).not.toBeNull();
+  // Read positionally through a typed accessor rather than by destructuring: an
+  // element read out of a matched group is `string | undefined` to the compiler,
+  // and defaulting one to a number would let a shape change pass as a count.
+  const group = (index: number): number => Number(matched![index]);
+  const loci = group(1);
+  const text = group(2);
+  const attribute = group(3);
+  const title = group(4);
+  const meta = group(5);
+  const jsonLd = group(6);
+  const pseudoDocuments = group(7);
+  const swept = group(8);
+  const bracketed = group(9);
+  const allowlisted = group(10);
+  const entriesLive = group(11);
+  const entriesDeclared = group(12);
+  const metasSeen = group(13);
+  const metasCopy = group(14);
+  const metasMachine = group(15);
+
+  // The multi-frontend output layout, pinned. `base` and `outDir` move in
+  // lockstep, so the pseudo document is `dist/main/en-XA/index.html` and the
+  // locale is the segment AFTER the base — exactly one document, not zero and
+  // not two.
+  expect(pseudoDocuments, `expected exactly 1 pseudo document:\n${report}`).toBe(1);
+  expect(swept, "the pseudo document is the ONLY document swept").toBeGreaterThan(pseudoDocuments);
+
+  // Denominators. Each kind is reported separately so a zero in one is visible;
+  // the sum is asserted because five counts that do not add up to the total
+  // mean the classification lost a locus somewhere.
+  expect(loci, `nothing was graded:\n${report}`).toBeGreaterThan(0);
+  expect(text + attribute + title + meta + jsonLd).toBe(loci);
+  for (const [kind, count] of [
+    ["text", text],
+    ["title", title],
+    ["meta", meta],
+    ["json-ld", jsonLd],
+  ] as const) {
+    expect(count, `${kind} loci: the scaffold's pseudo page yields some\n${report}`).toBeGreaterThan(
+      0,
+    );
+  }
+
+  // The self-proof's numerator: some locus really did come back from the
+  // catalog wearing its provenance tag.
+  expect(bracketed, `no locus is bracket-delimited:\n${report}`).toBeGreaterThan(0);
+  expect(bracketed).toBeLessThanOrEqual(loci);
+  expect(allowlisted).toBeLessThanOrEqual(loci);
+
+  // THE DEAD-ENTRY CHECK, observed on a real page rather than trusted. The
+  // allowlist's liveness rule is STRICT: a template change that stops emitting
+  // `og:site_name`, or drops a JSON-LD field, kills an entry and turns every
+  // consumer's CI red. This row is where devkit finds that out first, and the
+  // equality is what makes it visible as a NUMBER rather than only as an exit
+  // code — `runOrThrow` would throw, but the failure message would name the
+  // command rather than the count.
+  expect(
+    entriesDeclared,
+    "the allowlist is empty, so its liveness rule asserts nothing",
+  ).toBeGreaterThan(0);
+  expect(
+    entriesLive,
+    `${entriesDeclared - entriesLive} allowlist entry/entries matched nothing:\n${report}`,
+  ).toBe(entriesDeclared);
+
+  // The `<meta>` completeness alarm's own denominators.
+  expect(metasSeen, `no <meta content> was classified:\n${report}`).toBeGreaterThan(0);
+  expect(metasCopy + metasMachine).toBe(metasSeen);
+  expect(metasCopy, "no copy-bearing <meta> was found").toBeGreaterThan(0);
+}
+
+/**
+ * Run `body` with the project manifest declaring NO pseudo-locale, then restore
+ * it byte-for-byte.
+ *
+ * In place rather than on a copy: this scaffold is scenario-local and installed
+ * (a `withMutatedCopy` here would clone a `node_modules` tree to change two
+ * bytes), and the manifest is restored in a `finally` regardless of outcome.
+ */
+async function withoutPseudoDeclaration(
+  scaffold: GeneratedScaffold,
+  body: () => Promise<void>,
+): Promise<void> {
+  const manifest = path.join(scaffold.projectDir, ".gco.spec.json");
+  const original = await readFile(manifest, "utf-8");
+  const parsed = JSON.parse(original) as { i18n: { locales: string[] } };
+  // Denominator on the mutation: it must actually have removed something, or
+  // the "no pseudo-locale declared" branch below is reached for free.
+  expect(parsed.i18n.locales, "the manifest never declared the pseudo-locale").toContain(
+    PSEUDO_TAG,
+  );
+  parsed.i18n.locales = parsed.i18n.locales.filter((tag) => tag !== PSEUDO_TAG);
+
+  try {
+    await writeFile(manifest, `${JSON.stringify(parsed, null, 2)}\n`, "utf-8");
+    await body();
+  } finally {
+    await writeFile(manifest, original, "utf-8");
+  }
+  expect(await readFile(manifest, "utf-8"), "the manifest was not restored").toBe(original);
+}
+
+/**
+ * The sweep's EXIT 1, proven by seeding a string that never reached the catalog
+ * into the built pseudo document.
+ *
+ * Seeded into `dist/` rather than into a page source, deliberately, and the
+ * boundary is worth stating because it is what this does NOT prove. It proves
+ * the whole instrument on real Astro output — the parser, the locus
+ * classification, the allowlist match, the predicate, the report, and the exit
+ * code — but not that a literal written in an `.astro` page survives the build,
+ * which is Astro's behaviour rather than this gate's. The alternative costs two
+ * more `astro build` runs in a row that already carries one, and would leave
+ * the built tree carrying the probe unless a third rebuilt it.
+ *
+ * The document is restored byte-for-byte, asserted, so nothing after this reads
+ * a `dist/` this function wrote.
+ */
+async function assertStringCoverageReportsAHardcodedString(
+  frontendRoot: string,
+): Promise<void> {
+  const document = path.join(
+    frontendRoot,
+    "dist",
+    PSEUDO_OUTPUT_PREFIX,
+    PSEUDO_TAG,
+    "index.html",
+  );
+  const original = await readFile(document, "utf-8");
+  // Letters outside any bracket run, so the residue carries text — the exact
+  // shape of a string written as a literal in markup.
+  const hardcoded = "Beta preview copy that never reached the catalog";
+  const seeded = original.replace(
+    "</body>",
+    `<p data-t3-string-coverage-probe>${hardcoded}</p></body>`,
+  );
+  expect(seeded, "the probe did not land — no </body> in the built document").not.toBe(original);
+
+  let result: CommandResult;
+  try {
+    await writeFile(document, seeded, "utf-8");
+    result = await runCommand("pnpm", ["run", "i18n:string-coverage"], {
+      cwd: frontendRoot,
+      timeout: 12 * 60_000,
+    });
+  } finally {
+    await writeFile(document, original, "utf-8");
+  }
+  expect(await readFile(document, "utf-8"), "the built document was not restored").toBe(original);
+
+  // EXIT 1 — a finding — and not exit 2, which is the sweep unable to answer.
+  expect(
+    result.exitCode,
+    `the sweep did not FAIL on an uncatalogued string:\n${result.output.slice(-3000)}`,
+  ).toBe(1);
+  expect(result.output).toContain("[uncovered]");
+  expect(result.output).toContain(hardcoded);
+  // Reported with its exact location: the file, and a locator for the element.
+  expect(result.output).toContain(`${PSEUDO_OUTPUT_PREFIX}/${PSEUDO_TAG}/index.html`);
+  expect(result.output).toMatch(/\bp \(#\d+\) #text=/);
+  // Exactly one finding: the probe. More would mean the seeding disturbed
+  // something else, and the run would be evidence about the wrong thing.
+  expect(result.output).toContain("1 finding(s)");
+}
+
 describe("T3 — a declared pseudo-locale is filtered from every rendered surface [T3]", () => {
   let scaffold: GeneratedScaffold;
 
@@ -916,6 +1112,57 @@ describe("T3 — a declared pseudo-locale is filtered from every rendered surfac
         sweep,
         "the sweep's pseudo-document COUNT changed: expected exactly 1 under the Astro base",
       ).toContain("of which 1 pseudo");
+
+      // 5. The STRING-COVERAGE SWEEP, against the same build.
+      //
+      // Same argument as the leak sweep above, and it applies harder: until
+      // this row existed, `scripts/i18n/string-coverage-cli.ts` was executed by
+      // NO test in either repository. Deleting its `process.exitCode = 1` left
+      // every gate green — verbatim the defect Phase 2 already paid for once.
+      // Its unit tests build documents by hand; nothing ran the CLI, nothing
+      // ran `scanPseudoDocuments` over real Astro output, and nothing exercised
+      // the allowlist's dead-entry check against a real page.
+      //
+      // MULTI-FRONTEND × PSEUDO-DECLARING is the pair this must run on, for the
+      // reason `PSEUDO_SCENARIO` states at length: the CLI reads the locale from
+      // the segment AFTER `COMPONENT_ROOT`, and its own comment records that
+      // reading segment 0 instead "finds zero pseudo documents and the
+      // self-proof fails permanently — a real defect the leak sweep shipped
+      // once". That failure is not asserted separately below because it cannot
+      // be: zero pseudo documents makes the sweep `unproven`, the CLI exits 1,
+      // and `runOrThrow` throws. The `1 pseudo document(s)` assertion pins the
+      // count on the way through.
+      await assertStringCoverageClean(root);
+
+      // 6. The SCRIPT-LEVEL NO-OP — 5.8's SECOND layer, EXECUTED rather than
+      //    asserted. The first layer is the workflow guard, which
+      //    `devkit-pseudo-ci-guards.unit.test.ts` executes; that guard runs the
+      //    script or does not, and says nothing about what the script does when
+      //    it IS run on a project declaring no pseudo-locale.
+      await withoutPseudoDeclaration(scaffold, async () => {
+        const noop = await runOrThrow(
+          root,
+          "pnpm",
+          ["run", "i18n:string-coverage"],
+          "string coverage on a project that declares no pseudo-locale",
+        );
+        expect(noop).toContain("no-op: .gco.spec.json declares no pseudo-locale");
+        // The REASON names the declaration it read, which is what makes a
+        // no-op distinguishable from a clean sweep in a CI log.
+        expect(noop).toContain(
+          `i18n.locales = [${PSEUDO_I18N.locales.filter((tag) => tag !== PSEUDO_TAG).join(", ")}]`,
+        );
+        // Positive control on the negative: a no-op grades nothing, so it must
+        // print no verdict at all. Without this, "contains no-op" would still
+        // pass for a run that ALSO swept and reported.
+        expect(noop, "the no-op branch graded something").not.toContain("covered locus(es)");
+      });
+
+      // 7. The NEGATIVE — the sweep shown FAILING on this path, not only
+      //    passing. Everything above it is an absence assertion plus an exit
+      //    code, and every one of them survives `process.exitCode = 1` being
+      //    deleted from the CLI.
+      await assertStringCoverageReportsAHardcodedString(root);
     },
     45 * 60_000,
   );

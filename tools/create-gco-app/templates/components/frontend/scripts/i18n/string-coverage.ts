@@ -72,9 +72,11 @@ export const STRING_COVERAGE_RULE = 'core/rules/i18n.md §2';
  * `USER_FACING_ATTRIBUTES`). Restated rather than imported because a scaffolded
  * project's `scripts/` cannot import from devkit's `packages/` — the template is
  * not a package. The two lists agreeing is what makes 5.6's "same property, two
- * levels" claim true rather than approximate; they are compared by
- * `string-coverage.unit.test.ts`, which asserts this set against the rule's own
- * documented list.
+ * levels" claim true rather than approximate, so the two FILES are read and
+ * compared — by `acceptance/tests/devkit-user-facing-attributes.unit.test.ts` in
+ * devkit, which is the only place both trees exist. `./string-coverage.unit.test.ts`
+ * pins this set alone; running inside a generated project, it has no
+ * `packages/` to compare against.
  */
 export const USER_FACING_ATTRIBUTES: readonly string[] = [
   'alt',
@@ -364,8 +366,10 @@ export function coverage(input: CoverageInput): StringCoverageReport {
       reason:
         `this <meta> is in neither COPY_BEARING_META nor NON_COPY_META in ` +
         '`scripts/i18n/string-coverage.ts`, so the sweep does not know whether its content is ' +
-        'prose a reader sees or a machine value. Classify it in one bucket or the other — ' +
-        'leaving it unclassified is how a new copy-bearing metadata surface goes ungraded',
+        'prose a reader sees or a machine value. Classify it in one bucket or the other — or, ' +
+        'where it carries no `name`, `property`, `itemprop` or `http-equiv` to be classified ' +
+        'BY, give it one, because a <meta content> keyed by nothing renders nowhere. Leaving ' +
+        'it unclassified is how a new copy-bearing metadata surface goes ungraded',
     });
   }
 

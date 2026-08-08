@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { scanPseudoDocuments } from './string-coverage-scan.ts';
+import { scanPseudoDocuments, UNKEYED_META } from './string-coverage-scan.ts';
 import type { AllowlistEntry } from './string-coverage.ts';
 
 const TAG = 'en-XA';
@@ -201,15 +201,57 @@ describe('the <meta> classification, and its completeness alarm', () => {
     expect(result.metasNonCopy).toBe(0);
   });
 
-  it('ignores a <meta> with no content and one with no name', async () => {
+  it('classifies by `itemprop` when there is no name or property', async () => {
+    // Microdata metadata IS copy — `itemprop="name"` is a title. Keying only on
+    // `name`/`property` let a whole vocabulary through without the alarm firing.
     const result = await scan({
       'en-XA/index.html': page(
-        '<title>[Ţ ·]</title><meta charset="utf-8"><meta content="orphan">',
+        '<title>[Ţ ·]</title><meta itemprop="dateModified" content="2026-08-08">',
         '<p>[Ƀ ·]</p>',
       ),
     });
+    expect(result.metasSeen).toBe(1);
+    expect(result.unclassifiedMetas).toEqual([
+      { file: 'en-XA/index.html', name: 'dateModified', content: '2026-08-08' },
+    ]);
+  });
+
+  it('counts a pragma directive as machine, and needs no bucket entry for it', async () => {
+    // `http-equiv` is an HTTP response header in element form — machine by
+    // specification. Reporting it would demand a bucket entry per header name.
+    const result = await scan({
+      'en-XA/index.html': page(
+        '<title>[Ţ ·]</title><meta http-equiv="content-security-policy" content="default-src \'self\'">',
+        '<p>[Ƀ ·]</p>',
+      ),
+    });
+    expect(result.metasSeen).toBe(1);
+    expect(result.metasNonCopy).toBe(1);
+    expect(result.unclassifiedMetas).toEqual([]);
+  });
+
+  it('does not count a <meta> that carries no content at all', async () => {
+    const result = await scan({
+      'en-XA/index.html': page('<title>[Ţ ·]</title><meta charset="utf-8">', '<p>[Ƀ ·]</p>'),
+    });
     expect(result.metasSeen).toBe(0);
     expect(result.unclassifiedMetas).toEqual([]);
+  });
+
+  it('REPORTS a <meta content> keyed by nothing, rather than skipping it', async () => {
+    // The alarm's claim is about every `<meta>` carrying `content`. This one
+    // has a value and no key to classify it by, and it used to `continue`
+    // BEFORE `metasSeen` was incremented — invisible in the counts and in the
+    // findings alike.
+    const result = await scan({
+      'en-XA/index.html': page('<title>[Ţ ·]</title><meta content="orphan">', '<p>[Ƀ ·]</p>'),
+    });
+    expect(result.metasSeen).toBe(1);
+    expect(result.metasCopyBearing).toBe(0);
+    expect(result.metasNonCopy).toBe(0);
+    expect(result.unclassifiedMetas).toEqual([
+      { file: 'en-XA/index.html', name: UNKEYED_META, content: 'orphan' },
+    ]);
   });
 });
 

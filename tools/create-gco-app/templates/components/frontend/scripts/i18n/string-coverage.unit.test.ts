@@ -82,10 +82,11 @@ describe('the bracket residue', () => {
 });
 
 describe('the covered-surface classification', () => {
-  it("matches `no-hardcoded-user-string`'s attribute set exactly", () => {
-    // 5.6's "the same property at two levels" is only true if the two sets are
-    // the same set. The rule's own list is documented at
-    // `packages/eslint-rules/src/plugin/rules/no-hardcoded-user-string.ts`.
+  it('is the five attributes the rule names, pinned here as a literal', () => {
+    // This is a pin on THIS set, not a comparison: the rule lives in
+    // `packages/eslint-rules`, which does not exist in a generated project,
+    // where this file also runs. The cross-file comparison is devkit-side, at
+    // `acceptance/tests/devkit-user-facing-attributes.unit.test.ts`.
     expect([...USER_FACING_ATTRIBUTES].sort()).toEqual([
       'alt',
       'aria-label',

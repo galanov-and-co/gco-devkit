@@ -55,8 +55,14 @@ import { PSEUDO_PADDING_RATIO } from '../../scripts/i18n/pseudo-transform.ts';
  * nothing here to catch, and a run that inflated NOTHING is indistinguishable
  * from a run that inflated everything and found no defect.
  *
- * The gate therefore reports the node count it inflated and the element count it
- * measured, and FAILS when either is zero.
+ * The gate therefore reports the node count it visited, the CHARACTER count it
+ * actually added, and the element count it measured, and FAILS when any of the
+ * three is zero.
+ *
+ * The character count is not redundant with the node count, and dropping it
+ * reopens the hole: the node count is taken BEFORE the padding is appended, so a
+ * padding ratio of zero visits every node, appends nothing, and reports the same
+ * node count as a working run.
  *
  * ## The opt-out, for legitimately clipped decorative elements
  *
@@ -339,6 +345,14 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
   expect(
     result.inflatedNodes,
     `${summary} — inflated NOTHING, so nothing below was tested`,
+  ).toBeGreaterThan(0);
+  // `inflatedNodes` is counted BEFORE the padding is appended, so it survives a
+  // ratio of zero: the loop still visits every target, appends the empty string,
+  // and reports the same node count. That is the exact state this precondition
+  // exists to catch, and only the character count can see it.
+  expect(
+    result.addedCharacters,
+    `${summary} — visited ${result.inflatedNodes} text node(s) and added NO characters, so every assertion below graded the page at its original length`,
   ).toBeGreaterThan(0);
   expect(
     result.measuredElements,

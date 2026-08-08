@@ -38,6 +38,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
+import { distConsumingScripts } from '../harness/dist-consumers.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
 
@@ -204,20 +205,38 @@ describe.each(GUARDED_STEPS)(
 );
 
 /**
- * The leak sweep grades a BUILD, so its job has to have one — and it has to be
- * the same build every other artifact gate graded, or the sweep is a statement
- * about a `dist/` nobody else saw.
- *
- * Both halves are asserted from the workflow rather than restated: the artifact
- * name the sweep's job downloads, and the set of artifact names every other
- * dist-consuming job downloads. A rename on either side fails here.
+ * The frontend template's `scripts` block, read as TEXT for the reason the
+ * mapping test above gives: `package.json.eta` is an Eta template, and a future
+ * control block in it would turn a `JSON.parse` here into a failure about the
+ * wrong thing.
  */
-describe('the leak sweep’s dist', () => {
+function frontendScripts(template: string): Record<string, string> {
+  const scripts: Record<string, string> = {};
+  for (const [, name, command] of template.matchAll(/"([\w:-]+)":\s*"([^"\n]*)"/gu)) {
+    if (!Object.hasOwn(scripts, name!)) scripts[name!] = command!;
+  }
+  return scripts;
+}
+
+/**
+ * Both sweeps grade a BUILD, so their job has to have one — and it has to be the
+ * same build every other artifact gate graded, or a sweep is a statement about a
+ * `dist/` nobody else saw.
+ *
+ * Everything here is asserted from the workflow rather than restated: the
+ * artifact name the job downloads, the set of artifact names every other
+ * dist-consuming job downloads, and which of the job's own steps read that
+ * artifact. A rename on either side, or a dist reader landing in the wrong
+ * place, fails here.
+ */
+describe('the downloaded dist artifact, and the steps that read it', () => {
   const DIST_ARTIFACT = 'frontend-dist-${{ needs.setup.outputs.artifact-suffix }}';
 
   interface DownloadStep {
     name?: string;
     uses?: string;
+    /** Present on the check steps this job also carries — see the ordering test. */
+    run?: string;
     with?: { name?: string; path?: string };
   }
 
@@ -246,10 +265,17 @@ describe('the leak sweep’s dist', () => {
     expect(distDownloads.map((entry) => entry.job)).toContain('lint_checks');
   });
 
-  it('lands AFTER every step that lints the working tree', async () => {
+  it('EVERY dist-reading step lands after the download, and after every tree lint', async () => {
     // `format:check` and `lint:code` run over the tree. Materializing `dist/`
     // in front of them puts built output under gates that have never had to
     // ignore it — a failure that would look like a template defect.
+    //
+    // The dist READERS are derived, not listed. This assertion named only the
+    // leak sweep, and the string-coverage sweep — the second reader of the same
+    // downloaded artifact — was added to the job with nothing asserting where
+    // it landed. The membership rule and its scope live in
+    // `harness/dist-consumers.ts`; here it is applied to the SCRIPT each step
+    // hands over to, read out of the workflow rather than restated.
     const steps = (await jobs())['lint_checks']?.steps ?? [];
     const names = steps.map((step) => step.name ?? '');
     const download = names.findIndex(
@@ -257,10 +283,54 @@ describe('the leak sweep’s dist', () => {
         name === 'Download dist artifact' &&
         (steps[index]?.with?.path ?? '').endsWith('/dist'),
     );
-    const sweep = names.indexOf('Pseudo-locale leak sweep');
-
     expect(download).toBeGreaterThanOrEqual(0);
-    expect(sweep).toBeGreaterThan(download);
+
+    const frontendTemplate = path.join(PACKAGE_ROOT, 'templates/components/frontend');
+    const scripts = frontendScripts(
+      await readFile(path.join(frontendTemplate, 'package.json.eta'), 'utf-8'),
+    );
+    // Every `pnpm run <script>` the job hands over to, in step order.
+    const invoked = steps.map((step) => /pnpm run ([\w:-]+)/.exec(step.run ?? '')?.[1] ?? '');
+    const scan = await distConsumingScripts(
+      scripts,
+      invoked.filter((name) => name !== ''),
+      async (modulePath) => {
+        try {
+          return await readFile(path.join(frontendTemplate, modulePath), 'utf-8');
+        } catch {
+          return undefined;
+        }
+      },
+    );
+
+    // Denominators. Non-empty, and DISCRIMINATING: this job also runs scripts
+    // that never touch `dist/`, so a rule reporting all of them would satisfy
+    // the loop below while asserting nothing.
+    expect(
+      scan.consumers.length,
+      `no dist reader among the scripts lint_checks runs: ${scan.examined.join(', ')}`,
+    ).toBeGreaterThan(1);
+    expect(
+      scan.examined.length,
+      `every script lint_checks runs was called a dist reader: ${scan.examined.join(', ')}`,
+    ).toBeGreaterThan(scan.consumers.length);
+    // A FLOOR, not the membership: both sweeps read the downloaded artifact
+    // today, so a rule that silently stopped matching must fail here rather
+    // than pass over an empty set. A third reader needs no edit to this line.
+    for (const known of ['i18n:leak-sweep', 'i18n:string-coverage']) {
+      expect(
+        scan.consumers,
+        `the derivation stopped recognising \`${known}\` as a dist reader`,
+      ).toContain(known);
+    }
+
+    for (const consumer of scan.consumers) {
+      const at = invoked.indexOf(consumer);
+      expect(
+        at,
+        `\`${consumer}\` reads dist/ and must run after it is downloaded (${names[at] ?? consumer})`,
+      ).toBeGreaterThan(download);
+    }
     for (const lintStep of ['Format check', 'Code lint', 'TypeScript check']) {
       expect(names.indexOf(lintStep), `${lintStep} runs before dist is materialized`).toBeLessThan(
         download,
