@@ -1,10 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { resolveLocaleFlags } from './locales.js';
-import { DEFAULT_I18N } from '../manifest/read.js';
+import { checkPseudoLocaleBounds } from './pseudo-locale.js';
+
+/**
+ * Written out rather than imported from `pseudo-locale.ts`. Every expectation
+ * below would otherwise read the constant the code under test composes the tag
+ * from, and a mutation that changed it would move both sides together.
+ */
+const PSEUDO = 'en-XA';
 
 describe('resolveLocaleFlags — defaults', () => {
-  it('returns the single-locale default when neither flag is given', () => {
-    expect(resolveLocaleFlags({})).toEqual(DEFAULT_I18N);
+  it('returns the default declaration when neither flag is given', () => {
+    expect(resolveLocaleFlags({})).toEqual({
+      defaultLocale: 'en',
+      locales: ['en', PSEUDO],
+    });
   });
 
   it('makes a lone --default-locale the only locale', () => {
@@ -24,13 +34,22 @@ describe('resolveLocaleFlags — defaults', () => {
   it('preserves the order the --locale flags were passed in', () => {
     expect(
       resolveLocaleFlags({ defaultLocale: 'en', locales: ['pt-BR', 'en', 'de'] }).locales,
-    ).toEqual(['pt-BR', 'en', 'de']);
+    ).toEqual(['pt-BR', 'en', 'de', PSEUDO]);
   });
 });
 
 describe('resolveLocaleFlags — BCP 47 validation', () => {
-  it.each(['en', 'de', 'pt-BR', 'de-CH', 'zh-Hant-TW'])('accepts %s', (tag) => {
-    expect(resolveLocaleFlags({ locales: [tag] }).locales).toEqual([tag]);
+  // The expected list is spelled out per tag rather than derived, because the
+  // pseudo-locale rides on `en` and on nothing else: a lone `de` resolves a `de`
+  // default, which §1's bounds refuse to pair with `en-XA`.
+  it.each([
+    ['en', ['en', PSEUDO]],
+    ['de', ['de']],
+    ['pt-BR', ['pt-BR']],
+    ['de-CH', ['de-CH']],
+    ['zh-Hant-TW', ['zh-Hant-TW']],
+  ])('accepts %s', (tag, expected) => {
+    expect(resolveLocaleFlags({ locales: [tag] }).locales).toEqual(expected);
   });
 
   it('canonicalizes casing so a tag has one spelling in the manifest', () => {
@@ -146,7 +165,75 @@ describe('resolveLocaleFlags — the pseudo-locale is not requestable', () => {
   it.each(['pt-BR', 'de-CH', 'en-US', 'zh-Hant-TW'])('still accepts the market locale %s', (tag) => {
     expect(resolveLocaleFlags({ locales: ['en', tag] })).toEqual({
       defaultLocale: 'en',
-      locales: ['en', tag],
+      locales: ['en', tag, PSEUDO],
     });
+  });
+});
+
+/**
+ * The scaffolder is what declares the pseudo-locale, and `resolveLocaleFlags` is
+ * where it does it — every one of its four return paths produces a declaration
+ * the scaffolder authored.
+ *
+ * Two bounds carry the whole design and each is asserted on its own:
+ *
+ *  - **(a) Only an `en` default gets one.** A non-`en` default is existing,
+ *    supported behaviour; it must keep scaffolding and must gain no
+ *    pseudo-locale, or the manifest it writes is one §1, the T1 guard and
+ *    `gco-doctor` all reject.
+ *  - **(c) Appended, never prepended.** Negotiation takes the FIRST
+ *    language-subtag match in declaration order, so `en-XA` ahead of `en` would
+ *    send every `en-*` header to the pseudo-locale. Order — not the default
+ *    bound — is what makes the common case safe.
+ */
+describe('resolveLocaleFlags — the pseudo-locale is emitted, bounded', () => {
+  /** Every return path, with the declaration each produces. */
+  const PATHS: readonly (readonly [string, Parameters<typeof resolveLocaleFlags>[0]])[] = [
+    ['neither flag', {}],
+    ['--locale only', { locales: ['en', 'de'] }],
+    ['--default-locale only', { defaultLocale: 'en' }],
+    ['both flags', { defaultLocale: 'en', locales: ['de', 'en'] }],
+  ];
+
+  it.each(PATHS)('%s: an `en` default gets the pseudo-locale, LAST', (_label, flags) => {
+    const resolved = resolveLocaleFlags(flags);
+    expect(resolved.defaultLocale).toBe('en');
+    expect(resolved.locales.at(-1)).toBe(PSEUDO);
+    // Appended after the default, not merely last in a list that might not hold
+    // the default at all.
+    expect(resolved.locales.indexOf(PSEUDO)).toBeGreaterThan(resolved.locales.indexOf('en'));
+    expect(resolved.locales.filter((tag) => tag === PSEUDO)).toHaveLength(1);
+  });
+
+  it('emits from all four paths — the denominator for the table above', () => {
+    expect(PATHS).toHaveLength(4);
+    expect(PATHS.every(([, flags]) => resolveLocaleFlags(flags).locales.includes(PSEUDO))).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['a lone non-`en` --default-locale', { defaultLocale: 'de' }],
+    ['a --locale list whose first entry is not `en`', { locales: ['de', 'en'] }],
+    ['both flags with a non-`en` default', { defaultLocale: 'de', locales: ['en', 'de'] }],
+  ])('%s scaffolds and gets NO pseudo-locale', (_label, flags) => {
+    const resolved = resolveLocaleFlags(flags);
+    expect(resolved.defaultLocale).not.toBe('en');
+    expect(resolved.locales).not.toContain(PSEUDO);
+    // Denominator: a path that threw would satisfy `not.toContain` vacuously if
+    // it were wrapped, and would fail the run here instead — which is the point.
+    expect(resolved.locales.length).toBeGreaterThan(0);
+  });
+
+  // The emission gate IS `checkPseudoLocaleBounds`, so this cannot drift from
+  // §1: any declaration the resolver produces is one the bounds accept.
+  const BOUNDS_TABLE: readonly (readonly [string, Parameters<typeof resolveLocaleFlags>[0]])[] = [
+    ...PATHS,
+    ['non-`en` default', { defaultLocale: 'de' }],
+    ['three markets, `en` default', { defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] }],
+  ];
+
+  it.each(BOUNDS_TABLE)('%s: the declaration satisfies §1’s bounds', (_label, flags) => {
+    expect(checkPseudoLocaleBounds(resolveLocaleFlags(flags))).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@
     "i18n:pseudo:check": "tsx scripts/i18n/pseudo-catalog-cli.ts --check",
     "i18n:leak-sweep": "tsx scripts/i18n/leak-sweep-cli.ts",
     "i18n:string-coverage": "tsx scripts/i18n/string-coverage-cli.ts",
+    "i18n:pseudo:status": "tsx scripts/i18n/pseudo-status-cli.ts",
     "prepare": "pnpm i18n:compile",
     "dev": "dotenv -- astro dev",
     "build": "dotenv -- astro build",
@@ -43,7 +44,7 @@
     "seo:check": "tsx scripts/seo/seo-validation-cli.ts",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm i18n:pseudo:check && pnpm test:all && pnpm build && pnpm i18n:leak-sweep && pnpm i18n:string-coverage && pnpm performance:page-weight"
+    "quality:local": "pnpm format:check && pnpm lint:all && pnpm i18n:pseudo:status && pnpm i18n:pseudo:check && pnpm test:all && pnpm build && pnpm i18n:leak-sweep && pnpm i18n:string-coverage && pnpm performance:page-weight"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",

@@ -58,6 +58,20 @@ const SANCTIONED_PSEUDO_REGION = 'XA';
 const PSEUDO_LOCALE_DEFAULT = 'en';
 
 /**
+ * The one pseudo-locale tag a scaffolded project declares.
+ *
+ * COMPOSED from the two bounds above rather than written out, so a declaration
+ * built with it satisfies §1's region bound and its default-locale bound by
+ * construction — the alternative is a third literal that can drift from either.
+ *
+ * Both packages read it, which is why it lives in the byte-duplicated file
+ * rather than in one of them: `create-gco-app` appends it to the declaration a
+ * scaffold emits, and `gco-doctor` recognizes the resulting declaration as the
+ * one a fresh scaffold produces.
+ */
+export const PSEUDO_LOCALE_TAG = `${PSEUDO_LOCALE_DEFAULT}-${SANCTIONED_PSEUDO_REGION}`;
+
+/**
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
  *
@@ -79,13 +93,10 @@ export function isPseudoLocale(tag: string): boolean {
  * `core/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
  * derive from.
  *
- * It has no caller in this package yet: the surfaces that narrow are the
- * scaffolder's render-time locale lists and `gco-doctor`'s mobile comparisons,
- * neither of which exists at this point. It lives here rather than arriving with
- * its first caller because the copies are held BYTE-identical — adding an export
- * later is a two-package edit and a release, and the gate that keeps them honest
- * is cheaper to satisfy once. It is covered by the parity gates' verdict table
- * so it is not shipped untested.
+ * Both packages call it: the scaffolder narrows its render-time locale lists
+ * with it, and `gco-doctor` resolves the mobile surfaces' expected list from it.
+ * It is covered by the parity gates' verdict table, so the narrowing and the
+ * predicate cannot disagree.
  */
 export function userFacingLocales(locales: readonly string[]): string[] {
   return locales.filter((tag) => !isPseudoLocale(tag));

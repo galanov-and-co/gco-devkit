@@ -23,8 +23,12 @@
  * carrying both component types, rather than two files that could each be true
  * of a different project shape.
  *
- * Render-only (no install). The pseudo-locale is SEEDED through `createProject`'s
- * explicit `i18n` option; no scaffold declares one by default yet.
+ * Render-only (no install). Three scaffolds, and the difference between them is
+ * the whole point: two SEED the pseudo-locale through `createProject`'s explicit
+ * `i18n` option (so both component types are present in one project), one opts
+ * OUT with an explicit `['en']`, and one seeds NOTHING — that last is what a
+ * `gco create` with no locale flags produces, and it declares the pseudo-locale
+ * itself.
  */
 
 import { existsSync } from 'node:fs';
@@ -81,6 +85,7 @@ function messages(raw: string): Record<string, string> {
 describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [T1]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
   let unseeded: GeneratedScaffold;
+  let defaulted: GeneratedScaffold;
 
   beforeAll(async () => {
     scaffolds.set(
@@ -91,11 +96,22 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
       'add',
       await generateViaAdd(SCENARIO, { generateLockfile: false, i18n: SEEDED_I18N }),
     );
-    unseeded = await generateViaCreate(getScenario('frontend-only'), { generateLockfile: false });
+    // The control declares `['en']` EXPLICITLY. Omitting `i18n` no longer means
+    // "no pseudo-locale" — an absent block is the scaffolder's own default,
+    // which now carries one — so the opt-out is passing a block that does not.
+    unseeded = await generateViaCreate(getScenario('frontend-only'), {
+      generateLockfile: false,
+      i18n: { defaultLocale: 'en', locales: ['en'] },
+    });
+    // And the other side of the same coin: NOTHING seeded, so the declaration is
+    // whatever the scaffolder emits on its own.
+    defaulted = await generateViaCreate(getScenario('frontend-only'), {
+      generateLockfile: false,
+    });
   }, 900_000);
 
   afterAll(async () => {
-    for (const scaffold of [...scaffolds.values(), unseeded]) {
+    for (const scaffold of [...scaffolds.values(), unseeded, defaulted]) {
       await cleanupDir(scaffold.scenarioDir);
     }
   });
@@ -230,10 +246,26 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
     });
   }
 
+  it('a DEFAULT scaffold — nothing seeded — declares and emits the pseudo catalog', async () => {
+    // The assertions above all run against a SEEDED manifest, so none of them
+    // would notice the scaffolder having stopped emitting the declaration.
+    const spec = JSON.parse(
+      await readFile(path.join(defaulted.projectDir, '.gco.spec.json'), 'utf-8'),
+    ) as { i18n: { defaultLocale: string; locales: string[] } };
+    expect(spec.i18n).toEqual({ defaultLocale: DEFAULT_LOCALE, locales: [DEFAULT_LOCALE, PSEUDO] });
+
+    const messages = path.join(defaulted.projectDir, 'frontend', 'main', 'messages');
+    const original = await readFile(path.join(messages, `${DEFAULT_LOCALE}.json`), 'utf-8');
+    const pseudo = await readFile(path.join(messages, `${PSEUDO}.json`), 'utf-8');
+    // On VALUES, not on the file existing: an untransformed English copy is
+    // exactly the defect an existence check cannot see.
+    expect(pseudo).not.toBe(original);
+    expect(pseudo).toBe(pseudoLocalizeCatalogJson(original));
+  });
+
   it('a scaffold declaring no pseudo-locale emits no pseudo catalog at all', () => {
-    // The control for every assertion above: they are all about a SEEDED
-    // manifest, and none of them would notice a fan-out that emitted `en-XA`
-    // unconditionally.
+    // The opt-out control: an EXPLICIT `['en']` block. Every "no-ops when none
+    // is declared" proof in this repo rests on this shape still being reachable.
     const frontendDir = path.join(unseeded.projectDir, 'frontend', 'main', 'messages');
     expect(existsSync(path.join(frontendDir, `${DEFAULT_LOCALE}.json`))).toBe(true);
     expect(existsSync(path.join(frontendDir, `${PSEUDO}.json`))).toBe(false);

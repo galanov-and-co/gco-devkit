@@ -378,8 +378,16 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
     `${OPT_OUT_ATTRIBUTE} must carry a reason and may not be a wildcard`,
   ).toEqual([]);
   expect(result.deadOptOuts, `${OPT_OUT_ATTRIBUTE} exemptions that suppress nothing`).toEqual([]);
+  // The remedy travels with the finding. This assertion is the one a developer
+  // meets first, and "containers that break under longer text" names the defect
+  // without saying what to do about it.
   expect(
     result.findings,
-    `containers that break under ${Math.round(PSEUDO_PADDING_RATIO * 100)}% longer text`,
+    `containers that break under ${Math.round(PSEUDO_PADDING_RATIO * 100)}% longer text. ` +
+      `Each finding names the element and its measured overflow. Fix the CONTAINER — let the ` +
+      `text wrap, drop a fixed width or height, add \`min-width: 0\` to a flex child — rather ` +
+      `than shortening the copy, which only moves the cliff. When the element is decorative and ` +
+      `is MEANT to clip, exempt it with \`${OPT_OUT_ATTRIBUTE}="<reason>"\`; an exemption that ` +
+      `suppresses nothing fails above. See the project README, "Locales and the pseudo-locale"`,
   ).toEqual([]);
 });

@@ -75,6 +75,25 @@
 export const PSEUDO_LEAK_RULE = 'core/rules/i18n.md §3';
 
 /**
+ * What to DO about each failing status, printed with the report.
+ *
+ * A gate that reports a defect and not its remedy makes every reader rediscover
+ * the fix, and the two statuses here need opposite ones: `leaked` is a filter
+ * that stopped filtering, `unproven` is a build that never carried the thing
+ * being looked for. Telling a reader with an unproven build to go narrowing
+ * locale arguments would send them hunting a defect that is not there.
+ */
+export const LEAK_REMEDIES: Readonly<Record<'leaked' | 'unproven', string>> = {
+  leaked:
+    'each finding names the file, element and value. A leak is a locale list that was not ' +
+    'narrowed: pass USER_FACING_LOCALES rather than LOCALES at that argument, or exclude the ' +
+    'route from that surface. See the project README, "Locales and the pseudo-locale"',
+  unproven:
+    'the build carried no transformed pseudo page, so a clean result here would mean nothing. ' +
+    'Run `pnpm i18n:pseudo && pnpm build`, then re-run `pnpm i18n:leak-sweep`',
+};
+
+/**
  * Where a reference sits, as far as this predicate is concerned.
  *
  * `alternate` is the crawler-facing discovery surface — `hreflang` in any
@@ -536,5 +555,8 @@ export function formatReport(report: LeakSweepReport): string {
       `    ${finding.reason}`,
     );
   }
+  // The remedy rides on the FORMATTED report rather than on `report.message`,
+  // which callers parse.
+  if (report.status !== 'clean') lines.push(`  \u2192 ${LEAK_REMEDIES[report.status]}`);
   return lines.join('\n');
 }

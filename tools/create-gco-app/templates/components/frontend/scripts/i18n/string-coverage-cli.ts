@@ -67,6 +67,7 @@ import { MANIFEST_FILENAME, planFor, readDeclaration } from './pseudo-catalog.ts
 import { STRING_COVERAGE_ALLOWLIST } from './string-coverage-allowlist.ts';
 import { scanPseudoDocuments } from './string-coverage-scan.ts';
 import { coverage, formatReport, validateAllowlist } from './string-coverage.ts';
+import { isPseudoLocale } from '../../src/i18n/locale-choices.ts';
 import { COMPONENT_ROOT } from '../../src/locale-router.ts';
 import { detectFrontendMode } from '../frontend-mode.ts';
 
@@ -125,6 +126,11 @@ try {
         metasCopyBearing: scan.metasCopyBearing,
         metasNonCopy: scan.metasNonCopy,
         allowlist: STRING_COVERAGE_ALLOWLIST,
+        // From the DECLARATION, not from the page: an allowlist entry whose
+        // surface is conditional on the project's shape must be judged against
+        // the same fact the surface's own mount guard reads, or "the element is
+        // absent" and "the entry is dead" become the same statement.
+        userFacingLocales: declaration.locales.filter((tag) => !isPseudoLocale(tag)).length,
       });
 
       const stream = report.status === 'clean' ? process.stdout : process.stderr;

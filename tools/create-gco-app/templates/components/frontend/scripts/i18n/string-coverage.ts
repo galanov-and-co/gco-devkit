@@ -65,6 +65,26 @@
 export const STRING_COVERAGE_RULE = 'core/rules/i18n.md §2';
 
 /**
+ * What to DO about each failing status, printed with the report.
+ *
+ * The two need opposite remedies for the same reason the leak sweep's do:
+ * `uncovered` is a string that never reached the catalog, `unproven` is a build
+ * that carried no transformed catalog for the sweep to grade at all.
+ */
+export const COVERAGE_REMEDIES: Readonly<Record<'uncovered' | 'unproven', string>> = {
+  uncovered:
+    'each finding names the file, element and value. An `uncovered` locus is a string that ' +
+    'never reached the catalog: move it into messages/<default>.json and render it through ' +
+    'the message runtime — or, when it is legitimately not catalog-sourced, add an entry with ' +
+    'a reason to scripts/i18n/string-coverage-allowlist.ts. A `dead-entry` finding is the ' +
+    'reverse: an allowlist entry that matched nothing, so delete it. See the project README, ' +
+    '"Locales and the pseudo-locale"',
+  unproven:
+    'the build carried no transformed pseudo page, so a clean result here would mean nothing. ' +
+    'Run `pnpm i18n:pseudo && pnpm build`, then re-run `pnpm i18n:string-coverage`',
+};
+
+/**
  * The five attributes `core/rules/i18n.md` §2 calls user-facing.
  *
  * Byte-for-byte the set `local/no-hardcoded-user-string` enforces at source
@@ -160,6 +180,27 @@ export interface UnclassifiedMeta {
   readonly content: string;
 }
 
+/**
+ * A structural precondition an allowlist entry can depend on.
+ *
+ * **One member, deliberately.** This is not a general escape hatch from the
+ * dead-entry check — it exists because exactly one exempted surface is
+ * CONDITIONAL on the project's shape rather than always present, and on the
+ * projects where it is absent the entry is inapplicable rather than dead.
+ *
+ * `locale-switcher`: the switcher is mounted only when the project declares MORE
+ * THAN ONE user-facing locale (`src/pages/<default>/index.astro`'s scaffold-time
+ * mount guard, which exists so a single-market project does not pay 2.2 kB for a
+ * one-option control). A DEFAULT scaffold declares one market locale plus the
+ * pseudo-locale, so it mounts no switcher and emits no `a[hreflang]` endonym —
+ * and an entry exempting endonyms would be reported DEAD on every new project.
+ *
+ * The precondition is resolved from the DECLARATION, the same fact the mount
+ * guard reads — never from "did the element turn up", which would be circular
+ * and would silence a genuinely dead entry.
+ */
+export type AllowlistPrecondition = 'locale-switcher';
+
 /** One entry in the committed allowlist. */
 export interface AllowlistEntry {
   /**
@@ -179,6 +220,12 @@ export interface AllowlistEntry {
    * strings someone silenced.
    */
   readonly reason: string;
+  /**
+   * A structural condition without which the exempted surface does not exist on
+   * this project. When it is unmet the entry is INAPPLICABLE: not counted live,
+   * and not reported dead.
+   */
+  readonly requires?: AllowlistPrecondition;
 }
 
 /** One thing wrong. `dead-entry` and `unclassified-meta` are gate defects, not page defects. */
@@ -211,6 +258,10 @@ export interface CoverageCounts {
   /** Allowlist entries declared, and how many matched at least one locus. */
   readonly allowlistEntries: number;
   readonly allowlistMatched: number;
+  /** Of those, entries whose precondition is unmet on this project. */
+  readonly allowlistInapplicable: number;
+  /** User-facing locales declared — what the `locale-switcher` precondition reads. */
+  readonly userFacingLocales: number;
 }
 
 export interface StringCoverageReport {
@@ -296,6 +347,17 @@ export interface CoverageInput {
   readonly metasCopyBearing: number;
   readonly metasNonCopy: number;
   readonly allowlist: readonly AllowlistEntry[];
+  /**
+   * How many USER-FACING locales the project declares — the declared list minus
+   * the pseudo-locale. Read only by the `locale-switcher` precondition, and read
+   * from the declaration rather than from the page.
+   */
+  readonly userFacingLocales: number;
+}
+
+/** True when a project of this shape does not carry the surface the entry exempts. */
+function preconditionUnmet(entry: AllowlistEntry, input: CoverageInput): boolean {
+  return entry.requires === 'locale-switcher' && input.userFacingLocales < 2;
 }
 
 /** Run the property over the graded tree. */
@@ -342,6 +404,9 @@ export function coverage(input: CoverageInput): StringCoverageReport {
   // sound" without a page in front of it can only re-read the file.
   input.allowlist.forEach((entry, index) => {
     if (matchedEntries.has(index)) return;
+    // Inapplicable, not dead: the surface this entry exempts does not exist on a
+    // project of this shape, so its absence says nothing about the entry.
+    if (preconditionUnmet(entry, input)) return;
     findings.push({
       kind: 'dead-entry',
       file: '(allowlist)',
@@ -385,6 +450,9 @@ export function coverage(input: CoverageInput): StringCoverageReport {
     metasNonCopy: input.metasNonCopy,
     allowlistEntries: input.allowlist.length,
     allowlistMatched: matchedEntries.size,
+    allowlistInapplicable: input.allowlist.filter((entry) => preconditionUnmet(entry, input))
+      .length,
+    userFacingLocales: input.userFacingLocales,
   };
 
   // SELF-PROOF FIRST (5.7). Every assertion above is an absence assertion, and a
@@ -449,7 +517,9 @@ function describe(counts: CoverageCounts): string {
     `${counts.lociByKind.meta} meta, ${counts.lociByKind['json-ld']} json-ld) across ` +
     `${counts.pseudoDocuments} pseudo document(s) of ${counts.documents} swept; ` +
     `${counts.bracketed} bracketed, ${counts.allowlisted} allowlisted ` +
-    `(${counts.allowlistMatched}/${counts.allowlistEntries} entries live); ` +
+    `(${counts.allowlistMatched}/${counts.allowlistEntries} entries live, ` +
+    `${counts.allowlistInapplicable} inapplicable at ${counts.userFacingLocales} ` +
+    `user-facing locale(s)); ` +
     `${counts.metasSeen} <meta content> seen (${counts.metasCopyBearing} copy-bearing, ` +
     `${counts.metasNonCopy} machine)`
   );
@@ -465,5 +535,8 @@ export function formatReport(report: StringCoverageReport): string {
       `    ${finding.reason}`,
     );
   }
+  // The remedy rides on the FORMATTED report rather than on `report.message`,
+  // which callers parse.
+  if (report.status !== 'clean') lines.push(`  \u2192 ${COVERAGE_REMEDIES[report.status]}`);
   return lines.join('\n');
 }

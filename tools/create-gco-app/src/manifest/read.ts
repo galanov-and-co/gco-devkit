@@ -36,8 +36,18 @@ export interface I18nConfig {
 }
 
 /**
- * The declaration every project scaffolds with. There is no i18n-less mode: a
- * single-locale project is the degenerate multi-locale one.
+ * The MARKET-locale floor: one locale, `en`. There is no i18n-less mode — a
+ * single-market project is the degenerate multi-market one.
+ *
+ * Two consumers, and the difference between them is why this is not simply "what
+ * a scaffold declares":
+ *
+ *  - `readI18n` back-fills it into a manifest written before the i18n contract,
+ *    which has no `i18n` block at all. Such a project has one catalog and no
+ *    pseudo-locale machinery, so the back-fill must stay exactly this.
+ *  - `resolveLocaleFlags` builds a SCAFFOLDED declaration on top of it, and that
+ *    one also carries the pseudo-locale. A fresh scaffold therefore declares
+ *    `['en', 'en-XA']`, which is not this value.
  */
 export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
 

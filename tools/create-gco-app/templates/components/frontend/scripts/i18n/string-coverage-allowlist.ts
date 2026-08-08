@@ -174,6 +174,11 @@ export const STRING_COVERAGE_ALLOWLIST: readonly AllowlistEntry[] = [
   {
     selector: 'a[hreflang]',
     attribute: '#text',
+    // The switcher is mounted only above one user-facing locale, so on a DEFAULT
+    // scaffold — one market plus the pseudo-locale — this surface does not exist
+    // and the entry is INAPPLICABLE rather than dead. Without this, the sweep
+    // reports a dead entry and exits 1 on every new project.
+    requires: 'locale-switcher',
     reason:
       'locale endonyms in the switcher — `English`, `Deutsch`. Each is deliberately written in ' +
       'ITS OWN language, so it is the same string in every catalog and belongs in none: ' +

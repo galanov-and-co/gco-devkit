@@ -332,6 +332,32 @@ jobs:
           fi
           pnpm run i18n:pseudo:check
 
+      # Pseudo-locale gate STATUS — the same layer-1 guard, for a report rather
+      # than a gate.
+      #
+      # Three of the pseudo-locale gates read `i18n.locales` and no-op when it
+      # declares no pseudo-locale, so ONE edit to `.gco.spec.json` switches three
+      # checks off at once with every job still green. This step is what refuses
+      # that silently: it prints each gate's armed/disarmed/inapplicable state and
+      # exits 1 when a gate APPLIES to the project and is not wired.
+      #
+      # It carries layer 1 and NOT layer 2, and the asymmetry is deliberate. A
+      # script-level "no pseudo-locale declared" no-op would disarm the report on
+      # exactly the projects whose declaration is the thing worth reporting — and
+      # two of the gates it covers (the layout inflation assertion, the transform
+      # property tests) are locale-independent and grade a project that declares
+      # none. Its no-declaration behaviour is a REPORT, not a skip.
+      #
+      # It reads no `dist/`, so it belongs here rather than after the artifact
+      # download. See the drift check above for why the body opens with `if [ `.
+      - name: Pseudo-locale gate status
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:pseudo:status']")" != "true" ]; then
+            echo "i18n:pseudo:status — SKIPPED: this project declares no \`i18n:pseudo:status\` script — typically one scaffolded before the pseudo-locale gate status report existed, or one that removed the script deliberately."
+            exit 0
+          fi
+          pnpm run i18n:pseudo:status
+
       # Gated on the `svelte` input (default true): Svelte is the primary island
       # provider, so callers run this step by default. A React-only frontend with
       # no Svelte toolchain opts out by passing `svelte: false` (see decisions.md §9).

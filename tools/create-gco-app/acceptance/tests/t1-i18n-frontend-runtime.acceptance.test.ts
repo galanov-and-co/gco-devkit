@@ -56,6 +56,7 @@ import {
   type GeneratedScaffold,
   type Scenario,
 } from '../harness/index.js';
+import { userFacingLocales } from '../../src/i18n/pseudo-locale.js';
 
 /** The locale-resolution order Paraglide is configured with. */
 const REQUIRED_STRATEGY = ['url', 'globalVariable', 'baseLocale'];
@@ -327,8 +328,16 @@ describe('T1 — the frontend message runtime is wired, in the order that works 
             label,
           );
           expect(seoConfig.defaultLocale, `${label}: SEO default locale`).toBe(defaultLocale);
+          // USER-FACING, not declared: the SEO threshold map asserts a locale is
+          // a MARKET whose copy length is calibrated separately, and a
+          // pseudo-locale is not one. Two lines above, the sitemap locale map is
+          // compared against the FULL declared list — the two surfaces take
+          // different views on purpose, and deriving both from the same list is
+          // how one of them silently stops being checked.
           expect(seoConfig.overrideLocales.sort(), `${label}: SEO locale override keys`).toEqual(
-            locales.filter((declaredLocale) => declaredLocale !== defaultLocale).sort(),
+            userFacingLocales(locales)
+              .filter((declaredLocale) => declaredLocale !== defaultLocale)
+              .sort(),
           );
 
           // Every page-level quality tool must measure the authored locale

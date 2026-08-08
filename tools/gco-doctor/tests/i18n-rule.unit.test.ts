@@ -158,6 +158,50 @@ describe('i18n rule — a consistent project', () => {
     expect(results).toEqual([]);
   });
 
+  it('passes a project declaring the SCAFFOLD default whose surfaces are not yet wired', async () => {
+    // `['en', 'en-XA']` is what a fresh scaffold emits, so this is the same
+    // not-yet-wired state as the test above and must report the same nothing.
+    // Without it every fresh scaffold's first doctor run names every unwired
+    // surface — loud about nothing.
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'en-XA'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
+    writeComponentFile(MOBILE, 'app.config.ts', 'export default {};\n');
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND, MOBILE]));
+    expect(results).toEqual([]);
+  });
+
+  it('reports an unwired surface once a MARKET locale joins the scaffold default', async () => {
+    // The carve-out's upper bound, in the direction 6.3 widens it: recognizing
+    // `['en', 'en-XA']` must not turn into recognizing "anything that starts
+    // with the default". A declared market locale is a project that has decided
+    // to ship one, and an unwired surface is then actionable.
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en', 'de', 'en-XA'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    expect(results.map((r) => r.message)).toContain(
+      'astro.config.ts i18n declares no locales, but this surface must carry en, de, en-XA',
+    );
+  });
+
+  it('does NOT recognize the scaffold default in the wrong order', async () => {
+    // The carve-out is order-sensitive, sharing `checkPseudoLocaleBounds`'
+    // ordering bound: `['en-XA', 'en']` is a declaration §1 REJECTS, so
+    // suppressing unwired reports on it would go quiet on a manifest the doctor
+    // faults two lines later. Both facts are asserted — the bound fires AND the
+    // suppression does not.
+    const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en-XA', 'en'] };
+    writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
+
+    const results = await i18nRule.run(tmpRoot, manifestWith(i18n, [FRONTEND]));
+    const messages = results.map((r) => r.message);
+    expect(messages).toContain(
+      'astro.config.ts i18n declares no locales, but this surface must carry en-XA, en',
+    );
+    expect(messages.some((m) => m.includes('before the default locale'))).toBe(true);
+  });
+
   it('reports a single NON-DEFAULT locale whose surfaces are not wired', async () => {
     // The case that pins the carve-out's boundary. The test above passes under
     // both a `locales.length === 1` predicate and a deep-equals-DEFAULT_I18N

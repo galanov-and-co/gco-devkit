@@ -33,7 +33,12 @@ export interface I18nConfig {
   locales: string[];
 }
 
-/** The declaration every project scaffolds with. */
+/**
+ * The MARKET-locale floor: one locale, `en`. It is what `readI18n` back-fills
+ * into a manifest written before the i18n contract, and the base a scaffolded
+ * declaration is built on — a fresh scaffold declares `['en', 'en-XA']`, which
+ * is NOT this value. `isTemplateDefault` accepts both.
+ */
 export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
 
 export interface GcoSpec {

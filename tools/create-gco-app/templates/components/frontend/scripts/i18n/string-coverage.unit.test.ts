@@ -17,6 +17,7 @@ import {
   USER_FACING_ATTRIBUTES,
   bracketResidue,
   coverage,
+  COVERAGE_REMEDIES,
   formatReport,
   isBracketed,
   residueHasLetters,
@@ -46,6 +47,9 @@ function input(overrides: Partial<CoverageInput> = {}): CoverageInput {
     metasCopyBearing: 1,
     metasNonCopy: 1,
     allowlist: [],
+    // Two markets: the default for these fixtures, so an entry with a
+    // `locale-switcher` precondition is APPLICABLE unless a test says otherwise.
+    userFacingLocales: 2,
     ...overrides,
   };
 }
@@ -149,6 +153,65 @@ describe('the verdict', () => {
     expect(report.findings[0]?.kind).toBe('uncovered');
     expect(formatReport(report)).toContain('p (#2)');
     expect(formatReport(report)).toContain('Contact support');
+    // The remedy rides on the formatted report — a finding without one makes
+    // every reader rediscover the fix.
+    expect(formatReport(report)).toContain(COVERAGE_REMEDIES.uncovered);
+    // Not interchangeable with the unproven one, which sends the reader to
+    // rebuild rather than to the catalog.
+    expect(formatReport(report)).not.toContain(COVERAGE_REMEDIES.unproven);
+  });
+
+  /**
+   * The precondition is the ONE escape from the dead-entry check, and it has to
+   * be tested in both directions or it becomes a way to carry a dead entry.
+   *
+   * The surface it exists for is real: the locale switcher is mounted only above
+   * one user-facing locale, so a DEFAULT scaffold — one market plus the
+   * pseudo-locale — emits no `a[hreflang]` endonym at all. Without this, the
+   * endonym entry is reported dead and the sweep exits 1 on every new project.
+   */
+  describe('an allowlist entry with an unmet precondition', () => {
+    const conditional: AllowlistEntry = {
+      selector: 'a[hreflang]',
+      attribute: '#text',
+      requires: 'locale-switcher',
+      reason: 'locale endonyms in the switcher',
+    };
+
+    it('is INAPPLICABLE, not dead, at one user-facing locale', () => {
+      const report = coverage(input({ allowlist: [conditional], userFacingLocales: 1 }));
+      expect(report.findings.filter((f) => f.kind === 'dead-entry')).toEqual([]);
+      expect(report.status).toBe('clean');
+      expect(report.counts.allowlistInapplicable).toBe(1);
+      // Reported, not silent: an entry that grades nothing must still be visible
+      // in the counts, or "inapplicable" is indistinguishable from "not there".
+      expect(formatReport(report)).toContain('1 inapplicable at 1 user-facing locale(s)');
+    });
+
+    it('is DEAD once the precondition is met and it still matches nothing', () => {
+      const report = coverage(input({ allowlist: [conditional], userFacingLocales: 2 }));
+      expect(report.findings.map((f) => f.kind)).toEqual(['dead-entry']);
+      expect(report.status).toBe('uncovered');
+      expect(report.counts.allowlistInapplicable).toBe(0);
+    });
+
+    it('does not exempt an UNCONDITIONAL entry from the dead-entry check', () => {
+      // The abuse this must not enable: dropping `requires` must leave the entry
+      // dead at one user-facing locale too.
+      const unconditional: AllowlistEntry = {
+        selector: conditional.selector,
+        attribute: conditional.attribute,
+        reason: conditional.reason,
+      };
+      const report = coverage(input({ allowlist: [unconditional], userFacingLocales: 1 }));
+      expect(report.findings.map((f) => f.kind)).toEqual(['dead-entry']);
+    });
+  });
+
+  it('prints no remedy on a clean report', () => {
+    const report = coverage(input());
+    expect(report.status).toBe('clean');
+    expect(formatReport(report)).not.toContain('\u2192');
   });
 
   it('does not report a locus an allowlist entry matched', () => {

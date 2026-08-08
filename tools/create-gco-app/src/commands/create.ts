@@ -24,7 +24,8 @@ export function registerCreate(program: Command): void {
     )
     .option(
       '--locale <tag>',
-      'BCP 47 locale the project ships (repeatable; default: en)',
+      'BCP 47 MARKET locale the project ships (repeatable; default: en — the manifest ' +
+        'additionally declares the en-XA pseudo-locale whenever the default locale is en)',
       collect,
       [],
     )

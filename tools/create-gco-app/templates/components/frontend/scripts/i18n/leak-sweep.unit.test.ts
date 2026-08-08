@@ -8,12 +8,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LEAK_REMEDIES,
   classifyIndexability,
   classifyReference,
   classifySelfReference,
   isSelfReference,
   localeTagPattern,
   namesPseudoTag,
+  formatReport,
   openGraphForm,
   sweep,
   type LocaleReference,
@@ -319,6 +321,29 @@ describe('the positive precondition', () => {
     // The clean line carries the selection too, so a reader of a CI log can tell
     // "3 of 3 transformed values rendered" from "3 of 40 keys were comparable".
     expect(report.message).toContain('5 of 7 catalog key(s) are placeholder-free');
+  });
+
+  /**
+   * A gate that reports a defect and not its remedy makes every reader
+   * rediscover the fix. Asserted on the FORMATTED report, which is what the CLI
+   * writes — `report.message` is what callers parse and must stay parseable.
+   */
+  it('prints the matching remedy on each failing status, and none when clean', () => {
+    const unproven = sweep({
+      pseudoTag: TAG,
+      documents: [doc()],
+      evidence: { catalogKeys: 7, comparableKeys: 5, transformedKeys: 5, renderedKeys: [] },
+    });
+    expect(unproven.status).toBe('unproven');
+    expect(formatReport(unproven)).toContain(LEAK_REMEDIES.unproven);
+    // The remedies must not be interchangeable: telling a reader with an
+    // unproven build to go narrowing locale arguments sends them after a defect
+    // that is not there.
+    expect(formatReport(unproven)).not.toContain(LEAK_REMEDIES.leaked);
+
+    const clean = sweep({ pseudoTag: TAG, documents: [doc(), pseudo], evidence: PROVEN });
+    expect(clean.status).toBe('clean');
+    expect(formatReport(clean)).not.toContain('\u2192');
   });
 });
 

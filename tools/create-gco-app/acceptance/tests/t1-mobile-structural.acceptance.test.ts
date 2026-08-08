@@ -278,7 +278,8 @@ async function assertMobileI18n(
   name: string,
   expectedLocales: string[],
   /** What mobile must actually ship. Defaults to the declaration, which is the
-   *  same thing on every project that declares no pseudo-locale. */
+   *  same thing only on a project that declares no pseudo-locale — NOT on a
+   *  default scaffold, which declares one. */
   expectedUserFacing: string[] = expectedLocales,
 ): Promise<void> {
   const { projectDir, mode } = scaffold;
@@ -499,18 +500,21 @@ describe('T1 — mobile structural (mobile-only, create + add) [T1]', () => {
       });
 
       it('mobile "app" — i18n surfaces derive from the manifest', async () => {
-        await assertMobileI18n(get(), 'app', ['en']);
+        // The scenario seeds no `i18n`, so this is the SCAFFOLDER's own
+        // declaration — `['en', 'en-XA']` — of which mobile ships `['en']`.
+        await assertMobileI18n(get(), 'app', ['en', 'en-XA'], ['en']);
       });
     });
   }
 });
 
 describe('T1 — mobile i18n derivation at MORE THAN ONE locale [T1]', () => {
-  // Every scenario in the matrix is single-locale, so `supportedLocales: ['en']`
-  // and `['<the manifest>']` are indistinguishable there — a hardcoded default
-  // passes both. This is the only scaffold that can tell them apart, and it runs
-  // through BOTH entry points because the add path reads the locale block back
-  // off the manifest rather than receiving it as an argument.
+  // Every scenario in the matrix is single-MARKET, so `supportedLocales: ['en']`
+  // and the user-facing view of `['<the manifest>']` are indistinguishable
+  // there — a hardcoded default passes both. This is the only scaffold that can
+  // tell them apart, and it runs through BOTH entry points because the add path
+  // reads the locale block back off the manifest rather than receiving it as an
+  // argument.
   const LOCALES = ['en', 'de', 'pt-BR'];
   const i18n = { defaultLocale: 'en', locales: LOCALES };
 
@@ -711,7 +715,7 @@ describe('T1 — mobile per-instance structural (full-multi-stack, §6.7) [T1]',
     // Per-instance because catalogs and the plugin block are emitted per
     // component: a fan-out that ran once for the first instance would leave the
     // second with no catalogs and an English-only binary.
-    await assertMobileI18n(scaffold, 'rider', ['en']);
-    await assertMobileI18n(scaffold, 'driver', ['en']);
+    await assertMobileI18n(scaffold, 'rider', ['en', 'en-XA'], ['en']);
+    await assertMobileI18n(scaffold, 'driver', ['en', 'en-XA'], ['en']);
   });
 });

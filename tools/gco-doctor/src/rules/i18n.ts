@@ -5,7 +5,11 @@ import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
-import { checkPseudoLocaleBounds, userFacingLocales } from '../i18n/pseudo-locale.js';
+import {
+  PSEUDO_LOCALE_TAG,
+  checkPseudoLocaleBounds,
+  userFacingLocales,
+} from '../i18n/pseudo-locale.js';
 
 /**
  * i18n — reconcile every derived locale surface against the manifest.
@@ -51,15 +55,20 @@ import { checkPseudoLocaleBounds, userFacingLocales } from '../i18n/pseudo-local
  *
  * ## The unwired-surface carve-out
  *
- * A surface that carries NO locale configuration at all is reported only when
- * the manifest declares MORE THAN ONE locale. A single-locale project whose
- * surfaces are unconfigured is the scaffold's own starting state — emitting
- * those configs belongs to the i18n machinery, and flagging their absence here
- * would fail every fresh scaffold for a condition it cannot fix. The moment a
- * second locale is declared, an unwired surface is a promise the project cannot
- * keep, and it is reported.
+ * A surface that carries NO locale configuration at all is reported UNLESS the
+ * declaration is exactly one a fresh scaffold emits — `['en']` or
+ * `['en', 'en-XA']`, order-sensitive (`isTemplateDefault`). That is the only
+ * state in which being unwired is *correct*: emitting those configs belongs to
+ * the i18n machinery, and flagging their absence would fail every fresh scaffold
+ * for a condition it cannot fix.
  *
- * A surface that IS wired is always reconciled, single-locale or not.
+ * **The test is NOT "one locale".** A single non-`en` locale IS reported — the
+ * templates emit English pages, `lang` and routing, so such a project serves the
+ * wrong language on every route while declaring it ships another, which the user
+ * can act on. And the moment a MARKET locale joins the scaffold default, an
+ * unwired surface is a promise the project cannot keep.
+ *
+ * A surface that IS wired is always reconciled, whatever the declaration.
  */
 
 /** Catalog directory name, relative to a component root (see `add-a-locale`). */
@@ -308,15 +317,45 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
 }
 
 /**
- * True when the declaration is byte-for-byte what a fresh scaffold emits. This
- * is the only condition under which an unwired surface is not worth reporting,
- * because it is the only condition under which the unwired state is *correct*.
+ * The declarations a project can carry without having wired anything by hand.
+ * ORDER-SENSITIVE, and both entries derive from `DEFAULT_I18N` so they cannot
+ * drift apart from it:
+ *
+ *  1. `['en']` — a manifest written before the scaffolder emitted a
+ *     pseudo-locale, and the back-fill `readI18n` applies to a manifest with no
+ *     `i18n` block at all.
+ *  2. `['en', 'en-XA']` — what a fresh scaffold emits.
+ *
+ * The order sensitivity is the same bound `checkPseudoLocaleBounds` enforces:
+ * `['en-XA', 'en']` is a declaration §1 rejects, so recognizing it here would
+ * suppress reports on a manifest the doctor reports on two lines later.
+ */
+const TEMPLATE_DEFAULT_LOCALES: readonly (readonly string[])[] = [
+  DEFAULT_I18N.locales,
+  [...DEFAULT_I18N.locales, PSEUDO_LOCALE_TAG],
+];
+
+/**
+ * True when the declaration is one a fresh scaffold emits. This is the only
+ * condition under which an unwired surface is not worth reporting, because it is
+ * the only condition under which the unwired state is *correct*.
+ *
+ * **The cost of accepting `['en', 'en-XA']`, stated rather than left implicit:**
+ * a project that deliberately declares exactly that and wires nothing stays
+ * quiet — the doctor cannot tell it from a fresh scaffold, because the two
+ * manifests are identical. That is the same tolerance `['en']` has always been
+ * granted, and it is bounded the same way: the moment the project declares a
+ * market locale, every unwired surface is reported. Declining to recognize the
+ * new default would have the opposite cost and a worse one — EVERY fresh scaffold
+ * would report every unwired surface on its first `gco-doctor` run, which is
+ * loud about nothing.
  */
 function isTemplateDefault(declared: I18nConfig): boolean {
-  return (
-    declared.defaultLocale === DEFAULT_I18N.defaultLocale &&
-    declared.locales.length === DEFAULT_I18N.locales.length &&
-    declared.locales.every((l, i) => l === DEFAULT_I18N.locales[i])
+  if (declared.defaultLocale !== DEFAULT_I18N.defaultLocale) return false;
+  return TEMPLATE_DEFAULT_LOCALES.some(
+    (candidate) =>
+      declared.locales.length === candidate.length &&
+      declared.locales.every((l, i) => l === candidate[i]),
   );
 }
 

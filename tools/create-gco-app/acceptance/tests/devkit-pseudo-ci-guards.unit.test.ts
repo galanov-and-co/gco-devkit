@@ -2,10 +2,12 @@
  * The FIRST no-op layer of both pseudo-locale CI steps — the one in the reusable
  * workflow — demonstrated rather than reasoned about.
  *
- * Two steps carry it, added by different phases and to different ends: the
- * catalog drift check, and the leak sweep. They are covered together because the
- * guard is the same mechanism with the same failure modes, and a copy of it that
- * nobody executed is exactly how the second one would rot.
+ * Several steps carry it, added by different phases and to different ends — the
+ * catalog drift check, the two dist sweeps, and the gate status report. They are
+ * covered together because the guard is the same mechanism with the same failure
+ * modes, and a copy of it that nobody executed is exactly how the next one would
+ * rot. The table below is the arity: a guarded step missing from it is executed
+ * by nothing.
  *
  * Three things make it worth executing rather than reading:
  *
@@ -68,6 +70,11 @@ const GUARDED_STEPS = [
     step: 'Pseudo-locale string coverage',
     script: 'i18n:string-coverage',
     skipPhrase: 'scaffolded before the pseudo-locale string-coverage sweep',
+  },
+  {
+    step: 'Pseudo-locale gate status',
+    script: 'i18n:pseudo:status',
+    skipPhrase: 'scaffolded before the pseudo-locale gate status report',
   },
 ] as const;
 
@@ -146,6 +153,27 @@ async function runGuard(
   const out = `${result.stdout}${result.stderr}`;
   return { status: result.status ?? -1, out, ranPnpm: out.includes('PNPM-INVOKED') };
 }
+
+/**
+ * The arity, derived rather than declared. A pseudo-locale step added to the
+ * workflow and not added to `GUARDED_STEPS` is executed by nothing, and the
+ * table above would still read as complete — the stale-enumeration failure, in
+ * the one file whose value is that each guard was actually run.
+ */
+describe('the guarded-step table covers every pseudo-locale step in the workflow', () => {
+  it('matches the workflow’s own set, both ways', async () => {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+    const inWorkflow = Object.values(doc.jobs)
+      .flatMap((body) => body.steps ?? [])
+      .flatMap((step) => [...(step.run ?? '').matchAll(/pnpm run (i18n:[\w:-]+)/g)])
+      .map((match) => match[1]!);
+
+    // Denominator: a parse that found nothing would satisfy any equality below
+    // that was written the wrong way round.
+    expect(inWorkflow.length).toBeGreaterThan(0);
+    expect(new Set(inWorkflow)).toEqual(new Set(GUARDED_STEPS.map((entry) => entry.script)));
+  });
+});
 
 describe.each(GUARDED_STEPS)(
   'the reusable workflow’s `$step` step',

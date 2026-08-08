@@ -818,7 +818,7 @@ async function assertStringCoverageClean(frontendRoot: string): Promise<void> {
   expect(report).toContain("every user-facing string is catalog-sourced or allowlisted");
 
   const shape =
-    /(\d+) covered locus\(es\) \((\d+) text, (\d+) attribute, (\d+) title, (\d+) meta, (\d+) json-ld\) across (\d+) pseudo document\(s\) of (\d+) swept; (\d+) bracketed, (\d+) allowlisted \((\d+)\/(\d+) entries live\); (\d+) <meta content> seen \((\d+) copy-bearing, (\d+) machine\)/;
+    /(\d+) covered locus\(es\) \((\d+) text, (\d+) attribute, (\d+) title, (\d+) meta, (\d+) json-ld\) across (\d+) pseudo document\(s\) of (\d+) swept; (\d+) bracketed, (\d+) allowlisted \((\d+)\/(\d+) entries live, (\d+) inapplicable at (\d+) user-facing locale\(s\)\); (\d+) <meta content> seen \((\d+) copy-bearing, (\d+) machine\)/;
   const matched = shape.exec(report);
   expect(
     matched,
@@ -840,9 +840,11 @@ async function assertStringCoverageClean(frontendRoot: string): Promise<void> {
   const allowlisted = group(10);
   const entriesLive = group(11);
   const entriesDeclared = group(12);
-  const metasSeen = group(13);
-  const metasCopy = group(14);
-  const metasMachine = group(15);
+  const entriesInapplicable = group(13);
+  const userFacingLocales = group(14);
+  const metasSeen = group(15);
+  const metasCopy = group(16);
+  const metasMachine = group(17);
 
   // The multi-frontend output layout, pinned. `base` and `outDir` move in
   // lockstep, so the pseudo document is `dist/main/en-XA/index.html` and the
@@ -898,6 +900,20 @@ async function assertStringCoverageClean(frontendRoot: string): Promise<void> {
     entriesLive,
     `${entriesDeclared - entriesLive} allowlist entry/entries matched nothing:\n${report}`,
   ).toBe(entriesDeclared);
+
+  // THE PRECONDITION ESCAPE, pinned SHUT on this scenario. An allowlist entry
+  // may declare a structural precondition and is then neither live nor dead
+  // while it is unmet — the escape a single-market project needs, because it
+  // mounts no switcher and therefore emits no endonym for the endonym entry to
+  // match. This project declares TWO user-facing locales, so every precondition
+  // IS met and the escape must be carrying nothing: `0 inapplicable`, with the
+  // equality above then meaning what it says. Without this the escape could
+  // silently widen and `entriesLive === entriesDeclared` would still pass.
+  expect(userFacingLocales, `this scenario declares two user-facing locales:\n${report}`).toBe(2);
+  expect(
+    entriesInapplicable,
+    `every precondition is met at ${userFacingLocales} user-facing locales, so no entry may be excused:\n${report}`,
+  ).toBe(0);
 
   // The `<meta>` completeness alarm's own denominators.
   expect(metasSeen, `no <meta content> was classified:\n${report}`).toBeGreaterThan(0);

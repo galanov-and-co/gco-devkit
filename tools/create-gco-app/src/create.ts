@@ -39,9 +39,9 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import { DEFAULT_I18N } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nConfig } from './manifest/read.js';
 import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
+import { resolveLocaleFlags } from './i18n/locales.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -395,10 +395,15 @@ export interface CreateProjectResult {
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
   const seedWiki = options.seedWiki ?? true;
-  const i18n: I18nConfig = options.i18n ?? {
-    defaultLocale: DEFAULT_I18N.defaultLocale,
-    locales: [...DEFAULT_I18N.locales],
-  };
+  // A caller-supplied block passes through VERBATIM; only the absent case gets a
+  // scaffolder-authored declaration, and it gets it from the same resolver the
+  // `create` CLI uses, so there is one producer of a default declaration rather
+  // than two that can drift. `resolveLocaleFlags({})` is what `gco create` with
+  // no locale flags resolves to — today `{ defaultLocale: 'en', locales: ['en',
+  // 'en-XA'] }`. Passing an explicit block is how a caller opts OUT of the
+  // pseudo-locale, which is what every "no-ops when none is declared" proof in
+  // this repo depends on.
+  const i18n: I18nConfig = options.i18n ?? resolveLocaleFlags({});
 
   // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
