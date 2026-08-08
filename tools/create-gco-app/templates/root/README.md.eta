@@ -104,12 +104,22 @@ This project declares <%= it.i18n.locales.map((tag) => `\`${tag}\``).join(', ') 
 
 `<%= pseudoLocales[0] %>` is **not a market**: it is a pseudo-locale, a catalog generated mechanically from
 `<%= it.i18n.defaultLocale %>` to expose untranslated strings and layouts that break under longer text. It is
-declared once, at the project level. **It reaches no mobile surface** — no catalog, no static import, no
-`expo-localization` entry — and that absence is the wiring working, not a gap; `pnpm exec gco-doctor --rule i18n`
-knows not to report it. Nothing in this project renders it, because nothing here is a web frontend — the route,
-the transformed catalog and the gates that read them all live in one. Add a frontend and it arrives with them;
-this section is not re-rendered by `add`, so see `core/how-to/add-a-locale.md` in the gco-wiki corpus for what
-they are. To remove the declaration instead, that document's **Remove the Pseudo-Locale** is the procedure.
+declared once, at the project level.
+
+**Nothing in this project renders or grades it**, because its route, its transformed catalog and the gates
+that read them all live in a web frontend, and this project has none. The declaration is harmless where it
+sits and costs nothing; `pnpm exec gco-doctor --rule i18n` is clean.
+<% if (it.components.some((c) => c.type === 'mobile')) { -%>
+
+The mobile app is excluded **by design**, and would be even alongside a frontend: no catalog, no static
+import, no `expo-localization` entry. That absence is the wiring working, not a gap — the mobile runtime
+imports every catalog statically, so a pseudo catalog would ride into every user's production bundle.
+`gco-doctor --rule i18n` knows not to report it.
+<% } -%>
+
+Add a frontend and the route, the catalog and the gates arrive with it. This section is not re-rendered by
+`add`, so see `portfolio/how-to/add-a-locale.md` in the gco-wiki corpus for what they are. To remove the
+declaration instead, that document's **Remove the Pseudo-Locale** is the procedure.
 
 <% } -%>
 <% if (pseudoLocales.length > 0 && it.hasComponentType.frontend) { -%>
@@ -164,7 +174,7 @@ result would have meant nothing. Run `pnpm i18n:pseudo && pnpm build` and re-run
 ### Removing it
 
 Deleting the tag from `.gco.spec.json` is not enough on its own, and the failure it leaves is
-misleading — see **Remove the Pseudo-Locale** in `core/how-to/add-a-locale.md` in the gco-wiki corpus
+misleading — see **Remove the Pseudo-Locale** in `portfolio/how-to/add-a-locale.md` in the gco-wiki corpus
 for the procedure.
 
 <% } -%>

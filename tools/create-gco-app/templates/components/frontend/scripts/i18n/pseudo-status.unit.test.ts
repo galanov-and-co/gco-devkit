@@ -31,10 +31,84 @@ function wired(overrides: Partial<StatusInput> = {}): StatusInput {
   };
 }
 
+/**
+ * The expected classification, written out INDEPENDENTLY of `GATES` — the shape
+ * `GUARDED_STEPS` and `REGISTERED_IMPLEMENTATIONS` already use in this
+ * repository, and for the same reason.
+ *
+ * **Deriving these from `GATES` made every assertion below read the constant a
+ * mis-classification would mutate.** Proven: flipping `i18n:pseudo:check` to
+ * `needsPseudoLocale: false` left this file green while the report printed
+ * `[ARMED] i18n:pseudo:check — runs on every project…` on a project declaring
+ * none — a false statement about a gate that no-ops. Two independent statements
+ * of the same fact are what make that mutation fail.
+ *
+ * A `why` per entry is type-required: a classification nobody had to justify is
+ * how the wrong one gets copied into a new row.
+ */
+const EXPECTED_CLASSIFICATION: Readonly<
+  Record<
+    string,
+    { readonly declarationGated: boolean; readonly builtHtml: boolean; readonly why: string }
+  >
+> = {
+  'i18n:pseudo:check': {
+    declarationGated: true,
+    builtHtml: false,
+    why: 'it regenerates the pseudo catalog and compares bytes; with no pseudo-locale there is no catalog to generate, and `planFor` no-ops it by name',
+  },
+  'i18n:leak-sweep': {
+    declarationGated: true,
+    builtHtml: true,
+    why: 'it looks for a TAG in built documents; with no tag declared there is nothing that could leak, and it reads `dist/`, which SSR leaves empty',
+  },
+  'i18n:string-coverage': {
+    declarationGated: true,
+    builtHtml: true,
+    why: 'it grades the provenance brackets on a PSEUDO page; with none there is no such page, and it reads `dist/`, which SSR leaves empty',
+  },
+  'pseudo-negotiation.unit.test.ts': {
+    declarationGated: false,
+    builtHtml: false,
+    why: 'checked against the file, not inferred from its name: its negatives ("an `en-XA` header does not resolve") are real on a project declaring none, and its two-views assertion is written as an IMPLICATION that holds in both states',
+  },
+  'layout-inflation.vrt.test.ts': {
+    declarationGated: false,
+    builtHtml: false,
+    why: 'it lengthens every rendered text node at test time and needs no locale, no catalog and no pseudo route — the population it was written for is projects that declare none',
+  },
+  'pseudo-transform.unit.test.ts': {
+    declarationGated: false,
+    builtHtml: false,
+    why: 'it grades the GENERATOR — accents, padding, placeholder preservation — which is a property of the transform, not of any project declaration',
+  },
+};
+
 /** The gates that no-op when no pseudo-locale is declared. */
-const DECLARATION_GATED = GATES.filter((g) => g.needsPseudoLocale).map((g) => g.id);
+const DECLARATION_GATED = Object.entries(EXPECTED_CLASSIFICATION)
+  .filter(([, spec]) => spec.declarationGated)
+  .map(([id]) => id);
 /** The gates that grade a project whatever it declares. */
-const LOCALE_INDEPENDENT = GATES.filter((g) => !g.needsPseudoLocale).map((g) => g.id);
+const LOCALE_INDEPENDENT = Object.entries(EXPECTED_CLASSIFICATION)
+  .filter(([, spec]) => !spec.declarationGated)
+  .map(([id]) => id);
+
+/**
+ * Read `<dir>/<base>` or `<dir>/<base>.eta`, whichever exists.
+ *
+ * THIS FILE RUNS IN TWO TREES and the spellings differ: in the devkit template a
+ * rendered file is `<name>.eta` and the manifest is `package.json.eta`; in a
+ * generated project both have lost the suffix. An assertion pinned to the
+ * template's spelling passes devkit's own gates and then fails `test:unit` in
+ * every scaffolded project — a defect devkit structurally cannot see.
+ */
+async function readEitherFrom(dir: string, base: string): Promise<string | undefined> {
+  for (const candidate of [base, `${base}.eta`]) {
+    const found = await readFile(path.join(dir, candidate), 'utf-8').catch(() => undefined);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 
 function stateOf(input: StatusInput, id: string): string {
   return statusFor(input).gates.find((gate) => gate.id === id)!.state;
@@ -49,6 +123,79 @@ describe('the registry', () => {
     const ids = statusFor(wired()).gates.map((gate) => gate.id);
     expect(ids).toEqual(GATES.map((gate) => gate.id));
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('classifies every gate exactly as the independent table says', () => {
+    // The arity, both ways: a gate added to `GATES` and not classified here is
+    // unpoliced, and a classification for a gate that no longer exists is a
+    // stale mirror. Then the two flags, per gate, against the table rather than
+    // against the registry that would move with a mis-classification.
+    expect(Object.keys(EXPECTED_CLASSIFICATION).sort()).toEqual(GATES.map((g) => g.id).sort());
+
+    for (const gate of GATES) {
+      const spec = EXPECTED_CLASSIFICATION[gate.id]!;
+      expect(gate.needsPseudoLocale, `${gate.id}: ${spec.why}`).toBe(spec.declarationGated);
+      expect(gate.needsBuiltHtml, `${gate.id} reads dist/? ${spec.why}`).toBe(spec.builtHtml);
+      expect(spec.why.length, `${gate.id} has no justification`).toBeGreaterThan(0);
+    }
+  });
+
+  /**
+   * The BEHAVIOURAL half, for the script-backed gates: a gate is
+   * declaration-gated exactly when the CLI its `package.json` script hands over
+   * to READS THE MANIFEST — which, in this directory, means importing from
+   * `./pseudo-catalog.ts`, the one module that finds and parses
+   * `.gco.spec.json`. Derived from each CLI's own source and from the component's
+   * own manifest, so it fails in BOTH directions: a gate wrongly marked
+   * declaration-gated, and one wrongly marked independent.
+   *
+   * **Its bound, stated rather than left to be discovered:** every script gate
+   * today reads the manifest, so the derived set currently equals the whole
+   * script set. The rule is not vacuous — a mis-classification changes the
+   * REGISTRY side and the two stop matching, which is exactly the mutation this
+   * exists for — but it does not yet discriminate between two live script gates,
+   * and it will only start to when a script gate arrives that reads no manifest.
+   *
+   * The three file-backed gates have no CLI to read; the table above and its
+   * `why` are their only guard, which is why each carries one.
+   */
+  it('agrees with which CLIs actually read the manifest', async () => {
+    const componentRoot = path.resolve(import.meta.dirname, '../..');
+    const manifest = await readEitherFrom(componentRoot, 'package.json');
+    expect(manifest, 'no package.json(.eta) to resolve script bodies from').toBeDefined();
+
+    const scriptGates = GATES.filter((gate) => gate.requires.kind === 'script');
+    const consults: string[] = [];
+
+    for (const gate of scriptGates) {
+      // The script's own body names its CLI — no guessing from the gate id.
+      const body = new RegExp(
+        `"${gate.requires.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s*:\\s*"([^"]+)"`,
+      ).exec(manifest!)?.[1];
+      expect(body, `${gate.id}: no script body in package.json`).toBeDefined();
+
+      const cliPath = /(scripts\/[\w./-]+\.ts)/.exec(body!)?.[1];
+      expect(cliPath, `${gate.id}: script body names no CLI file: ${body}`).toBeDefined();
+
+      const source = await readFile(path.join(componentRoot, cliPath!), 'utf-8');
+      // A plain substring, not a regex: `@typescript-eslint/prefer-includes`
+      // rejects a literal-only pattern, and that rule runs in the GENERATED
+      // project, where this file also ships.
+      if (source.includes(`from './pseudo-catalog.ts'`)) consults.push(gate.id);
+    }
+
+    // Denominators: the resolution found script gates and read real sources.
+    expect(scriptGates.length).toBeGreaterThan(0);
+    expect(consults.length).toBeGreaterThan(0);
+    expect(
+      consults.sort(),
+      'a script gate reads the manifest but is not marked declaration-gated, or the reverse',
+    ).toEqual(
+      scriptGates
+        .filter((gate) => gate.needsPseudoLocale)
+        .map((gate) => gate.id)
+        .sort(),
+    );
   });
 
   it('carries gates on BOTH sides of the declaration', () => {
@@ -71,16 +218,7 @@ describe('the registry', () => {
     // devkit's own gates and then fails `test:unit` in every scaffolded project,
     // which is a defect devkit structurally cannot see.
     const componentRoot = path.resolve(import.meta.dirname, '../..');
-
-    async function readEither(base: string): Promise<string | undefined> {
-      for (const candidate of [base, `${base}.eta`]) {
-        const found = await readFile(candidate, 'utf-8').catch(() => undefined);
-        if (found !== undefined) return found;
-      }
-      return undefined;
-    }
-
-    const packageJson = await readEither(path.join(componentRoot, 'package.json'));
+    const packageJson = await readEitherFrom(componentRoot, 'package.json');
     // Denominator: an unreadable manifest would make every script row below
     // vacuous rather than failing.
     expect(packageJson, `no package.json(.eta) at ${componentRoot}`).toBeDefined();
@@ -93,7 +231,7 @@ describe('the registry', () => {
         continue;
       }
       expect(
-        await readEither(path.join(componentRoot, gate.requires.name)),
+        await readEitherFrom(componentRoot, gate.requires.name),
         `neither ${gate.requires.name} nor its .eta exists`,
       ).toBeDefined();
     }

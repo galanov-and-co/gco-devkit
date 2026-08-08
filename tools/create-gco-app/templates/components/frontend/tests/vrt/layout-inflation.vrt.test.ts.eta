@@ -388,6 +388,10 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
       `text wrap, drop a fixed width or height, add \`min-width: 0\` to a flex child — rather ` +
       `than shortening the copy, which only moves the cliff. When the element is decorative and ` +
       `is MEANT to clip, exempt it with \`${OPT_OUT_ATTRIBUTE}="<reason>"\`; an exemption that ` +
-      `suppresses nothing fails above. See the project README, "Locales and the pseudo-locale"`,
+      `suppresses nothing fails above`,
+    // No pointer to the project README's pseudo-locale section here, and that is
+    // deliberate: this gate is locale-INDEPENDENT and grades projects declaring
+    // no pseudo-locale, where the README emits no such section. The remedy above
+    // is self-contained for that reason.
   ).toEqual([]);
 });

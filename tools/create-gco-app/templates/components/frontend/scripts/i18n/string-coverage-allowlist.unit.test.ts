@@ -93,6 +93,63 @@ describe('the two exception lists start empty and agreeing', () => {
     expect(citing).toEqual([]);
   });
 
+  /**
+   * THE PRECONDITION ESCAPE, bounded by an arity — the shape `GUARDED_STEPS` and
+   * `T3_ROWS` already use in this repository.
+   *
+   * `requires` excuses an entry from the dead-entry check while the surface it
+   * exempts cannot exist on a project of this shape. That is the ONE hole in a
+   * rule whose whole value is that a stale exemption fails, so which entries may
+   * take it is pinned here rather than left to whoever writes the next one: an
+   * entry that quietly acquires `requires` would go uncounted-dead on every
+   * single-market project, and the sweep would stay green.
+   *
+   * Registered by SELECTOR + LOCUS, which is what identifies an entry — the
+   * reason prose is not stable enough to key on.
+   */
+  const REGISTERED_PRECONDITIONS: readonly { selector: string; attribute: string; why: string }[] =
+    [
+      {
+        selector: 'a[hreflang]',
+        attribute: '#text',
+        why:
+          'the locale switcher is mounted only above ONE user-facing locale, so a default ' +
+          'scaffold — one market plus the pseudo-locale — emits no endonym for this entry to ' +
+          'match. Without the escape the sweep reports a dead entry and exits 1 on every new ' +
+          'project; with it, the entry is reported inapplicable and counted',
+      },
+    ];
+
+  it('lets exactly the registered entries carry a precondition', () => {
+    const carrying = STRING_COVERAGE_ALLOWLIST.filter((entry) => entry.requires !== undefined).map(
+      (entry) => `${entry.selector}|${entry.attribute ?? '(any locus)'}`,
+    );
+    const registered = REGISTERED_PRECONDITIONS.map(
+      (entry) => `${entry.selector}|${entry.attribute}`,
+    );
+
+    // Denominators, both sides. An empty allowlist would satisfy the equality by
+    // vacuity, and an empty registry would turn this into "nothing may have one",
+    // which is a different rule than the one intended.
+    expect(STRING_COVERAGE_ALLOWLIST.length).toBeGreaterThan(0);
+    expect(registered.length).toBeGreaterThan(0);
+    // …and DISCRIMINATING: most entries carry no precondition, so a rule that
+    // matched every entry would satisfy the equality while asserting nothing.
+    expect(registered.length).toBeLessThan(STRING_COVERAGE_ALLOWLIST.length);
+
+    expect(
+      carrying.sort(),
+      'an allowlist entry took the `requires` escape from the dead-entry check without ' +
+        'being registered here — or a registered one dropped it. The escape exists for a ' +
+        'surface that CANNOT exist on some project shapes; anything else must fail when it ' +
+        'stops matching.',
+    ).toEqual(registered.sort());
+
+    for (const entry of REGISTERED_PRECONDITIONS) {
+      expect(entry.why.length, `${entry.selector}: no justification`).toBeGreaterThan(30);
+    }
+  });
+
   it('keeps the committed allowlist reviewable', () => {
     expect(() => validateAllowlist(STRING_COVERAGE_ALLOWLIST)).not.toThrow();
     for (const entry of STRING_COVERAGE_ALLOWLIST) {

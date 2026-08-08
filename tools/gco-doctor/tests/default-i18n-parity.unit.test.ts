@@ -1,18 +1,23 @@
 /**
  * The two `DEFAULT_I18N` copies must agree, by VALUE.
  *
- * No step in the en-XA plan edits either copy — but the dependency between them
- * is standing, and nothing reported it. `isTemplateDefault`
- * (`src/rules/i18n.ts`) compares a project's declaration against THIS package's
- * copy, and its sole consumer, `compareSurface`, uses the answer to **suppress**
- * unwired-surface reports. So a drift between the scaffolder's default and the
- * doctor's changes suppression silently, in either direction:
+ * The dependency between them is standing, and nothing else reports it.
+ * `isTemplateDefault` (`src/rules/i18n.ts`) matches a project's declaration
+ * against THIS package's copy — both the copy itself and the copy plus the
+ * pseudo-locale — and its sole consumer, `compareSurface`, uses the answer to
+ * **suppress** unwired-surface reports. So a drift between the scaffolder's copy
+ * and the doctor's changes suppression silently, in either direction:
  *
- *  - doctor's copy stale ⇒ a fresh scaffold's declaration no longer matches, and
+ *  - doctor's copy stale ⇒ neither candidate matches what a scaffold emits, and
  *    every unwired surface on a day-zero project is reported. Noise, but loud.
- *  - scaffolder's copy stale ⇒ a declaration that is NOT the template default
- *    matches, and real unwired surfaces are suppressed on projects that have
- *    them. Silent, and the failure mode this gate exists for.
+ *  - scaffolder's copy stale ⇒ a declaration that is NOT one a project can carry
+ *    unwired matches, and real unwired surfaces are suppressed on projects that
+ *    have them. Silent, and the failure mode this gate exists for.
+ *
+ * `DEFAULT_I18N` is NOT the declaration a fresh scaffold emits — that is this
+ * value plus the pseudo-locale. What it IS: the market-locale floor, the
+ * back-fill for a manifest with no `i18n` block, and the base both
+ * `isTemplateDefault` candidates are built from.
  *
  * A VALUE comparison rather than a byte one: the two live in files with
  * different neighbours (`gco-doctor/src/manifest.ts`, `create-gco-app`'s
@@ -34,13 +39,15 @@ describe('DEFAULT_I18N — one default, two copies', () => {
       OURS,
       'gco-doctor’s DEFAULT_I18N no longer matches create-gco-app’s. ' +
         '`isTemplateDefault` suppresses unwired-surface reports on a declaration ' +
-        'that equals this one, so a drift changes what the doctor reports on ' +
-        'every project — in either direction, and with nothing else to say so.',
+        'that equals this one, or this one plus the pseudo-locale, so a drift ' +
+        'changes what the doctor reports on every project — in either direction, ' +
+        'and with nothing else to say so.',
     ).toEqual(THEIRS);
   });
 
-  it('is the declaration a fresh scaffold emits, ordered', () => {
-    // Order is part of the value: `isTemplateDefault` compares index by index.
+  it('agrees on the list AND its order, with the default a member of it', () => {
+    // Order is part of the value: `isTemplateDefault` compares index by index,
+    // so two copies holding the same tags in different orders are a drift.
     expect(OURS.locales).toEqual(THEIRS.locales);
     expect(OURS.locales.includes(OURS.defaultLocale)).toBe(true);
   });

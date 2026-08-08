@@ -140,6 +140,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'a11y',
     'build',
     'format:check',
+    'i18n:string-coverage',
     'lint:astro',
     'lint:code',
     'lint:css',

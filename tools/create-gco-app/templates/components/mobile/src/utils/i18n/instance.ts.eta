@@ -36,9 +36,10 @@ const sortedLocales = [...it.userFacingLocales].sort((a, b) =>
  * Catalogs live at the COMPONENT ROOT (`messages/<tag>.json`), not under `src/`.
  * That is where `gco-doctor --rule i18n` and `core/how-to/add-a-locale.md` §3
  * both look, and the web half of the portfolio uses the same layout. Catalogs
- * kept anywhere else are not reported as missing while the project has a single
- * locale — the doctor's unwired-surface carve-out suppresses it — so the mistake
- * surfaces on the day a second market is declared, not on the day it is made.
+ * kept anywhere else are not reported as missing while the declaration is one a
+ * project can carry unwired — `['en']`, or the scaffold's own `['en', 'en-XA']`;
+ * the doctor's unwired-surface carve-out suppresses it — so the mistake surfaces
+ * on the day a MARKET locale is declared, not on the day it is made.
  */
 
 import { getLocales } from 'expo-localization';

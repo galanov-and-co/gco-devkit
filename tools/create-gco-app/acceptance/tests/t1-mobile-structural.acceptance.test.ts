@@ -270,8 +270,9 @@ async function assertMobileInstance(
  *  - **The catalog location.** `gco-doctor`'s i18n rule resolves
  *    `path.join(componentDir, 'messages')`. Catalogs under `src/` read as an
  *    UNWIRED surface, which the rule deliberately does not report while the
- *    project has a single locale — so the wrong location stays green until
- *    someone declares a second market.
+ *    declaration is one a project can carry unwired — `['en']`, or the scaffold's
+ *    own `['en', 'en-XA']` — so the wrong location stays green until someone
+ *    declares a MARKET locale.
  */
 async function assertMobileI18n(
   scaffold: GeneratedScaffold,

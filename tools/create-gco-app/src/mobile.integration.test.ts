@@ -505,8 +505,9 @@ describe('createProject — mobile component', () => {
 
     // `gco-doctor`'s i18n rule resolves `path.join(componentDir, 'messages')`.
     // Catalogs under `src/` would be reported as an UNWIRED surface — which the
-    // rule suppresses at a single locale, so the mistake stays green until a
-    // second market is declared.
+    // rule suppresses while the declaration is one a project can carry unwired
+    // (`['en']`, or the scaffold's `['en', 'en-XA']`), so the mistake stays green
+    // until a MARKET locale is declared.
     for (const tag of ['en', 'de', 'pt-BR']) {
       expect(
         await fileExists(path.join(appDir, 'messages', `${tag}.json`)),

@@ -240,8 +240,9 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
   const { resource, file, label, derived, expected } = check;
 
   if (derived.locales === null) {
-    // Suppress only when the declaration is exactly what the templates already
-    // emit. `locales.length === 1` is NOT that test: a single non-`en` locale is
+    // Suppress only on a declaration a project can carry without having wired
+    // anything by hand — `isTemplateDefault`, which matches TWO of them in order.
+    // `locales.length === 1` is NOT that test: a single non-`en` locale is
     // a real misconfiguration, not a not-yet-wired one — the templates emit
     // English pages, `lang`, and routing, so the project serves the wrong
     // language on every route while declaring it ships another. The user can act

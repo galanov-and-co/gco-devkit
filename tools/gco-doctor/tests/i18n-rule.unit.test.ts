@@ -148,9 +148,11 @@ describe('i18n rule — a consistent project', () => {
     expect(results).toEqual([]);
   });
 
-  it('passes a single-locale project whose surfaces are not yet wired', async () => {
-    // The scaffold's own starting state: the machinery emits these configs, and
-    // flagging their absence would fail every fresh scaffold.
+  it('passes a PRE-CONTRACT single-locale project whose surfaces are not yet wired', async () => {
+    // `['en']` is not what a scaffold emits — that is the row below. It is what a
+    // manifest written before the pseudo-locale carries, and what `readI18n`
+    // back-fills when a manifest has no `i18n` block at all, so flagging its
+    // unwired surfaces would fail projects that predate the machinery.
     const i18n: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
     writeComponentFile(FRONTEND, 'astro.config.ts', 'export default {};\n');
 

@@ -48,7 +48,7 @@ import { isPseudoLocale } from '../../src/i18n/locale-choices.ts';
 import type { FrontendMode } from '../frontend-mode.ts';
 
 /** The rule the gates in this report enforce between them. */
-export const PSEUDO_STATUS_RULE = 'core/rules/i18n.md §§2–3';
+export const PSEUDO_STATUS_RULE = 'portfolio/rules/i18n.md §§2–3';
 
 /**
  * Surfaces this report says NOTHING about. Printed with every run, because the

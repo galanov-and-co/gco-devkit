@@ -26,6 +26,10 @@
  *  |                           | all served 200; NO preview   |                   |
  *  |                           | daemon left listening        |                   |
  *  | seo:check                 | runs                         | break a <title>   |
+ *  | i18n:string-coverage      | REPORT counts on the DEFAULT | drop the endonym  |
+ *  |   (default one-market)    | shape: 1 user-facing locale, | entry's `requires`|
+ *  |                           | 1 allowlist entry excused,   | ⇒ dead-entry      |
+ *  |                           | live+excused == declared     |                   |
  *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
  *  |                           | attributed, and walked       | document;         |
  *  |                           | (not a table parse)          | bloat the island  |
@@ -120,7 +124,7 @@
  * per-page BUDGET-KEY property above stays covered.
  */
 
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -1144,6 +1148,104 @@ function frontendChecks(
         `frontend ${name} seo:check must FAIL on a placeholder/broken title`,
       ).not.toBe(0);
     }, 16 * 60_000);
+
+    // ── i18n:string-coverage, on the DEFAULT project shape ─────────────
+    /**
+     * One market locale plus the pseudo-locale, which is what `globalSetup`
+     * builds because it seeds no `i18n`.
+     *
+     * Every other committed row that runs this sweep lives in
+     * `t3-i18n-frontend-runtime` and seeds TWO markets, and that difference is
+     * the whole reason this row exists: above one user-facing locale the
+     * switcher is mounted and the allowlist's endonym entry matches an element,
+     * so the dead-entry rule never has to excuse it. At ONE, nothing mounts,
+     * the entry matches nothing, and the sweep exited 1 on every default
+     * scaffold until the `requires` precondition was added. Nothing on the
+     * two-market path can see that.
+     */
+    rows('i18n:string-coverage:default:p2').skipIf(gate.skip)(
+      'i18n:string-coverage — clean on the DEFAULT one-market shape, with counts [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        await ensureBuilt();
+        const result = await feScript(scaffold, name, 'i18n:string-coverage');
+        expect(
+          result.exitCode,
+          `frontend ${name} i18n:string-coverage failed on a default scaffold:\n` +
+            result.output.slice(-2500),
+        ).toBe(0);
+
+        // NON-VACUITY, parsed from the sweep's own counts rather than matched as
+        // a substring: exit 0 is also what a no-op and an SSR skip produce.
+        const counts =
+          /(\d+) covered locus\(es\)[\s\S]*?across (\d+) pseudo document\(s\)[\s\S]*?\((\d+)\/(\d+) entries live, (\d+) inapplicable at (\d+) user-facing locale\(s\)\)/.exec(
+            result.output,
+          );
+        expect(
+          counts,
+          `the sweep reported no counts, so exit 0 proves nothing:\n${result.output.slice(-2500)}`,
+        ).not.toBeNull();
+        const at = (index: number): number => Number(counts![index]);
+
+        // THE SHAPE THIS ROW EXISTS FOR. One user-facing locale is what makes it
+        // different from every other row that runs this check.
+        expect(at(6), 'this scaffold is not the one-market shape').toBe(1);
+        // …and the escape is carrying exactly the entry it was written for, so
+        // the green above is "excused with a reason", not "nothing was graded".
+        expect(at(5), 'no allowlist entry is inapplicable at one user-facing locale').toBe(1);
+        expect(at(3) + at(5), 'live + inapplicable must account for every entry').toBe(at(4));
+        // Denominators: something really was swept.
+        expect(at(1), 'no locus was graded').toBeGreaterThan(0);
+        expect(at(2), 'no pseudo document was found').toBe(1);
+      },
+      12 * 60_000,
+    );
+
+    rows('i18n:string-coverage:default:p3').skipIf(gate.skip)(
+      'i18n:string-coverage — FAILS when the endonym entry loses its precondition [Phase 3]',
+      async () => {
+        // The exact regression, on a real default scaffold: without `requires`
+        // the endonym entry matches nothing here — no switcher is mounted at one
+        // user-facing locale — and the sweep must report it DEAD and exit 1. A
+        // copy, so the shared scaffold is never mutated; no rebuild, because the
+        // mutation is in the allowlist and `dist/` is already built.
+        const scaffold = getScaffold();
+        await ensureBuilt();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const allowlist = path.join(
+              copy,
+              frontendDir(name),
+              'scripts/i18n/string-coverage-allowlist.ts',
+            );
+            const before = await readFile(allowlist, 'utf-8');
+            const after = before.replace("    requires: 'locale-switcher',\n", '');
+            // Assert the mutation LANDED before reading any verdict from it.
+            if (after === before) {
+              throw new Error(
+                `the \`requires\` precondition was not found in ${allowlist} — this negative ` +
+                  'would otherwise pass by having mutated nothing',
+              );
+            }
+            await writeFile(allowlist, after, 'utf-8');
+            return runCommand('pnpm', ['run', 'i18n:string-coverage'], {
+              cwd: path.join(copy, frontendDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `fe-${name}-strcov-precondition`, excludeNodeModules: false },
+        );
+
+        expect(
+          result.exitCode,
+          'without the precondition the endonym entry matches nothing at one user-facing ' +
+            `locale and must be reported dead:\n${result.output.slice(-2500)}`,
+        ).not.toBe(0);
+        expect(result.output).toContain('dead-entry');
+      },
+      12 * 60_000,
+    );
 
     // ── performance:page-weight ────────────────────────────────────────
     rows('performance:page-weight:p2').skipIf(gate.skip)(
