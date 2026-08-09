@@ -354,7 +354,8 @@ jobs:
       # registry states it, the report prints it at runtime, and a tally in a
       # comment goes stale the day a gate is reclassified — which is how this
       # comment was wrong before. `devkit-partition-statements.unit.test.ts`
-      # fails if one comes back.
+      # fails if a numeral next to the word "gate" comes back here; a count
+      # phrased any other way is on the author.
       #
       # It reads no `dist/`, so it belongs here rather than after the artifact
       # download. See the drift check above for why the body opens with `if [ `.

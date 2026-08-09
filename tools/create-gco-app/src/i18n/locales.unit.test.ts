@@ -230,6 +230,10 @@ describe('resolveLocaleFlags — the pseudo-locale is emitted, bounded', () => {
       path.join(import.meta.dirname, 'locales.ts'),
       'utf-8',
     );
+    // To END OF FILE, not to end of function: `resolveLocaleFlags` is the last
+    // export in `locales.ts`, so the two coincide. If something is ever appended
+    // after it, its `return`s land in this slice and the equality below fails —
+    // loudly and in the safe direction, rather than under-counting.
     const body = source.slice(source.indexOf('export function resolveLocaleFlags'));
     // EVERY return in the function, and — separately — the ones that go through
     // the emission helper.

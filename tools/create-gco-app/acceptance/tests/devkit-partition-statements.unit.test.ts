@@ -1,28 +1,42 @@
 /**
- * **No prose in devkit may put a NUMBER on the declaration-gated partition.**
+ * **A sentence that BOTH discusses the partition AND puts a numeral next to the
+ * word `gate(s)`, in a comment, in the directories `SCANNED` names, fails here.**
+ * That is the whole of what this rule holds, and it is deliberately narrower than
+ * its subject. Both halves are required: a numeral beside `gates` in a sentence
+ * with no partition vocabulary does not fire — measured, by probing this file
+ * with one.
  *
- * The partition — which pseudo-locale gates no-op when the manifest declares
- * none, and which grade every project — is stated by `GATES` in
+ * The subject is the declaration-gated partition — which pseudo-locale gates
+ * no-op when the manifest declares none, and which grade every project. It is
+ * stated by `GATES` in
  * `templates/components/frontend/scripts/i18n/pseudo-status.ts` and printed by
- * `pnpm i18n:pseudo:status` at runtime. Every hand-written restatement of it has
- * gone stale: a workflow comment saying "two of the gates it covers", a test
- * constant naming "the only locale-independent gate", a docblock saying "all
- * three grade a project that declares none", and a corpus tally — corrected one
- * at a time across four review cycles, each correction followed by a fresh
- * instance somewhere else.
+ * `pnpm i18n:pseudo:status` at runtime. Hand-written restatements of it went
+ * stale in four consecutive review cycles: a workflow comment saying "two of the
+ * gates it covers", a test constant naming "the only locale-independent gate", a
+ * docblock saying "all three grade a project that declares none", and a corpus
+ * tally — each corrected on its own, each correction followed by a fresh
+ * instance somewhere else. This rule exists so the next one is caught by a gate.
  *
- * This is the class fixed as a class. A count adjacent to the partition fails
- * here, wherever in devkit's own prose it appears, so the fifth instance is
- * caught by a gate rather than by the next reviewer.
- *
- * **What it does NOT cover, stated because a gate that overstates its reach is
+ * **What it does NOT catch. Measured, by re-inserting the historical instances
+ * verbatim and running this file, because a gate that overstates its reach is
  * the defect this plan keeps producing:**
  *
- *  - The **corpus** lives in another repository and is not readable from here.
- *  - A restatement that carries no number — "the layout assertion and the
- *    transform tests are the independent ones" — is prose this rule cannot see.
- *    Naming members is a smaller hazard than a tally, because adding a gate does
- *    not make an existing member wrong, but it is not zero.
+ *  - **A count that does not touch the word `gate(s)`.** `COUNTED_GATES` requires
+ *    the numeral adjacent to that token, so instance #1 above ("two of the gates
+ *    it covers") fires and **instance #3 does not** — "all three grade a project
+ *    that declares none" was re-inserted into a scanned file and left this file
+ *    2/2 green. "Two of them are locale-independent", "both gates", "the only
+ *    locale-independent gate" are the same blind spot. Not widened deliberately:
+ *    a looser pattern reaches prose that counts something else, and the bound is
+ *    written down here instead.
+ *  - **Files outside `SCANNED`.** It is four directories, not "devkit". One file
+ *    that discusses the partition today is already outside them —
+ *    `templates/components/frontend/tests/vrt/layout-inflation.vrt.test.ts.eta`
+ *    — as are `tools/gco-doctor/**`, `create-gco-app/src/**` and `parity/**`.
+ *  - **The corpus**, which lives in another repository and is not readable here.
+ *  - **A restatement carrying no number** — "the layout assertion and the
+ *    transform tests are the independent ones". A smaller hazard than a tally,
+ *    because adding a gate does not make an existing member wrong, but not zero.
  *  - `pseudo-status.unit.test.ts`'s `EXPECTED_CLASSIFICATION` is deliberately a
  *    hand-written second opinion and is **exempt by design**: its whole value is
  *    that it does not derive from `GATES`, so that a mis-classification makes the
@@ -35,7 +49,10 @@ import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
 import { readPseudoGates } from '../harness/pseudo-gates.js';
 
-/** Trees whose prose discusses the partition and which devkit owns. */
+/**
+ * The trees this rule reads. NOT "devkit" — see the docblock's bounds: a
+ * partition-discussing file already sits outside them.
+ */
 const SCANNED = [
   path.join(DEVKIT_ROOT, '.github/workflows'),
   path.join(PACKAGE_ROOT, 'templates/components/frontend/scripts/i18n'),
@@ -114,7 +131,10 @@ async function countedStatements(): Promise<{ hits: Hit[]; discussing: number; s
         .map((line) => /^\s*(?:#|\/\/|\*(?!\/)|\/\*\*?)\s?(.*)$/.exec(line)?.[1])
         .map((text) => text ?? '\u0000');
       // Contiguous comment lines are one wrapped statement; a code line breaks
-      // the run. All four historical instances spanned an 80-column wrap.
+      // the run. The historical instances in this repository that were re-checked
+      // — the workflow comment and the `pseudo-status.ts` docblock — each spanned
+      // an 80-column wrap, so a line-by-line scan would have missed both. The
+      // corpus instance is not readable from here and is not claimed.
       const prose = comments.join(' ').split('\u0000').join(' | ');
       for (const sentence of prose.split(/(?<=[.!?])\s+|\s\|\s/)) {
         if (!PARTITION.test(sentence) || !COUNTED_GATES.test(sentence)) continue;

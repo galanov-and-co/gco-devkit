@@ -13,7 +13,10 @@
  * four places — a workflow comment, a test's exclusion constant, the corpus, and
  * the registry's own prose — and a hand-written restatement has gone stale in
  * every review cycle of this plan, each time corrected as an instance. Anything
- * devkit-side that needs the partition derives it here instead.
+ * devkit-side that needs the partition derives it here instead — with one
+ * deliberate exception: `pseudo-status.unit.test.ts`'s `EXPECTED_CLASSIFICATION`
+ * is a hand-written second opinion, and its whole value is that it does NOT
+ * derive from `GATES`, so a mis-classification makes the two disagree.
  */
 
 import { readFile } from 'node:fs/promises';
