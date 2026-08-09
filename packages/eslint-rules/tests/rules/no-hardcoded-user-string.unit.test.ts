@@ -238,10 +238,23 @@ async function renderTemplateFixture(componentName = 'main'): Promise<string> {
   const source = await readFile(TEMPLATE_PATH, 'utf-8');
   const eta = new Eta({ tags: ['<%', '%>'], varName: 'it', autoEscape: false, autoTrim: false });
   // Keep this rendering context aligned with the scaffolder: the template
-  // conditionally mounts the locale switcher from the declared locale set.
+  // conditionally mounts the locale switcher from the USER-FACING locale set,
+  // which is the declared set minus any pseudo-locale.
+  //
+  // `locales` and `userFacingLocales` are derived from one array here so the two
+  // cannot disagree with each other. They are still a hand-kept mirror of
+  // `engine/template.ts`'s real context, because this package does not depend on
+  // the scaffolder — and that mirror has already fallen behind once: the template
+  // began reading `it.userFacingLocales` and this fixture kept passing only
+  // `i18n`, so every render threw `Cannot read properties of undefined`. Nothing
+  // in `pnpm -F create-gco-app quality:local` runs this file; only the recursive
+  // CI `test` does. If the template starts reading another `it.*` variable, add
+  // it here.
+  const locales = ['en'];
   return eta.renderString(source, {
     componentName,
-    i18n: { defaultLocale: 'en', locales: ['en'] },
+    i18n: { defaultLocale: 'en', locales },
+    userFacingLocales: locales.filter((tag) => !/-(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/i.test(tag)),
   });
 }
 
