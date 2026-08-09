@@ -216,10 +216,14 @@ describe('resolveLocaleFlags — the pseudo-locale is emitted, bounded', () => {
    * leave this table silently under-covering — the stale-enumeration failure, in
    * the test whose whole claim is exhaustiveness.
    *
-   * So the count is read out of the resolver's own source. Every return in that
-   * function goes through `withScaffoldedPseudoLocale`, which is the property
-   * being covered, so counting those call sites counts exactly the paths this
-   * table must have a row for.
+   * So the count is read out of the resolver's own source — and the PREMISE that
+   * makes counting helper call sites equal to counting return paths is asserted
+   * rather than stated. Both halves are needed and they fail on different
+   * mutations: a fifth return THROUGH the helper is caught by the table-length
+   * equality, and a fifth return that BYPASSES it is caught by the
+   * every-return-goes-through-the-helper equality. Only the second is dangerous —
+   * it is a scaffolder-authored declaration carrying no pseudo-locale — and it
+   * was green here until that equality was added.
    */
   it('covers every return path the resolver actually has', async () => {
     const source = await readFile(
@@ -227,22 +231,40 @@ describe('resolveLocaleFlags — the pseudo-locale is emitted, bounded', () => {
       'utf-8',
     );
     const body = source.slice(source.indexOf('export function resolveLocaleFlags'));
-    const returnPaths = [...body.matchAll(/return withScaffoldedPseudoLocale\(/g)].length;
+    // EVERY return in the function, and — separately — the ones that go through
+    // the emission helper.
+    const allReturns = [...body.matchAll(/\breturn\b/g)].length;
+    const throughHelper = [...body.matchAll(/return withScaffoldedPseudoLocale\(/g)].length;
 
     // Denominator on the derivation itself: a regex that stopped matching would
-    // report zero and make the equality below trivially satisfiable by an empty
+    // report zero and make the equalities below trivially satisfiable by an empty
     // table.
     expect(
-      returnPaths,
+      throughHelper,
       'no `return withScaffoldedPseudoLocale(` in resolveLocaleFlags — either the resolver was ' +
         'restructured or this derivation can no longer see its return paths',
     ).toBeGreaterThan(0);
 
+    // THE PREMISE, asserted rather than assumed. The count above is only a count
+    // of RETURN PATHS because every return in this function goes through the
+    // helper — and a return that BYPASSES it is the shape that matters most: it
+    // is a scaffolder-authored declaration carrying no pseudo-locale, and it
+    // moves neither side of the equality below, so the whole derivation would go
+    // quiet on exactly the defect it exists for. Measured: a fifth return added
+    // under a guard no fixture exercises, returning the config directly, left
+    // this file green before this line existed.
+    expect(
+      allReturns,
+      `resolveLocaleFlags has ${allReturns} return statement(s) but only ${throughHelper} go ` +
+        'through `withScaffoldedPseudoLocale`. A return that bypasses it emits a ' +
+        'scaffolder-authored declaration with NO pseudo-locale, and no row below would notice.',
+    ).toBe(throughHelper);
+
     expect(
       PATHS.length,
-      `resolveLocaleFlags has ${returnPaths} return path(s) and this table has ${PATHS.length} ` +
+      `resolveLocaleFlags has ${throughHelper} return path(s) and this table has ${PATHS.length} ` +
         'row(s). Every path must have one, or the emission is unproven on the paths nobody listed.',
-    ).toBe(returnPaths);
+    ).toBe(throughHelper);
 
     expect(PATHS.every(([, flags]) => resolveLocaleFlags(flags).locales.includes(PSEUDO))).toBe(
       true,

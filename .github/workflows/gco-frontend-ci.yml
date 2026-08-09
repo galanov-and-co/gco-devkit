@@ -344,9 +344,17 @@ jobs:
       # It carries layer 1 and NOT layer 2, and the asymmetry is deliberate. A
       # script-level "no pseudo-locale declared" no-op would disarm the report on
       # exactly the projects whose declaration is the thing worth reporting — and
-      # two of the gates it covers (the layout inflation assertion, the transform
-      # property tests) are locale-independent and grade a project that declares
-      # none. Its no-declaration behaviour is a REPORT, not a skip.
+      # not every gate it covers is declaration-gated. The ones the registry marks
+      # `needsPseudoLocale: false` (`scripts/i18n/pseudo-status.ts`) grade a
+      # project that declares none, so a no-op here would switch off checks that
+      # had nothing to do with the declaration. Its no-declaration behaviour is a
+      # REPORT, not a skip.
+      #
+      # No count of that partition is written here, and none should be: the
+      # registry states it, the report prints it at runtime, and a tally in a
+      # comment goes stale the day a gate is reclassified — which is how this
+      # comment was wrong before. `devkit-partition-statements.unit.test.ts`
+      # fails if one comes back.
       #
       # It reads no `dist/`, so it belongs here rather than after the artifact
       # download. See the drift check above for why the body opens with `if [ `.

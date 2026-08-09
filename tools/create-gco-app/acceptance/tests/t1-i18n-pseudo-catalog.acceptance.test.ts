@@ -54,6 +54,10 @@ const SEEDED_I18N: { defaultLocale: string; locales: string[] } = {
 };
 
 const PSEUDO = 'en-XA';
+
+/** The generated README's pseudo-locale heading, and the frontend-only table under it. */
+const SECTION_HEADING = 'Locales and the pseudo-locale';
+const REMEDY_TABLE_HEADER = '| Gate | It found | Do this |';
 const DEFAULT_LOCALE = 'en';
 
 /** Code points — the counting basis the transform and its tests both use. */
@@ -86,6 +90,7 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
   const scaffolds = new Map<string, GeneratedScaffold>();
   let unseeded: GeneratedScaffold;
   let defaulted: GeneratedScaffold;
+  let mobileOnly: GeneratedScaffold;
 
   beforeAll(async () => {
     scaffolds.set(
@@ -108,10 +113,15 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
     defaulted = await generateViaCreate(getScenario('frontend-only'), {
       generateLockfile: false,
     });
+    // A DECLARING project with no frontend — the discriminating control for the
+    // README assertions below.
+    mobileOnly = await generateViaCreate(getScenario('mobile-only'), {
+      generateLockfile: false,
+    });
   }, 900_000);
 
   afterAll(async () => {
-    for (const scaffold of [...scaffolds.values(), unseeded, defaulted]) {
+    for (const scaffold of [...scaffolds.values(), unseeded, defaulted, mobileOnly]) {
       await cleanupDir(scaffold.scenarioDir);
     }
   });
@@ -261,6 +271,68 @@ describe('T1 — a declared pseudo-locale transforms the FRONTEND catalog only [
     // exactly the defect an existence check cannot see.
     expect(pseudo).not.toBe(original);
     expect(pseudo).toBe(pseudoLocalizeCatalogJson(original));
+  });
+
+  /**
+   * THE GENERATED README'S PSEUDO-LOCALE SECTION, asserted on a RENDERED project.
+   *
+   * It is the largest artifact the pseudo-locale adds outside the frontend — and
+   * nothing saw it. `devkit-readme-citations.unit.test.ts` reads
+   * `README.md.eta` as raw template TEXT and counts `^## ` headings, so it
+   * cannot tell an emitted section from one behind a condition that never fires:
+   * mistyping the `it.hasComponentType.frontend` guard removes the section from
+   * every generated project with devkit's whole suite green.
+   *
+   * That matters beyond the README. Gate remedies end with "See the project
+   * README, \"Locales and the pseudo-locale\"", and the corpus removal procedure
+   * instructs deleting that section — all three would point at nothing.
+   *
+   * Three shapes, because two of them are what make the third mean anything.
+   */
+  it('the README pseudo-locale section renders per project shape', async () => {
+    const readme = async (scaffold: GeneratedScaffold): Promise<string> =>
+      readFile(path.join(scaffold.projectDir, 'README.md'), 'utf-8');
+
+    const [withFrontend, withoutFrontend, noPseudo] = await Promise.all([
+      readme(defaulted),
+      readme(mobileOnly),
+      readme(unseeded),
+    ]);
+
+    // Denominator: three real READMEs, not three empty reads.
+    for (const [label, text] of [
+      ['frontend', withFrontend],
+      ['mobile-only', withoutFrontend],
+      ['no pseudo-locale', noPseudo],
+    ] as const) {
+      expect(text.length, `${label}: README is empty`).toBeGreaterThan(500);
+    }
+
+    // A DECLARING project with a frontend gets the section AND the gate-remedy
+    // table — the half a raw-template heading count cannot see.
+    expect(withFrontend, 'a declaring frontend project has no pseudo-locale section').toContain(
+      `## ${SECTION_HEADING}`,
+    );
+    expect(withFrontend, 'the gate-remedy table is missing').toContain(REMEDY_TABLE_HEADER);
+    expect(withFrontend).toContain(`/${PSEUDO}/`);
+
+    // A DECLARING project with NO frontend gets the section — the declaration is
+    // project-level — but NOT the remedy table, because it ships none of those
+    // gates. This is the control that makes the assertion above discriminating
+    // rather than "the template contains the words somewhere".
+    expect(withoutFrontend, 'a declaring mobile-only project has no section').toContain(
+      `## ${SECTION_HEADING}`,
+    );
+    expect(
+      withoutFrontend,
+      'a project with no frontend must not be handed a table of frontend gate remedies',
+    ).not.toContain(REMEDY_TABLE_HEADER);
+
+    // And a project declaring no pseudo-locale gets neither.
+    expect(noPseudo, 'a project declaring no pseudo-locale has a pseudo-locale section').not.toContain(
+      SECTION_HEADING,
+    );
+    expect(noPseudo).not.toContain(REMEDY_TABLE_HEADER);
   });
 
   it('a scaffold declaring no pseudo-locale emits no pseudo catalog at all', () => {
