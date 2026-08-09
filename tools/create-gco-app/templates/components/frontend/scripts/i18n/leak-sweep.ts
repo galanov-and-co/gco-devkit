@@ -23,7 +23,7 @@
  *  1. **No document may OFFER the pseudo-locale to a crawler.** `hreflang`
  *     anywhere (a `<link>`, an `<a>`, a sitemap's `xhtml:link`) and
  *     `og:locale:alternate` are alternate/discovery surfaces, and
- *     `core/rules/i18n.md` §3 bars the pseudo-locale from every one of them —
+ *     `portfolio/rules/i18n.md` §3 bars the pseudo-locale from every one of them —
  *     including on the pseudo page itself, where a self-alternate is still an
  *     entry in an `hreflang` set.
  *  2. **A pseudo page must not be indexable.** `noindex` — not a `robots.txt`
@@ -72,7 +72,7 @@
  */
 
 /** The rule every finding in this file cites. */
-export const PSEUDO_LEAK_RULE = 'core/rules/i18n.md §3';
+export const PSEUDO_LEAK_RULE = 'portfolio/rules/i18n.md §3';
 
 /**
  * What to DO about each failing status, printed with the report.

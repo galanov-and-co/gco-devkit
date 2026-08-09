@@ -10,7 +10,7 @@
  *   - `<checkout>/wiki/<name>/overview/overview.md` — a minimal, validator-passing
  *     stub (valid frontmatter with a non-empty `description`, an H1, and a body —
  *     NOT a bare `.gitkeep`, which would trip the empty-category warning).
- *   - a `<name>` row in `<checkout>/wiki/INDEX.md`'s member map.
+ *   - a `<name>` row in `<checkout>/wiki/INDEX.md`'s section map.
  *
  * When no checkout is reachable we print clone instructions instead of failing —
  * seeding is a convenience, never a hard prerequisite.
@@ -103,24 +103,95 @@ function renderStubDoc(name: string): string {
   ].join('\n');
 }
 
+/** The heading and table header every emitter below writes — one definition, so the
+ *  create-from-scratch branch and the append fallback cannot drift apart. */
+const SECTIONS_HEADING = '## Sections';
+const TABLE_HEADER = ['| Section | What it is | Repository |', '|---------|------------|------------|'];
+
+/** A markdown alignment row (`|---|:--:|`) — table shape, never a body row. */
+const SEPARATOR_ROW = /^\|[\s:|-]+\|$/;
+
+/** A plausible section-directory name; anything else is not looked up on disk. */
+const SECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /**
- * Insert (or ensure) a `<name>` member row in the wiki `INDEX.md` map. Idempotent:
- * a row for `name` is added at most once. Falls back to appending a `## Members`
- * bullet list when the expected member table cannot be located.
+ * First body cell of a contiguous table block: the leading cell of the first row
+ * that is neither the header row nor an alignment row, stripped of backticks.
+ * Returns null when the block has no body row or the cell is unusable.
+ */
+function firstBodyCell(block: string[]): string | null {
+  const rows = block.filter((l) => !SEPARATOR_ROW.test(l.trim()));
+  if (rows.length < 2) return null; // header only — no body to read
+  const cell = (rows[1] ?? '').trim().split('|')[1]?.trim().replace(/`/g, '').trim() ?? '';
+  return SECTION_NAME.test(cell) ? cell : null;
+}
+
+/**
+ * Structural anchor for the section map: scan every table in `lines` and return
+ * the line index of the last row of the first one whose first body cell names a
+ * directory sitting beside `INDEX.md` (`<corpus>/portfolio/`, `<corpus>/devkit/`,
+ * …). Returns -1 when no table qualifies.
+ */
+function findSectionTableByStructure(lines: string[], indexPath: string): number {
+  const corpusRoot = path.dirname(indexPath);
+  const blocks: number[][] = [];
+  let current: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if ((lines[i] ?? '').trimStart().startsWith('|')) current.push(i);
+    else if (current.length > 0) {
+      blocks.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) blocks.push(current);
+
+  for (const block of blocks) {
+    const cell = firstBodyCell(block.map((i) => lines[i] ?? ''));
+    if (cell !== null && isDir(path.join(corpusRoot, cell))) {
+      return block[block.length - 1] ?? -1;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Insert (or ensure) a `<name>` row in the wiki `INDEX.md` section map. Idempotent:
+ * a row for `name` is added at most once. When no section table can be located,
+ * appends a fresh `## Sections` table — never a bullet list: the fallback's own
+ * output has to be re-parseable by the next run, or a second project appends a
+ * second heading instead of a row.
+ *
+ * The heading is matched as `Sections|Members`. The corpus renamed it to
+ * `## Sections` when it merged its shared-standards section into `portfolio/`
+ * (gco-wiki `208446a`) — `portfolio` is a section that is not a member — but a
+ * published CLI runs against whatever checkout is on disk, which may still be
+ * the older shape. Matching both is the only form that inserts correctly into
+ * either.
+ *
+ * The heading is prose, so a further rename would re-arm that failure — and a
+ * published CLI has no `update` command, so an installed copy keeps running
+ * against whatever checkout is on disk. Hence a second, structural anchor: when
+ * the heading locates no table, `findSectionTableByStructure` scans the file's
+ * tables and takes the first whose first body cell names a directory that exists
+ * beside `INDEX.md` — i.e. a real corpus section. That resolves the ambiguity of
+ * matching on table shape alone (several tables, only one is the section map):
+ * a candidate qualifies on the filesystem, not on its column titles. The scan
+ * runs only where the heading path would otherwise have appended a new block, so
+ * it can only turn a would-be append into a correct insert.
  */
 function updateIndex(indexPath: string, name: string, org: string): void {
   const repo = `https://github.com/${org}/${name}`;
   const rowCell = `\`${name}\``;
+  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
 
   if (!fs.existsSync(indexPath)) {
     const content = [
       '# GCO Wiki — Portfolio Map',
       '',
-      '## Members',
+      SECTIONS_HEADING,
       '',
-      '| Section | What it is | Repository |',
-      '|---------|------------|------------|',
-      `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`,
+      ...TABLE_HEADER,
+      newRow,
       '',
     ].join('\n');
     fs.writeFileSync(indexPath, content, 'utf8');
@@ -136,15 +207,14 @@ function updateIndex(indexPath: string, name: string, org: string): void {
   );
   if (alreadyListed) return;
 
-  const membersIdx = lines.findIndex((l) => /^#{1,6}\s+members\b/i.test(l.trim()));
-  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
+  const sectionsIdx = lines.findIndex((l) => /^#{1,6}\s+(sections|members)\b/i.test(l.trim()));
 
-  if (membersIdx !== -1) {
-    // Find the member table body under the Members heading and append after its
-    // last contiguous `|` row.
+  if (sectionsIdx !== -1) {
+    // Find the table body under that heading and append after its last
+    // contiguous `|` row.
     let firstTableRow = -1;
     let lastTableRow = -1;
-    for (let i = membersIdx + 1; i < lines.length; i++) {
+    for (let i = sectionsIdx + 1; i < lines.length; i++) {
       const trimmed = (lines[i] ?? '').trimStart();
       if (trimmed.startsWith('|')) {
         if (firstTableRow === -1) firstTableRow = i;
@@ -163,11 +233,21 @@ function updateIndex(indexPath: string, name: string, org: string): void {
     }
   }
 
-  // No member table found — append a fresh Members section with a bullet.
+  // The heading located no table — try the structural anchor before appending.
+  const structuralLastRow = findSectionTableByStructure(lines, indexPath);
+  if (structuralLastRow !== -1) {
+    lines.splice(structuralLastRow + 1, 0, newRow);
+    fs.writeFileSync(indexPath, lines.join('\n'), 'utf8');
+    return;
+  }
+
+  // No section table found — append a fresh Sections block. It carries the table
+  // header, not a bullet, so the next run finds a table under this heading and
+  // inserts a row into it rather than appending a second heading.
   const suffix = raw.endsWith('\n') ? '' : '\n';
   fs.writeFileSync(
     indexPath,
-    `${raw}${suffix}\n## Members\n\n- ${rowCell} — ${repo}\n`,
+    `${raw}${suffix}\n${SECTIONS_HEADING}\n\n${TABLE_HEADER.join('\n')}\n${newRow}\n`,
     'utf8',
   );
 }

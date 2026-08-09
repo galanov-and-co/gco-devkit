@@ -11,7 +11,7 @@
  * ship as `gitignore` and are renamed on copy (`templateDestPath`). If someone
  * "fixes" a template back to `.gitignore`, every repo scaffolded from the published
  * package silently loses its ignore rules — `node_modules` becomes committable and,
- * worse, so does a real `.dev.vars` / `.env` (`core/rules/secrets.md`: runtime
+ * worse, so does a real `.dev.vars` / `.env` (`portfolio/rules/secrets.md`: runtime
  * secrets are never committed).
  */
 

@@ -18,7 +18,7 @@ export interface DatabaseResource {
  * directories) is reconciled against by `gco-doctor`'s `i18n` rule.
  *
  * `locales` MAY carry one pseudo-locale alongside the market locales, bounded by
- * `core/rules/i18n.md` §1: at most one, region subtag `XA`, `defaultLocale` `en`,
+ * `portfolio/rules/i18n.md` §1: at most one, region subtag `XA`, `defaultLocale` `en`,
  * and appended AFTER the default. Surfaces a user, crawler or operating system
  * sees derive from the user-facing view of this list, which drops it —
  * `pseudo-locale.ts` holds both the predicate and the bounds.

@@ -4,7 +4,7 @@
  * `pnpm i18n:leak-sweep` grades `dist/`. Runtime locale negotiation writes
  * nothing to `dist/`: it is a redirect computed per request, in the deployed
  * Worker (static mode) or in the SSR middleware, so no artifact-level check can
- * ever see it. `core/rules/i18n.md` §3 nevertheless bars the pseudo-locale from
+ * ever see it. `portfolio/rules/i18n.md` §3 nevertheless bars the pseudo-locale from
  * `Accept-Language` and from a stored preference, and §8 makes a stored
  * preference PERMANENT — a pseudo-locale cookie accepted once is accepted
  * forever. This file is where that half is held.
@@ -27,7 +27,7 @@
  *
  * ## It runs on every project, declaring or not
  *
- * The pseudo tag is fixed (`core/rules/i18n.md` §1), so the probe below is
+ * The pseudo tag is fixed (`portfolio/rules/i18n.md` §1), so the probe below is
  * meaningful whether or not this project declares one: a project that declares
  * none must also never resolve the tag, and that is what these assertions say.
  * The two extra assertions at the end — the ones that need a declaration — state
@@ -50,7 +50,7 @@ const env = { ASSETS: { fetch: (): Promise<Response> => Promise.resolve(new Resp
  * THE TWO ENTRY POINTS NEGOTIATE AT DIFFERENT ADDRESSES HERE, AND THAT IS NOT A
  * TEST SMELL — it is the address each of them actually owns.
  *
- * Negotiation happens at the component ROOT only (`core/rules/i18n.md` §8); every
+ * Negotiation happens at the component ROOT only (`portfolio/rules/i18n.md` §8); every
  * other path is served as-is. The static Worker's root is the scaffolder-rendered
  * `COMPONENT_ROOT`, which is `/main/` on a project with more than one frontend.
  * The SSR middleware derives its own from `import.meta.env.BASE_URL`, which Vite

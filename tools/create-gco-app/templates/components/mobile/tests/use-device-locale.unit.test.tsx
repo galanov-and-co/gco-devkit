@@ -1,6 +1,6 @@
 /**
  * Unit test for `src/utils/i18n/use-device-locale.ts` — the Android foreground
- * re-read (`core/rules/mobile/tech-stack.md` §1).
+ * re-read (`portfolio/rules/mobile/tech-stack.md` §1).
  *
  * On Android the user changes language and returns to a STILL-RUNNING process,
  * so a locale read once at startup goes stale and the app keeps rendering the

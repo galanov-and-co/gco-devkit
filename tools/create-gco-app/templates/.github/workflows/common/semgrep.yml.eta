@@ -49,7 +49,7 @@ on:
   # Scan on-demand through the GitHub Actions interface
   workflow_dispatch: {}
 
-# Auto-cancel superseded runs (core/rules/devops/cicd.md §6). Load-bearing rather than
+# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6). Load-bearing rather than
 # a formality now that the triggers carry no `paths:` filter: every push to a PR branch
 # queues a whole-project scan, and nothing else would cancel the one it supersedes. The
 # sibling scans inherit a group from their reusables (`gco-secret-scan.yml`,
@@ -75,4 +75,4 @@ jobs:
       # byte-identical to the local run by construction, not by keeping an enumeration
       # in step with the project layout.
       scan-paths: "."
-    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (core/rules/secrets.md §4).
+    # No `secrets: inherit` — gco-semgrep.yml consumes no secret (portfolio/rules/secrets.md §4).

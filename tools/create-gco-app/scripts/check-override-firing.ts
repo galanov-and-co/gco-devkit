@@ -30,7 +30,7 @@
  *     `--published` scaffold every one of them is present in the graph by
  *     construction. They are in no catalog, so without this check they would be
  *     covered by neither the name-set equality check nor the hand-authored one.
- *   - hand-authored (below the marker) — checked. `core/rules/devops/licenses.md`
+ *   - hand-authored (below the marker) — checked. `portfolio/rules/devops/licenses.md`
  *     §6 requires each to fire on the run that adds it.
  *
  * Run against a FULL-FAT scaffold. A narrower one legitimately fails to install

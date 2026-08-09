@@ -89,7 +89,7 @@ three regions, each proven a different way. Two of the three are mechanical:
 |---|---|
 | Generated first-party (`@galanov-and-co/*`) | Name-set equality against the scaffold catalog — `src/license-gate.integration.test.ts`, runs in CI |
 | Baseline third-party | Every entry fired a line on a full-fat `--published` scan — the script below |
-| Hand-authored (below the boundary marker) | Same script; required by `core/rules/devops/licenses.md` §6 |
+| Hand-authored (below the boundary marker) | Same script; required by `portfolio/rules/devops/licenses.md` §6 |
 
 An override that fires no line suppresses nothing — a typo'd name or a package
 since removed — and sits inert while reading as active policy. The generated
@@ -127,7 +127,7 @@ one is expected to fire. Use `--region hand-authored` on a **generated** ledger,
 a scaffolded project: the scaffolder emits the baseline half unconditionally so
 that `create` and `add` agree, so a project legitimately carries baseline entries
 it does not trip, and `--region all` would report those correct, unremovable
-entries as stale. See `core/rules/devops/licenses.md` §6 and
+entries as stale. See `portfolio/rules/devops/licenses.md` §6 and
 `devkit/how-to/check-override-firing.md`, which is the binding form of this
 guidance.
 

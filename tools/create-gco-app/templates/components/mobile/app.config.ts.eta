@@ -53,7 +53,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     [
-      // Locale declaration (core/rules/i18n.md §1). `ios/` and `android/` are
+      // Locale declaration (portfolio/rules/i18n.md §1). `ios/` and `android/` are
       // Continuous Native Generation output and are never committed, so this is
       // the ONLY place the OS-visible locale set can be declared: the plugin
       // writes `CFBundleLocalizations` into the iOS Info.plist and
@@ -64,14 +64,14 @@ const config: ExpoConfig = {
       //
       // `supportedLocales` is DERIVED from `.gco.spec.json`'s `i18n.locales`,
       // the single source of truth — from its USER-FACING view, since mobile
-      // ships no pseudo-locale (`core/rules/i18n.md` §1). A pseudo-locale must
+      // ships no pseudo-locale (`portfolio/rules/i18n.md` §1). A pseudo-locale must
       // never reach this list: it would reach `CFBundleLocalizations` and the
       // store listing. `gco-doctor --rule i18n` reconciles everything else.
       // Change the manifest, not this list.
       //
       // `supportsRTL: true` is readiness, not support: no RTL locale ships, but
       // enabling it up front is what keeps an RTL market a catalog change rather
-      // than a layout rewrite (core/overview/i18n.md, "Right-to-left").
+      // than a layout rewrite (portfolio/overview/i18n.md, "Right-to-left").
       'expo-localization',
       {
         supportedLocales: [<%= it.userFacingLocales.map((l) => `'${l}'`).join(', ') %>],

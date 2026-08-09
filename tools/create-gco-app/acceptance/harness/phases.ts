@@ -104,7 +104,7 @@ export async function positiveCheck(
  * @param mutate receives the copy's project dir; must apply the violation.
  *
  * Copy shape is `spec.excludeNodeModules`, not a parameter of its own —
- * `core/rules/code-style.md` §1 caps parameters at 3 and `CheckSpec` is
+ * `portfolio/rules/code-style.md` §1 caps parameters at 3 and `CheckSpec` is
  * already the options object.
  */
 export async function negativeCheck(

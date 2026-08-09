@@ -2365,7 +2365,7 @@ function displaySummaryReport(analyses: PageAnalysis[], totalViolations: number)
 /**
  * Name of the JSON report for a run at `now`
  *
- * The `page-weight-` prefix is the documented artifact name (`core/rules/frontend/
+ * The `page-weight-` prefix is the documented artifact name (`portfolio/rules/frontend/
  * performance.md`); the CI step uploads the whole `.performance` directory, so a
  * silent rename here would only surface as a broken doc and a reader who cannot
  * find the file.

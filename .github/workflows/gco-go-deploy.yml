@@ -39,7 +39,7 @@ permissions:
   # an npm install and never pulls an unlinked package, so it needs no PACKAGES_READ_TOKEN.
   packages: read
 
-# core/rules/devops/cicd.md §12 — the group is keyed on service + environment, NOT on which
+# portfolio/rules/devops/cicd.md §12 — the group is keyed on service + environment, NOT on which
 # workflow got there first. A manual `go/deploy.yml` dispatch and the release path's
 # `gco-release-deploy-staging.yml` both SSH the same VPS and run the same `deploy.sh` for the
 # same service+environment: a workflow-specific prefix (`go-deploy-…`) would put them in

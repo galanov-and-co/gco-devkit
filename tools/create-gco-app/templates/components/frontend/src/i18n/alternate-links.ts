@@ -7,7 +7,7 @@ export interface AlternateLinksOptions {
    *
    * This is a USER-FACING list: `hreflang` and the Open Graph locale alternates
    * are crawler-facing, so a pseudo-locale must never appear among them
-   * (`core/rules/i18n.md` §1, §3). Pass the narrowed list, not every declared
+   * (`portfolio/rules/i18n.md` §1, §3). Pass the narrowed list, not every declared
    * locale — and note that the caller's OTHER locale argument, the one handed to
    * `stripLocalePrefix`, must stay FULL, or the pseudo route's own prefix is not
    * recognised and every alternate on that page is emitted double-prefixed,

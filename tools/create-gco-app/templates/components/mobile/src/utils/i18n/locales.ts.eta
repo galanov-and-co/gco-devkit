@@ -1,7 +1,7 @@
 <% const quoted = (tag) => `'${tag}'`; -%>
 /**
  * The project's locale declaration, DERIVED from `.gco.spec.json`'s `i18n`
- * block — the single source of truth (`core/rules/i18n.md` §1).
+ * block — the single source of truth (`portfolio/rules/i18n.md` §1).
  *
  * Derived from that block's USER-FACING view, not from the whole declared list.
  * Mobile ships no pseudo-locale: one must appear in neither this module, nor the

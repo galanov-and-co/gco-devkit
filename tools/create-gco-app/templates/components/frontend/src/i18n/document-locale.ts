@@ -2,7 +2,7 @@
  * The two facts the document root has to state about the active locale, derived
  * from the locale tag itself.
  *
- * `core/rules/i18n.md` §5 requires `lang` AND `dir` on the document root, from
+ * `portfolio/rules/i18n.md` §5 requires `lang` AND `dir` on the document root, from
  * the active locale. `lang` is the tag, so it needs nothing computed; `dir` and
  * the Open Graph locale do.
  *

@@ -757,7 +757,7 @@ async function assertPseudoBuildArtifacts(
   }
 
   // (d) No hreflang set names the pseudo-locale — on ANY page, including the
-  //     pseudo page's own. `core/rules/i18n.md` §3.
+  //     pseudo page's own. `portfolio/rules/i18n.md` §3.
   for (const locale of [...PSEUDO_I18N.locales]) {
     const html = await read(locale, "index.html");
     const alternates = html.match(/<link\b[^>]*\brel="alternate"[^>]*>/g) ?? [];

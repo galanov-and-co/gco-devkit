@@ -124,7 +124,7 @@ describe('resolveLocaleFlags — guards', () => {
 });
 
 /**
- * A pseudo-locale is never REQUESTED. `core/rules/i18n.md` §1 permits one in the
+ * A pseudo-locale is never REQUESTED. `portfolio/rules/i18n.md` §1 permits one in the
  * manifest and bounds it; the scaffolder is what emits it under those bounds.
  *
  * The refusal is at the shared `canonicalize`, so it covers BOTH flags and every

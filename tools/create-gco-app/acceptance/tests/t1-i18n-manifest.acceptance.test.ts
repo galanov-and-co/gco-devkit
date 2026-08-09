@@ -5,7 +5,7 @@
  * `.gco.spec.json`'s `i18n` block is the single source of truth for a project's
  * locales: Astro's locale list, Expo's `supportedLocales`, and the catalog
  * directories are all derived from it — the mobile ones from its USER-FACING
- * view, which drops the pseudo-locale (`core/rules/i18n.md` §1). Two failure
+ * view, which drops the pseudo-locale (`portfolio/rules/i18n.md` §1). Two failure
  * modes make it worth a scenario-wide sweep:
  *
  *  1. **A shape that emits no block.** The block is written once, in
@@ -91,7 +91,7 @@ async function assertWellFormedI18n(scaffold: GeneratedScaffold): Promise<string
     tags.length,
   );
 
-  // `core/rules/i18n.md` §1 PERMITS a pseudo-locale here and bounds it. This
+  // `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale here and bounds it. This
   // used to be a flat `tag.toLowerCase().endsWith('-xa')` ban, which was both
   // too strict — it blocked the declaration the rule now allows — and too loose:
   // it saw `en-XA` and missed `ar-XB`, `fr-QM`, `pt-AA` and `es-ZZ`, which are
@@ -103,7 +103,7 @@ async function assertWellFormedI18n(scaffold: GeneratedScaffold): Promise<string
     checkPseudoLocaleBounds({ defaultLocale: defaultLocale as string, locales: tags }).map(
       (v) => v.message,
     ),
-    `${label}: the i18n block violates core/rules/i18n.md §1's pseudo-locale bounds`,
+    `${label}: the i18n block violates portfolio/rules/i18n.md §1's pseudo-locale bounds`,
   ).toEqual([]);
 
   return tags;

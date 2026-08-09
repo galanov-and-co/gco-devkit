@@ -19,7 +19,7 @@ jobs:
     #   `/repos/gco-devkit/tags/protection` returns 404), and adding one does not help: this
     #   workflow force-moves the tag BY DESIGN, so a ruleset strict enough to stop an attacker
     #   stops the workflow, and exempting the workflow needs a bypass actor, which
-    #   `core/rules/devops/security-scanning.md` §7 forbids at both levels. Keeping this token
+    #   `portfolio/rules/devops/security-scanning.md` §7 forbids at both levels. Keeping this token
     #   off the fleet is the whole control, not a layer of one.
     runs-on: ubuntu-latest
     permissions:

@@ -8,7 +8,7 @@
  * produced during the build would be absent exactly when the compiler needs it,
  * and `src/i18n/catalog-parity.unit.test.ts` would fail on a fresh checkout.
  * A committed, mechanically generated file needs a mechanical owner for
- * `core/rules/i18n.md` §3's "never hand-edit it": this is it.
+ * `portfolio/rules/i18n.md` §3's "never hand-edit it": this is it.
  *
  * TWO NO-OP LAYERS, and they answer different questions. This file is the
  * SECOND: it no-ops, by NAME, when the project's manifest declares no
@@ -164,7 +164,7 @@ export async function runPseudoCatalog(options: {
       message:
         `messages/${plan.pseudoLocale}.json is not what messages/${plan.defaultLocale}.json ` +
         'generates. It is produced mechanically and is never hand-edited ' +
-        `(core/rules/i18n.md §3). Run \`${REGENERATE_COMMAND}\` and commit the result`,
+        `(portfolio/rules/i18n.md §3). Run \`${REGENERATE_COMMAND}\` and commit the result`,
     };
   }
 

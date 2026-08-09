@@ -21,7 +21,7 @@ import { DEFAULT_LOCALE, USER_FACING_LOCALES } from './i18n/locales.ts';
 export const COMPONENT_ROOT = '<%= componentRoot %>';
 
 // USER-FACING, not `LOCALES`, and for the reason `src/middleware.ts` states at
-// its own call: `core/rules/i18n.md` §3 bars a pseudo-locale from
+// its own call: `portfolio/rules/i18n.md` §3 bars a pseudo-locale from
 // `Accept-Language` and from a stored preference, and this one argument carries
 // both — `negotiateLocale` validates the cookie against the same list it
 // matches the header against. This is the STATIC-mode entry point; the SSR

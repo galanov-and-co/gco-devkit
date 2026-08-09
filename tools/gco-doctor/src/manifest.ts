@@ -22,7 +22,7 @@ export interface DatabaseResource {
  *
  * `locales` is the declared list, in declaration order. It carries the market
  * locales and MAY carry one pseudo-locale, appended after the default
- * (`core/rules/i18n.md` §1, which also bounds it: at most one, region `XA`,
+ * (`portfolio/rules/i18n.md` §1, which also bounds it: at most one, region `XA`,
  * `defaultLocale` `en`). It is NOT the list every surface derives from: a
  * surface a user, crawler or operating system sees derives from the user-facing
  * view, which drops the pseudo-locale. `defaultLocale` is a member of `locales`

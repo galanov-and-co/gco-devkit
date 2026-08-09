@@ -2,7 +2,7 @@
  * T1 structural — the scaffolder emits BORN-COMPLIANT CI workflows
  * (secrets-management plan, Phase 4.5).
  *
- * The portfolio convention (`core/rules/secrets.md` §4) binds every generated
+ * The portfolio convention (`portfolio/rules/secrets.md` §4) binds every generated
  * repository. A project scaffolded today must already satisfy it, or the
  * portfolio re-accumulates the per-repo secret drift the convention exists to
  * remove. This suite proves all five properties on the EMITTED workflows of
@@ -36,13 +36,13 @@
  *             image the calling repo itself published (`go/deploy.yml` →
  *             `gco-go-deploy.yml`), where the built-in token really does work.
  *             Anywhere else the scope authorizes nothing and violates least
- *             privilege (`core/rules/devops/cicd.md` §7).
+ *             privilege (`portfolio/rules/devops/cicd.md` §7).
  *  (c) PUBLIC CONFIG IS NOT A SECRET — `SENTRY_ORG` / `SENTRY_PROJECT` (and the
  *      other public-config vars) NEVER appear as `secrets.*`. They are public
- *      config (`core/rules/secrets.md` §2) and reach the mobile deploy reusable
+ *      config (`portfolio/rules/secrets.md` §2) and reach the mobile deploy reusable
  *      as INPUTS fed from repo `vars.*`.
  *  (d) `secrets: inherit` — every thin caller of a `gco-*` reusable transports
- *      secrets by inheritance (`core/rules/secrets.md` §4,
+ *      secrets by inheritance (`portfolio/rules/secrets.md` §4,
  *      `devkit/rules/reusable-workflows.md` §5), never an explicit map.
  *  (e) NO VALUES — no emitted workflow contains a secret value.
  *
@@ -405,7 +405,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       // `packages: read` declaration now authorizes nothing — except on the Go
       // deploy, which inspects an image THIS repo published (repo-linked).
       // Anywhere else it is dead scope and violates least privilege
-      // (core/rules/devops/cicd.md §7).
+      // (portfolio/rules/devops/cicd.md §7).
       const offenders = (workflows.get(slug) ?? [])
         .filter((w) => grantsPackagesRead(asRecord(w.doc)?.['permissions']))
         .filter(
@@ -429,7 +429,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
     });
 
     it(`${slug} — (b) one-store rule: no repo-local duplicate of ${PACKAGES_SECRET}`, () => {
-      // core/rules/secrets.md §3. A repo-level secret of the same name SHADOWS
+      // portfolio/rules/secrets.md §3. A repo-level secret of the same name SHADOWS
       // the organization one, silently defeating rotate-once-propagate. A
       // scaffolded repo must consume the org secret by inheritance only: never
       // declare it as its own `workflow_call` interface, never map it explicitly
@@ -455,7 +455,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       expect(
         offenders,
         `${slug}: ${PACKAGES_SECRET} duplicated, re-plumbed, or npm auth bound to another ` +
-          `secret (core/rules/secrets.md §3 one-store rule): ${offenders.join('; ')}`,
+          `secret (portfolio/rules/secrets.md §3 one-store rule): ${offenders.join('; ')}`,
       ).toEqual([]);
     });
 
@@ -469,7 +469,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       );
       expect(
         offenders,
-        `${slug}: public config transported as a secret (core/rules/secrets.md §2): ${offenders.join(', ')}`,
+        `${slug}: public config transported as a secret (portfolio/rules/secrets.md §2): ${offenders.join(', ')}`,
       ).toEqual([]);
     });
 
@@ -488,13 +488,13 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       expect(
         explicit,
         `${slug}: thin caller maps secrets explicitly instead of 'secrets: inherit' ` +
-          `(core/rules/secrets.md §4, devkit/rules/reusable-workflows.md §5): ${explicit.join('; ')}`,
+          `(portfolio/rules/secrets.md §4, devkit/rules/reusable-workflows.md §5): ${explicit.join('; ')}`,
       ).toEqual([]);
 
       // `secrets: inherit` REQUIRED wherever the callee actually consumes a
       // secret. Where it consumes none, omitting the block is correct —
       // inheriting would hand every org secret to a workflow that needs none
-      // (least privilege, core/rules/devops/cicd.md §7).
+      // (least privilege, portfolio/rules/devops/cicd.md §7).
       const missing = jobs
         .filter(
           ({ job }) => job.calleeConsumesSecrets && job.secrets !== 'inherit',
@@ -507,7 +507,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
 
       // …and NEVER where the callee consumes none. `secrets: inherit` hands the
       // callee EVERY org/repo secret; granting that to a workflow that needs no
-      // secret is gratuitous exposure (least privilege, core/rules/devops/cicd.md).
+      // secret is gratuitous exposure (least privilege, portfolio/rules/devops/cicd.md).
       const gratuitous = jobs
         .filter(
           ({ job }) => job.secrets === 'inherit' && !job.calleeConsumesSecrets,

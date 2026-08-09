@@ -3,7 +3,7 @@
 # Copy to `.dev.vars` (gitignored) and set LOCAL development values only.
 # `wrangler dev` loads these into the Worker's env for local runs.
 #
-# These are runtime/user secrets (tier: runtime, see core/rules/secrets.md).
+# These are runtime/user secrets (tier: runtime, see portfolio/rules/secrets.md).
 # In staging/production the values live in Cloudflare Worker secrets
 # (`wrangler secret put <NAME>`), NOT in this file and NOT in wrangler.toml
 # `[vars]` (which is PUBLIC config). Never commit a value here.

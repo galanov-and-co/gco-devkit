@@ -34,7 +34,7 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
  *
- * `core/rules/i18n.md` §3 bars it from a language switcher outright. §1 PERMITS
+ * `portfolio/rules/i18n.md` §3 bars it from a language switcher outright. §1 PERMITS
  * one in `i18n.locales` — bounded: at most one, region `XA`, `en` default,
  * listed after the default — so on a declaring project this filter removes
  * exactly that tag, and on a project that declares none it removes nothing. It

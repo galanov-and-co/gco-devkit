@@ -33,7 +33,7 @@
  *    German.
  *  - **Bracket delimiters** — a missing bracket pair is a concatenation.
  *
- * `core/rules/i18n.md` §3: generate it mechanically from the default catalog,
+ * `portfolio/rules/i18n.md` §3: generate it mechanically from the default catalog,
  * and never hand-edit it.
  */
 
@@ -41,7 +41,7 @@
  * How much longer a pseudo-localized value is than its source, as a fraction of
  * the source length.
  *
- * 35%, per `core/overview/i18n.md` § "The pseudo-locale". It is a NAMED constant
+ * 35%, per `portfolio/overview/i18n.md` § "The pseudo-locale". It is a NAMED constant
  * because the length property asserts against it: a test that hardcoded `1.35`
  * would keep passing against a transform that had quietly stopped padding to the
  * documented figure.
@@ -169,7 +169,7 @@ interface Segment {
  * unaccented. Reading it as "a string that never reached the catalog" is the one
  * false positive this transform can produce. The day-zero catalog contains no
  * plural, and separating a sub-message's literal text from its tokens needs a
- * real ICU parser — `core/rules/i18n.md` §3's "preserve ICU plural/select
+ * real ICU parser — `portfolio/rules/i18n.md` §3's "preserve ICU plural/select
  * tokens" is satisfied either way.
  */
 function segment(value: string): Segment[] {

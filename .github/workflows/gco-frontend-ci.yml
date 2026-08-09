@@ -303,7 +303,7 @@ jobs:
       # Pseudo-locale catalog drift — layer 1 of the two no-op layers.
       #
       # `messages/en-XA.json` is COMMITTED and mechanically generated, so
-      # `core/rules/i18n.md` §3's "never hand-edit it" needs a mechanical owner on
+      # `portfolio/rules/i18n.md` §3's "never hand-edit it" needs a mechanical owner on
       # a pull request. `quality:local` is invoked by no CI job, so a script added
       # only there runs on no pull request at all.
       #
@@ -603,7 +603,7 @@ jobs:
 
           if [ -z "$samples" ]; then
             # Distinguish "ran and found nothing" from "could not run"
-            # (core/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
+            # (portfolio/rules/devops/security-scanning.md §1). A Lighthouse step that SUCCEEDED
             # must have written reports; one that failed may legitimately have written none,
             # and masking its failure with a second one helps nobody.
             if [ "${{ steps.lighthouse.outcome }}" = "success" ]; then

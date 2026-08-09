@@ -13,7 +13,7 @@ import path from 'node:path';
  *    `.gitignore` under `templates/` would be silently dropped from the published
  *    package and every repo scaffolded from npm would have no ignore rules — no
  *    `node_modules`, and worse, a real `.dev.vars` / `.env` would be committable
- *    (`core/rules/secrets.md`: runtime secrets are never committed).
+ *    (`portfolio/rules/secrets.md`: runtime secrets are never committed).
  *
  * The scaffolder copies templates verbatim otherwise, so this is the single place
  * where a template's name and its emitted name may differ.

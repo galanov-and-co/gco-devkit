@@ -509,7 +509,7 @@ describe('clampEstimatesToBudget()', () => {
 
 describe('buildReportFileName()', () => {
   it('names the report after the check, with a filesystem-safe timestamp', () => {
-    // `core/rules/frontend/performance.md` documents this path; the CI step uploads
+    // `portfolio/rules/frontend/performance.md` documents this path; the CI step uploads
     // the whole `.performance` directory, so a silent rename would surface only as
     // a stale doc and a reader who cannot find the file.
     expect(buildReportFileName(new Date('2026-07-21T17:39:46.123Z'))).toBe(

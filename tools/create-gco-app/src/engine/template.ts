@@ -42,7 +42,7 @@ export interface TemplateContext {
   formatJsLocaleData?: FormatJsLocaleData;
   /**
    * `i18n.locales` minus any pseudo-locale — the USER-FACING view
-   * `core/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
+   * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
    * derive from.
    *
    * SUPPLIED BY `renderTemplate`, not by a context-construction site. Every

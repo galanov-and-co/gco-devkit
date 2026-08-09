@@ -71,14 +71,14 @@ const CATALOG_SOURCE = path.join(
 const FIRST_PARTY_SCOPE = '@galanov-and-co/';
 
 /**
- * The allowlist, byte-identical to `core/rules/devops/licenses.md` §1. Written
+ * The allowlist, byte-identical to `portfolio/rules/devops/licenses.md` §1. Written
  * out here rather than extracted from the template so a silent narrowing of the
  * emitted string fails instead of asserting itself. Comma-separated, no spaces.
  */
 const LICENSE_ALLOWLIST =
-  'MIT,MIT-0,Apache-2.0,ISC,BSD-2-Clause,BSD-3-Clause,0BSD,BlueOak-1.0.0,CC0-1.0,Unlicense,Python-2.0,MPL-2.0,LGPL-3.0-or-later';
+  'MIT,MIT-0,Apache-2.0,ISC,BSD-2-Clause,BSD-3-Clause,0BSD,BlueOak-1.0.0,CC0-1.0,Unlicense,Python-2.0,MPL-2.0,LGPL-3.0-or-later,OFL-1.1';
 
-/** The exact markers `core/rules/devops/licenses.md` §6 mandates. */
+/** The exact markers `portfolio/rules/devops/licenses.md` §6 mandates. */
 const BEGIN_MARKER =
   '# --- BEGIN template-managed overrides (generated first-party + baseline; do not hand-edit) ---';
 const END_MARKER =
@@ -459,6 +459,48 @@ describe('scan:osv — the emitted gate', () => {
     // that, so pin the position — `toContain` would stay green through a
     // reorder that breaks the promise.
     expect(pkg.scripts['quality:local']).toMatch(/&&\s*pnpm scan:osv$/);
+  });
+
+  /**
+   * gco-devkit's OWN root `package.json` is declaration site #2 of the four
+   * `portfolio/rules/devops/licenses.md` §1 lists, and until this test it had NO
+   * guard of any kind.
+   *
+   * The rule is explicit that there is no propagation channel in either
+   * direction — the template is the source of truth and every other site is a
+   * hand-maintained copy — so an allowlist edit that updates the template and
+   * forgets this repo's own copy leaves gco-devkit enforcing a policy its own
+   * corpus no longer states, and nothing fails. That is exactly what happened
+   * to all three devkit sites when `OFL-1.1` was approved and only gco-wiki
+   * was updated.
+   *
+   * WHY A TEST RATHER THAN A LINT RULE. No devkit workflow invokes eslint, so a
+   * lint rule here would enforce nothing on a PR. This file is in the default
+   * vitest config, which devkit CI runs.
+   *
+   * ⚠ IT READS THE REPO ROOT FROM A PACKAGE'S TEST, which is unusual and
+   * deliberate: this is the only suite CI runs that knows what the allowlist is
+   * supposed to be, and a guard placed where nothing runs it is not a guard.
+   */
+  it('gco-devkit’s OWN root package.json carries the identical allowlist', async () => {
+    const repoRoot = path.resolve(PKG_ROOT, '..', '..');
+    const pkg = JSON.parse(
+      await readFile(path.join(repoRoot, 'package.json'), 'utf-8'),
+    ) as { name?: string; scripts: Record<string, string> };
+
+    // Prove the file read is the one intended — a wrong path that happened to
+    // resolve to another package.json would make the assertions below vacuous.
+    expect(pkg.name).toBe('gco-devkit');
+
+    const scanOsv = pkg.scripts['scan:osv'];
+    expect(scanOsv).toBeDefined();
+    expect(scanOsv).toContain(`--licenses="${LICENSE_ALLOWLIST}"`);
+    expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
+    expect(scanOsv).not.toContain('osv-scanner:latest');
+
+    // §2: gco-devkit does NOT chain the scan into any gate — the licence half
+    // resolves over the network and every chained gate here stays offline-capable.
+    expect(pkg.scripts['quality:local']).toBeDefined();
   });
 });
 

@@ -57,7 +57,7 @@
  * byte-identical to the default locale's and nothing about it is padded. The
  * `<h1>` says so in the template's own words: translating a product name is
  * wrong, and a catalog key whose value is identical in every locale is what
- * `core/rules/i18n.md` §3's loanword clause exists to keep out.
+ * `portfolio/rules/i18n.md` §3's loanword clause exists to keep out.
  *
  * ## Classes that were designed for and need NO entry — recorded so nobody adds
  * a dead one
@@ -183,6 +183,6 @@ export const STRING_COVERAGE_ALLOWLIST: readonly AllowlistEntry[] = [
       'locale endonyms in the switcher — `English`, `Deutsch`. Each is deliberately written in ' +
       'ITS OWN language, so it is the same string in every catalog and belongs in none: ' +
       '`src/i18n/locale-choices.ts` derives them from `Intl.DisplayNames` in the target locale, ' +
-      "not from the message catalog. `core/rules/i18n.md` §3's loanword clause is why",
+      "not from the message catalog. `portfolio/rules/i18n.md` §3's loanword clause is why",
   },
 ];

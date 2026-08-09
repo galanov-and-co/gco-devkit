@@ -1,6 +1,6 @@
 /**
  * Unit test for `src/utils/i18n/resolve-locale.ts` — the three resolution paths
- * `core/rules/i18n.md` §1 names: exact match, region fallback (`de-CH` → `de`),
+ * `portfolio/rules/i18n.md` §1 names: exact match, region fallback (`de-CH` → `de`),
  * and unsupported → `defaultLocale`.
  *
  * The middle path is the one worth a test: skipping it and falling straight to

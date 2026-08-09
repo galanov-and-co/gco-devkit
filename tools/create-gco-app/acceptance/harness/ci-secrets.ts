@@ -1,5 +1,5 @@
 /**
- * The secrets-management convention (`core/rules/secrets.md` §4) expressed as
+ * The secrets-management convention (`portfolio/rules/secrets.md` §4) expressed as
  * predicates over devkit's own `.github/**` — reusable workflows and composite
  * actions — plus the constants that convention pins by name.
  *
@@ -70,7 +70,7 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
  */
 export const REPO_LINKED_GHCR_REUSABLE = 'gco-go-deploy.yml';
 
-/** Public config that must NEVER travel as `secrets.*` (`core/rules/secrets.md` §2). */
+/** Public config that must NEVER travel as `secrets.*` (`portfolio/rules/secrets.md` §2). */
 export const PUBLIC_CONFIG = [
   'SENTRY_ORG',
   'SENTRY_PROJECT',

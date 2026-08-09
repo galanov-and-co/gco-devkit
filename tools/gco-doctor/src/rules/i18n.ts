@@ -23,7 +23,7 @@ import {
  * offer in that language, and the failure is silent on every device that does
  * not speak it.
  *
- * One divergence is SANCTIONED, and `core/rules/i18n.md` §1 says so: a surface a
+ * One divergence is SANCTIONED, and `portfolio/rules/i18n.md` §1 says so: a surface a
  * user, crawler or operating system sees derives from the block's USER-FACING
  * view — the declared list minus the pseudo-locale. Mobile ships no
  * pseudo-locale at all, so `supportedLocales` and the MOBILE catalog directory
@@ -212,7 +212,7 @@ interface SurfaceCheck {
   /** The remedy when the surface carries no locale configuration at all. */
   unwiredAction: string;
   /**
-   * The locale list THIS surface must equal — `core/rules/i18n.md` §1's
+   * The locale list THIS surface must equal — `portfolio/rules/i18n.md` §1's
    * per-surface view, resolved by the caller.
    *
    * **This field exists because the exemption cannot be attached to a call
@@ -299,7 +299,7 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
       resource,
       file,
       message: `${label} carries pseudo-locale(s) it must not: ${excluded.join(', ')}`,
-      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales but core/rules/i18n.md §1 keeps it off this surface`,
+      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales but portfolio/rules/i18n.md §1 keeps it off this surface`,
     });
   }
 
@@ -475,7 +475,7 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
     seen.add(locale);
   }
 
-  // `core/rules/i18n.md` §1 PERMITS a pseudo-locale here, bounded. This is the
+  // `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale here, bounded. This is the
   // only validator that reads a hand-edited `.gco.spec.json`, so it is the only
   // place those bounds are seen on a manifest the CLI never wrote — and a
   // declaration that escapes them is not cosmetic: a pseudo-locale listed before

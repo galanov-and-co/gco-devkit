@@ -3,7 +3,7 @@
 // set `locales.ts.eta` renders into SUPPORTED_LOCALES and exactly the set the
 // catalog fan-out emits — an import whose catalog was not emitted is a reference
 // to a file that does not exist, and the app stops compiling. Mobile ships no
-// pseudo-locale (`core/rules/i18n.md` §1), so none may be imported here.
+// pseudo-locale (`portfolio/rules/i18n.md` §1), so none may be imported here.
 // A tag is not a valid JS identifier (`pt-BR`), so non-alphanumerics collapse
 // to `_`.
 const localeIdent = (tag) => `catalog_${tag.replace(/[^a-zA-Z0-9]/g, '_')}`;
@@ -34,7 +34,7 @@ const sortedLocales = [...it.userFacingLocales].sort((a, b) =>
  * `<I18nextProvider>` in `src/app/_layout.tsx`.
  *
  * Catalogs live at the COMPONENT ROOT (`messages/<tag>.json`), not under `src/`.
- * That is where `gco-doctor --rule i18n` and `core/how-to/add-a-locale.md` §3
+ * That is where `gco-doctor --rule i18n` and `portfolio/how-to/add-a-locale.md` §3
  * both look, and the web half of the portfolio uses the same layout. Catalogs
  * kept anywhere else are not reported as missing while the declaration is one a
  * project can carry unwired — `['en']`, or the scaffold's own `['en', 'en-XA']`;
@@ -69,7 +69,7 @@ void i18n.use(initReactI18next).init({
 <% } -%>
   },
   // Catalogs are FLAT maps keyed by a dot-namespaced key (`home.title`) — the
-  // shape `core/rules/i18n.md` §3 mandates, and the one the web runtime reads.
+  // shape `portfolio/rules/i18n.md` §3 mandates, and the one the web runtime reads.
   // i18next would otherwise treat `.` as a nesting separator, resolving a
   // nestable key by a different path than a non-nestable one.
   keySeparator: false,

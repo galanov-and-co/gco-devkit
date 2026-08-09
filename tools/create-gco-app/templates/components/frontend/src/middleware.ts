@@ -66,7 +66,7 @@ export const onRequest = defineMiddleware((context, next) => {
   // builder and pure negotiator power the static Worker entrypoint, so cookie,
   // Accept-Language, status and cache semantics cannot drift between modes.
   if (!context.isPrerendered) {
-    // USER-FACING, not `LOCALES`. `core/rules/i18n.md` §3: a pseudo-locale is
+    // USER-FACING, not `LOCALES`. `portfolio/rules/i18n.md` §3: a pseudo-locale is
     // never resolved from `Accept-Language` or a stored preference. Both paths
     // run through this one argument — `negotiateLocale` takes a single `locales`
     // list and validates the cookie against it before it looks at any header —

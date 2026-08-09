@@ -1,7 +1,7 @@
 /**
  * The stored locale preference — the cookie a chosen locale is remembered in.
  *
- * `core/rules/i18n.md` §8 makes a stored preference outrank `Accept-Language`
+ * `portfolio/rules/i18n.md` §8 makes a stored preference outrank `Accept-Language`
  * permanently, and negotiates at the site root only. Nothing on the client can
  * do either without a cookie, and nothing writes one but the switcher: this
  * module is the whole of the write side of that contract.

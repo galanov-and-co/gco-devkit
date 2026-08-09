@@ -2,7 +2,7 @@
 <%
 /*
  * A DECLARED PSEUDO-LOCALE GETS NO `Disallow` HERE, DELIBERATELY, and this note
- * is the record of that decision (`core/rules/i18n.md` §3 requires the page be
+ * is the record of that decision (`portfolio/rules/i18n.md` §3 requires the page be
  * non-indexable; `noindex` is the mechanism).
  *
  * The two defeat each other. A disallowed URL is never fetched, so the

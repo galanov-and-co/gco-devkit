@@ -37,7 +37,7 @@ const {
 // what the reader actually sees. `Astro.currentLocale` is also `string |
 // undefined`, so it would need a fallback that is itself a hardcoded locale.
 //
-// It drives `<html lang>` and `<html dir>` below (`core/rules/i18n.md` §5). No
+// It drives `<html lang>` and `<html dir>` below (`portfolio/rules/i18n.md` §5). No
 // locale this scaffold ships is right-to-left, so `dir` renders `"ltr"` today
 // and a hardcoded `"ltr"` would be indistinguishable from a derived one in the
 // emitted HTML — `src/i18n/document-locale.unit.test.ts` is where the
@@ -46,7 +46,7 @@ const {
 const locale = getLocale();
 const direction = textDirection(locale);
 
-// Is this document the pseudo-locale's? `core/rules/i18n.md` §3 makes a
+// Is this document the pseudo-locale's? `portfolio/rules/i18n.md` §3 makes a
 // pseudo-locale page non-indexable, and `noindex` — not a `robots.txt`
 // `Disallow` — is the mechanism: a disallowed URL is never fetched, so its
 // `noindex` is never read, and the directive would publish the otherwise
@@ -68,7 +68,7 @@ const direction = textDirection(locale);
 const isPseudoLocaleRoute = !(USER_FACING_LOCALES as readonly string[]).includes(locale);
 const isNoindex = noindex || isPseudoLocaleRoute;
 
-// `alt` is user-facing (`core/rules/i18n.md` §2), and the title is interpolated
+// `alt` is user-facing (`portfolio/rules/i18n.md` §2), and the title is interpolated
 // INTO the message rather than concatenated around it — a sentence assembled
 // from a translated fragment plus an English one is not translatable, and word
 // order differs by language.
@@ -130,7 +130,7 @@ const siteUrl = pkg.config.PROD_SITE_URL || 'https://<%= it.domain %>';
 // TWO LOCALE LISTS, ONE CALL, AND THEY ARE NOT INTERCHANGEABLE.
 //
 // `locales:` is the crawler-facing SET — the hreflang alternates and the OG
-// locale alternates — so it takes the USER-FACING view (`core/rules/i18n.md`
+// locale alternates — so it takes the USER-FACING view (`portfolio/rules/i18n.md`
 // §3: never in an `hreflang` set). `path:` is route ARITHMETIC over the address
 // this request actually arrived at, so it takes the FULL declared list.
 //

@@ -1,6 +1,6 @@
 /**
  * UNIT — devkit's OWN `.github/**` satisfies the secrets-management convention
- * (`core/rules/secrets.md` §4), plus the negatives that prove each predicate
+ * (`portfolio/rules/secrets.md` §4), plus the negatives that prove each predicate
  * rejects the violation it claims to catch.
  *
  * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Every assertion here reads

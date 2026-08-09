@@ -37,7 +37,7 @@ function canonicalize(tag: string, flag: string): string {
       `Invalid ${flag} "${tag}": not a valid BCP 47 locale tag (expected e.g. "en", "de", "pt-BR").`,
     );
   }
-  // A pseudo-locale is never REQUESTED. `core/rules/i18n.md` §1 permits one in
+  // A pseudo-locale is never REQUESTED. `portfolio/rules/i18n.md` §1 permits one in
   // the manifest and bounds it — at most one, region `XA`, `en` default, listed
   // after the default — and the scaffolder is what emits it under those bounds.
   // Accepting one here would let a flag write a declaration the bounds reject,
@@ -47,7 +47,7 @@ function canonicalize(tag: string, flag: string): string {
     throw new Error(
       `Invalid ${flag} "${tag}": "${canonical}" is a pseudo-locale (its region subtag is ` +
         `private-use). A pseudo-locale is not a market and is not requested — the scaffolder ` +
-        `emits it, bounded by core/rules/i18n.md §1. Drop the flag.`,
+        `emits it, bounded by portfolio/rules/i18n.md §1. Drop the flag.`,
     );
   }
   return canonical;

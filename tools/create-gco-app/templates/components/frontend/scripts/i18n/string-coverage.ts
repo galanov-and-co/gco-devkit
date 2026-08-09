@@ -62,7 +62,7 @@
  */
 
 /** The rule every finding in this file cites. */
-export const STRING_COVERAGE_RULE = 'core/rules/i18n.md §2';
+export const STRING_COVERAGE_RULE = 'portfolio/rules/i18n.md §2';
 
 /**
  * What to DO about each failing status, printed with the report.
@@ -85,7 +85,7 @@ export const COVERAGE_REMEDIES: Readonly<Record<'uncovered' | 'unproven', string
 };
 
 /**
- * The five attributes `core/rules/i18n.md` §2 calls user-facing.
+ * The five attributes `portfolio/rules/i18n.md` §2 calls user-facing.
  *
  * Byte-for-byte the set `local/no-hardcoded-user-string` enforces at source
  * level (`packages/eslint-rules/src/plugin/rules/no-hardcoded-user-string.ts`,

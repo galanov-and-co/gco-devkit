@@ -13,7 +13,7 @@
 # The allowlist itself is NOT configurable here — osv-scanner has no allowlist
 # section. It is the `--licenses="…"` string on `scan:osv` in package.json, and
 # it is portfolio-wide policy: never narrow it to make a local scan pass. See
-# `core/rules/devops/licenses.md` in the gco-wiki corpus.
+# `portfolio/rules/devops/licenses.md` in the gco-wiki corpus.
 #
 # Two properties shape every `[[PackageOverrides]]` entry: `name` is
 # exact-match (globs and prefixes match nothing), and omitting `version`
@@ -203,7 +203,7 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 # The licence half of this region is still empty — every licence violation
 # gco-devkit trips is covered above the marker.
 #
-# Licence exception (see `core/rules/devops/licenses.md` §4 for the full shape):
+# Licence exception (see `portfolio/rules/devops/licenses.md` §4 for the full shape):
 #
 # [[PackageOverrides]]
 # name = "some-package"               # exact match; omit `version` to cover all

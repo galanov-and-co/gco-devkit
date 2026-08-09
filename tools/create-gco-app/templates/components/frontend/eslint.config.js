@@ -61,7 +61,7 @@ export default defineConfig([
       'local/module-boundary': ['error', { allowedInfraModules: [] }],
       // User-facing copy belongs in the message catalog. The rule deliberately
       // leaves dynamic expressions alone: only literal JSX/Astro/Svelte forms
-      // are statically knowable (core/rules/i18n.md §2).
+      // are statically knowable (portfolio/rules/i18n.md §2).
       'local/no-hardcoded-user-string': 'error',
     },
   },

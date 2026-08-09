@@ -7,8 +7,8 @@ A production-ready monorepo for <%= it.org %>.
 ## Documentation
 
 This project is one member of the GCO portfolio. Its knowledge lives in the centralized `gco-wiki` corpus, served
-via the `gco-wiki-mcp` MCP server: `core/` holds universal standards and this project has its own
-`<%= it.projectName %>/` section for project-specific rules, how-tos, and overviews. AI agents orient with
+via the `gco-wiki-mcp` MCP server: `portfolio/` holds the standards every GCO project shares and this project has
+its own `<%= it.projectName %>/` section for its rules, how-tos, and overviews. AI agents orient with
 `orient()`, then discover and load knowledge via `docsIndex("<%= it.projectName %>")` → `docs()`. Humans browse the
 checkout at `../gco-wiki/wiki/` — this project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
@@ -36,7 +36,7 @@ somebody has to go and create by hand.
 Store values in their native stores, never in git: shared CI secrets in a GitHub
 **organization** secret; per-service runtime secrets in Cloudflare Worker secrets
 (`wrangler secret`); on-device secrets in `expo-secure-store`. See
-`core/rules/secrets.md` for the full convention.
+`portfolio/rules/secrets.md` for the full convention.
 
 The emitted workflows are born compliant: they reference each shared secret by
 name (resolved from the organization secret — never redefine one as a repo
@@ -200,7 +200,7 @@ network access — licence data is resolved through an API on every run and has 
 offline mode. Everything before it is offline-capable, so an offline run still
 gets every workspace gate before that step fails. Working offline means running
 the other gates individually; never edit the committed `scan:osv` to get past it.
-See `core/rules/devops/licenses.md` in the gco-wiki corpus for the allowlist, the
+See `portfolio/rules/devops/licenses.md` in the gco-wiki corpus for the allowlist, the
 exception ledger in `osv-scanner.toml`, and the offline escape hatch.
 <% if ((it.unboundComponents ?? []).length > 0) { %>
 ## Unbound Components

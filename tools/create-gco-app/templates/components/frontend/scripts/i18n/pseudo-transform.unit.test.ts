@@ -74,7 +74,7 @@ const ASCII_LETTER = /[A-Za-z]/;
 
 /**
  * The messages the properties are exercised over. Hand-written rather than
- * generated: each entry names a construct `core/rules/i18n.md` §3 permits, so a
+ * generated: each entry names a construct `portfolio/rules/i18n.md` §3 permits, so a
  * failure points at the construct rather than at a random seed.
  */
 const SAMPLES: Readonly<Record<string, string>> = {
@@ -185,7 +185,7 @@ describe('pseudoLocalizeValue — padding', () => {
   });
 
   it('the padding ratio is the documented 35%', () => {
-    // `core/overview/i18n.md` § "The pseudo-locale". Asserted on the constant so
+    // `portfolio/overview/i18n.md` § "The pseudo-locale". Asserted on the constant so
     // the figure has one home and the ratio assertions above cannot drift from
     // the documentation by both moving together.
     expect(PSEUDO_PADDING_RATIO).toBe(0.35);

@@ -35,7 +35,7 @@
  * carries the pseudo tag and the pseudo strings on any declaring project —
  * measured, not assumed: on a `['en','de','en-XA']` scaffold the tag appears in
  * three chunks and in exactly one HTML file. That cost is a recorded known cliff
- * (`core/overview/i18n.md`), not a leak this sweep can act on, and including the
+ * (`portfolio/overview/i18n.md`), not a leak this sweep can act on, and including the
  * bundles would make the gate permanently red on day zero. The same reasoning
  * carries INSIDE a document: the text of an executable `<script>` is compiled
  * output. A `<script type="application/ld+json">` is data, is parsed as JSON, and

@@ -41,7 +41,7 @@
   // `LocaleLink.href`). Nothing here reads the active locale — that is asked
   // per render, in the markup below.
   //
-  // `USER_FACING_LOCALES` — the offered set, and `core/rules/i18n.md` §3 bars a
+  // `USER_FACING_LOCALES` — the offered set, and `portfolio/rules/i18n.md` §3 bars a
   // pseudo-locale from a switcher outright. **This changes NO behaviour today**:
   // `localeChoices` already filters pseudo-locales itself, and deliberately
   // keeps doing so, because it also guards a pseudo-locale arriving through some

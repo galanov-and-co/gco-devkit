@@ -2,7 +2,7 @@
  * What the language switcher offers.
  *
  * The pseudo-locale cases seed their tags EXPLICITLY rather than reading the
- * project's declaration. `core/rules/i18n.md` §1 permits at most ONE declared
+ * project's declaration. `portfolio/rules/i18n.md` §1 permits at most ONE declared
  * pseudo-locale, and permits a project to declare none — so an assertion driven
  * off the declaration would prove nothing on a project that declares none, and
  * would exercise a single tag on one that does. The subject takes its locales as

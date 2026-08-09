@@ -1,5 +1,5 @@
 /**
- * The private-use-region predicate, and the bounds `core/rules/i18n.md` §1 puts
+ * The private-use-region predicate, and the bounds `portfolio/rules/i18n.md` §1 puts
  * on a declared pseudo-locale.
  *
  * THIS FILE IS DUPLICATED, BYTE FOR BYTE, IN `gco-doctor`. Three callers need
@@ -41,7 +41,7 @@
 const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
 
 /**
- * The one region subtag `core/rules/i18n.md` §1 sanctions for a DECLARED
+ * The one region subtag `portfolio/rules/i18n.md` §1 sanctions for a DECLARED
  * pseudo-locale. `PRIVATE_USE_REGION` is wider on purpose — it is what
  * RECOGNIZES a pseudo-locale wherever one turns up — while a declaration is
  * held to the single generated one, so `ar-XB`, `fr-QM`, `pt-AA` and `es-ZZ`
@@ -90,7 +90,7 @@ export function isPseudoLocale(tag: string): boolean {
 
 /**
  * The declared locales, minus any pseudo-locale — the USER-FACING view
- * `core/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
+ * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
  * derive from.
  *
  * Both packages call it: the scaffolder narrows its render-time locale lists

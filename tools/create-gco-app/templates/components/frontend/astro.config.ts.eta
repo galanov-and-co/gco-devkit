@@ -88,7 +88,7 @@ assertOGFontCoverage(LOCALES);
 
 /**
  * Locale segments the sitemap must never publish — the pseudo-locale
- * (`core/rules/i18n.md` §3).
+ * (`portfolio/rules/i18n.md` §3).
  *
  * Hoisted to module scope so it is built once rather than per page, and matched
  * as a whole path SEGMENT: `/en-XA/` is excluded, `/en/en-XA-guide/` is not.
@@ -102,13 +102,13 @@ const EXCLUDED_SEGMENTS = new Set([<%= sitemapExcluded.map((l) => `'${l}'`).join
 export default defineConfig({
   site: siteUrl,
   // Locale routing. Derived from `src/i18n/locales.ts`, which the scaffolder
-  // renders from `.gco.spec.json` — `core/rules/i18n.md` §1 makes that block the
+  // renders from `.gco.spec.json` — `portfolio/rules/i18n.md` §1 makes that block the
   // single source of truth and forbids this list from diverging from it. This is
   // the FULL declared list: a pseudo-locale must route like any other locale, or
   // `BaseLayout` throws on its route. §1's user-facing narrowing applies to the
   // surfaces a reader or crawler sees, not to routing.
   //
-  // `prefixDefaultLocale: true` is `core/rules/i18n.md` §8: EVERY locale is
+  // `prefixDefaultLocale: true` is `portfolio/rules/i18n.md` §8: EVERY locale is
   // prefixed, including the default. Nothing authored answers the component
   // root: the deployed Worker's exact-root router negotiates the locale and
   // redirects there. Local `astro dev` therefore returns 404 at the root; local
@@ -166,7 +166,7 @@ export default defineConfig({
     sitemap({
 <% if (sitemapExcluded.length > 0) { -%>
       // Keep the pseudo-locale's routes out of the sitemap entirely
-      // (`core/rules/i18n.md` §3). This is the EXCLUSION mechanism, and the
+      // (`portfolio/rules/i18n.md` §3). This is the EXCLUSION mechanism, and the
       // `i18n.locales` map below is not: the integration walks its route set
       // unconditionally and that map only decorates, so dropping an entry from
       // it strips a route's alternates and leaves the `<loc>` published.

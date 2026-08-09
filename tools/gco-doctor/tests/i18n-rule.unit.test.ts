@@ -447,7 +447,7 @@ describe('i18n rule — catalog directory drift', () => {
 // ─── The pseudo-locale exemption, per surface ─────────────────────────────────
 
 /**
- * `core/rules/i18n.md` §1's one sanctioned divergence: the mobile surfaces
+ * `portfolio/rules/i18n.md` §1's one sanctioned divergence: the mobile surfaces
  * reconcile against the USER-FACING view, everything else against the whole
  * declared list.
  *
@@ -687,7 +687,7 @@ describe('i18n rule — declared tags are BCP 47', () => {
 // ─── The pseudo-locale bounds ─────────────────────────────────────────────────
 
 /**
- * `core/rules/i18n.md` §1 PERMITS a pseudo-locale in `i18n.locales` and bounds
+ * `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale in `i18n.locales` and bounds
  * it. This tool is the only validator that reads a HAND-EDITED `.gco.spec.json`,
  * so every case here is written to a real spec file and read back through
  * `readManifest` — the path a user walks, and the one no CLI validation covers.

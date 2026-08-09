@@ -430,7 +430,7 @@ describe('frontend locale — the leak sweep’s SSR skip rests on mode-independ
    *    five read extensions, present in every build and counted in the sweep's
    *    own denominator (it is one of the two `text` documents in
    *    `3 html, 2 xml, 2 text`). Two measurements make it harmless: the value is
-   *    the DEFAULT locale, which `core/rules/i18n.md` §1 bars from ever being the
+   *    the DEFAULT locale, which `portfolio/rules/i18n.md` §1 bars from ever being the
    *    pseudo-locale; and it is a `public/` Eta file with no access to
    *    `modeConfig` or to `import.meta`, so it is mode-independent by
    *    construction rather than by assertion. Adding it to the list below would
