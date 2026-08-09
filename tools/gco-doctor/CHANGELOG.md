@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v2.0.1...gco-doctor-v2.1.0) (2026-08-09)
+
+
+### Features
+
+* **i18n:** scaffold the en-XA pseudo-locale with enforcement gates ([#162](https://github.com/galanov-and-co/gco-devkit/issues/162)) ([dd63166](https://github.com/galanov-and-co/gco-devkit/commit/dd63166593d0caa174efae8f86dd15c542915b8d))
+* **scaffold:** declare project locales in the manifest ([#130](https://github.com/galanov-and-co/gco-devkit/issues/130)) ([c065418](https://github.com/galanov-and-co/gco-devkit/commit/c065418ef9afa1c783faa321747287b7444a0360))
+* **scaffolder:** add frontend i18n runtime by default ([#150](https://github.com/galanov-and-co/gco-devkit/issues/150)) ([afaf43f](https://github.com/galanov-and-co/gco-devkit/commit/afaf43f244c1b19e101e2370adafbacf2411f44c))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v1.0.0...gco-doctor-v2.0.1) (2026-07-18)
 
 
