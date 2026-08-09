@@ -75,6 +75,24 @@ export async function readPseudoGates(): Promise<PseudoGate[]> {
         'reader can no longer see it, so anything derived from it would be silently empty',
     );
   }
+
+  // THE DENOMINATOR. `entry` bridges its fields with `[\s\S]*?`, and `GateSpec`
+  // is an interface, so property order inside an entry is free: moving a field
+  // above another typechecks, changes nothing at runtime, and lets one match run
+  // past the end of its own entry and swallow the next — two entries in, one out.
+  // A PARTIAL list is the dangerous outcome, not an empty one: every consumer
+  // asserts only that the derivation is non-empty, so a short list reads as a
+  // working parse while whatever it dropped is silently unguarded. Counting the
+  // `id:` keys independently of the entry pattern is what makes that visible.
+  const declared = [...body.matchAll(/\bid:\s*'/g)].length;
+  if (declared !== gates.length) {
+    throw new Error(
+      `\`GATES\` in ${REGISTRY_FILE} declares ${declared} \`id:\` key(s) but this reader recovered ` +
+        `${gates.length} — the entry SHAPE drifted (a reordered or reshaped property lets one ` +
+        'match span into the following entry and merge the two), so the derivation is partial ' +
+        'and whatever it dropped is excluded from nothing',
+    );
+  }
   return gates;
 }
 
