@@ -17,19 +17,37 @@ export interface DatabaseResource {
  * surface (Astro's locale list, Expo's `supportedLocales`, the catalog
  * directories) is reconciled against by `gco-doctor`'s `i18n` rule.
  *
- * `locales` carries PRODUCTION locales only. A pseudo-locale is a dev-build
- * artifact and is never declared here.
+ * `locales` MAY carry one pseudo-locale alongside the market locales, bounded by
+ * `portfolio/rules/i18n.md` §1: at most one, region subtag `XA`, `defaultLocale` `en`,
+ * and appended AFTER the default. Surfaces a user, crawler or operating system
+ * sees derive from the user-facing view of this list, which drops it —
+ * `pseudo-locale.ts` holds both the predicate and the bounds.
  */
 export interface I18nConfig {
-  /** BCP 47 tag served when no locale is negotiated. A member of `locales`. */
+  /**
+   * BCP 47 tag served when no locale is negotiated. A member of `locales`, but
+   * not necessarily its first entry: `resolveLocaleFlags`'s both-flags path
+   * returns the list in `--locale` order, so `--locale de --locale en
+   * --default-locale en` declares `['de', 'en']` with the default at index 1.
+   */
   defaultLocale: string;
-  /** BCP 47 tags the project ships, in declaration order. */
+  /** BCP 47 tags the project declares, in declaration order. */
   locales: string[];
 }
 
 /**
- * The declaration every project scaffolds with. There is no i18n-less mode: a
- * single-locale project is the degenerate multi-locale one.
+ * The MARKET-locale floor: one locale, `en`. There is no i18n-less mode — a
+ * single-market project is the degenerate multi-market one.
+ *
+ * Two consumers, and the difference between them is why this is not simply "what
+ * a scaffold declares":
+ *
+ *  - `readI18n` back-fills it into a manifest written before the i18n contract,
+ *    which has no `i18n` block at all. Such a project has one catalog and no
+ *    pseudo-locale machinery, so the back-fill must stay exactly this.
+ *  - `resolveLocaleFlags` builds a SCAFFOLDED declaration on top of it, and that
+ *    one also carries the pseudo-locale. A fresh scaffold therefore declares
+ *    `['en', 'en-XA']`, which is not this value.
  */
 export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
 

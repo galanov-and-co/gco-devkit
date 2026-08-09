@@ -16,7 +16,7 @@
   import { localeChoices } from '@/i18n/locale-choices.ts';
   import { basePrefixFromBaseUrl, swapLocaleInPath } from '@/i18n/locale-path.ts';
   import { localeCookie } from '@/i18n/locale-preference.ts';
-  import { LOCALES } from '@/i18n/locales.ts';
+  import { LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 
   import type { LocaleLink, LocaleSwitcherProps } from '../types';
 
@@ -40,7 +40,15 @@
   // the href is each locale's root rather than the current address (see
   // `LocaleLink.href`). Nothing here reads the active locale — that is asked
   // per render, in the markup below.
-  const links: LocaleLink[] = localeChoices(LOCALES).map((choice) => ({
+  //
+  // `USER_FACING_LOCALES` — the offered set, and `portfolio/rules/i18n.md` §3 bars a
+  // pseudo-locale from a switcher outright. **This changes NO behaviour today**:
+  // `localeChoices` already filters pseudo-locales itself, and deliberately
+  // keeps doing so, because it also guards a pseudo-locale arriving through some
+  // OTHER list. What this buys is one classification home — the narrowed view is
+  // named at the argument rather than performed out of sight. A reviewer must
+  // not read it as a live fix.
+  const links: LocaleLink[] = localeChoices(USER_FACING_LOCALES).map((choice) => ({
     ...choice,
     href: `/${basePrefix}${choice.tag}/`,
   }));
@@ -64,6 +72,14 @@
 
     let target: string;
     try {
+      // `LOCALES`, the FULL declared list, and it must stay that way. This
+      // argument is not the offered set — that is `USER_FACING_LOCALES` above.
+      // It is the list the CURRENT path's prefix is recognised from, and
+      // `swapLocaleInPath`'s guard validates only the TARGET locale. Narrow it
+      // and a reader standing on `/en-XA/about/` gets `/de/en-XA/about/`: the
+      // old prefix was not recognised, so it was not replaced. The `catch`
+      // below cannot save that — nothing throws; a wrong URL is returned and
+      // navigated to.
       target = swapLocaleInPath({
         path: window.location.pathname + window.location.search + window.location.hash,
         locale,

@@ -5,14 +5,16 @@
  * given inputs this project never declares: `src/i18n/locale-path.unit.test.ts`
  * for the path-swapping cases, `locale-preference.unit.test.ts` for every
  * cookie attribute, `locale-choices.unit.test.ts` for the pseudo-locale
- * exclusion — which can ONLY be exercised by seeding `en-XA`, since
- * `portfolio/rules/i18n.md` §1 keeps one out of `i18n.locales` and therefore out of
- * this component's input forever. What is left here is what only a rendered
- * component can answer.
+ * exclusion — which is exercised by seeding tags directly, since
+ * `portfolio/rules/i18n.md` §1 permits at most one declared pseudo-locale and permits
+ * none, so this component's input covers at most one case and possibly zero.
+ * What is left here is what only a rendered component can answer.
  *
- * Every case is driven off `LOCALES`/`DEFAULT_LOCALE` rather than named
- * locales, so the file is truthful in a single-locale project and in a
- * many-locale one without an edit.
+ * Every case is driven off `USER_FACING_LOCALES`/`LOCALES`/`DEFAULT_LOCALE`
+ * rather than named locales, so the file is truthful in a single-locale project
+ * and in a many-locale one without an edit. Which of the two lists a case names
+ * is the assertion: the switcher OFFERS the user-facing view and does its path
+ * arithmetic over the full declared one.
  */
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +34,7 @@ import LocaleSwitcher from './LocaleSwitcher.svelte';
 // measured on this exact file, twice, from two different arrangements. See
 // `../../counter/components/Counter.unit.test.ts` for the full account.
 import { LOCALE_COOKIE_NAME } from '@/i18n/locale-preference.ts';
-import { DEFAULT_LOCALE, LOCALES } from '@/i18n/locales.ts';
+import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { m } from '@/paraglide/messages.js';
 
 /** The serving prefix, computed independently of the component. */
@@ -85,12 +87,32 @@ describe('LocaleSwitcher', () => {
     expect(screen.getByRole('navigation', { name: m['localeSwitcher.label']() })).toBeVisible();
   });
 
-  it('offers exactly the declared locales', () => {
+  it('offers exactly the user-facing declared locales, and never the pseudo-locale', () => {
+    // `USER_FACING_LOCALES`, not `LOCALES`, and the difference is the whole
+    // assertion on a project that declares a pseudo-locale: §3 bars one from a
+    // switcher outright. On a project that declares none the two lists are
+    // equal and this reads exactly as it did before.
     render(LocaleSwitcher);
 
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('hreflang'))).toEqual([
-      ...LOCALES,
+      ...USER_FACING_LOCALES,
     ]);
+  });
+
+  it('offers no locale the declaration does not carry', () => {
+    // The complement of the case above, and it is not redundant with it: that
+    // one would still pass if BOTH lists were wrong in the same direction —
+    // it compares the rendering against one of the two constants the rendering
+    // is built from. This compares against the OTHER one, so a
+    // `USER_FACING_LOCALES` that had silently grown a tag `LOCALES` never
+    // declared fails here.
+    render(LocaleSwitcher);
+
+    const offered = screen.getAllByRole('link').map((link) => link.getAttribute('hreflang'));
+    for (const tag of offered) {
+      expect(LOCALES as readonly (string | null)[]).toContain(tag);
+    }
+    expect(offered.length).toBeLessThanOrEqual(LOCALES.length);
   });
 
   it('points every link at that locale root, not at the current page', () => {

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
+import { distConsumingScripts } from '../acceptance/harness/dist-consumers.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -585,10 +586,62 @@ describe('createProject — frontend ported parity files', () => {
     expect(pkg.scripts['performance:page-weight']).toBe(
       'tsx scripts/performance/assert-page-weight-budgets.ts',
     );
-    expect(pkg.scripts['quality:local']?.split(' && ').slice(-2)).toEqual([
-      'pnpm build',
-      'pnpm performance:page-weight',
-    ]);
+    // ORDER, not the exact tail, and the set of dist readers is DERIVED rather
+    // than listed. It was a hand-kept array of two, and the third dist reader
+    // (the string-coverage sweep) was added to `quality:local` without it —
+    // exactly the failure a hand-kept list has in every phase of that plan.
+    // A step is a dist reader when the module it runs names `dist` in a path
+    // literal; the rule and its scope live in `harness/dist-consumers.ts`.
+    const steps = pkg.scripts['quality:local']?.split(' && ') ?? [];
+    const build = steps.indexOf('pnpm build');
+    expect(build).toBeGreaterThanOrEqual(0);
+
+    const feRoot = path.join(targetDir, 'frontend', 'main');
+    // Script name → the step string it came from, so a step written
+    // `pnpm run x` is located again by what the chain actually says.
+    const stepOf = new Map<string, string>();
+    for (const step of steps) {
+      const name = /^pnpm (?:run )?(\S+)$/.exec(step)?.[1];
+      if (name !== undefined && !stepOf.has(name)) stepOf.set(name, step);
+    }
+    const scan = await distConsumingScripts(
+      pkg.scripts,
+      [...stepOf.keys()],
+      async (modulePath) => {
+        const absolute = path.join(feRoot, modulePath);
+        return (await fileExists(absolute)) ? readText(absolute) : undefined;
+      },
+    );
+
+    // Denominators. `examined` proves the rule was pointed at a real tree and
+    // read modules; the inequality proves it DISCRIMINATES — a rule that
+    // reported every script would satisfy "consumers is non-empty" while saying
+    // nothing, and one that reported none would make the loop below vacuous.
+    expect(
+      scan.consumers.length,
+      `no dist reader recognised among ${scan.examined.join(', ')}`,
+    ).toBeGreaterThan(0);
+    expect(
+      scan.examined.length,
+      `every examined script was called a dist reader: ${scan.examined.join(', ')}`,
+    ).toBeGreaterThan(scan.consumers.length);
+    // A FLOOR, not the membership: these three read `dist/` today, so a rule
+    // that silently stopped matching must fail here rather than pass over an
+    // empty set. A fourth dist reader needs no edit to this line — that is what
+    // separates a floor from the hand-kept list this replaced.
+    for (const known of ['performance:page-weight', 'i18n:leak-sweep', 'i18n:string-coverage']) {
+      expect(
+        scan.consumers,
+        `the derivation stopped recognising \`${known}\` as a dist reader`,
+      ).toContain(known);
+    }
+
+    for (const distConsumer of scan.consumers) {
+      expect(
+        steps.indexOf(stepOf.get(distConsumer)!),
+        `${distConsumer} reads dist/ and must run after the build`,
+      ).toBeGreaterThan(build);
+    }
   });
 
   it('ports SEO, OG, test setup, and config files into the frontend component', async () => {

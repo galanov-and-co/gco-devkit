@@ -63,7 +63,10 @@ const config: ExpoConfig = {
       // build does not.
       //
       // `supportedLocales` is DERIVED from `.gco.spec.json`'s `i18n.locales`,
-      // the single source of truth; `gco-doctor --rule i18n` reconciles the two.
+      // the single source of truth — from its USER-FACING view, since mobile
+      // ships no pseudo-locale (`portfolio/rules/i18n.md` §1). A pseudo-locale must
+      // never reach this list: it would reach `CFBundleLocalizations` and the
+      // store listing. `gco-doctor --rule i18n` reconciles everything else.
       // Change the manifest, not this list.
       //
       // `supportsRTL: true` is readiness, not support: no RTL locale ships, but
@@ -71,7 +74,7 @@ const config: ExpoConfig = {
       // than a layout rewrite (portfolio/overview/i18n.md, "Right-to-left").
       'expo-localization',
       {
-        supportedLocales: [<%= it.i18n.locales.map((l) => `'${l}'`).join(', ') %>],
+        supportedLocales: [<%= it.userFacingLocales.map((l) => `'${l}'`).join(', ') %>],
         supportsRTL: true,
       },
     ],

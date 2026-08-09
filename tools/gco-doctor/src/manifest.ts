@@ -18,15 +18,27 @@ export interface DatabaseResource {
 
 /**
  * The project's locale declaration — the single source of truth the `i18n` rule
- * reconciles every derived surface against. Production locales only; a
- * pseudo-locale is a dev-build artifact and is never declared here.
+ * reconciles every derived surface against.
+ *
+ * `locales` is the declared list, in declaration order. It carries the market
+ * locales and MAY carry one pseudo-locale, appended after the default
+ * (`portfolio/rules/i18n.md` §1, which also bounds it: at most one, region `XA`,
+ * `defaultLocale` `en`). It is NOT the list every surface derives from: a
+ * surface a user, crawler or operating system sees derives from the user-facing
+ * view, which drops the pseudo-locale. `defaultLocale` is a member of `locales`
+ * but is not necessarily its first entry.
  */
 export interface I18nConfig {
   defaultLocale: string;
   locales: string[];
 }
 
-/** The declaration every project scaffolds with. */
+/**
+ * The MARKET-locale floor: one locale, `en`. It is what `readI18n` back-fills
+ * into a manifest written before the i18n contract, and the base a scaffolded
+ * declaration is built on — a fresh scaffold declares `['en', 'en-XA']`, which
+ * is NOT this value. `isTemplateDefault` accepts both.
+ */
 export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
 
 export interface GcoSpec {

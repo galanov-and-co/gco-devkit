@@ -1,12 +1,13 @@
 /**
  * What the language switcher offers.
  *
- * The pseudo-locale cases seed `en-XA` EXPLICITLY. That is the only way this
- * exclusion can be tested at all: `portfolio/rules/i18n.md` §1 keeps pseudo-locales
- * out of `i18n.locales`, so a project's declaration never contains one and an
- * assertion driven off it would pass against an empty filter and prove nothing.
- * The subject takes its locales as an argument precisely so a case can hand it
- * the input a real project never produces.
+ * The pseudo-locale cases seed their tags EXPLICITLY rather than reading the
+ * project's declaration. `portfolio/rules/i18n.md` §1 permits at most ONE declared
+ * pseudo-locale, and permits a project to declare none — so an assertion driven
+ * off the declaration would prove nothing on a project that declares none, and
+ * would exercise a single tag on one that does. The subject takes its locales as
+ * an argument precisely so a case can hand it inputs no single project produces:
+ * several pseudo-locales at once, and the pseudo-locales of other languages.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -61,7 +62,7 @@ describe('localeLabel', () => {
 });
 
 describe('localeChoices', () => {
-  it('offers every declared locale, in declaration order', () => {
+  it('offers every user-facing declared locale, in declaration order', () => {
     expect(localeChoices(['en', 'de', 'pt-BR'])).toEqual([
       { tag: 'en', label: 'English' },
       { tag: 'de', label: 'Deutsch' },
@@ -70,7 +71,7 @@ describe('localeChoices', () => {
   });
 
   it('never offers a pseudo-locale', () => {
-    // Seeded, not declared — see this file's header.
+    // The declared list may carry one (§1); the switcher's list never does.
     expect(localeChoices(['en', 'en-XA', 'de']).map((choice) => choice.tag)).toEqual(['en', 'de']);
   });
 

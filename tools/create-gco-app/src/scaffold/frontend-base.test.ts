@@ -84,13 +84,28 @@ const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
 const MAIN: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
 const ADMIN: Component = { type: 'frontend', name: 'admin', path: 'frontend/admin' };
 
-function contextFor(components: Component[]): TemplateContext {
+/**
+ * The locale declarations the base-dependence derivation is run under.
+ *
+ * Two, not one, and the second is why: without a pseudo-declaring manifest this
+ * inventory is derived entirely from templates rendered under a declaration
+ * that carries no pseudo-locale, so every pseudo-conditional branch is
+ * unreachable and the inventory cannot see whether one of them made a template
+ * newly base-dependent — or stopped one from being so. The two are compared, so
+ * the answer must be the same set under both.
+ */
+const LOCALE_DECLARATIONS: readonly { label: string; locales: string[] }[] = [
+  { label: 'no pseudo-locale', locales: ['en'] },
+  { label: 'a declared pseudo-locale', locales: ['en', 'en-XA'] },
+];
+
+function contextFor(components: Component[], locales: string[] = ['en']): TemplateContext {
   return {
     projectName: 'acceptance-app',
     org: 'galanov-and-co',
     orgRepo: 'galanov-and-co/acceptance-app',
     domain: 'example.com',
-    i18n: { defaultLocale: 'en', locales: ['en'] },
+    i18n: { defaultLocale: 'en', locales },
     componentName: MAIN.name,
     componentPath: MAIN.path,
     components,
@@ -114,10 +129,13 @@ async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
 }
 
 /** Templates whose render differs between a sole-frontend and a 2-frontend graph. */
-async function templatesThatDependOnFrontendCount(dir: string): Promise<string[]> {
+async function templatesThatDependOnFrontendCount(
+  dir: string,
+  locales: string[] = ['en'],
+): Promise<string[]> {
   const templates = await collectEtaTemplates(dir);
-  const sole = contextFor([MAIN]);
-  const multi = contextFor([MAIN, ADMIN]);
+  const sole = contextFor([MAIN], locales);
+  const multi = contextFor([MAIN, ADMIN], locales);
 
   const differing: string[] = [];
   for (const relPath of templates) {
@@ -132,14 +150,16 @@ async function templatesThatDependOnFrontendCount(dir: string): Promise<string[]
 }
 
 describe('frontend base — the re-render list is derived from the templates', () => {
-  it('every base-dependent frontend template is declared, and no stale entry is', async () => {
-    const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR);
+  for (const { label, locales } of LOCALE_DECLARATIONS) {
+    it(`every base-dependent frontend template is declared, and no stale entry is — under ${label}`, async () => {
+      const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR, locales);
 
-    // Denominator: an empty diff would satisfy `toEqual([])` against an empty
-    // list, and an empty list is what a broken renderer produces.
-    expect(differing.length).toBeGreaterThan(0);
-    expect(differing).toEqual([...FRONTEND_BASE_DEPENDENT_ETA].sort());
-  });
+      // Denominator: an empty diff would satisfy `toEqual([])` against an empty
+      // list, and an empty list is what a broken renderer produces.
+      expect(differing.length).toBeGreaterThan(0);
+      expect(differing).toEqual([...FRONTEND_BASE_DEPENDENT_ETA].sort());
+    });
+  }
 
   it('the declared list names templates that exist', async () => {
     const templates = await collectEtaTemplates(FRONTEND_TEMPLATE_DIR);
@@ -284,8 +304,15 @@ describe('frontend base — locale router mounts only at the component root', ()
     const sole = await renderTemplate(templatePath, contextFor([MAIN]));
     const multi = await renderTemplate(templatePath, contextFor([MAIN, ADMIN]));
 
-    expect(sole).toContain("componentRoot: '/'");
-    expect(multi).toContain("componentRoot: '/main/'");
+    // The root is now a NAMED export the router reads, because a test driving
+    // this entry point has to ask for the one address it negotiates at — and a
+    // probe that hardcoded `/` passes on a sole frontend while negotiating
+    // nothing on a multi-frontend one. Assert the export AND that the router is
+    // wired to it, or the constant could be right while the router used another.
+    expect(sole).toContain("export const COMPONENT_ROOT = '/'");
+    expect(multi).toContain("export const COMPONENT_ROOT = '/main/'");
+    expect(sole).toContain('componentRoot: COMPONENT_ROOT');
+    expect(multi).toContain('componentRoot: COMPONENT_ROOT');
     expect(multi).toContain('export default createLocaleRouter');
   });
 

@@ -32,10 +32,12 @@ function keysOf(tag: string): string[] {
 }
 
 describe('message catalogs', () => {
-  it('ships exactly one catalog per declared locale', () => {
-    // The manifest is the single source of truth: a catalog with no declared
-    // locale, or a declared locale with no catalog, is the same drift
-    // `gco-doctor --rule i18n` reports against `.gco.spec.json`.
+  it('ships exactly one catalog per supported locale', () => {
+    // The manifest is the single source of truth, and `SUPPORTED_LOCALES` is its
+    // user-facing view — mobile excludes the pseudo-locale entirely, so this
+    // compares against the view, not against the whole declared list. A catalog
+    // with no supported locale, or a supported locale with no catalog, is the
+    // same drift `gco-doctor --rule i18n` reports against `.gco.spec.json`.
     expect(catalogTags()).toEqual([...SUPPORTED_LOCALES].sort());
   });
 
@@ -56,7 +58,8 @@ describe('message catalogs', () => {
       expect({ tag, keys: keysOf(tag) }).toEqual({ tag, keys: expected });
       compared.push(tag);
     }
-    // In the single-locale default this loop body runs ZERO times, so a green
+    // In the single-MARKET default this loop body runs ZERO times — mobile's
+    // user-facing view of `['en', 'en-XA']` is exactly `['en']` — so a green
     // result here says nothing about parity — read it as "not yet load-bearing",
     // not as "parity holds". Pinning the compared set to the declaration keeps
     // that honest from the second market on: a loop that silently stops

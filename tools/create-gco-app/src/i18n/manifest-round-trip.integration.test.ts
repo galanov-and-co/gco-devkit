@@ -82,12 +82,12 @@ async function scaffold(targetDir: string, i18n?: I18nConfig): Promise<void> {
 }
 
 describe('create — emits the i18n block', () => {
-  it('writes the single-locale default when no locales are requested', async () => {
+  it('writes the default declaration — `en` plus the pseudo-locale — when none is requested', async () => {
     const targetDir = makeTargetDir();
     await scaffold(targetDir);
 
     const spec = await readSpecJson(targetDir);
-    expect(spec['i18n']).toEqual({ defaultLocale: 'en', locales: ['en'] });
+    expect(spec['i18n']).toEqual({ defaultLocale: 'en', locales: ['en', 'en-XA'] });
   });
 
   it('writes the requested multi-locale declaration verbatim', async () => {
@@ -99,6 +99,21 @@ describe('create — emits the i18n block', () => {
       defaultLocale: 'de',
       locales: ['de', 'en', 'pt-BR'],
     });
+  });
+
+  /**
+   * The opt-out, and the reason every "no-ops when no pseudo-locale is declared"
+   * proof in this repo is still reachable: an explicit block is the CALLER's
+   * declaration and passes through untouched. The default locale here is `en`,
+   * so the emission's own bound would have accepted a pseudo-locale — the block
+   * is left alone because it was supplied, not because it was ineligible.
+   */
+  it('leaves an explicit `en` declaration carrying NO pseudo-locale exactly as given', async () => {
+    const targetDir = makeTargetDir();
+    await scaffold(targetDir, { defaultLocale: 'en', locales: ['en', 'de'] });
+
+    const spec = await readSpecJson(targetDir);
+    expect(spec['i18n']).toEqual({ defaultLocale: 'en', locales: ['en', 'de'] });
   });
 
   it('places i18n between domain and components so `add` produces no reorder diff', async () => {
@@ -163,8 +178,17 @@ describe('add — a pre-contract spec with no i18n key', () => {
    * Every project scaffolded before this contract has no `i18n` key. Reading one
    * must not throw and `add` must still work against it — the read defaults it,
    * and the rewrite materializes the default rather than leaving the gap.
+   *
+   * **What it materializes is `DEFAULT_I18N`, and it must NOT be the scaffold
+   * default.** The two are now different lists, and this is the only place the
+   * difference is load-bearing: `writeManifest` persists the back-fill into a
+   * real project's manifest on its next `gco add`. Persisting `en-XA` there
+   * would declare a locale the project has no catalog for, no generator script
+   * for and no exclusions wired for — `catalog-parity` and `gco-doctor` would
+   * both fail a project whose owner changed nothing. The back-fill is a repair,
+   * not a scaffold.
    */
-  it('reads, adds, and materializes the default block', async () => {
+  it('reads, adds, and materializes the market-locale floor — never the pseudo-locale', async () => {
     const targetDir = makeTargetDir();
     await scaffold(targetDir);
 
@@ -188,8 +212,20 @@ describe('add — a pre-contract spec with no i18n key', () => {
     const after = await readSpecJson(targetDir);
     expect(after['i18n']).toEqual({ defaultLocale: 'en', locales: ['en'] });
     expect(after['components']).toHaveLength(1);
+    // Stated as its own assertion so a future `toEqual` edit cannot quietly take
+    // the guarantee with it: the persisted block names no pseudo-locale, and it
+    // is NOT what a fresh scaffold declares.
+    expect(JSON.stringify(after['i18n'])).not.toContain('en-XA');
+    expect(after['i18n']).not.toEqual((await readSpecJson(await freshScaffold()))['i18n']);
   });
 });
+
+/** A throwaway default scaffold, for comparing the back-fill against it. */
+async function freshScaffold(): Promise<string> {
+  const dir = makeTargetDir();
+  await scaffold(dir);
+  return dir;
+}
 
 // Guard the guard: `readI18nSlice` must actually be able to fail. A regex that
 // silently matched nothing would make every byte-identity assertion above

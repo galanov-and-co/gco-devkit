@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext, Component } from '../engine/template.js';
+import { isPseudoLocale, userFacingLocales } from '../i18n/pseudo-locale.js';
+import { pseudoLocalizeCatalogJson } from '../i18n/pseudo-transform.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { existsSync } from 'node:fs';
@@ -52,22 +54,73 @@ async function collectFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * Filename token marking a template that is emitted ONCE PER DECLARED LOCALE.
+ * Filename token marking a template that is emitted ONCE PER LOCALE THE
+ * COMPONENT SHIPS.
  *
- * `messages/__locale__.json` → `messages/en.json`, `messages/de.json`, … one per
- * `.gco.spec.json` `i18n.locales` entry. A message catalog is the one template
- * whose emitted FILE COUNT depends on the manifest, and Eta renders one file per
- * template, so the fan-out has to live here.
+ * `messages/__locale__.json` → `messages/en.json`, `messages/de.json`, … A
+ * message catalog is the one template whose emitted FILE COUNT depends on the
+ * manifest, and Eta renders one file per template, so the fan-out has to live
+ * here.
+ *
+ * Which locales a component ships is COMPONENT-TYPE DEPENDENT, and that is the
+ * whole of `catalogLocales`: a frontend takes the full declared list, mobile
+ * takes the user-facing view.
  *
  * The emitted catalogs start byte-identical — the default locale's copy is the
  * starting point a translator edits, exactly as `portfolio/how-to/add-a-locale.md` §3
- * prescribes (`cp messages/en.json messages/de.json`).
+ * prescribes (`cp messages/en.json messages/de.json`) — with ONE exception, the
+ * pseudo-locale on a FRONTEND component. See `pseudoCatalogApplies`.
  */
 const LOCALE_FANOUT_TOKEN = '__locale__';
 
 /** True when `relPath` is a per-locale fan-out template. */
 function isLocaleFanout(relPath: string): boolean {
   return path.basename(relPath).startsWith(`${LOCALE_FANOUT_TOKEN}.`);
+}
+
+/**
+ * The locales a component's catalog fan-out emits a file for.
+ *
+ * A **frontend** takes the FULL declared list: the pseudo-locale routes like any
+ * other locale, `BaseLayout` throws on a route whose locale it cannot find, and
+ * `project.inlang/settings.json` names every declared locale — so the catalog
+ * must exist or Paraglide compiles nothing for it. `gco-doctor` reconciles the
+ * frontend catalog directory against the whole declaration, and that guarantee
+ * is deliberately kept.
+ *
+ * **Mobile** takes the user-facing view and ships no pseudo catalog at all. The
+ * reason is bundle shape rather than store exposure: `instance.ts.eta` imports
+ * every catalog STATICALLY, with no per-locale splitting, so a pseudo catalog
+ * would ride into every user's production bundle (`decisions.md`, "Mobile
+ * excludes the pseudo-locale entirely").
+ *
+ * **This function and `instance.ts.eta`'s two loops must always agree**, and
+ * nothing checks it for you: `gco-doctor` reads `app.config.ts` and `messages/`,
+ * never `instance.ts`. Emit a catalog nothing imports and it is dead bundle
+ * weight; import one that was not emitted and the app stops compiling with
+ * `TS2307: Cannot find module '../../../messages/en-XA.json'`.
+ */
+function catalogLocales(
+  componentType: Component['type'],
+  context: TemplateContext,
+): readonly string[] {
+  return componentType === 'mobile'
+    ? userFacingLocales(context.i18n.locales)
+    : context.i18n.locales;
+}
+
+/**
+ * Which fanned-out catalogs are pseudo-localized rather than copied: the
+ * pseudo-locale's, on a **frontend** component only.
+ *
+ * The component-type half is not redundant with `catalogLocales` even though the
+ * two now agree — mobile is emitted no pseudo catalog to transform. It is kept
+ * because the two answer different questions (which files exist, and what is in
+ * them) and collapsing them would make a future third component type inherit the
+ * transform by accident.
+ */
+function pseudoCatalogApplies(componentType: Component['type'], locale: string): boolean {
+  return componentType === 'frontend' && isPseudoLocale(locale);
 }
 
 /**
@@ -139,15 +192,19 @@ export async function scaffoldComponent(
       continue;
     }
 
-    // Per-locale fan-out: one emitted file per declared locale, all from one
-    // template. Rendered (not copied) so a catalog can interpolate context if it
-    // ever needs to; a non-`.eta` template renders verbatim.
+    // Per-locale fan-out: one emitted file per locale THIS COMPONENT TYPE
+    // ships, all from one template. Rendered (not copied) so a catalog can
+    // interpolate context if it ever needs to; a non-`.eta` template renders
+    // verbatim.
     if (isLocaleFanout(relPath)) {
-      for (const locale of context.i18n.locales) {
+      for (const locale of catalogLocales(component.type, context)) {
         const localeRelPath = destRelPath.replace(LOCALE_FANOUT_TOKEN, locale);
         const localeDestPath = path.join(componentDestDir, localeRelPath);
         const rendered = await renderTemplate(srcPath, { ...context, locale });
-        await writeFile(localeDestPath, rendered, 'utf-8');
+        const emitted = pseudoCatalogApplies(component.type, locale)
+          ? pseudoLocalizeCatalogJson(rendered)
+          : rendered;
+        await writeFile(localeDestPath, emitted, 'utf-8');
         componentFiles.push(path.join(component.path, localeRelPath));
       }
       continue;
@@ -186,7 +243,10 @@ export async function scaffoldComponent(
  * every frontend `.eta` under a sole-frontend and a multi-frontend context and
  * asserts the set that differs is exactly this list — so a new base-dependent
  * branch in any frontend template fails the unit suite until it is listed here,
- * and an entry that no longer differs fails too.
+ * and an entry that no longer differs fails too. It runs that derivation under
+ * a pseudo-declaring manifest as well as a plain one, and requires the same
+ * answer from both: a pseudo-conditional branch must not make a template newly
+ * base-dependent, or stop one from being so, without this list moving.
  */
 export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   '.axe.json.eta',
@@ -199,6 +259,7 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'src/config/templates/wrangler.template.toml.eta',
   'src/locale-router.ts.eta',
   'tests/vrt/home.vrt.test.ts.eta',
+  'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
 /**
@@ -206,7 +267,11 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
  * the manifest locale contract.
  *
  * `frontend-locale.test.ts` derives this exact set by rendering every template
- * under two locale manifests and comparing both output and destination. Keep
+ * under several locale manifests — differing in default locale, in market set,
+ * and in whether a **pseudo-locale** is declared — and comparing both output and
+ * destination pairwise. That last axis is not optional: without it every
+ * pseudo-conditional branch renders identically in all contexts and the
+ * inventory is blind to it. Keep
  * this declaration explicit: it is the reviewable inventory for changes that
  * must remain driven by `.gco.spec.json`, while the derivation prevents it from
  * becoming a stale mirror.
@@ -223,6 +288,7 @@ export const FRONTEND_LOCALE_DEPENDENT_ETA: readonly string[] = [
   'src/pages/__defaultLocale__/_index.meta.ts.eta',
   'src/pages/__defaultLocale__/index.astro.eta',
   'tests/vrt/home.vrt.test.ts.eta',
+  'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
 /**

@@ -5,6 +5,11 @@ import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
+import {
+  PSEUDO_LOCALE_TAG,
+  checkPseudoLocaleBounds,
+  userFacingLocales,
+} from '../i18n/pseudo-locale.js';
 
 /**
  * i18n — reconcile every derived locale surface against the manifest.
@@ -18,23 +23,52 @@ import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
  * offer in that language, and the failure is silent on every device that does
  * not speak it.
  *
- * Three surfaces, per component type:
+ * One divergence is SANCTIONED, and `portfolio/rules/i18n.md` §1 says so: a surface a
+ * user, crawler or operating system sees derives from the block's USER-FACING
+ * view — the declared list minus the pseudo-locale. Mobile ships no
+ * pseudo-locale at all, so `supportedLocales` and the MOBILE catalog directory
+ * must be reconciled against that narrower view rather than the whole list.
+ * Astro's locale list and the FRONTEND catalog directory stay on the full
+ * declared list, and that guarantee must not be spent while exempting mobile:
+ * the catalog comparison is SHARED by both component types.
  *
- *   1. `astro.config.ts` `i18n.locales` / `i18n.defaultLocale`  (frontend)
- *   2. `app.config.ts` expo-localization `supportedLocales`     (mobile)
- *   3. `messages/<tag>.json` catalog files                      (frontend + mobile)
+ * **The per-surface view is a VALUE, not a branch.** `SurfaceCheck.expected`
+ * carries the list a given surface must equal, and every call site resolves it
+ * for the component it is reporting on. That is deliberate: surface 3 below is
+ * SHARED between the two component types, so an exemption written as a property
+ * of the call site would exempt the frontend along with mobile.
+ *
+ * The exemption cuts BOTH ways on the surfaces it applies to. A declared
+ * pseudo-locale absent from `supportedLocales` is not reported — that is the
+ * wiring working. A pseudo-locale PRESENT in it is reported, which it could not
+ * be while the comparison ran against the whole declared list: the tag was
+ * genuinely declared, so the undeclared-locale branch was blind to it and
+ * mobile's exclusion was unenforced in the direction that ships the tag to the
+ * store.
+ *
+ * Three surfaces, per component type, with the view each takes:
+ *
+ *   1. `astro.config.ts` `i18n.locales` / `i18n.defaultLocale`  (frontend; FULL)
+ *   2. `app.config.ts` expo-localization `supportedLocales`     (mobile; user-facing)
+ *   3. `messages/<tag>.json` catalog files                      (frontend, FULL —
+ *      and mobile, user-facing: one surface, two views)
  *
  * ## The unwired-surface carve-out
  *
- * A surface that carries NO locale configuration at all is reported only when
- * the manifest declares MORE THAN ONE locale. A single-locale project whose
- * surfaces are unconfigured is the scaffold's own starting state — emitting
- * those configs belongs to the i18n machinery, and flagging their absence here
- * would fail every fresh scaffold for a condition it cannot fix. The moment a
- * second locale is declared, an unwired surface is a promise the project cannot
- * keep, and it is reported.
+ * A surface that carries NO locale configuration at all is reported UNLESS the
+ * declaration is exactly one a fresh scaffold emits — `['en']` or
+ * `['en', 'en-XA']`, order-sensitive (`isTemplateDefault`). That is the only
+ * state in which being unwired is *correct*: emitting those configs belongs to
+ * the i18n machinery, and flagging their absence would fail every fresh scaffold
+ * for a condition it cannot fix.
  *
- * A surface that IS wired is always reconciled, single-locale or not.
+ * **The test is NOT "one locale".** A single non-`en` locale IS reported — the
+ * templates emit English pages, `lang` and routing, so such a project serves the
+ * wrong language on every route while declaring it ships another, which the user
+ * can act on. And the moment a MARKET locale joins the scaffold default, an
+ * unwired surface is a promise the project cannot keep.
+ *
+ * A surface that IS wired is always reconciled, whatever the declaration.
  */
 
 /** Catalog directory name, relative to a component root (see `add-a-locale`). */
@@ -177,6 +211,23 @@ interface SurfaceCheck {
   derived: DerivedLocales;
   /** The remedy when the surface carries no locale configuration at all. */
   unwiredAction: string;
+  /**
+   * The locale list THIS surface must equal — `portfolio/rules/i18n.md` §1's
+   * per-surface view, resolved by the caller.
+   *
+   * **This field exists because the exemption cannot be attached to a call
+   * site.** There are three `compareSurface` callers and only one of them is
+   * mobile-exclusive: the `astro.config.ts` comparison is frontend-only, the
+   * `supportedLocales` comparison is mobile-only, and the CATALOG DIRECTORY
+   * comparison is SHARED — it runs for frontend and mobile alike, gated by
+   * `CATALOG_COMPONENT_TYPES`. Exempting the pseudo-locale there as "the mobile
+   * catalog exemption", without discriminating on `component.type`, would
+   * silently switch off the FRONTEND catalog guarantee: `messages/en-XA.json`
+   * could go missing from a frontend and nothing would report it. Every caller
+   * resolves this field for the component it is reporting on, so the narrowing
+   * is a value rather than a branch someone can forget to write.
+   */
+  expected: readonly string[];
 }
 
 /**
@@ -186,11 +237,12 @@ interface SurfaceCheck {
  */
 function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[] {
   const results: RuleResult[] = [];
-  const { resource, file, label, derived } = check;
+  const { resource, file, label, derived, expected } = check;
 
   if (derived.locales === null) {
-    // Suppress only when the declaration is exactly what the templates already
-    // emit. `locales.length === 1` is NOT that test: a single non-`en` locale is
+    // Suppress only on a declaration a project can carry without having wired
+    // anything by hand — `isTemplateDefault`, which matches TWO of them in order.
+    // `locales.length === 1` is NOT that test: a single non-`en` locale is
     // a real misconfiguration, not a not-yet-wired one — the templates emit
     // English pages, `lang`, and routing, so the project serves the wrong
     // language on every route while declaring it ships another. The user can act
@@ -200,7 +252,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
       results.push({
         resource,
         file,
-        message: `${label} declares no locales, but .gco.spec.json declares ${declared.locales.join(', ')}`,
+        // `expected`, not `declared.locales`: on a surface §1 narrows, naming
+        // the whole declaration here would tell the reader to wire in the very
+        // pseudo-locale the comparison below would then report.
+        message: `${label} declares no locales, but this surface must carry ${expected.join(', ')}`,
         action: check.unwiredAction,
       });
     }
@@ -211,10 +266,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
     return results;
   }
 
-  const declaredSet = new Set(declared.locales);
+  const expectedSet = new Set(expected);
   const derivedSet = new Set(derived.locales);
 
-  const missing = declared.locales.filter((l) => !derivedSet.has(l));
+  const missing = expected.filter((l) => !derivedSet.has(l));
   if (missing.length > 0) {
     results.push({
       resource,
@@ -224,13 +279,36 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
     });
   }
 
-  const extra = derived.locales.filter((l) => !declaredSet.has(l));
-  if (extra.length > 0) {
+  // Two different defects wear the same shape here, and they need different
+  // words. A tag the MANIFEST never declared is an undeclared locale. A tag the
+  // manifest DID declare, on a surface §1 narrows, is a pseudo-locale that
+  // reached a surface it must never reach — and calling that "undeclared" would
+  // send the reader to `.gco.spec.json` to add a declaration that is already
+  // there. This branch is also the answer to a question the rule could not
+  // previously ask: before the narrowing, an `en-XA` sitting INSIDE
+  // `supportedLocales` was genuinely declared, so nothing reported it, and
+  // mobile's exclusion was unenforced in the one direction that ships the tag to
+  // the App Store.
+  const declaredSet = new Set(declared.locales);
+  const extra = derived.locales.filter((l) => !expectedSet.has(l));
+  const excluded = extra.filter((l) => declaredSet.has(l));
+  const undeclared = extra.filter((l) => !declaredSet.has(l));
+
+  if (excluded.length > 0) {
     results.push({
       resource,
       file,
-      message: `${label} declares undeclared locale(s): ${extra.join(', ')}`,
-      action: `Remove ${extra.join(', ')} from ${label}, or declare them in .gco.spec.json i18n.locales`,
+      message: `${label} carries pseudo-locale(s) it must not: ${excluded.join(', ')}`,
+      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales but portfolio/rules/i18n.md §1 keeps it off this surface`,
+    });
+  }
+
+  if (undeclared.length > 0) {
+    results.push({
+      resource,
+      file,
+      message: `${label} declares undeclared locale(s): ${undeclared.join(', ')}`,
+      action: `Remove ${undeclared.join(', ')} from ${label}, or declare them in .gco.spec.json i18n.locales`,
     });
   }
 
@@ -240,15 +318,45 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
 }
 
 /**
- * True when the declaration is byte-for-byte what a fresh scaffold emits. This
- * is the only condition under which an unwired surface is not worth reporting,
- * because it is the only condition under which the unwired state is *correct*.
+ * The declarations a project can carry without having wired anything by hand.
+ * ORDER-SENSITIVE, and both entries derive from `DEFAULT_I18N` so they cannot
+ * drift apart from it:
+ *
+ *  1. `['en']` — a manifest written before the scaffolder emitted a
+ *     pseudo-locale, and the back-fill `readI18n` applies to a manifest with no
+ *     `i18n` block at all.
+ *  2. `['en', 'en-XA']` — what a fresh scaffold emits.
+ *
+ * The order sensitivity is the same bound `checkPseudoLocaleBounds` enforces:
+ * `['en-XA', 'en']` is a declaration §1 rejects, so recognizing it here would
+ * suppress reports on a manifest the doctor reports on two lines later.
+ */
+const TEMPLATE_DEFAULT_LOCALES: readonly (readonly string[])[] = [
+  DEFAULT_I18N.locales,
+  [...DEFAULT_I18N.locales, PSEUDO_LOCALE_TAG],
+];
+
+/**
+ * True when the declaration is one a fresh scaffold emits. This is the only
+ * condition under which an unwired surface is not worth reporting, because it is
+ * the only condition under which the unwired state is *correct*.
+ *
+ * **The cost of accepting `['en', 'en-XA']`, stated rather than left implicit:**
+ * a project that deliberately declares exactly that and wires nothing stays
+ * quiet — the doctor cannot tell it from a fresh scaffold, because the two
+ * manifests are identical. That is the same tolerance `['en']` has always been
+ * granted, and it is bounded the same way: the moment the project declares a
+ * market locale, every unwired surface is reported. Declining to recognize the
+ * new default would have the opposite cost and a worse one — EVERY fresh scaffold
+ * would report every unwired surface on its first `gco-doctor` run, which is
+ * loud about nothing.
  */
 function isTemplateDefault(declared: I18nConfig): boolean {
-  return (
-    declared.defaultLocale === DEFAULT_I18N.defaultLocale &&
-    declared.locales.length === DEFAULT_I18N.locales.length &&
-    declared.locales.every((l, i) => l === DEFAULT_I18N.locales[i])
+  if (declared.defaultLocale !== DEFAULT_I18N.defaultLocale) return false;
+  return TEMPLATE_DEFAULT_LOCALES.some(
+    (candidate) =>
+      declared.locales.length === candidate.length &&
+      declared.locales.every((l, i) => l === candidate[i]),
   );
 }
 
@@ -367,6 +475,22 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
     seen.add(locale);
   }
 
+  // `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale here, bounded. This is the
+  // only validator that reads a hand-edited `.gco.spec.json`, so it is the only
+  // place those bounds are seen on a manifest the CLI never wrote — and a
+  // declaration that escapes them is not cosmetic: a pseudo-locale listed before
+  // the default makes every `en-*` header negotiate to mangled copy, and a
+  // non-`en` default makes the fixed `en-XA` tag a locale of a language the
+  // project does not ship.
+  for (const violation of checkPseudoLocaleBounds(declared)) {
+    results.push({
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: violation.message,
+      action: violation.action,
+    });
+  }
+
   return results;
 }
 
@@ -398,6 +522,11 @@ export const i18nRule: Rule = {
               file: 'astro.config.ts',
               label: 'astro.config.ts i18n',
               derived: readAstroLocales(source, localeModuleSource),
+              // FULL declared list. Astro routing carries every locale — a
+              // pseudo-locale must route like any other or `BaseLayout` throws
+              // on its route. §1's narrowing is for surfaces a reader, crawler
+              // or OS sees; this is not one.
+              expected: declared.locales,
               unwiredAction:
                 'Add an `i18n: { defaultLocale, locales }` block to astro.config.ts matching .gco.spec.json',
             }),
@@ -414,6 +543,15 @@ export const i18nRule: Rule = {
               file: 'app.config.ts',
               label: 'expo-localization supportedLocales',
               derived: readExpoLocales(source),
+              // USER-FACING. This surface reaches `CFBundleLocalizations`,
+              // `locales_config.xml` and the store listing, so §1's sanctioned
+              // divergence applies in both directions here: a declared
+              // pseudo-locale ABSENT from this list is the wiring working, and
+              // one PRESENT in it is a defect the rule now names.
+              //
+              // This is the one mobile-EXCLUSIVE call site. The catalog
+              // comparison below is not.
+              expected: userFacingLocales(declared.locales),
               unwiredAction:
                 'Add the expo-localization plugin with `supportedLocales` matching .gco.spec.json',
             }),
@@ -421,14 +559,31 @@ export const i18nRule: Rule = {
         }
       }
 
+      // SHARED by frontend AND mobile — the one call site in this rule that
+      // serves two component types. The narrowing therefore BRANCHES ON
+      // `component.type` rather than being applied to the block: a frontend
+      // ships the pseudo catalog (it is what makes Paraglide compile the locale
+      // at all), and mobile ships none, because its runtime imports every
+      // catalog statically and a pseudo catalog would ride into every user's
+      // production bundle.
+      //
+      // Applying a flat mobile exemption here is the one way this plan could
+      // silently switch off a guarantee it does not own: the FRONTEND catalog
+      // directory would stop being reconciled against the declaration, a
+      // missing `messages/en-XA.json` would go unreported, and nothing anywhere
+      // would say so. `tests/i18n-rule.unit.test.ts` carries a positive test
+      // that the frontend guarantee still fires on a pseudo-declaring project.
       if (CATALOG_COMPONENT_TYPES.has(component.type)) {
+        const catalogExpected =
+          component.type === 'mobile' ? userFacingLocales(declared.locales) : declared.locales;
         results.push(
           ...compareSurface(declared, {
             resource: component.path,
             file: `${CATALOG_DIR}/`,
             label: `the ${CATALOG_DIR}/ catalog directory`,
             derived: { locales: await readCatalogLocales(componentDir) },
-            unwiredAction: `Create ${CATALOG_DIR}/<tag>.json for every locale in .gco.spec.json i18n.locales`,
+            expected: catalogExpected,
+            unwiredAction: `Create ${CATALOG_DIR}/<tag>.json for each of: ${catalogExpected.join(', ')}`,
           }),
         );
       }

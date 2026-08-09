@@ -96,6 +96,88 @@ secret's visibility, or a caller lost its `secrets: inherit`. See
 pnpm exec gco-doctor    # Scan for placeholder config, assets, SEO markers, and DB structure
 ```
 
+<% const pseudoLocales = it.i18n.locales.filter((tag) => !it.userFacingLocales.includes(tag)); -%>
+<% if (pseudoLocales.length > 0 && !it.hasComponentType.frontend) { -%>
+## Locales and the pseudo-locale
+
+This project declares <%= it.i18n.locales.map((tag) => `\`${tag}\``).join(', ') %> in `.gco.spec.json`.
+
+`<%= pseudoLocales[0] %>` is **not a market**: it is a pseudo-locale, a catalog generated mechanically from
+`<%= it.i18n.defaultLocale %>` to expose untranslated strings and layouts that break under longer text. It is
+declared once, at the project level.
+
+**Nothing in this project renders or grades it**, because its route, its transformed catalog and the gates
+that read them all live in a web frontend, and this project has none. The declaration is harmless where it
+sits and costs nothing; `pnpm exec gco-doctor --rule i18n` is clean.
+<% if (it.components.some((c) => c.type === 'mobile')) { -%>
+
+The mobile app is excluded **by design**, and would be even alongside a frontend: no catalog, no static
+import, no `expo-localization` entry. That absence is the wiring working, not a gap — the mobile runtime
+imports every catalog statically, so a pseudo catalog would ride into every user's production bundle.
+`gco-doctor --rule i18n` knows not to report it.
+<% } -%>
+
+Add a frontend and the route, the catalog and the gates arrive with it. This section is not re-rendered by
+`add`, so see `portfolio/how-to/add-a-locale.md` in the gco-wiki corpus for what they are. To remove the
+declaration instead, that document's **Remove the Pseudo-Locale** is the procedure.
+
+<% } -%>
+<% if (pseudoLocales.length > 0 && it.hasComponentType.frontend) { -%>
+## Locales and the pseudo-locale
+
+This project declares <%= it.i18n.locales.map((tag) => `\`${tag}\``).join(', ') %> in `.gco.spec.json`,
+and serves each one under its own URL prefix — `/<%= it.i18n.defaultLocale %>/` included.
+
+`<%= pseudoLocales[0] %>` is **not a market**. It is a pseudo-locale: a catalog generated mechanically from
+`<%= it.i18n.defaultLocale %>`, present in every build including production, and removed at every surface a user,
+crawler or operating system sees — the language switcher, the sitemap, the `hreflang` set, locale
+negotiation, and the mobile app entirely. Nobody is ever served it by accident; you reach it by
+typing `/<%= pseudoLocales[0] %>/`.
+
+Open that route and every string is bracketed, accented and padded — the day-zero catalog's `Count`
+label renders as `[Çöûñţ ·]`. Each part of that is a detector, and reading it is the whole point:
+
+| What you see | What it means |
+|---|---|
+| **Accents** on every letter | this string came from the message catalog. **Unaccented text is a bug** — a string hardcoded in a page or component that no translation will ever reach |
+| **`[` … `]`** around each string | one message, one sentence. **A line with two bracket pairs is a concatenation** — a sentence assembled from fragments, which does not survive translation |
+| **`·` padding**, ~35% longer | the length German or Finnish will actually need. **Text that clips, wraps badly or escapes its box here will do the same in a real market** |
+
+### Working with it
+
+```bash
+cd frontend/<%= (it.components.find((c) => c.type === 'frontend') ?? { name: '<name>' }).name %>
+pnpm i18n:pseudo          # regenerate messages/<%= pseudoLocales[0] %>.json after editing the default catalog
+pnpm i18n:pseudo:status   # which pseudo-locale gates are armed on this project
+pnpm build && pnpm preview   # then open /<%= pseudoLocales[0] %>/
+```
+
+**Never hand-edit `messages/<%= pseudoLocales[0] %>.json`.** It is generated. Edit
+`messages/<%= it.i18n.defaultLocale %>.json` and regenerate — the drift check below fails a hand edit.
+
+### When a gate fails
+
+Every one of these prints the remedy with the failure; this table is the map.
+
+| Gate | It found | Do this |
+|---|---|---|
+| `pnpm i18n:pseudo:check` | the committed pseudo catalog is not what regeneration produces | `pnpm i18n:pseudo`, then commit the result |
+| `pnpm i18n:leak-sweep` | the tag `<%= pseudoLocales[0] %>` reached a user-facing surface in `dist/` | narrow that argument — pass `USER_FACING_LOCALES` instead of `LOCALES`, or exclude the route from that surface |
+| `pnpm i18n:string-coverage` | a visible string on the pseudo page is not bracketed, so it never reached the catalog | move it into `messages/<%= it.i18n.defaultLocale %>.json`; if it is legitimately not catalog-sourced, add an entry with a reason to `scripts/i18n/string-coverage-allowlist.ts` |
+| `pnpm vrt:check` → layout inflation | a container breaks when its text grows | fix the container (let it wrap, drop a fixed size, `min-width: 0` on a flex child). Shortening the copy only moves the cliff |
+| `pnpm i18n:pseudo:status` | a gate that applies to this project is not wired | restore the missing script or file it names |
+| `pnpm exec gco-doctor --rule i18n` | a derived surface disagrees with `.gco.spec.json` | fix what it names. A pseudo-locale **absent** from the mobile surfaces is correct and is not reported |
+
+Either sweep can also report `unproven`: the build carried no transformed pseudo page, so a clean
+result would have meant nothing. Run `pnpm i18n:pseudo && pnpm build` and re-run it.
+
+### Removing it
+
+Deleting the tag from `.gco.spec.json` is not enough on its own, and the failure it leaves is
+misleading — see **Remove the Pseudo-Locale** in `portfolio/how-to/add-a-locale.md` in the gco-wiki corpus
+for the procedure.
+
+<% } -%>
 ## Dev Stack
 
 ```bash

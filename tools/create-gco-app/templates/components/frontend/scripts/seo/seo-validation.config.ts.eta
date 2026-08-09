@@ -1,4 +1,19 @@
-<% const seoNonDefaultLocales = it.i18n.locales.filter((locale) => locale !== it.i18n.defaultLocale); -%>
+<%
+/*
+ * One threshold band per non-default MARKET. Derived from the USER-FACING view,
+ * not from `i18n.locales`: an entry here asserts that a locale is a market whose
+ * translated metadata gets calibrated per `portfolio/rules/frontend/seo.md`, and a
+ * pseudo-locale is neither a market nor translated. Its pages are `noindex` and
+ * carry the default's byte-identical metadata, so a band for it would be an
+ * override that can never differ from `default`.
+ *
+ * A correct render therefore never emits a pseudo-locale key at all. Were one
+ * ever reintroduced it would have to be QUOTED — `en-XA` is not a bare
+ * identifier — because the acceptance parser matches quoted-or-bare-identifier
+ * keys only; the key helper below already does that for every tag.
+ */
+-%>
+<% const seoNonDefaultLocales = it.userFacingLocales.filter((locale) => locale !== it.i18n.defaultLocale); -%>
 /**
  * SEO Validation Configuration
  *

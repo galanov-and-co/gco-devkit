@@ -6,6 +6,7 @@
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
+    "parity/**/*.ts",
     "acceptance/**/*.ts",
     "vitest.config.ts",
     "vitest.acceptance.config.ts",
