@@ -15,6 +15,7 @@ permissions:
 
 jobs:
 <% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
+<% const goComponents = (it.components || []).filter((c) => c.type === 'go'); -%>
   release:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     secrets: inherit
@@ -41,6 +42,12 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
+<% if (goComponents.length > 0) { -%>
+      # Every architecture this project's Go images are deployed on. The reusable requires
+      # it for a Go service and ignores it for a Node one; the matrix cannot vary `with:`
+      # per path, so it is declared once here. A project with no Go component omits it.
+      platforms: linux/amd64,linux/arm64
+<% } -%>
     # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the
     # registry read — separate from the `packages: write` above, which pushes the image.
     secrets: inherit

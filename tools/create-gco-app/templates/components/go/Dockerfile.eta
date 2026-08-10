@@ -1,7 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # --- Base stage: shared dependency cache ---
-FROM golang:1.26-alpine AS base
+# `--platform=$BUILDPLATFORM` pins the Go toolchain to the architecture of the machine
+# running the build, instead of the architecture being built for. Under `docker buildx
+# build --platform linux/amd64,linux/arm64` the compiler then runs natively for every
+# target and cross-compiles (see the `build` stage), rather than the arm64 leg running an
+# emulated arm64 toolchain under QEMU. Locally, with no `--platform`, `$BUILDPLATFORM` is
+# simply this machine — so `dev`, which inherits this pin, behaves exactly as expected.
+# `production` is deliberately NOT pinned: it must resolve to the target platform.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS base
 
 RUN apk add --no-cache ca-certificates
 
@@ -25,9 +32,13 @@ CMD ["go", "run", "./cmd/main.go"]
 # --- Build stage: compile the binary ---
 FROM base AS build
 
+# Provided by buildx for each requested target platform
+ARG TARGETOS
+ARG TARGETARCH
+
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /<%= it.componentName %> ./cmd/...
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /<%= it.componentName %> ./cmd/...
 
 # --- Production stage: minimal runtime image ---
 FROM alpine:3.24 AS production
