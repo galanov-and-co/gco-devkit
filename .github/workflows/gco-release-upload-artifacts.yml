@@ -207,6 +207,10 @@ jobs:
         shell: bash
         env:
           PLATFORMS: ${{ inputs.platforms }}
+          # Through `env:`, never interpolated into the script body. A `${{ }}` expansion
+          # inside `run:` is substituted before bash parses the line, so a caller-supplied
+          # value becomes shell source rather than data.
+          SERVICE_PATH: ${{ inputs.service-path }}
         run: |
           # `[[:space:]]`, not a literal space: a caller can hand this a newline or a
           # tab (a folded YAML scalar, a trimmed expression), and `build-push-action`
@@ -216,7 +220,7 @@ jobs:
             echo "::error::A Go service must declare its target architectures. Pass platforms: linux/amd64,linux/arm64 to gco-release-upload-artifacts."
             exit 1
           fi
-          echo "Building ${{ inputs.service-path }} for: $PLATFORMS"
+          echo "Building $SERVICE_PATH for: $PLATFORMS"
 
       - name: Setup Go
         if: steps.type.outputs.type == 'go'
