@@ -33,10 +33,11 @@ on:
 
 permissions:
   contents: read
-  # The ONLY surviving `packages: read` in the portfolio. `docker manifest inspect`
-  # targets ghcr.io/{owner}/{repo}/* images the CALLING REPO ITSELF published — those are
-  # repo-linked, so the built-in token legitimately reads them. This workflow never runs
-  # an npm install and never pulls an unlinked package, so it needs no PACKAGES_READ_TOKEN.
+  # `docker manifest inspect` targets ghcr.io/{owner}/{repo}/* images the CALLING REPO
+  # ITSELF published — those are repo-linked, so the built-in token legitimately reads
+  # them, which is the case portfolio/rules/secrets.md §4 permits the scope for. This
+  # workflow never runs an npm install and never pulls an unlinked package, so it needs no
+  # PACKAGES_READ_TOKEN.
   packages: read
 
 # portfolio/rules/devops/cicd.md §12 — the group is keyed on service + environment, NOT on which
