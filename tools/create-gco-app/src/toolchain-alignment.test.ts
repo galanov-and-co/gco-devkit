@@ -98,7 +98,25 @@ const NODE_DOCKERFILE_TEMPLATES = [
 ] as const;
 
 const NODE_FROM = /^FROM\s+node:(\S+)/gm;
-const GOLANG_FROM = /^FROM\s+golang:(\S+)/gm;
+/**
+ * `FROM [--platform=…] golang:<tag>` → `<tag>`.
+ *
+ * The optional flag is load-bearing, not defensive. `components/go/Dockerfile.eta`
+ * pins its toolchain stage with `--platform=$BUILDPLATFORM` so a multi-arch build
+ * cross-compiles instead of running an emulated toolchain. Without the flag group
+ * here that line stops matching — and the guard below still went GREEN, because
+ * `databases/postgres/Dockerfile.eta`'s `goose-builder` stage satisfied the
+ * ">= 1 golang template" no-op proof on its own while the Go component's pin went
+ * unchecked. That is why the no-op proof below names the templates it must reach
+ * instead of counting them.
+ */
+const GOLANG_FROM = /^FROM\s+(?:--\S+\s+)*golang:(\S+)/gm;
+
+/** Every template that pins a golang base image, by path. */
+const GOLANG_DOCKERFILE_TEMPLATES = [
+  'components/go/Dockerfile.eta',
+  'databases/postgres/Dockerfile.eta',
+] as const;
 /**
  * Non-global twin of `NODE_FROM`, for `.test()` predicates.
  *
@@ -114,6 +132,12 @@ const GOLANG_FROM = /^FROM\s+golang:(\S+)/gm;
 const IS_NODE_IMAGE = /^FROM\s+node:\S+/m;
 /** `uses: actions/checkout@v7` → `v7`. */
 const CHECKOUT_USES = /uses:\s*actions\/checkout@(\S+)/g;
+
+/** The workflow templates that pin `actions/checkout`, by path. */
+const CHECKOUT_TEMPLATES = [
+  '.github/workflows/common/release.yml.eta',
+  '.github/workflows/common/renovate.yml',
+] as const;
 
 interface TemplateFile {
   /** Templates-relative path, e.g. `databases/d1/Dockerfile.eta`. */
@@ -204,7 +228,15 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       })),
     );
 
-    expect(tagged.length, 'expected ≥1 node-based Dockerfile template').toBeGreaterThan(0);
+    // §6.4 no-op proof, by NAME. A `≥1` count cannot tell "every Node template was
+    // inspected" from "one was, and the rest silently stopped matching" — which is
+    // exactly what a flag added to a `FROM` line does, and exactly what happened on
+    // the golang side below when `--platform=` was introduced: the guard stayed green
+    // on a sibling template's match while the pin it existed for went unchecked.
+    expect(
+      [...new Set(tagged.map((t) => t.relPath))].sort(),
+      'every Node-based Dockerfile template must contribute a matched `FROM node:` tag',
+    ).toEqual([...NODE_DOCKERFILE_TEMPLATES].sort());
     for (const { relPath, tag } of tagged) {
       expect(
         tag,
@@ -258,7 +290,14 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       })),
     );
 
-    expect(tagged.length, 'expected ≥1 golang-based Dockerfile template').toBeGreaterThan(0);
+    // §6.4 no-op proof, by NAME and by SET — the same form the Node block above uses.
+    // Set equality is the stronger of the two: per-path `toContain` would still pass
+    // if a sixth template started matching without being declared here.
+    expect(
+      [...new Set(tagged.map((t) => t.relPath))].sort(),
+      "every golang-based Dockerfile template must contribute a matched " +
+        "'FROM [--platform=…] golang:<tag>' — a template missing here has an unchecked pin",
+    ).toEqual([...GOLANG_DOCKERFILE_TEMPLATES].sort());
     for (const { relPath, tag } of tagged) {
       expect(
         tag,
@@ -847,8 +886,18 @@ describe('toolchain alignment — scaffolded workflow action pins', () => {
       })),
     );
 
-    // No-op guard — the templates do emit checkout steps.
-    expect(pins.length, 'expected ≥1 actions/checkout in workflow templates').toBeGreaterThan(0);
+    // No-op guard, by NAME. `≥1` is satisfied by whichever template still matches,
+    // so it cannot see one template dropping out of the scan — the failure mode that
+    // hid an unchecked golang pin in the Dockerfile block above. A template that
+    // legitimately stops using `actions/checkout` is removed from this list, which is
+    // a deliberate edit rather than a silent loss of coverage.
+    expect(
+      [...new Set(pins.map((p) => p.relPath))].sort(),
+      'every workflow template that pins actions/checkout must be scanned — ' +
+        'a NEW template pinning it must be added to CHECKOUT_TEMPLATES ' +
+        '(toolchain-alignment.test.ts), and one that legitimately stops using ' +
+        'actions/checkout must be removed from it',
+    ).toEqual([...CHECKOUT_TEMPLATES].sort());
 
     const distinct = [...new Set(pins.map((p) => p.ref))];
     expect(

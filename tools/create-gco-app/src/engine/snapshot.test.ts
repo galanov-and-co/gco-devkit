@@ -107,6 +107,40 @@ describe('root templates', () => {
     expect(noMobile).not.toContain("!startsWith(matrix.path, 'mobile/')");
   });
 
+  it('declares release `platforms` only when the project has a Go component', async () => {
+    // `gco-release-upload-artifacts.yml` takes `platforms` as an OPTIONAL input with
+    // no default, and its Go branch fails when it is empty. The caller's matrix runs
+    // over every released path and `with:` cannot vary per path, so the input is
+    // declared once for the whole job — but only for a project that actually ships a
+    // Go image. Both directions matter and neither is observable elsewhere: emitting
+    // it always would make the Node-only caller stop proving the `required: false`
+    // contract, and emitting it never would break every Go release at the new guard.
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/common/release.yml.eta');
+    const PLATFORMS = 'platforms: linux/amd64,linux/arm64';
+
+    const withGo = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      components: [
+        { name: 'api', type: 'worker', path: 'edge/workers/api' },
+        { name: 'svc', type: 'go', path: 'server/svc' },
+      ],
+      databases: [],
+    });
+    assertNoUnprocessedTags(withGo, '.github/workflows/common/release.yml.eta');
+    expect(withGo).toContain(PLATFORMS);
+
+    const nodeOnly = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      components: [
+        { name: 'api', type: 'worker', path: 'edge/workers/api' },
+        { name: 'main', type: 'frontend', path: 'frontend/main' },
+      ],
+      databases: [],
+    });
+    assertNoUnprocessedTags(nodeOnly, '.github/workflows/common/release.yml.eta');
+    expect(nodeOnly).not.toContain('platforms:');
+  });
+
   it("gates migrate-d1-staging on the project's REAL d1/worker paths, not an 'edge/' prefix", async () => {
     // A project is free to keep its edge code anywhere. The gate must name the paths
     // this project actually has — the hardcoded `contains(paths_released, 'edge/')`

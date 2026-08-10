@@ -10,6 +10,14 @@ on:
         description: 'Service directory (e.g., server/api, edge/workers/api, frontend/main)'
         required: true
         type: string
+      platforms:
+        # Optional with NO default, deliberately: a default would silently republish
+        # single-arch images as multi-arch for callers that never asked. It is REQUIRED
+        # for a Go service (the Go branch fails when it is empty) and MEANINGLESS for a
+        # Node one, which builds no image — so a Node-only caller omits it and succeeds.
+        description: 'Docker target platforms for a Go service, e.g. linux/amd64,linux/arm64. Required for Go services; unused for Node services.'
+        required: false
+        type: string
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -42,12 +50,14 @@ jobs:
     # runner-class: credential-bearing (write-scoped built-in token)
     #   The workflow-level block grants `contents: write` AND `packages: write` (DE-13):
     #   rewrite release assets and publish under the organisation's namespace.
-    #   It is ALSO a DA-8 publisher that has NOT declared its platforms — the Go branch
-    #   runs `docker/build-push-action` with `push: true` and no `platforms:` key, so on a
-    #   fleet host it would begin emitting arm64-only production images. Step 5.3a keeps
-    #   the literal until the platforms are declared (Phase 10.2), independently of DE-13.
+    #   It is ALSO a DA-8 publisher, and it now declares its platforms: the Go branch
+    #   requires the `platforms` input and passes it to `docker/build-push-action`, with
+    #   `docker/setup-qemu-action` before buildx. The literal stands on DE-13 alone.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, matching the sibling multi-arch publisher `gco-publish-docker.yml`: the Go
+    # branch now builds two architectures, sets up QEMU, and runs the runtime stage's
+    # `apk add` emulated on the foreign leg.
+    timeout-minutes: 30
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -189,6 +199,29 @@ jobs:
 
       # --- Go build & push ---
 
+      # The `platforms` input is optional at the workflow_call boundary so Node-only
+      # callers can omit it; a Go service publishes a deployable image, so it MUST declare
+      # the architectures that image is for. This is the only place that requirement binds.
+      - name: Require declared platforms
+        if: steps.type.outputs.type == 'go'
+        shell: bash
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          # Through `env:`, never interpolated into the script body. A `${{ }}` expansion
+          # inside `run:` is substituted before bash parses the line, so a caller-supplied
+          # value becomes shell source rather than data.
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          # `[[:space:]]`, not a literal space: a caller can hand this a newline or a
+          # tab (a folded YAML scalar, a trimmed expression), and `build-push-action`
+          # treats a blank `platforms:` as ABSENT — it would then build single-arch and
+          # push it, which is exactly the defect this step exists to prevent.
+          if [[ -z "${PLATFORMS//[[:space:]]/}" ]]; then
+            echo "::error::A Go service must declare its target architectures. Pass platforms: linux/amd64,linux/arm64 to gco-release-upload-artifacts."
+            exit 1
+          fi
+          echo "Building $SERVICE_PATH for: $PLATFORMS"
+
       - name: Setup Go
         if: steps.type.outputs.type == 'go'
         uses: actions/setup-go@v6
@@ -204,6 +237,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The Go compiler cross-compiles from the build platform (the Dockerfile pins its
+      # toolchain stage to $BUILDPLATFORM), but the production stage still runs `apk add`
+      # for each target, so a foreign-architecture leg needs a binfmt handler.
+      - name: Set up QEMU
+        if: steps.type.outputs.type == 'go'
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         if: steps.type.outputs.type == 'go'
         uses: docker/setup-buildx-action@v4
@@ -213,6 +253,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.service-path }}
+          platforms: ${{ inputs.platforms }}
+          # Matches `gco-publish-docker.yml`. With `platforms:` set, the default GHA
+          # provenance attestation adds `unknown/unknown` entries to the pushed index —
+          # so a guard that classifies an image's platform entries sees a different
+          # manifest shape depending on which publisher pushed it. Both org publishers
+          # emit the same shape.
+          provenance: false
           push: true
           tags: |
             ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:${{ steps.meta.outputs.version }}

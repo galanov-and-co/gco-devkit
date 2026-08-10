@@ -34,6 +34,12 @@ on:
 
 permissions:
   contents: read
+  # `deploy-docker` reads the manifest of `ghcr.io/{owner}/{repo}/{component}` to prove the image
+  # publishes the deploy target's architecture. That image is one the CALLING REPO ITSELF published,
+  # moments earlier in this same pipeline — it is repo-linked, so the built-in token reads it and no
+  # PACKAGES_READ_TOKEN is involved. Read-only, and never conflated with the `packages: write` the
+  # publishing job carries.
+  packages: read
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy.
@@ -157,6 +163,16 @@ jobs:
           echo "tag=${COMPONENT}-v${VERSION}" >> "$GITHUB_OUTPUT"
 
       # --- Go deploy ---
+
+      # Conditional on the same classification as the deploy itself: a workers or
+      # frontend release never reads a GHCR manifest, so it never touches the registry.
+      - name: Log in to GHCR
+        if: steps.route.outputs.target == 'docker'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy Go service
         if: steps.route.outputs.target == 'docker'
