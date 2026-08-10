@@ -169,6 +169,18 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
+      # deploy-docker reads the image's manifest to prove it publishes the deploy
+      # target's architecture, so this job needs the registry credential too — the
+      # `validate` job's login does not carry across jobs. The image is one this
+      # repository published, so the built-in token reads it under the
+      # workflow-level `packages: read` above.
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Deploy via SSH
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-docker@v1
         with:
