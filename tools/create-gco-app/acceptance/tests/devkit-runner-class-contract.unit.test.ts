@@ -177,25 +177,32 @@ function effectivePerms(doc: unknown, jobKey: string): unknown {
   return job?.["permissions"] ?? root?.["permissions"];
 }
 
+/**
+ * Every local workflow that can carry a direct job, derived FROM the directory —
+ * never a literal beside it. An enumeration of `devkit-*` names silently omitted
+ * `devkit-osv-scan`, `devkit-secret-scan`, `devkit-semgrep` and
+ * `devkit-publish-manual`, so a direct job added to any of them was invisible here.
+ */
 async function observedLocalRoutings(): Promise<{
   routings: JobRouting[];
+  scanProblems: string[];
   docs: Map<string, unknown>;
 }> {
   const files = [
     ...(await workflowFiles("gco-")),
-    "devkit-ci.yml",
-    "devkit-release.yml",
-    "devkit-renovate.yml",
-    "devkit-tag-actions.yml",
+    ...(await workflowFiles("devkit-")),
   ];
   const docs = new Map<string, unknown>();
   const routings: JobRouting[] = [];
+  const scanProblems: string[] = [];
   for (const file of files) {
     const doc = await readWorkflow(file);
     docs.set(file, doc);
-    routings.push(...jobRoutings(file, doc));
+    const scan = jobRoutings(file, doc);
+    routings.push(...scan.routings);
+    scanProblems.push(...scan.problems);
   }
-  return { routings, docs };
+  return { routings, scanProblems, docs };
 }
 
 describe("DA-12 reusable-owned routing — exact positive contract", () => {
@@ -206,9 +213,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     );
     expect(expectedLocal.size).toBe(30);
 
-    const { routings } = await observedLocalRoutings();
+    const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
-    const problems: string[] = [];
+    const problems: string[] = [...scanProblems];
     for (const routing of routings) {
       const identity = `${routing.workflowFile}#${routing.jobKey}`;
       const expected = expectedLocal.get(identity);
@@ -222,7 +229,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
 
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
     expect(HOSTED_ROUTE_CONTRACT.size).toBe(54);
-    const { routings } = await observedLocalRoutings();
+    const { routings, scanProblems } = await observedLocalRoutings();
+    expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
       routings
         .filter((routing) => routing.route === "HOSTED")
@@ -259,8 +267,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 
   it("no fleet route carries a DE-13 write-scoped built-in token", async () => {
-    const { routings, docs } = await observedLocalRoutings();
-    const problems: string[] = [];
+    const { routings, docs, scanProblems } = await observedLocalRoutings();
+    const problems: string[] = [...scanProblems];
     for (const routing of routings) {
       problems.push(
         ...validateTokenReach(
@@ -273,13 +281,20 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it("every reusable declares explicit workflow permissions and no job override", async () => {
+  it("every local workflow declares explicit permissions, and no reusable job overrides", async () => {
+    // cicd.md §7 requires the block in EVERY workflow, so the missing-block sweep covers
+    // gco-devkit's own triggered workflows too — it previously ran over `gco-` alone and
+    // could not see devkit-tag-actions.yml having none. The job-override ban stays
+    // reusable-only: a triggered workflow legitimately elevates one job (devkit-ci.yml,
+    // devkit-tag-actions.yml).
     const missing: string[] = [];
     const overrides: string[] = [];
-    for (const file of await workflowFiles("gco-")) {
+    const reusables = await workflowFiles("gco-");
+    for (const file of [...reusables, ...(await workflowFiles("devkit-"))]) {
       const doc = await readWorkflow(file);
       const root = asRecord(doc);
       if (!asRecord(root?.["permissions"])) missing.push(file);
+      if (!reusables.includes(file)) continue;
       for (const [jobKey, rawJob] of Object.entries(
         asRecord(root?.["jobs"]) ?? {},
       )) {
@@ -296,12 +311,29 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
 });
 
 describe("gco-* reusables — every one declares a safe concurrency group", () => {
+  /**
+   * The exhaustive reviewed inventory of reusables whose group is effectively the
+   * caller ref alone, each with the reason one call per repository per run makes that
+   * safe. Its whole value is being exhaustive, so an entry is added only with a reason.
+   */
   const REF_ONLY_BY_DESIGN = [
+    // One override check per repository.
     "gco-check-overrides.yml",
+    // One scheduled storage cleanup per repository.
     "gco-cleanup-storage.yml",
+    // One doctor run per repository.
     "gco-doctor.yml",
+    // One dependency scan per repository — the whole lockfile set, not a per-path call.
     "gco-osv-scan.yml",
+    // One release-please run per repository.
     "gco-release.yml",
+    // One secret scan per repository — full history, never a per-component call. Its
+    // group reads `secret-scan-${{ github.workflow }}-${{ github.ref }}`, but inside a
+    // called workflow `github.workflow` is the CALLER's workflow name, identical across
+    // every invocation in one run (the same property §8 cites when ruling `github.ref`
+    // alone insufficient), so the group is effectively ref-only. Safe only because no
+    // caller invokes it twice.
+    "gco-secret-scan.yml",
   ];
 
   it("all 26 declare a concurrency block", async () => {
@@ -322,8 +354,13 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
       const doc = await readWorkflow(file);
       const group = asRecord(asRecord(doc)?.["concurrency"])?.["group"];
       if (typeof group !== "string") continue;
-      if (!group.includes("inputs.") && !group.includes("github.workflow"))
-        refOnly.push(file);
+      // `inputs.*` is the ONLY accepted discriminator. `github.workflow` is not one:
+      // inside a called workflow it resolves to the caller's workflow name, which is
+      // identical across every invocation in a single run — exactly the property
+      // `devkit/rules/reusable-workflows.md` §8 cites when ruling `github.ref` alone
+      // insufficient. A group keyed on it is ref-only in effect and belongs in the
+      // reviewed inventory below, not silently outside it.
+      if (!group.includes("inputs.")) refOnly.push(file);
     }
     expect(
       refOnly.sort(),
@@ -378,6 +415,61 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     jobName: "Build",
     runsOn,
     route: routeForRunsOn(runsOn),
+  });
+
+  it("refuses a sequence runs-on instead of silently dropping the job", () => {
+    // The spelling live in gco-infra/.github/workflows/runner-capacity-probe.yml today.
+    const scan = jobRoutings("fixture.yml", {
+      jobs: { probe: { "runs-on": ["self-hosted", "gco-ci-general"] } },
+    });
+    // Inverted: if the guard is deleted the job is dropped, routings and problems are
+    // both empty, and BOTH assertions below fail.
+    expect(scan.routings).toEqual([]);
+    expect(scan.problems).toEqual([
+      "fixture.yml#probe: runs-on is a sequence, not one of the four scalar routes; " +
+        "a non-scalar runs-on is outside the runner-route contract and cannot be classified",
+    ]);
+  });
+
+  it("refuses a runner-group mapping runs-on", () => {
+    const scan = jobRoutings("fixture.yml", {
+      jobs: {
+        probe: { "runs-on": { group: "gco-fleet", labels: ["gco-ci-light"] } },
+      },
+    });
+    expect(scan.routings).toEqual([]);
+    expect(scan.problems).toEqual([
+      "fixture.yml#probe: runs-on is a mapping, not one of the four scalar routes; " +
+        "a non-scalar runs-on is outside the runner-route contract and cannot be classified",
+    ]);
+  });
+
+  it("still skips reusable-caller jobs, which legitimately carry no runs-on", () => {
+    const scan = jobRoutings("caller.yml", {
+      jobs: {
+        call: { uses: "owner/repo/.github/workflows/gco-ci.yml@v1" },
+        direct: { "runs-on": "ubuntu-latest" },
+      },
+    });
+    expect(scan.problems).toEqual([]);
+    expect(scan.routings.map((routing) => routing.jobKey)).toEqual(["direct"]);
+    expect(scan.routings[0]?.route).toBe("HOSTED");
+  });
+
+  it("a refused job reaches neither the fleet map nor the hosted set", () => {
+    // The bug's consequence, asserted directly: an unclassified job used to be absent
+    // from both sets AND from the problem list, so all three equality legs stayed green.
+    const scan = jobRoutings("fixture.yml", {
+      jobs: { probe: { "runs-on": ["self-hosted", "gco-ci-general"] } },
+    });
+    const fleet = scan.routings.filter(
+      (routing) => routing.route && routing.route !== "HOSTED",
+    );
+    const hosted = scan.routings.filter(
+      (routing) => routing.route === "HOSTED",
+    );
+    expect([fleet.length, hosted.length]).toEqual([0, 0]);
+    expect(scan.problems).toHaveLength(1);
   });
 
   it("rejects legacy and unknown route variables", () => {

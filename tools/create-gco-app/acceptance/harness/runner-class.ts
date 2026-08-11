@@ -48,17 +48,59 @@ export function routeForRunsOn(runsOn: string): RunnerRoute | undefined {
   return undefined;
 }
 
-/** Read direct jobs only; reusable-caller jobs have `uses:` and no `runs-on`. */
-export function jobRoutings(workflowFile: string, doc: unknown): JobRouting[] {
+export interface JobRoutingScan {
+  routings: JobRouting[];
+  /** Jobs whose `runs-on` exists but is unroutable — never silently skipped. */
+  problems: string[];
+}
+
+/** Name the YAML kind of a present-but-non-scalar `runs-on`, for the message. */
+function runsOnKind(value: unknown): string {
+  if (Array.isArray(value)) return "a sequence";
+  if (asRecord(value)) return "a mapping";
+  return `a ${typeof value}`;
+}
+
+/**
+ * Read direct jobs only; reusable-caller jobs have `uses:` and no `runs-on`.
+ *
+ * ABSENT `runs-on` is the caller-job shape and is skipped. A `runs-on` that is
+ * PRESENT but not a scalar string — the legal YAML sequence form
+ * (`runs-on: [self-hosted, gco-ci-light]`) or mapping form
+ * (`runs-on: {group:, labels:}`) — is REFUSED, never classified.
+ *
+ * Refusal rather than classification is deliberate. `devkit/rules/reusable-workflows.md` §10
+ * defines exactly four routes, and all four are scalar strings: three exact
+ * `${{ vars.GCO_RUNNER_* || 'ubuntu-latest' }}` expressions and the literal
+ * `ubuntu-latest`. A label sequence or a runner-group mapping hard-pins the job to
+ * specific runners, bypassing both the `vars.*` indirection that makes each route
+ * independently reversible and the explicit hosted fallback the rule mandates — so it
+ * is outside the contract by construction, and classifying it would require inventing
+ * a fifth route the rule does not define. Skipping it silently was the real defect: an
+ * unclassified job entered neither the fleet map nor the hosted set, so the map-equality,
+ * hosted-set-equality and DE-13 `validateTokenReach` legs all stayed green over a job
+ * pinned to the fleet outside the contract.
+ */
+export function jobRoutings(workflowFile: string, doc: unknown): JobRoutingScan {
   const jobs = asRecord(asRecord(doc)?.["jobs"]) ?? {};
-  const out: JobRouting[] = [];
+  const routings: JobRouting[] = [];
+  const problems: string[] = [];
 
   for (const [jobKey, rawJob] of Object.entries(jobs)) {
     const job = asRecord(rawJob);
-    const runsOn = job?.["runs-on"];
-    if (typeof runsOn !== "string") continue;
-    const rawName = job?.["name"];
-    out.push({
+    if (!job || !("runs-on" in job)) continue;
+    const runsOn = job["runs-on"];
+    if (runsOn === undefined || runsOn === null) continue;
+    if (typeof runsOn !== "string") {
+      problems.push(
+        `${workflowFile}#${jobKey}: runs-on is ${runsOnKind(runsOn)}, not one of the four ` +
+          `scalar routes; a non-scalar runs-on is outside the runner-route contract and ` +
+          `cannot be classified`,
+      );
+      continue;
+    }
+    const rawName = job["name"];
+    routings.push({
       workflowFile,
       jobKey,
       jobName: typeof rawName === "string" ? rawName : jobKey,
@@ -66,7 +108,7 @@ export function jobRoutings(workflowFile: string, doc: unknown): JobRouting[] {
       route: routeForRunsOn(runsOn),
     });
   }
-  return out;
+  return { routings, problems };
 }
 
 /** Reject legacy/unknown route variables, caller inputs, malformed fallbacks and wrong tiers. */

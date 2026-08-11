@@ -42,17 +42,11 @@ concurrency:
 
 permissions:
   contents: read
-  # SURVIVING VESTIGIAL SCOPE — kept deliberately, with a trigger. `gco-semgrep.yml` has now
-  # dropped `security-events: write` (it uploads no SARIF and references no codeql-action),
-  # but THIS caller consumes it at `@v1`, not by local path (see `uses:` below). A caller may
-  # not grant LESS than the workflow it calls: until `devkit-tag-actions.yml` force-moves
-  # `v1` onto the narrowed reusable, removing this line makes the job fail to compile
-  # ("requesting 'security-events: write', but is only allowed 'security-events: none'").
-  # Granting a scope the callee no longer declares is harmless — it simply grants something
-  # unused. `devkit-osv-scan.yml` had no such constraint and dropped the scope in the same
-  # change, because it calls its reusable by local `./` path.
-  # REMOVE THIS LINE once `v1` points at a `gco-semgrep.yml` without the scope.
-  security-events: write
+  # `security-events: write` was held here only while `v1` still pointed at a
+  # `gco-semgrep.yml` that declared the scope. `devkit-tag-actions.yml` has since moved the
+  # tag: `git show v1:.github/workflows/gco-semgrep.yml` declares `contents: read`,
+  # `actions: read`, `pull-requests: write` and no `security-events`, so the caller no
+  # longer has to grant it, and this block now matches the callee exactly.
   # Required for workflows in private repositories
   actions: read
   # Required for commenting on pull requests

@@ -5,6 +5,14 @@ on:
     paths:
       - '.github/workflows/gco-*.yml'
       - '.github/actions/**'
+
+# Explicit, never the repository or organization default
+# (portfolio/rules/devops/cicd.md §7). Read-only at the workflow level: only the `tag`
+# job below needs to write, and it elevates to `contents: write` itself, so any job
+# added here starts without the tag-moving token.
+permissions:
+  contents: read
+
 jobs:
   tag:
     name: Create actions tags
