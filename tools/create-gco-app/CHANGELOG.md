@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.1.0...create-gco-app-v3.2.0) (2026-08-10)
+
+
+### Features
+
+* **create-gco-app:** add locale negotiation router ([#153](https://github.com/galanov-and-co/gco-devkit/issues/153)) ([31764af](https://github.com/galanov-and-co/gco-devkit/commit/31764afdd64ec986046fee9b69aa701717c1593a))
+* **create-gco-app:** localize frontend SEO metadata ([#152](https://github.com/galanov-and-co/gco-devkit/issues/152)) ([d2d8215](https://github.com/galanov-and-co/gco-devkit/commit/d2d8215f2bd07fed102ca0e660d56dfb2e377a15))
+* cross-compile Go images and verify the deploy target's architecture ([#163](https://github.com/galanov-and-co/gco-devkit/issues/163)) ([5ae10a6](https://github.com/galanov-and-co/gco-devkit/commit/5ae10a65661f9db894310801c2bcc93b4a5d86c0))
+* **i18n:** scaffold the en-XA pseudo-locale with enforcement gates ([#162](https://github.com/galanov-and-co/gco-devkit/issues/162)) ([dd63166](https://github.com/galanov-and-co/gco-devkit/commit/dd63166593d0caa174efae8f86dd15c542915b8d))
+* **i18n:** wire shared runtime into generated apps ([#154](https://github.com/galanov-and-co/gco-devkit/issues/154)) ([6671eb8](https://github.com/galanov-and-co/gco-devkit/commit/6671eb8f5963bc8cba43b1f15623cb9cba4d10f6))
+* **scaffolder:** add frontend i18n runtime by default ([#150](https://github.com/galanov-and-co/gco-devkit/issues/150)) ([afaf43f](https://github.com/galanov-and-co/gco-devkit/commit/afaf43f244c1b19e101e2370adafbacf2411f44c))
+
+
+### Bug Fixes
+
+* **create-gco-app:** anchor the wiki INDEX section map structurally ([#160](https://github.com/galanov-and-co/gco-devkit/issues/160)) ([739bdc9](https://github.com/galanov-and-co/gco-devkit/commit/739bdc95a6d51dd38623619930f821ec076893f5))
+* **frontend-template:** manage the astro preview server across both 7.x lifecycles ([#157](https://github.com/galanov-and-co/gco-devkit/issues/157)) ([902b1e2](https://github.com/galanov-and-co/gco-devkit/commit/902b1e2c8b999a5565438dd09d24b8917a888521))
+* **scaffolder:** complete i18n final review ([#156](https://github.com/galanov-and-co/gco-devkit/issues/156)) ([574949a](https://github.com/galanov-and-co/gco-devkit/commit/574949a9a076f22c72127dd8f445348715843fc0))
+
 ## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.0.0...create-gco-app-v3.1.0) (2026-08-03)
 
 
