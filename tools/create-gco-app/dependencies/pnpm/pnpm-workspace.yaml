@@ -99,7 +99,7 @@ catalog:
   eslint-plugin-react: ^7.37.5
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-svelte: ^3.20.0
-  execa: ^9.6.1
+  execa: ^10.0.0
   globals: ^17.6.0
   hono: 4.12.28
   i18next: ^26.3.6
