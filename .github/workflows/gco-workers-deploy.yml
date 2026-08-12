@@ -37,9 +37,20 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      # `migrate-d1` installs workspace dependencies (apply-d1-migrations needs the
+      # lockfile-pinned wrangler), and the workspace carries private @galanov-and-co/*
+      # packages. Optional because a project with no `migrations-path` never installs.
+      PACKAGES_READ_TOKEN:
+        required: false
 
 permissions:
   contents: read
+
+# Workflow level, not job level: a composite action cannot read the `secrets` context, so the
+# secret has to reach it as an environment variable, and a job-level mapping would have to be
+# repeated on every job and would be silently missed on a new one.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy.
