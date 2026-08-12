@@ -84,10 +84,14 @@ jobs:
           node-version: ${{ inputs.node-version }}
           frontend-path: ${{ inputs.frontend-path }}
 
+      # The INSTALLED version, not the declared specifier — which in a pnpm-catalog repo is
+      # the literal string `catalog:`, and was reported verbatim in the PR body below as
+      # "**Playwright version**: catalog:". `build-frontend` above installs, so
+      # `@playwright/test` (a direct dependency, hence symlinked by pnpm) resolves here.
       - name: Get Playwright version
         id: playwright-version
         run: |
-          PLAYWRIGHT_VERSION=$(node -p "require('./package.json').devDependencies['@playwright/test'] || require('./package.json').dependencies['@playwright/test']" | tr -d '^~')
+          PLAYWRIGHT_VERSION=$(node -p "require('@playwright/test/package.json').version")
           echo "version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
 
       # The vrt:update script runs the private ghcr.io/galanov-and-co/vrt-runner
