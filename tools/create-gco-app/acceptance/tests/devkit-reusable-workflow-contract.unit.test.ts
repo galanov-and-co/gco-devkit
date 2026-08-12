@@ -105,15 +105,22 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       ).toBe(false);
     }
 
-    // The tripwire. 13 is what the derivation currently yields; a shrunk set
+    // The tripwire. 14 is what the derivation currently yields; a shrunk set
     // means a reusable was deleted, stopped being emitted, or stopped
     // installing, and a grown one means a new installer needs the declaration
     // above. Either way the list must be re-derived deliberately, not silently.
+    //
+    // 13 -> 14: `gco-workers-deploy.yml` joined, through the same transitive
+    // branch as `gco-frontend-vrt-baselines.yml` below. `apply-d1-migrations`
+    // gained a `pnpm install`, because without one wrangler is absent, and
+    // wrangler-action then falls back to `npm i wrangler@4` — which cannot parse
+    // the workspace's `catalog:` specifiers and took the whole staging deploy
+    // down. This test caught the arrival and is why the secret is declared.
     expect(
       installing,
       'the set of scaffold-reachable INSTALLING reusables changed — re-derive it, ' +
         'do not adjust the count',
-    ).toHaveLength(13);
+    ).toHaveLength(14);
 
     // §6.4 — the derivation must be doing real work in BOTH directions, or the
     // count above is a tautology wearing a function call.

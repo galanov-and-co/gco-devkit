@@ -74,6 +74,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 10
+    # `apply-d1-migrations` installs workspace dependencies so migrations run under the
+    # lockfile-pinned wrangler. It is a composite action, so it cannot read `secrets` — the
+    # credential has to reach it through the environment. This is a triggered workflow rather
+    # than a reusable, so the mapping belongs to the one job that needs it.
+    env:
+      GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

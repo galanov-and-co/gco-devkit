@@ -1,5 +1,5 @@
 name: 'Setup Browser Cache'
-description: 'Handle browser caching with validation and installation for testing tools'
+description: 'Cache Playwright browsers on the INSTALLED Playwright version and install them idempotently'
 
 inputs:
   working-directory:
@@ -12,62 +12,86 @@ outputs:
     description: 'Whether browsers were found in cache'
     value: ${{ steps.playwright-cache.outputs.cache-hit }}
   browsers-installed:
-    description: 'Whether browsers were installed'
-    value: ${{ steps.install-status.outputs.installed }}
+    description: 'Whether the browser install step ran (it now always runs — see below)'
+    value: ${{ steps.install.outputs.installed }}
 
 runs:
   using: 'composite'
   steps:
+    # THE CACHE KEY MUST COME FROM THE INSTALLED VERSION, NOT THE DECLARED SPECIFIER.
+    #
+    # This step used to read the DECLARED specifier:
+    #   node -p "require('./package.json').devDependencies['@playwright/test']"
+    # In a pnpm-catalog repo that value is the literal string `catalog:`, so every key it
+    # built read `…-x86_64-catalog:-chromium` — a constant. A cache populated under
+    # Playwright 1.59.1 was then an EXACT key match for a run on 1.61.1, and the run
+    # restored browser revisions its Playwright cannot drive (measured on gco-iam#61:
+    # chromium-1217 restored for a Playwright wanting chromium-1228, and
+    # `ci / Accessibility Tests` failed with "Playwright Chromium browser not available").
+    #
+    # `@playwright/test` is a DIRECT dependency, so pnpm symlinks it into the package's own
+    # node_modules and its package.json carries the resolved version. `playwright-core` is
+    # NOT safe to require here: it is a transitive dependency, so pnpm does not symlink it
+    # into `working-directory/node_modules` and the require fails.
+    #
+    # Callers MUST install dependencies before this action runs. An empty or non-semver
+    # result fails the step LOUDLY rather than silently rebuilding the constant key that
+    # caused the original defect.
     - name: Get environment info for cache key
       id: cache-env
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      # WORKING_DIR comes through `env`, not `${{ }}` inside `run:`. An expression
+      # interpolated into a run script is a shell-injection sink and semgrep's
+      # yaml.github-actions.security.run-shell-injection rule fails the scan on it.
+      env:
+        WORKING_DIR: ${{ inputs.working-directory }}
       run: |
-        PLAYWRIGHT_VERSION=$(node -p "require('./package.json').devDependencies['@playwright/test'] || require('./package.json').dependencies['@playwright/test']" | tr -d '^~')
+        PLAYWRIGHT_VERSION=$(node -p "require('@playwright/test/package.json').version" 2>/dev/null || echo "")
+        case "$PLAYWRIGHT_VERSION" in
+          [0-9]*.[0-9]*.[0-9]*) ;;
+          *)
+            echo "setup-browser-cache: could not resolve the INSTALLED @playwright/test version in '$WORKING_DIR' (got '$PLAYWRIGHT_VERSION'). Dependencies must be installed before this action runs." >&2
+            exit 1
+            ;;
+        esac
         NODE_VERSION=$(node --version)
         ARCH=$(uname -m)
         OS_VERSION=$(lsb_release -rs 2>/dev/null || echo "unknown")
 
+        echo "Resolved installed @playwright/test version: $PLAYWRIGHT_VERSION"
         echo "playwright-version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
         echo "node-version=$NODE_VERSION" >> $GITHUB_OUTPUT
         echo "arch=$ARCH" >> $GITHUB_OUTPUT
         echo "os-version=$OS_VERSION" >> $GITHUB_OUTPUT
 
+    # No `restore-keys`. A partial-prefix restore is what turns a version-keyed cache back
+    # into a version-invariant one: the prefixes below the version segment match a cache
+    # built by ANY Playwright version, which is exactly the stale-revision restore this
+    # action exists to avoid. A miss here costs one browser download; a wrong hit costs a
+    # red job whose cause is three layers away.
     - name: Cache Playwright browsers
       uses: actions/cache@v6
       id: playwright-cache
       with:
         path: ~/.cache/ms-playwright
         key: playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-${{ steps.cache-env.outputs.node-version }}-${{ steps.cache-env.outputs.arch }}-${{ steps.cache-env.outputs.playwright-version }}-chromium
-        restore-keys: |
-          playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-${{ steps.cache-env.outputs.node-version }}-${{ steps.cache-env.outputs.arch }}-${{ steps.cache-env.outputs.playwright-version }}-
-          playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-${{ steps.cache-env.outputs.node-version }}-${{ steps.cache-env.outputs.arch }}-
-          playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-${{ steps.cache-env.outputs.node-version }}-
-          playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-
 
-    - name: Validate cached browsers
-      if: steps.playwright-cache.outputs.cache-hit == 'true'
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: |
-        if ! pnpm exec playwright install --dry-run chromium 2>/dev/null; then
-          echo "Cached browsers invalid, clearing"
-          rm -rf ~/.cache/ms-playwright/
-          echo "cache-valid=false" >> $GITHUB_ENV
-        else
-          echo "cache-valid=true" >> $GITHUB_ENV
-        fi
-
+    # UNCONDITIONAL, AND DELIBERATELY SO. The removed `Validate cached browsers` step ran
+    # `playwright install --dry-run chromium` and wiped the cache if it failed — but
+    # `--dry-run` CANNOT FAIL. Measured with PLAYWRIGHT_BROWSERS_PATH pointing at a
+    # directory that does not exist: it exits 0 and merely prints where it WOULD install.
+    # So `cache-valid` was always `true` and the install step was always skipped on a hit —
+    # an inert guard that reported success while leaving the job without browsers.
+    #
+    # `playwright install` is itself idempotent and cheap on a warm cache (it prints
+    # "browser is already installed" and downloads nothing), so running it every time is
+    # both simpler and strictly stronger than any presence test we could write: the tool
+    # that owns the revision layout decides whether the revision is there.
     - name: Install Playwright browsers
-      id: install-status
-      if: steps.playwright-cache.outputs.cache-hit != 'true' || env.cache-valid == 'false'
+      id: install
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        pnpm exec playwright install chromium --with-deps
+        pnpm exec playwright install --with-deps chromium
         echo "installed=true" >> $GITHUB_OUTPUT
-
-    - name: Set install status for cached browsers
-      if: steps.playwright-cache.outputs.cache-hit == 'true' && env.cache-valid != 'false'
-      shell: bash
-      run: echo "installed=false" >> $GITHUB_OUTPUT

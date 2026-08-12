@@ -14,10 +14,49 @@ inputs:
   cloudflare-api-token:
     description: 'Cloudflare API token with D1 write permissions'
     required: true
+  node-version:
+    description: 'Node.js version used to install the pinned wrangler'
+    required: false
+    default: '26.5.0'
 
 runs:
   using: 'composite'
   steps:
+    # THE INSTALL IS LOAD-BEARING — DO NOT REMOVE IT TO SAVE TIME.
+    #
+    # This action used to call wrangler-action straight after the caller's checkout, with no
+    # dependency install anywhere in the job. That is fine only if wrangler happens to be on
+    # the runner; it never is. What actually happened (gco-iam release run 31605761136, the
+    # first release cut in three weeks and therefore the first run in which this job was not
+    # skipped):
+    #
+    #   1. wrangler-action probes with `npx --no-install wrangler --version`
+    #      -> "npx canceled due to missing packages and no YES option: [wrangler@4.121.0]"
+    #   2. it falls back to `npm i wrangler@4` IN `migrations-path`
+    #   3. npm reads that package.json, hits the workspace's `catalog:` specifiers, and dies:
+    #      "npm error code EUNSUPPORTEDPROTOCOL / Unsupported URL Type "catalog:": catalog:"
+    #
+    # `Deploy to Staging` gates on this job, so the whole staging deploy was blocked. The
+    # catalog error is the visible symptom; the missing install is the defect. npm cannot
+    # read a pnpm catalog and never will.
+    #
+    # Installing also makes the migration DETERMINISTIC, which the npm fallback never was:
+    # migrations now run under the wrangler the lockfile pins, not under whatever `wrangler@4`
+    # resolves to on the day (portfolio/rules/devops/cicd.md §5, "pin tool versions"). With a
+    # local wrangler present, wrangler-action's probe succeeds and it installs nothing.
+    - name: Setup Node & pnpm
+      uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # Reads GH_PACKAGES_TOKEN from the job environment, which the CALLER must map from the
+    # PACKAGES_READ_TOKEN organisation secret — a composite action cannot read `secrets`.
+    # See setup-node-pnpm's own notes; an unmapped token falls back to github.token with a
+    # loud ::warning and then 403s on the private @galanov-and-co/* deps.
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
     - name: Apply D1 migrations (${{ inputs.database-name }} -> ${{ inputs.environment }})
       uses: cloudflare/wrangler-action@v4
       with:
