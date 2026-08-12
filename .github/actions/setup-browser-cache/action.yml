@@ -41,12 +41,17 @@ runs:
       id: cache-env
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      # WORKING_DIR comes through `env`, not `${{ }}` inside `run:`. An expression
+      # interpolated into a run script is a shell-injection sink and semgrep's
+      # yaml.github-actions.security.run-shell-injection rule fails the scan on it.
+      env:
+        WORKING_DIR: ${{ inputs.working-directory }}
       run: |
         PLAYWRIGHT_VERSION=$(node -p "require('@playwright/test/package.json').version" 2>/dev/null || echo "")
         case "$PLAYWRIGHT_VERSION" in
           [0-9]*.[0-9]*.[0-9]*) ;;
           *)
-            echo "setup-browser-cache: could not resolve the INSTALLED @playwright/test version in '${{ inputs.working-directory }}' (got '$PLAYWRIGHT_VERSION'). Dependencies must be installed before this action runs." >&2
+            echo "setup-browser-cache: could not resolve the INSTALLED @playwright/test version in '$WORKING_DIR' (got '$PLAYWRIGHT_VERSION'). Dependencies must be installed before this action runs." >&2
             exit 1
             ;;
         esac
