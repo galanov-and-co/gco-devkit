@@ -482,17 +482,21 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
 });
 
 /**
+ * Every `pnpm exec playwright install <flag> <browsers>` invocation, with the flag CAPTURED
+ * rather than interpolated. A literal pattern, deliberately: building it per flag with
+ * `new RegExp` was a dynamic-regexp construction for no gain, since the flag has exactly the
+ * two spellings named here — the guard's `--dry-run` and the composite's `--with-deps`.
+ */
+const INSTALL_INVOCATION = /pnpm exec playwright install (--dry-run|--with-deps)((?: [a-z][a-z_-]*)+)/g;
+
+/**
  * The browser list as one file spells it, read off a `pnpm exec playwright install <flag> …`
  * invocation. Sorted, so the comparison is on the SET rather than on the order somebody typed.
  */
 const browsersOf = (source: string, flag: string): string[] => {
-  const pattern = new RegExp(
-    String.raw`pnpm exec playwright install ${flag}((?: [a-z][a-z_-]*)+)`,
-    'g',
-  );
-  const lists = [...source.matchAll(pattern)].map((match) =>
-    match[1]!.trim().split(/\s+/).sort().join(' '),
-  );
+  const lists = [...source.matchAll(INSTALL_INVOCATION)]
+    .filter((match) => match[1] === flag)
+    .map((match) => match[2]!.trim().split(/\s+/).sort().join(' '));
   if (lists.length === 0) {
     throw new Error(`no 'pnpm exec playwright install ${flag} <browsers>' found`);
   }
