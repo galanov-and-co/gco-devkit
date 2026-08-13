@@ -84,10 +84,19 @@ jobs:
       # device` in `:expo-modules-core:buildCMakeDebug[x86]` and
       # `:react-native-reanimated:buildCMakeDebug[armeabi-v7a]`).
       #
-      # This does NOT narrow what the E2E covers: coverage is the Maestro flows executed on
-      # the emulator, and the emulator has always been x86_64-only. It also does not touch
-      # release builds — EAS/`gco-mobile-deploy.yml` build their own ABI set from the
+      # This does not narrow what the E2E *asserts*: coverage is the Maestro flows executed
+      # on the emulator, and the emulator has always been x86_64-only. It does not touch
+      # release builds either — EAS/`gco-mobile-deploy.yml` build their own ABI set from the
       # unmodified template default.
+      #
+      # Be honest about what IS given up: building all four ABIs was an incidental nightly
+      # compile-and-link smoke test of armeabi-v7a and arm64-v8a — the ABIs users actually
+      # receive. After this change an ARM-only native break surfaces at release-build time
+      # rather than overnight. That is a real, small loss, accepted because the job it was
+      # riding on had never once completed: every scheduled run since the job was
+      # introduced (2026-07-31) died on this disk exhaustion, so the ARM smoke test was
+      # only ever theoretical. If an ARM compile check is wanted, it belongs in its own
+      # cheap build-only job, not smuggled into the E2E.
       EMULATOR_ARCH: x86_64
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
