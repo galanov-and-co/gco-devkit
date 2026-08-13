@@ -224,12 +224,17 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
     expect(result.stderr).toContain('PLAYWRIGHT / RUNNER-IMAGE SKEW');
   });
 
-  it('accepts the underscore spelling of a component directory as baked', async () => {
-    // `chromium_headless_shell-1228` is how playwright-core's registry names it —
-    // `${name.replace(/-/g, '_')}-${revision}`. A sweep anchored on `<word>-<digits>`
-    // that assumed dashes would report the bake as empty and skip silently.
+  it('enumerates the bake by directory shape, so any component name counts as baked', async () => {
+    // The bake side is swept with `find -type d ! -name '.*'` — no name pattern — so a
+    // component under any spelling is enumerated. `chromium_headless_shell-1228` is the
+    // one that would break a sweep anchored on `<word>-<digits>` with dashes
+    // (playwright-core names it `${name.replace(/-/g, '_')}-${revision}`), and a sweep
+    // that dropped it would report the bake as EMPTY, which is a refusal or a silent
+    // skip depending on the tripwire — so this asserts the exit code as well as the log.
     const result = await scenario(COMPONENTS_1228, COMPONENTS_1228);
+    expect(result.status).toBe(0);
     expect(result.stdout).toContain('chromium_headless_shell-1228');
+    expect(result.stdout).toContain('OK - the image ships every browser');
   });
 
   it('reads the plan with any column padding Playwright chooses', async () => {
