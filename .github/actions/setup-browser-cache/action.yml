@@ -57,7 +57,81 @@ runs:
         esac
         NODE_VERSION=$(node --version)
         ARCH=$(uname -m)
-        OS_VERSION=$(lsb_release -rs 2>/dev/null || echo "unknown")
+
+        # THE OS VERSION COMES FROM /etc/os-release, NOT FROM `lsb_release`.
+        #
+        # `lsb_release` is an OPTIONAL package. It is absent from the `gco-runner` image
+        # (verified: `command -v lsb_release` finds nothing in
+        # ghcr.io/galanov-and-co/gco-runner:v1-a05b2df6e5…), so on the whole self-hosted
+        # fleet this line took its `|| echo "unknown"` branch and every fleet key carried a
+        # segment that describes nothing: `playwright-browsers-Linuxunknown-…`.
+        # (`aarch64` in that same key is CORRECT and is left alone: the fleet is genuinely
+        # ARM64.)
+        #
+        # WHAT THIS DOES NOT FIX, SAID FIRST SO NOBODY READS IT AS THE FLEET CACHE WORKING.
+        # An earlier draft of this comment claimed the fleet's key went "from a value that
+        # could never hit to one that can". That was wrong twice over. `actions/cache` saves
+        # under the key it restored by, so a fleet job would hit a FLEET-saved entry and the
+        # shape of the hosted keys never mattered to it. And the fleet still cannot hit,
+        # for a reason this change does not touch: the `gco-runner` image sets
+        # `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`, while the step below caches
+        # `~/.cache/ms-playwright` — a path that on that image is never written and does not
+        # exist. Nothing is saved, so nothing can be hit. This change makes the key CORRECT;
+        # it does not make the fleet cache useful, and the inert cache step on baked images
+        # is recorded as a follow-up rather than fixed here.
+        #
+        # `/etc/os-release` is the freedesktop-standardised replacement for `lsb_release`
+        # and is present on every image either runner class uses. Measured on this change:
+        #   ubuntu:24.04            VERSION_ID="24.04"  -> 24.04   (lsb_release: absent
+        #                                                           from the BASE image;
+        #                                                           the GitHub-hosted
+        #                                                           ubuntu-24.04 runner
+        #                                                           image does ship it and
+        #                                                           reports 24.04)
+        #   debian:bookworm-slim    VERSION_ID="12"     -> 12      (lsb_release: absent)
+        #   gco-runner (bookworm)   VERSION_ID="12"     -> 12      (lsb_release: absent)
+        # Cross-checked against the org's real caches: every existing Playwright entry is
+        # `…-Linux24.04-…-x86_64-…`, i.e. the value hosted runners already produce, so this
+        # change orphans no hosted cache entry.
+        #
+        # PARSED, NOT SOURCED, AND THAT IS A DELIBERATE DOWNGRADE IN POWER. `.` executes the
+        # file. The fleet's runner container runs as root and is NOT `--ephemeral`, so
+        # `/etc/os-release` sits in a writable layer that persists across jobs on that host:
+        # sourcing it would let one job plant shell that the next job's composite runs as
+        # root. That is a cross-job persistence sink bought for nothing, since the only thing
+        # wanted here is one scalar. `sed` reads the value and executes none of it.
+        # It also removes a hard-fail this step could not previously suffer: composite
+        # `shell: bash` runs with `-e`, so a sourced file that ended in a non-zero command or
+        # carried a syntax error would have taken the whole step down — while the code being
+        # replaced, `lsb_release -rs 2>/dev/null || echo unknown`, could not fail at all.
+        #
+        # NO `lsb_release` FALLBACK. A fallback is only useful where the primary fails, and
+        # the one host class where `/etc/os-release` could plausibly be missing or carry no
+        # `VERSION_ID` is a stripped or rolling image — exactly the kind that does not ship
+        # `lsb_release` either. Keeping it would add a second mechanism that can answer
+        # DIFFERENTLY for the same host, which is a cache key that depends on which tool is
+        # installed rather than on the OS.
+        #
+        # `unknown` IS KEPT AS THE SENTINEL, and is still the safe degradation: an
+        # unresolvable OS version costs a cache MISS (one browser download), never a wrong
+        # hit — the version and arch segments around it stay exact either way.
+        #
+        # THE VALUE IS CONSTRAINED, because it lands in `$GITHUB_OUTPUT` as `key=value`. The
+        # os-release spec restricts `VERSION_ID` to `[A-Za-z0-9._-]`, but a non-conforming
+        # image carrying a newline would write a SECOND line into that file and define an
+        # arbitrary step output. Anything outside the permitted set degrades to `unknown`
+        # rather than being passed through.
+        # `|| true` INSIDE the substitution, and it is load-bearing rather than tidy-up.
+        # Composite `shell: bash` runs `-e -o pipefail`, so without it a missing
+        # `/etc/os-release` makes `sed` exit 2, pipefail propagates it, and the STEP DIES —
+        # measured: `rc=2`, the `unknown` line below never reached. The code this replaces
+        # (`lsb_release -rs 2>/dev/null || echo unknown`) could not fail at all, so omitting
+        # this would trade a provably-safe degradation for a hard failure while the comment
+        # above claims a cache miss is the worst case.
+        OS_VERSION="$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release 2>/dev/null | head -n 1 || true)"
+        case "$OS_VERSION" in
+          '' | *[!A-Za-z0-9._-]*) OS_VERSION="unknown" ;;
+        esac
 
         echo "Resolved installed @playwright/test version: $PLAYWRIGHT_VERSION"
         echo "playwright-version=$PLAYWRIGHT_VERSION" >> $GITHUB_OUTPUT
@@ -116,10 +190,116 @@ runs:
     # the restored cache keyed as if it held only chromium.
     # `devkit-browser-cache-alignment.unit.test.ts` reads all three off their own files
     # and fails on a disagreement, so they move together or not at all.
+    #
+    # `--with-deps` IS CONDITIONAL, AND ONLY THE IMAGE MAY DECIDE IT.
+    #   `--with-deps` makes Playwright run its own `install-deps`, which is `apt-get update`
+    #   followed by `apt-get install` of the system libraries the browsers link against. On a
+    #   GitHub-hosted runner that is the only thing that puts them there, so it stays.
+    #   On the `gco-runner` image they are ALREADY THERE — gco-infra's
+    #   `docker/gco-runner/Dockerfile` runs the very same `playwright install-deps chromium`
+    #   at BUILD time — and re-running it at JOB time is not merely redundant, it is the
+    #   defect: the image froze a self-consistent apt state, the Debian archive has since
+    #   moved to a newer point release, and apt cannot reconcile the two. Measured on
+    #   gco-iam run 31666114436, `ci / Accessibility Tests` on gco-ci-medium-0:
+    #     xvfb : Depends: xserver-common (>= 2:21.1.7-3+deb12u13) but 2:21.1.7-3+deb12u12
+    #             is to be installed
+    #     E: Unable to correct problems, you have held broken packages.
+    #     Failed to install browsers
+    #     Error: Installation process exited with code: 100
+    #   (`100` is apt's exit code, surfaced by Playwright.) Both packages are installed in
+    #   that image, both at exactly `2:21.1.7-3+deb12u12` — the pair apt was refusing to
+    #   reconcile is the pair the image already ships, self-consistently. The same job's
+    #   `assert-baked-browsers.sh` had already passed, so this was never a browser or a
+    #   version-skew failure: it is an apt failure in work that did not need doing.
+    #
+    #   THE IMAGE DECLARES IT; THIS ACTION DOES NOT INFER IT. The condition is
+    #   `GCO_PLAYWRIGHT_CHROMIUM_SYSTEM_DEPS_BAKED`, an `ENV` set in that Dockerfile
+    #   immediately after the RUN that executes `install-deps` — so the declaration is made
+    #   by the construct that makes it true, and a build that removed the install would
+    #   have to remove the declaration in the same hunk. No runner label, no `runner.os`
+    #   test, no image-name match: a GitHub-hosted runner cannot set it, so hosted jobs
+    #   keep `--with-deps` by construction rather than by an exclusion someone maintains.
+    #   `CHROMIUM` is in the name because `install-deps chromium` is what that RUN ran; a
+    #   firefox or webkit job must not read it as covering its own libraries.
+    #
+    #   ITS VALUE IS THE IMAGE'S PLAYWRIGHT VERSION, AND EQUALITY WITH THIS JOB'S OWN
+    #   RESOLVED VERSION IS THE CONDITION. A bare "deps are baked" boolean would be too
+    #   weak, and the measurement is in the Dockerfile beside the declaration:
+    #   `install-deps` installs two different kinds of package — the shared objects
+    #   chromium is dynamically linked against, AND a `tools` set nothing links against
+    #   (`xvfb` and eight font packages). With the fonts purged, chromium still launches
+    #   and exits 0, and renders a text-free page. So the image build's entry-binary
+    #   execution proves the LINKED half only, and a green accessibility or VRT job with
+    #   the wrong pixels would be reachable. Playwright's native-dependency list is
+    #   versioned independently of browser revisions, so a consumer moving 1.61.1 -> 1.61.2
+    #   can keep the same chromium revision — `assert-baked-browsers.sh` compares revisions
+    #   and still passes — while wanting a package this image never installed. Version
+    #   equality closes that: the dependency list is a property of the Playwright that
+    #   produced it, so comparing versions compares the list.
+    #
+    #   THE VERSION COMPARED IS THE ONE THE `cache-env` STEP ALREADY RESOLVED — the
+    #   INSTALLED `@playwright/test`, the same value the cache key is built on, passed in
+    #   through `env:` rather than interpolated into `run:` (that would be a
+    #   shell-injection sink, same reason as the steps above). It is non-empty by
+    #   construction: `cache-env` fails the job loudly on anything that is not a semver.
+    #
+    #   EVERY WAY THIS CAN BE WRONG REVERTS TO `--with-deps`, WHICH IS TODAY'S BEHAVIOUR.
+    #   Variable unset (hosted runner), empty, or naming a different version: all take the
+    #   `--with-deps` branch. The failure direction is therefore at worst the apt failure
+    #   above — a red job naming its own cause — never a green one running without the
+    #   dependencies it needed. The `-n` test is what keeps an empty-vs-empty comparison
+    #   from reading as a match.
+    #
+    #   WHY NOT THE ALTERNATIVES. Pinning around the broken point release puts a Debian
+    #   version number in this repository that goes stale at the next archive move.
+    #   Running `apt-get update`/`upgrade` earlier or later still performs an install this
+    #   image does not need, and upgrading system libraries under a browser the image
+    #   already verified against them trades a hard failure for a silent one. Leaving
+    #   `--with-deps` in place makes every fleet Playwright job depend on the Debian
+    #   archive agreeing with a frozen image — a job that can go red without a single
+    #   commit anywhere in the portfolio.
     - name: Install Playwright browsers
       id: install
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        # Through `env`, not `${{ }}` inside `run:` — an interpolated expression is a
+        # shell-injection sink and semgrep's yaml.github-actions.security.run-shell-injection
+        # rule fails the scan on it. Same reason as the steps above.
+        INSTALLED_PLAYWRIGHT_VERSION: ${{ steps.cache-env.outputs.playwright-version }}
       run: |
-        pnpm exec playwright install --with-deps chromium
+        # TWO LITERAL INVOCATIONS RATHER THAN AN INTERPOLATED FLAG. A flag built into a
+        # variable leaves `devkit-browser-cache-alignment.unit.test.ts` nothing to bind to:
+        # it reads the invocations out of this file as text and compares the browser list
+        # against the guard's `--dry-run` list and the cache key's literal tail.
+        #
+        # BOTH BRANCHES ARE WATCHED, AND THAT TOOK A FIX IN THE TEST. Adding the flagless
+        # branch below originally put it OUTSIDE that comparison — the regex required a
+        # flag, so the branch every self-hosted fleet job takes matched nothing and the
+        # invariant silently covered the hosted branch only. Three adversarial reviews found
+        # it independently. The test now makes the flag optional, requires EVERY invocation
+        # here to name the same browser list, and refuses a zero-match derivation instead of
+        # comparing an empty set. So the two lists below are held equal by a check, not by
+        # inspection — but change them together anyway.
+        #
+        # THE `--with-deps` SPELLING BELOW IS LOAD-BEARING BEYOND THIS STEP: it is the only
+        # thing distinguishing a REAL install from a `--dry-run` one, and the alignment row
+        # asserts the real install runs after the guard. A step with no `--with-deps`
+        # anywhere would pass the browser-list check while installing nothing — the inert
+        # guard defect described further up this file, which has actually shipped once.
+        #
+        # DO NOT SPELL THE FULL INVOCATION IN A COMMENT IN THIS FILE. The test counts every
+        # literal occurrence and requires each to have matched its pattern, so prose quoting
+        # the whole command is counted as an invocation and compared like one. This block
+        # deliberately names only the flag.
+        BAKED_FOR="${GCO_PLAYWRIGHT_CHROMIUM_SYSTEM_DEPS_BAKED:-}"
+        if [ -n "$BAKED_FOR" ] && [ "$BAKED_FOR" = "$INSTALLED_PLAYWRIGHT_VERSION" ]; then
+          echo "Runner image baked Playwright ${BAKED_FOR}'s chromium system dependencies, and this job resolved the same version - installing browsers without the dependency install."
+          pnpm exec playwright install chromium
+        else
+          if [ -n "$BAKED_FOR" ]; then
+            echo "Runner image baked Playwright ${BAKED_FOR}'s chromium system dependencies, but this job resolved ${INSTALLED_PLAYWRIGHT_VERSION} - installing dependencies as well."
+          fi
+          pnpm exec playwright install --with-deps chromium
+        fi
         echo "installed=true" >> $GITHUB_OUTPUT
