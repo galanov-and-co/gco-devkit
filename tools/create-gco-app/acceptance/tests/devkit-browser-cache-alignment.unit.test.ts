@@ -293,7 +293,7 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
     // The skip is admitted only on the second half of that condition — see the
     // tripwire suite below, where each of these same three states is fatal.
     const sandbox = await makeSandbox();
-    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, path.join(sandbox, 'no-such-bake')));
 
     const unset = run(sandbox, binDir, undefined);
     expect(unset.status).toBe(0);
@@ -312,7 +312,7 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
 
   it('still skips when a REAL download host is set (a CDN is not a tripwire)', async () => {
     const sandbox = await makeSandbox();
-    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, path.join(sandbox, 'no-such-bake')));
     const result = run(sandbox, binDir, undefined, {
       downloadHost: 'https://cdn.playwright.dev',
     });
@@ -323,7 +323,7 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
 
   it('refuses a working directory that does not exist', async () => {
     const sandbox = await makeSandbox();
-    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, path.join(sandbox, 'no-such-bake')));
     const result = run(path.join(sandbox, 'no-such-package'), binDir, undefined);
 
     expect(result.status).toBe(1);
@@ -349,10 +349,28 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
  * fleet's real tripwire and an unrelated `.invalid` host.
  */
 describe('assert-baked-browsers.sh — no bake under a `.invalid` download host is FATAL', () => {
-  async function noBakeSandbox(): Promise<{ sandbox: string; binDir: string }> {
+  /**
+   * THE PLAN'S PATHS MUST STAY INSIDE THE SANDBOX. In production
+   * `PLAYWRIGHT_BROWSERS_PATH` is exported before `install --dry-run` runs, so every
+   * `Install location:` Playwright prints is a path INTO the bake under test. A plan
+   * spelled against a fixed absolute path is therefore not a faithful model of one, and
+   * it makes the fixture read host state: `/opt/ms-playwright` is the `gco-runner`
+   * image's own bake path, complete at chromium 1228, so on the fleet the required
+   * components all resolved and the script correctly reported no skew. States 1-5 below
+   * exit before the plan is ever compared and never noticed; `state 6` is the only one
+   * that reaches the comparison, and it failed there and only there.
+   *
+   * `bakeDirName` names that path relative to the sandbox, and defaults to a directory
+   * that is never created — the states that reach the comparison with no bake at all
+   * need a plan that resolves nowhere.
+   */
+  async function noBakeSandbox(
+    bakeDirName = 'no-such-bake',
+  ): Promise<{ sandbox: string; binDir: string; browsersPath: string }> {
     const sandbox = await makeSandbox();
-    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
-    return { sandbox, binDir };
+    const browsersPath = path.join(sandbox, bakeDirName);
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, browsersPath));
+    return { sandbox, binDir, browsersPath };
   }
 
   function expectRefusal(result: RunResult): void {
@@ -408,16 +426,25 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
     }
   });
 
-  it('state 6 — components under a future naming scheme, one genuinely absent', async () => {
-    const { sandbox, binDir } = await noBakeSandbox();
-    const future = path.join(sandbox, 'future');
+  it('state 6 — components under a future naming scheme, none of them the planned ones', async () => {
+    // The plan is spelled against THIS path, as an exported PLAYWRIGHT_BROWSERS_PATH makes
+    // it in production — see `noBakeSandbox`. This row is the only one in the suite that
+    // reaches the component comparison, so it is the only one a plan pointing out of the
+    // sandbox could turn green against the host's own bake.
+    const { sandbox, binDir, browsersPath: future } = await noBakeSandbox('future');
     // playwright-core names a component `${name.replace(/-/g, '_')}-${revision}` today.
-    // Nothing in the script may depend on that: here the directories exist under a scheme
-    // it does not recognise AND `chromium_headless_shell` is genuinely absent, so the run
-    // must be red — either as a skew or as a refusal, never as a pass.
+    // Nothing in the script may depend on that: the bake holds directories under a scheme
+    // it does not recognise, so the path is NOT empty and the run must not take the
+    // no-bake exit — but none of them is a path the plan named, so every required
+    // component is missing and the run must be red as a SKEW.
+    //
+    // The banner is pinned because `status === 1` alone cannot tell the two reds apart.
+    // Dropping the bake below turns this into a no-bake REFUSAL, which is also exit 1 and
+    // would leave the row green having stopped exercising the comparison entirely.
     await bake(future, ['chromium@1228', 'ffmpeg@1011']);
     const result = run(sandbox, binDir, future, { downloadHost: FLEET_TRIPWIRE });
     expect(result.status).toBe(1);
+    expect(result.stderr).toContain('PLAYWRIGHT / RUNNER-IMAGE SKEW');
   });
 
   it('recognises ANY `.invalid` host, not gco-infra\'s hostname', async () => {
@@ -482,27 +509,66 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
 });
 
 /**
- * Every `pnpm exec playwright install <flag> <browsers>` invocation, with the flag CAPTURED
- * rather than interpolated. A literal pattern, deliberately: building it per flag with
- * `new RegExp` was a dynamic-regexp construction for no gain, since the flag has exactly the
- * two spellings named here — the guard's `--dry-run` and the composite's `--with-deps`.
+ * Every `pnpm exec playwright install [<flag>] <browsers>` invocation. A literal pattern,
+ * deliberately: building it per flag with `new RegExp` was a dynamic-regexp construction
+ * for no gain, since the flag has exactly the two spellings named here — the guard's
+ * `--dry-run` and the composite's `--with-deps`.
+ *
+ * THE FLAG IS OPTIONAL, AND THAT IS THE POINT. Requiring one made this read the FIRST
+ * invocation it recognised and ignore any other. A composite that branches — installing
+ * flagless where the image already baked the system deps, and `--with-deps` where it did
+ * not — then had its fleet branch, the branch every self-hosted Playwright job takes,
+ * watched by nothing: widening only that branch's browser list left all three rows below
+ * green while the guard measured a narrower set and the cache key described contents it
+ * did not hold. Exactly the drift these rows exist to prevent.
+ *
+ * An unrecognised flag is not silently read as a browser name — `[a-z]` cannot start a
+ * `-` — so the invocation goes unmatched and `browsersIn` throws rather than passing.
  */
-const INSTALL_INVOCATION = /pnpm exec playwright install (--dry-run|--with-deps)((?: [a-z][a-z_-]*)+)/g;
+const INSTALL_INVOCATION =
+  /pnpm exec playwright install(?: --(?:dry-run|with-deps))?((?: [a-z][a-z_-]*)+)/g;
 
 /**
- * The browser list as one file spells it, read off a `pnpm exec playwright install <flag> …`
- * invocation. Sorted, so the comparison is on the SET rather than on the order somebody typed.
+ * The browser list a file spells, read off EVERY `pnpm exec playwright install …` in it —
+ * not one of them. Sorted, so the comparison is on the SET rather than on the order
+ * somebody typed, and every invocation in the file must agree before a list is returned.
  */
-const browsersOf = (source: string, flag: string): string[] => {
-  const lists = [...source.matchAll(INSTALL_INVOCATION)]
-    .filter((match) => match[1] === flag)
-    .map((match) => match[2]!.trim().split(/\s+/).sort().join(' '));
+const browsersIn = (source: string, label: string): string[] => {
+  const lists = [...source.matchAll(INSTALL_INVOCATION)].map((match) =>
+    match[1]!.trim().split(/\s+/).sort().join(' '),
+  );
   if (lists.length === 0) {
-    throw new Error(`no 'pnpm exec playwright install ${flag} <browsers>' found`);
+    throw new Error(`no 'pnpm exec playwright install <browsers>' found in ${label}`);
   }
-  // The script names the same command twice — the invocation and the message that
-  // quotes it. They must not drift from each other either.
-  expect(new Set(lists).size).toBe(1);
+
+  // EVERY MENTION MUST BE MATCHED, NOT JUST THE ONES THE PATTERN HAPPENS TO FIT.
+  // An invocation the pattern does not match is indistinguishable from one that is not
+  // there — which is exactly how a whole branch went unwatched. Counting the literal
+  // prefix independently of the pattern turns "the pattern stopped fitting" into a
+  // failure instead of into silently narrower coverage, and it does so without pinning
+  // how many invocations the file is allowed to have.
+  //
+  // It counts PROSE too, and that is a deliberate false-red rather than a bug: these
+  // files are mostly rationale, so a comment naming the command reads to this counter
+  // exactly like an invocation it failed to parse, and there is no way to tell them
+  // apart without parsing the shell. Erring toward a loud red is the safe direction —
+  // the message says so, because the failure is otherwise baffling.
+  const mentions = source.split('pnpm exec playwright install').length - 1;
+  expect(
+    lists.length,
+    `${label} spells 'pnpm exec playwright install' ${mentions} time(s) but only ` +
+      `${lists.length} matched the browser-list pattern — an unmatched invocation is ` +
+      `unwatched, not absent. If the unmatched one is PROSE in a comment rather than a ` +
+      `real invocation, reword the comment so it does not spell the command literally`,
+  ).toBe(mentions);
+
+  // Each file names the command more than once — an invocation and the message that
+  // quotes it, or one invocation per branch. They must not drift from each other either.
+  const distinct = [...new Set(lists)];
+  expect(
+    distinct,
+    `every 'pnpm exec playwright install' in ${label} must name the same browsers`,
+  ).toHaveLength(1);
   return lists[0]!.split(' ');
 };
 
@@ -518,6 +584,15 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     );
     const cacheIndex = steps.findIndex((step) => (step.uses ?? '').startsWith('actions/cache@'));
     const installIndex = steps.findIndex((step) =>
+      // `--with-deps` and NOT a bare `playwright install`, even though the flag is
+      // optional to INSTALL_INVOCATION below. This substring is the only thing in the
+      // file that distinguishes a REAL install from a `--dry-run`, and `--dry-run`
+      // installing nothing is a defect that actually shipped — `action.yml` documents
+      // the removed `Validate cached browsers` step as "an inert guard that reported
+      // success while leaving the job without browsers". `browsersIn` cannot cover it:
+      // a `--dry-run chromium` step satisfies it perfectly. A composite that branches
+      // on the flag cannot hide from this search either, since it keeps `--with-deps`
+      // on the branch that installs system deps and `findIndex` takes the first match.
       (step.run ?? '').includes('playwright install --with-deps'),
     );
 
@@ -532,8 +607,8 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     // held them together, so widening the install would silently leave the guard
     // measuring a narrower set — a guard that is green about browsers nobody installs.
     // Both lists are read off their own file and compared.
-    const planned = browsersOf(await readFile(ASSERT_SH, 'utf8'), '--dry-run');
-    const installed = browsersOf(await readFile(ACTION_YML, 'utf8'), '--with-deps');
+    const planned = browsersIn(await readFile(ASSERT_SH, 'utf8'), 'assert-baked-browsers.sh');
+    const installed = browsersIn(await readFile(ACTION_YML, 'utf8'), 'action.yml');
 
     expect(planned).toEqual(installed);
     expect(planned.length).toBeGreaterThan(0);
@@ -554,7 +629,7 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     const literalTail = keyLine.slice(keyLine.lastIndexOf('}}') + 2);
     const keyed = literalTail.split('-').filter(Boolean).sort();
 
-    const installed = browsersOf(source, '--with-deps');
+    const installed = browsersIn(source, 'action.yml');
 
     expect(keyed).toEqual([...installed].sort());
     expect(keyed.length).toBeGreaterThan(0);

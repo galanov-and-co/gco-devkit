@@ -1211,6 +1211,25 @@ async function drainReaps(): Promise<void> {
   }
 }
 
+/**
+ * Put a path this module did not create into `cleanupAll`'s tracked set.
+ *
+ * The counterpart of `cleanupDir`, and the only way to reach the set with a path
+ * of one's own: both producers (`makeScenarioDir`, `copyScaffold`) `mkdtemp` a
+ * real directory under the suite root, so nothing outside can track a path whose
+ * removal fails for a STRUCTURAL, uid-independent reason.
+ *
+ * `workspace.unit.test.ts` needs exactly that. `cleanupAll`'s contract is that
+ * the reap drain completes BEFORE the tracked loop, and that is observable only
+ * when the loop throws — but the only wedge available without this was a
+ * `chmod 0o500`, which uid 0 walks straight through. CI runs as root, so there
+ * the loop deleted the fixture instead of throwing, the guarantee went unmeasured,
+ * and the row failed in its own teardown. Nothing in the suite proper calls this.
+ */
+export function trackForCleanup(dir: string): void {
+  tracked.add(dir);
+}
+
 /** Remove a single tracked directory (success-path cleanup for a scenario). */
 export async function cleanupDir(dir: string): Promise<void> {
   // Deliberately a blocking `rm` rather than the trash path: the one
