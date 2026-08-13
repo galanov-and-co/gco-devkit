@@ -36,6 +36,12 @@ runs:
       id: verify
       shell: bash
       env:
+        # `gh` resolves GH_TOKEN BEFORE GITHUB_TOKEN. Setting GH_TOKEN here makes the
+        # `github-token` input authoritative: a caller job that exports a GH_TOKEN of its
+        # own would otherwise silently override the token this action was handed, and the
+        # download would authenticate as something other than what the caller passed.
+        # GITHUB_TOKEN stays for any consumer reading it by that name.
+        GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         PACKAGE_NAME: ${{ inputs.package-name }}

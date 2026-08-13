@@ -66,25 +66,85 @@ const RELEASE_ASSET_DOWNLOAD_SITES = [
 /** The pre-fix bug: the browser download URL, which 404s on a private repo. */
 const BROWSER_DOWNLOAD_URL_RE = /https:\/\/github\.com\/[^\s"']*\/releases\/download\//;
 
+/**
+ * Both CI roots, because devkit has two and a scan of one is a scan of half.
+ *
+ * `.github/` is devkit's own pipeline. `templates/.github/` is the pipeline it
+ * SCAFFOLDS INTO EVERY MEMBER REPO — 23 workflow templates whose defects
+ * propagate portfolio-wide on the next `create-gco-app` run. They are doubly
+ * easy to miss: outside the first root, and named `*.yml.eta`, so an extension
+ * filter written for `.yml` rejects them even once the root is right.
+ */
+const CI_ROOTS = ['.github', 'tools/create-gco-app/templates/.github'] as const;
+
+/** `.yml`, `.yaml`, and the `.eta` template forms of both. */
+const YAML_FILE_RE = /\.ya?ml(\.eta)?$/;
+
 async function collectYaml(dir: string, acc: string[] = []): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) await collectYaml(full, acc);
-    else if (/\.ya?ml$/.test(entry.name)) acc.push(full);
+    else if (YAML_FILE_RE.test(entry.name)) acc.push(full);
   }
   return acc;
 }
 
+/** Every YAML/Eta file across both CI roots. */
+async function collectAllCiYaml(): Promise<string[]> {
+  const acc: string[] = [];
+  for (const root of CI_ROOTS) await collectYaml(path.join(DEVKIT_ROOT, root), acc);
+  return acc;
+}
+
+/**
+ * Drop whole-line comments before scanning for commands. A `#` line inside a
+ * `run: |` block is a shell comment, and the action's own comment explains the
+ * defect — including the string a naive scan would flag. Stripping them keeps
+ * the guard honest without giving prose a carve-out that could hide a real call:
+ * only FULL-LINE comments go, never a trailing one on a line that also runs.
+ */
+function withoutCommentLines(text: string): string[] {
+  return text.split('\n').map((line) => (/^\s*#/.test(line) ? '' : line));
+}
+
+/**
+ * A curl INVOCATION, not the word "curl". Workflow `description:` fields talk
+ * about curl in prose ("URLs to curl after a successful deploy"), and scoring
+ * those as call sites is how a guard trains people to ignore it.
+ *
+ * The discriminator is the token immediately after `curl`: a real invocation is
+ * followed by a flag, a quote, a variable, or a URL. LIMIT, stated rather than
+ * hidden: `curl example.com` — a bare host with no scheme, flag or quote — is
+ * not matched. Nothing in either root is written that way, and the alternative
+ * (matching the bare word) is a guard that cries wolf on every English sentence.
+ */
+const CURL_INVOCATION_RE = /(?:^|[;&|(]\s*|\s)curl\s+(?:-|["'$]|https?:)/;
+
+/** `-f` in any short cluster (`-sf`, `-fsSL`) or the long form. */
+function hasFailFlag(line: string): boolean {
+  return /(^|\s)-[a-zA-Z]*f[a-zA-Z]*(\s|$)/.test(line) || /--fail\b/.test(line);
+}
+
 describe('devkit CI — a release-asset download fails closed', () => {
   it('no workflow or action fetches a release asset from the browser download URL', async () => {
-    const files = await collectYaml(path.join(DEVKIT_ROOT, '.github'));
+    const files = await collectAllCiYaml();
     // The scan must have something to scan; an empty sweep would pass vacuously.
     expect(files.length).toBeGreaterThan(0);
+
+    // Both roots must actually contribute, or a future refactor could quietly
+    // narrow the sweep back to devkit's own CI and still report green.
+    for (const root of CI_ROOTS) {
+      const prefix = path.join(DEVKIT_ROOT, root);
+      expect(
+        files.some((f) => f.startsWith(prefix)),
+        `the scan found no YAML under ${root} — it is no longer covering that root`,
+      ).toBe(true);
+    }
 
     const offending: string[] = [];
     for (const file of files) {
       const text = await readFile(file, 'utf-8');
-      text.split('\n').forEach((line, i) => {
+      withoutCommentLines(text).forEach((line, i) => {
         if (BROWSER_DOWNLOAD_URL_RE.test(line)) {
           offending.push(`${path.relative(DEVKIT_ROOT, file)}:${i + 1}: ${line.trim()}`);
         }
@@ -95,6 +155,38 @@ describe('devkit CI — a release-asset download fails closed', () => {
       offending,
       'a release asset is fetched from https://github.com/<repo>/releases/download/… , ' +
         'which answers 404 "Not Found" on a private repository — use `gh release download`',
+    ).toEqual([]);
+  });
+
+  /**
+   * The URL was only HALF the defect. The other half — `curl` without `--fail`
+   * exiting 0 on an HTTP error — is what turned a 404 into an accepted download,
+   * and it is endpoint-independent: the same fail-open returns in full if someone
+   * fetches the *API* asset endpoint with a bare `curl -o`. Guarding only the URL
+   * would leave the mechanism that actually did the damage unguarded.
+   */
+  it('every curl in either CI root fails on an HTTP error', async () => {
+    const files = await collectAllCiYaml();
+    const offending: string[] = [];
+
+    for (const file of files) {
+      const text = await readFile(file, 'utf-8');
+      // Join shell line-continuations first: a multi-line curl legitimately
+      // carries its flags on a later line, and scanning line-at-a-time would
+      // report it as unguarded.
+      const joined = withoutCommentLines(text).join('\n').replace(/\\\n\s*/g, ' ');
+      joined.split('\n').forEach((line, i) => {
+        if (!CURL_INVOCATION_RE.test(line)) return;
+        if (!hasFailFlag(line)) {
+          offending.push(`${path.relative(DEVKIT_ROOT, file)}:~${i + 1}: ${line.trim()}`);
+        }
+      });
+    }
+
+    expect(
+      offending,
+      'a curl invocation carries no -f/--fail, so an HTTP error exits 0 and the error ' +
+        'body is written to the output file and accepted as a successful download',
     ).toEqual([]);
   });
 
@@ -133,6 +225,39 @@ describe('devkit CI — a release-asset download fails closed', () => {
     expect(BROWSER_DOWNLOAD_URL_RE.test('https://github.com/galanov-and-co/gco-devkit')).toBe(
       false,
     );
+  });
+
+  it('negative — the --fail detector flags a bare curl and clears the guarded forms', () => {
+    // The pre-fix invocation, verbatim, and its plainest form.
+    expect(hasFailFlag('curl -L -H "Authorization: token $GITHUB_TOKEN" -o "$F" "$URL"')).toBe(
+      false,
+    );
+    expect(hasFailFlag('curl -o out.tar.gz "$URL"')).toBe(false);
+    // Every guarded form devkit actually uses today.
+    expect(hasFailFlag('curl -sf "http://localhost:${HOST_PORT}/"')).toBe(true);
+    expect(hasFailFlag('curl -fsSL "https://get.maestro.mobile.dev"')).toBe(true);
+    expect(hasFailFlag('curl -fsS --retry 5 --retry-delay 5 -o /dev/null "$url"')).toBe(true);
+    expect(hasFailFlag('curl --fail -o out "$URL"')).toBe(true);
+  });
+
+  it('negative — the invocation detector separates a real curl from prose about curl', () => {
+    // Real invocations, including the pre-fix one and every shape in the tree.
+    expect(CURL_INVOCATION_RE.test('curl -L -H "Authorization: token $T" -o "$F" "$URL"')).toBe(
+      true,
+    );
+    expect(CURL_INVOCATION_RE.test('          if curl -sf "http://localhost:8080/"; then')).toBe(
+      true,
+    );
+    expect(CURL_INVOCATION_RE.test('curl "$URL" -o out')).toBe(true);
+    expect(CURL_INVOCATION_RE.test('curl https://example.com/a.tgz -o a.tgz')).toBe(true);
+    // Prose that must NOT be scored as a call site — both of these are real
+    // `description:` fields in the deploy reusables.
+    expect(
+      CURL_INVOCATION_RE.test(
+        "        description: 'Newline-separated URLs to curl after a successful deploy.'",
+      ),
+    ).toBe(false);
+    expect(CURL_INVOCATION_RE.test('# we used to curl the browser download URL here')).toBe(false);
   });
 
   describe('the failure mode: bare `curl -o` accepts an HTTP error body as a download', () => {
