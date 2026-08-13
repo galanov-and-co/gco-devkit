@@ -429,6 +429,28 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
     );
   });
 
+  it.each([
+    ['a trailing root dot', 'https://x.invalid.'],
+    ['trailing whitespace', 'https://x.invalid '],
+    ['leading whitespace', ' https://x.invalid'],
+    ['the bare TLD', 'invalid'],
+  ])('recognises a `.invalid` host spelled with %s', async (_label, host) => {
+    // None of these is producible by gco-infra's Dockerfile, but each one used to read
+    // as "no tripwire" and turn a broken fleet host back into a silent skip — the exact
+    // fail-open this guard exists to remove. Normalised before the suffix test instead.
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(run(sandbox, binDir, undefined, { downloadHost: host }));
+  });
+
+  it('does NOT arm on a real CDN host that merely contains the word', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    const result = run(sandbox, binDir, undefined, {
+      downloadHost: 'https://invalid.playwright.dev',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Nothing to check');
+  });
+
   it('still passes an ALIGNED bake under the tripwire', async () => {
     const sandbox = await makeSandbox();
     const browsersPath = path.join(sandbox, 'ms-playwright');

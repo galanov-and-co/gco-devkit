@@ -52,7 +52,9 @@
 # So the two are separated by a signal only the fleet can carry: A PLAYWRIGHT DOWNLOAD HOST IN
 # THE `.invalid` TLD. `.invalid` is reserved by RFC 2606 and resolves nowhere by construction, so
 # a runner carrying one has provably no CDN to fall back to. The `gco-runner` image sets exactly
-# that (`ENV PLAYWRIGHT_DOWNLOAD_HOST` / `ENV PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST`), and a
+# that — the two read here are `ENV PLAYWRIGHT_DOWNLOAD_HOST` and
+# `ENV PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST`; the image also tripwires firefox and webkit, which
+# this file never reads because it plans for chromium only — and a
 # GitHub-hosted runner never can. It is read off the environment as a TLD test, never as a copy
 # of gco-infra's hostname. Under it, "no bake found" is a REFUSAL, not a skip: whatever this job
 # needs it cannot fetch. Without it, the job can download, and there is nothing here to enforce.
@@ -89,8 +91,14 @@ working_directory="$1"
 # THE DISCRIMINATOR, DERIVED FROM THE ENV RATHER THAN FROM A COPY OF gco-infra's HOSTNAME.
 # A host in the `.invalid` TLD cannot resolve (RFC 2606), so a runner whose Playwright downloads
 # are pointed at one has no CDN. Only a tripwired image can be in that state; a GitHub-hosted
-# runner never is. The per-browser variable is checked first because Playwright resolves it
-# before the generic one, and chromium is what this guard plans for.
+# runner never is.
+#
+# THE TWO VARIABLES ARE ORed, NOT RANKED. This does not model Playwright's own precedence
+# between the per-browser host and the generic one: EITHER carrying a `.invalid` host arms the
+# guard. Deliberate — the only input the two spellings could disagree on is a mixed pair (one
+# `.invalid`, one real), and no runner produces it: the image sets both to `.invalid` hosts and
+# a hosted runner sets neither. On a pair nothing produces, erring toward enforcement is the
+# safe direction.
 tripwire_host=""
 for candidate in "${PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST:-}" "${PLAYWRIGHT_DOWNLOAD_HOST:-}"; do
     [[ -n "$candidate" ]] || continue
@@ -98,7 +106,13 @@ for candidate in "${PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST:-}" "${PLAYWRIGHT_DOWNLOAD
     host="${host%%/*}"       # strip any path
     host="${host%%:*}"       # strip any port
     host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-    if [[ "$host" == *.invalid ]]; then
+    # A value the Dockerfile cannot produce, but which must not read as "no tripwire" if some
+    # other producer ever does: surrounding whitespace, and the FQDN's trailing root dot.
+    host="${host#"${host%%[![:space:]]*}"}"
+    host="${host%"${host##*[![:space:]]}"}"
+    host="${host%.}"
+    # `invalid` bare is the TLD itself, and resolves nowhere for the same reason.
+    if [[ "$host" == *.invalid || "$host" == invalid ]]; then
         tripwire_host="$candidate"
         break
     fi
