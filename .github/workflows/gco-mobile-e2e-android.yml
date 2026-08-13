@@ -112,6 +112,41 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # An RN/Expo NDK build plus an Android emulator does not fit in a GitHub-hosted
+      # runner's stock free space. Restricting the built ABI set (EMULATOR_ARCH, above)
+      # removes three quarters of the native build and was still NOT enough on its own —
+      # measured, not assumed: nightale run 31721743387 exhausted the disk so completely
+      # that the runner could not write its own diagnostic log
+      # (`System.IO.IOException: No space left on device :
+      # '/home/runner/actions-runner/cached/.../Worker_*.log'`, and no step log survived).
+      # So both halves are load-bearing; do not drop this step because the ABI fix "should
+      # be enough".
+      #
+      # Everything removed below is pre-installed on the image and unreachable from this
+      # job. Deliberately NOT removed: /usr/local/lib/android (the SDK + NDK this job
+      # builds against, and the emulator/system images android-emulator-runner boots) and
+      # the JDK. `|| true` throughout — a path the image stops shipping must not fail the
+      # job, and this step reclaims space rather than asserting a layout.
+      #
+      # The df lines are the point of the step being visible: they make the MARGIN legible
+      # in the log, so the next person can see whether this is holding or creeping back
+      # toward the edge as the app grows.
+      - name: Reclaim runner disk
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "--- free space before reclamation ---"
+          df -h /
+          sudo rm -rf /usr/share/dotnet || true          # .NET SDK — no .NET in this job
+          sudo rm -rf /usr/share/swift || true           # Swift toolchain — iOS E2E is out of CI scope
+          sudo rm -rf /usr/local/.ghcup || true          # Haskell toolchain
+          sudo rm -rf /opt/ghc || true                   # Haskell compilers
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true # CodeQL bundles — this repo scans with Semgrep
+          sudo rm -rf /usr/local/share/powershell || true
+          sudo rm -rf /usr/local/share/chromium || true  # browser used by frontend jobs, not this one
+          docker image prune --all --force || true       # base images no step here pulls
+          echo "--- free space after reclamation ---"
+          df -h /
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -146,7 +181,13 @@ jobs:
         working-directory: ${{ inputs.component-path }}/android
         # `reactNativeArchitectures` overrides the value `expo prebuild` writes into the
         # generated android/gradle.properties. Sourced from EMULATOR_ARCH — see the job env.
-        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
+        run: |
+          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
+          # The tightest point in the job: the NDK intermediates are on disk and the
+          # emulator has not started yet. This is the number that says whether the
+          # headroom is holding.
+          echo "--- free space after the NDK build ---"
+          df -h /
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
