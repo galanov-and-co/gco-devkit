@@ -43,7 +43,16 @@ runs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
       # Must produce the same string as the setup job in gco-frontend-ci.yml
       # so the names this action uploads match what ci.yml jobs download.
-      run: echo "value=$(printf '%s' '${{ inputs.frontend-path }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      #
+      # The input reaches the script through `env:`, never through `${{ }}`
+      # interpolated into the body: an expression is substituted BEFORE bash sees
+      # the line, so its value becomes shell source rather than shell data
+      # (semgrep `yaml.github-actions.security.run-shell-injection`). The format
+      # string stays the literal '%s', so the value is never a printf format
+      # either — this produces the same string the interpolated form did.
+      env:
+        FRONTEND_PATH: ${{ inputs.frontend-path }}
+      run: echo "value=$(printf '%s' "$FRONTEND_PATH" | tr '/' '-')" >> "$GITHUB_OUTPUT"
 
     - name: Upload dist artifact
       id: upload-dist

@@ -86,7 +86,18 @@ jobs:
 
       - name: Derive artifact suffix from frontend-path
         id: suffix
-        run: echo "value=$(printf '%s' '${{ inputs.frontend-path }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+        # Must produce the same string as the build-frontend composite's own
+        # `artifact-suffix` step, which uploads what the jobs below download.
+        #
+        # The input reaches the script through `env:`, never through `${{ }}`
+        # interpolated into the body: an expression is substituted BEFORE bash sees
+        # the line, so its value becomes shell source rather than shell data
+        # (semgrep `yaml.github-actions.security.run-shell-injection`). The format
+        # string stays the literal '%s', so the value is never a printf format
+        # either — this produces the same string the interpolated form did.
+        env:
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: echo "value=$(printf '%s' "$FRONTEND_PATH" | tr '/' '-')" >> "$GITHUB_OUTPUT"
 
   build_frontend:
     name: Build Frontend
