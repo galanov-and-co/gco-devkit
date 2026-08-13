@@ -176,8 +176,10 @@ fi
 # `chromium` and not the whole default set, deliberately: the image bakes chromium only, on
 # purpose (firefox and webkit would roughly double it), and the image routes a firefox/webkit
 # request to its OWN tripwire hostname carrying that message. Widening this would make every
-# firefox job fail here with the wrong diagnosis. It matches what the install step below asks
-# for, which is the request that has to succeed.
+# firefox job fail here with the wrong diagnosis. It must match what `action.yml`'s install step
+# asks for, which is the request that has to succeed — the two browser lists live in separate
+# files and `devkit-browser-cache-alignment.unit.test.ts` reads both and refuses a disagreement,
+# so widening the install without widening this is a red test rather than a narrowed guard.
 plan=""
 if ! plan="$(cd "$working_directory" && pnpm exec playwright install --dry-run chromium 2>&1)"; then
     printf '%s\n' "$plan" >&2

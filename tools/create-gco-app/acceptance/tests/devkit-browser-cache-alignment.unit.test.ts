@@ -474,4 +474,33 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     expect(installIndex).toBeGreaterThan(guardIndex);
   });
 
+  it('plans for exactly the browsers the install step asks for', async () => {
+    // The browser list lives in two files: the guard plans `--dry-run <list>` in the
+    // shipped script, and the composite installs `--with-deps <list>`. Only a comment
+    // held them together, so widening the install would silently leave the guard
+    // measuring a narrower set — a guard that is green about browsers nobody installs.
+    // Both lists are read off their own file and compared.
+    const browsersOf = (source: string, flag: string): string[] => {
+      const pattern = new RegExp(
+        String.raw`pnpm exec playwright install ${flag}((?: [a-z][a-z_-]*)+)`,
+        'g',
+      );
+      const lists = [...source.matchAll(pattern)].map((match) =>
+        match[1]!.trim().split(/\s+/).sort().join(' '),
+      );
+      if (lists.length === 0) {
+        throw new Error(`no 'pnpm exec playwright install ${flag} <browsers>' found`);
+      }
+      // The script names the same command twice — the invocation and the message that
+      // quotes it. They must not drift from each other either.
+      expect(new Set(lists).size).toBe(1);
+      return lists[0]!.split(' ');
+    };
+
+    const planned = browsersOf(await readFile(ASSERT_SH, 'utf8'), '--dry-run');
+    const installed = browsersOf(await readFile(ACTION_YML, 'utf8'), '--with-deps');
+
+    expect(planned).toEqual(installed);
+    expect(planned.length).toBeGreaterThan(0);
+  });
 });
