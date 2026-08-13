@@ -39,15 +39,23 @@ jobs:
     with:
       e2e-path: e2e
       frontend-path: ${{ matrix.frontend-path }}
-    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
-    # organization secret. `inherit` is the transport — the reusable declares it.
-    secrets: inherit
+    # Explicit one-line mapping, one per secret gco-e2e-ci.yml declares. Jobs in that
+    # reusable route to the self-hosted fleet (vars.GCO_RUNNER_*), and `secrets: inherit`
+    # delivers UNDECLARED organization secrets to a self-hosted host — the caller's
+    # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
+    # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
+    secrets:
+      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 <% } else { -%>
   e2e:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
-    # CI reads @galanov-and-co/* from GitHub Packages with the PACKAGES_READ_TOKEN
-    # organization secret. `inherit` is the transport — the reusable declares it.
-    secrets: inherit
+    # Explicit one-line mapping, one per secret gco-e2e-ci.yml declares. Jobs in that
+    # reusable route to the self-hosted fleet (vars.GCO_RUNNER_*), and `secrets: inherit`
+    # delivers UNDECLARED organization secrets to a self-hosted host — the caller's
+    # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
+    # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
+    secrets:
+      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 <% } -%>
