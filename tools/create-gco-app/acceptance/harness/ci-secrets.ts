@@ -21,6 +21,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
+import { jobRoutings } from './runner-class.js';
 import { isDevkitAction, resolveReusable } from './workflows.js';
 
 // ─── The convention, as data ─────────────────────────────────────────────────
@@ -421,6 +422,98 @@ export async function registryAuthIsWired(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * May ANY job of this reusable run on a SELF-HOSTED runner?
+ *
+ * This is the predicate `portfolio/rules/secrets.md` §4 and
+ * `portfolio/rules/devops/cicd.md` §7 turn on, and it is the reason the transport is
+ * not one uniform rule for every caller. A job on a fleet route
+ * (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) lands on a
+ * self-hosted host whenever that class variable is set — `LIGHT` and `MEDIUM` are
+ * set today — so the caller MUST map each consumed secret explicitly. `secrets:
+ * inherit` delivers every UNDECLARED organization secret as well, and the
+ * reusable's `runs-on` bounds nothing: the caller's `secrets:` block is the only
+ * thing that does.
+ *
+ * A reusable whose every job is a literal `ubuntu-latest` may still be inherited
+ * into (§4 permits it, and requires it where the reusable consumes a secret).
+ *
+ * Pure `jobRoutings` classification, not a text match: it refuses a non-scalar
+ * `runs-on` rather than silently reading it as hosted.
+ */
+export function mayRunSelfHosted(file: string, yamlText: string): boolean {
+  const { routings, problems } = jobRoutings(file, parseYaml(yamlText));
+  // An unclassifiable `runs-on` is outside the four-route contract; treat it as
+  // possibly self-hosted rather than waving the caller through.
+  if (problems.length > 0) return true;
+  return routings.some((r) => r.route !== 'HOSTED');
+}
+
+const selfHostedCache = new Map<string, boolean>();
+
+/**
+ * `mayRunSelfHosted` for a devkit reusable `uses:` ref, resolved off disk.
+ *
+ * TWO FAILURE MODES, AND THEY ARE NOT THE SAME — what separates them is whether
+ * the answer is KNOWN or merely UNAVAILABLE:
+ *
+ *   - `resolveReusable` returns `undefined` ONLY for a ref that is not a devkit
+ *     reusable at all (a third-party `uses:`, an `actions/…` step, a local `./`
+ *     ref). "Not on a devkit fleet route" is then a correct, KNOWN answer rather
+ *     than a guess, so `false` is right and this must NOT throw: a caller of a
+ *     third-party reusable is legitimate and owes no devkit route analysis.
+ *
+ *   - A read or parse failure is the opposite: the ref IS a devkit reusable and
+ *     its routes could not be determined. `resolveReusable` only joins a path —
+ *     it never stats it — so a renamed or moved `gco-*.yml` lands here.
+ *     Returning `false` would report "this callee is hosted-only", concluding
+ *     SAFE from COULD-NOT-TELL, and would silently turn every route-conditional
+ *     secret-transport assertion into a no-op while the suite stayed green.
+ *     That is precisely the vacuous-pass shape this suite exists to catch, so it
+ *     THROWS.
+ *
+ * A full T1 run is backstopped by `t1-ci-command-mapping`'s "every reusable
+ * `uses:` resolved to a real file", but a filtered single-file run — which
+ * `devkit/how-to/update-acceptance-suite.md` treats as normal practice — has no
+ * such sibling. The loud failure therefore has to live here.
+ */
+export async function reusableMayRunSelfHosted(ref: string): Promise<boolean> {
+  const file = resolveReusable(ref);
+  // Known answer, not an unknown: this ref is not a devkit reusable. See above.
+  if (!file) return false;
+  const cached = selfHostedCache.get(file);
+  if (cached !== undefined) return cached;
+
+  let text: string;
+  try {
+    text = await readFile(file, 'utf-8');
+  } catch (cause) {
+    throw new Error(
+      `cannot determine runner routes for '${ref}': ${file} is unreadable. A devkit ` +
+        'reusable that does not resolve on disk is a defect (renamed, moved, or a bad ' +
+        'ref); refusing to report it as hosted-only, which would silently disable the ' +
+        'route-conditional secret-transport assertions (portfolio/rules/secrets.md §4).',
+      { cause },
+    );
+  }
+  // A parse failure is equally "could not tell", so it throws too — wrapped
+  // rather than propagated raw, because `parseYaml`'s own error names neither
+  // the ref nor the file and this is the only site that knows both.
+  let selfHosted: boolean;
+  try {
+    selfHosted = mayRunSelfHosted(file, text);
+  } catch (cause) {
+    throw new Error(
+      `cannot determine runner routes for '${ref}': ${file} did not parse as a workflow. ` +
+        'Refusing to report it as hosted-only for the same reason an unreadable file is ' +
+        'refused — a route that cannot be read is not a route that is safe.',
+      { cause },
+    );
+  }
+  selfHostedCache.set(file, selfHosted);
+  return selfHosted;
 }
 
 export async function reusableConsumesSecrets(ref: string): Promise<boolean> {

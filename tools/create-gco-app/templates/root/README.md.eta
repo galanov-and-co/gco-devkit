@@ -40,8 +40,10 @@ Store values in their native stores, never in git: shared CI secrets in a GitHub
 
 The emitted workflows are born compliant: they reference each shared secret by
 name (resolved from the organization secret — never redefine one as a repo
-secret), pass secrets to the shared `gco-*` reusables with `secrets: inherit`,
-and carry no values.
+secret), map each one explicitly into the shared `gco-*` reusables they call, and
+carry no values. Callers of a reusable that routes to the self-hosted fleet must
+never use `secrets: inherit` — it delivers undeclared organization secrets, and
+the caller's `secrets:` block is what bounds delivery.
 
 ### Variables to set
 
@@ -74,9 +76,9 @@ actually use, and record them all in the catalog above.
 
 **Nothing to do.** CI installs `@galanov-and-co/*` from GitHub Packages with the
 organization secret `PACKAGES_READ_TOKEN`, which every repo in the organization
-inherits. The thin callers pass it down with `secrets: inherit`; the shared
-`gco-*` reusables hand it to the `setup-node-pnpm` composite, which writes the
-registry credential before installing. This repo needs **no** per-package wiring
+inherits. Each thin caller maps it down by name — `PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}`
+— and the shared `gco-*` reusables hand it to the `setup-node-pnpm` composite, which
+writes the registry credential before installing. This repo needs **no** per-package wiring
 and **no** repo secret of its own — never redefine `PACKAGES_READ_TOKEN` here, as a
 repo secret shadows the organization one and defeats rotate-once-propagate.
 
@@ -87,7 +89,7 @@ workflow declares `permissions: packages: read` for an install — the only surv
 published.
 
 Troubleshooting: a 403 on install means this repo is not covered by the organization
-secret's visibility, or a caller lost its `secrets: inherit`. See
+secret's visibility, or a caller lost its `PACKAGES_READ_TOKEN` mapping. See
 `devkit/how-to/read-github-packages-in-ci.md` in the wiki.
 
 ## Production Readiness
