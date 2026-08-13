@@ -70,6 +70,25 @@ jobs:
     timeout-minutes: 60
     env:
       API_LEVEL: ${{ inputs.api-level }}
+      # THE single source of truth for the ABI this job targets. It feeds BOTH the
+      # emulator image (`arch:` on android-emulator-runner, below) and the ABI set the
+      # NDK build produces (`-PreactNativeArchitectures` on the Gradle command, below).
+      # Keep them one variable — an APK without the emulator's ABI installs and then
+      # crashes on the first native call, which reads as a flaky flow, not a build bug.
+      #
+      # Why not the Expo template's default `armeabi-v7a,arm64-v8a,x86,x86_64`: this job
+      # executes Maestro on exactly one emulator, so three of those four ABIs are compiled,
+      # linked and then thrown away. On a GitHub-hosted runner that waste is not merely
+      # slow — it exhausted the disk and failed the job outright (nightale run 31678918728:
+      # "Free space left: 97 MB", then `IO failure on output stream: No space left on
+      # device` in `:expo-modules-core:buildCMakeDebug[x86]` and
+      # `:react-native-reanimated:buildCMakeDebug[armeabi-v7a]`).
+      #
+      # This does NOT narrow what the E2E covers: coverage is the Maestro flows executed on
+      # the emulator, and the emulator has always been x86_64-only. It also does not touch
+      # release builds — EAS/`gco-mobile-deploy.yml` build their own ABI set from the
+      # unmodified template default.
+      EMULATOR_ARCH: x86_64
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -125,7 +144,9 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ inputs.component-path }}/android
-        run: ./gradlew assembleDebug --no-daemon
+        # `reactNativeArchitectures` overrides the value `expo prebuild` writes into the
+        # generated android/gradle.properties. Sourced from EMULATOR_ARCH — see the job env.
+        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
@@ -146,11 +167,14 @@ jobs:
       # ubuntu-latest is x86_64, so only an x86_64 image gets KVM acceleration
       # here. Apple Silicon developers needing arm64-v8a locally is a separate
       # environment — it is not a reason to change this.
+      #
+      # EMULATOR_ARCH is shared with the Gradle ABI restriction above; changing it here
+      # alone would produce an APK with no ABI this image can load.
       - name: Run Maestro flows on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
-          arch: x86_64
+          arch: ${{ env.EMULATOR_ARCH }}
           profile: pixel_6
           working-directory: ${{ inputs.component-path }}
           script: |
