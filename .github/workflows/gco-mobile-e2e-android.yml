@@ -70,6 +70,34 @@ jobs:
     timeout-minutes: 60
     env:
       API_LEVEL: ${{ inputs.api-level }}
+      # THE single source of truth for the ABI this job targets. It feeds BOTH the
+      # emulator image (`arch:` on android-emulator-runner, below) and the ABI set the
+      # NDK build produces (`-PreactNativeArchitectures` on the Gradle command, below).
+      # Keep them one variable — an APK without the emulator's ABI installs and then
+      # crashes on the first native call, which reads as a flaky flow, not a build bug.
+      #
+      # Why not the Expo template's default `armeabi-v7a,arm64-v8a,x86,x86_64`: this job
+      # executes Maestro on exactly one emulator, so three of those four ABIs are compiled,
+      # linked and then thrown away. On a GitHub-hosted runner that waste is not merely
+      # slow — it exhausted the disk and failed the job outright (nightale run 31678918728:
+      # "Free space left: 97 MB", then `IO failure on output stream: No space left on
+      # device` in `:expo-modules-core:buildCMakeDebug[x86]` and
+      # `:react-native-reanimated:buildCMakeDebug[armeabi-v7a]`).
+      #
+      # This does not narrow what the E2E *asserts*: coverage is the Maestro flows executed
+      # on the emulator, and the emulator has always been x86_64-only. It does not touch
+      # release builds either — EAS/`gco-mobile-deploy.yml` build their own ABI set from the
+      # unmodified template default.
+      #
+      # Be honest about what IS given up: building all four ABIs was an incidental nightly
+      # compile-and-link smoke test of armeabi-v7a and arm64-v8a — the ABIs users actually
+      # receive. After this change an ARM-only native break surfaces at release-build time
+      # rather than overnight. That is a real, small loss, accepted because the job it was
+      # riding on had never once completed: every scheduled run since the job was
+      # introduced (2026-07-31) died on this disk exhaustion, so the ARM smoke test was
+      # only ever theoretical. If an ARM compile check is wanted, it belongs in its own
+      # cheap build-only job, not smuggled into the E2E.
+      EMULATOR_ARCH: x86_64
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -92,6 +120,41 @@ jobs:
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # An RN/Expo NDK build plus an Android emulator does not fit in a GitHub-hosted
+      # runner's stock free space. Restricting the built ABI set (EMULATOR_ARCH, above)
+      # removes three quarters of the native build and was still NOT enough on its own —
+      # measured, not assumed: nightale run 31721743387 exhausted the disk so completely
+      # that the runner could not write its own diagnostic log
+      # (`System.IO.IOException: No space left on device :
+      # '/home/runner/actions-runner/cached/.../Worker_*.log'`, and no step log survived).
+      # So both halves are load-bearing; do not drop this step because the ABI fix "should
+      # be enough".
+      #
+      # Everything removed below is pre-installed on the image and unreachable from this
+      # job. Deliberately NOT removed: /usr/local/lib/android (the SDK + NDK this job
+      # builds against, and the emulator/system images android-emulator-runner boots) and
+      # the JDK. `|| true` throughout — a path the image stops shipping must not fail the
+      # job, and this step reclaims space rather than asserting a layout.
+      #
+      # The df lines are the point of the step being visible: they make the MARGIN legible
+      # in the log, so the next person can see whether this is holding or creeping back
+      # toward the edge as the app grows.
+      - name: Reclaim runner disk
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "--- free space before reclamation ---"
+          df -h /
+          sudo rm -rf /usr/share/dotnet || true          # .NET SDK — no .NET in this job
+          sudo rm -rf /usr/share/swift || true           # Swift toolchain — iOS E2E is out of CI scope
+          sudo rm -rf /usr/local/.ghcup || true          # Haskell toolchain
+          sudo rm -rf /opt/ghc || true                   # Haskell compilers
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true # CodeQL bundles — this repo scans with Semgrep
+          sudo rm -rf /usr/local/share/powershell || true
+          sudo rm -rf /usr/local/share/chromium || true  # browser used by frontend jobs, not this one
+          docker image prune --all --force || true       # base images no step here pulls
+          echo "--- free space after reclamation ---"
+          df -h /
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -125,7 +188,15 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ inputs.component-path }}/android
-        run: ./gradlew assembleDebug --no-daemon
+        # `reactNativeArchitectures` overrides the value `expo prebuild` writes into the
+        # generated android/gradle.properties. Sourced from EMULATOR_ARCH — see the job env.
+        run: |
+          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
+          # The tightest point in the job: the NDK intermediates are on disk and the
+          # emulator has not started yet. This is the number that says whether the
+          # headroom is holding.
+          echo "--- free space after the NDK build ---"
+          df -h /
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
@@ -146,11 +217,14 @@ jobs:
       # ubuntu-latest is x86_64, so only an x86_64 image gets KVM acceleration
       # here. Apple Silicon developers needing arm64-v8a locally is a separate
       # environment — it is not a reason to change this.
+      #
+      # EMULATOR_ARCH is shared with the Gradle ABI restriction above; changing it here
+      # alone would produce an APK with no ABI this image can load.
       - name: Run Maestro flows on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
-          arch: x86_64
+          arch: ${{ env.EMULATOR_ARCH }}
           profile: pixel_6
           working-directory: ${{ inputs.component-path }}
           script: |
