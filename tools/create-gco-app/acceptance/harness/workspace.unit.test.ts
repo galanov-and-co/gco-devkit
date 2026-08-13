@@ -46,6 +46,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupAll,
+  cleanupDir,
   collectCopySamples,
   copyScaffold,
   copyStats,
@@ -56,6 +57,7 @@ import {
   probeCopyTiers,
   projectDirFor,
   resolveCopyTier,
+  trackForCleanup,
   verifyCopy,
   withMutatedCopy,
   type CopySamples,
@@ -817,17 +819,34 @@ describe('withMutatedCopy — teardown', () => {
     // tracked-directory loop THROWS, and `cleanupAll` never reaches
     // `rm(suiteRoot)` at all.
     //
-    // `stuck` must be FIRST in the tracked Set, so the loop raises `EACCES` on
-    // it within a single syscall of `cleanupAll` being entered and leaves no
+    // The wedge must be STRUCTURAL, not permission-based. `chmod 0o500` on a
+    // directory stops nobody at uid 0 — which is what CI runs as — so there the
+    // loop deleted the fixture, `cleanupAll` resolved, and the row failed in its
+    // own `finally` with `ENOENT` on the restoring `chmod`. It measured the
+    // guarantee on a developer's machine and nowhere else. A path whose PARENT is
+    // a regular file raises `ENOTDIR` instead: no uid can read through a file, and
+    // `rm`'s `force` swallows only `ENOENT` while its `maxRetries` covers only the
+    // busy/non-empty family, so the throw is immediate and untimed.
+    //
+    // The wedge must also be FIRST in the tracked Set, so the loop raises on it
+    // within a single syscall of `cleanupAll` being entered and leaves no
     // incidental `await` for the reaps to progress under. Earlier rows in this
     // file leave their own scenario dirs tracked ahead of it — each an awaited
     // `rm` — and that alone is enough time for the reaps to finish and the row
-    // to pass against a `cleanupAll` with no drain at all. Own the set.
+    // to pass against a `cleanupAll` with no drain at all. Own the set: the seed
+    // exists only to name the suite root, and is untracked again before the wedge
+    // goes in. The wedge sits beside the scenario dirs rather than inside one, so
+    // no earlier tracked entry can delete it out from under the loop and turn the
+    // `ENOTDIR` into a `force`-swallowed `ENOENT`.
     await cleanupAll();
-    const stuck = await makeScenarioDir('drain-stuck');
-    const locked = path.join(stuck, 'locked');
-    await mkdir(locked, { recursive: true });
-    await writeFile(path.join(locked, 'f'), 'x');
+    const seed = await makeScenarioDir('drain-seed');
+    const suiteRoot = path.dirname(seed);
+    await cleanupDir(seed);
+
+    const blocker = path.join(suiteRoot, 'drain-stuck-blocker');
+    await writeFile(blocker, 'x');
+    const unremovable = path.join(blocker, 'child');
+    trackForCleanup(unremovable);
 
     // Bulky, so a reap takes ~100 ms against a ~50 ms clone — without that the
     // reaps finish in the gap between copies and the row measures nothing.
@@ -838,7 +857,6 @@ describe('withMutatedCopy — teardown', () => {
         label: `drain-${i}`,
       });
     }
-    await chmod(locked, 0o500);
 
     try {
       // The precondition that makes the row meaningful. If the fixture ever
@@ -852,7 +870,9 @@ describe('withMutatedCopy — teardown', () => {
       expect(after.pendingReaps).toBe(0);
       expect(after.reaped - before.reaped).toBe(after.trashed - before.trashed);
     } finally {
-      await chmod(locked, 0o700);
+      // Removing the file makes the wedged path `ENOENT`, which `force` swallows,
+      // so the second `cleanupAll` can reach `tracked.clear()` and the suite root.
+      await rm(blocker, { force: true });
       await cleanupAll();
     }
   });
