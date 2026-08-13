@@ -75,18 +75,30 @@ jobs:
 
       - name: Derive image name from convention
         id: img
+        # `inputs.path` and the `github` context reach the script through `env:`,
+        # never through `${{ }}` interpolated into the body: an expression is
+        # substituted BEFORE bash sees the line, so its value becomes shell source
+        # rather than shell data (semgrep
+        # `yaml.github-actions.security.run-shell-injection`). `${owner,,}` below
+        # still lowercases, because it expands a shell variable either way.
+        env:
+          PACKAGE_PATH: ${{ inputs.path }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
-          base=$(basename "${{ inputs.path }}")
-          owner="${{ github.repository_owner }}"
+          base=$(basename "$PACKAGE_PATH")
+          owner="$REPOSITORY_OWNER"
           # GHCR namespaces must be lowercase
           echo "name=ghcr.io/${owner,,}/${base}" >> "$GITHUB_OUTPUT"
 
       - name: Read version from version.txt
         id: version
+        # `inputs.path` through `env:` — see the step above.
+        env:
+          PACKAGE_PATH: ${{ inputs.path }}
         run: |
-          v=$(tr -d '[:space:]' < "${{ inputs.path }}/version.txt")
+          v=$(tr -d '[:space:]' < "$PACKAGE_PATH/version.txt")
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::${{ inputs.path }}/version.txt is not semver: '$v'"
+            echo "::error::$PACKAGE_PATH/version.txt is not semver: '$v'"
             exit 1
           fi
           {

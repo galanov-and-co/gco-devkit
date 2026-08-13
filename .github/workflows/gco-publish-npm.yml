@@ -84,7 +84,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build package (if build script exists)
-        run: pnpm --filter "./${{ inputs.path }}" run --if-present build
+        # `inputs.path` reaches the script through `env:`, never through `${{ }}`
+        # interpolated into the body: an expression is substituted BEFORE bash sees
+        # the line, so its value becomes shell source rather than shell data
+        # (semgrep `yaml.github-actions.security.run-shell-injection`). The `./`
+        # prefix and the quoting are unchanged, so pnpm receives the same filter.
+        env:
+          PACKAGE_PATH: ${{ inputs.path }}
+        run: pnpm --filter "./$PACKAGE_PATH" run --if-present build
 
       - name: Publish package
         working-directory: ${{ inputs.path }}
