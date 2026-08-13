@@ -40,16 +40,38 @@
 # So the check has no third copy of the truth to go stale, and it survives a version bump on
 # either side with no edit here.
 #
-# WHEN IT SKIPS, AND WHY THAT IS NOT A HOLE. A job on a GitHub-hosted runner has no bake: it
-# downloads from the real CDN and no coupling exists to violate. The skip condition is
-# therefore not "the variable is unset" but "there is no bake here at all" — no browsers path,
-# or a path holding no browser directory. A path holding SOME browsers is a baked image, and
-# then every component the plan names must be present. That distinction is what stops this
-# from reporting on its harness instead of on the artifact: on the fleet the bake is always
-# non-empty, so the assertion always has reach.
+# WHEN IT SKIPS, AND WHAT TELLS A SKIP FROM A BROKEN BAKE. A job on a GitHub-hosted runner has
+# no bake: it downloads from the real CDN and no coupling exists to violate. But "no bake found"
+# is NOT by itself evidence of such a runner. On the fleet the same observation is produced by
+# `PLAYWRIGHT_BROWSERS_PATH` unset or empty, by a mount masking the bake path, by the path being
+# renamed or swallowed by an ancestor mount, and by a path this process cannot read — and from
+# the bake side alone every one of those is indistinguishable from a hosted runner. Skipping on
+# that observation is how this guard was measured failing open in the exact scenario it exists
+# for.
 #
-# REFUSING IS THE POINT. A plan that parses to zero components exits non-zero. There is no path
-# through this file that reports success without having compared something.
+# So the two are separated by a signal only the fleet can carry: A PLAYWRIGHT DOWNLOAD HOST IN
+# THE `.invalid` TLD. `.invalid` is reserved by RFC 2606 and resolves nowhere by construction, so
+# a runner carrying one has provably no CDN to fall back to. The `gco-runner` image sets exactly
+# that (`ENV PLAYWRIGHT_DOWNLOAD_HOST` / `ENV PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST`), and a
+# GitHub-hosted runner never can. It is read off the environment as a TLD test, never as a copy
+# of gco-infra's hostname. Under it, "no bake found" is a REFUSAL, not a skip: whatever this job
+# needs it cannot fetch. Without it, the job can download, and there is nothing here to enforce.
+#
+# THE BOUNDARY, STATED AS IT ACTUALLY IS. This file reports success in exactly two shapes:
+#
+#   1. every component the plan named is present at the bake path and carries Playwright's
+#      completeness marker; or
+#   2. there is no bake AND no `.invalid` download host — a runner that can download whatever
+#      it lacks.
+#
+# Everything else exits non-zero: a plan that would not run, a plan parsing to zero components,
+# a browsers path that could not be READ (an unreadable path is a failed measurement, never a
+# negative result), and any absent-or-empty bake under a tripwire.
+#
+# What shape 2 does NOT verify is that the reachable host actually serves those revisions — it
+# trusts the CDN. A hosted runner whose network is broken still fails at the install step below,
+# not here. That is the one success path on which this file has compared nothing, and it is
+# admitted deliberately, gated on there being a real download path to fall back to.
 
 set -euo pipefail
 
@@ -64,30 +86,87 @@ log() { printf 'assert-baked-browsers: %s\n' "$*"; }
 working_directory="$1"
 [[ -d "$working_directory" ]] || fail "no directory at '${working_directory}' - it must be the package whose dependencies are installed"
 
+# THE DISCRIMINATOR, DERIVED FROM THE ENV RATHER THAN FROM A COPY OF gco-infra's HOSTNAME.
+# A host in the `.invalid` TLD cannot resolve (RFC 2606), so a runner whose Playwright downloads
+# are pointed at one has no CDN. Only a tripwired image can be in that state; a GitHub-hosted
+# runner never is. The per-browser variable is checked first because Playwright resolves it
+# before the generic one, and chromium is what this guard plans for.
+tripwire_host=""
+for candidate in "${PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST:-}" "${PLAYWRIGHT_DOWNLOAD_HOST:-}"; do
+    [[ -n "$candidate" ]] || continue
+    host="${candidate#*://}" # strip any scheme
+    host="${host%%/*}"       # strip any path
+    host="${host%%:*}"       # strip any port
+    host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$host" == *.invalid ]]; then
+        tripwire_host="$candidate"
+        break
+    fi
+done
+
+# "No bake here" is only a skip on a runner that can still download. Under a `.invalid` download
+# host it is the fatal state instead: the job's browsers can come from nowhere else.
+no_bake() {
+    if [[ -z "$tripwire_host" ]]; then
+        log "$1 - and no Playwright download host is in the .invalid TLD, so this runner downloads from a real CDN and carries no bake to be skewed against. Nothing to check."
+        exit 0
+    fi
+    printf '::error::assert-baked-browsers: NO BAKED BROWSERS ON A RUNNER THAT CANNOT DOWNLOAD\n' >&2
+    printf 'assert-baked-browsers:   %s\n' "$1" >&2
+    printf 'assert-baked-browsers:   Playwright download host: %s\n' "$tripwire_host" >&2
+    cat >&2 <<'EOF'
+assert-baked-browsers:
+assert-baked-browsers: That host is in the `.invalid` TLD, which resolves nowhere by
+assert-baked-browsers: construction, so this runner has NO CDN to fall back to and baked
+assert-baked-browsers: browsers are the only source there is - but none were found. This is a
+assert-baked-browsers: broken runner, not a runner without a bake: the image was replaced by one
+assert-baked-browsers: that bakes nothing, a mount masks PLAYWRIGHT_BROWSERS_PATH, or the bake
+assert-baked-browsers: sits at a different path than that variable names. Every Playwright job
+assert-baked-browsers: on this host will die at its install step with `getaddrinfo ENOTFOUND`.
+assert-baked-browsers:
+assert-baked-browsers: Recreate the container from a `gco-runner` image that bakes browsers, and
+assert-baked-browsers: check that no compose mount target masks PLAYWRIGHT_BROWSERS_PATH.
+EOF
+    exit 1
+}
+
 browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-}"
 
 if [[ -z "$browsers_path" ]]; then
-    log "PLAYWRIGHT_BROWSERS_PATH is unset - this runner bakes no browsers, so there is no image pin to be skewed against. Nothing to check."
-    exit 0
+    no_bake "PLAYWRIGHT_BROWSERS_PATH is unset or empty, so no bake path was named"
 fi
 
 if [[ ! -d "$browsers_path" ]]; then
-    log "PLAYWRIGHT_BROWSERS_PATH=${browsers_path} does not exist - this runner bakes no browsers. Nothing to check."
-    exit 0
+    no_bake "PLAYWRIGHT_BROWSERS_PATH=${browsers_path} is not a directory"
 fi
 
-# A browser directory is `<name with - as _>-<revision>`; `.links` and lock files are not.
-# `find -maxdepth 1 -type d` plus the revision suffix is what distinguishes a bake from an
-# empty cache directory a hosted runner happens to have created.
+# A FAILED READ IS NOT AN EMPTY RESULT. `find` reporting `Permission denied` used to be swallowed
+# by the process substitution, and its empty output was then reported as the positive fact "this
+# runner bakes no browsers". Its status is captured and refused instead.
+#
+# Nothing here spells out playwright-core's `${name.replace(/-/g,'_')}-${revision}` directory
+# layout: any non-hidden subdirectory counts as a bake. `.links` and Playwright's lock files are
+# excluded because they are hidden or not directories, not because of what they are named - so a
+# future rename of the components cannot make a populated bake read as an empty one. Which
+# components must be PRESENT is decided below, entirely from the paths Playwright itself printed.
+listing=""
+listing_status=0
+listing="$(find "$browsers_path" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -exec basename {} \; 2>&1)" ||
+    listing_status=$?
+if [[ "$listing_status" -ne 0 ]]; then
+    printf '%s\n' "$listing" >&2
+    fail "could not read PLAYWRIGHT_BROWSERS_PATH=${browsers_path} (find exited ${listing_status}), so what the image ships could not be measured at all. Refusing rather than reporting an unread directory as empty."
+fi
+
 baked=()
 while IFS= read -r directory; do
     [[ -n "$directory" ]] && baked+=("$directory")
-done < <(find "$browsers_path" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; |
-    grep -E -- '-[0-9]+$' | sort)
+done < <(printf '%s\n' "$listing" | sort)
 
+# THE BAKE SIDE IS HELD TO THE SAME RULE AS THE PLAN SIDE BELOW: an empty result is a measurement
+# that found nothing, and on a runner that cannot download it must refuse rather than pass.
 if [[ "${#baked[@]}" -eq 0 ]]; then
-    log "PLAYWRIGHT_BROWSERS_PATH=${browsers_path} holds no baked browser directory - this runner bakes no browsers. Nothing to check."
-    exit 0
+    no_bake "PLAYWRIGHT_BROWSERS_PATH=${browsers_path} holds no browser directory"
 fi
 
 # Playwright's own plan for THIS repository's Playwright. `--dry-run` downloads nothing and
@@ -138,18 +217,28 @@ if [[ "${#missing[@]}" -gt 0 ]]; then
     printf 'assert-baked-browsers:   this repository requires: %s\n' "${required[*]}" >&2
     printf 'assert-baked-browsers:   the image ships:          %s\n' "${baked[*]}" >&2
     printf 'assert-baked-browsers:   missing from the image:   %s\n' "${missing[*]}" >&2
+    if [[ -n "$tripwire_host" ]]; then
+        printf 'assert-baked-browsers:\n' >&2
+        printf 'assert-baked-browsers: This runner routes Playwright downloads at %s\n' "$tripwire_host" >&2
+        cat >&2 <<'EOF'
+assert-baked-browsers: - a `.invalid` host that resolves nowhere - so there is no CDN fallback:
+assert-baked-browsers: the install below would fail with `getaddrinfo ENOTFOUND`, which reads as
+assert-baked-browsers: a DNS fault rather than the version skew it is.
+EOF
+    fi
     cat >&2 <<'EOF'
 assert-baked-browsers:
-assert-baked-browsers: This runner image bakes its browsers and routes every Playwright
-assert-baked-browsers: download at a `.invalid` tripwire, so there is no CDN fallback: the
-assert-baked-browsers: install below would fail with `getaddrinfo ENOTFOUND
-assert-baked-browsers: this-repos-chromium-revision-is-not-the-baked-one…`, which reads as a
-assert-baked-browsers: DNS fault rather than the version skew it is.
+assert-baked-browsers: The OLDER side is the one that moves, and the image always lands first.
 assert-baked-browsers:
-assert-baked-browsers: Move gco-infra `docker/gco-runner/Dockerfile` `ARG PLAYWRIGHT_VERSION`
-assert-baked-browsers: to this repository's Playwright version, republish the `Runner Image`
-assert-baked-browsers: workflow, and re-pin the fleet - or hold this repository's
-assert-baked-browsers: `@playwright/test` / `playwright-core` catalog entries until that lands.
+assert-baked-browsers: If this repository is BEHIND the image (the image was bumped, this
+assert-baked-browsers: repository's catalog was held): move this repository's `@playwright/test`
+assert-baked-browsers: and `playwright-core` catalog entries to the image's Playwright version.
+assert-baked-browsers:
+assert-baked-browsers: If this repository is AHEAD of the image (the catalog was bumped, the
+assert-baked-browsers: image was not rebuilt): move gco-infra `docker/gco-runner/Dockerfile`
+assert-baked-browsers: `ARG PLAYWRIGHT_VERSION` to this repository's Playwright version,
+assert-baked-browsers: republish the `Runner Image` workflow and re-pin the fleet - or hold
+assert-baked-browsers: this repository's catalog entries until that lands.
 EOF
     exit 1
 fi

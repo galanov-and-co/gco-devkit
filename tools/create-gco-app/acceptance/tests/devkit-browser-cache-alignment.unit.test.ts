@@ -25,13 +25,19 @@
  *      `INSTALLATION_COMPLETE` marker as invalid and re-downloads it, which on this
  *      image means the tripwire. A directory test alone would pass the half-extracted
  *      state the fleet was actually observed holding.
- *   4. **No bake means no coupling.** On a GitHub-hosted runner the download path is
- *      the normal one, and the script must decide that from the browsers path itself
- *      rather than from a runner label.
+ *   4. **No bake is only harmless where downloads still work.** On a GitHub-hosted
+ *      runner the download path is the normal one and there is nothing to enforce; on
+ *      the fleet the SAME observation means the bake was lost, and there is no CDN to
+ *      recover from it. The script must tell those apart without a runner label — it
+ *      does it from the `.invalid` TLD of the image's own download-host ENV — and the
+ *      states that produce a missing bake on the fleet are enumerated and executed in
+ *      the second suite below.
  *
  * WHAT THE STUBS REPLACE, AND WHAT THEY DO NOT. `pnpm` is stubbed — the test must
- * not install Playwright — and it emits the real `playwright install --dry-run`
- * output shape, captured from `playwright@1.61.1` and `playwright@1.59.1`. The
+ * not install Playwright — and it emits a MODEL of the `playwright install --dry-run`
+ * output shape at the 1.59.1 and 1.61.1 component sets, not a transcript of one; the
+ * ways a real plan departs from the model (column padding, a component named under two
+ * browser headings, a renamed location line) each have their own case below. The
  * browsers path is a real directory tree. Everything else is the real thing: the
  * real shipped `assert-baked-browsers.sh`, real `bash`, real `find`, real `sed`.
  * The assertions are on exit codes and on what the script printed.
@@ -43,7 +49,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile, chmod } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -92,7 +98,15 @@ async function stubPnpm(sandbox: string, planBody: string, exitCode = 0): Promis
   return binDir;
 }
 
-/** The real shape Playwright prints, with its own indentation and column padding. */
+/**
+ * The plan's shape — one `browser:` heading and an indented `Install location:` /
+ * `Download url:` pair per component, with Playwright's indentation and column padding.
+ *
+ * It is a MODEL of that shape, not a transcript: it emits each component exactly once,
+ * whereas a real run repeats a component shared between browsers (ffmpeg is named under
+ * more than one heading). The repeated case is exercised explicitly below rather than
+ * being folded into this helper, so that what is asserted stays visible at the call site.
+ */
 function plan(components: readonly string[], browsersPath: string, gap = '    '): string {
   return components
     .flatMap((component) => [
@@ -122,19 +136,35 @@ interface RunResult {
   stderr: string;
 }
 
+/**
+ * The `gco-runner` image's own tripwire, as gco-infra's Dockerfile sets it. The script must
+ * NOT recognise it by this string — it tests the `.invalid` TLD — so the tests below also
+ * exercise an unrelated `.invalid` host and a real CDN host.
+ */
+const FLEET_TRIPWIRE =
+  'https://this-repos-chromium-revision-is-not-the-baked-one.rebuild-the-gco-runner-image.invalid';
+
 function run(
   workingDirectory: string,
   binDir: string,
   browsersPath: string | undefined,
+  {
+    downloadHost = '',
+    chromiumDownloadHost = downloadHost,
+  }: { downloadHost?: string; chromiumDownloadHost?: string } = {},
 ): RunResult {
   const result = spawnSync('bash', [ASSERT_SH, workingDirectory], {
     encoding: 'utf8',
     env: {
       ...process.env,
       PATH: `${binDir}${path.delimiter}${process.env['PATH'] ?? ''}`,
-      ...(browsersPath === undefined
-        ? { PLAYWRIGHT_BROWSERS_PATH: '' }
-        : { PLAYWRIGHT_BROWSERS_PATH: browsersPath }),
+      // `undefined` removes the variable from the child's environment entirely — the
+      // genuinely-unset state, which is not the same observation as the empty string.
+      PLAYWRIGHT_BROWSERS_PATH: browsersPath,
+      // Always explicit: an ambient download host on the developer's machine must not
+      // decide which branch of the script a test exercises.
+      PLAYWRIGHT_DOWNLOAD_HOST: downloadHost,
+      PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: chromiumDownloadHost,
     },
   });
   return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
@@ -212,6 +242,24 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
     expect(wide.status).toBe(0);
   });
 
+  it('handles a component the plan names TWICE (ffmpeg appears under two browsers)', async () => {
+    // A real `--dry-run` repeats a shared component's `Install location:` line under each
+    // browser heading, so the required set is not free of duplicates. A duplicate must
+    // change neither verdict: present twice still passes, absent twice still fails.
+    const withDuplicate = [...COMPONENTS_1228, 'ffmpeg-1011'];
+
+    const aligned = await scenario(COMPONENTS_1228, withDuplicate);
+    expect(aligned.status).toBe(0);
+    expect(aligned.stdout).toContain('OK - the image ships every browser');
+
+    const missingFfmpeg = await scenario(
+      ['chromium-1228', 'chromium_headless_shell-1228'],
+      withDuplicate,
+    );
+    expect(missingFfmpeg.status).toBe(1);
+    expect(missingFfmpeg.stderr).toContain('ffmpeg-1011');
+  });
+
   it('REFUSES a plan that names no install location rather than passing vacuously', async () => {
     const sandbox = await makeSandbox();
     const browsersPath = path.join(sandbox, 'ms-playwright');
@@ -236,23 +284,36 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
     expect(result.stderr).toContain('could not be derived at all');
   });
 
-  it('is a no-op where there is no bake — unset path, missing path, empty path', async () => {
+  it('is a no-op where there is no bake AND downloads can reach a CDN', async () => {
+    // The skip is admitted only on the second half of that condition — see the
+    // tripwire suite below, where each of these same three states is fatal.
     const sandbox = await makeSandbox();
     const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
 
     const unset = run(sandbox, binDir, undefined);
     expect(unset.status).toBe(0);
-    expect(unset.stdout).toContain('unset');
+    expect(unset.stdout).toContain('unset or empty');
 
     const missing = run(sandbox, binDir, path.join(sandbox, 'nowhere'));
     expect(missing.status).toBe(0);
-    expect(missing.stdout).toContain('does not exist');
+    expect(missing.stdout).toContain('is not a directory');
 
     const emptyPath = path.join(sandbox, 'empty');
     await mkdir(emptyPath, { recursive: true });
     const empty = run(sandbox, binDir, emptyPath);
     expect(empty.status).toBe(0);
-    expect(empty.stdout).toContain('no baked browser directory');
+    expect(empty.stdout).toContain('holds no browser directory');
+  });
+
+  it('still skips when a REAL download host is set (a CDN is not a tripwire)', async () => {
+    const sandbox = await makeSandbox();
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
+    const result = run(sandbox, binDir, undefined, {
+      downloadHost: 'https://cdn.playwright.dev',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Nothing to check');
   });
 
   it('refuses a working directory that does not exist', async () => {
@@ -262,6 +323,134 @@ describe('assert-baked-browsers.sh — runner image vs this repository', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('no directory at');
+  });
+});
+
+/**
+ * THE SKIP IS THE DANGEROUS BRANCH, AND THESE ARE THE STATES THAT REACH IT.
+ *
+ * "No bake found" was treated as proof of a GitHub-hosted runner. It is not: on the
+ * fleet the same observation is produced by an unset or empty browsers path, by a mount
+ * masking the bake, by the path being renamed or swallowed by an ancestor mount, by a
+ * path this process cannot read, and by components under a naming scheme a future
+ * playwright-core adopts. Every one of those was measured exiting 0 while printing the
+ * positive claim "this runner bakes no browsers" — the guard failing open in exactly the
+ * scenario it was written for.
+ *
+ * What separates the two is a signal only a tripwired image can carry: a Playwright
+ * download host in the `.invalid` TLD, which resolves nowhere by RFC 2606. Under it there
+ * is provably no CDN, so a missing bake is fatal rather than irrelevant. The script must
+ * derive that from the TLD and not from gco-infra's hostname, so these tests use both the
+ * fleet's real tripwire and an unrelated `.invalid` host.
+ */
+describe('assert-baked-browsers.sh — no bake under a `.invalid` download host is FATAL', () => {
+  async function noBakeSandbox(): Promise<{ sandbox: string; binDir: string }> {
+    const sandbox = await makeSandbox();
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, '/opt/ms-playwright'));
+    return { sandbox, binDir };
+  }
+
+  function expectRefusal(result: RunResult): void {
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('NO BAKED BROWSERS ON A RUNNER THAT CANNOT DOWNLOAD');
+  }
+
+  it('state 1 — PLAYWRIGHT_BROWSERS_PATH unset', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(run(sandbox, binDir, undefined, { downloadHost: FLEET_TRIPWIRE }));
+  });
+
+  it('state 2 — PLAYWRIGHT_BROWSERS_PATH set to the empty string', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(run(sandbox, binDir, '', { downloadHost: FLEET_TRIPWIRE }));
+  });
+
+  it('state 3 — the bake path is masked by a mount (an empty directory)', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    const masked = path.join(sandbox, 'masked');
+    await mkdir(masked, { recursive: true });
+    expectRefusal(run(sandbox, binDir, masked, { downloadHost: FLEET_TRIPWIRE }));
+  });
+
+  it('state 4 — the bake path is gone (ancestor mount, or renamed)', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(
+      run(sandbox, binDir, path.join(sandbox, 'gone'), { downloadHost: FLEET_TRIPWIRE }),
+    );
+  });
+
+  it('state 5 — the bake path cannot be READ (a failed measurement, not an empty one)', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    const unreadable = path.join(sandbox, 'unreadable');
+    await bake(unreadable, COMPONENTS_1228);
+    await chmod(unreadable, 0o000);
+    try {
+      // A process running as root reads it anyway, and then there is no unreadable state
+      // to assert on. Skip rather than assert something the arrangement did not produce.
+      let readable = true;
+      try {
+        await readdir(unreadable);
+      } catch {
+        readable = false;
+      }
+      if (readable) return;
+
+      const result = run(sandbox, binDir, unreadable, { downloadHost: FLEET_TRIPWIRE });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('could not read PLAYWRIGHT_BROWSERS_PATH');
+    } finally {
+      await chmod(unreadable, 0o755);
+    }
+  });
+
+  it('state 6 — components under a future naming scheme, one genuinely absent', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    const future = path.join(sandbox, 'future');
+    // playwright-core names a component `${name.replace(/-/g, '_')}-${revision}` today.
+    // Nothing in the script may depend on that: here the directories exist under a scheme
+    // it does not recognise AND `chromium_headless_shell` is genuinely absent, so the run
+    // must be red — either as a skew or as a refusal, never as a pass.
+    await bake(future, ['chromium@1228', 'ffmpeg@1011']);
+    const result = run(sandbox, binDir, future, { downloadHost: FLEET_TRIPWIRE });
+    expect(result.status).toBe(1);
+  });
+
+  it('recognises ANY `.invalid` host, not gco-infra\'s hostname', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(
+      run(sandbox, binDir, undefined, { downloadHost: 'https://something-else.invalid' }),
+    );
+  });
+
+  it('recognises the per-browser host on its own, with the generic one unset', async () => {
+    const { sandbox, binDir } = await noBakeSandbox();
+    expectRefusal(
+      run(sandbox, binDir, undefined, { chromiumDownloadHost: FLEET_TRIPWIRE }),
+    );
+  });
+
+  it('still passes an ALIGNED bake under the tripwire', async () => {
+    const sandbox = await makeSandbox();
+    const browsersPath = path.join(sandbox, 'ms-playwright');
+    await bake(browsersPath, COMPONENTS_1228);
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, browsersPath));
+    const result = run(sandbox, binDir, browsersPath, { downloadHost: FLEET_TRIPWIRE });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('OK - the image ships every browser');
+  });
+
+  it('names the actual download host rather than a copy of it, on a skew', async () => {
+    const sandbox = await makeSandbox();
+    const browsersPath = path.join(sandbox, 'ms-playwright');
+    await bake(browsersPath, COMPONENTS_1217);
+    const binDir = await stubPnpm(sandbox, plan(COMPONENTS_1228, browsersPath));
+    const result = run(sandbox, binDir, browsersPath, {
+      downloadHost: 'https://some-other-tripwire.invalid',
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('https://some-other-tripwire.invalid');
   });
 });
 
@@ -284,4 +473,5 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     expect(cacheIndex).toBeGreaterThan(guardIndex);
     expect(installIndex).toBeGreaterThan(guardIndex);
   });
+
 });
