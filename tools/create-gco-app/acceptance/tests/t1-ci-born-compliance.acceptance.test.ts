@@ -13,19 +13,22 @@
  *      references is either the built-in `GITHUB_TOKEN` or one of the 9 shared
  *      secrets in the registry (`infra/overview/shared-config-and-secrets.md`), resolved
  *      from the organization secret. No emitted workflow REDEFINES a shared
- *      secret locally (no `on.workflow_call.secrets` naming one, no explicit
- *      `secrets:` mapping into a reusable).
+ *      secret locally: no `on.workflow_call.secrets` naming one, and no explicit
+ *      `secrets:` mapping into an ALL-HOSTED reusable. A mapping into a
+ *      FLEET-ROUTED reusable is the by-name reference §4 mandates, not a
+ *      redefinition — see (d).
  *  (b) PACKAGE AUTH IS THE ORGANIZATION SECRET — `@galanov-and-co/*` packages are
  *      unlinked (`repository: null`), so the built-in `GITHUB_TOKEN` — scoped to
  *      its own repo — cannot read them at any permission level. Auth is the
  *      organization secret `PACKAGES_READ_TOKEN` (a classic `read:packages` PAT),
- *      and it reaches the install by ONE route: the thin caller inherits it, the
- *      reusable declares it and maps it at workflow-level `env:` as
- *      `GH_PACKAGES_TOKEN`, and `setup-node-pnpm` reads that from the job env
- *      (a composite cannot read the `secrets` context). Three sub-properties:
+ *      and it reaches the install by ONE chain: the thin caller DELIVERS it (by
+ *      the transport (d) assigns — an explicit map or `inherit`), the reusable
+ *      declares it and maps it at workflow-level `env:` as `GH_PACKAGES_TOKEN`,
+ *      and `setup-node-pnpm` reads that from the job env (a composite cannot read
+ *      the `secrets` context). Three sub-properties:
  *        (b1) npm install — a caller whose reachable reusable declares
- *             `PACKAGES_READ_TOKEN` MUST pass `secrets: inherit`, and that
- *             reusable MUST map it at workflow-level `env:`.
+ *             `PACKAGES_READ_TOKEN` MUST deliver it, and that reusable MUST map
+ *             it at workflow-level `env:`.
  *        (b2) private GHCR pull — a `docker/login-action` against ghcr.io that
  *             pulls a `galanov-and-co/*` image (the vrt-runner) MUST authenticate
  *             with `secrets.PACKAGES_READ_TOKEN`, never `secrets.GITHUB_TOKEN`:
@@ -41,9 +44,20 @@
  *      other public-config vars) NEVER appear as `secrets.*`. They are public
  *      config (`portfolio/rules/secrets.md` §2) and reach the mobile deploy reusable
  *      as INPUTS fed from repo `vars.*`.
- *  (d) `secrets: inherit` — every thin caller of a `gco-*` reusable transports
- *      secrets by inheritance (`portfolio/rules/secrets.md` §4,
- *      `devkit/rules/reusable-workflows.md` §5), never an explicit map.
+ *  (d) SECRET TRANSPORT IS ROUTE-CONDITIONAL — `portfolio/rules/secrets.md` §4 and
+ *      `portfolio/rules/devops/cicd.md` §7 make the caller's transport depend on where
+ *      the CALLEE's jobs run, not on the caller:
+ *        - any job of the callee on a fleet route
+ *          (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) may
+ *          land on a self-hosted host, so the caller MUST map each declared
+ *          secret explicitly, one line per secret, and MUST NOT inherit.
+ *          `secrets: inherit` also delivers UNDECLARED organization secrets, and
+ *          the callee's `runs-on` bounds nothing — the caller's `secrets:` block
+ *          is the only bound.
+ *        - every job on a literal `ubuntu-latest` AND the callee consumes a
+ *          secret → `secrets: inherit`, never an explicit map.
+ *        - the callee consumes NO secret → no `secrets:` block at all
+ *          (`go/ci.yml` → `gco-go-ci.yml` is the in-tree precedent).
  *  (e) NO VALUES — no emitted workflow contains a secret value.
  *
  * No-op guard (§6.4): every property is asserted over a set first proven
@@ -93,10 +107,12 @@ import {
   reusableConsumesSecrets,
   reusableDeclaresPackagesSecret,
   reusableMapsPackagesEnv,
+  reusableMayRunSelfHosted,
   reusableReadsPackages,
   secretRefs,
   varRefs,
 } from '../harness/ci-secrets.js';
+import { interfaceFor } from '../harness/reusable-contract.js';
 
 /** The scenarios whose emitted CI covers the full secret/permission surface. */
 const SCENARIO_SLUGS = [
@@ -127,6 +143,10 @@ interface ReusableCallerJob {
   readonly calleeDeclaresPackagesSecret: boolean;
   /** True when the TARGET reusable maps it at workflow-level `env:`. */
   readonly calleeMapsPackagesEnv: boolean;
+  /** True when ANY job of the TARGET reusable sits on a fleet route. */
+  readonly calleeMayRunSelfHosted: boolean;
+  /** Secret names the TARGET reusable declares under `on.workflow_call.secrets`. */
+  readonly calleeDeclaredSecrets: readonly string[];
 }
 
 /** Everything the five properties are asserted against, per emitted workflow. */
@@ -193,6 +213,10 @@ async function readEmittedWorkflows(
         calleeReadsPackages: await reusableReadsPackages(ref),
         calleeDeclaresPackagesSecret: await reusableDeclaresPackagesSecret(ref),
         calleeMapsPackagesEnv: await reusableMapsPackagesEnv(ref),
+        calleeMayRunSelfHosted: await reusableMayRunSelfHosted(ref),
+        calleeDeclaredSecrets: [
+          ...((await interfaceFor(ref))?.secrets?.keys() ?? []),
+        ],
       });
     }
 
@@ -289,8 +313,9 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         .flatMap((w) => w.secretRefs)
         .filter((n) => (SHARED_SECRETS as readonly string[]).includes(n)),
     );
-    // With `secrets: inherit` most names never appear literally in a thin
-    // caller; the direct (non-reusable) workflows still name theirs — proving
+    // Where the callee is all-hosted the caller inherits, so those names never
+    // appear literally in a thin caller; the fleet-routed callers' explicit maps
+    // and the direct (non-reusable) workflows still name theirs — proving
     // by-name consumption is really exercised.
     expect(
       [...referenced].sort(),
@@ -320,10 +345,18 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         ...w.declaredCallSecrets
           .filter((n) => (SHARED_SECRETS as readonly string[]).includes(n))
           .map((n) => `${w.file}: declares workflow_call secret '${n}'`),
-        // An explicit `secrets:` map into a reusable re-plumbs the shared
-        // secret instead of inheriting it.
+        // An explicit `secrets:` map into an ALL-HOSTED reusable re-plumbs the
+        // shared secret instead of inheriting it. Against a FLEET-ROUTED callee
+        // the explicit map is what §4 mandates — it does not redefine the
+        // secret, it bounds which ones are delivered to a self-hosted host — so
+        // it is not an offender here. Property (d) below asserts it positively.
         ...w.reusableJobs
-          .filter((j) => j.secrets instanceof Set && j.secrets.size > 0)
+          .filter(
+            (j) =>
+              j.secrets instanceof Set &&
+              j.secrets.size > 0 &&
+              !j.calleeMayRunSelfHosted,
+          )
           .map(
             (j) =>
               `${w.file}#${j.jobKey}: explicit secrets map [${[...(j.secrets as Set<string>)].join(', ')}]`,
@@ -372,16 +405,23 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
           `secrets context, so the credential is inert: ${unmapped.join('; ')}`,
       ).toEqual([]);
 
-      // Half 3 — the CALLER must INHERIT. Without `secrets: inherit` the declared
-      // secret arrives empty. This is the property the templates must satisfy.
-      const notInherited = installingJobs
-        .filter(({ job }) => job.secrets !== 'inherit')
+      // Half 3 — the CALLER must DELIVER the secret. Two legal transports, and
+      // which one is legal is decided by the CALLEE's routes, not by the caller
+      // (property (d)): an explicit `PACKAGES_READ_TOKEN:` line where any callee
+      // job is fleet-routed, `secrets: inherit` where every job is hosted.
+      // Neither one present means the secret arrives empty and the install 403s.
+      const notDelivered = installingJobs
+        .filter(
+          ({ job }) =>
+            job.secrets !== 'inherit' &&
+            !(job.secrets instanceof Set && job.secrets.has(PACKAGES_SECRET)),
+        )
         .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
       expect(
-        notInherited,
-        `${slug}: the CALLER reaches a reusable that reads private packages but does not ` +
-          `pass 'secrets: inherit', so ${PACKAGES_SECRET} arrives empty and the install ` +
-          `403s: ${notInherited.join('; ')}`,
+        notDelivered,
+        `${slug}: the CALLER reaches a reusable that reads private packages but neither ` +
+          `maps ${PACKAGES_SECRET} explicitly nor passes 'secrets: inherit', so it arrives ` +
+          `empty and the install 403s: ${notDelivered.join('; ')}`,
       ).toEqual([]);
 
       // No-op guard: this scenario really does exercise a package-reading call site.
@@ -431,16 +471,24 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
     it(`${slug} — (b) one-store rule: no repo-local duplicate of ${PACKAGES_SECRET}`, () => {
       // portfolio/rules/secrets.md §3. A repo-level secret of the same name SHADOWS
       // the organization one, silently defeating rotate-once-propagate. A
-      // scaffolded repo must consume the org secret by inheritance only: never
-      // declare it as its own `workflow_call` interface, never map it explicitly
-      // into a reusable, and never bind npm auth to any OTHER secret.
+      // scaffolded repo must never declare it as its own `workflow_call`
+      // interface and never bind npm auth to any OTHER secret.
+      //
+      // `PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}` on a
+      // fleet-routed caller is NOT a duplicate: it is a by-name REFERENCE to the
+      // one organization secret — §3's own prescribed consumption form — and §4
+      // mandates it wherever the callee may run self-hosted. Only a mapping into
+      // an ALL-HOSTED callee is re-plumbing, which §4 forbids in that case.
       const offenders = (workflows.get(slug) ?? []).flatMap((w) => [
         ...w.declaredCallSecrets
           .filter((n) => n === PACKAGES_SECRET)
           .map((n) => `${w.file}: declares workflow_call secret '${n}'`),
         ...w.reusableJobs
           .filter(
-            (j) => j.secrets instanceof Set && j.secrets.has(PACKAGES_SECRET),
+            (j) =>
+              j.secrets instanceof Set &&
+              j.secrets.has(PACKAGES_SECRET) &&
+              !j.calleeMayRunSelfHosted,
           )
           .map((j) => `${w.file}#${j.jobKey}: maps ${PACKAGES_SECRET} explicitly`),
         // npm auth bound to anything other than the one organization secret.
@@ -473,57 +521,100 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       ).toEqual([]);
     });
 
-    // ── (d) secrets: inherit on gco-* reusable callers ──────────────────────
+    // ── (d) the transport each caller owes, decided by the CALLEE's routes ───
 
-    it(`${slug} — (d) every gco-* reusable caller transports secrets via 'secrets: inherit', never an explicit map`, () => {
+    it(`${slug} — (d) secret transport matches the callee's runner routes: explicit map when fleet-routed, 'secrets: inherit' when all-hosted, nothing when it consumes none`, () => {
       const jobs = (workflows.get(slug) ?? []).flatMap((w) =>
         w.reusableJobs.map((j) => ({ file: w.file, job: j })),
       );
 
-      // NEVER an explicit map — that re-plumbs each shared secret by hand and is
-      // exactly the per-repo wiring the convention removes.
-      const explicit = jobs
-        .filter(({ job }) => job.secrets instanceof Set)
-        .map(({ file, job }) => `${file}#${job.jobKey}`);
-      expect(
-        explicit,
-        `${slug}: thin caller maps secrets explicitly instead of 'secrets: inherit' ` +
-          `(portfolio/rules/secrets.md §4, devkit/rules/reusable-workflows.md §5): ${explicit.join('; ')}`,
-      ).toEqual([]);
-
-      // `secrets: inherit` REQUIRED wherever the callee actually consumes a
-      // secret. Where it consumes none, omitting the block is correct —
-      // inheriting would hand every org secret to a workflow that needs none
-      // (least privilege, portfolio/rules/devops/cicd.md §7).
-      const missing = jobs
+      // 1. NEVER `secrets: inherit` into a callee with a fleet-routed job. That
+      //    job may execute on a self-hosted host, and `inherit` delivers every
+      //    organization secret — including the ones the callee never declared.
+      //    (portfolio/rules/secrets.md §4, portfolio/rules/devops/cicd.md §7.)
+      const inheritedIntoFleet = jobs
         .filter(
-          ({ job }) => job.calleeConsumesSecrets && job.secrets !== 'inherit',
+          ({ job }) => job.secrets === 'inherit' && job.calleeMayRunSelfHosted,
         )
         .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
       expect(
-        missing,
-        `${slug}: reusable consumes secrets but the caller does not inherit them: ${missing.join('; ')}`,
+        inheritedIntoFleet,
+        `${slug}: 'secrets: inherit' into a reusable whose job may run on a SELF-HOSTED ` +
+          `runner — map each declared secret explicitly instead ` +
+          `(portfolio/rules/secrets.md §4, portfolio/rules/devops/cicd.md §7): ` +
+          `${inheritedIntoFleet.join('; ')}`,
       ).toEqual([]);
 
-      // …and NEVER where the callee consumes none. `secrets: inherit` hands the
-      // callee EVERY org/repo secret; granting that to a workflow that needs no
-      // secret is gratuitous exposure (least privilege, portfolio/rules/devops/cicd.md).
+      // 2. A fleet-routed, secret-consuming callee must receive an explicit map
+      //    of EXACTLY the secrets it declares — no undeclared name (GitHub
+      //    rejects those at compile), and none of its declared names dropped.
+      const fleetMapProblems = jobs
+        .filter(({ job }) => job.calleeMayRunSelfHosted && job.calleeConsumesSecrets)
+        .flatMap(({ file, job }) => {
+          const where = `${file}#${job.jobKey} → ${job.ref}`;
+          if (!(job.secrets instanceof Set)) {
+            return [`${where}: no explicit secrets map (has: ${String(job.secrets)})`];
+          }
+          const declared = new Set(job.calleeDeclaredSecrets);
+          const mapped = job.secrets;
+          const missing = [...declared].filter((n) => !mapped.has(n));
+          const extra = [...mapped].filter((n) => !declared.has(n));
+          return [
+            ...missing.map((n) => `${where}: declared secret '${n}' is not mapped`),
+            ...extra.map((n) => `${where}: maps '${n}', which the callee does not declare`),
+          ];
+        });
+      expect(
+        fleetMapProblems,
+        `${slug}: fleet-routed caller's secrets map does not match the callee's declared ` +
+          `interface: ${fleetMapProblems.join('; ')}`,
+      ).toEqual([]);
+
+      // 3. An ALL-HOSTED callee that consumes a secret takes `secrets: inherit`,
+      //    never a hand-written map — there the map is the per-repo re-plumbing
+      //    the convention removes, and no self-hosted host is in the picture.
+      const hostedNotInherited = jobs
+        .filter(
+          ({ job }) =>
+            !job.calleeMayRunSelfHosted &&
+            job.calleeConsumesSecrets &&
+            job.secrets !== 'inherit',
+        )
+        .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
+      expect(
+        hostedNotInherited,
+        `${slug}: all-hosted reusable consumes secrets but the caller does not inherit ` +
+          `them: ${hostedNotInherited.join('; ')}`,
+      ).toEqual([]);
+
+      // 4. NEVER any secrets block where the callee consumes none. `inherit`
+      //    hands over every org secret for nothing; an explicit map into an
+      //    undeclared name does not compile (least privilege,
+      //    portfolio/rules/devops/cicd.md §7). `go/ci.yml` → `gco-go-ci.yml` is
+      //    the precedent: no `secrets:` key at all.
       const gratuitous = jobs
         .filter(
-          ({ job }) => job.secrets === 'inherit' && !job.calleeConsumesSecrets,
+          ({ job }) => job.secrets !== undefined && !job.calleeConsumesSecrets,
         )
         .map(({ file, job }) => `${file}#${job.jobKey} → ${job.ref}`);
       expect(
         gratuitous,
-        `${slug}: 'secrets: inherit' on a caller whose reusable consumes no secret — ` +
-          `every org secret is exposed for nothing: ${gratuitous.join('; ')}`,
+        `${slug}: a secrets block on a caller whose reusable consumes no secret — ` +
+          `omit it entirely: ${gratuitous.join('; ')}`,
       ).toEqual([]);
 
-      // No-op guard: this scenario really does exercise a secret-consuming
-      // reusable, so the assertion above is not vacuous.
+      // No-op guards: this scenario must really exercise BOTH transports, or a
+      // leg above is asserted over an empty set and proves nothing.
       expect(
         jobs.filter(({ job }) => job.calleeConsumesSecrets).length,
         `${slug}: no secret-consuming reusable is called — (d) would be vacuous`,
+      ).toBeGreaterThan(0);
+      expect(
+        jobs.filter(
+          ({ job }) => job.calleeMayRunSelfHosted && job.calleeConsumesSecrets,
+        ).length,
+        `${slug}: no fleet-routed secret-consuming reusable is called — legs 1 and 2 ` +
+          'would be vacuous',
       ).toBeGreaterThan(0);
     });
 
