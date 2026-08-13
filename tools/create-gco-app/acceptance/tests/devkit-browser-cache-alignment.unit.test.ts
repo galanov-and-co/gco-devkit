@@ -454,6 +454,27 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
   });
 });
 
+/**
+ * The browser list as one file spells it, read off a `pnpm exec playwright install <flag> …`
+ * invocation. Sorted, so the comparison is on the SET rather than on the order somebody typed.
+ */
+const browsersOf = (source: string, flag: string): string[] => {
+  const pattern = new RegExp(
+    String.raw`pnpm exec playwright install ${flag}((?: [a-z][a-z_-]*)+)`,
+    'g',
+  );
+  const lists = [...source.matchAll(pattern)].map((match) =>
+    match[1]!.trim().split(/\s+/).sort().join(' '),
+  );
+  if (lists.length === 0) {
+    throw new Error(`no 'pnpm exec playwright install ${flag} <browsers>' found`);
+  }
+  // The script names the same command twice — the invocation and the message that
+  // quotes it. They must not drift from each other either.
+  expect(new Set(lists).size).toBe(1);
+  return lists[0]!.split(' ');
+};
+
 describe('setup-browser-cache/action.yml — the guard is actually wired, and wired early', () => {
   it('runs the shipped script before the cache restore and before the install', async () => {
     const action = parseYaml(await readFile(ACTION_YML, 'utf8')) as {
@@ -480,27 +501,31 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     // held them together, so widening the install would silently leave the guard
     // measuring a narrower set — a guard that is green about browsers nobody installs.
     // Both lists are read off their own file and compared.
-    const browsersOf = (source: string, flag: string): string[] => {
-      const pattern = new RegExp(
-        String.raw`pnpm exec playwright install ${flag}((?: [a-z][a-z_-]*)+)`,
-        'g',
-      );
-      const lists = [...source.matchAll(pattern)].map((match) =>
-        match[1]!.trim().split(/\s+/).sort().join(' '),
-      );
-      if (lists.length === 0) {
-        throw new Error(`no 'pnpm exec playwright install ${flag} <browsers>' found`);
-      }
-      // The script names the same command twice — the invocation and the message that
-      // quotes it. They must not drift from each other either.
-      expect(new Set(lists).size).toBe(1);
-      return lists[0]!.split(' ');
-    };
-
     const planned = browsersOf(await readFile(ASSERT_SH, 'utf8'), '--dry-run');
     const installed = browsersOf(await readFile(ACTION_YML, 'utf8'), '--with-deps');
 
     expect(planned).toEqual(installed);
     expect(planned.length).toBeGreaterThan(0);
+  });
+
+  it('keys the cache on exactly the browsers the install step asks for', async () => {
+    // THE THIRD COPY OF THE LIST. The cache `key:` ends in literal browser segments
+    // after its last `${{ }}` expression. Widening the install without widening those
+    // leaves the restored cache claiming contents it does not have — a hit that skips
+    // nothing but describes the wrong set, and the version segments above it cannot
+    // catch it because they are identical either way.
+    const source = await readFile(ACTION_YML, 'utf8');
+
+    const keyLine = source.split('\n').find((line) => /^\s*key:\s*playwright-browsers-/.test(line));
+    if (keyLine === undefined) throw new Error("no 'key: playwright-browsers-…' found in action.yml");
+
+    // Everything after the final `}}` is literal text: `-chromium` today.
+    const literalTail = keyLine.slice(keyLine.lastIndexOf('}}') + 2);
+    const keyed = literalTail.split('-').filter(Boolean).sort();
+
+    const installed = browsersOf(source, '--with-deps');
+
+    expect(keyed).toEqual([...installed].sort());
+    expect(keyed.length).toBeGreaterThan(0);
   });
 });

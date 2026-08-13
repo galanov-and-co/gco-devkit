@@ -109,11 +109,13 @@ runs:
     # both simpler and strictly stronger than any presence test we could write: the tool
     # that owns the revision layout decides whether the revision is there.
     #
-    # THE BROWSER LIST HERE AND THE ONE THE GUARD PLANS FOR ARE ONE LIST IN TWO FILES.
-    # `assert-baked-browsers.sh` runs `install --dry-run` over its own copy, so widening
-    # this line alone would leave the guard measuring a narrower set and reporting green
-    # about browsers it never checked. `devkit-browser-cache-alignment.unit.test.ts` reads
-    # both files and fails on a disagreement, so the two move together or not at all.
+    # THIS BROWSER LIST IS ONE LIST IN THREE PLACES. `assert-baked-browsers.sh` runs
+    # `install --dry-run` over its own copy, and the cache `key:` above ends in literal
+    # browser segments. Widening this line alone would leave the guard measuring a
+    # narrower set and reporting green about browsers it never checked, and would leave
+    # the restored cache keyed as if it held only chromium.
+    # `devkit-browser-cache-alignment.unit.test.ts` reads all three off their own files
+    # and fails on a disagreement, so they move together or not at all.
     - name: Install Playwright browsers
       id: install
       shell: bash
