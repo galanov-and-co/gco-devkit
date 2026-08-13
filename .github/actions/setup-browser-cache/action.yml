@@ -65,6 +65,26 @@ runs:
         echo "arch=$ARCH" >> $GITHUB_OUTPUT
         echo "os-version=$OS_VERSION" >> $GITHUB_OUTPUT
 
+    # BEFORE THE CACHE AND BEFORE THE INSTALL, BECAUSE BOTH ARE WASTED WORK ON A SKEW.
+    # On the self-hosted `gco-runner` fleet the browsers are BAKED into the image and every
+    # Playwright download host is tripwired at a `.invalid` name, so a repository whose
+    # Playwright wants a different chromium revision has no CDN to fall back to: the install
+    # below fails with `getaddrinfo ENOTFOUND …`, which reads as a DNS fault rather than as
+    # the version skew it is (measured on gco-iam's `Accessibility Tests`). This names the
+    # skew instead, in well under a second, with no network and no cache round-trip.
+    #
+    # It is a no-op on a GitHub-hosted runner, where there is no bake and no coupling — the
+    # script decides that from the browsers path itself, not from a runner label. See its
+    # header for why both sides are read off the producing constructs.
+    - name: Assert the image's baked browsers match this repository's Playwright
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/assert-baked-browsers.sh" "$WORKING_DIR"
+      env:
+        # Through `env`, not `${{ }}` inside `run:` — an interpolated expression is a
+        # shell-injection sink and semgrep's yaml.github-actions.security.run-shell-injection
+        # rule fails the scan on it. Same reason as the step above.
+        WORKING_DIR: ${{ inputs.working-directory }}
+
     # No `restore-keys`. A partial-prefix restore is what turns a version-keyed cache back
     # into a version-invariant one: the prefixes below the version segment match a cache
     # built by ANY Playwright version, which is exactly the stale-revision restore this
@@ -88,6 +108,14 @@ runs:
     # "browser is already installed" and downloads nothing), so running it every time is
     # both simpler and strictly stronger than any presence test we could write: the tool
     # that owns the revision layout decides whether the revision is there.
+    #
+    # THIS BROWSER LIST IS ONE LIST IN THREE PLACES. `assert-baked-browsers.sh` runs
+    # `install --dry-run` over its own copy, and the cache `key:` above ends in literal
+    # browser segments. Widening this line alone would leave the guard measuring a
+    # narrower set and reporting green about browsers it never checked, and would leave
+    # the restored cache keyed as if it held only chromium.
+    # `devkit-browser-cache-alignment.unit.test.ts` reads all three off their own files
+    # and fails on a disagreement, so they move together or not at all.
     - name: Install Playwright browsers
       id: install
       shell: bash
