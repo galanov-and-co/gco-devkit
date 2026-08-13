@@ -53,28 +53,50 @@ runs:
         echo "📦 Downloading verified artifact: $ARTIFACT_FILE"
         echo "🔐 Downloading checksum: $CHECKSUM_FILE"
         
-        # Download artifact
-        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
-             -o "$ARTIFACT_FILE" \
-             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$ARTIFACT_FILE"; then
+        # Download via `gh release download`, NOT `curl` on the browser download URL.
+        # Two independent defects made the previous `curl` form fail OPEN, and both are
+        # load-bearing here:
+        #
+        #   1. The `github.com/<repo>/releases/download/<tag>/<asset>` web endpoint is only
+        #      served for PUBLIC repositories. On a private one it answers 404 with the 9-byte
+        #      body "Not Found" — the `Authorization:` header does not change that; the
+        #      asset has to be fetched through the API. Every repo this action runs in is
+        #      private, so the download never succeeded.
+        #   2. `curl` without `--fail` exits 0 on an HTTP error, so that 404 body was
+        #      written over the artifact AND over the checksum, reported as
+        #      "✅ Downloaded", passed the non-empty check below (9 bytes is not empty),
+        #      and surfaced at the `sha256sum -c` as
+        #      "❌ Artifact integrity check failed / 🚨 may have been tampered with" —
+        #      a false tamper alarm standing in for a download that never happened.
+        #      Observed: gco-iam run 31656128079, where both files were 9 bytes.
+        #
+        # `gh` resolves the asset through the API, authenticates with GH_TOKEN, and exits
+        # non-zero when the asset is absent — so a failed download now fails as a failed
+        # download. It is also what `upload-release-assets` already uses to put these same
+        # files on the release.
+        if gh release download "$RELEASE_TAG" \
+             --repo "$GITHUB_REPO" \
+             --pattern "$ARTIFACT_FILE" \
+             --clobber; then
           echo "✅ Downloaded artifact: $ARTIFACT_FILE"
         else
           echo "❌ Failed to download artifact: $ARTIFACT_FILE"
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi
-        
+
         # Download checksum
-        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
-             -o "$CHECKSUM_FILE" \
-             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$CHECKSUM_FILE"; then
+        if gh release download "$RELEASE_TAG" \
+             --repo "$GITHUB_REPO" \
+             --pattern "$CHECKSUM_FILE" \
+             --clobber; then
           echo "✅ Downloaded checksum: $CHECKSUM_FILE"
         else
           echo "❌ Failed to download checksum: $CHECKSUM_FILE"
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi
-        
+
         # Verify file sizes
         if [[ ! -s "$ARTIFACT_FILE" ]]; then
           echo "❌ Artifact file is empty: $ARTIFACT_FILE"
