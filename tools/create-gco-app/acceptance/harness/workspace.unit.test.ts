@@ -844,21 +844,26 @@ describe('withMutatedCopy — teardown', () => {
     await cleanupDir(seed);
 
     const blocker = path.join(suiteRoot, 'drain-stuck-blocker');
-    await writeFile(blocker, 'x');
     const unremovable = path.join(blocker, 'child');
-    trackForCleanup(unremovable);
 
-    // Bulky, so a reap takes ~100 ms against a ~50 ms clone — without that the
-    // reaps finish in the gap between copies and the row measures nothing.
-    const source = await makeBulkyScaffold('drain');
-    const before = copyStats();
-    for (let i = 0; i < 4; i++) {
-      await withMutatedCopy(source, () => Promise.resolve(undefined), {
-        label: `drain-${i}`,
-      });
-    }
-
+    // Everything from here runs inside the `try`. A wedge installed before it would
+    // survive a throw in the arrangement below — and a wedge left in `tracked` makes
+    // EVERY later `cleanupAll` in this process reject before `tracked.clear()`, turning
+    // one failed row into a poisoned teardown for the whole file.
     try {
+      await writeFile(blocker, 'x');
+      trackForCleanup(unremovable);
+
+      // Bulky, so a reap takes ~100 ms against a ~50 ms clone — without that the
+      // reaps finish in the gap between copies and the row measures nothing.
+      const source = await makeBulkyScaffold('drain');
+      const before = copyStats();
+      for (let i = 0; i < 4; i++) {
+        await withMutatedCopy(source, () => Promise.resolve(undefined), {
+          label: `drain-${i}`,
+        });
+      }
+
       // The precondition that makes the row meaningful. If the fixture ever
       // gets fast enough that the reaps are already done here, this fails
       // loudly instead of the row passing vacuously.

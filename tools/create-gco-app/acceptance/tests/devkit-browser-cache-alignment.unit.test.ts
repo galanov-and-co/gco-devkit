@@ -426,19 +426,25 @@ describe('assert-baked-browsers.sh — no bake under a `.invalid` download host 
     }
   });
 
-  it('state 6 — components under a future naming scheme, one genuinely absent', async () => {
+  it('state 6 — components under a future naming scheme, none of them the planned ones', async () => {
     // The plan is spelled against THIS path, as an exported PLAYWRIGHT_BROWSERS_PATH makes
     // it in production — see `noBakeSandbox`. This row is the only one in the suite that
     // reaches the component comparison, so it is the only one a plan pointing out of the
     // sandbox could turn green against the host's own bake.
     const { sandbox, binDir, browsersPath: future } = await noBakeSandbox('future');
     // playwright-core names a component `${name.replace(/-/g, '_')}-${revision}` today.
-    // Nothing in the script may depend on that: here the directories exist under a scheme
-    // it does not recognise AND `chromium_headless_shell` is genuinely absent, so the run
-    // must be red — either as a skew or as a refusal, never as a pass.
+    // Nothing in the script may depend on that: the bake holds directories under a scheme
+    // it does not recognise, so the path is NOT empty and the run must not take the
+    // no-bake exit — but none of them is a path the plan named, so every required
+    // component is missing and the run must be red as a SKEW.
+    //
+    // The banner is pinned because `status === 1` alone cannot tell the two reds apart.
+    // Dropping the bake below turns this into a no-bake REFUSAL, which is also exit 1 and
+    // would leave the row green having stopped exercising the comparison entirely.
     await bake(future, ['chromium@1228', 'ffmpeg@1011']);
     const result = run(sandbox, binDir, future, { downloadHost: FLEET_TRIPWIRE });
     expect(result.status).toBe(1);
+    expect(result.stderr).toContain('PLAYWRIGHT / RUNNER-IMAGE SKEW');
   });
 
   it('recognises ANY `.invalid` host, not gco-infra\'s hostname', async () => {
@@ -541,12 +547,19 @@ const browsersIn = (source: string, label: string): string[] => {
   // prefix independently of the pattern turns "the pattern stopped fitting" into a
   // failure instead of into silently narrower coverage, and it does so without pinning
   // how many invocations the file is allowed to have.
+  //
+  // It counts PROSE too, and that is a deliberate false-red rather than a bug: these
+  // files are mostly rationale, so a comment naming the command reads to this counter
+  // exactly like an invocation it failed to parse, and there is no way to tell them
+  // apart without parsing the shell. Erring toward a loud red is the safe direction —
+  // the message says so, because the failure is otherwise baffling.
   const mentions = source.split('pnpm exec playwright install').length - 1;
   expect(
     lists.length,
     `${label} spells 'pnpm exec playwright install' ${mentions} time(s) but only ` +
       `${lists.length} matched the browser-list pattern — an unmatched invocation is ` +
-      `unwatched, not absent`,
+      `unwatched, not absent. If the unmatched one is PROSE in a comment rather than a ` +
+      `real invocation, reword the comment so it does not spell the command literally`,
   ).toBe(mentions);
 
   // Each file names the command more than once — an invocation and the message that
@@ -571,10 +584,16 @@ describe('setup-browser-cache/action.yml — the guard is actually wired, and wi
     );
     const cacheIndex = steps.findIndex((step) => (step.uses ?? '').startsWith('actions/cache@'));
     const installIndex = steps.findIndex((step) =>
-      // Not `playwright install --with-deps`: the flag is optional (see
-      // INSTALL_INVOCATION), and a composite that branches on it would hide the step
-      // from this search on exactly the branch the fleet takes.
-      (step.run ?? '').includes('playwright install'),
+      // `--with-deps` and NOT a bare `playwright install`, even though the flag is
+      // optional to INSTALL_INVOCATION below. This substring is the only thing in the
+      // file that distinguishes a REAL install from a `--dry-run`, and `--dry-run`
+      // installing nothing is a defect that actually shipped — `action.yml` documents
+      // the removed `Validate cached browsers` step as "an inert guard that reported
+      // success while leaving the job without browsers". `browsersIn` cannot cover it:
+      // a `--dry-run chromium` step satisfies it perfectly. A composite that branches
+      // on the flag cannot hide from this search either, since it keeps `--with-deps`
+      // on the branch that installs system deps and `findIndex` takes the first match.
+      (step.run ?? '').includes('playwright install --with-deps'),
     );
 
     expect(guardIndex).toBeGreaterThanOrEqual(0);
