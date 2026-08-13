@@ -453,18 +453,64 @@ export function mayRunSelfHosted(file: string, yamlText: string): boolean {
 
 const selfHostedCache = new Map<string, boolean>();
 
-/** `mayRunSelfHosted` for a devkit reusable `uses:` ref, resolved off disk. */
+/**
+ * `mayRunSelfHosted` for a devkit reusable `uses:` ref, resolved off disk.
+ *
+ * TWO FAILURE MODES, AND THEY ARE NOT THE SAME — what separates them is whether
+ * the answer is KNOWN or merely UNAVAILABLE:
+ *
+ *   - `resolveReusable` returns `undefined` ONLY for a ref that is not a devkit
+ *     reusable at all (a third-party `uses:`, an `actions/…` step, a local `./`
+ *     ref). "Not on a devkit fleet route" is then a correct, KNOWN answer rather
+ *     than a guess, so `false` is right and this must NOT throw: a caller of a
+ *     third-party reusable is legitimate and owes no devkit route analysis.
+ *
+ *   - A read or parse failure is the opposite: the ref IS a devkit reusable and
+ *     its routes could not be determined. `resolveReusable` only joins a path —
+ *     it never stats it — so a renamed or moved `gco-*.yml` lands here.
+ *     Returning `false` would report "this callee is hosted-only", concluding
+ *     SAFE from COULD-NOT-TELL, and would silently turn every route-conditional
+ *     secret-transport assertion into a no-op while the suite stayed green.
+ *     That is precisely the vacuous-pass shape this suite exists to catch, so it
+ *     THROWS.
+ *
+ * A full T1 run is backstopped by `t1-ci-command-mapping`'s "every reusable
+ * `uses:` resolved to a real file", but a filtered single-file run — which
+ * `devkit/how-to/update-acceptance-suite.md` treats as normal practice — has no
+ * such sibling. The loud failure therefore has to live here.
+ */
 export async function reusableMayRunSelfHosted(ref: string): Promise<boolean> {
   const file = resolveReusable(ref);
+  // Known answer, not an unknown: this ref is not a devkit reusable. See above.
   if (!file) return false;
   const cached = selfHostedCache.get(file);
   if (cached !== undefined) return cached;
 
-  let selfHosted = false;
+  let text: string;
   try {
-    selfHosted = mayRunSelfHosted(file, await readFile(file, 'utf-8'));
-  } catch {
-    selfHosted = false;
+    text = await readFile(file, 'utf-8');
+  } catch (cause) {
+    throw new Error(
+      `cannot determine runner routes for '${ref}': ${file} is unreadable. A devkit ` +
+        'reusable that does not resolve on disk is a defect (renamed, moved, or a bad ' +
+        'ref); refusing to report it as hosted-only, which would silently disable the ' +
+        'route-conditional secret-transport assertions (portfolio/rules/secrets.md §4).',
+      { cause },
+    );
+  }
+  // A parse failure is equally "could not tell", so it throws too — wrapped
+  // rather than propagated raw, because `parseYaml`'s own error names neither
+  // the ref nor the file and this is the only site that knows both.
+  let selfHosted: boolean;
+  try {
+    selfHosted = mayRunSelfHosted(file, text);
+  } catch (cause) {
+    throw new Error(
+      `cannot determine runner routes for '${ref}': ${file} did not parse as a workflow. ` +
+        'Refusing to report it as hosted-only for the same reason an unreadable file is ' +
+        'refused — a route that cannot be read is not a route that is safe.',
+      { cause },
+    );
   }
   selfHostedCache.set(file, selfHosted);
   return selfHosted;
