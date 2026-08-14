@@ -128,8 +128,28 @@ runs:
           echo "artifact-path=$ARTIFACT_FILE" >> $GITHUB_OUTPUT
           echo "checksum-path=$CHECKSUM_FILE" >> $GITHUB_OUTPUT
         else
-          echo "❌ Artifact integrity check failed"
-          echo "🚨 Security warning: Artifact may have been tampered with"
+          # Report the OBSERVED FACT and enumerate the causes; do not assert one.
+          # Naming tampering alone is what sent an investigator after a supply-chain
+          # compromise when the real fault was a 404 body written over the artifact
+          # (gco-iam run 31656128079). Tampering is a real possibility and stays on the
+          # list — it is simply not the only one, and it is not the likeliest.
+          echo "❌ Artifact integrity check failed: $ARTIFACT_FILE does not match the"
+          echo "   SHA256 published in $CHECKSUM_FILE."
+          echo ""
+          echo "   Expected (from $CHECKSUM_FILE): $(cut -d' ' -f1 < "$CHECKSUM_FILE")"
+          echo "   Actual   (of $ARTIFACT_FILE):   $(sha256sum "$ARTIFACT_FILE" | cut -d' ' -f1)"
+          echo "   Size of $ARTIFACT_FILE: $(wc -c < "$ARTIFACT_FILE" | tr -d ' ') bytes"
+          echo ""
+          echo "   Possible causes, roughly in order of likelihood:"
+          echo "     - a truncated or partial download (compare the size above with the"
+          echo "       asset size on the release page)"
+          echo "     - the asset was re-published after its checksum was generated, so the"
+          echo "       two no longer describe the same bytes"
+          echo "     - a build-side mismatch: the checksum was computed over a different"
+          echo "       representation than the one uploaded (before vs after a re-pack)"
+          echo "     - tampering with the artifact or the checksum"
+          echo ""
+          echo "   Do not conclude tampering without ruling out the first three."
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi

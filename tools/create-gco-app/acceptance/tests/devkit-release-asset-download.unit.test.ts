@@ -290,14 +290,29 @@ describe('devkit CI — a release-asset download fails closed', () => {
      * this file in a single-threaded worker fork — so a synchronous
      * `execFileSync` would block the event loop that the server needs in order to
      * answer, and curl would wait forever on a request that can never be served.
-     * `--max-time` is the second belt: a hang becomes a reported exit code rather
-     * than a suite that never finishes.
+     *
+     * `--max-time 3` is the second belt, and the 3 is load-bearing: it must stay
+     * BELOW vitest's 5 s default test timeout, or under load vitest kills the test
+     * first and the belt never fires — a safety net that only works when it is not
+     * needed.
+     *
+     * A spawn failure (curl absent, ENOENT) is thrown, never folded into the exit
+     * code. Mapping it to a number made every `.not.toBe(0)` assertion pass on a
+     * machine with no curl at all — a vacuous pass, in a file whose whole subject
+     * is checks that report success without testing anything.
      */
     async function curlExit(args: string[]): Promise<number> {
-      return new Promise((resolve) => {
-        execFile('curl', ['--max-time', '10', ...args], { cwd: workdir }, (error) => {
-          if (!error) resolve(0);
-          else resolve((error as { code?: number }).code ?? -1);
+      return new Promise((resolve, reject) => {
+        execFile('curl', ['--max-time', '3', ...args], { cwd: workdir }, (error) => {
+          if (!error) return resolve(0);
+          const code = (error as { code?: number | string }).code;
+          if (typeof code === 'number') return resolve(code);
+          reject(
+            new Error(
+              `curl did not run (${String(code)}): this test proves curl's exit-code ` +
+                'behaviour and cannot do so without curl. Not a pass, not a skip.',
+            ),
+          );
         });
       });
     }
@@ -316,10 +331,13 @@ describe('devkit CI — a release-asset download fails closed', () => {
 
     it('`gh release download` is preferred over `curl --fail` — but --fail is what the old form lacked', async () => {
       const out = 'artifact-fail.tar.gz';
-      // Same request, only `--fail` added: curl now reports the HTTP error.
+      // Same request, only `--fail` added. Assert curl's SPECIFIC code for "the HTTP
+      // server returned an error": 22. `.not.toBe(0)` would be satisfied by any
+      // failure at all — a DNS error, a refused connection, a timeout — none of
+      // which demonstrates that `--fail` is what turned the 404 into a failure.
       expect(
         await curlExit(['-sSL', '--fail', '-o', out, `${origin}/releases/download/v1/${out}`]),
-      ).not.toBe(0);
+      ).toBe(22);
     });
   });
 });
