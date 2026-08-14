@@ -36,6 +36,12 @@ runs:
       id: verify
       shell: bash
       env:
+        # `gh` resolves GH_TOKEN BEFORE GITHUB_TOKEN. Setting GH_TOKEN here makes the
+        # `github-token` input authoritative: a caller job that exports a GH_TOKEN of its
+        # own would otherwise silently override the token this action was handed, and the
+        # download would authenticate as something other than what the caller passed.
+        # GITHUB_TOKEN stays for any consumer reading it by that name.
+        GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         PACKAGE_NAME: ${{ inputs.package-name }}
@@ -53,28 +59,50 @@ runs:
         echo "📦 Downloading verified artifact: $ARTIFACT_FILE"
         echo "🔐 Downloading checksum: $CHECKSUM_FILE"
         
-        # Download artifact
-        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
-             -o "$ARTIFACT_FILE" \
-             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$ARTIFACT_FILE"; then
+        # Download via `gh release download`, NOT `curl` on the browser download URL.
+        # Two independent defects made the previous `curl` form fail OPEN, and both are
+        # load-bearing here:
+        #
+        #   1. The `github.com/<repo>/releases/download/<tag>/<asset>` web endpoint is only
+        #      served for PUBLIC repositories. On a private one it answers 404 with the 9-byte
+        #      body "Not Found" — the `Authorization:` header does not change that; the
+        #      asset has to be fetched through the API. Every repo this action runs in is
+        #      private, so the download never succeeded.
+        #   2. `curl` without `--fail` exits 0 on an HTTP error, so that 404 body was
+        #      written over the artifact AND over the checksum, reported as
+        #      "✅ Downloaded", passed the non-empty check below (9 bytes is not empty),
+        #      and surfaced at the `sha256sum -c` as
+        #      "❌ Artifact integrity check failed / 🚨 may have been tampered with" —
+        #      a false tamper alarm standing in for a download that never happened.
+        #      Observed: gco-iam run 31656128079, where both files were 9 bytes.
+        #
+        # `gh` resolves the asset through the API, authenticates with GH_TOKEN, and exits
+        # non-zero when the asset is absent — so a failed download now fails as a failed
+        # download. It is also what `upload-release-assets` already uses to put these same
+        # files on the release.
+        if gh release download "$RELEASE_TAG" \
+             --repo "$GITHUB_REPO" \
+             --pattern "$ARTIFACT_FILE" \
+             --clobber; then
           echo "✅ Downloaded artifact: $ARTIFACT_FILE"
         else
           echo "❌ Failed to download artifact: $ARTIFACT_FILE"
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi
-        
+
         # Download checksum
-        if curl -L -H "Authorization: token $GITHUB_TOKEN" \
-             -o "$CHECKSUM_FILE" \
-             "https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG/$CHECKSUM_FILE"; then
+        if gh release download "$RELEASE_TAG" \
+             --repo "$GITHUB_REPO" \
+             --pattern "$CHECKSUM_FILE" \
+             --clobber; then
           echo "✅ Downloaded checksum: $CHECKSUM_FILE"
         else
           echo "❌ Failed to download checksum: $CHECKSUM_FILE"
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi
-        
+
         # Verify file sizes
         if [[ ! -s "$ARTIFACT_FILE" ]]; then
           echo "❌ Artifact file is empty: $ARTIFACT_FILE"
@@ -100,8 +128,28 @@ runs:
           echo "artifact-path=$ARTIFACT_FILE" >> $GITHUB_OUTPUT
           echo "checksum-path=$CHECKSUM_FILE" >> $GITHUB_OUTPUT
         else
-          echo "❌ Artifact integrity check failed"
-          echo "🚨 Security warning: Artifact may have been tampered with"
+          # Report the OBSERVED FACT and enumerate the causes; do not assert one.
+          # Naming tampering alone is what sent an investigator after a supply-chain
+          # compromise when the real fault was a 404 body written over the artifact
+          # (gco-iam run 31656128079). Tampering is a real possibility and stays on the
+          # list — it is simply not the only one, and it is not the likeliest.
+          echo "❌ Artifact integrity check failed: $ARTIFACT_FILE does not match the"
+          echo "   SHA256 published in $CHECKSUM_FILE."
+          echo ""
+          echo "   Expected (from $CHECKSUM_FILE): $(cut -d' ' -f1 < "$CHECKSUM_FILE")"
+          echo "   Actual   (of $ARTIFACT_FILE):   $(sha256sum "$ARTIFACT_FILE" | cut -d' ' -f1)"
+          echo "   Size of $ARTIFACT_FILE: $(wc -c < "$ARTIFACT_FILE" | tr -d ' ') bytes"
+          echo ""
+          echo "   Possible causes, roughly in order of likelihood:"
+          echo "     - a truncated or partial download (compare the size above with the"
+          echo "       asset size on the release page)"
+          echo "     - the asset was re-published after its checksum was generated, so the"
+          echo "       two no longer describe the same bytes"
+          echo "     - a build-side mismatch: the checksum was computed over a different"
+          echo "       representation than the one uploaded (before vs after a re-pack)"
+          echo "     - tampering with the artifact or the checksum"
+          echo ""
+          echo "   Do not conclude tampering without ruling out the first three."
           echo "verification-success=false" >> $GITHUB_OUTPUT
           exit 1
         fi
