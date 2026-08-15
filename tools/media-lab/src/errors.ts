@@ -22,9 +22,19 @@ export const ExitCode = {
 export type ExitCodeValue = (typeof ExitCode)[keyof typeof ExitCode];
 
 /**
- * The closed set of named codes exit 3 prints (contract §1). Listed in full
- * here so every phase draws from one vocabulary; the conditions and the
- * commands each is checked on are in the contract, not restated in code.
+ * The set of named codes exit 3 prints — contract §1's table, in its order and
+ * in full. Listed here so every phase draws from one vocabulary; the conditions
+ * and the commands each is checked on are in the contract, not restated in
+ * code.
+ *
+ * §1's table is **closed** at these twelve: a refusal without a row is a
+ * contract gap to report rather than a code to invent, so nothing is added here
+ * without an amendment to §1 first.
+ *
+ * Note that a **mid-run I/O fault is not one of these** (§1): exit 3 means
+ * refused to start, while a short write, a failed rename or a full disk during
+ * a cell is that cell's `error` outcome (§9) and reaches the exit status
+ * through §1's ordinary fold, which is exit 1.
  */
 export type NamedErrorCode =
   | 'E_NO_STUDY'
@@ -35,7 +45,10 @@ export type NamedErrorCode =
   | 'E_CAP_OVERRIDE_INVALID'
   | 'E_KEY_COLLISION'
   | 'E_CAP_UNKNOWN'
-  | 'E_CAP_EXCEEDED';
+  | 'E_CAP_EXCEEDED'
+  | 'E_CONFIG_INVALID'
+  | 'E_INPUT_INVALID'
+  | 'E_NOT_CANONICAL';
 
 /** An error carrying the contract's named code and the exit status for it. */
 export class MediaLabError extends Error {
@@ -54,3 +67,4 @@ export class MediaLabError extends Error {
 export function isMediaLabError(value: unknown): value is MediaLabError {
   return value instanceof MediaLabError;
 }
+

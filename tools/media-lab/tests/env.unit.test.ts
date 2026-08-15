@@ -34,8 +34,8 @@ describe('loadFalKey', () => {
     overrideEnv = path.join(root, 'override', 'explicit.env');
     mkdirSync(homeDir, { recursive: true });
     mkdirSync(toolDir, { recursive: true });
-    delete process.env.FAL_KEY;
-    delete process.env.MEDIA_LAB_ENV;
+    delete process.env['FAL_KEY'];
+    delete process.env['MEDIA_LAB_ENV'];
   });
 
   afterEach(() => {
@@ -49,12 +49,12 @@ describe('loadFalKey', () => {
   const homeEnvFile = (): string => path.join(homeDir, '.config', 'media-lab', '.env');
   const toolEnvFile = (): string => path.join(toolDir, '.env');
 
-  it('returns an already-set process.env.FAL_KEY and reads no file at all', () => {
+  it('returns an already-set process.env FAL_KEY and reads no file at all', () => {
     const exported = syntheticKey('exported');
     // Every file on the resolution order carries a different value, so reading
     // any one of them would be visible in the result.
-    process.env.FAL_KEY = exported;
-    process.env.MEDIA_LAB_ENV = overrideEnv;
+    process.env['FAL_KEY'] = exported;
+    process.env['MEDIA_LAB_ENV'] = overrideEnv;
     writeEnvFile(overrideEnv, `FAL_KEY=${syntheticKey('override')}\n`);
     writeEnvFile(homeEnvFile(), `FAL_KEY=${syntheticKey('home')}\n`);
     writeEnvFile(toolEnvFile(), `FAL_KEY=${syntheticKey('tool')}\n`);
@@ -64,7 +64,7 @@ describe('loadFalKey', () => {
 
   it('prefers $MEDIA_LAB_ENV over the home and tool files', () => {
     const override = syntheticKey('override');
-    process.env.MEDIA_LAB_ENV = overrideEnv;
+    process.env['MEDIA_LAB_ENV'] = overrideEnv;
     writeEnvFile(overrideEnv, `FAL_KEY=${override}\n`);
     writeEnvFile(homeEnvFile(), `FAL_KEY=${syntheticKey('home')}\n`);
     writeEnvFile(toolEnvFile(), `FAL_KEY=${syntheticKey('tool')}\n`);
@@ -74,7 +74,7 @@ describe('loadFalKey', () => {
 
   it('falls through a missing $MEDIA_LAB_ENV path to the home file', () => {
     const home = syntheticKey('home');
-    process.env.MEDIA_LAB_ENV = path.join(root, 'nowhere', 'absent.env');
+    process.env['MEDIA_LAB_ENV'] = path.join(root, 'nowhere', 'absent.env');
     writeEnvFile(homeEnvFile(), `FAL_KEY=${home}\n`);
     writeEnvFile(toolEnvFile(), `FAL_KEY=${syntheticKey('tool')}\n`);
 

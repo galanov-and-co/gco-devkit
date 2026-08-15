@@ -13,6 +13,7 @@
  */
 
 import { MediaLabError } from './errors.js';
+import { isRecord } from './internal.js';
 import type { EndpointDescriptor, ProviderRequest } from './types.js';
 
 /**
@@ -21,10 +22,6 @@ import type { EndpointDescriptor, ProviderRequest } from './types.js';
  */
 function falOpenApiUrl(endpointId: string): string {
   return `https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=${endpointId}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

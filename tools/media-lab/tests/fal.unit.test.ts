@@ -145,7 +145,10 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
   const current = (): AttemptScript =>
     script[Math.min(attempt, script.length - 1)] as AttemptScript;
 
-  queue.fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  // Annotated with the real `fetch` type rather than a hand-written signature:
+  // the parameters are then contextually typed, so the fake cannot drift from
+  // what `createFalProvider` accepts.
+  const fetchImpl: typeof globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.toString();
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = Object.fromEntries(
@@ -210,7 +213,8 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
     const payload =
       current() === 'multi-output' ? loadFixture('result-multi-output') : loadFixture('result-ok');
     return json({ ...payload, ...queue.resultBodyExtra }, 200, queue.billableUnits.result);
-  }) as typeof globalThis.fetch;
+  };
+  queue.fetchImpl = fetchImpl;
 
   return queue;
 }
@@ -540,7 +544,9 @@ describe('the retry ladders', () => {
   });
 
   it('waits between retries and not before the first attempt', async () => {
-    const sleep = vi.fn(async () => {});
+    // Typed with the real `sleep` signature so `mock.calls` carries the delay
+    // this test asserts on, instead of an empty argument tuple.
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
     const falProvider = createFalProvider({
       credentials: SYNTHETIC_KEY,
       fetchImpl: fakeQueue(['refused']).fetchImpl,
@@ -647,7 +653,9 @@ function withStatusBodies(queue: FakeQueue, script: ScriptedStatus[]) {
   let poll = -1;
   return createFalProvider({
     credentials: SYNTHETIC_KEY,
-    fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    // Unannotated on purpose: `fetchImpl` is contextually typed by
+    // `createFalProvider`'s options, so the fake keeps the real signature.
+    fetchImpl: async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (!url.endsWith('/status')) {
         return queue.fetchImpl(input, init);
@@ -659,7 +667,7 @@ function withStatusBodies(queue: FakeQueue, script: ScriptedStatus[]) {
         status: entry.httpStatus ?? 200,
         headers: { 'content-type': 'application/json' },
       });
-    }) as typeof globalThis.fetch,
+    },
     sleep: async () => {},
     pollIntervalMs: 0,
   });
