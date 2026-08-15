@@ -1,0 +1,35 @@
+{
+  "__provenance": {
+    "kind": "hand-authored",
+    "source": "The captured result-ok.json body (step 1.16's live fal-ai/flux-2/flash/edit call) with a second image appended. Contract §8 pins every request to one output and makes a multi-output response an 'error' in every case; no real capture can be expected for this, because the pinned request is what stops it happening. The failure it guards is a descriptor whose outputCountParam is wrong or absent.",
+    "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": false
+  },
+  "images": [
+    {
+      "url": "https://v3b.fal.media/files/b/0aa676f0/DcYdiiy4yUta40jDpUGVp_9Ojsmrpd.png",
+      "content_type": "image/png",
+      "file_name": "DcYdiiy4yUta40jDpUGVp_9Ojsmrpd.png",
+      "file_size": null,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "url": "https://v3b.fal.media/files/b/0aa676f0/SECOND_OUTPUT_never_returned.png",
+      "content_type": "image/png",
+      "file_name": "SECOND_OUTPUT_never_returned.png",
+      "file_size": null,
+      "width": 1024,
+      "height": 1024
+    }
+  ],
+  "timings": {
+    "inference": 1.2886507310031448
+  },
+  "seed": 373240619,
+  "has_nsfw_concepts": [
+    false
+  ],
+  "prompt": "Make the overall colours slightly warmer. Keep everything else unchanged."
+}

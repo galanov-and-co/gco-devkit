@@ -1,0 +1,27 @@
+{
+  "__provenance": {
+    "kind": "captured",
+    "source": "Captured verbatim from the step-1.16 live call: the result body of GET https://queue.fal.run/fal-ai/flux-2/requests/{id} for fal-ai/flux-2/flash/edit, HTTP 200 — the ONLY response in the exchange carrying x-fal-billable-units (value 2). The echoed seed (373240619) is not the seed sent (2520724266); see measurements.md.",
+    "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": false
+  },
+  "images": [
+    {
+      "url": "https://v3b.fal.media/files/b/0aa676f0/DcYdiiy4yUta40jDpUGVp_9Ojsmrpd.png",
+      "content_type": "image/png",
+      "file_name": "DcYdiiy4yUta40jDpUGVp_9Ojsmrpd.png",
+      "file_size": null,
+      "width": 1024,
+      "height": 1024
+    }
+  ],
+  "timings": {
+    "inference": 1.2886507310031448
+  },
+  "seed": 373240619,
+  "has_nsfw_concepts": [
+    false
+  ],
+  "prompt": "Make the overall colours slightly warmer. Keep everything else unchanged."
+}

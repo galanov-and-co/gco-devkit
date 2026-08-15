@@ -1,0 +1,56 @@
+/**
+ * The named-exit mechanism (contract.md §1).
+ *
+ * Library modules never call `process.exit`: they throw a `MediaLabError`
+ * carrying the named code and the exit code the CLI must use. Phase 3's CLI is
+ * the single place that turns one of these into an exit status, so every
+ * refusal reads the same way regardless of which module raised it.
+ */
+
+/** Exit statuses, fixed by contract §1. */
+export const ExitCode = {
+  /** Success — including a run truncated by `--max-calls`. */
+  Success: 0,
+  /** Partial failure — some folded outcome is `refused`, `rate-limited` or `error`. */
+  PartialFailure: 1,
+  /** Usage error — unknown flag, missing argument. */
+  Usage: 2,
+  /** Refused to start — a precondition failed; always prints a named code. */
+  Refused: 3,
+} as const;
+
+export type ExitCodeValue = (typeof ExitCode)[keyof typeof ExitCode];
+
+/**
+ * The closed set of named codes exit 3 prints (contract §1). Listed in full
+ * here so every phase draws from one vocabulary; the conditions and the
+ * commands each is checked on are in the contract, not restated in code.
+ */
+export type NamedErrorCode =
+  | 'E_NO_STUDY'
+  | 'E_NO_CREDENTIAL'
+  | 'E_NO_LFS'
+  | 'E_ENDPOINT_UNKNOWN'
+  | 'E_PARAM_COLLISION'
+  | 'E_CAP_OVERRIDE_INVALID'
+  | 'E_KEY_COLLISION'
+  | 'E_CAP_UNKNOWN'
+  | 'E_CAP_EXCEEDED';
+
+/** An error carrying the contract's named code and the exit status for it. */
+export class MediaLabError extends Error {
+  readonly code: NamedErrorCode;
+  readonly exitCode: ExitCodeValue;
+
+  constructor(code: NamedErrorCode, message: string, exitCode: ExitCodeValue = ExitCode.Refused) {
+    super(message);
+    this.name = 'MediaLabError';
+    this.code = code;
+    this.exitCode = exitCode;
+  }
+}
+
+/** Narrows an unknown caught value to a `MediaLabError`. */
+export function isMediaLabError(value: unknown): value is MediaLabError {
+  return value instanceof MediaLabError;
+}
