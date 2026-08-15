@@ -3,23 +3,32 @@
 # `portfolio/rules/work-tracking.md` §6 carries the accepted forms.
 #
 # THE CONTEXT NAME IS PINNED AND MUST NOT MOVE. A caller reports this check as
-# `<caller job id> / <this job's name>`. Every portfolio repository requires the SAME
+# `<caller job id> / <this job's name>`. Every portfolio repository is to require the SAME
 # context string on `main`:
 #
 #     issue-reference / Issue Reference
 #
 # so a caller's job id MUST be `issue-reference` and this job's `name:` MUST stay
-# `Issue Reference`. Renaming either half silently un-requires the check in all six
-# repositories at once: the ruleset then names a context nothing reports, and every pull
-# request waits on it forever. `tools/gh-repo-config/required-checks.json` carries the
-# same warning for the same reason.
+# `Issue Reference`. Register it in a repository only after observing it reported there, per
+# `portfolio/how-to/devops/protect-main.md`, and read which repositories have from
+# `tools/gh-repo-config/required-checks.json` rather than from this comment. Renaming either
+# half silently un-requires the check in every repository that has registered it: the ruleset
+# then names a context nothing reports, and every pull request waits on it forever.
+# `required-checks.json` carries the same warning for the same reason.
 #
 # THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
 # cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the
 # missing `Closes` line never re-runs the check and the pull request stays blocked;
-# without `labeled` / `unlabeled`, the `trivial` escape can be applied and never take
-# effect. A check whose remedy does not re-trigger it is a check people route around. The
-# required caller shape — copy it verbatim:
+# without `labeled` / `unlabeled`, the `trivial` and `bot` escapes can be applied and never
+# take effect. A check whose remedy does not re-trigger it is a check people route around.
+#
+# `bot` is nonetheless applied by each machine author AT CREATION (Renovate's `labels`,
+# Dependabot's `labels:`, release-please's `extra-label`), never by a workflow reacting to
+# `opened` — such a workflow races this check's own `opened` run, and the pull request goes
+# red before it goes green. `labeled` is the safety net for a label applied by hand, not
+# the mechanism.
+#
+# The required caller shape — copy it verbatim:
 #
 #     on:
 #       pull_request:
@@ -59,7 +68,7 @@ jobs:
     # runner-class: Hosted. Excluded from the fleet not for credentials — it consumes no
     # secret and the block above grants `contents: read` only — but because it reads
     # attacker-controlled pull request metadata on every fork pull request, in a job that
-    # is a required merge gate in six repositories.
+    # is a required merge gate wherever its context is registered.
     runs-on: ubuntu-latest
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script

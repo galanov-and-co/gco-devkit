@@ -20,6 +20,30 @@
 //                                     their preconditions from that plan
 //   `trivial` label                   the change has no tracked issue at all, mirroring
 //                                     dev-workflow.md's trivial-change escape
+//   `bot` label                       the pull request was authored by a machine —
+//                                     Renovate, Dependabot, release-please — none of which
+//                                     can name an issue, because none of them is doing
+//                                     tracked work. Each bot applies the label ITSELF at
+//                                     creation (Renovate's `labels` in the shared preset,
+//                                     Dependabot's `labels:`, release-please's
+//                                     `extra-label`), so the check's first run already
+//                                     sees it. A labelling workflow reacting to `opened`
+//                                     would race this check's own `opened` run and paint
+//                                     the pull request red before turning it green
+//
+// WHY `bot` IS A SECOND LABEL AND NOT A SECOND USE OF `trivial`. The two say different
+// things and the difference is worth keeping legible: `trivial` is a human's judgement
+// that a change needed no issue, `bot` is a statement about who wrote the pull request.
+// Collapsing them would make "how much human-authored work is escaping the tracker?"
+// unanswerable — every dependency bump would be indistinguishable from a typo fix. It is
+// also why the verdict and the refusal message tell them apart rather than reporting one
+// generic "exempt".
+//
+// AN AUTHOR-TYPE RULE WOULD NOT HAVE WORKED. Measured on live pull requests: Renovate and
+// release-please open theirs under a human PAT (`agalanov-n`, `user.type: User`) because
+// the built-in token triggers no workflows, and a release pull request that cannot report
+// a required check can never merge. Only Dependabot is `type: Bot`. So a rule keyed on the
+// author would cover one bot of three while looking like it covered all of them.
 //
 // WHAT THE CHECK CAN AND CANNOT ASSERT. It asserts the FORM of a reference and nothing
 // else. It never calls GitHub, so it does not know whether the issue exists, is open, is
@@ -51,11 +75,23 @@
 
 import process from 'node:process';
 
-/** The check refused: no issue reference and no `trivial` label. */
+/** The check refused: no issue reference and no exempting label. */
 export const EXIT_REFUSED = 1;
 
 /** Exempts a pull request that has no tracked issue. */
 export const TRIVIAL_LABEL = 'trivial';
+
+/**
+ * Exempts a machine-authored pull request. Normally applied by the bot itself at creation,
+ * from the bot's own configuration; a human applies it only to backfill a pull request
+ * opened before that configuration existed. This check cannot tell the two apart — it reads
+ * the label and not its author — so misuse is caught in review, not here.
+ * `portfolio/rules/work-tracking.md` §6 is the authority on both.
+ *
+ * Distinct from {@link TRIVIAL_LABEL} on purpose: the two record different facts and must
+ * stay countable apart.
+ */
+export const BOT_LABEL = 'bot';
 
 /**
  * The closing keywords GitHub itself honours. Spelled out rather than abbreviated to a
@@ -114,8 +150,12 @@ export function stripNonProse(body) {
 /**
  * Decide whether a pull request satisfies the reference requirement.
  *
+ * A reference in the body outranks either label, and `bot` outranks `trivial`: a machine
+ * cannot have made the trivial-change judgement `trivial` records, so when both are
+ * present the machine authorship is the true reason the pull request is exempt.
+ *
  * @param {{ body?: string, labels?: string[] }} pull
- * @returns {{ ok: boolean, kind: 'closes'|'refs'|'trivial'|'none', matches: string[] }}
+ * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'trivial'|'none', matches: string[] }}
  */
 export function classify({ body, labels } = {}) {
   const applied = (Array.isArray(labels) ? labels : []).map((label) =>
@@ -130,6 +170,8 @@ export function classify({ body, labels } = {}) {
 
   const refs = prose.match(REFS_PATTERN) ?? [];
   if (refs.length > 0) return { ok: true, kind: 'refs', matches: refs };
+
+  if (applied.includes(BOT_LABEL)) return { ok: true, kind: 'bot', matches: [] };
 
   if (applied.includes(TRIVIAL_LABEL)) return { ok: true, kind: 'trivial', matches: [] };
 
@@ -159,7 +201,20 @@ export function report({ verdict, baseRef, defaultBranch }) {
       `Or label the pull request \`${TRIVIAL_LABEL}\` if the change genuinely has no tracked`,
       'issue. Never use that label to route around an issue that exists.',
       '',
+      `The \`${BOT_LABEL}\` label also exempts, and it belongs to machine-authored pull`,
+      'requests only — Renovate, Dependabot, release-please, which apply it themselves at',
+      'creation. Apply it by hand only to backfill a machine-authored pull request opened',
+      'before its bot was configured to. On a pull request you wrote yourself, it is not',
+      'the label you want: name the issue instead.',
+      '',
       'Forms and constraints: portfolio/rules/work-tracking.md §6.',
+    ];
+  }
+
+  if (verdict.kind === 'bot') {
+    return [
+      `Exempt: the pull request carries the \`${BOT_LABEL}\` label — machine-authored, so`,
+      'there is no tracked issue for it to name.',
     ];
   }
 

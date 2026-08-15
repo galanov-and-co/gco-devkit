@@ -12,7 +12,7 @@
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
   "automerge": false,
-  "labels": ["dependencies"],
+  "labels": ["dependencies", "bot"],
   "commitMessagePrefix": "chore(deps):",
   "packageRules": [
     {

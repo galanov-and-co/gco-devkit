@@ -13,12 +13,14 @@
  * barrel pulls `capabilities`, `shared-scaffolds` and `live-stack` into the default
  * `pnpm test` graph, under a run that declares no `GCO_ACCEPTANCE_CAPS`.
  *
- * WHY THE SCRIPT'S OWN TESTS LIVE HERE. The script moved into gco-devkit so that the pull
- * request being judged cannot supply it (plan step 6.12(c)). A moved script whose tests
- * stayed behind is an untested required merge gate in six repositories, so the whole suite
- * moved with it — ported from `gco-portfolio`'s `tests/pr-issue-reference.test.mjs`, which
- * is deleted when that repository converts to a thin caller. Two copies of this script
- * with one copy of its tests is exactly the drift class this portfolio tracks.
+ * WHY THE SCRIPT'S OWN TESTS LIVE HERE. The script lives in gco-devkit so that the pull
+ * request being judged cannot supply it: a repo-local script is checked out from the pull
+ * request's own head, so a pull request editing the check would be graded by its own edit.
+ * A moved script whose tests stayed behind is an untested merge gate in every repository
+ * that requires it, so the whole suite moved with it — ported from `gco-portfolio`'s
+ * `tests/pr-issue-reference.test.mjs`, which is deleted when that repository converts to a
+ * thin caller. Two copies of this script with one copy of its tests is exactly the drift
+ * class this portfolio tracks.
  *
  * The script is loaded through a computed `import()` rather than a static specifier: it is
  * a dependency-free `.mjs` that deliberately sits outside every package's TypeScript
@@ -45,9 +47,13 @@ const WORKFLOW_TEMPLATES = path.join(PACKAGE_ROOT, 'templates/.github/workflows'
 /**
  * The required status-check context, in full. GitHub composes a reusable-caller check's
  * context as `<caller job id> / <reusable job name>`, so both halves are pinned: the
- * caller job id `issue-reference` and the reusable job name `Issue Reference`. All six
- * portfolio repositories require this one string, and renaming either half silently
- * un-requires the check everywhere at once.
+ * caller job id `issue-reference` and the reusable job name `Issue Reference`.
+ *
+ * This one string is the context every portfolio repository is to require. Which
+ * repositories have registered it is live config, recorded in
+ * `tools/gh-repo-config/required-checks.json` — never inferred from here. Renaming either
+ * half silently un-requires the check in every repository that has, which is why both
+ * halves are asserted below.
  */
 const CALLER_JOB_ID = 'issue-reference';
 const REUSABLE_JOB_NAME = 'Issue Reference';
@@ -63,7 +69,9 @@ const REUSABLE_REF =
  * can enforce it at runtime — which is why it is enforced here instead.
  *
  * `edited` is what re-runs the check after the author adds the missing `Closes` line;
- * `labeled` / `unlabeled` are what make the `trivial` escape take effect. Drop either and
+ * `labeled` / `unlabeled` are what make the `trivial` and `bot` escapes take effect when a
+ * label is applied by hand — each bot applies `bot` at creation, so its own pull request
+ * never depends on a re-trigger. Drop either and
  * the remedy for a red check never re-triggers it, which is how a required check gets
  * routed around rather than satisfied.
  */
@@ -78,7 +86,7 @@ const REQUIRED_TYPES = [
 
 // ── the script under test ───────────────────────────────────────────────────────
 
-type Kind = 'closes' | 'refs' | 'trivial' | 'none';
+type Kind = 'closes' | 'refs' | 'bot' | 'trivial' | 'none';
 interface Verdict {
   readonly ok: boolean;
   readonly kind: Kind;
@@ -87,6 +95,7 @@ interface Verdict {
 interface CheckModule {
   readonly EXIT_REFUSED: number;
   readonly TRIVIAL_LABEL: string;
+  readonly BOT_LABEL: string;
   readonly stripNonProse: (body?: unknown) => string;
   readonly classify: (pull?: { body?: string; labels?: unknown }) => Verdict;
   readonly report: (options: {
@@ -101,7 +110,8 @@ interface CheckModule {
 }
 
 const check = (await import(pathToFileURL(SCRIPT).href)) as CheckModule;
-const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL } = check;
+const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL, BOT_LABEL } =
+  check;
 
 describe('classify — closing references', () => {
   it.each([
@@ -155,6 +165,56 @@ describe('classify — the trivial label', () => {
 
   it('is not satisfied by some other label', () => {
     expect(classify({ body: 'nothing here', labels: ['needs-decision'] }).ok).toBe(false);
+  });
+});
+
+describe('classify — the bot label', () => {
+  it('is a different label from the trivial one', () => {
+    expect(BOT_LABEL).toBe('bot');
+    expect(BOT_LABEL).not.toBe(TRIVIAL_LABEL);
+  });
+
+  it('exempts a machine-authored pull request that names no issue', () => {
+    // The measured shape of every Renovate / Dependabot / release-please body: no closing
+    // keyword, no `Refs`, nothing issue-shaped at all.
+    const verdict = classify({
+      body: 'This PR contains the following updates:\n\n| Package | Type | Update |',
+      labels: ['dependencies', BOT_LABEL],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('bot');
+  });
+
+  it('reports `bot`, not `trivial` — the verdict must tell the two apart', () => {
+    expect(classify({ body: '', labels: [BOT_LABEL] }).kind).toBe('bot');
+    expect(classify({ body: '', labels: [TRIVIAL_LABEL] }).kind).toBe('trivial');
+  });
+
+  it('prefers `bot` over `trivial` when a pull request somehow wears both', () => {
+    expect(classify({ body: '', labels: [TRIVIAL_LABEL, BOT_LABEL] }).kind).toBe('bot');
+  });
+
+  it('still prefers a real reference in the body over the label', () => {
+    expect(classify({ body: 'Closes #12', labels: [BOT_LABEL] }).kind).toBe('closes');
+  });
+
+  it('matches the label case-insensitively and ignores surrounding space', () => {
+    expect(classify({ body: '', labels: ['  Bot '] }).ok).toBe(true);
+  });
+
+  it.each([
+    ['a label that merely contains it', ['robot']],
+    ['a plural', ['bots']],
+    ['the label Renovate applies alongside it', ['dependencies']],
+    ['the actions label', ['ci']],
+    ['no labels at all', []],
+  ])('does NOT exempt %s', (_name, labels) => {
+    const verdict = classify({
+      body: 'This PR contains the following updates.',
+      labels,
+    });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.kind).toBe('none');
   });
 });
 
@@ -319,6 +379,44 @@ describe('report', () => {
     }).join('\n');
     expect(text).toContain(TRIVIAL_LABEL);
   });
+
+  it('names the bot label as an exemption, scoped to machine-authored pull requests', () => {
+    const text = report({
+      verdict: at('none'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain(`\`${BOT_LABEL}\``);
+    expect(text).toMatch(/machine-authored pull\s+requests only/);
+    // The backfill carve-out is load-bearing, not incidental prose: release-please and
+    // Dependabot label only on the create path, so a pull request opened before its bot
+    // was configured can be exempted ONLY by a human applying the label. An earlier
+    // revision printed "it is not yours to apply", which contradicted work-tracking.md §6
+    // and told the operator performing that backfill to stop.
+    expect(text).toMatch(/backfill/);
+  });
+
+  it('attributes a bot exemption to machine authorship, not to triviality', () => {
+    const text = report({
+      verdict: at('bot'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain(`\`${BOT_LABEL}\``);
+    expect(text).toContain('machine-authored');
+    // The whole point of a second label: a bot exemption must never read as a human's
+    // trivial-change judgement.
+    expect(text).not.toContain(`\`${TRIVIAL_LABEL}\``);
+  });
+
+  it('attributes a trivial exemption without claiming machine authorship', () => {
+    const text = report({
+      verdict: at('trivial'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).not.toContain(`\`${BOT_LABEL}\``);
+  });
 });
 
 describe('main', () => {
@@ -362,6 +460,37 @@ describe('main', () => {
 
   it('reads labels serialised as plain strings', () => {
     expect(main({ env: { PR_BODY: '', PR_LABELS: '["trivial"]' }, log: silent })).toBe(0);
+  });
+
+  it('exits zero for a bot pull request labelled as GitHub serialises it', () => {
+    const log = makeLog();
+    const code = main({
+      env: {
+        PR_BODY: 'This PR contains the following updates:',
+        PR_LABELS: '[{"name":"dependencies"},{"name":"bot"}]',
+        PR_BASE_REF: 'main',
+        DEFAULT_BRANCH: 'main',
+      },
+      log: log.log,
+    });
+    expect(code).toBe(0);
+    expect(log.text()).toContain('machine-authored');
+  });
+
+  it('refuses the same bot pull request when the label is absent', () => {
+    const log = makeLog();
+    expect(
+      main({
+        env: {
+          PR_BODY: 'This PR contains the following updates:',
+          PR_LABELS: '[{"name":"dependencies"}]',
+          PR_BASE_REF: 'main',
+          DEFAULT_BRANCH: 'main',
+        },
+        log: log.log,
+      }),
+    ).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain('names no issue');
   });
 
   it('refuses rather than crashing when PR_LABELS is not JSON', () => {
@@ -479,6 +608,82 @@ describe('the reusable pins the context name and carries the script itself', () 
       'the action runs no install step — a third-party import would fail at runtime, in a ' +
         'required merge gate',
     ).toEqual([]);
+  });
+});
+
+// ── the configs that put the label there in the first place ─────────────────────
+
+/**
+ * The script is only half the mechanism. It exempts a pull request that ALREADY CARRIES
+ * the label, and nothing in it ever applies one — three configs do that, one per bot, each
+ * applying the label as the pull request is created (a labelling workflow reacting to
+ * `opened` would race the check's own `opened` run). Two of the three live in this
+ * repository and are read straight off `DEVKIT_ROOT`, in the same spirit as the reusable
+ * and caller shapes above. Dependabot's `labels:` is the third and is NOT assertable here:
+ * it lives in each consuming repository, out of devkit's reach.
+ *
+ * Measured before these rows existed: deleting `"bot"` from the Renovate preset, or
+ * `"extra-label"` from the release-please config, left this file green at 82 passed while
+ * every machine-authored pull request in the portfolio would have begun failing a REQUIRED
+ * check.
+ *
+ * The label name comes from the script's own exported constant, never a repeated literal:
+ * a rename that reached the script but not the configs must fail here, not in production.
+ */
+
+const RENOVATE_PRESET = path.join(DEVKIT_ROOT, 'configs/renovate/default.json');
+const RELEASE_PLEASE_CONFIG = path.join(
+  DEVKIT_ROOT,
+  '.github/release-please-config.json',
+);
+
+async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
+  return asRecord(JSON.parse(await readFile(file, 'utf8')) as unknown);
+}
+
+describe('the configs that apply the bot label at creation', () => {
+  it('the shared Renovate preset carries the label in its top-level `labels`', async () => {
+    const preset = await readJson(RENOVATE_PRESET);
+    const labels = Array.isArray(preset?.['labels']) ? preset['labels'].map(String) : [];
+
+    expect(
+      labels,
+      'every repository in the portfolio extends this preset — dropping the label here ' +
+        'makes every Renovate pull request fail the required `Issue Reference` check',
+    ).toContain(BOT_LABEL);
+  });
+
+  it('no packageRule sets `labels`, which would replace that list wholesale', async () => {
+    const preset = await readJson(RENOVATE_PRESET);
+    const rules = Array.isArray(preset?.['packageRules']) ? preset['packageRules'] : [];
+
+    // A mistyped path or a renamed key would otherwise let this row pass over nothing.
+    expect(rules, 'the preset declares no packageRules at all').not.toHaveLength(0);
+
+    const overriding = rules
+      .map((rule) => asRecord(rule))
+      .filter((rule) => rule?.['labels'] !== undefined)
+      .map((rule) => {
+        const description = rule?.['description'];
+        return typeof description === 'string' ? description : '(rule with no description)';
+      });
+
+    expect(
+      overriding,
+      "Renovate's `labels` is LAST-WINS, not merged: a packageRule setting it replaces " +
+        `the preset's list wholesale, dropping \`${BOT_LABEL}\` for every dependency that ` +
+        'rule matches. `addLabels` is the additive spelling — use that instead.',
+    ).toEqual([]);
+  });
+
+  it("devkit's own release-please config carries `extra-label` at the root", async () => {
+    const config = await readJson(RELEASE_PLEASE_CONFIG);
+
+    expect(
+      config?.['extra-label'],
+      'release-please applies this label as it opens the release pull request; without ' +
+        'it no release in this repository can satisfy the required check',
+    ).toBe(BOT_LABEL);
   });
 });
 
@@ -602,8 +807,7 @@ describe('caller shape — every caller devkit can see', () => {
   /**
    * The callers that exist today, in devkit's own workflows and in the scaffolder's
    * templates. gco-devkit's own caller is the first entry: it landed with this list, in the
-   * same change, which is the only way this sweep is allowed to move. Rollout to the
-   * remaining repositories is plan step 6.12(b) and the orchestrator owns it — those
+   * same change, which is the only way this sweep is allowed to move. The other portfolio
    * repositories carry their own callers, out of devkit's reach, so this list only ever
    * grows by a devkit workflow or a scaffolder template.
    *
