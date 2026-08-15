@@ -601,12 +601,17 @@ describe('caller shape — the predicate rejects what it claims to', () => {
 describe('caller shape — every caller devkit can see', () => {
   /**
    * The callers that exist today, in devkit's own workflows and in the scaffolder's
-   * templates. It is EMPTY: rollout to the six repositories is plan step 6.12(b) and the
-   * orchestrator owns it, so the fixtures above are what carry the proof for now. When the
-   * first caller lands this list moves — deliberately, in the same change — and the sweep
-   * below starts doing real work.
+   * templates. gco-devkit's own caller is the first entry: it landed with this list, in the
+   * same change, which is the only way this sweep is allowed to move. Rollout to the
+   * remaining repositories is plan step 6.12(b) and the orchestrator owns it — those
+   * repositories carry their own callers, out of devkit's reach, so this list only ever
+   * grows by a devkit workflow or a scaffolder template.
+   *
+   * Adding an entry here is a two-part act: the caller file AND the required-check
+   * registration for the repository it belongs to. A caller whose context is never
+   * required is a check that reports and blocks nothing.
    */
-  const KNOWN_CALLERS: string[] = [];
+  const KNOWN_CALLERS: string[] = ['.github/workflows/devkit-issue-reference.yml'];
 
   /** Counts every workflow file the walk visited, so an empty result cannot be a bad path. */
   let visited = 0;
@@ -635,8 +640,9 @@ describe('caller shape — every caller devkit can see', () => {
 
   it('holds every caller to the pinned shape', async () => {
     const files = await callerFiles();
-    // An empty caller set is the expected state today, so the walk has to prove it read
-    // something — a mistyped directory would produce the same empty list forever.
+    // The walk has to prove it read something: a mistyped directory would find no caller
+    // and no workflow, and the equality below would keep passing the day KNOWN_CALLERS
+    // empties out again.
     expect(visited, 'the caller walk read no workflow files at all').toBeGreaterThan(30);
     expect(
       files.map((file) => file.label).sort(),
