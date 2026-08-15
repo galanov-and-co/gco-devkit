@@ -1,8 +1,8 @@
 name: 'PR Issue Reference'
 description: >-
   Assert that a pull request names the issue it belongs to — a closing keyword, a `Refs`,
-  or the `trivial` label. Carries the check script itself, so the pull request being judged
-  cannot supply it.
+  the `trivial` label, or the `bot` label a machine author applies to its own pull request.
+  Carries the check script itself, so the pull request being judged cannot supply it.
 
 # WHY A COMPOSITE ACTION AND NOT A STEP IN THE REUSABLE. A reusable workflow cannot read
 # the files that sit beside it in its own repository; a composite action can, through

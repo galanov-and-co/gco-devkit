@@ -17,9 +17,16 @@
 # THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
 # cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the
 # missing `Closes` line never re-runs the check and the pull request stays blocked;
-# without `labeled` / `unlabeled`, the `trivial` escape can be applied and never take
-# effect. A check whose remedy does not re-trigger it is a check people route around. The
-# required caller shape — copy it verbatim:
+# without `labeled` / `unlabeled`, the `trivial` and `bot` escapes can be applied and never
+# take effect. A check whose remedy does not re-trigger it is a check people route around.
+#
+# `bot` is nonetheless applied by each machine author AT CREATION (Renovate's `labels`,
+# Dependabot's `labels:`, release-please's `extra-label`), never by a workflow reacting to
+# `opened` — such a workflow races this check's own `opened` run, and the pull request goes
+# red before it goes green. `labeled` is the safety net for a label applied by hand, not
+# the mechanism.
+#
+# The required caller shape — copy it verbatim:
 #
 #     on:
 #       pull_request:

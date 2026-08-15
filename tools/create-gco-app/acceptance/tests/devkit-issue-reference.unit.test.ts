@@ -63,7 +63,9 @@ const REUSABLE_REF =
  * can enforce it at runtime — which is why it is enforced here instead.
  *
  * `edited` is what re-runs the check after the author adds the missing `Closes` line;
- * `labeled` / `unlabeled` are what make the `trivial` escape take effect. Drop either and
+ * `labeled` / `unlabeled` are what make the `trivial` and `bot` escapes take effect when a
+ * label is applied by hand — each bot applies `bot` at creation, so its own pull request
+ * never depends on a re-trigger. Drop either and
  * the remedy for a red check never re-triggers it, which is how a required check gets
  * routed around rather than satisfied.
  */
@@ -78,7 +80,7 @@ const REQUIRED_TYPES = [
 
 // ── the script under test ───────────────────────────────────────────────────────
 
-type Kind = 'closes' | 'refs' | 'trivial' | 'none';
+type Kind = 'closes' | 'refs' | 'bot' | 'trivial' | 'none';
 interface Verdict {
   readonly ok: boolean;
   readonly kind: Kind;
@@ -87,6 +89,7 @@ interface Verdict {
 interface CheckModule {
   readonly EXIT_REFUSED: number;
   readonly TRIVIAL_LABEL: string;
+  readonly BOT_LABEL: string;
   readonly stripNonProse: (body?: unknown) => string;
   readonly classify: (pull?: { body?: string; labels?: unknown }) => Verdict;
   readonly report: (options: {
@@ -101,7 +104,8 @@ interface CheckModule {
 }
 
 const check = (await import(pathToFileURL(SCRIPT).href)) as CheckModule;
-const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL } = check;
+const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL, BOT_LABEL } =
+  check;
 
 describe('classify — closing references', () => {
   it.each([
@@ -155,6 +159,56 @@ describe('classify — the trivial label', () => {
 
   it('is not satisfied by some other label', () => {
     expect(classify({ body: 'nothing here', labels: ['needs-decision'] }).ok).toBe(false);
+  });
+});
+
+describe('classify — the bot label', () => {
+  it('is a different label from the trivial one', () => {
+    expect(BOT_LABEL).toBe('bot');
+    expect(BOT_LABEL).not.toBe(TRIVIAL_LABEL);
+  });
+
+  it('exempts a machine-authored pull request that names no issue', () => {
+    // The measured shape of every Renovate / Dependabot / release-please body: no closing
+    // keyword, no `Refs`, nothing issue-shaped at all.
+    const verdict = classify({
+      body: 'This PR contains the following updates:\n\n| Package | Type | Update |',
+      labels: ['dependencies', BOT_LABEL],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('bot');
+  });
+
+  it('reports `bot`, not `trivial` — the verdict must tell the two apart', () => {
+    expect(classify({ body: '', labels: [BOT_LABEL] }).kind).toBe('bot');
+    expect(classify({ body: '', labels: [TRIVIAL_LABEL] }).kind).toBe('trivial');
+  });
+
+  it('prefers `bot` over `trivial` when a pull request somehow wears both', () => {
+    expect(classify({ body: '', labels: [TRIVIAL_LABEL, BOT_LABEL] }).kind).toBe('bot');
+  });
+
+  it('still prefers a real reference in the body over the label', () => {
+    expect(classify({ body: 'Closes #12', labels: [BOT_LABEL] }).kind).toBe('closes');
+  });
+
+  it('matches the label case-insensitively and ignores surrounding space', () => {
+    expect(classify({ body: '', labels: ['  Bot '] }).ok).toBe(true);
+  });
+
+  it.each([
+    ['a label that merely contains it', ['robot']],
+    ['a plural', ['bots']],
+    ['the label Renovate applies alongside it', ['dependencies']],
+    ['the actions label', ['ci']],
+    ['no labels at all', []],
+  ])('does NOT exempt %s', (_name, labels) => {
+    const verdict = classify({
+      body: 'This PR contains the following updates.',
+      labels,
+    });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.kind).toBe('none');
   });
 });
 
@@ -319,6 +373,38 @@ describe('report', () => {
     }).join('\n');
     expect(text).toContain(TRIVIAL_LABEL);
   });
+
+  it('names the bot label as an exemption, and says it is not a human escape', () => {
+    const text = report({
+      verdict: at('none'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain(`\`${BOT_LABEL}\``);
+    expect(text).toMatch(/not a human escape/);
+  });
+
+  it('attributes a bot exemption to machine authorship, not to triviality', () => {
+    const text = report({
+      verdict: at('bot'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain(`\`${BOT_LABEL}\``);
+    expect(text).toContain('machine-authored');
+    // The whole point of a second label: a bot exemption must never read as a human's
+    // trivial-change judgement.
+    expect(text).not.toContain(`\`${TRIVIAL_LABEL}\``);
+  });
+
+  it('attributes a trivial exemption without claiming machine authorship', () => {
+    const text = report({
+      verdict: at('trivial'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).not.toContain(`\`${BOT_LABEL}\``);
+  });
 });
 
 describe('main', () => {
@@ -362,6 +448,37 @@ describe('main', () => {
 
   it('reads labels serialised as plain strings', () => {
     expect(main({ env: { PR_BODY: '', PR_LABELS: '["trivial"]' }, log: silent })).toBe(0);
+  });
+
+  it('exits zero for a bot pull request labelled as GitHub serialises it', () => {
+    const log = makeLog();
+    const code = main({
+      env: {
+        PR_BODY: 'This PR contains the following updates:',
+        PR_LABELS: '[{"name":"dependencies"},{"name":"bot"}]',
+        PR_BASE_REF: 'main',
+        DEFAULT_BRANCH: 'main',
+      },
+      log: log.log,
+    });
+    expect(code).toBe(0);
+    expect(log.text()).toContain('machine-authored');
+  });
+
+  it('refuses the same bot pull request when the label is absent', () => {
+    const log = makeLog();
+    expect(
+      main({
+        env: {
+          PR_BODY: 'This PR contains the following updates:',
+          PR_LABELS: '[{"name":"dependencies"}]',
+          PR_BASE_REF: 'main',
+          DEFAULT_BRANCH: 'main',
+        },
+        log: log.log,
+      }),
+    ).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain('names no issue');
   });
 
   it('refuses rather than crashing when PR_LABELS is not JSON', () => {
