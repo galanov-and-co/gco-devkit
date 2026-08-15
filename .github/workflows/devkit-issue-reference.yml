@@ -1,0 +1,44 @@
+# Issue Reference
+#
+# Thin caller of the shared `gco-issue-reference.yml` reusable — gco-devkit gating its own
+# pull requests with the check it hosts. Until this file existed, devkit shipped the gate to
+# six repositories and was the one repository not subject to it.
+#
+# `devkit-`, NOT `gco-`. Per `devkit/rules/reusable-workflows.md` §4 the `gco-` prefix is
+# reserved for `workflow_call` reusables; devkit's own triggered workflows carry `devkit-`.
+# The prefix is also load-bearing beyond naming: `devkit-tag-actions.yml`'s
+# `on.push.paths` matches `.github/workflows/gco-*.yml`, so naming this caller `gco-*`
+# would force-move the moving `v1` tag on every edit to a file that is not part of the
+# published reusable surface (§7).
+#
+# THE JOB ID BELOW IS A CROSS-REPO CONTRACT. GitHub composes a reusable-caller check
+# context as `<caller job id> / <reusable job name>`. The job id is `issue-reference` and
+# the reusable's job is named `Issue Reference`, yielding `issue-reference / Issue
+# Reference` — the one context every portfolio repository's `main` ruleset requires.
+# Renaming either half silently un-requires the check while each ruleset still looks
+# correct.
+#
+# THE `types:` LIST IS LOAD-BEARING, AND ONLY A CALLER CAN DECLARE IT. `workflow_call`
+# cannot carry `on.pull_request.types`, so the list lives here. Without `edited`, adding the
+# missing `Closes` line never re-runs the check and the pull request stays blocked; without
+# `labeled` / `unlabeled`, the `trivial` escape can be applied and never take effect. A
+# check whose remedy does not re-trigger it is a check people route around.
+#
+# No `concurrency:` block: `gco-issue-reference.yml` declares its own, keyed on the
+# caller's `refs/pull/<n>/merge` (`devkit/rules/reusable-workflows.md` §8).
+
+name: Issue Reference
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  # Contract — see the header. `issue-reference` + `Issue Reference`.
+  issue-reference:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1
+    # No `secrets: inherit` — the reusable consumes no secret
+    # (`portfolio/rules/secrets.md` §4).
