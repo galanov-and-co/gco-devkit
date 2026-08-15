@@ -9,11 +9,13 @@
 #     issue-reference / Issue Reference
 #
 # so a caller's job id MUST be `issue-reference` and this job's `name:` MUST stay
-# `Issue Reference`. That is the TARGET rather than the current state — registration is
-# plan step 6.12, and until it runs no repository requires this string. Once registered,
-# renaming either half silently un-requires the check in all six repositories at once: the
-# ruleset then names a context nothing reports, and every pull request waits on it forever.
-# `tools/gh-repo-config/required-checks.json` carries the same warning for the same reason.
+# `Issue Reference`. This is the context every repository is to require — register it in a
+# repository only after observing it reported there, per
+# `portfolio/how-to/devops/protect-main.md`, and read the live set from
+# `tools/gh-repo-config/required-checks.json` rather than from this comment. Renaming either
+# half silently un-requires the check in every repository that has registered it: the ruleset
+# then names a context nothing reports, and every pull request waits on it forever.
+# `required-checks.json` carries the same warning for the same reason.
 #
 # THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
 # cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the

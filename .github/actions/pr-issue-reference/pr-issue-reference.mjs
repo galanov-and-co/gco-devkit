@@ -82,9 +82,14 @@ export const EXIT_REFUSED = 1;
 export const TRIVIAL_LABEL = 'trivial';
 
 /**
- * Exempts a machine-authored pull request. Applied by the bot itself at creation, never by
- * a human — see the header. Distinct from {@link TRIVIAL_LABEL} on purpose: the two record
- * different facts and must stay countable apart.
+ * Exempts a machine-authored pull request. Normally applied by the bot itself at creation,
+ * from the bot's own configuration; a human applies it only to backfill a pull request
+ * opened before that configuration existed. This check cannot tell the two apart — it reads
+ * the label and not its author — so misuse is caught in review, not here.
+ * `portfolio/rules/work-tracking.md` §6 is the authority on both.
+ *
+ * Distinct from {@link TRIVIAL_LABEL} on purpose: the two record different facts and must
+ * stay countable apart.
  */
 export const BOT_LABEL = 'bot';
 

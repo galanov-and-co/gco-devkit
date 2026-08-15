@@ -47,11 +47,11 @@ const WORKFLOW_TEMPLATES = path.join(PACKAGE_ROOT, 'templates/.github/workflows'
  * context as `<caller job id> / <reusable job name>`, so both halves are pinned: the
  * caller job id `issue-reference` and the reusable job name `Issue Reference`.
  *
- * This one string is what all six portfolio repositories are to require — the TARGET, not
- * yet the state: registration is plan step 6.12 and at the time of writing no repository
- * requires it (gco-portfolio requires the bare `Issue Reference` its repo-local workflow
- * still reports). Once registered, renaming either half silently un-requires the check in
- * every repository at once.
+ * This one string is the context every portfolio repository is to require. Which
+ * repositories have registered it is live config, recorded in
+ * `tools/gh-repo-config/required-checks.json` — never inferred from here. Renaming either
+ * half silently un-requires the check in every repository that has, which is why both
+ * halves are asserted below.
  */
 const CALLER_JOB_ID = 'issue-reference';
 const REUSABLE_JOB_NAME = 'Issue Reference';
