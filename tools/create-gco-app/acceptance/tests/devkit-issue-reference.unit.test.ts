@@ -599,6 +599,82 @@ describe('the reusable pins the context name and carries the script itself', () 
   });
 });
 
+// ── the configs that put the label there in the first place ─────────────────────
+
+/**
+ * The script is only half the mechanism. It exempts a pull request that ALREADY CARRIES
+ * the label, and nothing in it ever applies one — three configs do that, one per bot, each
+ * applying the label as the pull request is created (a labelling workflow reacting to
+ * `opened` would race the check's own `opened` run). Two of the three live in this
+ * repository and are read straight off `DEVKIT_ROOT`, in the same spirit as the reusable
+ * and caller shapes above. Dependabot's `labels:` is the third and is NOT assertable here:
+ * it lives in each consuming repository, out of devkit's reach.
+ *
+ * Measured before these rows existed: deleting `"bot"` from the Renovate preset, or
+ * `"extra-label"` from the release-please config, left this file green at 82 passed while
+ * every machine-authored pull request in the portfolio would have begun failing a REQUIRED
+ * check.
+ *
+ * The label name comes from the script's own exported constant, never a repeated literal:
+ * a rename that reached the script but not the configs must fail here, not in production.
+ */
+
+const RENOVATE_PRESET = path.join(DEVKIT_ROOT, 'configs/renovate/default.json');
+const RELEASE_PLEASE_CONFIG = path.join(
+  DEVKIT_ROOT,
+  '.github/release-please-config.json',
+);
+
+async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
+  return asRecord(JSON.parse(await readFile(file, 'utf8')) as unknown);
+}
+
+describe('the configs that apply the bot label at creation', () => {
+  it('the shared Renovate preset carries the label in its top-level `labels`', async () => {
+    const preset = await readJson(RENOVATE_PRESET);
+    const labels = Array.isArray(preset?.['labels']) ? preset['labels'].map(String) : [];
+
+    expect(
+      labels,
+      'every repository in the portfolio extends this preset — dropping the label here ' +
+        'makes every Renovate pull request fail the required `Issue Reference` check',
+    ).toContain(BOT_LABEL);
+  });
+
+  it('no packageRule sets `labels`, which would replace that list wholesale', async () => {
+    const preset = await readJson(RENOVATE_PRESET);
+    const rules = Array.isArray(preset?.['packageRules']) ? preset['packageRules'] : [];
+
+    // A mistyped path or a renamed key would otherwise let this row pass over nothing.
+    expect(rules, 'the preset declares no packageRules at all').not.toHaveLength(0);
+
+    const overriding = rules
+      .map((rule) => asRecord(rule))
+      .filter((rule) => rule?.['labels'] !== undefined)
+      .map((rule) => {
+        const description = rule?.['description'];
+        return typeof description === 'string' ? description : '(rule with no description)';
+      });
+
+    expect(
+      overriding,
+      "Renovate's `labels` is LAST-WINS, not merged: a packageRule setting it replaces " +
+        `the preset's list wholesale, dropping \`${BOT_LABEL}\` for every dependency that ` +
+        'rule matches. `addLabels` is the additive spelling — use that instead.',
+    ).toEqual([]);
+  });
+
+  it("devkit's own release-please config carries `extra-label` at the root", async () => {
+    const config = await readJson(RELEASE_PLEASE_CONFIG);
+
+    expect(
+      config?.['extra-label'],
+      'release-please applies this label as it opens the release pull request; without ' +
+        'it no release in this repository can satisfy the required check',
+    ).toBe(BOT_LABEL);
+  });
+});
+
 // ── the caller shape, which nothing at runtime can enforce ──────────────────────
 
 /**
