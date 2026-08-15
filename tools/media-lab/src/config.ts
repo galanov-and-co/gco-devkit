@@ -12,9 +12,13 @@
  * **A structurally invalid config refuses with `E_CONFIG_INVALID`** — contract
  * §1's row for "a `run.config.ts` loads but is not a structurally valid
  * `RunConfig` per §2", which covers no default export, a non-integer `order`, a
- * role outside the closed enum, `replicates: 0`, and a duplicated `arm.id` or
- * `subject.id`. The message names the offending field, and the duplicated id
- * where that is the cause.
+ * role outside the closed enum, `replicates: 0`, a duplicated `arm.id` or
+ * `subject.id`, and an `arm.id`, `subject.id` or `endpoint` over §2's 64-byte
+ * cap. The message names the offending field, and the duplicated id or the
+ * over-long value where that is the cause. It is deliberately **not** a
+ * thirteenth named code: §1's table is closed at twelve, and every one of these
+ * is the same fault — a config that loads but is not a structurally valid
+ * `RunConfig` per §2.
  *
  * `E_NO_STUDY` keeps its own, correct meaning here and nothing else: the
  * resolved directory carries no `run.config.ts` at all. An earlier draft reused
@@ -22,6 +26,7 @@
  * the remedy is to fix the config rather than to point `--study` elsewhere.
  */
 
+import { Buffer } from 'node:buffer';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -42,6 +47,38 @@ export const CONFIG_FILE_NAME = 'run.config.ts';
  * into a permanent cache miss.
  */
 export const FORBIDDEN_PARAM_KEY = 'output_format';
+
+/**
+ * Contract §2's cap on `arm.id`, `subject.id` and `endpoint`, refused at load
+ * with `E_CONFIG_INVALID`.
+ *
+ * **Why it exists is §6, not tidiness.** A manifest record is capped at 64 KB
+ * and a record that would exceed it is *reduced* — never elided, never
+ * truncated — by dropping `prompt`, `params` and `referenceHashes`, and §6
+ * declares that droppable list exhaustive. `endpoint`, `armId` and `subjectId`
+ * are the only remaining unbounded strings on the un-droppable side, so without
+ * a cap one pathological id yields a record that is irreducibly over the
+ * ceiling: nothing left to drop, and no behaviour defined for it. §6 says so
+ * outright — "a record that is irreducibly over 64 KB cannot arise, because §2
+ * caps `arm.id`, `subject.id` and `endpoint` at 64 characters each at config
+ * load". Making the state unreachable at the config boundary is the only answer
+ * §6 leaves available.
+ *
+ * **The measure is UTF-8 bytes, and that choice is load-bearing.** §2 says "64
+ * characters"; JavaScript offers three readings of that word and they disagree
+ * on astral-plane input — `'𝄞'.length` is 2 UTF-16 code units, one code point,
+ * and four UTF-8 bytes. Only the byte count is denominated in the same unit as
+ * the guarantee it is here to deliver: §6's ceiling is *bytes in a JSON record*.
+ * Under `.length` a 64-code-unit id can weigh 256 bytes — four times what a
+ * reader budgeting for the record would assume — and it would also refuse an id
+ * of 33 emoji that any human counts as 33 characters. Under a code-point
+ * measure the byte bound is given up entirely. For the ASCII ids and endpoints
+ * every real study writes, all three measures coincide exactly, so the choice
+ * costs nothing and buys the one case where it matters.
+ *
+ * The cap is not a threshold anyone may tune: §6's arithmetic depends on it.
+ */
+export const MAX_CONFIG_ID_BYTES = 64;
 
 /** The `run.config.ts` inside a resolved study directory. */
 export function runConfigPath(studyDir: string): string {
@@ -220,6 +257,62 @@ function requireUniqueIds(items: readonly { id: string }[], where: 'arms' | 'sub
   }
 }
 
+interface CappedString {
+  /** The string as the config wrote it. */
+  value: string;
+  /** Where it lives, in the config's own coordinates — e.g. `arms[2].endpoint`. */
+  where: string;
+}
+
+/**
+ * Refuses a string over contract §2's cap, naming the field, the value and the
+ * limit. See {@link MAX_CONFIG_ID_BYTES} for why the cap exists and why it is
+ * measured in UTF-8 bytes.
+ *
+ * The refusal prints the value in full rather than an elision. It is a terminal
+ * exit-3 message about a string the config author typed, and the whole remedy
+ * is to shorten *that* string — a message naming a field and a byte count but
+ * not the offending text makes the reader go and count characters by hand.
+ */
+function requireWithinCap(field: CappedString): void {
+  const bytes = Buffer.byteLength(field.value, 'utf8');
+  if (bytes <= MAX_CONFIG_ID_BYTES) return;
+
+  throw new MediaLabError(
+    'E_CONFIG_INVALID',
+    `${field.where} is '${field.value}', which is ${String(bytes)} UTF-8 bytes; contract §2 caps arm.id, subject.id and endpoint at ${String(MAX_CONFIG_ID_BYTES)}. The cap is what keeps a manifest record reducible: these three are the only unbounded strings §6 may not drop from a record over its 64 KB ceiling, so an unbounded id would produce a record with nothing left to drop and no defined behaviour.`,
+  );
+}
+
+/**
+ * Contract §2's 64-byte cap over the three strings it names, in config order.
+ *
+ * **It runs before the endpoint is looked up**, so an over-long *unknown*
+ * endpoint refuses with `E_CONFIG_INVALID` rather than `E_ENDPOINT_UNKNOWN`.
+ * Both statements are true of such a value, and the ordering picks which one
+ * the operator reads. `E_ENDPOINT_UNKNOWN` names a table and invites the author
+ * to look for a typo or a missing descriptor row — a remedy that cannot exist
+ * here, because no endpoint of that length may ever be added. The cap names an
+ * unconditional rule and the exact excess. It is also the check that needs
+ * nothing but the config, where the table lookup needs the descriptor set, and
+ * §2's other structural refusals all run before the table for the same reason.
+ *
+ * Nothing legitimate is masked by the ordering: the longest shipped descriptor
+ * id is well inside the cap, so no valid endpoint can reach this refusal — a
+ * property the test suite asserts against the descriptor table rather than
+ * assuming.
+ */
+function requireCappedStrings(config: RunConfig): void {
+  for (const [index, arm] of config.arms.entries()) {
+    requireWithinCap({ value: arm.id, where: `arms[${String(index)}].id` });
+    requireWithinCap({ value: arm.endpoint, where: `arms[${String(index)}].endpoint` });
+  }
+
+  for (const [index, subject] of config.subjects.entries()) {
+    requireWithinCap({ value: subject.id, where: `subjects[${String(index)}].id` });
+  }
+}
+
 /**
  * Runs contract §2's load-time checks over a whole config and returns it with
  * each arm's descriptor and cap resolved.
@@ -229,6 +322,12 @@ function requireUniqueIds(items: readonly { id: string }[], where: 'arms' | 'sub
  * all, and finding out at cell 47 is finding out too late.
  */
 export function validateRunConfig(config: RunConfig): ResolvedRunConfig {
+  // The cap first: it is a property of one field on its own, where uniqueness
+  // is a property of a pair and the descriptor lookup a property of the table.
+  // Both this and `requireUniqueIds` raise `E_CONFIG_INVALID`, so their relative
+  // order is not observable in the code — only in which message a config
+  // breaking both rules gets, and the narrower one is the more useful.
+  requireCappedStrings(config);
   requireUniqueIds(config.arms, 'arms');
   requireUniqueIds(config.subjects, 'subjects');
 

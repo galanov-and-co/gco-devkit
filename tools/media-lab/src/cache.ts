@@ -39,6 +39,7 @@ import {
 import path from 'node:path';
 
 import { MediaLabError, type NamedErrorCode } from './errors.js';
+import { assertFullWrite } from './internal.js';
 import type { OutputExt } from './types.js';
 
 /** The object store, relative to the study directory (contract §4). Flat and hash-named. */
@@ -237,16 +238,37 @@ export interface WriteObjectOptions extends ObjectRef {
  * `finally`, so cleanup on the failure path would cover the rare case and miss
  * the routine one.
  *
- * The write's returned byte count is asserted before the fsync
- * ({@link assertFullWrite}) — the discipline contract §6 already fixes for the
- * manifest writer, and the one truncation §5's predicate cannot see.
+ * The write's returned byte count is asserted before the fsync, with the
+ * shared {@link assertFullWrite} — the discipline contract §6 already fixes for
+ * the manifest writer, applied here to the object writer. It is the one
+ * truncation §5's predicate cannot see: POSIX permits `write(2)` to store fewer
+ * bytes than it was handed, and these objects are megabytes, so a truncated
+ * object still opens with the container's magic bytes and stays far above §5's
+ * 1024-byte floor. The predicate would certify it and the cache would serve it
+ * forever — the exact "served forever" failure the predicate exists to prevent,
+ * arriving through the one door it cannot see. That is the `consequence`
+ * sentence handed to the helper, which is per-caller precisely because what a
+ * truncation costs differs per file.
+ *
+ * The assertion runs **before** `fsyncSync` and therefore before the rename, so
+ * a short write leaves the truncated bytes confined to `out/.tmp/`, where the
+ * next `run`'s sweep removes them, and `out/objects/` never gains the file.
  *
  * Every failure this function can raise — the short write, a failing `fsync`, a
  * failing `rename` — is a **mid-run I/O fault**, which contract §1 rules is not
  * an exit-3 condition: it becomes that cell's `error` outcome (§9) and folds to
  * exit 1. So none of them is a `MediaLabError`, and the `renameSync` below is
  * deliberately left to throw node's own `EXDEV`/`ENOSPC` error rather than
- * being wrapped in one.
+ * being wrapped in one. {@link assertFullWrite} throws a plain `Error` for that
+ * same reason — a `MediaLabError` there would report the whole run as having
+ * refused to start on one cell's bad write, and would strip the other cells of
+ * the outcome the manifest exists to record. {@link assertServableExt} is a
+ * plain throw for the same reason.
+ *
+ * The **input** checks below ({@link checkReferenceInput},
+ * {@link checkTextInput}) are the other side of that line: they run before any
+ * call, on a precondition the operator can satisfy, and are genuine exit-3
+ * refusals under `E_INPUT_INVALID`.
  */
 export function writeObject(options: WriteObjectOptions): string {
   assertServableExt(options.ext);
@@ -258,7 +280,14 @@ export function writeObject(options: WriteObjectOptions): string {
 
   const handle = openSync(scratch, 'w');
   try {
-    assertFullWrite(writeSync(handle, options.bytes), options.bytes.byteLength, scratch);
+    assertFullWrite({
+      written: writeSync(handle, options.bytes),
+      expected: options.bytes.byteLength,
+      file: scratch,
+      consequence:
+        'A truncated object keeps its magic bytes and clears contract §5’s 1024-byte floor, ' +
+        'so the predicate would certify it and the cache would serve it forever.',
+    });
     fsyncSync(handle);
   } finally {
     closeSync(handle);
@@ -387,48 +416,6 @@ function readPrefix(file: string, length: number): Uint8Array {
 function signatureLength(ext: OutputExt): number {
   const magic: Uint8Array | undefined = MAGIC_BYTES[ext] as Uint8Array | undefined;
   return magic?.byteLength ?? 0;
-}
-
-/**
- * Asserts the write stored every byte it was given, and throws otherwise.
- *
- * POSIX permits `write(2)` to store fewer bytes than it was handed, and these
- * objects are megabytes. A short write is **silent and permanent**: the file
- * still opens with the container's magic bytes and stays far above §5's
- * 1024-byte floor, so the predicate would certify the truncated object and the
- * cache would serve it forever — the exact "served forever" failure the
- * predicate exists to prevent, arriving through the one door it cannot see.
- *
- * Contract §6 already fixes this discipline for the sibling manifest writer —
- * "the write asserts the returned byte count equals the buffer length and
- * throws on a short write" — and this is the same assertion on the object
- * writer. It runs **before** `fsyncSync` and therefore before the rename, so a
- * short write leaves the truncated bytes confined to `out/.tmp/`, where the
- * next `run`'s sweep removes them, and `out/objects/` never gains the file.
- *
- * **It is a plain `Error`, not a `MediaLabError`, and that is contract §1's
- * ruling — do not "upgrade" it.** §1: "A mid-run I/O fault is not an exit-3
- * condition. Exit 3 means *refused to start*. A short write, a failed rename or
- * a full disk during a cell is recorded as that cell's `error` outcome (§9) and
- * reaches the exit status through §1's ordinary fold, which is exit 1." A
- * `MediaLabError` here would report the whole run as having refused to start on
- * one cell's bad write, and would strip the other cells of the outcome the
- * manifest exists to record. {@link assertServableExt} and the `renameSync` in
- * {@link writeObject} are plain throws for the same reason.
- *
- * The **input** checks below ({@link checkReferenceInput},
- * {@link checkTextInput}) are the other side of that line: they run before any
- * call, on a precondition the operator can satisfy, and are genuine exit-3
- * refusals under `E_INPUT_INVALID`.
- */
-function assertFullWrite(written: number, expected: number, file: string): void {
-  if (written === expected) return;
-
-  throw new Error(
-    `short write to ${file}: stored ${String(written)} of ${String(expected)} bytes. ` +
-      'A truncated object keeps its magic bytes and clears contract §5’s 1024-byte floor, ' +
-      'so the predicate would certify it and the cache would serve it forever.',
-  );
 }
 
 /**

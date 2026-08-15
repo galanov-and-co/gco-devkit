@@ -387,14 +387,31 @@ describe('cache (contract §5)', () => {
 
       const shortWriting = await import('../src/cache.js');
 
-      expect(() =>
+      let thrown: unknown;
+      try {
         shortWriting.writeObject({
           studyDir,
           requestKey: KEY,
           ext: 'png',
           bytes: fakeObject('png', 40_000),
-        }),
-      ).toThrow(/short write/);
+        });
+      } catch (error) {
+        thrown = error;
+      }
+
+      // The message is asserted whole, not merely matched on "short write".
+      // `writeObject` now calls the *shared* assertion in `internal.ts`, which
+      // takes its `consequence` sentence from the caller — so this pins both
+      // halves: the shared prefix naming the file and the two byte counts (so
+      // the fault is findable), and the object writer's own consequence, which
+      // is what makes this the truncation §5's predicate cannot see.
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toBe(
+        `short write to ${partialPath({ studyDir, requestKey: KEY, ext: 'png' })}: ` +
+          'stored 64 of 40000 bytes. ' +
+          'A truncated object keeps its magic bytes and clears contract §5’s 1024-byte floor, ' +
+          'so the predicate would certify it and the cache would serve it forever.',
+      );
 
       // Nothing was renamed: the store never gains the truncated object, and
       // the predicate cannot be fooled by a file that is not there.

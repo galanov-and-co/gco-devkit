@@ -1,10 +1,31 @@
 /**
  * The shared type surface, transcribed from contract.md §8 (the descriptor and
- * the `Provider` seam), §2 (the role enum) and §6 (the manifest outcome).
+ * the `Provider` seam), §3 (the `runId` shape), §2 (the role enum) and §6 (the
+ * manifest outcome).
  *
  * The contract is normative: nothing here adds a field, renames one, or widens
  * an optionality the contract did not declare.
  */
+
+/**
+ * Contract §3's `runId` shape — `YYYYMMDD-HHMMSS-<6 lowercase hex>`, UTC.
+ *
+ * **Declared once, here, because both sides of §3 must agree on it.** `run.ts`
+ * generates a `runId` and names a run directory with it; `output.ts` decides
+ * which entries under `out/` are runs by testing this shape — it has to be a
+ * shape test rather than "every directory", since `out/` also holds
+ * `objects/`, `.tmp/` and `grades.jsonl`. Two copies of the regex were free to
+ * drift, and a drift is silent in the worst direction: the writer would create
+ * a run directory the reader declines to list, and that run's manifest would
+ * vanish from `readManifest`, `log`, `sheet` and §11's `Run:` trailers at once,
+ * with no error anywhere.
+ *
+ * It lives in this module rather than in either of them because the shape
+ * belongs to neither the writer nor the reader, and because `types.ts` imports
+ * nothing — so this home cannot create an import cycle whatever later imports
+ * what.
+ */
+export const RUN_ID_PATTERN = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 
 /**
  * A `YYYY-MM-DD` calendar date. Narrow enough to reject prose in a descriptor's
@@ -125,6 +146,23 @@ export interface ProviderRequest {
 /** One attempt against the provider — every attempt is returned, in order. */
 export interface Attempt {
   outcome: AttemptOutcome;
+  /**
+   * Did fal accept this request into the queue — did a `request_id` come back
+   * (contract §8)?
+   *
+   * It is the discriminator without which the contract contradicted itself. §9
+   * forbids re-submitting after an accepted submit, so a refusal arriving in a
+   * terminal status body is recorded once and must **not** count toward the
+   * refusal ceiling; an `Attempt` carrying only an outcome cannot tell that
+   * refusal from a submit-time 422. Without it a cell going
+   * `[submit-refused, submit-refused, body-refused]` was marked exhausted on a
+   * ceiling it never reached, and permanently skipped by every later run.
+   *
+   * It also settles which refusals were **billed** — an accepted request is
+   * paid for and an unaccepted one is not — which is what §6's "unknown cost"
+   * definition keys on.
+   */
+  accepted: boolean;
   /** Present only when `outcome` is `ok`. */
   bytes: Uint8Array | null;
   /** The `x-fal-billable-units` header value — UNITS, not currency. */

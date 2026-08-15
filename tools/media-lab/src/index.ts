@@ -14,16 +14,33 @@
  * **What is re-exported and what is not.** The barrel carries the pure
  * modules — the types and the role enum (contract §2's minimum), the error
  * vocabulary, the endpoint descriptors, the config shapes and loader, the key
- * derivation and the object cache. It deliberately does **not** re-export
- * `fal.ts`: the provider is the one module that talks to a vendor, and a study
- * importing a type should not be able to reach a network client through the
- * package's front door. Phase 3's CLI imports `./fal.js` directly.
+ * derivation, the object cache, and Phase 3's two artefact readers: `output.ts`
+ * (the manifest — §6 makes `readManifest()` "the only parser", and its record
+ * shape is what anything reading a study reads) and `grades.ts` (§7's
+ * `grades.jsonl`).
+ *
+ * It deliberately does **not** re-export the three modules that *act*:
+ *
+ * - `fal.ts` — the provider is the one module that talks to a vendor, and a
+ *   study importing a type should not be able to reach a network client through
+ *   the package's front door. Phase 3's CLI imports `./fal.js` directly.
+ * - `run.ts` — the runner statically imports `./fal.js` for the attempt
+ *   ceilings, so re-exporting it puts the vendor module in every consumer's
+ *   static graph by the back door, defeating the exclusion above. It also
+ *   reaches `node:child_process` to read the study's git sha. It is the thing
+ *   that spends money, not a shape a config author needs a name for.
+ * - `cli.ts` — a `bin` entry point, not a library module. It carries a shebang,
+ *   a top-level `if (isProcessEntry())` guard that runs on import, and static
+ *   imports of both `./run.js` and `./fal.js`. Putting a process entry point on
+ *   a type barrel would make `import type { RunConfig }` evaluate argv.
  *
  * Nothing here pulls a third-party package into a consumer's graph. `config.ts`
  * reaches `tsx` through a dynamic `import()` inside `loadRunConfig`, and
  * `fal.ts` — which is not re-exported at all — reaches `@fal-ai/client` the
  * same way, so the barrel's static graph is `node:` builtins only. A test over
- * the built output asserts it, rather than leaving the claim to this comment.
+ * the built output asserts it, rather than leaving the claim to this comment,
+ * and it is the test that decides the three exclusions above: an inclusion that
+ * drags `./fal.js` into the graph fails it.
  */
 export * from './types.js';
 export * from './errors.js';
@@ -32,3 +49,5 @@ export * from './env.js';
 export * from './config.js';
 export * from './key.js';
 export * from './cache.js';
+export * from './output.js';
+export * from './grades.js';

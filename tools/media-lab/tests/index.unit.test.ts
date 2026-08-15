@@ -19,12 +19,41 @@ const DIST = path.join(PACKAGE_ROOT, 'dist');
 const TSC = path.join(PACKAGE_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 
 /**
- * The seven modules `src/index.ts` re-exports with `export *`. Named here
+ * The nine modules `src/index.ts` re-exports with `export *`. Named here
  * rather than derived from the barrel's own source, so the tests below compare
  * the barrel against an independent list — deriving it from `index.js` would
  * make a missing `export *` line invisible.
  */
-const BARREL_MODULES = ['types', 'errors', 'endpoints', 'env', 'config', 'key', 'cache'] as const;
+const BARREL_MODULES = [
+  'types',
+  'errors',
+  'endpoints',
+  'env',
+  'config',
+  'key',
+  'cache',
+  'output',
+  'grades',
+] as const;
+
+/**
+ * Modules the package ships and the barrel deliberately does **not**
+ * re-export, each with a name that would appear on the front door if it did.
+ *
+ * They are the three modules that *act* rather than describe: the vendor
+ * client, the runner that statically imports it, and the `bin` entry point that
+ * statically imports both. The assertion below is the policy stated as a test,
+ * so a later `export *` line has to argue with a failing case rather than with
+ * a comment.
+ */
+const EXCLUDED_MODULE_NAMES = [
+  // fal.ts — the one module that talks to a vendor.
+  'createFalProvider',
+  // run.ts — the thing that spends money; reaches ./fal.js statically.
+  'run',
+  // cli.ts — a process entry point with a shebang and a top-level entry guard.
+  'main',
+] as const;
 
 /**
  * Modules the barrel reaches transitively but does not re-export — shared
@@ -193,14 +222,14 @@ describe('the built type barrel', () => {
   });
 
   /**
-   * Step 2.8 replaced Phase 1's *named* re-exports with seven `export *`, and
+   * Step 2.8 replaced Phase 1's *named* re-exports with `export *`, and
    * an **ambiguous** name is silently dropped by the runtime — no error, no
    * warning, and the name simply stops being on the package's front door. Only
    * `RunConfig` is protected by the sibling-checkout `tsc` test below; the
-   * other 76 names are not. Comparing the barrel's export-name set against the
-   * union of the seven modules' is what makes a drop a test failure.
+   * other names are not. Comparing the barrel's export-name set against the
+   * union of the nine modules' is what makes a drop a test failure.
    */
-  it('re-exports every runtime name the seven modules declare', () => {
+  it('re-exports every runtime name the nine modules declare', () => {
     const [barrelNames, ...moduleNames] = runtimeExportNames([
       path.join(DIST, 'index.js'),
       ...BARREL_MODULES.map((module) => path.join(DIST, `${module}.js`)),
@@ -259,7 +288,7 @@ describe('the built type barrel', () => {
    * TS2308 instead — a different signal, on a different surface, which is why
    * both comparisons are made.
    */
-  it('declares every type the seven modules export', () => {
+  it('declares every type the nine modules export', () => {
     const byModule = declaredExportNames();
     const barrel = new Set(byModule.get('index') ?? []);
 
@@ -291,6 +320,39 @@ describe('the built type barrel', () => {
     );
     // The probe really traversed the graph rather than reporting an empty one.
     expect(specifiers.some((s) => s.startsWith('node:'))).toBe(true);
+  });
+
+  /**
+   * The exclusion half of the policy, stated as a test.
+   *
+   * The set-equality assertions above pin what the barrel *does* carry, and the
+   * graph assertion catches an inclusion that drags a **bare** specifier in.
+   * Neither catches the case that actually matters here: `run.ts` and `cli.ts`
+   * reach `@fal-ai/client` through `./fal.js`, whose vendor import is *dynamic*
+   * and inside a function — so a barrel re-exporting either would still show a
+   * `node:`-only graph, while putting the provider module, the runner and a
+   * process entry point on the package's front door.
+   *
+   * Asserting the three names are absent says the thing the doc comment says,
+   * in a form a later `export *` line has to argue with.
+   */
+  it('does not re-export the provider, the runner or the CLI entry point', () => {
+    const [barrelNames] = runtimeExportNames([path.join(DIST, 'index.js')]);
+    const barrel = new Set(barrelNames);
+
+    expect(EXCLUDED_MODULE_NAMES.filter((name) => barrel.has(name))).toStrictEqual([]);
+
+    // The guard on the guard: those three names really are exported by the
+    // modules they belong to, so their absence above is an exclusion rather
+    // than a typo that would pass whatever the barrel did.
+    const [fal, runner, cli] = runtimeExportNames([
+      path.join(DIST, 'fal.js'),
+      path.join(DIST, 'run.js'),
+      path.join(DIST, 'cli.js'),
+    ]);
+    expect(fal).toContain('createFalProvider');
+    expect(runner).toContain('run');
+    expect(cli).toContain('main');
   });
 
   /**

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import {
   validateRunConfig,
 } from '../src/config.js';
 import type { ArmConfig, RunConfig, SubjectConfig } from '../src/config.js';
+import { ENDPOINT_DESCRIPTORS } from '../src/endpoints.js';
 import { ExitCode, isMediaLabError } from '../src/errors.js';
 import type { MediaLabError } from '../src/errors.js';
 import { REFERENCE_ROLES } from '../src/types.js';
@@ -307,6 +309,136 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
 
     expect(resolved.arms.map((a) => a.arm.id)).toEqual(['X', 'Y']);
     expect(resolved.config.subjects.map((s) => s.id)).toEqual(['X', 'Y']);
+  });
+
+  /**
+   * Contract §2's 64-character cap on `arm.id`, `subject.id` and `endpoint`,
+   * refused at load with `E_CONFIG_INVALID`. §6 is the reason it exists: those
+   * three are the only unbounded strings §6 declares un-droppable from a
+   * manifest record, so without the cap a pathological id produces a record
+   * that is over 64 KB with nothing left to drop and no defined behaviour.
+   *
+   * The measure is **UTF-8 bytes**, because §6's constraint is bytes in a JSON
+   * record. The boundary cases below are ASCII, where bytes, code points and
+   * UTF-16 code units all coincide; the astral cases at the end are the ones
+   * that tell the three apart.
+   */
+  const CAP = 64;
+  /** A single astral code point: 1 code point, 2 UTF-16 code units, 4 UTF-8 bytes. */
+  const ASTRAL = '𝄞';
+
+  it.each([63, 64])('accepts an arm.id of %i characters', (length) => {
+    const id = 'a'.repeat(length);
+
+    const resolved = validateRunConfig(config({ arms: [arm({ id })] }));
+
+    expect(resolved.arms[0]?.arm.id).toBe(id);
+  });
+
+  it.each([63, 64])('accepts a subject.id of %i characters', (length) => {
+    const id = 's'.repeat(length);
+
+    const resolved = validateRunConfig(config({ subjects: [subject({ id })] }));
+
+    expect(resolved.config.subjects[0]?.id).toBe(id);
+  });
+
+  it.each([63, 64])('does not apply the cap to an endpoint of %i characters', (length) => {
+    // No descriptor is anywhere near the cap, so a within-cap endpoint cannot
+    // be a *valid* one — what this pins is that the cap stays silent below the
+    // limit and the endpoint table is what answers instead.
+    const endpoint = `openai/${'e'.repeat(length - 'openai/'.length)}`;
+    expect(endpoint).toHaveLength(length);
+
+    const error = refusal(() => validateRunConfig(config({ arms: [arm({ endpoint })] })));
+
+    expect(error.code).toBe('E_ENDPOINT_UNKNOWN');
+  });
+
+  it('refuses an arm.id of 65 characters with E_CONFIG_INVALID, naming the field, the id and the limit', () => {
+    const id = 'a'.repeat(CAP + 1);
+
+    const error = refusal(() => validateRunConfig(config({ arms: [arm({ id })] })));
+
+    expect(error.code).toBe('E_CONFIG_INVALID');
+    expect(error.exitCode).toBe(ExitCode.Refused);
+    expect(error.message).toContain('arms[0].id');
+    expect(error.message).toContain(id);
+    expect(error.message).toContain('64');
+  });
+
+  it('refuses a subject.id of 65 characters with E_CONFIG_INVALID, naming the field, the id and the limit', () => {
+    const id = 's'.repeat(CAP + 1);
+
+    const error = refusal(() => validateRunConfig(config({ subjects: [subject({ id })] })));
+
+    expect(error.code).toBe('E_CONFIG_INVALID');
+    expect(error.exitCode).toBe(ExitCode.Refused);
+    expect(error.message).toContain('subjects[0].id');
+    expect(error.message).toContain(id);
+    expect(error.message).toContain('64');
+  });
+
+  it('refuses an endpoint of 65 characters with E_CONFIG_INVALID rather than E_ENDPOINT_UNKNOWN', () => {
+    // The ordering is deliberate and this is the case that fixes it. Both
+    // refusals are true of an over-long unknown endpoint, but only one is
+    // actionable: `E_ENDPOINT_UNKNOWN` sends the author looking for a typo or a
+    // missing descriptor row, when no endpoint of this length can ever be
+    // added. The cap is also decidable from the config alone, without a table.
+    const endpoint = `openai/${'e'.repeat(CAP + 1 - 'openai/'.length)}`;
+    expect(endpoint).toHaveLength(CAP + 1);
+
+    const error = refusal(() => validateRunConfig(config({ arms: [arm({ endpoint })] })));
+
+    expect(error.code).toBe('E_CONFIG_INVALID');
+    expect(error.exitCode).toBe(ExitCode.Refused);
+    expect(error.message).toContain('arms[0].endpoint');
+    expect(error.message).toContain(endpoint);
+    expect(error.message).toContain('64');
+  });
+
+  it('names the offending arm rather than the first, so a long id deep in the list is findable', () => {
+    const id = 'z'.repeat(CAP + 1);
+
+    const error = refusal(() =>
+      validateRunConfig(config({ arms: [arm({ id: 'A1' }), arm({ id: 'A2' }), arm({ id })] })),
+    );
+
+    expect(error.code).toBe('E_CONFIG_INVALID');
+    expect(error.message).toContain('arms[2].id');
+    expect(error.message).toContain(id);
+  });
+
+  it('leaves every shipped descriptor id within the cap, so the cap can never refuse a valid endpoint', () => {
+    for (const descriptor of ENDPOINT_DESCRIPTORS) {
+      expect(Buffer.byteLength(descriptor.id, 'utf8')).toBeLessThanOrEqual(CAP);
+    }
+  });
+
+  it('accepts an astral id of 64 UTF-8 bytes', () => {
+    // 16 astral code points = 64 UTF-8 bytes: at the cap exactly, and accepted.
+    const id = ASTRAL.repeat(16);
+    expect(Buffer.byteLength(id, 'utf8')).toBe(CAP);
+
+    const resolved = validateRunConfig(config({ arms: [arm({ id })] }));
+
+    expect(resolved.arms[0]?.arm.id).toBe(id);
+  });
+
+  it('refuses an astral id of 68 UTF-8 bytes, which both other candidate measures would accept', () => {
+    // 17 astral code points: 68 UTF-8 bytes (over), 17 code points (under), 34
+    // UTF-16 code units (under). Only a byte measure refuses it, and bytes are
+    // what §6's 64 KB record budget is denominated in — this test is what makes
+    // the choice of measure load-bearing rather than incidental.
+    const id = ASTRAL.repeat(17);
+    expect([...id]).toHaveLength(17);
+    expect(id).toHaveLength(34);
+    expect(Buffer.byteLength(id, 'utf8')).toBe(68);
+
+    const error = refusal(() => validateRunConfig(config({ subjects: [subject({ id })] })));
+
+    expect(error.code).toBe('E_CONFIG_INVALID');
+    expect(error.message).toContain('68');
   });
 
   it('checks every arm and every subject, not just the first pair', () => {

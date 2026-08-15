@@ -217,13 +217,23 @@ function isContentPolicyRefusal(body: unknown): boolean {
 /**
  * Contract §9: a key whose refusal ceiling was reached records
  * `refusalExhausted: true`, and later runs skip it unless `--retry-refused` is
- * passed. Under amended contract §1 a ceiling is reached on a **total** count
- * within the cell, not a consecutive run — so a mixed
- * refused/error/refused/error/refused sequence has reached it.
+ * passed.
  *
- * (Contract §8 still says "consecutive" here. That wording is stale against
- * §1's amendment and §9's "ceiling was reached"; the total reading is
- * implemented and the conflict is reported rather than chosen silently.)
+ * Amended contract §8 states the rule in full: the flag is set "only when the
+ * attempts array holds the full refusal count of refusals with
+ * `accepted: false` — a total for the cell, not a consecutive run, matching
+ * §1's ladder rule". Both halves are load-bearing:
+ *
+ * - **A total, not a consecutive run.** A mixed
+ *   refused/error/refused/error/refused sequence has reached the ceiling. §8's
+ *   earlier "consecutive" wording is gone, so nothing here is in conflict any
+ *   more; §1's ladder rule and §9's "ceiling was reached" agree with it.
+ * - **Only unaccepted refusals count.** §9 forbids re-submitting once fal has
+ *   returned a `request_id`, so a refusal arriving in a terminal status body is
+ *   recorded once and cannot be re-attempted — counting it would mark a cell
+ *   exhausted on a ceiling it never reached and skip it permanently on every
+ *   later run. `[submit-refused, submit-refused, body-refused]` is therefore
+ *   **not** exhausted; three submit-time refusals are.
  *
  * The budget guard is preserved and is the reason this counts rather than
  * merely tests the length: `submit` returning early on an exhausted budget
@@ -235,7 +245,10 @@ function isContentPolicyRefusal(body: unknown): boolean {
  * runner in Phase 3.
  */
 export function isRefusalExhausted(result: ProviderResult): boolean {
-  return countOutcome(result.attempts, 'refused') >= ATTEMPT_CEILINGS.refused;
+  const unaccepted = result.attempts.filter(
+    (attempt) => attempt.outcome === 'refused' && !attempt.accepted,
+  );
+  return unaccepted.length >= ATTEMPT_CEILINGS.refused;
 }
 
 /** Every attempt of one class within the cell — a total, never a trailing run. */
@@ -283,6 +296,17 @@ function outputUrl(output: unknown): string | null {
 
 interface ExchangeState {
   billableUnits: number | null;
+  /**
+   * Contract §8's `Attempt.accepted`: did fal accept this request into the
+   * queue — did a `request_id` come back? It is tracked on the exchange rather
+   * than derived from the failure at the end, because that is where the fact
+   * actually is: it flips exactly once, when the submit response comes back
+   * `ok`, and every step after that runs with it already true. Deriving it
+   * afterwards would have to guess for a throw that is not an `AttemptFailure`,
+   * and a wrong guess either double-counts a billed refusal against the ceiling
+   * or reports a paid attempt as free (contract §6).
+   */
+  accepted: boolean;
 }
 
 /** Records the last non-null `x-fal-billable-units` across the whole exchange. */
@@ -371,7 +395,19 @@ function isReportedValue(value: unknown): boolean {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-/** The queue URLs for one endpoint id, used only when a response omits them. */
+/**
+ * The queue URLs for one endpoint id, used only when a response omits them.
+ *
+ * A `requestId` of `''` — a 2xx submit carrying neither a body `request_id` nor
+ * an `x-fal-request-id` header — yields `…/requests//status`, a URL that cannot
+ * resolve. That is deliberate and **not** silent: the poll fails, the bounded
+ * collection ladder exhausts, and the attempt is recorded `error` with
+ * `accepted: true`, so the generation stays visible as billed and is never
+ * re-submitted. Whether that case should instead be a loud, named failure is a
+ * contract §8 gap — §8 defines no behaviour for a submit fal accepted without
+ * naming, and §1's exit-code table is closed at twelve — so it is reported to
+ * the maintainer rather than decided here.
+ */
 export function deriveQueueUrls(
   endpointId: string,
   requestId: string,
@@ -485,6 +521,36 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       state,
       phase: 'generation',
     });
+    // The queue took it: `call` only returns on a 2xx, and a 2xx submit is fal
+    // accepting the request into the queue. From here on the generation is
+    // billed, so every attempt this exchange ends in — an `ok`, a refusal
+    // reported in a terminal status body, an exhausted collection ladder — is
+    // `accepted: true` (contract §8, §9's "the submit was accepted and billed").
+    //
+    // **The flip is the 2xx, deliberately, and not the presence of a
+    // `request_id`.** Contract §8 glosses `accepted` as "a `request_id` came
+    // back" while §9 states the operative fact — a generation "is paid for the
+    // moment fal accepts it and returns a `request_id`". Where a 2xx carries no
+    // id in the body and no `x-fal-request-id` header, the gloss and the moment
+    // come apart, and this line follows the moment: fal accepted it, so it is
+    // billed. §8's parenthetical describes the normal case rather than setting
+    // an independent test.
+    //
+    // It is also the safe direction on **both** consequences, which is why it
+    // is not merely a defensible reading:
+    //
+    // - *On the ceiling.* `true` keeps the attempt out of
+    //   `isRefusalExhausted`, so the worst case is one extra re-attempt on the
+    //   next run. `false` would let it count, risking exactly the permanent-skip
+    //   defect the amendment exists to close.
+    // - *On the money.* `true` records the row as billed with an unknown cost
+    //   (contract §6). `false` would report a possibly-billed generation as
+    //   free — the failure §6 names, in the number a maintainer decides the
+    //   next experiment on.
+    //
+    // Over-reporting uncertainty is the correct bias in both directions here.
+    // A test pins this; do not "simplify" it to a `request_id` check.
+    state.accepted = true;
 
     const submitBody = (submit.body ?? {}) as Record<string, unknown>;
     const requestId =
@@ -589,12 +655,16 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     terminate: boolean;
   }> {
     const started = now();
-    const state: ExchangeState = { billableUnits: null };
+    const state: ExchangeState = { billableUnits: null, accepted: false };
     try {
       const bytes = await runExchange(req, state);
       return {
         attempt: {
           outcome: 'ok',
+          // Always true here — an `ok` is only reachable past an accepted
+          // submit — and read from the state rather than written as a literal,
+          // so the two paths cannot disagree about what `accepted` means.
+          accepted: state.accepted,
           bytes,
           billableUnits: state.billableUnits,
           ms: now() - started,
@@ -607,6 +677,11 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       return {
         attempt: {
           outcome: failure?.outcome ?? 'error',
+          // False for a submit-time 422, 429, 500 or transport failure —
+          // nothing was queued and nothing was billed. True for every failure
+          // past the submit, including a refusal the queue reports inside a
+          // terminal status body, which §8 keeps out of the refusal ceiling.
+          accepted: state.accepted,
           bytes: null,
           billableUnits: state.billableUnits,
           ms: now() - started,
