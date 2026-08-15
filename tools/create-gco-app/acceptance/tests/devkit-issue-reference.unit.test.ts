@@ -45,9 +45,13 @@ const WORKFLOW_TEMPLATES = path.join(PACKAGE_ROOT, 'templates/.github/workflows'
 /**
  * The required status-check context, in full. GitHub composes a reusable-caller check's
  * context as `<caller job id> / <reusable job name>`, so both halves are pinned: the
- * caller job id `issue-reference` and the reusable job name `Issue Reference`. All six
- * portfolio repositories require this one string, and renaming either half silently
- * un-requires the check everywhere at once.
+ * caller job id `issue-reference` and the reusable job name `Issue Reference`.
+ *
+ * This one string is what all six portfolio repositories are to require — the TARGET, not
+ * yet the state: registration is plan step 6.12 and at the time of writing no repository
+ * requires it (gco-portfolio requires the bare `Issue Reference` its repo-local workflow
+ * still reports). Once registered, renaming either half silently un-requires the check in
+ * every repository at once.
  */
 const CALLER_JOB_ID = 'issue-reference';
 const REUSABLE_JOB_NAME = 'Issue Reference';

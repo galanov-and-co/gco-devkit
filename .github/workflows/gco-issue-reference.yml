@@ -3,16 +3,17 @@
 # `portfolio/rules/work-tracking.md` §6 carries the accepted forms.
 #
 # THE CONTEXT NAME IS PINNED AND MUST NOT MOVE. A caller reports this check as
-# `<caller job id> / <this job's name>`. Every portfolio repository requires the SAME
+# `<caller job id> / <this job's name>`. Every portfolio repository is to require the SAME
 # context string on `main`:
 #
 #     issue-reference / Issue Reference
 #
 # so a caller's job id MUST be `issue-reference` and this job's `name:` MUST stay
-# `Issue Reference`. Renaming either half silently un-requires the check in all six
-# repositories at once: the ruleset then names a context nothing reports, and every pull
-# request waits on it forever. `tools/gh-repo-config/required-checks.json` carries the
-# same warning for the same reason.
+# `Issue Reference`. That is the TARGET rather than the current state — registration is
+# plan step 6.12, and until it runs no repository requires this string. Once registered,
+# renaming either half silently un-requires the check in all six repositories at once: the
+# ruleset then names a context nothing reports, and every pull request waits on it forever.
+# `tools/gh-repo-config/required-checks.json` carries the same warning for the same reason.
 #
 # THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
 # cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the
