@@ -6,7 +6,12 @@
     "silently un-requires the check: the ruleset would then name a context nothing ever reports, and every",
     "PR would wait on it forever. Both halves are pinned in gco-secret-scan.yml and in each caller.",
     "",
-    "ONLY the secret-scan context is required, anywhere. Not Semgrep, not OSV. Each exclusion is measured:",
+    "`Issue Reference` is required in gco-portfolio only. It is a repo-local workflow there, not a reusable",
+    "caller, so its context is the bare job name with no `<caller job id> / ` prefix. Converting it to a",
+    "gco-devkit reusable renames the context to '<caller job id> / Issue Reference' and silently un-requires",
+    "it: the conversion must change this file in the same change.",
+    "",
+    "Beyond that, ONLY the secret-scan context is required. Not Semgrep, not OSV. Each exclusion is measured:",
     "  - gco-iam's scan:semgrep is a fail-open wrapper — `pnpm scan:semgrep does-not-exist/` exits 0 with",
     "    paths.scanned: []. It is green today, but a required check must never be able to report green",
     "    having scanned nothing.",
@@ -31,7 +36,7 @@
     "gco-wiki": ["secret-scan / Secret Scan"],
     "gco-iam": ["secret-scan / Secret Scan"],
     "gco-infra": ["secret-scan / Secret Scan"],
-    "gco-portfolio": ["secret-scan / Secret Scan"],
+    "gco-portfolio": ["secret-scan / Secret Scan", "Issue Reference"],
     "nightale": []
   }
 }
