@@ -88,6 +88,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
+  // Not credential-bearing — `contents: read`, no secret — but it reads
+  // attacker-controlled pull request metadata on every fork PR, in a job that is a
+  // required merge gate in six repositories. Hosted by that exclusion.
+  "gco-issue-reference.yml#issue-reference",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-wiki/.github/workflows/ci.yml#validate",
@@ -228,7 +232,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(54);
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(55);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -254,9 +258,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(lighthouse?.route).toBe("HOSTED");
   });
 
-  it("all 26 reusables expose no runner-selection input", async () => {
+  it("all 27 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(26);
+    expect(files).toHaveLength(27);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(
@@ -323,6 +327,10 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-cleanup-storage.yml",
     // One doctor run per repository.
     "gco-doctor.yml",
+    // One issue-reference check per pull request. There is no input to vary and no
+    // matrix, so a caller cannot invoke it twice in a run; inside the called workflow
+    // `github.ref` is the caller's `refs/pull/<n>/merge`, already unique per pull request.
+    "gco-issue-reference.yml",
     // One dependency scan per repository — the whole lockfile set, not a per-path call.
     "gco-osv-scan.yml",
     // One release-please run per repository.
@@ -336,7 +344,7 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-secret-scan.yml",
   ];
 
-  it("all 26 declare a concurrency block", async () => {
+  it("all 27 declare a concurrency block", async () => {
     const missing: string[] = [];
     for (const file of await workflowFiles("gco-")) {
       const doc = await readWorkflow(file);

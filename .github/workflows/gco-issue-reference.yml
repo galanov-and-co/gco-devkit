@@ -1,0 +1,87 @@
+# The third enforcement point of the work-tracking model, and the only one that was ever
+# prose: every pull request names the issue it belongs to, or declares itself trivial.
+# `portfolio/rules/work-tracking.md` §6 carries the accepted forms.
+#
+# THE CONTEXT NAME IS PINNED AND MUST NOT MOVE. A caller reports this check as
+# `<caller job id> / <this job's name>`. Every portfolio repository requires the SAME
+# context string on `main`:
+#
+#     issue-reference / Issue Reference
+#
+# so a caller's job id MUST be `issue-reference` and this job's `name:` MUST stay
+# `Issue Reference`. Renaming either half silently un-requires the check in all six
+# repositories at once: the ruleset then names a context nothing reports, and every pull
+# request waits on it forever. `tools/gh-repo-config/required-checks.json` carries the
+# same warning for the same reason.
+#
+# THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
+# cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the
+# missing `Closes` line never re-runs the check and the pull request stays blocked;
+# without `labeled` / `unlabeled`, the `trivial` escape can be applied and never take
+# effect. A check whose remedy does not re-trigger it is a check people route around. The
+# required caller shape — copy it verbatim:
+#
+#     on:
+#       pull_request:
+#         types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+#     permissions:
+#       contents: read
+#     jobs:
+#       issue-reference:
+#         uses: galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1
+#
+# `devkit-issue-reference.unit.test.ts` holds every caller it can reach to that shape.
+#
+# THE CHECK SCRIPT TRAVELS WITH THIS WORKFLOW, in the `pr-issue-reference` composite
+# action, and this job runs NO `actions/checkout`. A repo-local script would be checked out
+# from the pull request's own head, so a pull request editing the check would be graded by
+# its own edit — the defect this arrangement exists to close.
+
+name: Issue Reference
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# §8. `github.ref` inside a called workflow is the CALLER's ref, which on a pull request is
+# `refs/pull/<n>/merge` — already unique per pull request. No caller can invoke this twice
+# in one run: there is no matrix and no input to vary, so one pull request means one call.
+concurrency:
+  group: gco-issue-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  issue-reference:
+    # PINNED — see the header. Half of the required context string.
+    name: Issue Reference
+    # runner-class: Hosted. Excluded from the fleet not for credentials — it consumes no
+    # secret and the block above grants `contents: read` only — but because it reads
+    # attacker-controlled pull request metadata on every fork pull request, in a job that
+    # is a required merge gate in six repositories.
+    runs-on: ubuntu-latest
+    # A required check that HANGS blocks the merge as effectively as a failing one, with
+    # none of the signal. This job installs Node and runs one dependency-free script
+    # against a string; five minutes is already generous.
+    timeout-minutes: 5
+    steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      - name: Record runner identity
+        # This job never checks anything out, so there is no repository directory to run
+        # in; `github.workspace` is created by the runner and always exists.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # Pinned to `@v1`, exactly as a foreign caller would reference it. Resolved by GitHub
+      # out of gco-devkit at that tag, never out of the pull request under test.
+      - name: Assert the pull request names an issue
+        uses: galanov-and-co/gco-devkit/.github/actions/pr-issue-reference@v1

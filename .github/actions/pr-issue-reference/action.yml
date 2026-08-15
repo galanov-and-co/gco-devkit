@@ -1,0 +1,59 @@
+name: 'PR Issue Reference'
+description: >-
+  Assert that a pull request names the issue it belongs to — a closing keyword, a `Refs`,
+  or the `trivial` label. Carries the check script itself, so the pull request being judged
+  cannot supply it.
+
+# WHY A COMPOSITE ACTION AND NOT A STEP IN THE REUSABLE. A reusable workflow cannot read
+# the files that sit beside it in its own repository; a composite action can, through
+# `$GITHUB_ACTION_PATH`. GitHub resolves this directory out of `galanov-and-co/gco-devkit`
+# at the ref its caller pins and unpacks it under `_actions/`, so the script is never taken
+# from the pull request's tree. That is what makes the check un-self-approvable: the
+# reusable runs no `actions/checkout`, so the pull request's own files are not on disk at
+# all.
+#
+# NO INPUTS ON PURPOSE. The pull request body and labels are attacker-controlled on a fork
+# pull request, and threading them through `inputs:` would put them in a caller-authored
+# expression — one caller spelling it into a `run:` block reintroduces script injection in
+# a repository nobody is looking at. The action reads them itself, straight from
+# `github.event`, into the step environment. A caller therefore cannot get this wrong.
+
+runs:
+  using: composite
+  steps:
+    # `github.event.pull_request` is populated by exactly one event. Called from anything
+    # else the check would read an empty body, find no reference and refuse — a confusing
+    # failure that looks like a defect in the pull request. `pull_request_target` is
+    # refused as well, and deliberately: it runs against the BASE ref with a token the
+    # fork can influence the inputs of, and nothing here needs it.
+    - name: Refuse an event this check cannot read
+      if: github.event_name != 'pull_request'
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        echo "::error title=Issue Reference::this action reads github.event.pull_request and must be called from a workflow triggered by \`pull_request\`; this run's event was \`${EVENT_NAME}\`"
+        exit 1
+
+    # Pinned rather than left to whatever the image ships, per cicd.md §5, and matched to
+    # the `engines.node` floor gco-devkit declares.
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 26.5.0
+
+    # The script is dependency-free by construction (`node:` builtins only), so there is
+    # no install step to fail and no lockfile to resolve.
+    #
+    # EVERY VALUE REACHES IT THROUGH `env:`. `$GITHUB_ACTION_PATH` is expanded by the
+    # shell, not by the workflow templating engine, so no `${{ }}` appears inside the
+    # `run:` body at all — which is the property that makes an attacker-controlled body
+    # inert here.
+    - name: Assert the pull request names an issue
+      shell: bash
+      env:
+        PR_BODY: ${{ github.event.pull_request.body }}
+        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: node "${GITHUB_ACTION_PATH}/pr-issue-reference.mjs"

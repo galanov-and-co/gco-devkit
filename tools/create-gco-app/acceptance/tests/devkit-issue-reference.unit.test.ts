@@ -1,0 +1,652 @@
+/**
+ * UNIT — the `Issue Reference` required check: the script's own logic, the shape of the
+ * reusable and composite action that deliver it, and the caller shape that pins its
+ * context name.
+ *
+ * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or
+ * reads a scaffold. Every assertion either reads `DEVKIT_ROOT` — devkit's own
+ * `.github/**` — or exercises the check script against an inlined string. Per
+ * `devkit/how-to/update-acceptance-suite.md`, a test that never reads a generated scaffold
+ * belongs in a `*.unit.test.ts`, where the default `pnpm test` gates it on every PR.
+ *
+ * `harness/devkit-root.js` is imported DIRECTLY, never through `harness/index.js`: the
+ * barrel pulls `capabilities`, `shared-scaffolds` and `live-stack` into the default
+ * `pnpm test` graph, under a run that declares no `GCO_ACCEPTANCE_CAPS`.
+ *
+ * WHY THE SCRIPT'S OWN TESTS LIVE HERE. The script moved into gco-devkit so that the pull
+ * request being judged cannot supply it (plan step 6.12(c)). A moved script whose tests
+ * stayed behind is an untested required merge gate in six repositories, so the whole suite
+ * moved with it — ported from `gco-portfolio`'s `tests/pr-issue-reference.test.mjs`, which
+ * is deleted when that repository converts to a thin caller. Two copies of this script
+ * with one copy of its tests is exactly the drift class this portfolio tracks.
+ *
+ * The script is loaded through a computed `import()` rather than a static specifier: it is
+ * a dependency-free `.mjs` that deliberately sits outside every package's TypeScript
+ * graph, and giving it a `.d.ts` would put a build artefact between a required check and
+ * the code it runs.
+ */
+
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { parse as parseYaml } from 'yaml';
+import { describe, expect, it } from 'vitest';
+
+import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
+import { asRecord } from '../harness/reusable-contract.js';
+
+const ACTION_DIR = path.join(DEVKIT_ROOT, '.github/actions/pr-issue-reference');
+const SCRIPT = path.join(ACTION_DIR, 'pr-issue-reference.mjs');
+const REUSABLE = path.join(DEVKIT_ROOT, '.github/workflows/gco-issue-reference.yml');
+const WORKFLOWS = path.join(DEVKIT_ROOT, '.github/workflows');
+const WORKFLOW_TEMPLATES = path.join(PACKAGE_ROOT, 'templates/.github/workflows');
+
+/**
+ * The required status-check context, in full. GitHub composes a reusable-caller check's
+ * context as `<caller job id> / <reusable job name>`, so both halves are pinned: the
+ * caller job id `issue-reference` and the reusable job name `Issue Reference`. All six
+ * portfolio repositories require this one string, and renaming either half silently
+ * un-requires the check everywhere at once.
+ */
+const CALLER_JOB_ID = 'issue-reference';
+const REUSABLE_JOB_NAME = 'Issue Reference';
+const CONTEXT = `${CALLER_JOB_ID} / ${REUSABLE_JOB_NAME}`;
+
+/** The reference every thin caller uses. Rule §5: `@v1`, one `uses:` job, no logic. */
+const REUSABLE_REF =
+  'galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1';
+
+/**
+ * The trigger types a caller must declare. `workflow_call` cannot declare
+ * `on.pull_request.types`, so the list lives in each caller and nothing in the reusable
+ * can enforce it at runtime — which is why it is enforced here instead.
+ *
+ * `edited` is what re-runs the check after the author adds the missing `Closes` line;
+ * `labeled` / `unlabeled` are what make the `trivial` escape take effect. Drop either and
+ * the remedy for a red check never re-triggers it, which is how a required check gets
+ * routed around rather than satisfied.
+ */
+const REQUIRED_TYPES = [
+  'opened',
+  'edited',
+  'reopened',
+  'synchronize',
+  'labeled',
+  'unlabeled',
+];
+
+// ── the script under test ───────────────────────────────────────────────────────
+
+type Kind = 'closes' | 'refs' | 'trivial' | 'none';
+interface Verdict {
+  readonly ok: boolean;
+  readonly kind: Kind;
+  readonly matches: string[];
+}
+interface CheckModule {
+  readonly EXIT_REFUSED: number;
+  readonly TRIVIAL_LABEL: string;
+  readonly stripNonProse: (body?: unknown) => string;
+  readonly classify: (pull?: { body?: string; labels?: unknown }) => Verdict;
+  readonly report: (options: {
+    verdict: Verdict;
+    baseRef: string;
+    defaultBranch: string;
+  }) => string[];
+  readonly main: (overrides: {
+    env?: Record<string, string | undefined>;
+    log?: (line?: unknown) => void;
+  }) => number;
+}
+
+const check = (await import(pathToFileURL(SCRIPT).href)) as CheckModule;
+const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL } = check;
+
+describe('classify — closing references', () => {
+  it.each([
+    ['Closes #12'],
+    ['closes #12'],
+    ['CLOSES #12'],
+    ['Fixes #12'],
+    ['Fixed #12'],
+    ['Resolves #12'],
+    ['Closes: #12'],
+    ['Closes galanov-and-co/gco-wiki#12'],
+    ['Closes https://github.com/galanov-and-co/gco-wiki/issues/12'],
+    ['## Summary\n- a thing\n\nCloses #12, #13'],
+  ])('accepts %s', (body) => {
+    const verdict = classify({ body });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('closes');
+  });
+
+  it('reports every closing reference it found', () => {
+    const verdict = classify({ body: 'Closes #12\nFixes galanov-and-co/nightale#4' });
+    expect(verdict.matches).toHaveLength(2);
+  });
+});
+
+describe('classify — the Refs escape', () => {
+  it.each([['Refs galanov-and-co/gco-portfolio#22'], ['refs #22'], ['Ref: #22']])(
+    'accepts %s without calling it a close',
+    (body) => {
+      const verdict = classify({ body });
+      expect(verdict.ok).toBe(true);
+      expect(verdict.kind).toBe('refs');
+    },
+  );
+
+  it('prefers `closes` when a body carries both', () => {
+    expect(classify({ body: 'Closes #1\nRefs #2' }).kind).toBe('closes');
+  });
+});
+
+describe('classify — the trivial label', () => {
+  it('exempts a pull request carrying it', () => {
+    const verdict = classify({ body: 'A typo fix.', labels: [TRIVIAL_LABEL] });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('trivial');
+  });
+
+  it('matches the label case-insensitively and ignores surrounding space', () => {
+    expect(classify({ body: '', labels: ['  Trivial '] }).ok).toBe(true);
+  });
+
+  it('is not satisfied by some other label', () => {
+    expect(classify({ body: 'nothing here', labels: ['needs-decision'] }).ok).toBe(false);
+  });
+});
+
+describe('classify — the negative, which is the whole point', () => {
+  it.each([
+    ['an empty body', ''],
+    ['a body with no reference at all', '## Summary\n- moved a file'],
+    ['a bare issue number with no keyword', 'See #12 for context'],
+    ['a keyword with no issue', 'This closes the loop on the migration'],
+    ['a URL that is not an issue', 'https://github.com/galanov-and-co/gco-wiki/pull/12'],
+  ])('refuses %s', (_name, body) => {
+    const verdict = classify({ body });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.kind).toBe('none');
+  });
+
+  it('refuses a reference GitHub would not read either — inside a fenced block', () => {
+    const body = ['## Summary', '', '```markdown', 'Closes #12', '```'].join('\n');
+    expect(classify({ body }).ok).toBe(false);
+  });
+
+  it('refuses a reference left in an unfilled template comment', () => {
+    expect(classify({ body: '<!-- Closes #12 -->\n## Summary' }).ok).toBe(false);
+  });
+
+  it('refuses a reference whose ONLY appearance is inside an inline code span', () => {
+    expect(classify({ body: 'Example: `Closes #12`. This PR closes nothing.' }).ok).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    [
+      'a backticked form copied out of create-pr.md',
+      'Use `Closes owner/repo#N` when cross-repo.',
+    ],
+    ['a backticked issue URL', 'Paste `Closes https://github.com/o/r/issues/12` in the body.'],
+    ['a backticked Refs', 'The escape is `Refs owner/repo#N`, for a mid-plan merge.'],
+    ['a double-backtick span', 'Spelled ``Closes #12`` in the docs.'],
+    ['every reference backticked', '`Closes #1` and `Fixes #2` are the two forms.'],
+  ])('refuses %s', (_name, body) => {
+    expect(classify({ body }).ok).toBe(false);
+  });
+
+  it('treats an unterminated fence as fenced to the end, not as prose', () => {
+    expect(classify({ body: '```\nCloses #12' }).ok).toBe(false);
+  });
+
+  it('handles a missing body and missing labels without throwing', () => {
+    expect(classify().ok).toBe(false);
+    expect(classify({ body: undefined, labels: undefined }).ok).toBe(false);
+    expect(classify({ body: 'x', labels: 'trivial' }).ok).toBe(false);
+  });
+});
+
+describe('classify — a real reference beside a backticked example', () => {
+  it('accepts a body carrying both', () => {
+    const body = [
+      '## Summary',
+      '',
+      '- Documented the `Closes owner/repo#N` form for cross-repo issues.',
+      '',
+      'Closes #12',
+    ].join('\n');
+    const verdict = classify({ body });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('closes');
+    expect(verdict.matches).toEqual(['Closes #12']);
+  });
+
+  it('accepts a real Refs beside a backticked Closes', () => {
+    const verdict = classify({
+      body: 'The form is `Closes #N`.\n\nRefs galanov-and-co/gco-wiki#7',
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('refs');
+  });
+});
+
+describe('stripNonProse', () => {
+  it('keeps prose outside the stripped regions', () => {
+    expect(stripNonProse('a\n```\nb\n```\nc')).toContain('a');
+    expect(stripNonProse('a\n```\nb\n```\nc')).not.toContain('b');
+  });
+
+  it('strips inline spans without eating the prose between two of them', () => {
+    const stripped = stripNonProse('`a` keep Closes #12 `b`');
+    expect(stripped).not.toContain('a');
+    expect(stripped).not.toContain('b');
+    expect(stripped).toContain('Closes #12');
+  });
+
+  it('leaves an unterminated inline backtick alone — GitHub renders it as prose', () => {
+    expect(stripNonProse('Use `--force to skip. Closes #12')).toContain('Closes #12');
+  });
+
+  it('strips the fence before the inline pass, so fence delimiters are not mispaired', () => {
+    const stripped = stripNonProse('```\nCloses #12\n```\n\nCloses #34');
+    expect(stripped).not.toContain('#12');
+    expect(stripped).toContain('Closes #34');
+  });
+});
+
+describe('report', () => {
+  const at = (kind: Kind, matches: string[] = []): Verdict => ({
+    ok: kind !== 'none',
+    kind,
+    matches,
+  });
+
+  it('names all three accepted forms when it refuses', () => {
+    const text = report({
+      verdict: at('none'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain('Closes #N');
+    expect(text).toContain('Refs owner/repo#N');
+    expect(text).toContain(TRIVIAL_LABEL);
+    expect(text).toContain('work-tracking.md');
+  });
+
+  it('says outright that trivial is not a route around an existing issue', () => {
+    expect(
+      report({ verdict: at('none'), baseRef: 'main', defaultBranch: 'main' }).join('\n'),
+    ).toMatch(/route around an issue that exists/);
+  });
+
+  it('warns that a non-default base branch makes the keyword inert', () => {
+    const text = report({
+      verdict: at('closes', ['Closes #12']),
+      baseRef: 'release/1.x',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain('WARNING');
+    expect(text).toContain('release/1.x');
+  });
+
+  it('does not warn when the pull request targets the default branch', () => {
+    const text = report({
+      verdict: at('closes', ['Closes #12']),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).not.toContain('WARNING');
+  });
+
+  it('tells a Refs author when Closes was the right form', () => {
+    const text = report({
+      verdict: at('refs', ['Refs #22']),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain('links without closing');
+  });
+
+  it('says why an exempt pull request passed', () => {
+    const text = report({
+      verdict: at('trivial'),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain(TRIVIAL_LABEL);
+  });
+});
+
+describe('main', () => {
+  /** A sink, not a stub: these rows assert the exit code, and the output is noise. */
+  const silent = (): void => undefined;
+
+  function makeLog(): { log: (line?: unknown) => void; text: () => string } {
+    const lines: string[] = [];
+    return {
+      log: (line: unknown = '') => lines.push(String(line)),
+      text: () => lines.join('\n'),
+    };
+  }
+
+  it('exits zero on a body carrying a closing reference', () => {
+    const log = makeLog();
+    const code = main({
+      env: {
+        PR_BODY: 'Closes #12',
+        PR_LABELS: '[]',
+        PR_BASE_REF: 'main',
+        DEFAULT_BRANCH: 'main',
+      },
+      log: log.log,
+    });
+    expect(code).toBe(0);
+    expect(log.text()).toContain('#12');
+  });
+
+  it('exits non-zero on a body carrying none', () => {
+    const log = makeLog();
+    expect(main({ env: { PR_BODY: 'nothing' }, log: log.log })).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain('names no issue');
+  });
+
+  it('reads labels as GitHub serialises them — objects with a name', () => {
+    expect(
+      main({ env: { PR_BODY: '', PR_LABELS: '[{"name":"trivial"}]' }, log: silent }),
+    ).toBe(0);
+  });
+
+  it('reads labels serialised as plain strings', () => {
+    expect(main({ env: { PR_BODY: '', PR_LABELS: '["trivial"]' }, log: silent })).toBe(0);
+  });
+
+  it('refuses rather than crashing when PR_LABELS is not JSON', () => {
+    expect(main({ env: { PR_BODY: '', PR_LABELS: '{ not json' }, log: silent })).toBe(
+      EXIT_REFUSED,
+    );
+  });
+
+  it('refuses rather than crashing when PR_LABELS is JSON but not an array', () => {
+    expect(main({ env: { PR_BODY: '', PR_LABELS: '{"a":1}' }, log: silent })).toBe(
+      EXIT_REFUSED,
+    );
+  });
+
+  it('defaults the environment to nothing useful and still refuses cleanly', () => {
+    expect(main({ env: {}, log: silent })).toBe(EXIT_REFUSED);
+  });
+});
+
+// ── the delivery mechanism ──────────────────────────────────────────────────────
+
+describe('the reusable pins the context name and carries the script itself', () => {
+  it('names the job so the caller context is exactly the pinned string', async () => {
+    const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')) as unknown);
+    const jobs = asRecord(doc?.['jobs']) ?? {};
+
+    expect(
+      Object.keys(jobs),
+      'the reusable must expose exactly one job — a second one would report a second, ' +
+        'unrequired context',
+    ).toEqual([CALLER_JOB_ID]);
+
+    const job = asRecord(jobs[CALLER_JOB_ID]);
+    expect(
+      job?.['name'],
+      `renaming this job un-requires "${CONTEXT}" in every repository at once`,
+    ).toBe(REUSABLE_JOB_NAME);
+    expect(`${CALLER_JOB_ID} / ${String(job?.['name'])}`).toBe(CONTEXT);
+  });
+
+  it('is workflow_call only, least-privileged, hosted, and bounded', async () => {
+    const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')) as unknown);
+    // `on:` parses as the YAML boolean `true` — the 1.1 spelling GitHub relies on.
+    const on = asRecord(doc?.['on'] ?? doc?.[true as unknown as string]);
+    expect(Object.keys(on ?? {})).toEqual(['workflow_call']);
+
+    expect(doc?.['permissions']).toEqual({ contents: 'read' });
+
+    const job = asRecord(asRecord(doc?.['jobs'])?.[CALLER_JOB_ID]);
+    // Attacker-controlled input on every fork pull request, in a required merge gate:
+    // stays off the self-hosted fleet, per `devkit/rules/reusable-workflows.md` §10.
+    expect(job?.['runs-on']).toBe('ubuntu-latest');
+    // A required check that hangs blocks the merge as effectively as a failing one.
+    expect(typeof job?.['timeout-minutes']).toBe('number');
+    expect(job?.['secrets']).toBeUndefined();
+  });
+
+  it('checks nothing out, so no byte of the pull request under test is on disk', async () => {
+    const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')) as unknown);
+    const job = asRecord(asRecord(doc?.['jobs'])?.[CALLER_JOB_ID]);
+    const steps = Array.isArray(job?.['steps']) ? job['steps'] : [];
+    const uses = steps.map((step) => asRecord(step)?.['uses']).filter(Boolean);
+
+    expect(
+      uses.filter((ref) => String(ref).startsWith('actions/checkout')),
+      'checking the caller out would put the pull request’s own tree beside the ' +
+        'check — the self-approval hole this arrangement closes',
+    ).toEqual([]);
+    expect(
+      uses,
+      'the script must arrive through the pinned composite action, not from the caller',
+    ).toContain('galanov-and-co/gco-devkit/.github/actions/pr-issue-reference@v1');
+  });
+
+  it('the composite carries the script and passes untrusted input through env only', async () => {
+    const action = await readFile(path.join(ACTION_DIR, 'action.yml'), 'utf8');
+    const doc = asRecord(parseYaml(action) as unknown);
+    const steps = Array.isArray(asRecord(doc?.['runs'])?.['steps'])
+      ? (asRecord(doc?.['runs'])?.['steps'] as unknown[])
+      : [];
+
+    const runOf = (step: Record<string, unknown> | undefined): string =>
+      typeof step?.['run'] === 'string' ? step['run'] : '';
+    const runner = steps
+      .map((step) => asRecord(step))
+      .find((step) => runOf(step).includes('pr-issue-reference.mjs'));
+    expect(runner, 'no step runs the check script').toBeDefined();
+
+    // The script path is expanded by the SHELL (`${GITHUB_ACTION_PATH}`), never by the
+    // workflow templating engine — so no `${{ }}` appears in the run body at all, which
+    // is what makes an attacker-controlled body inert here.
+    expect(runOf(runner)).not.toMatch(/\$\{\{/);
+    expect(runOf(runner)).toContain('${GITHUB_ACTION_PATH}');
+
+    expect(asRecord(runner?.['env'])).toEqual({
+      PR_BODY: '${{ github.event.pull_request.body }}',
+      PR_LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
+      PR_BASE_REF: '${{ github.event.pull_request.base.ref }}',
+      DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
+    });
+
+    // `pull_request_target` is refused along with everything else: it runs against the
+    // base ref with a token a fork can influence the inputs of, and nothing here needs it.
+    expect(action).toContain("github.event_name != 'pull_request'");
+  });
+
+  it('the script it ships is the dependency-free module these tests exercised', async () => {
+    const source = await readFile(SCRIPT, 'utf8');
+    const specifiers = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map(
+      (match) => match[1],
+    );
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(
+      specifiers.filter((specifier) => !specifier?.startsWith('node:')),
+      'the action runs no install step — a third-party import would fail at runtime, in a ' +
+        'required merge gate',
+    ).toEqual([]);
+  });
+});
+
+// ── the caller shape, which nothing at runtime can enforce ──────────────────────
+
+/**
+ * Every problem with a workflow that calls the issue-reference reusable. Kept in this file
+ * rather than in `harness/` because it has exactly one consumer; move it out when a second
+ * appears.
+ */
+function callerProblems(file: string, doc: unknown): { calls: number; problems: string[] } {
+  const root = asRecord(doc);
+  const jobs = asRecord(root?.['jobs']) ?? {};
+  const problems: string[] = [];
+  let calls = 0;
+
+  for (const [jobKey, rawJob] of Object.entries(jobs)) {
+    const uses = asRecord(rawJob)?.['uses'];
+    if (typeof uses !== 'string' || !uses.includes('gco-issue-reference.yml')) continue;
+    calls += 1;
+
+    if (jobKey !== CALLER_JOB_ID) {
+      problems.push(
+        `${file}#${jobKey}: the caller job id must be \`${CALLER_JOB_ID}\` — the reported ` +
+          `context is \`<caller job id> / ${REUSABLE_JOB_NAME}\`, and every repository ` +
+          `requires \`${CONTEXT}\``,
+      );
+    }
+    if (uses !== REUSABLE_REF) {
+      problems.push(`${file}#${jobKey}: must reference \`${REUSABLE_REF}\`, not \`${uses}\``);
+    }
+
+    // `on:` is the YAML 1.1 boolean `true` once parsed.
+    const on = asRecord(root?.['on'] ?? root?.[true as unknown as string]);
+    const rawTypes = asRecord(on?.['pull_request'])?.['types'];
+    const types = Array.isArray(rawTypes) ? rawTypes.map(String) : [];
+    const missing = REQUIRED_TYPES.filter((type) => !types.includes(type));
+    if (missing.length > 0) {
+      problems.push(
+        `${file}: on.pull_request.types is missing ${missing.join(', ')} — the remedy for ` +
+          'a red check (editing the body, applying `trivial`) would never re-trigger it',
+      );
+    }
+    if (!asRecord(root?.['permissions'])) {
+      problems.push(`${file}: declares no explicit permissions block (cicd.md §7)`);
+    }
+  }
+  return { calls, problems };
+}
+
+describe('caller shape — the predicate rejects what it claims to', () => {
+  const good = [
+    'name: Issue Reference',
+    'on:',
+    '  pull_request:',
+    `    types: [${REQUIRED_TYPES.join(', ')}]`,
+    'permissions:',
+    '  contents: read',
+    'jobs:',
+    `  ${CALLER_JOB_ID}:`,
+    `    uses: ${REUSABLE_REF}`,
+  ].join('\n');
+
+  const parsed = (text: string): unknown => parseYaml(text) as unknown;
+
+  it('accepts the documented caller verbatim', () => {
+    const audit = callerProblems('good.yml', parsed(good));
+    expect(audit.calls).toBe(1);
+    expect(audit.problems, audit.problems.join('\n')).toEqual([]);
+  });
+
+  it('rejects a renamed job id — the half of the context the caller owns', () => {
+    const audit = callerProblems('bad.yml', parsed(good.replace(CALLER_JOB_ID, 'pr-check')));
+    expect(audit.problems.join('\n')).toContain('the caller job id must be');
+  });
+
+  it.each(['edited', 'labeled', 'unlabeled'])('rejects a caller dropping `%s`', (type) => {
+    const trimmed = REQUIRED_TYPES.filter((candidate) => candidate !== type);
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(good.replace(`types: [${REQUIRED_TYPES.join(', ')}]`, `types: [${trimmed.join(', ')}]`)),
+    );
+    expect(audit.problems.join('\n')).toContain(`missing ${type}`);
+  });
+
+  it('rejects an unpinned or floating reusable reference', () => {
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(good.replace(REUSABLE_REF, REUSABLE_REF.replace('@v1', '@main'))),
+    );
+    expect(audit.problems.join('\n')).toContain('must reference');
+  });
+
+  it('rejects a caller with no permissions block', () => {
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(good.replace('permissions:\n  contents: read\n', '')),
+    );
+    expect(audit.problems.join('\n')).toContain('no explicit permissions block');
+  });
+
+  it('ignores a workflow that calls something else entirely', () => {
+    const audit = callerProblems(
+      'other.yml',
+      parsed(
+        [
+          'on:',
+          '  pull_request:',
+          'jobs:',
+          '  doctor:',
+          '    uses: galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1',
+        ].join('\n'),
+      ),
+    );
+    expect(audit.calls).toBe(0);
+    expect(audit.problems).toEqual([]);
+  });
+});
+
+describe('caller shape — every caller devkit can see', () => {
+  /**
+   * The callers that exist today, in devkit's own workflows and in the scaffolder's
+   * templates. It is EMPTY: rollout to the six repositories is plan step 6.12(b) and the
+   * orchestrator owns it, so the fixtures above are what carry the proof for now. When the
+   * first caller lands this list moves — deliberately, in the same change — and the sweep
+   * below starts doing real work.
+   */
+  const KNOWN_CALLERS: string[] = [];
+
+  /** Counts every workflow file the walk visited, so an empty result cannot be a bad path. */
+  let visited = 0;
+
+  async function callerFiles(): Promise<{ label: string; text: string }[]> {
+    const found: { label: string; text: string }[] = [];
+    visited = 0;
+    for (const [dir, prefix] of [
+      [WORKFLOWS, '.github/workflows'],
+      [WORKFLOW_TEMPLATES, 'templates/.github/workflows'],
+    ] as const) {
+      const entries = await readdir(dir, { withFileTypes: true, recursive: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !/\.ya?ml(?:\.eta)?$/.test(entry.name)) continue;
+        visited += 1;
+        const full = path.join(entry.parentPath, entry.name);
+        // The reusable names itself in its own header; it is the callee, not a caller.
+        if (full === REUSABLE) continue;
+        const text = await readFile(full, 'utf8');
+        if (!text.includes('gco-issue-reference.yml')) continue;
+        found.push({ label: path.join(prefix, path.relative(dir, full)), text });
+      }
+    }
+    return found;
+  }
+
+  it('holds every caller to the pinned shape', async () => {
+    const files = await callerFiles();
+    // An empty caller set is the expected state today, so the walk has to prove it read
+    // something — a mistyped directory would produce the same empty list forever.
+    expect(visited, 'the caller walk read no workflow files at all').toBeGreaterThan(30);
+    expect(
+      files.map((file) => file.label).sort(),
+      'the set of issue-reference callers changed — update KNOWN_CALLERS deliberately, ' +
+        `and register the context "${CONTEXT}" for the repository it belongs to`,
+    ).toEqual(KNOWN_CALLERS);
+
+    const problems = files.flatMap(
+      (file) => callerProblems(file.label, parseYaml(file.text) as unknown).problems,
+    );
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+});
