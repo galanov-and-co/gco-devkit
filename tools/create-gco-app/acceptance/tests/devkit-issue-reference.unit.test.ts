@@ -13,12 +13,14 @@
  * barrel pulls `capabilities`, `shared-scaffolds` and `live-stack` into the default
  * `pnpm test` graph, under a run that declares no `GCO_ACCEPTANCE_CAPS`.
  *
- * WHY THE SCRIPT'S OWN TESTS LIVE HERE. The script moved into gco-devkit so that the pull
- * request being judged cannot supply it (plan step 6.12(c)). A moved script whose tests
- * stayed behind is an untested required merge gate in six repositories, so the whole suite
- * moved with it — ported from `gco-portfolio`'s `tests/pr-issue-reference.test.mjs`, which
- * is deleted when that repository converts to a thin caller. Two copies of this script
- * with one copy of its tests is exactly the drift class this portfolio tracks.
+ * WHY THE SCRIPT'S OWN TESTS LIVE HERE. The script lives in gco-devkit so that the pull
+ * request being judged cannot supply it: a repo-local script is checked out from the pull
+ * request's own head, so a pull request editing the check would be graded by its own edit.
+ * A moved script whose tests stayed behind is an untested merge gate in every repository
+ * that requires it, so the whole suite moved with it — ported from `gco-portfolio`'s
+ * `tests/pr-issue-reference.test.mjs`, which is deleted when that repository converts to a
+ * thin caller. Two copies of this script with one copy of its tests is exactly the drift
+ * class this portfolio tracks.
  *
  * The script is loaded through a computed `import()` rather than a static specifier: it is
  * a dependency-free `.mjs` that deliberately sits outside every package's TypeScript
@@ -378,14 +380,20 @@ describe('report', () => {
     expect(text).toContain(TRIVIAL_LABEL);
   });
 
-  it('names the bot label as an exemption, and says it is not a human escape', () => {
+  it('names the bot label as an exemption, scoped to machine-authored pull requests', () => {
     const text = report({
       verdict: at('none'),
       baseRef: 'main',
       defaultBranch: 'main',
     }).join('\n');
     expect(text).toContain(`\`${BOT_LABEL}\``);
-    expect(text).toMatch(/not a human escape/);
+    expect(text).toMatch(/machine-authored pull\s+requests only/);
+    // The backfill carve-out is load-bearing, not incidental prose: release-please and
+    // Dependabot label only on the create path, so a pull request opened before its bot
+    // was configured can be exempted ONLY by a human applying the label. An earlier
+    // revision printed "it is not yours to apply", which contradicted work-tracking.md §6
+    // and told the operator performing that backfill to stop.
+    expect(text).toMatch(/backfill/);
   });
 
   it('attributes a bot exemption to machine authorship, not to triviality', () => {
@@ -799,8 +807,7 @@ describe('caller shape — every caller devkit can see', () => {
   /**
    * The callers that exist today, in devkit's own workflows and in the scaffolder's
    * templates. gco-devkit's own caller is the first entry: it landed with this list, in the
-   * same change, which is the only way this sweep is allowed to move. Rollout to the
-   * remaining repositories is plan step 6.12(b) and the orchestrator owns it — those
+   * same change, which is the only way this sweep is allowed to move. The other portfolio
    * repositories carry their own callers, out of devkit's reach, so this list only ever
    * grows by a devkit workflow or a scaffolder template.
    *

@@ -9,9 +9,8 @@
 #     issue-reference / Issue Reference
 #
 # so a caller's job id MUST be `issue-reference` and this job's `name:` MUST stay
-# `Issue Reference`. This is the context every repository is to require — register it in a
-# repository only after observing it reported there, per
-# `portfolio/how-to/devops/protect-main.md`, and read the live set from
+# `Issue Reference`. Register it in a repository only after observing it reported there, per
+# `portfolio/how-to/devops/protect-main.md`, and read which repositories have from
 # `tools/gh-repo-config/required-checks.json` rather than from this comment. Renaming either
 # half silently un-requires the check in every repository that has registered it: the ruleset
 # then names a context nothing reports, and every pull request waits on it forever.
@@ -69,7 +68,7 @@ jobs:
     # runner-class: Hosted. Excluded from the fleet not for credentials — it consumes no
     # secret and the block above grants `contents: read` only — but because it reads
     # attacker-controlled pull request metadata on every fork pull request, in a job that
-    # is a required merge gate in six repositories.
+    # is a required merge gate wherever its context is registered.
     runs-on: ubuntu-latest
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script
