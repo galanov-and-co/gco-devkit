@@ -111,6 +111,8 @@ interface FakeQueue {
   failResultFetches: number;
   /** The HTTP status a failing result fetch returns. */
   resultFetchFailureStatus: number;
+  /** Overrides the failing result body for phase-specific live response shapes. */
+  resultFetchFailureBody?: unknown;
   /** Fails this many output downloads, counting down. Post-terminal failures. */
   failDownloads: number;
   /**
@@ -231,9 +233,10 @@ function fakeQueue(script: AttemptScript[]): FakeQueue {
     if (queue.failResultFetches > 0) {
       queue.failResultFetches -= 1;
       const body =
-        queue.resultFetchFailureStatus === 429
+        queue.resultFetchFailureBody ??
+        (queue.resultFetchFailureStatus === 429
           ? loadFixture('error-rate-limited')
-          : loadFixture('error-transport');
+          : loadFixture('error-transport'));
       return json(body, queue.resultFetchFailureStatus, queue.billableUnits.result);
     }
     const payload =
@@ -805,6 +808,31 @@ const BODY_REFUSAL = {
 };
 
 describe('a failure after the generation has been billed', () => {
+  it('classifies a result-fetch 422 content_policy_violation immediately as refused', async () => {
+    // The exact live Nano Banana Pro shape from Phase 6: fal accepted and billed
+    // the submit, reported COMPLETED, then the result endpoint itself returned
+    // the machine-readable policy refusal. It is not a transient collection
+    // error, so retrying the same GET three times only delays and misclassifies
+    // the refusal; re-entering the submit ladder would pay again.
+    const queue = fakeQueue(['ok']);
+    queue.failResultFetches = Number.MAX_SAFE_INTEGER;
+    queue.resultFetchFailureStatus = 422;
+    queue.resultFetchFailureBody = loadFixture('error-refused');
+    const budget = budgetOf(99);
+    const result = await provider(queue).submit(request(), budget);
+
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0]?.outcome).toBe('refused');
+    expect(result.attempts[0]?.accepted).toBe(true);
+    expect(result.attempts[0]?.error).toMatch(/content_policy_violation/);
+    // Accepted refusals never reach the in-run refusal ladder; run.ts's
+    // manifest-wide count is what marks the third ordinary run exhausted.
+    expect(isRefusalExhausted(result)).toBe(false);
+    expect(resultFetches(queue)).toHaveLength(1);
+    expect(submits(queue)).toHaveLength(1);
+    expect(budget.taken).toBe(1);
+  });
+
   it('retries a failed download against the known URL instead of re-submitting', async () => {
     const queue = fakeQueue(['ok']);
     queue.failDownloads = 1;

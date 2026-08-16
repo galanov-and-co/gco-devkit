@@ -1516,10 +1516,10 @@ interface RecordAttemptsInput {
  *    the attempts in hand, so one run's refusals are never counted into both.
  *
  * Only (1) sees the in-run ladder, and only (2) can see a refusal that arrives
- * **in a terminal status body**: that one is `accepted: true`, §9 forbids
- * re-submitting it, so the ladder terminates after a single attempt and can
- * never reach a ceiling of 3. Without (2) such a cell re-pays a real, billed
- * generation *every run, forever*.
+ * **after an accepted submit** — in a terminal status body or at the result
+ * endpoint. It is `accepted: true`, §9 forbids re-submitting it, so the ladder
+ * terminates after a single attempt and can never reach a ceiling of 3. Without
+ * (2) such a cell re-pays a real, billed generation *every run, forever*.
  *
  * The flag is set only on a **`refused`** last attempt. An `ok` last attempt
  * ends the key's refusal history — §6's fold keeps that `ok` — and marking it
@@ -1528,7 +1528,7 @@ interface RecordAttemptsInput {
  * **R-G7 closes what this file reported as an unsatisfiable §8.** The
  * contradiction was real — a ceiling defined over "refusals that were not
  * accepted" cannot be evaluated from an `Attempt` carrying only an outcome, so
- * `[submit-refused, submit-refused, body-refused]` was marked exhausted on a
+ * `[submit-refused, submit-refused, accepted-refused]` was marked exhausted on a
  * ceiling it never reached and skipped forever. §8 now carries
  * `Attempt.accepted`, `isRefusalExhausted` counts refusals with
  * `accepted: false` alone, and the flag is decidable. `accepted` rides onto
@@ -1848,7 +1848,7 @@ function errorMessage(cause: unknown): string {
  * total reaches the refusal ceiling."*
  *
  * The two are not interchangeable, and this unit found what conflating them
- * costs: a cell whose refusal always arrives **in a terminal status body** is
+ * costs: a cell whose refusal always arrives **after an accepted submit** is
  * `accepted: true`, so §9 forbids re-submitting it and the in-run ladder
  * terminates after **one** attempt — it can never reach an in-run ceiling of 3.
  * With only that count, such a cell **re-pays a real, billed generation every

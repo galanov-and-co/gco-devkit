@@ -82,10 +82,13 @@ export const ATTEMPT_CEILINGS = {
  * polling status or fetching the result is a failure to *collect* an image that
  * already exists and has already been paid for. Re-entering the submit ladder
  * there pays a second time for the same cell — twice over, since the first
- * generation is then orphaned. So both post-submit phases retry on this
- * bounded ladder, spend **no** budget unit (contract §8 spends per *generation
- * request*, and none is issued), and on exhaustion classify the attempt `error`
- * and **terminate the cell** rather than re-submitting (contract §9).
+ * generation is then orphaned. So post-submit transport and availability
+ * failures retry on this bounded ladder, spend **no** budget unit (contract §8
+ * spends per *generation request*, and none is issued), and on exhaustion
+ * classify the attempt `error` and **terminate the cell** rather than
+ * re-submitting (contract §9). A machine-readable policy refusal from the
+ * result endpoint is the generation's real outcome and terminates immediately;
+ * retrying the same result fetch cannot change it.
  *
  * This is the tool's own number; fal publishes none.
  */
@@ -229,10 +232,11 @@ function isContentPolicyRefusal(body: unknown): boolean {
  *   earlier "consecutive" wording is gone, so nothing here is in conflict any
  *   more; §1's ladder rule and §9's "ceiling was reached" agree with it.
  * - **Only unaccepted refusals count.** §9 forbids re-submitting once fal has
- *   returned a `request_id`, so a refusal arriving in a terminal status body is
- *   recorded once and cannot be re-attempted — counting it would mark a cell
- *   exhausted on a ceiling it never reached and skip it permanently on every
- *   later run. `[submit-refused, submit-refused, body-refused]` is therefore
+ *   returned a `request_id`, so a refusal arriving in a terminal status body or
+ *   from the result endpoint is recorded once and cannot be re-attempted —
+ *   counting it would mark a cell exhausted on a ceiling it never reached and
+ *   skip it permanently on every
+ *   later run. `[submit-refused, submit-refused, accepted-refused]` is therefore
  *   **not** exhausted; three submit-time refusals are.
  *
  * The budget guard is preserved and is the reason this counts rather than
@@ -477,6 +481,11 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     return { response, body };
   }
 
+  interface CollectionOptions {
+    /** Preserve a policy refusal as the accepted generation's terminal outcome. */
+    stopOnRefusal?: boolean;
+  }
+
   /**
    * The bounded, budget-free ladder both post-submit phases share (contract §9).
    * Nothing reached from here may re-submit: the generation is already billed.
@@ -487,10 +496,15 @@ export function createFalProvider(options: FalProviderOptions): Provider {
    * - A failure re-issuing the same request cannot fix — a multi-output body, a
    *   result carrying no output URL — skips the ladder, and still terminates
    *   the cell rather than paying for a second generation.
-   * - Everything else is retried against the same URL; on exhaustion the
-   *   attempt is classified `error` and the cell terminates.
+   * - A result-endpoint policy refusal is the accepted generation's real
+   *   outcome, so that caller sets `stopOnRefusal` and it terminates without a
+   *   redundant result retry. Everything else is retried against the same URL;
+   *   on exhaustion the attempt is classified `error` and the cell terminates.
    */
-  async function collect<T>(operation: () => Promise<T>): Promise<T> {
+  async function collect<T>(
+    operation: () => Promise<T>,
+    options: CollectionOptions = {},
+  ): Promise<T> {
     let last: AttemptFailure | null = null;
     for (let attempt = 0; attempt < TERMINAL_FETCH_ATTEMPTS; attempt += 1) {
       if (attempt > 0) {
@@ -499,7 +513,12 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       try {
         return await operation();
       } catch (cause) {
-        if (!(cause instanceof AttemptFailure) || cause.fromGeneration || !cause.retryable) {
+        if (
+          !(cause instanceof AttemptFailure) ||
+          cause.fromGeneration ||
+          !cause.retryable ||
+          (options.stopOnRefusal === true && cause.outcome === 'refused')
+        ) {
           throw cause;
         }
         last = cause;
@@ -524,8 +543,9 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     // The queue took it: `call` only returns on a 2xx, and a 2xx submit is fal
     // accepting the request into the queue. From here on the generation is
     // billed, so every attempt this exchange ends in — an `ok`, a refusal
-    // reported in a terminal status body, an exhausted collection ladder — is
-    // `accepted: true` (contract §8, §9's "the submit was accepted and billed").
+    // reported in a terminal status body or by the result endpoint, an
+    // exhausted collection ladder — is `accepted: true` (contract §8, §9's
+    // "the submit was accepted and billed").
     //
     // **The flip is the 2xx, deliberately, and not the presence of a
     // `request_id`.** Contract §8 glosses `accepted` as "a `request_id` came
@@ -607,7 +627,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       await sleep(pollIntervalMs);
     }
 
-    return collect(() => readOutputOnce(resultUrl, req, state));
+    return collect(() => readOutputOnce(resultUrl, req, state), { stopOnRefusal: true });
   }
 
   async function readOutputOnce(
@@ -679,8 +699,9 @@ export function createFalProvider(options: FalProviderOptions): Provider {
           outcome: failure?.outcome ?? 'error',
           // False for a submit-time 422, 429, 500 or transport failure —
           // nothing was queued and nothing was billed. True for every failure
-          // past the submit, including a refusal the queue reports inside a
-          // terminal status body, which §8 keeps out of the refusal ceiling.
+          // past the submit, including a refusal reported inside a terminal
+          // status body or by the result endpoint, which §8 keeps out of the
+          // in-run refusal ceiling.
           accepted: state.accepted,
           bytes: null,
           billableUnits: state.billableUnits,

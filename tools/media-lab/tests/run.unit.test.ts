@@ -992,13 +992,15 @@ describe('a refusalExhausted key', () => {
     ).toBe(true);
   });
 
-  it('is marked by the cross-run count when every refusal arrives in a terminal status body (§8)', async () => {
+  it('marks accepted post-submit refusals across runs, then skips without re-paying (§8)', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
 
     /**
-     * Contract §9's second row: a refusal **in a terminal status body**. The
-     * submit was accepted and billed, so §9 forbids re-submitting and the cell
+     * The Provider seam deliberately carries outcome plus acceptance, not the
+     * HTTP phase. `fal.unit.test.ts` proves the live result-fetch 422 produces
+     * exactly this shape; terminal-status refusals produce it too. The submit
+     * was accepted and billed, so §9 forbids re-submitting and the cell
      * terminates after exactly one attempt — `accepted: true`, one row per run.
      *
      * The in-run ladder (`fal.ts`'s `isRefusalExhausted`) counts only
@@ -1006,10 +1008,14 @@ describe('a refusalExhausted key', () => {
      * that count alone the key re-pays a real, billed generation every run,
      * forever. §8's cross-run marker is what closes it.
      */
-    const bodyRefusal = (): FakeProvider =>
-      createFakeProvider({ plan: () => ['refused'], accepted: () => true, billableUnits: () => 3 });
+    const acceptedRefusal = (): FakeProvider =>
+      createFakeProvider({
+        plan: () => ['refused'],
+        accepted: () => true,
+        billableUnits: () => 3,
+      });
 
-    const runs = [bodyRefusal(), bodyRefusal(), bodyRefusal()];
+    const runs = [acceptedRefusal(), acceptedRefusal(), acceptedRefusal()];
     const summaries = [];
     for (const fake of runs) {
       summaries.push((await invoke(studyDir, config, fake.provider)).summary);
@@ -1039,7 +1045,7 @@ describe('a refusalExhausted key', () => {
     expect(marks).toEqual([false, false, true]);
 
     // Run 4 skips it — the whole point. No submit, no spend, a skip row.
-    const fourth = bodyRefusal();
+    const fourth = acceptedRefusal();
     const four = await invoke(studyDir, config, fourth.provider);
     expect(fourth.submits).toHaveLength(0);
     expect(four.summary.skippedRefusalExhausted).toBe(1);
@@ -1051,7 +1057,7 @@ describe('a refusalExhausted key', () => {
     expect(skipRow?.billableUnits).toBeNull();
 
     // And `--retry-refused` still overrides, as §1 and §9 both require.
-    const retrying = bodyRefusal();
+    const retrying = acceptedRefusal();
     const five = await invoke(studyDir, config, retrying.provider, { retryRefused: true });
     expect(retrying.submits).toHaveLength(1);
     expect(five.summary.skippedRefusalExhausted).toBe(0);
