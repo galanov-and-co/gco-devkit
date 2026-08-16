@@ -99,8 +99,8 @@ export interface EndpointDescriptor {
    * `sourceUrl`, which cites fal. Present wherever a `capNote` is, so the most
    * contested field in the table is machine-checkable rather than prose-only.
    *
-   * Contract §8's `EndpointDescriptor` block does not yet declare this field;
-   * it is additive and optional, and §8 needs one further amendment to agree.
+   * Contract §8 declares it iff `capNote` is present, keeping the contested cap
+   * claim and the vendor source machine-checkably paired.
    */
   capSourceUrl?: string;
   /**
@@ -170,16 +170,18 @@ export interface ProviderRequest {
 export interface Attempt {
   outcome: AttemptOutcome;
   /**
-   * Did fal accept this request into the queue — did a `request_id` come back
+   * Did fal accept this request into the queue — did submit return 2xx
    * (contract §8)?
    *
    * It is the discriminator without which the contract contradicted itself. §9
    * forbids re-submitting after an accepted submit, so a refusal arriving in a
    * terminal status body is recorded once and must **not** count toward the
-   * refusal ceiling; an `Attempt` carrying only an outcome cannot tell that
-   * refusal from a submit-time 422. Without it a cell going
-   * `[submit-refused, submit-refused, body-refused]` was marked exhausted on a
-   * ceiling it never reached, and permanently skipped by every later run.
+   * provider's in-run retry ceiling; an `Attempt` carrying only an outcome
+   * cannot tell that refusal from a submit-time 422. The runner independently
+   * counts every refused manifest row, accepted ones included, toward §8's
+   * cumulative cross-run skip marker. Thus two unaccepted refusals plus one
+   * accepted refusal are not provider-ladder exhausted, but are cross-run
+   * exhausted and later skipped when no cached object remains.
    *
    * It also settles which refusals were **billed** — an accepted request is
    * paid for and an unaccepted one is not — which is what §6's "unknown cost"

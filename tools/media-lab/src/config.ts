@@ -60,7 +60,7 @@ export const FORBIDDEN_PARAM_KEY = 'output_format';
  * a cap one pathological id yields a record that is irreducibly over the
  * ceiling: nothing left to drop, and no behaviour defined for it. §6 says so
  * outright — "a record that is irreducibly over 64 KB cannot arise, because §2
- * caps `arm.id`, `subject.id` and `endpoint` at 64 characters each at config
+ * caps `arm.id`, `subject.id` and `endpoint` at 64 UTF-8 bytes each at config
  * load". Making the state unreachable at the config boundary is the only answer
  * §6 leaves available.
  *

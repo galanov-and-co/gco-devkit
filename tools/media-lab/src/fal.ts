@@ -231,13 +231,14 @@ function isContentPolicyRefusal(body: unknown): boolean {
  *   refused/error/refused/error/refused sequence has reached the ceiling. §8's
  *   earlier "consecutive" wording is gone, so nothing here is in conflict any
  *   more; §1's ladder rule and §9's "ceiling was reached" agree with it.
- * - **Only unaccepted refusals count.** §9 forbids re-submitting once fal has
- *   returned a `request_id`, so a refusal arriving in a terminal status body or
- *   from the result endpoint is recorded once and cannot be re-attempted —
- *   counting it would mark a cell exhausted on a ceiling it never reached and
- *   skip it permanently on every
- *   later run. `[submit-refused, submit-refused, accepted-refused]` is therefore
- *   **not** exhausted; three submit-time refusals are.
+ * - **Only unaccepted refusals count in this provider-level helper.** §9
+ *   forbids re-submitting once fal has accepted a submit with a 2xx, so a
+ *   refusal arriving in a terminal status body or from the result endpoint is
+ *   recorded once and cannot be re-attempted. The mixed sequence
+ *   `[submit-refused, submit-refused, accepted-refused]` is therefore **not
+ *   in-run exhausted**; three submit-time refusals are. The runner separately
+ *   counts all three refused manifest rows toward §8's cumulative cross-run
+ *   marker and later skips the key when no cached object remains.
  *
  * The budget guard is preserved and is the reason this counts rather than
  * merely tests the length: `submit` returning early on an exhausted budget
@@ -302,7 +303,7 @@ interface ExchangeState {
   billableUnits: number | null;
   /**
    * Contract §8's `Attempt.accepted`: did fal accept this request into the
-   * queue — did a `request_id` come back? It is tracked on the exchange rather
+   * queue — did submit return 2xx? It is tracked on the exchange rather
    * than derived from the failure at the end, because that is where the fact
    * actually is: it flips exactly once, when the submit response comes back
    * `ok`, and every step after that runs with it already true. Deriving it
@@ -339,7 +340,7 @@ interface FailureTraits {
    * False for everything after an accepted submit — a status poll, the result
    * fetch, the output download, and a failure the queue reports inside a
    * terminal status body alike. Contract §9 admits no exception there: the
-   * generation is paid for the moment fal returns a `request_id`, so the
+   * generation is potentially paid for the moment submit returns 2xx, so the
    * attempt is recorded with its classified outcome and the cell terminates.
    */
   fromGeneration?: boolean;
@@ -357,6 +358,13 @@ class AttemptFailure extends Error {
     this.outcome = outcome;
     this.retryable = traits.retryable ?? true;
     this.fromGeneration = traits.fromGeneration ?? false;
+  }
+}
+
+class RequestTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RequestTimeoutError';
   }
 }
 
@@ -407,10 +415,7 @@ function isReportedValue(value: unknown): boolean {
  * resolve. That is deliberate and **not** silent: the poll fails, the bounded
  * collection ladder exhausts, and the attempt is recorded `error` with
  * `accepted: true`, so the generation stays visible as billed and is never
- * re-submitted. Whether that case should instead be a loud, named failure is a
- * contract §8 gap — §8 defines no behaviour for a submit fal accepted without
- * naming, and §1's exit-code table is closed at thirteen — so it is reported to
- * the maintainer rather than decided here.
+ * re-submitted.
  */
 export function deriveQueueUrls(
   endpointId: string,
@@ -435,6 +440,38 @@ export function createFalProvider(options: FalProviderOptions): Provider {
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const queueTimeoutMs = options.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS;
 
+  async function beforeDeadline<T>(input: {
+    operation: (signal: AbortSignal) => Promise<T>;
+    controller: AbortController;
+    deadline: number;
+    label: string;
+  }): Promise<T> {
+    const remaining = Math.max(0, input.deadline - now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutError = new RequestTimeoutError(
+      `${input.label} did not settle within the ${String(queueTimeoutMs)} ms queue timeout`,
+    );
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        input.controller.abort();
+        reject(timeoutError);
+      }, remaining);
+    });
+    const pending = input.operation(input.controller.signal).catch((cause: unknown) => {
+      // A real fetch reacts to abort by rejecting its own promise. Convert that
+      // race to the same timeout classification as a fetch implementation that
+      // ignores AbortSignal and loses the Promise.race instead.
+      if (input.controller.signal.aborted) throw timeoutError;
+      throw cause;
+    });
+
+    try {
+      return await Promise.race([pending, timeout]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
   const queueHeaders = (): Record<string, string> => ({
     Authorization: `Key ${options.credentials}`,
     Accept: 'application/json',
@@ -453,24 +490,63 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     state: ExchangeState;
     phase: 'generation' | 'collection';
     body?: unknown;
+    deadline: number;
   }): Promise<{ response: Response; body: unknown }> {
     const fromGeneration = input.phase === 'generation';
+    const controller = new AbortController();
     let response: Response;
     try {
-      response = await doFetch(input.url, {
-        method: input.method,
-        headers: queueHeaders(),
-        ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
+      response = await beforeDeadline({
+        controller,
+        deadline: input.deadline,
+        label: `${input.method} ${input.url}`,
+        operation: (signal) => doFetch(input.url, {
+          method: input.method,
+          headers: queueHeaders(),
+          signal,
+          ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
+        }),
       });
     } catch (cause) {
+      if (cause instanceof RequestTimeoutError) {
+        // A submit that never answers is ambiguous: fal may have accepted it
+        // before the connection stalled. Terminating the cell is the only
+        // choice that cannot double-spend; immediate transport failures still
+        // use the ordinary submit retry ladder below.
+        throw new AttemptFailure('error', cause.message, {
+          retryable: false,
+          fromGeneration: false,
+        });
+      }
       // A transport failure never reached fal, so it is an `error` and never a
       // refusal. The message carries no headers, so it cannot carry the key.
       throw new AttemptFailure('error', `transport failure: ${errorMessage(cause)}`, {
         fromGeneration,
       });
     }
+    // The authoritative acceptance event is the submit's 2xx response. It is
+    // deliberately recorded before reading the body: a 2xx body that stalls or
+    // omits request_id is still an accepted, potentially billable generation
+    // and must never re-enter the submit ladder.
+    if (fromGeneration && response.ok) input.state.accepted = true;
     noteUnits(input.state, response);
-    const body = await readBody(response);
+    let body: unknown;
+    try {
+      body = await beforeDeadline({
+        controller,
+        deadline: input.deadline,
+        label: `response body for ${input.method} ${input.url}`,
+        operation: async () => await readBody(response),
+      });
+    } catch (cause) {
+      if (cause instanceof RequestTimeoutError) {
+        throw new AttemptFailure('error', cause.message, {
+          retryable: false,
+          fromGeneration: false,
+        });
+      }
+      throw cause;
+    }
     if (!response.ok) {
       throw new AttemptFailure(
         classifyHttpFailure({ status: response.status, body }),
@@ -533,12 +609,14 @@ export function createFalProvider(options: FalProviderOptions): Provider {
   }
 
   async function runExchange(req: ProviderRequest, state: ExchangeState): Promise<Uint8Array> {
+    const deadline = now() + queueTimeoutMs;
     const submit = await call({
       url: `${QUEUE_BASE_URL}/${req.descriptor.id}`,
       method: 'POST',
       body: buildWirePayload(req),
       state,
       phase: 'generation',
+      deadline,
     });
     // The queue took it: `call` only returns on a 2xx, and a 2xx submit is fal
     // accepting the request into the queue. From here on the generation is
@@ -548,13 +626,9 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     // "the submit was accepted and billed").
     //
     // **The flip is the 2xx, deliberately, and not the presence of a
-    // `request_id`.** Contract §8 glosses `accepted` as "a `request_id` came
-    // back" while §9 states the operative fact — a generation "is paid for the
-    // moment fal accepts it and returns a `request_id`". Where a 2xx carries no
-    // id in the body and no `x-fal-request-id` header, the gloss and the moment
-    // come apart, and this line follows the moment: fal accepted it, so it is
-    // billed. §8's parenthetical describes the normal case rather than setting
-    // an independent test.
+    // `request_id`.** A 2xx carrying no id in either the body or headers is
+    // still accepted and potentially billable, so it must not be submitted
+    // again.
     //
     // It is also the safe direction on **both** consequences, which is why it
     // is not merely a defensible reading:
@@ -583,12 +657,11 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     let resultUrl =
       typeof submitBody['response_url'] === 'string' ? submitBody['response_url'] : derived.result;
 
-    const deadline = now() + queueTimeoutMs;
     for (;;) {
       // Each poll gets its own bounded, budget-free ladder: a 429 or a 500 on a
       // status poll must never re-enter the submit loop (contract §9).
       const status = await collect(() =>
-        call({ url: statusUrl, method: 'GET', state, phase: 'collection' }),
+        call({ url: statusUrl, method: 'GET', state, phase: 'collection', deadline }),
       );
       const statusBody = (status.body ?? {}) as Record<string, unknown>;
       if (statusBody['status'] === TERMINAL_QUEUE_STATUS) {
@@ -600,8 +673,8 @@ export function createFalProvider(options: FalProviderOptions): Provider {
         //
         // The attempt is classified so the manifest keeps the real outcome
         // (`refused` stays `refused`), and then the cell **terminates**:
-        // contract §9 admits no exception — once a submit is accepted and a
-        // `request_id` returned, nothing in the status or result phase may
+        // contract §9 admits no exception — once a submit returns 2xx, nothing
+        // in the status or result phase may
         // re-submit. A policy refusal at *submit* time is untouched by this; it
         // arrives as an HTTP 422, where nothing was accepted or paid for and
         // §9's refusal ladder still runs.
@@ -627,15 +700,22 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       await sleep(pollIntervalMs);
     }
 
-    return collect(() => readOutputOnce(resultUrl, req, state), { stopOnRefusal: true });
+    return collect(() => readOutputOnce(resultUrl, req, state, deadline), { stopOnRefusal: true });
   }
 
   async function readOutputOnce(
     resultUrl: string,
     req: ProviderRequest,
     state: ExchangeState,
+    deadline: number,
   ): Promise<Uint8Array> {
-    const result = await call({ url: resultUrl, method: 'GET', state, phase: 'collection' });
+    const result = await call({
+      url: resultUrl,
+      method: 'GET',
+      state,
+      phase: 'collection',
+      deadline,
+    });
     const outputs = extractOutputs(result.body, req.descriptor);
     if (outputs.length !== PINNED_OUTPUT_COUNT) {
       // Contract §8: a multi-output response is an `error` in every case — with
@@ -651,16 +731,38 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       throw new AttemptFailure('error', 'the result carried no output url', { retryable: false });
     }
 
+    const controller = new AbortController();
     let download: Response;
     try {
-      download = await doFetch(url, { method: 'GET' });
+      download = await beforeDeadline({
+        controller,
+        deadline,
+        label: `GET ${url}`,
+        operation: (signal) => doFetch(url, { method: 'GET', signal }),
+      });
     } catch (cause) {
+      if (cause instanceof RequestTimeoutError) {
+        throw new AttemptFailure('error', cause.message, { retryable: false });
+      }
       throw new AttemptFailure('error', `output download failed: ${errorMessage(cause)}`);
     }
     if (!download.ok) {
       throw new AttemptFailure('error', `output download failed: HTTP ${download.status}`);
     }
-    return new Uint8Array(await download.arrayBuffer());
+    try {
+      const bytes = await beforeDeadline({
+        controller,
+        deadline,
+        label: `response body for GET ${url}`,
+        operation: async () => await download.arrayBuffer(),
+      });
+      return new Uint8Array(bytes);
+    } catch (cause) {
+      if (cause instanceof RequestTimeoutError) {
+        throw new AttemptFailure('error', cause.message, { retryable: false });
+      }
+      throw cause;
+    }
   }
 
   /**

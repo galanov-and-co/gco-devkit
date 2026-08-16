@@ -84,4 +84,3 @@ export function assertFullWrite(options: FullWriteAssertion): void {
       `${String(options.expected)} bytes. ${options.consequence}`,
   );
 }
-

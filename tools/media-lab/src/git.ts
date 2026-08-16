@@ -297,8 +297,8 @@ interface GitContext {
 /**
  * Resolves the repository the study lives in, or refuses.
  *
- * **§11's two refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
- * named code, ruled into §1's table on 2026-08-16. Both are preconditions:
+ * **§11's three refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
+ * named code, ruled into §1's table on 2026-08-16. All are preconditions:
  * neither helper has read a manifest, staged a path or run a commit by the time
  * they fire, so this is *refused to start* and not §1's residual exit 1.
  *
@@ -309,7 +309,7 @@ interface GitContext {
  * row, so the interim is gone and the code is the contract's.
  *
  * The missing-study-directory throw below is deliberately **not** `E_NO_REPO`:
- * it is not one of §11's two conditions, and from the CLI it is unreachable —
+ * it is not one of §11's three conditions, and from the CLI it is unreachable —
  * `resolveStudyDir` has already established that `run.config.ts` exists there.
  */
 function resolveContext(options: {

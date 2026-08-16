@@ -1107,7 +1107,7 @@ describe('appendManifestRecord (contract §6)', () => {
 
   it('refuses only when the always-written fields alone still exceed the ceiling', () => {
     // **The residual §6 says should never fire.** §2 now caps `arm.id`,
-    // `subject.id` and `endpoint` at 64 characters at config load, so the
+    // `subject.id` and `endpoint` at 64 UTF-8 bytes at config load, so the
     // 70 KB subject id below is refused with `E_CONFIG_INVALID` long before a
     // record is built — §6: a record irreducibly over the ceiling "cannot
     // arise… A loud refusal reaching exit 1 through the per-cell catch remains

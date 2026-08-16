@@ -39,7 +39,7 @@ import {
 import path from 'node:path';
 
 import { MediaLabError, type NamedErrorCode } from './errors.js';
-import { assertFullWrite } from './internal.js';
+import { assertFullWrite, isAbsent } from './internal.js';
 import type { OutputExt } from './types.js';
 
 /** The object store, relative to the study directory (contract §4). Flat and hash-named. */
@@ -204,10 +204,13 @@ export function probeObject(options: ObjectRef): CacheProbe {
   let size: number;
   try {
     const stats = statSync(file);
-    if (!stats.isFile()) return { hit: false, reason: 'absent', size: null };
+    if (!stats.isFile()) {
+      throw new Error(`${file} exists but is not a regular file; refusing to treat it as absent`);
+    }
     size = stats.size;
-  } catch {
-    return { hit: false, reason: 'absent', size: null };
+  } catch (error) {
+    if (isAbsent(error)) return { hit: false, reason: 'absent', size: null };
+    throw error;
   }
 
   if (size <= MIN_OBJECT_BYTES) return { hit: false, reason: 'too-small', size };
@@ -315,8 +318,9 @@ export function sweepStalePartials(studyDir: string): string[] {
   let entries: string[];
   try {
     entries = readdirSync(scratch);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isAbsent(error)) return [];
+    throw error;
   }
 
   for (const entry of entries) rmSync(path.join(scratch, entry), { recursive: true, force: true });
@@ -365,10 +369,14 @@ export function checkReferenceInput(file: string): void {
   let size: number;
   try {
     const stats = statSync(file);
-    if (!stats.isFile()) throw new Error('not a file');
+    if (!stats.isFile()) throw inputRefusal(file, 'it is not a regular file');
     size = stats.size;
-  } catch {
-    throw inputRefusal(file, 'it does not exist, or is not a regular file');
+  } catch (error) {
+    if (error instanceof MediaLabError) throw error;
+    if (isAbsent(error)) {
+      throw inputRefusal(file, 'it does not exist, or is not a regular file');
+    }
+    throw error;
   }
 
   const head = readPrefix(
@@ -398,9 +406,13 @@ export function checkReferenceInput(file: string): void {
  */
 export function checkTextInput(file: string): void {
   try {
-    if (!statSync(file).isFile()) throw new Error('not a file');
-  } catch {
-    throw inputRefusal(file, 'it does not exist, or is not a regular file');
+    if (!statSync(file).isFile()) throw inputRefusal(file, 'it is not a regular file');
+  } catch (error) {
+    if (error instanceof MediaLabError) throw error;
+    if (isAbsent(error)) {
+      throw inputRefusal(file, 'it does not exist, or is not a regular file');
+    }
+    throw error;
   }
 
   if (isLfsPointer(readPrefix(file, LFS_POINTER_PREFIX.length))) {

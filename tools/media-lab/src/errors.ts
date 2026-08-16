@@ -74,4 +74,3 @@ export class MediaLabError extends Error {
 export function isMediaLabError(value: unknown): value is MediaLabError {
   return value instanceof MediaLabError;
 }
-

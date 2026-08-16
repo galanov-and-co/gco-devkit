@@ -598,7 +598,7 @@ export interface ManifestRecordFields {
   /** `false` on every record but the last of an exhausted key. */
   refusalExhausted: boolean;
   /**
-   * Did fal accept this request into the queue — did a `request_id` come back
+   * Did fal accept this request into the queue — did submit return 2xx
    * (contract §8)?
    *
    * **`false` on both synthetic rows, and that is contract now.** §6: "The two
@@ -856,7 +856,7 @@ export function manifestPath(options: ManifestRef): string {
  * the identity and accounting fields alone exceeding the ceiling.
  *
  * **This is a guard against a state §2 now prevents, not an unruled gap.** §2
- * caps `arm.id`, `subject.id` and `endpoint` at 64 characters each at config
+ * caps `arm.id`, `subject.id` and `endpoint` at 64 UTF-8 bytes each at config
  * load, refusing longer ones with `E_CONFIG_INVALID`, "so §6's 64 KB manifest
  * record is always reducible: those three are the only unbounded strings §6
  * declares un-droppable". §6 draws the conclusion: a record irreducibly over the
@@ -1002,8 +1002,8 @@ export function appendManifestRecord(options: AppendManifestOptions): void {
         'be written always, so there is nothing left to reduce; it is refused rather than truncated (a torn ' +
         'line loses the cell) or written past the ceiling (which would break the single-write discipline and ' +
         'tear the next cell too). §6 says this should never fire — §2 caps arm.id, subject.id and endpoint at ' +
-        '64 characters so the record is always reducible — so reaching it means an un-droppable field grew ' +
-        'unbounded, and the vendor-supplied `error` message is the one §2 does not cap.',
+        '64 UTF-8 bytes and error at 512 UTF-8 bytes so the record is always reducible — reaching this guard ' +
+        'means a construction invariant was bypassed.',
       line.byteLength,
     );
   }

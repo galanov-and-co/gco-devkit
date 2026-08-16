@@ -1040,10 +1040,10 @@ describe('warn-don’t-refuse, on a non-ASCII study path', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §11's two refusal conditions say two different, true things
+// §11's three refusal conditions say three different, true things
 // ---------------------------------------------------------------------------
 
-describe('E_NO_REPO’s two messages', () => {
+describe('E_NO_REPO’s path messages', () => {
   it('tells a study at the repository root what is actually true of it', () => {
     seedStudy();
     let caught: unknown;

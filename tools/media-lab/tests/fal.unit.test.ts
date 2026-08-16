@@ -357,8 +357,8 @@ describe('outcome classification', () => {
 
     expect(new Set(result.attempts.map((a) => a.outcome))).toEqual(new Set(['refused']));
     expect(result.attempts[0]?.error).toMatch(/content_policy_violation/);
-    // A submit-time 422: fal returned no `request_id`, so nothing was queued
-    // and nothing was billed (contract §8, §9's "refused at submit" row).
+    // A submit-time 422: fal returned no 2xx, so nothing was accepted or billed
+    // (contract §8, §9's "refused at submit" row).
     expect(result.attempts.map((a) => a.accepted)).toEqual([false, false, false]);
   });
 
@@ -384,7 +384,7 @@ describe('outcome classification', () => {
     const result = await provider(queue).submit(request(), budgetOf(9));
 
     expect(new Set(result.attempts.map((a) => a.outcome))).toEqual(new Set(['error']));
-    // The submit never got a response at all, so no `request_id` came back.
+    // The submit never got a response at all, so no 2xx acceptance arrived.
     expect(result.attempts.every((a) => !a.accepted)).toBe(true);
   });
 
@@ -404,7 +404,7 @@ describe('outcome classification', () => {
    * `accepted` is the field the amendment added, and it is only useful if every
    * path sets it from what fal actually did rather than from the outcome class.
    * The split is exactly contract §8's definition — "did fal accept this
-   * request into the queue (a `request_id` came back)" — so the line runs
+   * request into the queue (submit returned 2xx)" — so the line runs
    * through the submit response, not through the four-way outcome.
    */
   it.each([
@@ -651,11 +651,11 @@ describe('refusalExhausted', () => {
    * `[submit-refused, submit-refused, body-refused]` holds three `refused`
    * attempts but only **two** refusals fal never accepted. Contract §8: the
    * flag is set "only when the attempts array holds the full refusal count of
-   * refusals with `accepted: false`". Counting the accepted one marks the key
-   * exhausted on a ceiling it never reached, and every later run skips it
-   * permanently unless `--retry-refused` is passed.
+   * refusals with `accepted: false`". This helper must exclude the accepted
+   * one from the provider/in-run ladder; the runner independently counts all
+   * three refused rows toward its cumulative cross-run marker.
    */
-  it('does not count an accepted (body) refusal toward the ceiling', () => {
+  it('does not count an accepted body refusal toward the provider retry ceiling', () => {
     expect(
       isRefusalExhausted({
         attempts: [
@@ -905,8 +905,8 @@ describe('a failure after the generation has been billed', () => {
       expect(budget.taken).toBe(1);
       // Contract §9: the exhausted collection ladder is classified `error`.
       expect(result.attempts.map((a) => a.outcome)).toEqual(['error']);
-      // And it is an `accepted` one — the generation was billed the moment fal
-      // returned a `request_id`, so §6 counts this row's null cost as unknown
+      // And it is an `accepted` one — submit returned 2xx, so §6 counts this
+      // row's null cost as unknown
       // rather than as free.
       expect(result.attempts.map((a) => a.accepted)).toEqual([true]);
       // Bounded, and bounded once: TERMINAL_FETCH_ATTEMPTS of the failing step
@@ -952,8 +952,8 @@ describe('a failure after the generation has been billed', () => {
    * the failure rides in the body as `error` (human) and `error_type`
    * (machine).
    *
-   * Contract §9 admits no exception: once a submit is accepted and a
-   * `request_id` is returned, nothing in the status or result phase may
+   * Contract §9 admits no exception: once a submit returns 2xx, nothing in the
+   * status or result phase may
    * re-submit. So the attempt is classified, **recorded with its real
    * outcome**, and the cell terminates — one POST, one budget unit — for every
    * in-body failure, a content-policy refusal included. Only the re-submission
@@ -990,18 +990,19 @@ describe('a failure after the generation has been billed', () => {
       // The manifest keeps the real outcome — only the re-submission is gone.
       expect(result.attempts.map((a) => a.outcome)).toEqual([outcome]);
       expect(result.attempts[0]?.bytes).toBeNull();
-      // A failure reported inside a terminal status body arrived *after* fal
-      // returned a `request_id`, so it is accepted and billed (contract §8) —
-      // and a `refused` one therefore never counts toward the refusal ceiling.
+      // A failure reported inside a terminal status body arrived *after* a 2xx
+      // submit, so it is accepted and billed (contract §8). A `refused` one is
+      // excluded from the provider retry ladder but included in the runner's
+      // cumulative cross-run marker.
       expect(result.attempts[0]?.accepted).toBe(true);
       // One poll: the failure terminates the cell rather than polling on.
       expect(statusPolls(queue)).toHaveLength(1);
     });
   });
 
-  it('leaves refusalExhausted false for a refusal carried in a terminal body', async () => {
-    // One recorded refusal is short of the ceiling of 3, so the key is not
-    // marked exhausted and a later run retries it normally.
+  it('leaves the provider helper false for one accepted terminal-body refusal', async () => {
+    // One refusal is below both ceilings. The distinction matters once the
+    // runner has accumulated three refused rows across this and other runs.
     const result = await withStatusBodies(fakeQueue(['ok']), [{ body: BODY_REFUSAL }]).submit(
       request(),
       budgetOf(99),
@@ -1013,15 +1014,14 @@ describe('a failure after the generation has been billed', () => {
   });
 
   /**
-   * **The defect the amendment fixes, end to end.** Two submit-time 422s, then
+   * Two submit-time 422s, then
    * a submit fal accepts whose terminal status body carries the refusal: three
-   * `refused` attempts, but only **two** of them unaccepted. Under the
-   * pre-amendment rule this key was marked exhausted on a ceiling it never
-   * reached and was then **permanently skipped by every later run** unless
-   * `--retry-refused` was passed. Contract §8 now counts only refusals with
-   * `accepted: false`.
+   * `refused` attempts, but only **two** of them unaccepted. The provider helper
+   * stays false because its in-run ceiling counts only `accepted: false`;
+   * run.ts counts all three rows toward the cumulative cross-run marker and
+   * later skips the key when no object is cached.
    */
-  it('does not mark [submit-refused, submit-refused, body-refused] exhausted', async () => {
+  it('keeps [two unaccepted + one accepted refusal] below the provider ceiling', async () => {
     const queue = fakeQueue(['refused', 'refused', 'ok']);
     const budget = budgetOf(99);
     const result = await withStatusBodies(queue, [{ body: BODY_REFUSAL }]).submit(
@@ -1086,12 +1086,10 @@ describe('a failure after the generation has been billed', () => {
 });
 
 /**
- * **A 2xx submit that names no request.** Contract §8 glosses `accepted` as "a
- * `request_id` came back"; contract §9 states the operative fact — a generation
- * "is paid for **the moment fal accepts it** and returns a `request_id`". Where
- * a 2xx carries neither a body `request_id` nor an `x-fal-request-id` header
- * the two come apart, and `fal.ts` follows §9's moment: fal accepted it, so it
- * is billed, so `accepted` is **true**.
+ * **A 2xx submit that names no request.** Contract §8 defines the 2xx itself as
+ * acceptance: a response may carry neither a body `request_id` nor an
+ * `x-fal-request-id` header and is still potentially billable, so `accepted`
+ * is **true**.
  *
  * These tests exist because that is a *ruling*, not an accident of the code —
  * and an unasserted ruling is one the next fix pass reverses for free. It is
@@ -1120,10 +1118,11 @@ describe('a 2xx submit carrying no request id', () => {
     expect(submits(queue)).toHaveLength(1);
   });
 
-  it('keeps a refusal in its terminal body out of the refusal ceiling', async () => {
+  it('keeps a terminal-body refusal out of the provider in-run ceiling', async () => {
     // The money path: the generation was accepted and billed, so §9 forbids
-    // re-submitting and §8 forbids counting it toward the ceiling — and the
-    // absent id must not flip either of those.
+    // re-submitting and §8 excludes it from the provider in-run ladder. The
+    // runner still counts this refusal toward its cumulative cross-run marker;
+    // the absent id must not flip either rule.
     const queue = fakeQueue(['ok']);
     queue.submitBody = NAMELESS;
     const budget = budgetOf(99);
@@ -1180,18 +1179,87 @@ describe('deriveQueueUrls', () => {
     expect(urls.result.slice(QUEUE_BASE_URL.length)).not.toContain('//');
   });
 
-  it('produces an unresolvable URL for an empty request id — a reported §8 gap', () => {
-    // Pinned as **current behaviour, not as intent.** Contract §8 defines
-    // nothing for a submit fal accepted without naming, and §1's exit-code
-    // table is closed at thirteen, so `fal.ts` does not invent a loud failure
-    // here; the unresolvable URL degrades into the bounded collection ladder
-    // asserted above. Whether it should instead fail loudly is the maintainer's
-    // call, and this test is what will fail when they make it.
+  it('produces the bounded collection URL for an accepted response with an empty request id', () => {
+    // The empty segment cannot address a request, so the collection ladder
+    // records one accepted error without authorising another submit.
     const urls = deriveQueueUrls('openai/gpt-image-2/edit', '');
 
     expect(urls.status).toContain('/requests//');
     expect(urls.result.endsWith('/requests/')).toBe(true);
   });
+});
+
+describe('queueTimeoutMs', () => {
+  it.each([
+    'submit-fetch', 'submit-body',
+    'status-fetch', 'status-body',
+    'result-fetch', 'result-body',
+    'download-fetch', 'download-body',
+  ] as const)(
+    'aborts the request signal for a never-settling %s and never re-submits the generation',
+    async (phase) => {
+      const queue = fakeQueue(['ok']);
+      const baseFetch = queue.fetchImpl;
+      const calls: Array<{ url: string; method: string }> = [];
+      let timedSignal: AbortSignal | undefined;
+      const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = (init?.method ?? 'GET').toUpperCase();
+        calls.push({ url, method });
+        const requestPhase =
+          method === 'POST'
+            ? 'submit'
+            : url.endsWith('/status')
+              ? 'status'
+              : url === IMAGE_URL
+                ? 'download'
+                : 'result';
+        const [target, stalledPart] = phase.split('-') as [
+          typeof requestPhase,
+          'fetch' | 'body',
+        ];
+        if (requestPhase === target) {
+          timedSignal = init?.signal ?? undefined;
+          if (stalledPart === 'fetch') return await new Promise<Response>(() => undefined);
+          if (target === 'download') {
+            return {
+              ok: true,
+              status: 200,
+              arrayBuffer: () => new Promise<ArrayBuffer>(() => undefined),
+            } as Response;
+          }
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: () => new Promise<unknown>(() => undefined),
+          } as Response;
+        }
+        return baseFetch(input, init);
+      };
+      const budget = budgetOf(99);
+      const timed = createFalProvider({
+        credentials: SYNTHETIC_KEY,
+        fetchImpl,
+        sleep: async () => {},
+        pollIntervalMs: 0,
+        queueTimeoutMs: 5,
+      });
+
+      const result = await Promise.race([
+        timed.submit(request(), budget),
+        new Promise<never>((_resolve, reject) => {
+          setTimeout(() => reject(new Error('watchdog')), 100);
+        }),
+      ]);
+
+      expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(['error']);
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+      expect(budget.taken).toBe(1);
+      expect(result.attempts[0]?.accepted).toBe(phase === 'submit-fetch' ? false : true);
+      expect(timedSignal?.aborted).toBe(true);
+    },
+  );
 });
 
 describe('billableUnits', () => {

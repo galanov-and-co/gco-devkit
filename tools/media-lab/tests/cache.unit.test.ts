@@ -192,6 +192,14 @@ describe('cache (contract §5)', () => {
       expect(probe.size).toBeNull();
     });
 
+    it('rethrows ENOTDIR instead of treating an unreadable object-store path as absent', () => {
+      writeFileSync(path.join(studyDir, 'out'), 'not a directory', 'utf8');
+
+      expect(() => probeObject({ studyDir, requestKey: KEY, ext: 'png' })).toThrow(
+        expect.objectContaining({ code: 'ENOTDIR' }),
+      );
+    });
+
     it('misses on a truncated file — valid signature, under the size floor', () => {
       mkdirSync(objectsDir(), { recursive: true });
       writeFileSync(path.join(objectsDir(), `${KEY}.png`), fakeObject('png', 512));
@@ -247,10 +255,12 @@ describe('cache (contract §5)', () => {
       expect(probe.size).toBe(4096);
     });
 
-    it('misses when the path is a directory rather than a file', () => {
+    it('fails closed when the path is a directory rather than treating it as absent', () => {
       mkdirSync(path.join(objectsDir(), `${KEY}.png`), { recursive: true });
 
-      expect(isCached({ studyDir, requestKey: KEY, ext: 'png' })).toBe(false);
+      expect(() => isCached({ studyDir, requestKey: KEY, ext: 'png' })).toThrow(
+        /exists but is not a regular file/u,
+      );
     });
 
     it('never serves the reserved webp extension', () => {
@@ -270,6 +280,17 @@ describe('cache (contract §5)', () => {
       writeObject({ studyDir, requestKey: KEY, ext: 'png', bytes: fakeObject('png', 4096) });
 
       expect(isCached({ studyDir, requestKey: KEY, ext: 'jpg' })).toBe(false);
+    });
+  });
+
+  describe('the stale-partial sweep', () => {
+    it('returns an empty list only for ENOENT and rethrows ENOTDIR', () => {
+      expect(sweepStalePartials(studyDir)).toEqual([]);
+      writeFileSync(path.join(studyDir, 'out'), 'not a directory', 'utf8');
+
+      expect(() => sweepStalePartials(studyDir)).toThrow(
+        expect.objectContaining({ code: 'ENOTDIR' }),
+      );
     });
   });
 
@@ -336,7 +357,9 @@ describe('cache (contract §5)', () => {
         writeObject({ studyDir, requestKey: KEY, ext: 'png', bytes: fakeObject('png', 4096) }),
       ).toThrow();
 
-      expect(isCached({ studyDir, requestKey: KEY, ext: 'png' })).toBe(false);
+      expect(() => isCached({ studyDir, requestKey: KEY, ext: 'png' })).toThrow(
+        /exists but is not a regular file/u,
+      );
       expect(readdirSync(objectsDir())).toStrictEqual([`${KEY}.png`]);
       expect(readdirSync(path.join(objectsDir(), `${KEY}.png`))).toStrictEqual([]);
       expect(readdirSync(tmpPath())).toStrictEqual([`${KEY}.png.partial`]);

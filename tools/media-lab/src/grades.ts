@@ -174,9 +174,9 @@ export function gradesPath(studyDir: string): string {
  * this text came from the store, from a download, or from stdin.
  *
  * **Leniency, and why it is safe here.** Contract §6 fixes the posture for the
- * manifest — "any unparseable line is skipped with a named warning" — and §7 is
- * silent for this file (reported as a contract finding). The posture is adopted
- * because the hazard is the same and worse: the page rewrites the whole file
+ * manifest — "any unparseable line is skipped with a named warning" — and §7
+ * now fixes the same posture for this file. The hazard is the same and worse:
+ * the page rewrites the whole file
  * through `createWritable()`, which truncates first, so an interrupted write
  * leaves a torn line anywhere rather than only at the end. Skipping is only
  * safe because {@link importGrades} never rewrites the file — see this module's
@@ -277,10 +277,9 @@ export function readGradesWithWarnings(studyDir: string): ParsedGrades {
  * (§7), and a clock that disagrees must not decide which verdict a grader meant
  * to leave. The file's order is the record of what happened.
  *
- * The consequence is real and is reported as a contract finding: importing a
- * stale export after a fresh one silently regresses a verdict, and §7 does not
- * fix which order wins. The CLI and the Phase 4 page must make the same choice
- * or they will disagree about the same file.
+ * The consequence is intentional: importing a stale export after a fresh one
+ * regresses a verdict because §7 explicitly chooses positional last-wins. The
+ * CLI and the Phase 4 page make that same choice so they agree about the file.
  */
 export function foldGrades(records: readonly GradeRecord[]): GradeRecord[] {
   const folded = new Map<string, GradeRecord>();

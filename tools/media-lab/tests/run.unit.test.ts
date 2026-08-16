@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *
  * `recordCellFailure` is reachable **only** through a write that fails, and no
  * record content can produce that any more: contract §2 caps `arm.id`,
- * `subject.id` and `endpoint` at 64 characters, `output.ts` reduces
+ * `subject.id` and `endpoint` at 64 UTF-8 bytes, `output.ts` reduces
  * `prompt`/`params`/`referenceHashes`, and `run.ts` bounds every `error` string
  * at the source — so a record that cannot be written is now an *environment*
  * fault. `ENOSPC` arriving between two appends is the ordinary way it happens in
@@ -194,13 +194,12 @@ function recordsIn(studyDir: string, runId?: string): ManifestRecord[] {
 }
 
 /**
- * Contract §6's two amended invariants, asserted on **every** manifest this
+ * Contract §6's manifest invariants, asserted on **every** manifest this
  * suite reads rather than only where a test is looking for them:
  *
  * - *"`error` is `null` on every `ok` and every `cached` row, without
- *   exception"* — the sentence that makes `error !== null` a usable failure
- *   predicate for Phases 4 and 5. A row that needs to explain itself is not an
- *   `ok` row.
+ *   exception"*. Failure is still decided by `outcome`: a
+ *   `refusalExhausted` skip is a genuine failure with `error: null`.
  * - *"only `prompt`, `params` and `referenceHashes` are dropped"*, and **the
  *   droppable list is exhaustive** — so `reducedFields` may never name anything
  *   else, `error` included.
@@ -774,6 +773,48 @@ describe('--dry-run', () => {
 // ---------------------------------------------------------------------------
 
 describe('--max-calls', () => {
+  it('preserves the subject → replicate → arm prefix when an earlier upload resolves last', async () => {
+    const files = ['in/f1.png', 'in/f2.png', 'in/f3.png', 'in/f4.png'];
+    const studyDir = makeStudy(files);
+    const config = makeConfig({
+      subjects: files.map((file, index) => ({
+        id: `S${String(index + 1)}`,
+        references: [{ file, role: 'photo' as const, order: 1 }],
+      })),
+    });
+    let releaseFirst: (() => void) | undefined;
+    const firstUpload = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const submitted: string[] = [];
+    const provider: Provider = {
+      upload: async (_bytes, filename) => {
+        if (filename === 'f1.png') await firstUpload;
+        return `https://fake.invalid/${filename}`;
+      },
+      submit: async (req, budget) => {
+        submitted.push(req.prompt.split('/')[0] ?? '');
+        if (!budget.take()) return { attempts: [] };
+        return {
+          attempts: [{
+            outcome: 'ok', accepted: true, bytes: makePng(), billableUnits: 2,
+            ms: 1, error: null,
+          }],
+        };
+      },
+    };
+
+    const invocation = invoke(studyDir, config, provider, { maxCalls: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    releaseFirst?.();
+    const { summary } = await invocation;
+
+    expect(submitted[0]).toBe('S1');
+    const rows = recordsIn(studyDir, summary.runId ?? '').filter((row) => row.outcome === 'ok');
+    expect(rows.map((row) => row.subjectId)).toEqual(['S1']);
+    expect(summary.remaining).toBe(3);
+  });
+
   it('counts retries, lets in-flight calls complete, and exits 0 with the remainder printed', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({ replicates: 6 });
@@ -1063,6 +1104,60 @@ describe('a refusalExhausted key', () => {
     expect(five.summary.skippedRefusalExhausted).toBe(0);
   });
 
+  it('counts refusals across a success and skips after the third refusal across all runs', async () => {
+    const studyDir = makeStudy();
+    const config = makeConfig();
+    const acceptedRefusal = (): FakeProvider =>
+      createFakeProvider({
+        plan: () => ['refused'],
+        accepted: () => true,
+        billableUnits: () => 3,
+      });
+
+    // Two refusals, then a success. Contract §8 says "across every run", so
+    // the success must not erase either refusal from the cross-run total.
+    for (let index = 0; index < 2; index += 1) {
+      const fake = acceptedRefusal();
+      await invoke(studyDir, config, fake.provider);
+      expect(fake.submits).toHaveLength(1);
+    }
+    const successful = createFakeProvider();
+    const success = await invoke(studyDir, config, successful.provider);
+    expect(success.summary.generated).toBe(1);
+    for (const object of objectsIn(studyDir)) {
+      rmSync(path.join(studyDir, ...OBJECTS_DIR, object));
+    }
+
+    // The one refusal after deletion is the third total, despite the success.
+    const third = acceptedRefusal();
+    await invoke(studyDir, config, third.provider);
+    expect(third.submits).toHaveLength(1);
+
+    const fourth = acceptedRefusal();
+    const result = await invoke(studyDir, config, fourth.provider);
+    expect(fourth.submits).toHaveLength(0);
+    expect(result.summary.skippedRefusalExhausted).toBe(1);
+  });
+
+  it('emits named manifest warnings while deciding refusal exhaustion', async () => {
+    const studyDir = makeStudy();
+    const runId = '20260102-030405-abcdef';
+    const dir = path.join(studyDir, 'out', runId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'manifest.jsonl'),
+      '{torn refusal row\n{"v":999,"requestKey":"legacy"}\n',
+      'utf8',
+    );
+
+    const fake = createFakeProvider();
+    const { lines } = await invoke(studyDir, makeConfig(), fake.provider);
+
+    expect(printed(lines, 'W_TORN_LINE')).toBe(true);
+    expect(printed(lines, 'W_UNKNOWN_VERSION')).toBe(true);
+    expect(printed(lines, 'W_MISSING_FIELD')).toBe(true);
+  });
+
   it('never lets the cross-run count skip a key the budget refused (§8)', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
@@ -1192,9 +1287,16 @@ describe('the bytes reaching the object store', () => {
     await invoke(studyDir, config, seeding.provider);
     const [blocked] = objectsIn(studyDir);
     rmSync(path.join(studyDir, ...OBJECTS_DIR, blocked ?? ''));
-    mkdirSync(path.join(studyDir, ...OBJECTS_DIR, blocked ?? ''), { recursive: true });
 
-    const fake = createFakeProvider();
+    const fake = createFakeProvider({
+      bytes: () => {
+        // The cache probe has already established absence by the time provider
+        // bytes arrive. Occupy the destination now so this remains a mid-run
+        // rename fault rather than a fail-closed preflight state error.
+        mkdirSync(path.join(studyDir, ...OBJECTS_DIR, blocked ?? ''), { recursive: true });
+        return makePng();
+      },
+    });
     const { summary } = await invoke(studyDir, config, fake.provider);
 
     const rows = recordsIn(studyDir, summary.runId ?? '');
@@ -1364,8 +1466,9 @@ describe('an ok row', () => {
     expect(row?.billableUnits).toBe(3);
     expect(row?.costUsd).toBeCloseTo(0.219, 10);
     expect(row?.['accepted']).toBe(true);
-    // An accepted refusal is not the unaccepted kind, so it never counts toward
-    // the refusal ceiling (R-G7) and the next run must still try the key.
+    // One accepted refusal contributes one unit to the cumulative cross-run
+    // marker but remains below its ceiling, so the next run must still try the
+    // key. It does not enter the provider's in-run retry ladder.
     expect(row?.refusalExhausted).toBe(false);
   });
 
@@ -1600,8 +1703,9 @@ describe('an oversize record', () => {
     // The message is bounded, and still identifies the fault.
     const recorded = String(row?.['error']);
     expect(recorded).toContain('provider exploded');
-    expect(recorded).toContain('truncated at 512 characters');
-    expect(recorded.length).toBeLessThan(1024);
+    expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
+    expect(recorded.endsWith('…')).toBe(true);
+    expect(recorded.match(/…/gu)).toHaveLength(1);
 
     // The binding half of the ruling: `reducedFields` is exhaustively
     // `prompt`/`params`/`referenceHashes`, so a bounded `error` is named
@@ -1650,11 +1754,28 @@ describe('an oversize record', () => {
     const rows = recordsIn(studyDir, summary.runId ?? '');
     expect(rows).toHaveLength(1);
     expect(String(rows[0]?.['error'])).toContain('vendor said');
-    expect(String(rows[0]?.['error']).length).toBeLessThan(1024);
+    const recorded = String(rows[0]?.['error']);
+    expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
+    expect(recorded.endsWith('…')).toBe(true);
     expect(rows[0]?.['reducedFields']).toBeUndefined();
     // The billed units survive: bounding the message never touches the money.
     expect(rows[0]?.billableUnits).toBe(5);
     expect(summary.failed).toBe(1);
+  });
+
+  it('bounds multibyte error text to 512 UTF-8 bytes without splitting a code point', async () => {
+    const studyDir = makeStudy();
+    const provider: Provider = {
+      upload: (): Promise<string> => Promise.resolve('https://fake.invalid/1'),
+      submit: (): Promise<{ attempts: Attempt[] }> =>
+        Promise.reject(new Error(`emoji failure: ${'🫠'.repeat(1000)}`)),
+    };
+
+    const { summary } = await invoke(studyDir, makeConfig(), provider);
+    const recorded = String(recordsIn(studyDir, summary.runId ?? '')[0]?.['error']);
+    expect(Buffer.byteLength(recorded, 'utf8')).toBeLessThanOrEqual(512);
+    expect(recorded.endsWith('…')).toBe(true);
+    expect(recorded).not.toContain('�');
   });
 
   it('reports an I/O fault on the fallback write rather than retrying it', async () => {
@@ -1789,6 +1910,20 @@ describe('run startup', () => {
     expect(summary.sweptPartials).toBe(0);
     // A dry run issued beside a live run must not delete that run's partials.
     expect(readdirSync(scratch)).toEqual(['abc.png.partial']);
+  });
+
+  it('fails before spend when dry-run scratch state raises ENOTDIR', async () => {
+    const studyDir = makeStudy();
+    writeFileSync(path.join(studyDir, 'out'), 'not a directory', 'utf8');
+    const fake = createFakeProvider();
+
+    const error = await invoke(studyDir, makeConfig(), fake.provider, { dryRun: true }).catch(
+      (cause: unknown) => cause,
+    );
+
+    expect((error as NodeJS.ErrnoException).code).toBe('ENOTDIR');
+    expect(fake.submits).toHaveLength(0);
+    expect(fake.uploads).toHaveLength(0);
   });
 
   it('leaves a manifest every line of which parses, and serves the completed keys on re-run', async () => {

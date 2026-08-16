@@ -64,15 +64,10 @@
  * reservation primitive may be added, and the residual is recorded as a known
  * bound in `measurements.md`.
  *
- * **One contract gap is reported and defended against here rather than worked
- * around:** §6 argues an irreducible record "cannot arise" because §2 caps
- * `arm.id`, `subject.id` and `endpoint` at 64 characters — but `error` is
- * un-droppable (§6's droppable list is exhaustive), un-truncatable, and comes
- * from a vendor. A 70 KB error body still leaves a record with nothing left to
- * drop. Bounding what is *put into* the field at the source is not the same as
- * reducing a record, so every error string this module writes is bounded by
- * {@link MAX_RECORDED_ERROR_CHARS} before it reaches a record — and
- * `reducedFields` is never touched to say so.
+ * §6 closes the last irreducible-record hole by bounding vendor-supplied
+ * `error` at 512 UTF-8 bytes with a visible trailing ellipsis. That is a bound
+ * on the field at construction, not record reduction: `error` remains outside
+ * the exhaustive `reducedFields` vocabulary.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -95,6 +90,7 @@ import type { ConfigReference, ResolvedArm, ResolvedRunConfig, SubjectConfig } f
 import { missingPricingParams, resolveReferences } from './endpoints.js';
 import { ExitCode, MediaLabError } from './errors.js';
 import { ATTEMPT_CEILINGS, isRefusalExhausted } from './fal.js';
+import { isAbsent } from './internal.js';
 import { deriveSeed, hashReferenceBytes, requestKey } from './key.js';
 import {
   MANIFEST_VERSION,
@@ -734,8 +730,9 @@ function checkTextInputs(studyDir: string): void {
 function listStalePartials(studyDir: string): string[] {
   try {
     return readdirSync(path.join(studyDir, ...TMP_DIR));
-  } catch {
-    return [];
+  } catch (error) {
+    if (isAbsent(error)) return [];
+    throw error;
   }
 }
 
@@ -1016,7 +1013,7 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
   // dispatch**, so this run's own rows can never be counted into the total it
   // is compared against — that is the double-count the split exists to avoid.
   // `--retry-refused` overrides the skip, never the count.
-  const crossRun = refusalSkip(studyDir);
+  const crossRun = refusalSkip(studyDir, logger);
   const skipKeys = options.retryRefused === true ? new Set<string>() : crossRun.keys;
 
   let remaining = 0;
@@ -1037,12 +1034,15 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
     written.push(record);
   };
 
+  const submissionOrder = createSubmissionOrder(cells.length);
   const processCell = async (
     cell: Cell,
+    index: number,
     markProgress: (progress: CellProgress) => void,
   ): Promise<void> => {
     if (cell.hit) {
       write(cachedRecord({ cell, runId, provenance, at: now() }));
+      submissionOrder.skip(index);
       return;
     }
 
@@ -1061,11 +1061,13 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
         `skipped ${describeCell(cell)}: a previous run exhausted its refusal ceiling. ` +
           'Pass --retry-refused to attempt it again.',
       );
+      submissionOrder.skip(index);
       return;
     }
 
     if (budget.remaining() === 0) {
       remaining += 1;
+      submissionOrder.skip(index);
       return;
     }
 
@@ -1075,6 +1077,8 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
       budget,
       studyDir,
       uploads,
+      index,
+      submissionOrder,
     });
     if (dispatched === null || dispatched.result.attempts.length === 0) {
       // Two ways to arrive here, and both are contract §8's:
@@ -1103,7 +1107,7 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
     });
   };
 
-  await inParallel(cells, async (cell) => {
+  await inParallel(cells, async (cell, index) => {
     // Obligation 4 — the top-level per-cell catch. A mid-run I/O fault *after a
     // paid call* must reach §1's fold as that cell's `error` outcome rather
     // than losing the whole run to an uncaught throw. Contract §1: this is not
@@ -1118,10 +1122,11 @@ async function dispatch(input: DispatchInput): Promise<RunSummary> {
     // `ok` row wins §6's fold and a lying one is worse than no row at all.
     let progress: CellProgress | null = null;
     try {
-      await processCell(cell, (fact) => {
+      await processCell(cell, index, (fact) => {
         progress = fact;
       });
     } catch (cause) {
+      submissionOrder.skip(index);
       const failed = recordCellFailure({
         cell,
         cause,
@@ -1194,14 +1199,15 @@ const FAILURE_OUTCOMES: readonly Outcome[] = ['refused', 'rate-limited', 'error'
  */
 async function inParallel(
   cells: readonly Cell[],
-  worker: (cell: Cell) => Promise<void>,
+  worker: (cell: Cell, index: number) => Promise<void>,
 ): Promise<void> {
   let next = 0;
   const take = async (): Promise<void> => {
     while (next < cells.length) {
-      const cell = cells[next];
+      const index = next;
+      const cell = cells[index];
       next += 1;
-      if (cell !== undefined) await worker(cell);
+      if (cell !== undefined) await worker(cell, index);
     }
   };
 
@@ -1214,6 +1220,53 @@ interface SubmitInput {
   budget: CallBudget;
   studyDir: string;
   uploads: Map<string, Promise<string>>;
+  index: number;
+  submissionOrder: SubmissionOrder;
+}
+
+interface SubmissionOrder {
+  acquire: (index: number) => Promise<void>;
+  release: (index: number) => void;
+  skip: (index: number) => void;
+}
+
+/**
+ * Serialises only the instant a prepared cell enters `Provider.submit`.
+ * Uploads and accepted generations remain concurrent; the gate exists solely
+ * so asynchronous preparation cannot let a later cell consume `--max-calls`
+ * before an earlier cell in the contract's cross-product.
+ */
+function createSubmissionOrder(size: number): SubmissionOrder {
+  let next = 0;
+  const completed = new Set<number>();
+  const waiting = new Map<number, () => void>();
+
+  const advance = (): void => {
+    while (next < size && completed.has(next)) {
+      completed.delete(next);
+      next += 1;
+    }
+    waiting.get(next)?.();
+  };
+
+  const release = (index: number): void => {
+    if (index < next || completed.has(index)) return;
+    waiting.delete(index);
+    completed.add(index);
+    advance();
+  };
+
+  return {
+    acquire: async (index): Promise<void> => {
+      if (index < next) return;
+      await new Promise<void>((resolve) => {
+        waiting.set(index, resolve);
+        advance();
+      });
+    },
+    release,
+    skip: release,
+  };
 }
 
 /**
@@ -1327,7 +1380,22 @@ async function submitCell(input: SubmitInput): Promise<DispatchedCell | null> {
   };
 
   const uploadMs = Date.now() - uploadStarted;
-  return { request, result: await input.provider.submit(request, input.budget), uploadMs };
+  await input.submissionOrder.acquire(input.index);
+  if (input.budget.remaining() === 0) {
+    input.submissionOrder.release(input.index);
+    return null;
+  }
+
+  let pending: Promise<ProviderResult>;
+  try {
+    // Calling the provider starts its synchronous `budget.take()` prelude. The
+    // next cell is released immediately afterwards, so generation and polling
+    // stay concurrent while the first budget spend remains in cell order.
+    pending = input.provider.submit(request, input.budget);
+  } finally {
+    input.submissionOrder.release(input.index);
+  }
+  return { request, result: await pending, uploadMs };
 }
 
 // ---------------------------------------------------------------------------
@@ -1521,19 +1589,18 @@ interface RecordAttemptsInput {
  * terminates after a single attempt and can never reach a ceiling of 3. Without
  * (2) such a cell re-pays a real, billed generation *every run, forever*.
  *
- * The flag is set only on a **`refused`** last attempt. An `ok` last attempt
- * ends the key's refusal history — §6's fold keeps that `ok` — and marking it
- * exhausted would skip a cell that demonstrably produces an image.
+ * The flag is set only on a **`refused`** last attempt. A later `ok` does not
+ * erase cumulative refusal history, but it is not itself a refused row and its
+ * object is served by the cache before skip evaluation. If that object is later
+ * deleted, the cumulative marker again forbids a paid attempt.
  *
  * **R-G7 closes what this file reported as an unsatisfiable §8.** The
- * contradiction was real — a ceiling defined over "refusals that were not
- * accepted" cannot be evaluated from an `Attempt` carrying only an outcome, so
- * `[submit-refused, submit-refused, accepted-refused]` was marked exhausted on a
- * ceiling it never reached and skipped forever. §8 now carries
- * `Attempt.accepted`, `isRefusalExhausted` counts refusals with
- * `accepted: false` alone, and the flag is decidable. `accepted` rides onto
- * every attempt row from here, because it is also what tells a billed failure
- * from a free one (§6's "unknown cost").
+ * contradiction was real — the provider ladder's ceiling over "refusals that
+ * were not accepted" cannot be evaluated from an `Attempt` carrying only an
+ * outcome. §8 now carries `Attempt.accepted`, so `isRefusalExhausted` counts
+ * only `accepted: false` refusals while this runner's independent cumulative
+ * marker counts every refused row. `accepted` also tells a billed failure from
+ * a free one (§6's "unknown cost").
  *
  * The final `ok` attempt is where the money is: its bytes are stripped (§10)
  * and handed **already stripped** to the §5 writer, which never sees provider
@@ -1558,9 +1625,8 @@ function recordAttempts(input: RecordAttemptsInput): void {
 
     let outcome: Outcome = attempt.outcome;
     // Bounded here because this string is the **vendor's**: `attempt.error`
-    // carries whatever fal put in a response body, and §6 makes `error`
-    // un-droppable and un-truncatable. See {@link MAX_RECORDED_ERROR_CHARS} for
-    // the reported gap this closes at the source.
+    // carries whatever fal put in a response body. §6 makes `error`
+    // un-droppable by record reduction and separately bounds it at construction.
     let failure: string | null = attempt.error === null ? null : boundedError(attempt.error);
 
     if (last && attempt.outcome === 'ok') {
@@ -1678,26 +1744,17 @@ function storeObject(studyDir: string, cell: Cell, attempt: Attempt): string | n
  * declared **exhaustive** (`prompt`, `params`, `referenceHashes`), so `error`
  * may never appear in `reducedFields`; §6 separately argues an irreducible
  * record "cannot arise" because §2 caps `arm.id`, `subject.id` and `endpoint` at
- * 64 characters.
+ * 64 UTF-8 bytes.
  *
- * **That argument does not close the case, and the gap is reported rather than
- * worked around:** `error` is un-droppable, un-truncatable *and* unbounded, and
- * its content comes from a vendor — a 70 KB provider error body produces a
- * record with nothing left to drop, which is exactly the state §6 says cannot
- * happen. §2's caps cover the three id strings and leave the one field an
- * external system controls unbounded.
- *
- * What this module can do without inventing contract is refuse to *construct* an
- * unbounded field: every error string is passed through {@link boundedError}
- * before it reaches a record, so the residual `ManifestRecordTooLargeError`
- * stays what §6 calls it — a loud refusal that "should never fire". 512
- * characters identifies a fault and is two orders of magnitude clear of the
- * ceiling.
+ * The cap is measured after UTF-8 encoding, includes the marker, and never
+ * splits a code point. That keeps ASCII and multibyte vendor errors under the
+ * same on-disk ceiling.
  */
-const MAX_RECORDED_ERROR_CHARS = 512;
+const MAX_RECORDED_ERROR_BYTES = 512;
+const ERROR_ELLIPSIS = '…';
 
 /**
- * One error string, bounded at the source (see {@link MAX_RECORDED_ERROR_CHARS}).
+ * One error string, bounded at the source (see {@link MAX_RECORDED_ERROR_BYTES}).
  *
  * The elision is **visible in the value itself** rather than in `reducedFields`:
  * §6's reduction vocabulary is closed and `error` is not part of it, so saying
@@ -1706,8 +1763,14 @@ const MAX_RECORDED_ERROR_CHARS = 512;
  * failure predicate keeps working unchanged.
  */
 function boundedError(message: string): string {
-  if (message.length <= MAX_RECORDED_ERROR_CHARS) return message;
-  return `${message.slice(0, MAX_RECORDED_ERROR_CHARS)}… [truncated at ${String(MAX_RECORDED_ERROR_CHARS)} characters; contract §6 keeps error un-droppable, so it is bounded where it is written]`;
+  const encoder = new TextEncoder();
+  const encoded = encoder.encode(message);
+  if (encoded.byteLength <= MAX_RECORDED_ERROR_BYTES) return message;
+
+  const marker = encoder.encode(ERROR_ELLIPSIS);
+  let end = MAX_RECORDED_ERROR_BYTES - marker.byteLength;
+  while (end > 0 && (encoded[end] ?? 0) >= 0x80 && (encoded[end] ?? 0) < 0xc0) end -= 1;
+  return `${new TextDecoder('utf8', { fatal: true }).decode(encoded.subarray(0, end))}${ERROR_ELLIPSIS}`;
 }
 
 interface CellFailureInput extends RecordBase {
@@ -1798,12 +1861,13 @@ function recordCellFailure(input: CellFailureInput): number {
     // The object's fate is stated in the message rather than in the outcome:
     // whether the image is on disk decides what an operator does next, and the
     // outcome enum has no room for "recorded badly, image fine".
-    error:
+    error: boundedError(
       progress?.stored === true
         ? `${message} — the object did reach the object store, so the next run serves it from cache; ` +
           'only this record failed to be written (contract §6: a row that needs to explain itself is ' +
           'not an ok row).'
         : message,
+    ),
   };
 
   try {
@@ -1847,8 +1911,8 @@ function errorMessage(cause: unknown): string {
  * from the manifests via `readManifest()`, and sets `refusalExhausted` when that
  * total reaches the refusal ceiling."*
  *
- * The two are not interchangeable, and this unit found what conflating them
- * costs: a cell whose refusal always arrives **after an accepted submit** is
+ * The two are not interchangeable: a cell whose refusal always arrives
+ * **after an accepted submit** is
  * `accepted: true`, so §9 forbids re-submitting it and the in-run ladder
  * terminates after **one** attempt — it can never reach an in-run ceiling of 3.
  * With only that count, such a cell **re-pays a real, billed generation every
@@ -1869,12 +1933,10 @@ function errorMessage(cause: unknown): string {
  *   `submit` to return `{attempts: []}` and this module to write **no record**
  *   for it. "The next run must not skip a key that was never really tried" is
  *   held by there being nothing on disk to count.
- * - **A key that eventually produced an image is not skipped**, whatever its
- *   refusal history: §6's first fold exception says an `ok` is never superseded
- *   by a later failure, so a key re-attempted successfully under
- *   `--retry-refused` stops being skipped from then on. Without this the cell
- *   would be skipped again the moment its object were deleted, which is the
- *   opposite of the `-n` refill §1 assigns to that case.
+ * - **A success or cache hit never erases refusal history.** The cache predicate
+ *   still runs before this skip, so an object that remains present is served
+ *   without spend. If that object is later deleted, §8's cumulative marker
+ *   forbids another paid attempt once the refusal ceiling has been reached.
  */
 interface RefusalSkip {
   /** Keys the cross-run count (or an earlier run's own mark) says to skip. */
@@ -1883,26 +1945,31 @@ interface RefusalSkip {
   priorRefusals: Map<string, number>;
 }
 
-function refusalSkip(studyDir: string): RefusalSkip {
-  const records = readManifest(studyDir, undefined, { warn: () => undefined });
+function refusalSkip(studyDir: string, logger: RunLogger): RefusalSkip {
+  const records = readManifest(studyDir, undefined, { warn: logger.warn });
 
   const priorRefusals = new Map<string, number>();
-  for (const record of records) {
+  const exhausted = new Set<string>();
+  const ordered = records
+    .map((record, index) => ({ record, index, time: Date.parse(record.at) }))
+    .sort((left, right) => {
+      const byTime =
+        (Number.isNaN(left.time) ? 0 : left.time) -
+        (Number.isNaN(right.time) ? 0 : right.time);
+      return byTime === 0 ? left.index - right.index : byTime;
+    });
+  for (const { record } of ordered) {
     if (record.outcome !== 'refused' || record.attempts <= 0) continue;
-    priorRefusals.set(record.requestKey, (priorRefusals.get(record.requestKey) ?? 0) + 1);
+    const count = (priorRefusals.get(record.requestKey) ?? 0) + 1;
+    priorRefusals.set(record.requestKey, count);
+    if (record.refusalExhausted === true || count >= REFUSAL_CEILING) {
+      exhausted.add(record.requestKey);
+    }
   }
 
   const keys = new Set<string>();
-  for (const [key, record] of foldManifest(records)) {
-    if (record.outcome === 'ok') continue;
-    // Either count is enough to skip: the cross-run total is §8's decision
-    // procedure, and an already-written `refusalExhausted: true` is an earlier
-    // run's record of having made it. They agree for everything this writer
-    // produces; honouring both means a record written by an older version is
-    // still honoured.
-    if (record.refusalExhausted === true || (priorRefusals.get(key) ?? 0) >= REFUSAL_CEILING) {
-      keys.add(key);
-    }
+  for (const key of exhausted) {
+    if ((priorRefusals.get(key) ?? 0) >= REFUSAL_CEILING) keys.add(key);
   }
 
   return { keys, priorRefusals };
