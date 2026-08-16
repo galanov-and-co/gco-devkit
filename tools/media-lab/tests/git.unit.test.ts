@@ -213,8 +213,21 @@ describe('sanitiseWhy', () => {
     expect(() => sanitiseWhy('.')).toThrow(UsageError);
   });
 
+  /**
+   * **The letterless input is what reaches the guard this test names.**
+   * `'WARM PALETTE'` is refused by `isPascalOrTitleCase` too, so deleting the
+   * upper-case branch left every test in this file green — the throw simply
+   * arrived from the next branch down, wearing the same `UsageError`. `'123'`
+   * carries no letter, so `isPascalOrTitleCase` returns false by its own
+   * `words.length === 0` clause and only the upper-case branch
+   * (`value === value.toUpperCase()`, commitlint's own test) can refuse it. The
+   * message is asserted for the same reason: the type alone cannot say which
+   * rule fired.
+   */
   it('rejects an all-caps why (subject-case bans upper-case)', () => {
     expect(() => sanitiseWhy('WARM PALETTE')).toThrow(UsageError);
+    expect(() => sanitiseWhy('123')).toThrow(UsageError);
+    expect(() => sanitiseWhy('123')).toThrow(/upper-case/u);
   });
 
   it('rejects a Pascal-Case why (subject-case bans pascal-case)', () => {
@@ -277,15 +290,27 @@ describe('keep', () => {
     expect(io.out.join('\n')).toContain('git commit');
   });
 
+  /**
+   * **The third run is what gives this test its name.** With only the two runs
+   * that carry HEAD, "one trailer per run recorded against the pre-commit HEAD"
+   * and "one trailer per run in the study" have identical answers — deleting the
+   * `gitSha` filter in `trailerRuns` left this green while its differently-named
+   * siblings went red, so the property plan.md names here ("**exactly** the
+   * runIds whose manifest `gitSha` equals HEAD before the commit") was pinned by
+   * those siblings and not by this test. Run 3 records a sha this repository
+   * never had, so the two readings now disagree and only the contract's passes.
+   */
   it('writes one Run trailer per run whose manifest records the pre-commit HEAD', () => {
     seedStudy();
     const head = git(['rev-parse', 'HEAD']).trim();
     writeManifest(runId(1), [manifestRecord({ runId: runId(1), gitSha: head })]);
     writeManifest(runId(2), [manifestRecord({ runId: runId(2), gitSha: head })]);
+    writeManifest(runId(3), [manifestRecord({ runId: runId(3), gitSha: 'b'.repeat(40) })]);
 
-    keep({ studyDir, why: 'two runs', io: makeIo() });
+    keep({ studyDir, why: 'two runs against HEAD and one against something else', io: makeIo() });
 
     expect(headTrailers('Run')).toEqual([runId(1), runId(2)]);
+    expect(headTrailers('Run')).not.toContain(runId(3));
   });
 
   it('excludes a run recorded against an earlier reachable commit, silently', () => {
@@ -368,6 +393,15 @@ describe('keep', () => {
     expect(git(['status', '--porcelain'])).toContain('A  src/unrelated.ts');
   });
 
+  /**
+   * **The last assertion is the one about git rather than about our printing.**
+   * Deleting `-- <studyRel>` from the real `git add` left 46 of the 48 tests in
+   * this file green, and both reds were assertions on the *printed* command —
+   * the string, not the staging. `git status --porcelain` still reporting `??`
+   * for the sibling is the effect itself: an unscoped `git add -A` stages it
+   * (`A `), and a warning that says "will NOT be committed" is only true if
+   * nothing outside the study was staged in the first place.
+   */
   it('warns about changes elsewhere in the repository and proceeds', () => {
     seedStudy();
     write('src/unrelated.ts', 'export const x = 1\n');
@@ -377,6 +411,11 @@ describe('keep', () => {
 
     expect(io.err.join('\n')).toContain('src/unrelated.ts');
     expect(git(['log', '-1', '--format=%s']).trim()).toBe('chore(media-lab): unrelated churn');
+    // `--untracked-files=all`: the default collapses the untracked directory to
+    // `?? src/`, which names no file and would pass against a staged one.
+    expect(git(['status', '--porcelain', '--untracked-files=all'])).toContain(
+      '?? src/unrelated.ts',
+    );
   });
 
   it('rejects a why commitlint would abort on before anything is staged', () => {
@@ -622,6 +661,74 @@ describe('log', () => {
     expect(line).toContain('1 run');
     expect(line).toContain('3 attempts');
     expect(line).toContain('$0.36');
+  });
+
+  /**
+   * §6: "`billableUnits: null` is a supported state… `log` prints a blank cost
+   * column rather than a zero". A zero here is not a cosmetic difference — it is
+   * the money surface of the one command a maintainer reads before deciding the
+   * next experiment, telling them a billed run was free.
+   *
+   * The row is `ok` with `accepted: true` and `costUsd: null`, which is §6's
+   * definition of an unknown cost exactly: billed, amount unreported. A `cached`
+   * row would be the *other* null and must still print `$0.00`.
+   */
+  it('prints a blank cost column for a run that was billed but carries no amount', () => {
+    seedStudy();
+    const head = git(['rev-parse', 'HEAD']).trim();
+    writeManifest(runId(1), [
+      manifestRecord({
+        runId: runId(1),
+        gitSha: head,
+        outcome: 'ok',
+        accepted: true,
+        billableUnits: null,
+        costUsd: null,
+      }),
+    ]);
+    write(`${STUDY_REL}/run.config.ts`, 'export default { replicates: 2 }\n');
+    keep({ studyDir, why: 'a billed run with no reported amount', io: makeIo() });
+
+    io = { out: [], err: [] };
+    log({ studyDir, io: makeIo() });
+
+    const line = io.out.find((entry) => entry.includes('a billed run with no reported amount'));
+    expect(line).toBeDefined();
+    expect(line).toContain('$ —');
+    // The failure this guards: a zero that reads as "this run was free".
+    expect(line).not.toContain('$0.00');
+  });
+
+  /**
+   * The other half of §6's rule, and the half a blank column cannot express: a
+   * run that is **partly** priced prints what is known plus a marker for what is
+   * not. Dropping the `+?` suffix understates a real bill silently, and reads as
+   * a complete total rather than a floor.
+   */
+  it('marks a partly priced run with +?, so the printed total reads as a floor', () => {
+    seedStudy();
+    const head = git(['rev-parse', 'HEAD']).trim();
+    writeManifest(runId(1), [
+      manifestRecord({ runId: runId(1), gitSha: head, costUsd: 0.2 }),
+      manifestRecord({
+        runId: runId(1),
+        gitSha: head,
+        requestKey: 'e'.repeat(64),
+        outcome: 'ok',
+        accepted: true,
+        billableUnits: null,
+        costUsd: null,
+      }),
+    ]);
+    write(`${STUDY_REL}/run.config.ts`, 'export default { replicates: 2 }\n');
+    keep({ studyDir, why: 'one priced row and one unpriced', io: makeIo() });
+
+    io = { out: [], err: [] };
+    log({ studyDir, io: makeIo() });
+
+    const line = io.out.find((entry) => entry.includes('one priced row and one unpriced'));
+    expect(line).toBeDefined();
+    expect(line).toContain('$0.20+?');
   });
 
   it('prints a commit with no Run trailer without run data rather than failing', () => {

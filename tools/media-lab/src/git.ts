@@ -795,6 +795,11 @@ function formatRow(row: CommitRow, recordsByRun: Map<string, ManifestRecord[]>):
  * Contract §1's `E_NO_LFS`, exit 3 — asserted for `run`, `keep` and `drop`, and
  * **not** for the read-only commands, which touch no LFS content. A blanket
  * assert makes the offline half of the tool unusable until LFS is installed.
+ *
+ * **`run --dry-run` is excluded too**, per §1's row: it "writes no object and
+ * stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped". The exclusion
+ * lives at the call site in `cli.ts`, because `--dry-run` is a property of the
+ * command line and this function is the check itself, not its scope.
  */
 export function assertGitLfs(options: { git?: GitRunner } = {}): void {
   const git = options.git ?? createGitRunner();

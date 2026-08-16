@@ -135,7 +135,8 @@ Exit statuses (contract §1):
   3  refused to start — a precondition failed; a named code is always printed
 
 E_NO_CREDENTIAL is checked on \`run\` — except under --dry-run, which sends nothing.
-E_NO_LFS is checked on \`run\`, \`keep\` and \`drop\` — not on sheet, show, grades import or log.
+E_NO_LFS is checked on \`run\`, \`keep\` and \`drop\` — not on sheet, show, grades import or log,
+and not under --dry-run, which writes no object and stages nothing.
 E_NO_REPO is checked on \`keep\`, \`drop\` and \`log\`: they are shells over git, so the study
 must be inside a repository.
 
@@ -185,7 +186,7 @@ export function explainNamedCode(code: NamedErrorCode): string {
     case 'E_NO_CREDENTIAL':
       return 'Checked on `run`, except under --dry-run: the preview sends nothing, so the credential is provably unused (contract §1). Export FAL_KEY, or put it in one of contract §12\'s three paths — $MEDIA_LAB_ENV, ~/.config/media-lab/.env, or <toolDir>/.env.';
     case 'E_NO_LFS':
-      return 'Checked on `run`, `keep` and `drop` — not the read-only commands. Install `git lfs`; the study\'s inputs and objects are LFS-tracked, and a clone without them is a directory of ~130-byte pointer files.';
+      return 'Checked on `run`, `keep` and `drop` — not the read-only commands, and not under --dry-run, which writes no object and stages nothing (contract §1). Install `git lfs`; the study\'s inputs and objects are LFS-tracked, and a clone without them is a directory of ~130-byte pointer files.';
     case 'E_ENDPOINT_UNKNOWN':
       return "An arm's `endpoint` matches no descriptor. The descriptor table is the closed list of endpoints this tool can call; adding one is a table row, not a config value.";
     case 'E_PARAM_COLLISION':
@@ -947,15 +948,22 @@ async function commandRun(
   const resolved = study(options, parsed);
   io.err(`study: ${resolved.dir} (from ${resolved.source})`);
 
-  // Contract §1's `E_NO_LFS`, scoped to `run`, `keep` and `drop`. Ahead of the
-  // credential and of every byte written: `run` writes into `out/objects/`,
-  // which §4 makes an LFS pattern, and a run completed without LFS leaves the
-  // study's paid objects committable only as pointer files no clone resolves.
-  // Refusing here costs nothing; refusing after the calls would cost the run.
-  assertLfs(options);
-
   const seams = options.seams ?? {};
   const dryRun = parsed.flags.has('--dry-run');
+
+  // Contract §1's `E_NO_LFS`, scoped to `run`, `keep` and `drop` — and **not
+  // `run --dry-run`**, whose row says so in as many words: a dry run "writes no
+  // object and stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped".
+  // The two carve-outs are therefore read off the same flag, three lines apart,
+  // rather than one of them being inferred.
+  //
+  // For a real run it stays ahead of the credential and of every byte written:
+  // `run` writes into `out/objects/`, which §4 makes an LFS pattern, and a run
+  // completed without LFS leaves the study's paid objects committable only as
+  // pointer files no clone resolves. Refusing here costs nothing; refusing
+  // after the calls would cost the run.
+  if (!dryRun) assertLfs(options);
+
   // Contract §1's carve-out: under `--dry-run` the credential is neither read
   // nor needed, so `loadFalKey` is not called at all — not called and its throw
   // swallowed, which would leave the resolution order's own diagnostics running
@@ -1517,10 +1525,11 @@ function commandGrades(options: CliOptions, io: CliIo, tokens: readonly string[]
  * **An unreadable source is a usage error and exits 2** — contract §1, which
  * now carries it in the exit-2 row itself: "usage error — unknown flag, missing
  * argument, an unreadable `grades import` source". It is not exit 3: §1 scopes
- * `E_INPUT_INVALID` to §5's checks on `run`/`keep`/`drop` and explicitly *not*
- * the read-only commands, and the table is closed at thirteen, so there was never
- * a code to reach for. `ENOENT` here therefore becomes exit 2 with a message
- * naming the path — never a raw stack trace.
+ * `E_INPUT_INVALID` to **`run` only** — §11 puts it beyond doubt, "`keep` and
+ * `drop` do not run §5's input checks. `E_INPUT_INVALID` is `run`'s alone" — and
+ * the table is closed at thirteen, so there was never a code to reach for.
+ * `ENOENT` here therefore becomes exit 2 with a message naming the path — never
+ * a raw stack trace.
  *
  * **The conversion is scoped to this read alone**, not to the whole import.
  * `grades.ts` rethrows `ENOTDIR` from the *store* — a study whose `out` is a
@@ -1591,9 +1600,12 @@ function helperIo(io: CliIo): GitHelperOptions['io'] {
  * 4. **`study()`** — §1's `E_NO_STUDY`, which every command resolves.
  * 5. **The `git lfs` assert** — §1's `E_NO_LFS`, scoped to `run`, `keep` and
  *    `drop`. It sits **after** study resolution and **before** the helper, in
- *    the slot `commandRun` gives `E_NO_CREDENTIAL`: both are environment
- *    capabilities rather than properties of the command, and §1 orders `run`'s
- *    named preconditions study-then-capability. Placing it before `study()`
+ *    the slot `commandRun` gives `E_NO_CREDENTIAL`. **That ordering is this
+ *    implementation's reading, not a line of §1**: §1 fixes only that usage
+ *    errors are decided from argv before the study is resolved, and says nothing
+ *    about the order of the named preconditions that follow. The reading is that
+ *    both are environment capabilities rather than properties of the command, so
+ *    both come after the study the command is about. Placing it before `study()`
  *    would answer `keep "why"` typed in the wrong directory with "install git
  *    lfs", which is advice about the machine for a mistake about the study.
  *    Placing it after the helper would be no assert at all — `keep` would have
@@ -1651,15 +1663,18 @@ function commandLog(
 /**
  * Contract §1's `E_NO_LFS` check, for the three commands scoped to it.
  *
- * **It is not carved out under `--dry-run`, and that is the contract read
- * literally.** §1 scopes the *credential* row with "`run`, **except under
- * `--dry-run`**" and writes that carve-out into the table; the `E_NO_LFS` row
- * carries no such clause. The closed table is read as written and the tension is
- * reported rather than resolved here — a dry run provably writes no object, so
- * the same argument §1 makes for the credential ("refusing there makes the one
- * spend-free command the one a new operator cannot run") appears to apply, but
- * inventing the carve-out would be amending §1 from the implementation, which is
- * exactly what the closed table forbids.
+ * **`run --dry-run` is carved out, and the carve-out is §1's own text**, not an
+ * implementation reading of it: the `E_NO_LFS` row scopes the check to "`run`,
+ * `keep`, `drop` — **not** the read-only commands, and **not `run --dry-run`**,
+ * which writes no object and stages nothing, exactly as the `E_NO_CREDENTIAL`
+ * row is scoped". The two carve-outs share one argument and now one flag read,
+ * in {@link commandRun}.
+ *
+ * An earlier version of this docblock asserted the opposite as fact — that the
+ * row "carries no such clause", and that carving it out "would be amending §1
+ * from the implementation". §1 was amended by the orchestrator afterwards, which
+ * left the claim stale in the worst possible direction: it told the next reader
+ * not to make this fix.
  */
 function assertLfs(options: CliOptions): void {
   (options.seams?.assertLfs ?? assertGitLfs)();

@@ -109,7 +109,14 @@ export const LFS_POINTER_PREFIX = 'version https://git-lfs';
  * `E_INPUT_INVALID`: "an input check in §5 fails — a reference that is absent,
  * at or under the size floor, an LFS pointer, or whose bytes do not match its
  * extension's signature; or a text input that is absent or an LFS pointer",
- * checked on `run`, `keep` and `drop`.
+ * checked on **`run` only**.
+ *
+ * Not `keep` or `drop`: §11 is explicit that "`keep` and `drop` do not run §5's
+ * input checks. `E_INPUT_INVALID` is `run`'s alone" — the checks need to know
+ * which inputs the config reads, which means loading `run.config.ts` and dragging
+ * `tsx` into two helpers whose whole premise is that they are thin shells over
+ * git. An earlier version of this comment said all three, which is the scope §1
+ * carried before it was narrowed on 2026-08-16.
  *
  * An earlier draft reused `E_NO_LFS`, whose §1 condition is literally "`git
  * lfs` not installed". That misreports: a truncated, empty or wrong-signature

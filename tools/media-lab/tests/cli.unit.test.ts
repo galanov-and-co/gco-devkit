@@ -1185,9 +1185,11 @@ describe('grades import', () => {
   /**
    * Contract §1's exit-2 row now names this case in its own text: "usage error
    * — unknown flag, missing argument, an unreadable `grades import` source". It
-   * is not exit 3 — §1 scopes `E_INPUT_INVALID` to `run`/`keep`/`drop` and
-   * explicitly not the read-only commands, and the table is closed at thirteen —
-   * and it is not a raw `ENOENT` stack trace either.
+   * is not exit 3 — §1 scopes `E_INPUT_INVALID` to **`run` only**, and §11 says
+   * so in as many words ("`keep` and `drop` do not run §5's input checks.
+   * `E_INPUT_INVALID` is `run`'s alone"), so no read-only command has a code to
+   * reach for and the table is closed at thirteen — and it is not a raw `ENOENT`
+   * stack trace either.
    */
   it('exits 2 naming the path when the source is unreadable (§1)', async () => {
     const study = makeStudy();
@@ -2138,7 +2140,11 @@ describe('--dry-run and the credential (contract §1)', () => {
 
 /**
  * Contract §1's `E_NO_LFS` row: "`git lfs` not installed | `run`, `keep`, `drop`
- * — **not** the read-only commands".
+ * — **not** the read-only commands, and **not `run --dry-run`**, which writes no
+ * object and stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped".
+ *
+ * Quoted in full deliberately: an earlier version stopped the quotation before
+ * the `--dry-run` clause, directly above the test that implements it.
  *
  * **The absent case is injected, never taken from the machine.** `git-lfs` is
  * installed here (3.7.1, verified 2026-08-16), so
@@ -2182,6 +2188,52 @@ describe('the git-lfs assert (contract §1, step 5.5)', () => {
     // `run` writes into `out/objects/`, an LFS pattern (§4). Refusing after the
     // calls would refuse a study that had already been paid for.
     expect(ran).toBe(false);
+  });
+
+  /**
+   * §1's `E_NO_LFS` row, amended 2026-08-16: the check is scoped to "`run`,
+   * `keep`, `drop` — **not** the read-only commands, and **not `run --dry-run`**,
+   * which writes no object and stages nothing, exactly as the
+   * `E_NO_CREDENTIAL` row is scoped."
+   *
+   * **Asserted by the call count, never by the exit status.** `git-lfs` is
+   * installed on this machine (3.7.1), so a status assertion would pass against
+   * an implementation that called a *real*, passing assert — the
+   * check-that-cannot-fail this plan keeps producing. The injected assert
+   * throws, so a zero count is the only way this test is green, and it goes red
+   * the moment the call is made unconditionally again.
+   */
+  it('never fires under `run --dry-run`, which writes no object and stages nothing', async () => {
+    const study = makeStudy();
+    let asserts = 0;
+    let ran = false;
+
+    const result = await invoke(['run', '--dry-run'], {
+      cwd: study,
+      env: {},
+      seams: {
+        assertLfs: (): void => {
+          asserts += 1;
+          throw new MediaLabError(
+            'E_NO_LFS',
+            'must never be called under --dry-run',
+            ExitCode.Refused,
+          );
+        },
+        importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+        runImpl: (): Promise<RunSummary> => {
+          ran = true;
+          return Promise.resolve(summary());
+        },
+      },
+    });
+
+    expect(asserts).toBe(0);
+    expect(result.err).not.toContain('E_NO_LFS');
+    expect(result.code).not.toBe(ExitCode.Refused);
+    // The preview really ran: the carve-out lets the one spend-free command
+    // through rather than merely reordering the refusal.
+    expect(ran).toBe(true);
   });
 
   it.each([
