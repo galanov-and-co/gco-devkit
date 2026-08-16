@@ -19,7 +19,7 @@ const DIST = path.join(PACKAGE_ROOT, 'dist');
 const TSC = path.join(PACKAGE_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 
 /**
- * The nine modules `src/index.ts` re-exports with `export *`. Named here
+ * The ten modules `src/index.ts` re-exports with `export *`. Named here
  * rather than derived from the barrel's own source, so the tests below compare
  * the barrel against an independent list — deriving it from `index.js` would
  * make a missing `export *` line invisible.
@@ -34,6 +34,7 @@ const BARREL_MODULES = [
   'cache',
   'output',
   'grades',
+  'sheet',
 ] as const;
 
 /**
@@ -227,9 +228,9 @@ describe('the built type barrel', () => {
    * warning, and the name simply stops being on the package's front door. Only
    * `RunConfig` is protected by the sibling-checkout `tsc` test below; the
    * other names are not. Comparing the barrel's export-name set against the
-   * union of the nine modules' is what makes a drop a test failure.
+   * union of the ten modules' is what makes a drop a test failure.
    */
-  it('re-exports every runtime name the nine modules declare', () => {
+  it('re-exports every runtime name the ten modules declare', () => {
     const [barrelNames, ...moduleNames] = runtimeExportNames([
       path.join(DIST, 'index.js'),
       ...BARREL_MODULES.map((module) => path.join(DIST, `${module}.js`)),
@@ -288,7 +289,7 @@ describe('the built type barrel', () => {
    * TS2308 instead — a different signal, on a different surface, which is why
    * both comparisons are made.
    */
-  it('declares every type the nine modules export', () => {
+  it('declares every type the ten modules export', () => {
     const byModule = declaredExportNames();
     const barrel = new Set(byModule.get('index') ?? []);
 

@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { isMediaLabError } from '../src/errors.js';
@@ -5,6 +9,7 @@ import {
   ENDPOINT_DESCRIPTORS,
   assertReferenceCap,
   findDescriptor,
+  missingPricingParams,
   requireDescriptor,
   resolveReferenceCap,
   resolveReferences,
@@ -392,6 +397,158 @@ describe('price() — one worked example per descriptor, arithmetic shown', () =
       const value = d.price(request(d.id, { params: { image_size: '1024x1024' } }), 1);
       expect(value === null || typeof value === 'number').toBe(true);
       if (value !== null) expect(Number.isFinite(value)).toBe(true);
+    }
+  });
+});
+
+/**
+ * Contract §8, amended 2026-08-16: "`price()` must accept every documented
+ * spelling of a pricing param, not only the canonical one. fal documents named
+ * presets (`square_hd` and friends) alongside `"WxH"` and `{width, height}`; an
+ * implementation parsing only the latter two prices `null` for a config written
+ * straight from the vendor's own page, which reads as a broken cost model
+ * rather than an unparsed spelling."
+ *
+ * The regression this pins was measured, not imagined: `seedream` with
+ * `{ image_size: 'square_hd' }` — fal's own default spelling — priced `null`,
+ * while `'1024x1024'` priced $0.0675.
+ */
+describe('price() accepts every documented spelling of `image_size` (contract §8)', () => {
+  const SEEDREAM = 'bytedance/seedream/v5/pro/edit';
+
+  it('prices fal’s named preset `square_hd` exactly as it prices "1024x1024"', () => {
+    const d = descriptor(SEEDREAM);
+
+    const preset = d.price(request(d.id, { params: { image_size: 'square_hd' } }), null);
+    const canonical = d.price(request(d.id, { params: { image_size: '1024x1024' } }), null);
+
+    expect(preset).not.toBeNull();
+    expect(preset).toBe(canonical);
+  });
+
+  /**
+   * **The table carries only what is sourced, and every other preset is
+   * `null`.** §8 (amended): a preset-to-pixels table carries `sourceUrl` and
+   * `verifiedOn` and is per endpoint. Nothing offline sources any preset but
+   * `square_hd`, and an earlier version of this suite asserted the opposite —
+   * that six presets all resolved — off a table whose `square = 512×512` row
+   * appears nowhere in the installed `@fal-ai/client@1.10.1` package, whose
+   * one preset-resolving declaration says `square = 768×768`, and whose enum is
+   * not closed (`portrait_9_16` exists). This is the assertion that keeps an
+   * unsourced row out.
+   */
+  it('resolves ONLY the sourced preset, and prices every unsourced one null', () => {
+    for (const id of [SEEDREAM, 'openai/gpt-image-2/edit']) {
+      const d = descriptor(id);
+      expect(d.price(request(d.id, { params: { image_size: 'square_hd' } }), null)).not.toBeNull();
+      for (const preset of ['square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9', 'portrait_9_16']) {
+        expect(d.price(request(d.id, { params: { image_size: preset } }), null)).toBeNull();
+      }
+    }
+  });
+
+  /**
+   * The endpoints with no sourced preset table resolve **no** preset at all —
+   * a global map is what §8 forbids, and its absence has to be observable
+   * rather than merely intended.
+   */
+  it('resolves no preset on an endpoint that carries no preset table', () => {
+    const d = descriptor('fal-ai/flux-2/flash/edit');
+    // Priced from the request alone (no billed units), so the area is what
+    // decides: a preset it cannot source yields null, `WxH` still prices.
+    expect(d.price(request(d.id, { params: { image_size: 'square_hd' }, referenceUrls: ['a'] }), null)).toBeNull();
+    expect(d.price(request(d.id, { params: { image_size: '1024x1024' }, referenceUrls: ['a'] }), null)).not.toBeNull();
+  });
+
+  it('prices `square_hd` on gpt-image-2’s 1024² row — the preset IS that resolution', () => {
+    const d = descriptor('openai/gpt-image-2/edit');
+    // 1024² at the default quality `high` = $0.219, whichever spelling asked.
+    expect(d.price(request(d.id, { params: { image_size: 'square_hd' } }), null)).toBeCloseTo(0.219, 10);
+  });
+
+  it('still reads the object spelling { width, height }', () => {
+    const d = descriptor(SEEDREAM);
+    expect(d.price(request(d.id, { params: { image_size: { width: 1024, height: 1024 } } }), null)).toBeCloseTo(0.0675, 10);
+  });
+
+  it('prices an UNKNOWN preset null rather than guessing a resolution', () => {
+    // §8 forbids inventing a resolution: a wrong area is worse than no cost,
+    // because a number is believed. A preset the table does not carry — a fal
+    // enum member added after this row was verified — must fall to null.
+    const d = descriptor(SEEDREAM);
+    expect(d.price(request(d.id, { params: { image_size: 'cinema_21_9' } }), null)).toBeNull();
+    expect(d.price(request(d.id, { params: { image_size: '' } }), null)).toBeNull();
+  });
+
+  /**
+   * The `square_hd` row is the only one carried, and this is the corroboration
+   * it is carried on: the sole preset-resolving declaration in the installed
+   * package states `square_hd=1024x1024`, and this endpoint's own published
+   * price row is keyed on 1048576 = 1024². Read from the package at test time,
+   * so a dependency bump that changes it fails here rather than silently
+   * leaving the source stale.
+   */
+  it('agrees with the installed @fal-ai/client declaration that square_hd is 1024×1024', () => {
+    // Via the package's own entry point, then up to its root: the declarations
+    // — and `package.json` itself — sit outside the `exports` map, so neither
+    // subpath resolves directly.
+    const resolve = createRequire(import.meta.url);
+    const entry = resolve.resolve('@fal-ai/client');
+    const marker = `${path.sep}@fal-ai${path.sep}client${path.sep}`;
+    const packageRoot = entry.slice(0, entry.indexOf(marker) + marker.length);
+    const declarations = readFileSync(path.join(packageRoot, 'src', 'types', 'endpoints.d.ts'), 'utf8');
+
+    expect(declarations).toContain('square_hd=1024x1024');
+    // The dropped row's value is not in the package at all; the value that IS
+    // there for `square` contradicts it — which is why it was dropped.
+    expect(declarations).not.toContain('square=512x512');
+    expect(declarations).toContain('square=768x768');
+  });
+});
+
+/**
+ * Contract §8, amended 2026-08-16: "a missing pricing input yields
+ * `costUsd: null` … **But it must not be silent.**" `pricingParams` is what
+ * makes that decidable — `price()` returning `null` cannot be told apart from
+ * "the vendor did not bill". The warning itself is `run`'s and is pinned in
+ * `run.unit.test.ts`.
+ */
+describe('pricingParams — the declared inputs whose absence blanks a cost column', () => {
+  it('names image_size on exactly the two descriptors that cannot price without it', () => {
+    const declared = ENDPOINT_DESCRIPTORS.filter((d) => (d.pricingParams ?? []).length > 0).map((d) => d.id);
+
+    expect(declared).toEqual(['openai/gpt-image-2/edit', 'bytedance/seedream/v5/pro/edit']);
+  });
+
+  it('reports a declared param the request does not carry, and nothing otherwise', () => {
+    const d = descriptor('openai/gpt-image-2/edit');
+
+    expect(missingPricingParams(d, {})).toEqual(['image_size']);
+    expect(missingPricingParams(d, { quality: 'high' })).toEqual(['image_size']);
+    expect(missingPricingParams(d, { image_size: 'square_hd' })).toEqual([]);
+  });
+
+  it('treats a key present but undefined as missing — the composition carries the key either way', () => {
+    expect(missingPricingParams(descriptor('openai/gpt-image-2/edit'), { image_size: undefined })).toEqual(['image_size']);
+  });
+
+  it('is empty for a descriptor that declares none, so the caller needs no endpoint knowledge', () => {
+    for (const id of ['fal-ai/flux-2/flash/edit', 'fal-ai/flux-2-max/edit', 'fal-ai/nano-banana-pro/edit']) {
+      expect(missingPricingParams(descriptor(id), {})).toEqual([]);
+    }
+  });
+
+  /**
+   * The rule that keeps the table honest: a descriptor declares a pricing param
+   * only where supplying it actually changes the answer from `null` to a
+   * number. A declaration that does not is noise, and noise is how a warning
+   * gets ignored.
+   */
+  it('every declared param, once supplied, turns a null price into a number', () => {
+    for (const d of ENDPOINT_DESCRIPTORS) {
+      if ((d.pricingParams ?? []).length === 0) continue;
+      expect(d.price(request(d.id), null)).toBeNull();
+      expect(d.price(request(d.id, { params: { image_size: 'square_hd' } }), null)).not.toBeNull();
     }
   });
 });

@@ -17,7 +17,14 @@
  * derivation, the object cache, and Phase 3's two artefact readers: `output.ts`
  * (the manifest — §6 makes `readManifest()` "the only parser", and its record
  * shape is what anything reading a study reads) and `grades.ts` (§7's
- * `grades.jsonl`).
+ * `grades.jsonl`) — plus Phase 4's `sheet.ts`, the review surface's emitter.
+ *
+ * `sheet.ts` writes files, which is why its inclusion needs a reason rather
+ * than an assumption: so does `output.ts`, and the exclusions below are about
+ * the **static graph**, not about purity. It reads a run through
+ * `readManifest()`, writes only into `out/<runId>/`, spends nothing, and its
+ * static imports are `node:` builtins and this package's own pure modules — the
+ * same test that asserts the barrel's graph covers it.
  *
  * It deliberately does **not** re-export the three modules that *act*:
  *
@@ -51,3 +58,4 @@ export * from './key.js';
 export * from './cache.js';
 export * from './output.js';
 export * from './grades.js';
+export * from './sheet.js';

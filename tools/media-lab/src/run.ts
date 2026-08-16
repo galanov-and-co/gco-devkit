@@ -92,7 +92,7 @@ import {
 } from './cache.js';
 import { loadRunConfig, resolveParams } from './config.js';
 import type { ConfigReference, ResolvedArm, ResolvedRunConfig, SubjectConfig } from './config.js';
-import { resolveReferences } from './endpoints.js';
+import { missingPricingParams, resolveReferences } from './endpoints.js';
 import { ExitCode, MediaLabError } from './errors.js';
 import { ATTEMPT_CEILINGS, isRefusalExhausted } from './fal.js';
 import { deriveSeed, hashReferenceBytes, requestKey } from './key.js';
@@ -461,6 +461,11 @@ export async function run(options: RunOptions): Promise<RunSummary> {
   );
 
   const arms = selectArms(resolved, options.arms);
+  // Contract §8: an arm whose whole cost column will read blank is something to
+  // learn **before** spending. This runs after `--arm` selection so it speaks
+  // only about the arms this invocation will actually run, and before anything
+  // is prepared or sent.
+  warnMissingPricingInputs({ resolved, arms, logger });
   const pairs = preparePairs({ studyDir, resolved, arms });
 
   // R-G12: one set of replicate indices for the whole cross-product, so two
@@ -527,6 +532,80 @@ export function selectArms(
   }
 
   return resolved.arms.filter((entry) => armIds.includes(entry.arm.id));
+}
+
+// ---------------------------------------------------------------------------
+// Load-time pricing warning (contract §8, amended 2026-08-16)
+// ---------------------------------------------------------------------------
+
+/** What {@link warnMissingPricingInputs} is handed. */
+interface PricingWarningInput {
+  resolved: ResolvedRunConfig;
+  /** The arms this invocation will run — after `--arm` selection. */
+  arms: readonly ResolvedArm[];
+  logger: RunLogger;
+}
+
+/**
+ * Warns, **before any call**, about an arm whose cost column will read blank
+ * because a pricing input its endpoint requires is not on the request.
+ *
+ * Contract §8: "a missing pricing input yields `costUsd: null` … **But it must
+ * not be silent.** `run` emits `W_NO_PRICING_INPUT` at load time, naming the arm
+ * and the missing param — an arm whose whole cost column will read blank is
+ * something to learn before spending, not after."
+ *
+ * **The code is contract-declared, not chosen here.** §8 declares
+ * `W_NO_PRICING_INPUT` and owns it, under the plan-wide rule that every warning
+ * is `W_`-prefixed, names a condition rather than an exit, and never ends a run
+ * — which is what keeps warnings outside §1's closed exit-code table. §6 owns
+ * the lenient read's three; an undeclared `W_` code would be a contract gap to
+ * report exactly as an undeclared `E_` code is.
+ *
+ * Three properties are deliberate:
+ *
+ * - **It is a warning, not a refusal.** It returns nothing, changes no exit
+ *   code and stops nothing; a study may legitimately accept a blank cost
+ *   column, and `costUsd: null` stays a supported manifest value (§6).
+ * - **It reads the *composed* params**, `{...arm.params, ...subject.params}`
+ *   (§2), because a subject may be what supplies the resolution — warning off
+ *   `arm.params` alone would fire on a study that prices perfectly well.
+ * - **It fires only for a declared, missing pricing input**, so an arm that
+ *   prices fine is never mentioned. `price()` returning `null` is not a usable
+ *   signal here: it cannot be told apart from "the vendor did not bill", which
+ *   is why the requirement is declared on the descriptor instead.
+ *
+ * One line per (arm, param) rather than per (arm, subject, param): a study with
+ * nine subjects would otherwise print nine identical warnings, and a warning
+ * printed nine times is one nobody reads. Where only some subjects are missing
+ * it, the line says so and names them.
+ */
+function warnMissingPricingInputs(input: PricingWarningInput): void {
+  const { resolved, arms, logger } = input;
+  const subjects = resolved.config.subjects;
+
+  for (const { arm, descriptor } of arms) {
+    /** Subject ids missing this param, per param, in declaration order. */
+    const missing = new Map<string, string[]>();
+    for (const subject of subjects) {
+      for (const name of missingPricingParams(descriptor, resolveParams(arm, subject))) {
+        missing.set(name, [...(missing.get(name) ?? []), subject.id]);
+      }
+    }
+
+    for (const [name, subjectIds] of missing) {
+      const where =
+        subjectIds.length === subjects.length
+          ? 'every row of this arm'
+          : `the rows for subject(s) ${subjectIds.map((id) => `'${id}'`).join(', ')}`;
+      logger.warn(
+        `W_NO_PRICING_INPUT: arm '${arm.id}' (${descriptor.id}) sets no '${name}' in params, and ` +
+          `this endpoint's price() needs it — costUsd will be null for ${where}. The run proceeds: ` +
+          'a blank cost column is a supported outcome, not a failure. Set it in the arm (or the ' +
+          'subject) params to price the run.',
+      );
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

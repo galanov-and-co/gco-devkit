@@ -124,6 +124,29 @@ export interface EndpointDescriptor {
    * the cost cannot be computed from what is available.
    */
   price: (req: ProviderRequest, billableUnits: number | null) => number | null;
+  /**
+   * The request params `price()` **requires and the descriptor declares no
+   * default for** — the inputs whose absence makes the whole cost column read
+   * blank, whatever the response carries (contract §8, amended 2026-08-16).
+   *
+   * It exists because `price()` returning `null` is not by itself
+   * distinguishable from "the vendor did not bill": one is a study's missing
+   * input, the other is a legitimate outcome, and only the descriptor knows
+   * which of its inputs it cannot proceed without. Declaring them as **data on
+   * the row that needs them** is what lets `run` warn at load time (`run.ts`'s
+   * {@link missingPricingParams} check) instead of a hardcoded switch on
+   * endpoint id — the same reason `referenceParam` and `outputCountParam` are
+   * table rows rather than code.
+   *
+   * It is deliberately **not** a general pricing framework: it drives one
+   * load-time warning and nothing else. It never refuses — a study may
+   * legitimately accept a blank cost column — and it is declared only where the
+   * missing input cannot be recovered from the billed units the response
+   * carries. Omit it (the default) where `price()` can price from
+   * `billableUnits` alone, or where every input it reads has a documented
+   * default.
+   */
+  pricingParams?: readonly string[];
   /** What the values were read from, in prose. */
   source: string;
   /** The **vendor's** page — never a wiki anchor, which is rewritten in Phase 7. */

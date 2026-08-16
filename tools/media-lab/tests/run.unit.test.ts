@@ -1805,3 +1805,162 @@ describe('run startup', () => {
     expect(two.summary.cached).toBe(summary.generated);
   });
 });
+
+// ---------------------------------------------------------------------------
+// The load-time pricing warning (contract §8, amended 2026-08-16)
+// ---------------------------------------------------------------------------
+
+/**
+ * §8: "a missing pricing input yields `costUsd: null`, which §6 already
+ * supports. **But it must not be silent.** `run` emits a load-time warning
+ * naming the arm and the missing param — an arm whose whole cost column will
+ * read blank is something to learn before spending, not after."
+ *
+ * This was a real defect at the point implementers copy from: §2's example arm
+ * carried `{ quality: 'high' }` alone, and therefore priced `null` on every row
+ * of every run made from it.
+ *
+ * Every case here runs under `--dry-run`, because the property is that the
+ * warning arrives **before anything is sent** — a dry run sends nothing at all,
+ * so a warning observed there provably preceded the spend.
+ */
+describe('the load-time pricing warning (contract §8)', () => {
+  const PRICED_BY_RESOLUTION = 'openai/gpt-image-2/edit';
+
+  async function dryRun(config: RunConfig, overrides: Partial<RunOptions> = {}): Promise<string[]> {
+    const studyDir = makeStudy();
+    const { lines } = await invoke(studyDir, config, createFakeProvider().provider, {
+      dryRun: true,
+      ...overrides,
+    });
+    return lines;
+  }
+
+  it('names the arm and the missing param when an arm cannot price', async () => {
+    const lines = await dryRun(
+      makeConfig({ arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION, params: { quality: 'high' } }] }),
+    );
+
+    const warning = lines.find((line) => line.includes('W_NO_PRICING_INPUT'));
+    expect(warning).toBeDefined();
+    expect(warning).toContain("arm 'A'");
+    expect(warning).toContain(PRICED_BY_RESOLUTION);
+    expect(warning).toContain("'image_size'");
+    // And it says the run is proceeding — §8 makes this a warning, never a refusal.
+    expect(warning).toMatch(/proceeds|null/u);
+  });
+
+  it('does not change the outcome — a dry run with the warning still resolves and returns', async () => {
+    const studyDir = makeStudy();
+    const { summary, lines } = await invoke(
+      studyDir,
+      makeConfig({ arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION }] }),
+      createFakeProvider().provider,
+      { dryRun: true },
+    );
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(true);
+    expect(summary.failed).toBe(0);
+    expect(summary.dryRun).toBe(true);
+  });
+
+  it('says nothing when the arm supplies the param', async () => {
+    const lines = await dryRun(
+      makeConfig({
+        arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION, params: { image_size: '1024x1024' } }],
+      }),
+    );
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
+  });
+
+  it('says nothing when a NAMED PRESET supplies it — the warning follows price(), not one spelling', async () => {
+    const lines = await dryRun(
+      makeConfig({
+        arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION, params: { image_size: 'square_hd' } }],
+      }),
+    );
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
+  });
+
+  it('says nothing when the SUBJECT supplies it — params are composed, subject last (contract §2)', async () => {
+    const lines = await dryRun(
+      makeConfig({
+        arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION }],
+        subjects: [
+          {
+            id: 'S1',
+            references: [{ file: 'in/a.png', role: 'photo', order: 1 }],
+            params: { image_size: '1024x1024' },
+          },
+        ],
+      }),
+    );
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
+  });
+
+  it('never fires for an arm that prices fine — flux-2/flash prices off billed units', async () => {
+    const lines = await dryRun(makeConfig({ arms: [{ id: 'A', endpoint: KNOWN_ENDPOINT }] }));
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
+  });
+
+  it('warns once per arm and param, not once per subject', async () => {
+    const studyDir = makeStudy(['in/a.png', 'in/b.png', 'in/c.png']);
+    const { lines } = await invoke(
+      studyDir,
+      makeConfig({
+        arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION }],
+        subjects: [
+          { id: 'S1', references: [{ file: 'in/a.png', role: 'photo', order: 1 }] },
+          { id: 'S2', references: [{ file: 'in/b.png', role: 'photo', order: 1 }] },
+          { id: 'S3', references: [{ file: 'in/c.png', role: 'photo', order: 1 }] },
+        ],
+      }),
+      createFakeProvider().provider,
+      { dryRun: true },
+    );
+
+    expect(lines.filter((line) => line.includes('W_NO_PRICING_INPUT'))).toHaveLength(1);
+  });
+
+  it('names the subjects when only some of them are missing it', async () => {
+    const studyDir = makeStudy(['in/a.png', 'in/b.png']);
+    const { lines } = await invoke(
+      studyDir,
+      makeConfig({
+        arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION }],
+        subjects: [
+          {
+            id: 'S1',
+            references: [{ file: 'in/a.png', role: 'photo', order: 1 }],
+            params: { image_size: '1024x1024' },
+          },
+          { id: 'S2', references: [{ file: 'in/b.png', role: 'photo', order: 1 }] },
+        ],
+      }),
+      createFakeProvider().provider,
+      { dryRun: true },
+    );
+
+    const warning = lines.find((line) => line.includes('W_NO_PRICING_INPUT'));
+    expect(warning).toContain("'S2'");
+    expect(warning).not.toContain("'S1'");
+  });
+
+  it('speaks only about the arms this invocation runs — --arm filters it too', async () => {
+    const lines = await dryRun(
+      makeConfig({
+        arms: [
+          { id: 'PRICED', endpoint: KNOWN_ENDPOINT },
+          { id: 'BLANK', endpoint: PRICED_BY_RESOLUTION },
+        ],
+      }),
+      { arms: ['PRICED'] },
+    );
+
+    expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
+  });
+});

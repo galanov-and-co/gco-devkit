@@ -12,13 +12,24 @@
  *
  * Four rules shape every command below, and each is a rule about money:
  *
- * 1. **Study resolution is the first line of every command** (contract §1 and
- *    phase-3-runner.md's note on this step): `--study DIR`, then
+ * 1. **Argv first, then study resolution** (contract §1). Every usage error is
+ *    decided from argv alone, *before* the study is resolved: an unknown flag, a
+ *    boolean given `=value`, an illegal flag combination, a malformed flag value
+ *    and a missing or unexpected positional all exit 2 even in a directory with
+ *    no `run.config.ts` — `E_NO_STUDY` describes the environment and cannot be
+ *    the answer to a command that was malformed before the environment was
+ *    consulted. Study resolution follows and is unchanged: `--study DIR`, then
  *    `$MEDIA_LAB_STUDY`, then the current directory, and the resolved directory
- *    must carry `run.config.ts` or the command exits 3 with `E_NO_STUDY`. A
- *    command that resolved a *different* study than the operator meant would
- *    read the wrong manifests, or — for `run` — miss every cache entry and
- *    re-pay for the whole study.
+ *    must carry `run.config.ts` or a **well-formed** command exits 3 with
+ *    `E_NO_STUDY`. Both halves are money rules: a command that resolved a
+ *    *different* study than the operator meant would read the wrong manifests,
+ *    or — for `run` — miss every cache entry and re-pay for the whole study.
+ *
+ *    This rule read "study resolution is the first line of every command",
+ *    attributed to §1, until §1 was amended on 2026-08-16 to say the opposite.
+ *    It is named here rather than quietly corrected because the four rules below
+ *    are what a reader meets before any code, and a false one at the top
+ *    outranks every accurate comment beneath it.
  * 2. **The exit status of `run` is decided on the folded, last-wins outcome per
  *    `requestKey`** (§1), never on the attempt log. A cell that failed once and
  *    succeeded on retry is a success; a truncation *alone* is exit 0; any
@@ -55,7 +66,8 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { CONFIG_FILE_NAME, runConfigPath } from './config.js';
+import { CONFIG_FILE_NAME, loadRunConfig, runConfigPath } from './config.js';
+import type { RunConfig } from './config.js';
 import { loadFalKey } from './env.js';
 import type { LoadFalKeyOptions } from './env.js';
 import { ExitCode, MediaLabError, isMediaLabError } from './errors.js';
@@ -65,6 +77,7 @@ import { STDIN_SOURCE, gradesPath, importGrades, parseGrades } from './grades.js
 import { foldManifest, readManifest, summariseCost } from './output.js';
 import type { ManifestRecord } from './output.js';
 import { DEFAULT_MAX_CALLS, UsageError, run } from './run.js';
+import { MixedFormatBlindError, UnknownRunError, emitSheet } from './sheet.js';
 import type { RunOptions, RunSummary } from './run.js';
 import type { Provider } from './types.js';
 
@@ -80,7 +93,7 @@ import type { Provider } from './types.js';
 export const HELP = `media-lab — compare image-generation endpoints across arms, subjects and replicates.
 
   media-lab run    [-n N] [+N] [--arm a,b] [--max-calls N] [--dry-run] [--retry-refused] [--study DIR]
-  media-lab sheet  <runId> [--blind] [--study DIR]
+  media-lab sheet  <runId> [--blind [--allow-mixed-format]] [--study DIR]
   media-lab show   <requestKey> [--study DIR]
   media-lab grades import <file|-> [--study DIR]
   media-lab keep   "<why>" [--study DIR]
@@ -221,7 +234,14 @@ export interface CliOptions {
   argv: readonly string[];
   /** Defaults to the console and a synchronous read of fd 0. */
   io?: Partial<CliIo>;
-  /** Defaults to `process.env`. Read for `$MEDIA_LAB_STUDY` only. */
+  /**
+   * Defaults to `process.env`. Read for §1's `$MEDIA_LAB_STUDY` **and** for
+   * §12's two credential inputs, `$FAL_KEY` and `$MEDIA_LAB_ENV` — it is
+   * forwarded to `loadFalKey` as its `env`, so an in-process caller can supply
+   * or suppress a credential through this seam rather than mutating
+   * process-global state. `seams.credentialOptions.env`, where a test sets one,
+   * still wins over this.
+   */
   env?: Record<string, string | undefined>;
   /** Defaults to `process.cwd()` — the third step of §1's study resolution. */
   cwd?: string;
@@ -343,6 +363,22 @@ interface ParsedArgs {
   values: Map<string, string>;
   /** `+N`, or `null` when the command carried none. */
   addReplicates: number | null;
+  /**
+   * `-n N`, validated and converted here rather than at the call site.
+   *
+   * **This field exists because `+N` had one and `-n` did not.** `+abc` was
+   * refused by the parser while `-n abc` reached a validator below study
+   * resolution, so the same typo in the two flags contract §1 spends a
+   * paragraph distinguishing was answered with exit 2 and exit 3 in the same
+   * directory. Every value flag whose value has a *shape* is now parsed in one
+   * place, so being argv-only is structural rather than something three call
+   * sites have to remember.
+   */
+  replicates: number | null;
+  /** `--max-calls N`. `0` is meaningful, so `null` is the only absence. */
+  maxCalls: number | null;
+  /** `--arm a,b`, split and validated. */
+  arms: string[] | null;
 }
 
 /**
@@ -368,15 +404,25 @@ interface ParsedArgs {
  * the *form*, and a parser that read the value would have to agree with the
  * operator about what "false" means.
  *
- * **`-n N` and `+N` together are refused here too**, by
- * {@link requireOneReplicateFlag} — in the parser, alongside every other
- * flag-level usage error, and therefore **before the study is resolved**. That
- * ordering is the one this file already uses and is deliberate on both sides:
- * flag errors (an unknown flag, a missing value, a boolean given `=value`) are
- * decidable from the tokens alone and refuse immediately, while the
- * *positional* check deliberately runs **after** study resolution so that
- * `run extra` outside a study reports `E_NO_STUDY` like every other command.
- * A conflict between two flags is the first kind, not the second.
+ * **Every usage error this file can decide is decided here**, which is contract
+ * §1's rule: "Every usage error is decided from argv alone, before the study is
+ * resolved. An unknown flag, a missing positional, and an illegal flag
+ * combination are all properties of the command line, so all three exit 2 even
+ * in a directory with no `run.config.ts`." That covers four kinds, and all four
+ * are refused by this parser or immediately after it, ahead of `study()`:
+ *
+ * - an **unknown flag**, or a flag given no value — in the token loop below;
+ * - a **boolean given `=value`** — in the token loop below;
+ * - an **illegal flag combination** (`-n N` with `+N`) — {@link requireOneReplicateFlag};
+ * - a **malformed flag value** (`-n abc`, `--max-calls abc`, `--arm ,,,`) —
+ *   {@link validateValueFlags}.
+ *
+ * The **positional** check is the same class and is called by each command
+ * immediately after this parser returns, before it resolves a study. An earlier
+ * design ran it after study resolution so that `run extra` outside a study
+ * reported `E_NO_STUDY`; §1 was amended to reject exactly that, because
+ * `E_NO_STUDY` describes the environment and cannot be the answer to a command
+ * that was malformed before the environment was consulted.
  */
 function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
   const parsed: ParsedArgs = {
@@ -384,6 +430,9 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
     flags: new Set<string>(),
     values: new Map<string, string>(),
     addReplicates: null,
+    replicates: null,
+    maxCalls: null,
+    arms: null,
   };
 
   let endOfFlags = false;
@@ -448,8 +497,43 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
   }
 
   if (spec.allowAddReplicates === true) requireOneReplicateFlag(parsed);
+  validateValueFlags(parsed);
 
   return parsed;
+}
+
+/**
+ * Validates and converts every value flag whose value has a **shape**, in the
+ * parser — so a malformed value is refused from argv alone, before the study is
+ * resolved, exactly like an unknown flag or a boolean given `=value`.
+ *
+ * Contract §1: "Every usage error is decided from argv alone, before the study
+ * is resolved. An unknown flag, a missing positional, and an illegal flag
+ * combination are all properties of the command line." A flag whose *value* is
+ * malformed is the same property of the same command line — `-n abc` is not a
+ * number in any directory.
+ *
+ * **The reason it is here and not at the call site** is the asymmetry that
+ * produced the defect: `+N` was validated in this parser and `-n`,
+ * `--max-calls` and `--arm` were validated where the runner was invoked, below
+ * study resolution. `run +abc` therefore exited 2 and `run -n abc` exited 3, in
+ * one directory, for one class of mistake, in the two flags §1 spends a
+ * paragraph telling apart. Three call sites cannot be relied on to remember a
+ * rule; one parser enforces it for every command that ever adds a value flag.
+ *
+ * Guarded on presence, not on the command: a flag absent from a command's
+ * {@link FlagSpec} has already been refused as unknown by the time this runs,
+ * so there is no need to ask which command is parsing.
+ */
+function validateValueFlags(parsed: ParsedArgs): void {
+  const replicates = parsed.values.get('-n');
+  if (replicates !== undefined) parsed.replicates = requirePositiveInteger(replicates, '-n');
+
+  const maxCalls = parsed.values.get('--max-calls');
+  if (maxCalls !== undefined) parsed.maxCalls = requireCeiling(maxCalls);
+
+  const arms = parsed.values.get('--arm');
+  if (arms !== undefined) parsed.arms = parseArmIds(arms);
 }
 
 /**
@@ -614,10 +698,10 @@ export async function main(options: CliOptions): Promise<ExitCodeValue> {
 }
 
 /**
- * Contract §1's command table. `sheet` is Phase 4; `keep`, `drop` and `log` are
- * Phase 5 — they dispatch, resolve a study like every other command, and then
- * say so. There is no `default:` fallthrough into "maybe it was a flag": an
- * unrecognised first token is a usage error.
+ * Contract §1's command table. `keep`, `drop` and `log` are Phase 5 — they
+ * dispatch, resolve a study like every other command, and then say so. There is
+ * no `default:` fallthrough into "maybe it was a flag": an unrecognised first
+ * token is a usage error.
  */
 async function dispatch(options: CliOptions, io: CliIo): Promise<ExitCodeValue> {
   const [command, ...rest] = options.argv;
@@ -630,7 +714,7 @@ async function dispatch(options: CliOptions, io: CliIo): Promise<ExitCodeValue> 
     case 'grades':
       return commandGrades(options, io, rest);
     case 'sheet':
-      return notImplemented({ command: 'sheet', phase: 4, spec: SHEET_SPEC }, options, io, rest);
+      return await commandSheet(options, io, rest);
     case 'keep':
       return notImplemented({ command: 'keep', phase: 5, spec: WHY_SPEC }, options, io, rest);
     case 'drop':
@@ -646,7 +730,7 @@ async function dispatch(options: CliOptions, io: CliIo): Promise<ExitCodeValue> 
 }
 
 const STUDY_ONLY_SPEC: FlagSpec = { booleans: [], values: ['--study'] };
-const SHEET_SPEC: FlagSpec = { booleans: ['--blind'], values: ['--study'] };
+const SHEET_SPEC: FlagSpec = { booleans: ['--blind', '--allow-mixed-format'], values: ['--study'] };
 const WHY_SPEC: FlagSpec = STUDY_ONLY_SPEC;
 const RUN_SPEC: FlagSpec = {
   booleans: ['--dry-run', '--retry-refused'],
@@ -661,6 +745,23 @@ function study(options: CliOptions, parsed: ParsedArgs): StudyResolution {
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   });
+}
+
+/**
+ * What `loadFalKey` is handed: the seam's overrides, plus **this invocation's
+ * `env`** — so contract §12's two inputs (`$FAL_KEY` and `$MEDIA_LAB_ENV`) come
+ * from the same object §1's `$MEDIA_LAB_STUDY` already comes from.
+ *
+ * An explicit `credentialOptions.env` still wins: a test that wants to point
+ * §12 at an environment other than the invocation's can say so, and nothing
+ * else in this function silently overrides a seam.
+ */
+function credentialOptions(options: CliOptions): LoadFalKeyOptions {
+  const seams = options.seams?.credentialOptions ?? {};
+  return {
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...seams,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -698,12 +799,44 @@ async function commandRun(
 ): Promise<ExitCodeValue> {
   const parsed = parseArgs(tokens, RUN_SPEC);
 
-  // The study is resolved **before** the positional check, so "the first line
-  // of every command" is true of `run` too: `run extra` outside a study reports
-  // `E_NO_STUDY` like every other command rather than a usage error, and the
-  // three read-only commands below do the same.
-  const resolved = study(options, parsed);
+  // **Contract §1: "Every usage error is decided from argv alone, before the
+  // study is resolved."** `run extra` is malformed whatever directory it is
+  // typed in, so it exits 2 there too — `E_NO_STUDY` describes the environment
+  // and cannot be the answer to a command that was wrong before the environment
+  // was consulted. An earlier ordering resolved the study first, which made
+  // `sheet --allow-mixed-format` and `sheet` (no `<runId>`) exit differently in
+  // the same directory for the same underlying reason.
+  //
+  // **The argv-only set is complete above this line, and it is closed**:
+  // `parseArgs`' unknown-flag and `=value` refusals,
+  // {@link requireOneReplicateFlag}, {@link validateValueFlags}, and this
+  // `requirePositionals` call. Nothing below can raise a `UsageError`.
+  //
+  // The enumeration is the audit trail, not a reassurance. An earlier version of
+  // this comment said "nothing below it moves: the credential, the config load
+  // and the LFS assert all stay behind study resolution, because none of them is
+  // decidable from argv" — true of those three, and **silent about `-n`,
+  // `--max-calls` and `--arm`**, whose values were still being validated at the
+  // `runner({...})` call site below. An auditor hunting exactly that defect
+  // would have read it, found it accurate, and moved on. A comment that lists
+  // only what is safe is how this stayed invisible, so this one names the
+  // closed set instead.
+  //
+  // **Two things were ahead of those three validations, not one — measured, not
+  // read off the source.** With a study present and the credential genuinely
+  // absent (`FAL_KEY` unset *and* an empty `HOME`, so §12's
+  // `~/.config/media-lab/.env` cannot be a hit), the pre-fix build answered
+  // `run -n abc` with `E_NO_CREDENTIAL` and exit 3 — `loadFalKey` sits above the
+  // old call site, so it pre-empted them exactly as `study()` did. A measurement
+  // that leaves a real `FAL_KEY` in the environment shows exit 2 and suggests
+  // otherwise, because §12 short-circuits on an exported key and reads no file.
+  //
+  // The fix needs no change to the credential path and makes none: moving the
+  // validations into the parser puts them ahead of `study()` **and** of
+  // `loadFalKey` at once, because the parser runs before either.
   requirePositionals(parsed, { count: 0, label: 'none' });
+
+  const resolved = study(options, parsed);
   io.err(`study: ${resolved.dir} (from ${resolved.source})`);
 
   const seams = options.seams ?? {};
@@ -714,19 +847,20 @@ async function commandRun(
   // over a preview that has no use for them.
   const provider = dryRun
     ? previewProvider()
-    : (seams.createProvider ?? defaultProvider)(loadFalKey(seams.credentialOptions ?? {}));
+    : (seams.createProvider ?? defaultProvider)(loadFalKey(credentialOptions(options)));
 
-  const replicates = parsed.values.get('-n');
-  const maxCalls = parsed.values.get('--max-calls');
   const runner = seams.runImpl ?? run;
 
+  // Every value here was validated and converted by `parseArgs`, above study
+  // resolution. Nothing on this call site can raise a usage error any more,
+  // which is the property that makes §1's rule structural rather than a habit.
   const summary = await runner({
     studyDir: resolved.dir,
     provider,
-    ...(replicates === undefined ? {} : { replicates: requirePositiveInteger(replicates, '-n') }),
+    ...(parsed.replicates === null ? {} : { replicates: parsed.replicates }),
     ...(parsed.addReplicates === null ? {} : { addReplicates: parsed.addReplicates }),
-    ...(parsed.values.has('--arm') ? { arms: parseArmIds(parsed.values.get('--arm') ?? '') } : {}),
-    ...(maxCalls === undefined ? {} : { maxCalls: requireCeiling(maxCalls) }),
+    ...(parsed.arms === null ? {} : { arms: parsed.arms }),
+    ...(parsed.maxCalls === null ? {} : { maxCalls: parsed.maxCalls }),
     dryRun,
     retryRefused: parsed.flags.has('--retry-refused'),
     ...(seams.importModule === undefined ? {} : { importModule: seams.importModule }),
@@ -951,8 +1085,10 @@ function printRunSummary(summary: RunSummary, studyDir: string, io: CliIo): void
  */
 function commandShow(options: CliOptions, io: CliIo, tokens: readonly string[]): ExitCodeValue {
   const parsed = parseArgs(tokens, STUDY_ONLY_SPEC);
-  const resolved = study(options, parsed);
+  // Argv-only, so ahead of study resolution (contract §1).
   const [requestKey = ''] = requirePositionals(parsed, { count: 1, label: '<requestKey>' });
+
+  const resolved = study(options, parsed);
 
   const folded = foldManifest(readManifest(resolved.dir, undefined, { warn: io.err }));
   const record = folded.get(requestKey);
@@ -1061,6 +1197,146 @@ function describeRecord(record: ManifestRecord, studyDir: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// `sheet` — steps 4.5, 4.12 and 4.13
+// ---------------------------------------------------------------------------
+
+/**
+ * `sheet <runId> [--blind]` — emits the review surface for one run.
+ *
+ * It is read-only over the study's paid artefacts: the manifest is folded, never
+ * rewritten, and `out/grades.jsonl` is not opened at all. `manifest.json` (or
+ * `manifest.blind.json` plus `blind-key.json`) is rewritten on every
+ * invocation; `sheet.html`, `sheet.blind.html` and `viewer.js` are written
+ * **only when absent**, so regenerating mid-session cannot clobber a
+ * maintainer's local edits.
+ *
+ * **`--blind` refuses a run whose arms span more than one `outputExt`** unless
+ * `--allow-mixed-format` is passed (contract §7). The extension rides in every
+ * `<img src>`, so a mixed-format blind page groups its own columns; the tool
+ * declines to produce a comparison it cannot make valid, and the flag is how a
+ * study accepts the leak knowingly. **The flag without `--blind` is itself a
+ * usage error**, decided from argv before anything is read. All of it reaches
+ * §1's exit 2, which names each condition.
+ *
+ * **It exits 0 even when the run holds failed cells**, and that is a reported
+ * reading rather than a rule §1 states. §1's exit-1 row is written about a
+ * *run*'s folded outcome — "the count is printed" alongside `run`'s summary —
+ * and §1 settles the analogous read-only case directly for `show`: "an absent
+ * key is an answer, not a failure". A `sheet` that exited 1 because the run it
+ * is rendering had a refusal would report the emitter as broken for doing its
+ * job, and would do so on exactly the runs a grader most needs the sheet for.
+ *
+ * **The config is loaded for its arm and subject order only, and a config that
+ * no longer loads is a warning rather than a refusal.** The Definition of Done
+ * requires non-blind emissions to keep the config's arm order, and the manifest
+ * cannot supply it — `run.ts` appends at completion time at concurrency 4, so
+ * line order is completion order. But `sheet` reads a study whose config may
+ * have been edited into an invalid state since the run, and the objects on disk
+ * were still paid for: refusing to render them would make an editing mistake
+ * cost the review of a run that already happened. So a failed load falls back
+ * to lexicographic order and says so on stderr.
+ */
+async function commandSheet(
+  options: CliOptions,
+  io: CliIo,
+  tokens: readonly string[],
+): Promise<ExitCodeValue> {
+  const parsed = parseArgs(tokens, SHEET_SPEC);
+
+  // **Contract §1's synopsis nests the flag — `[--blind [--allow-mixed-format]]`
+  // — and its exit-2 row names `--allow-mixed-format` without `--blind` as a
+  // usage error.** A flag that reads as meaningful and does nothing is the
+  // defect §1 makes `--retry-refused=false` an error to avoid: the operator who
+  // passes it believes a guarantee is in force. Here they would believe they had
+  // authorised a leak on a page that has no blinding to leak from — and the next
+  // time they pass it, on a real blind emission, they would have no reason to
+  // expect the refusal they get.
+  //
+  // Decided from argv alone, and therefore **before** the study is resolved, the
+  // config is loaded, or anything is read or written: the combination is wrong
+  // whatever is on disk.
+  if (parsed.flags.has('--allow-mixed-format') && !parsed.flags.has('--blind')) {
+    throw new UsageError(
+      '--allow-mixed-format is only meaningful under --blind: it accepts contract §7\u2019s output-format ' +
+        'leak in a blind sheet, and a sighted sheet names its arms in its own column heads, so there is ' +
+        'nothing for it to admit. Drop the flag, or add --blind.',
+    );
+  }
+
+  // Argv-only, and therefore beside the flag-combination check above rather
+  // than after the study (contract §1). These two are the same class of
+  // mistake, and splitting them across study resolution is precisely the
+  // inconsistency §1's paragraph was added to end.
+  const [runId = ''] = requirePositionals(parsed, { count: 1, label: '<runId>' });
+
+  const resolved = study(options, parsed);
+  const seams = options.seams ?? {};
+  const config = await loadOrderingConfig(resolved.dir, io, seams.importModule);
+
+  try {
+    const result = emitSheet({
+      studyDir: resolved.dir,
+      runId,
+      blind: parsed.flags.has('--blind'),
+      allowMixedFormat: parsed.flags.has('--allow-mixed-format'),
+      config,
+      warn: io.err,
+    });
+
+    io.out(
+      `sheet ${runId}${result.blind ? ' (blind)' : ''}: ${String(result.itemCount)} cell(s); ` +
+        `wrote ${result.written.map((file) => path.basename(file)).join(', ')}` +
+        (result.preserved.length === 0
+          ? '.'
+          : `; left ${result.preserved.map((file) => path.basename(file)).join(', ')} in place.`),
+    );
+    return ExitCode.Success;
+  } catch (cause) {
+    // **Contract §1's exit-2 row names both of these conditions directly** — "an
+    // argument naming nothing (a `runId` with no run directory)" and "a `sheet
+    // --blind` whose arms span more than one `outputExt` without
+    // `--allow-mixed-format`". §7 is the pointer for *why* the second one
+    // matters, not the authority for its exit status.
+    if (cause instanceof UnknownRunError || cause instanceof MixedFormatBlindError) {
+      throw new UsageError(cause.message);
+    }
+    throw cause;
+  }
+}
+
+/**
+ * The study's config, loaded for {@link commandSheet}'s ordering and for
+ * nothing else — `null` when it cannot be loaded, with the reason on stderr.
+ *
+ * Every refusal is swallowed deliberately, including §1's named exit-3 codes:
+ * `E_ENDPOINT_UNKNOWN`, `E_PARAM_COLLISION` and `E_CONFIG_INVALID` are all
+ * reachable from a config edited after the run, and every one of them would
+ * otherwise turn a read-only render of paid objects into a refusal to start.
+ * `E_NO_STUDY` cannot arrive here at all — {@link resolveStudyDir} has already
+ * established the file exists.
+ */
+async function loadOrderingConfig(
+  studyDir: string,
+  io: CliIo,
+  importModule: CliSeams['importModule'],
+): Promise<RunConfig | null> {
+  try {
+    const loaded = await loadRunConfig(
+      studyDir,
+      importModule === undefined ? {} : { importModule },
+    );
+    return loaded.config;
+  } catch (cause) {
+    io.err(
+      `the study's ${CONFIG_FILE_NAME} could not be loaded, so the sheet's arm and subject order falls ` +
+        `back to alphabetical: ${cause instanceof Error ? cause.message : String(cause)}. Every cell the ` +
+        'run recorded is still rendered — `sheet` is read-only and the objects on disk were paid for.',
+    );
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // `grades import` — step 3.9
 // ---------------------------------------------------------------------------
 
@@ -1088,8 +1364,15 @@ function commandGrades(options: CliOptions, io: CliIo, tokens: readonly string[]
   }
 
   const parsed = parseArgs(rest, STUDY_ONLY_SPEC);
-  const resolved = study(options, parsed);
+  // Argv-only, so ahead of study resolution (contract §1). **The positional
+  // requirement moves; the read does not.** §1 makes an unreadable source a
+  // usage error, but *reading* is not an argv-only decision — hoisting
+  // `readExport` would report a missing file before `E_NO_STUDY` in a directory
+  // that is not a study at all, and hoisting `io.readStdin()` would change when
+  // fd 0 is consumed. Both stay below.
   const [source = ''] = requirePositionals(parsed, { count: 1, label: '<file|->' });
+
+  const resolved = study(options, parsed);
 
   const text = source === '-' ? io.readStdin() : readExport(source);
   const result = importGrades({

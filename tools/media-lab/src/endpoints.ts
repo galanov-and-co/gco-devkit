@@ -14,7 +14,7 @@
 
 import { MediaLabError } from './errors.js';
 import { isRecord } from './internal.js';
-import type { EndpointDescriptor, ProviderRequest } from './types.js';
+import type { EndpointDescriptor, IsoDate, ProviderRequest } from './types.js';
 
 /**
  * fal's published OpenAPI document for one endpoint — the machine-readable
@@ -25,17 +25,105 @@ function falOpenApiUrl(endpointId: string): string {
 }
 
 /**
+ * One endpoint's **named `image_size` presets**, resolved to pixels, carrying
+ * the same provenance a descriptor row carries.
+ *
+ * Contract §8 (amended 2026-08-16): "Any table that maps a preset name to
+ * pixels carries `sourceUrl` and `verifiedOn`, exactly as a descriptor does,
+ * and is declared **per endpoint** rather than globally. It decides money by the
+ * same route the descriptor table does, so it earns the same provenance — and
+ * fal's presets are per-endpoint, which one global map cannot express."
+ *
+ * **Per-endpoint is not a formality here, it is measured.** The installed
+ * `@fal-ai/client@1.10.1` declarations resolve `square` to **768×768** for
+ * `RealtimeEditInput` (`src/types/endpoints.d.ts:29991`, "square=768x768,
+ * square_hd=1024x1024"), while other endpoints bound `image_size` differently
+ * again (`:14072` requires total pixels between 768² and 1280²). One global map
+ * cannot hold both, and the map this replaced asserted `square = 512×512`,
+ * a value that appears **nowhere** in the package.
+ */
+interface PresetTable {
+  /** Preset name → dimensions. A name absent here resolves to `null`. */
+  presets: Record<string, { width: number; height: number }>;
+  /** The **vendor's** document a re-verification reads, per endpoint. */
+  sourceUrl: string;
+  /** When the rows below were last checked, and by what — see `note`. */
+  verifiedOn: IsoDate;
+  /** Exactly what was and was not established, in prose. Never a claim beyond it. */
+  note: string;
+}
+
+/**
+ * What was actually established for the two rows below, stated once so neither
+ * copy overstates it.
+ *
+ * - **Established:** `square_hd = 1024×1024`. The installed
+ *   `@fal-ai/client@1.10.1` declarations state it verbatim for another endpoint
+ *   (`src/types/endpoints.d.ts:29991`), and it is corroborated in this file by
+ *   the only published `gpt-image-2` price row, which is keyed on 1048576 =
+ *   1024².
+ * - **NOT established:** that this holds for *these two* endpoints' own
+ *   schemas. Neither `openai/gpt-image-2/edit` nor
+ *   `bytedance/seedream/v5/pro/edit` appears **anywhere** in the installed
+ *   package (0 occurrences each), so nothing offline speaks for them directly,
+ *   and fal's presets are per-endpoint.
+ * - **NOT established:** any other preset's dimensions. An earlier version of
+ *   this table carried five more rows and described them as machine-verified;
+ *   they were not. The enum is not closed either — `portrait_9_16` exists at
+ *   `:14072` — so "these six and no others" was also false. Unsourced rows are
+ *   **deleted** rather than kept: §8 forbids guessing a resolution, and a wrong
+ *   area is worse than no cost because a number is believed. Every preset this
+ *   table does not carry prices `null`, which §8 requires.
+ *
+ * **Re-verify against each endpoint's own fal document before spend.** This was
+ * written with no network access; `sourceUrl` names where that check goes.
+ */
+const PRESET_PROVENANCE =
+  'square_hd = 1024x1024 is corroborated offline twice: verbatim in the installed @fal-ai/client@1.10.1 ' +
+  'declarations for another endpoint (src/types/endpoints.d.ts:29991) and by this endpoint table\'s own ' +
+  '1048576-keyed price row. It is NOT verified against this endpoint\'s own fal document — neither ' +
+  'endpoint that consults a preset table appears in the installed package at all — and fal\'s preset ' +
+  'dimensions are per-endpoint, so this row needs confirming at sourceUrl before spend. Every other ' +
+  'preset is unsourced and therefore absent: it resolves to null rather than to a guessed area.';
+
+/** `openai/gpt-image-2/edit`'s presets. Only the sourced row is carried. */
+const GPT_IMAGE_2_PRESETS: PresetTable = {
+  presets: { square_hd: { width: 1024, height: 1024 } },
+  sourceUrl: falOpenApiUrl('openai/gpt-image-2/edit'),
+  verifiedOn: '2026-08-16',
+  note: PRESET_PROVENANCE,
+};
+
+/** `bytedance/seedream/v5/pro/edit`'s presets. Only the sourced row is carried. */
+const SEEDREAM_PRESETS: PresetTable = {
+  presets: { square_hd: { width: 1024, height: 1024 } },
+  sourceUrl: falOpenApiUrl('bytedance/seedream/v5/pro/edit'),
+  verifiedOn: '2026-08-16',
+  note: PRESET_PROVENANCE,
+};
+
+/**
  * The requested output area in pixels, read from fal's standard `image_size`
- * parameter in either published form — `"<width>x<height>"` or
- * `{ width, height }`. `null` when the request does not name a size, which is
+ * parameter in the spellings contract §8 names — `"<width>x<height>"`,
+ * `{ width, height }`, and a named preset **where this endpoint has a sourced
+ * table for it**.
+ *
+ * `null` when the request names no size, or names a preset the endpoint's table
+ * does not carry, or when the endpoint has no preset table at all — which is
  * what makes an area-priced descriptor return `null` rather than guess.
  */
-function readPixelArea(params: Record<string, unknown>): number | null {
+function readPixelArea(
+  params: Record<string, unknown>,
+  presets: PresetTable | null = null,
+): number | null {
   const size = params['image_size'];
   if (typeof size === 'string') {
     const match = /^(\d+)\s*[x×]\s*(\d+)$/.exec(size);
-    if (match === null) return null;
-    return Number(match[1]) * Number(match[2]);
+    if (match !== null) return Number(match[1]) * Number(match[2]);
+    // A string that is not `WxH` is a named preset — the spelling fal's own
+    // documentation and its default values use.
+    const preset = presets?.presets[size];
+    return preset === undefined ? null : preset.width * preset.height;
   }
   if (isRecord(size)) {
     const width = size['width'];
@@ -45,7 +133,15 @@ function readPixelArea(params: Record<string, unknown>): number | null {
   return null;
 }
 
-/** The requested output size in megapixels, or `null` when it is not named. */
+/**
+ * The requested output size in megapixels, or `null` when it is not named.
+ *
+ * It passes **no** preset table: its one caller is `fal-ai/flux-2/flash/edit`,
+ * for which nothing offline sources a preset's dimensions, and §8 admits a
+ * preset table only with provenance. A preset there prices `null` — and that
+ * column is filled from the response's billed megapixels anyway, which is why
+ * the descriptor declares no `pricingParams`.
+ */
 function readOutputMegapixels(params: Record<string, unknown>): number | null {
   const area = readPixelArea(params);
   return area === null ? null : area / 1_000_000;
@@ -71,7 +167,7 @@ const GPT_IMAGE_2_PRICE_USD: Record<string, Record<string, number>> = {
 };
 
 function priceGptImage2(req: ProviderRequest, _billableUnits: number | null): number | null {
-  const area = readPixelArea(req.params);
+  const area = readPixelArea(req.params, GPT_IMAGE_2_PRESETS);
   if (area === null) return null;
   const row = GPT_IMAGE_2_PRICE_USD[String(area)];
   if (row === undefined) return null;
@@ -88,7 +184,7 @@ function priceGptImage2(req: ProviderRequest, _billableUnits: number | null): nu
 const SEEDREAM_EXTRA_INPUT_USD = 0.0045;
 
 function priceSeedream(req: ProviderRequest, _billableUnits: number | null): number | null {
-  const area = readPixelArea(req.params);
+  const area = readPixelArea(req.params, SEEDREAM_PRESETS);
   if (area === null) return null;
   let output: number;
   if (area <= 1536 * 1536) output = 0.0675;
@@ -159,6 +255,11 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     outputExt: 'png',
     outputFormat: 'png',
     price: priceGptImage2,
+    // Billing is keyed by resolution × quality: `quality` has a documented
+    // default (`high`) and the resolution has none, so an arm that names no
+    // `image_size` prices `null` on every row however the call goes. §8's
+    // load-time warning is what tells the study that before it spends.
+    pricingParams: ['image_size'],
     source:
       "fal's published OpenAPI document for the endpoint: a real `maxItems: 16` constraint on `image_urls` — the only machine-checkable cap of the five — so an over-cap request is a validation reject rather than a silent truncation. Billing is a per-image table keyed by resolution × quality (1024²: low $0.015 / medium $0.061 / high $0.219) plus prompt tokens; `quality` defaults to `high`.",
     sourceUrl: falOpenApiUrl('openai/gpt-image-2/edit'),
@@ -175,6 +276,9 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     outputExt: 'jpg',
     outputFormat: 'jpeg',
     price: priceSeedream,
+    // Priced per output **by area**, and the response's billed units do not
+    // carry one — no `image_size`, no cost, on every row.
+    pricingParams: ['image_size'],
     source:
       "fal's published OpenAPI document for the endpoint: the cap of 10 is in the schema `description` prose, not a `maxItems` constraint, and the same prose states only the last 10 are used — a silent truncation from the front. Billing is $0.0675 per output up to 1536², $0.135 from 1536² to 2048²; the first input is free and each additional input adds $0.0045.",
     sourceUrl: falOpenApiUrl('bytedance/seedream/v5/pro/edit'),
@@ -191,6 +295,10 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     outputExt: 'png',
     outputFormat: 'png',
     price: priceFlux2Flash,
+    // No `pricingParams`: the billed megapixels the response carries price this
+    // endpoint on their own, so an arm naming no `image_size` still fills its
+    // cost column. Declaring one here would warn every study about a column
+    // that prices fine, which is the fastest way to have the warning ignored.
     source:
       "fal's published OpenAPI document for the endpoint: the cap of 4 is in the schema `description` prose, not a `maxItems` constraint, and the same prose states only the first 4 will be used — a silent truncation from the back, the opposite end to seedream's. Billing is $0.005 per megapixel of input and output, with inputs resized to 1 MP.",
     sourceUrl: falOpenApiUrl('fal-ai/flux-2/flash/edit'),
@@ -212,6 +320,8 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     outputExt: 'jpg',
     outputFormat: 'jpeg',
     price: priceFlux2Max,
+    // No `pricingParams`: this one prices from the billed units alone and reads
+    // no request param at all, so there is no input a study could be missing.
     source:
       "fal's published OpenAPI document for the endpoint: `image_urls` is an unbounded array with no `maxItems` and no cap in its `description`, and it is the one candidate exposing no output-count parameter — so the request omits it and relies on the multi-output assertion alone. Billing is $0.07 for the first processed megapixel and $0.03 for each additional one; inputs count toward the processed total.",
     sourceUrl: falOpenApiUrl('fal-ai/flux-2-max/edit'),
@@ -232,6 +342,8 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     outputExt: 'png',
     outputFormat: 'png',
     price: priceNanoBananaPro,
+    // No `pricingParams`: the one param it reads, `resolution`, has a
+    // documented default (1K), so an arm that omits it still prices.
     source:
       "fal's published OpenAPI document for the endpoint: `image_urls` carries no `maxItems` and its description names neither people nor any limit, so the cap is unpublished on fal and Google's own reference is per-model guidance rather than an enforced constraint. Billing is $0.15 per image, doubled at 4K; the `resolution` enum is 1K/2K/4K and defaults to 1K.",
     sourceUrl: falOpenApiUrl('fal-ai/nano-banana-pro/edit'),
@@ -257,6 +369,26 @@ export function requireDescriptor(id: string): EndpointDescriptor {
     );
   }
   return descriptor;
+}
+
+/**
+ * Which of the descriptor's declared {@link EndpointDescriptor.pricingParams}
+ * the composed request params do **not** carry, in declaration order.
+ *
+ * Pure and total: a descriptor declaring none yields `[]`, which is why the
+ * caller can run this over every arm without knowing which endpoints price off
+ * request params. It is a *warning* input and never a refusal — contract §8
+ * keeps `costUsd: null` legitimate, and a study may accept a blank cost column.
+ *
+ * A param present but set to `undefined` counts as missing: `{...arm.params}`
+ * composition (contract §2) carries the key either way, and a value of
+ * `undefined` is not a pricing input.
+ */
+export function missingPricingParams(
+  descriptor: EndpointDescriptor,
+  params: Record<string, unknown>,
+): string[] {
+  return (descriptor.pricingParams ?? []).filter((name) => params[name] === undefined);
 }
 
 /** A per-arm cap override, valid only where the descriptor publishes none. */
