@@ -19,6 +19,7 @@ import {
   HEADER_MAX_LENGTH,
   SUBJECT_MAX_LENGTH,
   assertGitLfs,
+  createGitRunner,
   drop,
   keep,
   log,
@@ -840,18 +841,34 @@ describe('literal pathspecs', () => {
     expect(read(`${GLOB_STUDY}/run.config.ts`)).toContain('replicates: 1');
   });
 
-  it('does not let keep’s add or commit sweep in the globbed sibling', () => {
-    const globStudy = seedGlobStudy();
-    write(`${SIBLING}/run.config.ts`, 'the sibling, EDITED and not committed\n');
-    write(`${GLOB_STUDY}/run.config.ts`, 'export default { replicates: 4 }\n');
+  /**
+   * **The runner itself, not one helper's use of it.**
+   *
+   * Measured while writing these tests: of the four interpolated sites, only
+   * `git restore` demonstrably globs onto the sibling — `add`, `commit` and
+   * `ls-tree` did not match `lab/study1/...` from a `lab/study[1]` pathspec in
+   * this repository. A test asserting the sibling survives `keep` would
+   * therefore be a **check that cannot fail**, passing with the fix reverted, so
+   * it is not written. What is written instead is the property the fix actually
+   * establishes — the runner spawns git with globbing off — proved on
+   * `ls-files`, which does glob, and which the helpers do not use. That keeps
+   * the guard honest about scope: the env covers every site, the reach was
+   * demonstrated on one, and a future site that globs is covered without a new
+   * test.
+   */
+  it('spawns git with pathspec globbing off, at the runner', () => {
+    seedGlobStudy();
+    const runner = createGitRunner();
 
-    keep({ studyDir: globStudy, why: 'a study whose name is a glob', io: makeIo() });
+    const globbed = runner.run(['ls-files', '--', `${GLOB_STUDY}/run.config.ts`], {
+      cwd: repoRoot,
+    });
 
-    const committed = git(['show', '--name-only', '--format=', 'HEAD']).trim().split('\n');
-    expect(committed).toContain(`${GLOB_STUDY}/run.config.ts`);
-    expect(committed).not.toContain(`${SIBLING}/run.config.ts`);
-    // Still dirty, so the sibling's edit survives for the operator to deal with.
-    expect(read(`${SIBLING}/run.config.ts`)).toContain('EDITED and not committed');
+    // Under globbing this returns the **sibling's** file, which is the whole
+    // mechanism by which `drop` reached outside the study.
+    expect(globbed.status).toBe(0);
+    expect(globbed.stdout.trim()).toBe(`${GLOB_STUDY}/run.config.ts`);
+    expect(globbed.stdout).not.toContain(`${SIBLING}/run.config.ts`);
   });
 
   it('prints the literal-pathspec assignment as part of the command it ran', () => {
