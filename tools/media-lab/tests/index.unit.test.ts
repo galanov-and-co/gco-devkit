@@ -41,11 +41,17 @@ const BARREL_MODULES = [
  * Modules the package ships and the barrel deliberately does **not**
  * re-export, each with a name that would appear on the front door if it did.
  *
- * They are the three modules that *act* rather than describe: the vendor
- * client, the runner that statically imports it, and the `bin` entry point that
- * statically imports both. The assertion below is the policy stated as a test,
- * so a later `export *` line has to argue with a failing case rather than with
- * a comment.
+ * They are the four modules that *act* rather than describe: the vendor client,
+ * the runner that statically imports it, the `bin` entry point that statically
+ * imports both, and Phase 5's git helpers. The assertion below is the policy
+ * stated as a test, so a later `export *` line has to argue with a failing case
+ * rather than with a comment.
+ *
+ * **`git.ts` was missing from this list while `index.ts` already excluded it in
+ * prose**, which is the exact hole the list exists to close: `export * from
+ * './git.js'` would have passed silently and put `keep`, `drop` and `log` on the
+ * package's front door — a commit writer and a working-tree discarder, reachable
+ * from a study's `import type { RunConfig }`.
  */
 const EXCLUDED_MODULE_NAMES = [
   // fal.ts — the one module that talks to a vendor.
@@ -54,6 +60,12 @@ const EXCLUDED_MODULE_NAMES = [
   'run',
   // cli.ts — a process entry point with a shebang and a top-level entry guard.
   'main',
+  // git.ts — `keep` commits and `drop` discards working-tree state, both
+  // against a live product repository. Named rather than `assertGitLfs` because
+  // this is the one a mistaken `export *` would put nearest to a config author's
+  // hand, and because a barrel module that ever exported `keep` itself would
+  // fail here rather than shadow the helper.
+  'keep',
 ] as const;
 
 /**

@@ -259,7 +259,7 @@ export interface MixedFormatDisclosure {
  * emit an empty `manifest.json` into a freshly created directory for a run that
  * never happened, and the operator would open a blank page and conclude the
  * *run* failed; exit 1 is defined on a run's folded outcome; §1's exit-3 table
- * is closed at twelve codes and none covers it. `cli.ts` performs the mapping;
+ * is closed at thirteen codes and none covers it. `cli.ts` performs the mapping;
  * this class is what makes the case nameable from a library that must never
  * decide an exit status.
  */

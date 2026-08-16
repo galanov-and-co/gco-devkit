@@ -14,7 +14,7 @@ import {
 } from '../src/cli.js';
 import type { CliOptions } from '../src/cli.js';
 import type { ArmConfig, RunConfig, SubjectConfig } from '../src/config.js';
-import { ExitCode } from '../src/errors.js';
+import { ExitCode, MediaLabError } from '../src/errors.js';
 import type { NamedErrorCode } from '../src/errors.js';
 import { MANIFEST_FILE_NAME, MANIFEST_VERSION } from '../src/output.js';
 import type { ManifestRecord } from '../src/output.js';
@@ -23,8 +23,9 @@ import type { Attempt, CallBudget, Provider, ProviderRequest } from '../src/type
 
 /**
  * Step 3.10 and the `show` half of 3.9 — dispatch, flag parsing, study
- * resolution, `--help`, and contract §1's exit-code contract with its twelve
- * named codes.
+ * resolution, `--help`, and contract §1's exit-code contract with its thirteen
+ * named codes. Phase 4 added `sheet`; Phase 5 adds `keep`, `drop`, `log`, the
+ * `git lfs` assert and §1's repeated-value-flag rule.
  *
  * **Nothing here reads a credential or touches a network.** `FAL_KEY` is set to
  * a dummy value for the cases that need one to get past §1's
@@ -273,7 +274,14 @@ async function invoke(
     // undefined }`, which this spread preserves.
     env: { FAL_KEY: DUMMY_CREDENTIAL, ...overrides.env },
     ...(overrides.cwd === undefined ? {} : { cwd: overrides.cwd }),
-    ...(overrides.seams === undefined ? {} : { seams: overrides.seams }),
+    // **`assertLfs` defaults to a no-op, and that default is load-bearing.**
+    // `git-lfs` is installed on this machine (3.7.1) and is absent on CI, so a
+    // suite that let §1's `E_NO_LFS` check reach the real binary would be
+    // asserting the machine rather than the code — green here, red there, and
+    // in neither case testing what it names. Every test that cares about the
+    // assert injects its own `assertLfs` and says which case it is driving; no
+    // other test may depend on the machine having LFS at all.
+    seams: { assertLfs: (): void => undefined, ...overrides.seams },
   });
 
   return { code, out: out.join('\n'), err: err.join('\n') };
@@ -701,14 +709,25 @@ describe('dispatch', () => {
   });
 
   it('treats a bare -- as the end of options, so free text may start with a dash', async () => {
+    let handed: string | null = null;
     const result = await invoke(['keep', '--', '-why the leading dash'], {
       cwd: makeStudy(),
       env: {},
+      seams: {
+        assertLfs: (): void => undefined,
+        gitHelpers: {
+          keep: (helperOptions): void => {
+            handed = helperOptions.why;
+          },
+        },
+      },
     });
 
-    // It reaches `keep`'s Phase 5 notice rather than dying on an unknown flag.
-    expect(result.err).toContain('Phase 5');
+    // It reaches the helper with the dash-leading text intact, rather than
+    // dying on an unknown flag.
+    expect(result.code).toBe(ExitCode.Success);
     expect(result.err).not.toContain('unknown flag');
+    expect(handed).toBe('-why the leading dash');
   });
 
   /**
@@ -757,25 +776,15 @@ describe('the entry-point guard', () => {
   });
 
   /**
-   * `sheet` was in this table until Phase 4 implemented it — its row is gone
-   * rather than the assertion weakened, and the command's own behaviour is
-   * asserted in the `sheet <runId>` block below and in `sheet.unit.test.ts`.
+   * The "lands in a later phase" table that stood here is **gone, not
+   * weakened**. It covered `sheet` until Phase 4 implemented it and
+   * `keep`/`drop`/`log` until Phase 5 did; with the last three wired, every
+   * command on §1's surface is carried, `notImplemented` is deleted, and a table
+   * asserting the notice would be asserting a message no code can print. Each
+   * command's real behaviour is asserted in its own block: `sheet <runId>`
+   * below, and `keep`, `drop` and `log` in the Phase 5 blocks at the foot of
+   * this file.
    */
-  it.each([
-    ['keep', ['keep', 'a why'], 5],
-    ['drop', ['drop', 'a why'], 5],
-    ['log', ['log'], 5],
-  ])(
-    '%s dispatches and reports that it lands in a later phase, without a named code and without exit 3',
-    async (_label, argv, phase) => {
-      const result = await invoke(argv, { cwd: makeStudy(), env: {} });
-
-      expect(result.code).toBe(ExitCode.Usage);
-      expect(result.code).not.toBe(ExitCode.Refused);
-      expect(result.err).toContain(`Phase ${String(phase)}`);
-      for (const code of NAMED_CODES) expect(result.err).not.toContain(code);
-    },
-  );
 });
 
 // ---------------------------------------------------------------------------
@@ -837,7 +846,7 @@ describe('sheet <runId>', () => {
 
   /**
    * **Contract §7's mixed-format gate, at the exit-status boundary.** §7 fixes
-   * the refusal at §1's exit 2 — not exit 3, whose table is closed at twelve
+   * the refusal at §1's exit 2 — not exit 3, whose table is closed at thirteen
    * named codes and covers preconditions of *starting*, and not exit 1, which
    * is defined on a run's folded outcome. The message must name the arms and
    * their formats, because "which arm do I drop?" is the only question the
@@ -1177,7 +1186,7 @@ describe('grades import', () => {
    * Contract §1's exit-2 row now names this case in its own text: "usage error
    * — unknown flag, missing argument, an unreadable `grades import` source". It
    * is not exit 3 — §1 scopes `E_INPUT_INVALID` to `run`/`keep`/`drop` and
-   * explicitly not the read-only commands, and the table is closed at twelve —
+   * explicitly not the read-only commands, and the table is closed at thirteen —
    * and it is not a raw `ENOENT` stack trace either.
    */
   it('exits 2 naming the path when the source is unreadable (§1)', async () => {
@@ -1189,7 +1198,7 @@ describe('grades import', () => {
     expect(result.code).toBe(ExitCode.Usage);
     expect(result.code).not.toBe(ExitCode.Refused);
     expect(result.err).toContain(missing);
-    // Never a raw stack trace, and never one of §1's twelve.
+    // Never a raw stack trace, and never one of §1's thirteen.
     expect(result.err).not.toContain('    at ');
     expect(result.err).not.toContain('ENOENT');
     for (const code of NAMED_CODES) expect(result.err).not.toContain(code);
@@ -1241,7 +1250,7 @@ describe('grades import', () => {
 
     const result = await invoke(['grades', 'import', exportFile], { cwd: study, env: {} });
 
-    // Not exit 3: §1's table is closed at twelve codes and none covers this
+    // Not exit 3: §1's table is closed at thirteen codes and none covers this
     // file. Not exit 0 either: a grader's verdicts are at risk.
     expect(result.code).toBe(ExitCode.PartialFailure);
     expect(result.err).toMatch(/lfs|pointer/iu);
@@ -1727,12 +1736,14 @@ describe('run', () => {
 // ---------------------------------------------------------------------------
 
 /**
- * Eleven of §1's twelve codes are reachable through the CLI in Phase 3.
- * `E_NO_LFS` is not: it is `run`/`keep`/`drop`'s git-lfs precondition and is
- * **implemented in Phase 5** (phase-3-runner.md's note on step 3.10), whose
- * table-driven test covers it. The `explainNamedCode` assertion below is what
- * proves this phase's exhaustive switch already carries a branch for it, so
- * Phase 5 adds a check rather than a vocabulary.
+ * Eleven of §1's thirteen codes are reachable through this table.
+ *
+ * The other two are Phase 5's and are asserted in their own blocks below:
+ * `E_NO_LFS` (`run`/`keep`/`drop`'s git-lfs precondition, driven through
+ * `seams.assertLfs` because `git-lfs` **is** installed on this machine) and
+ * `E_NO_REPO` (§11's refusal, driven through `seams.gitHelpers`). The
+ * `explainNamedCode` assertion at the foot is what proves the exhaustive switch
+ * carries a branch for every one of the thirteen.
  */
 describe('the exit-3 table', () => {
   interface Case {
@@ -1963,13 +1974,29 @@ describe('the exit-3 table', () => {
     expect(refused.err).toContain('E_NO_CREDENTIAL');
   });
 
-  it('E_NO_LFS is in the vocabulary but is Phase 5’s to check', () => {
+  it('E_NO_LFS and E_NO_REPO are in the vocabulary, and Phase 5 checks both', () => {
     expect(NAMED_CODES).toContain('E_NO_LFS');
     expect(explainNamedCode('E_NO_LFS')).toMatch(/git lfs/iu);
+    expect(NAMED_CODES).toContain('E_NO_REPO');
+    expect(explainNamedCode('E_NO_REPO')).toMatch(/git repository/iu);
+    // §1 scopes the row to the three helpers, and the guidance says so — an
+    // operator who hits it on `keep` learns it will not hit them on `sheet`.
+    expect(explainNamedCode('E_NO_REPO')).toMatch(/keep/u);
+    expect(explainNamedCode('E_NO_REPO')).toMatch(/log/u);
   });
 
-  it('explains every one of the twelve codes, and only those twelve', () => {
-    expect(NAMED_CODES).toHaveLength(12);
+  /**
+   * §1's table grew to **thirteen** on 2026-08-16 when `E_NO_REPO` was ruled in
+   * — the mechanism working, not failing: §11 mandated a refusal, Phase 5 found
+   * no row, reported the gap rather than inventing a code, and shipped an
+   * interim mapped to exit 1 until the row existed.
+   *
+   * The count is asserted as a literal rather than derived from `NAMED_CODES`,
+   * for the reason `cli.ts` gives at the constant: a length compared against its
+   * own array is a check that cannot fail.
+   */
+  it('explains every one of the thirteen codes, and only those thirteen', () => {
+    expect(NAMED_CODES).toHaveLength(13);
     for (const code of NAMED_CODES) expect(explainNamedCode(code)).not.toBe('');
   });
 });
@@ -2102,5 +2129,376 @@ describe('--dry-run and the credential (contract §1)', () => {
 
     expect(result.code).toBe(ExitCode.Refused);
     expect(result.err).toContain('E_NO_CREDENTIAL');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 5 — the `git lfs` assert (step 5.5) and the `keep`/`drop`/`log` wiring
+// ---------------------------------------------------------------------------
+
+/**
+ * Contract §1's `E_NO_LFS` row: "`git lfs` not installed | `run`, `keep`, `drop`
+ * — **not** the read-only commands".
+ *
+ * **The absent case is injected, never taken from the machine.** `git-lfs` is
+ * installed here (3.7.1, verified 2026-08-16), so
+ * phase-5-git-helpers.md's "verified: `git lfs version` fails on this machine"
+ * is stale and a test driving the real binary would assert nothing on this
+ * machine. What is asserted is **which commands call the assert**, which is the
+ * whole of step 5.5's wiring.
+ */
+describe('the git-lfs assert (contract §1, step 5.5)', () => {
+  /** The assert as it behaves with `git-lfs` absent — §1's exit 3 and its code. */
+  function absentLfs(): () => void {
+    return (): void => {
+      throw new MediaLabError(
+        'E_NO_LFS',
+        'git lfs is not installed (injected absence — the machine has 3.7.1)',
+        ExitCode.Refused,
+      );
+    };
+  }
+
+  it('fires on `run`, refusing before the runner is reached', async () => {
+    const study = makeStudy();
+    let ran = false;
+
+    const result = await invoke(['run'], {
+      cwd: study,
+      env: {},
+      seams: {
+        assertLfs: absentLfs(),
+        importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+        createProvider: (): Provider => createFakeProvider().provider,
+        runImpl: (): Promise<RunSummary> => {
+          ran = true;
+          return Promise.resolve(summary());
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Refused);
+    expect(result.err).toContain('E_NO_LFS');
+    // `run` writes into `out/objects/`, an LFS pattern (§4). Refusing after the
+    // calls would refuse a study that had already been paid for.
+    expect(ran).toBe(false);
+  });
+
+  it.each([
+    ['keep', ['keep', 'a why']],
+    ['drop', ['drop', 'a why']],
+  ])('fires on `%s`, before the helper stages anything', async (verdict, argv) => {
+    const calls: string[] = [];
+
+    const result = await invoke(argv, {
+      cwd: makeStudy(),
+      env: {},
+      seams: {
+        assertLfs: absentLfs(),
+        gitHelpers: {
+          keep: (): void => {
+            calls.push('keep');
+          },
+          drop: (): void => {
+            calls.push('drop');
+          },
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Refused);
+    expect(result.err).toContain('E_NO_LFS');
+    // The money line: `keep` commits and `drop` additionally discards
+    // working-tree state, both against a live product repository. Neither may
+    // run once §1 has refused.
+    expect(calls).toStrictEqual([]);
+    expect(verdict).not.toBe('');
+  });
+
+  /**
+   * §1: "**not** the read-only commands"; phase-5-git-helpers.md's reason: "a
+   * blanket assert makes the offline half of the tool unusable until LFS is
+   * installed."
+   *
+   * Asserted by **counting the calls**, not by checking the exit status. A
+   * status assertion would pass on a command that called a *passing* assert,
+   * which is precisely the check-that-cannot-fail this plan keeps producing —
+   * so the injected assert throws, and the count proves it was never reached.
+   */
+  it('never fires on sheet, show, grades import or log', async () => {
+    const study = makeStudy();
+    const runId = '20260816-090000-aaaaaa';
+    writeManifest(study, runId, [{ prompt: 'readable' }]);
+    const exportFile = path.join(makeDir('media-lab-cli-grades-'), 'g.jsonl');
+    writeFileSync(
+      exportFile,
+      `${JSON.stringify({ requestKey: 'k1', verdict: 'keep', at: '2026-08-16T00:00:00.000Z' })}\n`,
+      'utf8',
+    );
+
+    for (const argv of [
+      ['sheet', runId],
+      ['show', 'k1'],
+      ['grades', 'import', exportFile],
+      ['log'],
+    ]) {
+      let asserts = 0;
+
+      const result = await invoke(argv, {
+        cwd: study,
+        env: {},
+        seams: {
+          assertLfs: (): void => {
+            asserts += 1;
+            throw new MediaLabError('E_NO_LFS', 'must never be called here', ExitCode.Refused);
+          },
+          importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+          gitHelpers: { log: (): void => undefined },
+        },
+      });
+
+      expect(asserts).toBe(0);
+      expect(result.err).not.toContain('E_NO_LFS');
+      expect(result.code).not.toBe(ExitCode.Refused);
+    }
+  });
+});
+
+/**
+ * Steps 5.1–5.4 as the CLI reaches them. The helpers' own behaviour — the
+ * trailer block, the restore, the sanitisation rules — is asserted against real
+ * repositories in `git.unit.test.ts`; what is asserted here is the **order**,
+ * which is where the money rules live.
+ */
+describe('keep and drop (contract §1, §11)', () => {
+  interface Recorded {
+    verdict: 'keep' | 'drop';
+    studyDir: string;
+    why: string;
+  }
+
+  function recorder(into: Recorded[]): NonNullable<CliOptions['seams']>['gitHelpers'] {
+    return {
+      keep: (options): void => {
+        into.push({ verdict: 'keep', studyDir: options.studyDir, why: options.why });
+      },
+      drop: (options): void => {
+        into.push({ verdict: 'drop', studyDir: options.studyDir, why: options.why });
+      },
+    };
+  }
+
+  it.each([
+    ['keep', 'keep' as const],
+    ['drop', 'drop' as const],
+  ])('%s hands the resolved study and the raw why to its own helper', async (argv0, verdict) => {
+    const study = makeStudy();
+    const calls: Recorded[] = [];
+
+    const result = await invoke([argv0, 'warm palette, 3 plates'], {
+      cwd: study,
+      env: {},
+      seams: { gitHelpers: recorder(calls) },
+    });
+
+    expect(result.code).toBe(ExitCode.Success);
+    expect(calls).toStrictEqual([
+      { verdict, studyDir: study, why: 'warm palette, 3 plates' },
+    ]);
+  });
+
+  /**
+   * **The argv-first rule, on the half that cannot be retrofitted.**
+   *
+   * Contract §1: "Every usage error is decided from argv alone, before the study
+   * is resolved… `E_NO_STUDY` describes the environment and cannot be the answer
+   * to a command that was malformed before the environment was consulted."
+   *
+   * Every row runs in a directory with **no `run.config.ts`**. A `<why>` that
+   * commitlint would abort on is malformed in every directory, so answering it
+   * with `E_NO_STUDY` would misdescribe it exactly as a late positional check
+   * would — and §11's real guarantee, "a sanitisation failure exits 2 before
+   * anything is staged", is only worth anything if nothing between argv and the
+   * sanitiser can pre-empt it.
+   */
+  it.each([
+    ['no <why> at all', ['keep'], /missing argument/u],
+    ['a second positional', ['keep', 'one', 'two'], /unexpected argument/u],
+    ['an empty <why>', ['keep', '   '], /subject-empty/u],
+    ['an all-caps <why>', ['keep', 'WARM PALETTE'], /upper-case/u],
+    ['a Pascal-Case <why>', ['drop', 'Warm Palette, 3 Plates'], /Pascal-Case/u],
+  ])('refuses %s from argv alone, outside a study', async (_label, argv, message) => {
+    const calls: Recorded[] = [];
+
+    const result = await invoke(argv, {
+      cwd: makeNonStudy(),
+      env: {},
+      seams: { gitHelpers: recorder(calls) },
+    });
+
+    expect(result.code).toBe(ExitCode.Usage);
+    expect(result.err).toMatch(message);
+    expect(result.err).not.toContain('E_NO_STUDY');
+    expect(calls).toStrictEqual([]);
+  });
+
+  /**
+   * §11's refusal conditions, end to end through the **real** helper: a study
+   * that is not inside a git repository. `E_NO_REPO` is §1's thirteenth code
+   * (2026-08-16) and exit 3 — refused to start, nothing staged.
+   */
+  it('surfaces E_NO_REPO with exit 3 when the study is not inside a repository', async () => {
+    const result = await invoke(['keep', 'a why'], { cwd: makeStudy(), env: {} });
+
+    expect(result.code).toBe(ExitCode.Refused);
+    expect(result.err).toContain('E_NO_REPO');
+    // §1: "Exit 3 always prints a named code" — and the guidance beneath it.
+    expect(result.err).toContain('shells over git');
+  });
+});
+
+describe('log (contract §11, step 5.3)', () => {
+  it('resolves the study, calls the helper and exits 0, with no LFS assert', async () => {
+    const study = makeStudy();
+    const seen: string[] = [];
+    let asserts = 0;
+
+    const result = await invoke(['log'], {
+      cwd: study,
+      env: {},
+      seams: {
+        assertLfs: (): void => {
+          asserts += 1;
+        },
+        gitHelpers: {
+          log: (options): void => {
+            seen.push(options.studyDir);
+          },
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Success);
+    expect(seen).toStrictEqual([study]);
+    expect(asserts).toBe(0);
+  });
+
+  it('refuses an unexpected positional from argv alone, outside a study', async () => {
+    const result = await invoke(['log', 'extra'], { cwd: makeNonStudy(), env: {} });
+
+    expect(result.code).toBe(ExitCode.Usage);
+    expect(result.err).toContain('unexpected argument');
+    expect(result.err).not.toContain('E_NO_STUDY');
+  });
+});
+
+/**
+ * **A value flag given twice is a usage error, exit 2** — contract §1, ruled
+ * 2026-08-16. It was unimplemented until this step: `parseArgs` did
+ * `parsed.values.set(name, value)` and `+N` overwrote, both silently last-wins.
+ *
+ * §1's own reason is the spend ceiling: "`--max-calls 2 --max-calls 9` quietly
+ * authorising nine calls is the failure the ceiling exists to prevent, arriving
+ * through the parser." So the ceiling row asserts the **number** reaches nobody,
+ * not merely that the exit status is 2.
+ */
+describe('a value flag given twice (contract §1)', () => {
+  it('refuses --max-calls twice, and the runner never sees either number', async () => {
+    const study = makeStudy();
+    const seen: (number | undefined)[] = [];
+
+    const result = await invoke(['run', '--max-calls', '2', '--max-calls', '9'], {
+      cwd: study,
+      env: {},
+      seams: {
+        importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+        createProvider: (): Provider => createFakeProvider().provider,
+        runImpl: (options): Promise<RunSummary> => {
+          seen.push(options.maxCalls);
+          return Promise.resolve(summary());
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Usage);
+    // Not last-wins: the nine never reaches the budget. This is the assertion
+    // the rule exists for — a status check alone would pass on a parser that
+    // took the 9 and then failed for some other reason.
+    expect(seen).toStrictEqual([]);
+    // §1's reason travels in the message, so an operator learns what the
+    // accepted spelling would have authorised.
+    expect(result.err).toContain('spend ceiling');
+    expect(result.err).toContain('9');
+  });
+
+  it.each([
+    ['-n twice', ['run', '-n', '4', '-n', '8']],
+    ['+N twice', ['run', '+2', '+3']],
+    ['--max-calls twice, attached form', ['run', '--max-calls=2', '--max-calls=9']],
+    ['--study twice on run', ['run', '--study', 'a', '--study', 'b']],
+  ])('refuses %s', async (_label, argv) => {
+    const result = await invoke(argv, {
+      cwd: makeNonStudy(),
+      env: {},
+      seams: {
+        importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+        runImpl: (): Promise<RunSummary> => {
+          throw new Error('the runner must never be reached for a repeated flag');
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Usage);
+    expect(result.err).toContain('was given twice');
+    // Argv alone: refused in a directory that is not a study at all.
+    expect(result.err).not.toContain('E_NO_STUDY');
+  });
+
+  /**
+   * The rule lives in the parser, so it holds for **every** command and every
+   * value flag — including one whose command has nothing else to validate. It
+   * is asserted on `keep` as well as `run` because that is the property that
+   * makes it structural rather than three call sites remembering a rule.
+   */
+  it('holds on keep, ahead of both study resolution and the helper', async () => {
+    let called = false;
+
+    const result = await invoke(['keep', 'a why', '--study', 'a', '--study', 'b'], {
+      cwd: makeNonStudy(),
+      env: {},
+      seams: {
+        gitHelpers: {
+          keep: (): void => {
+            called = true;
+          },
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Usage);
+    expect(result.err).toContain('--study was given twice');
+    expect(result.err).not.toContain('E_NO_STUDY');
+    expect(called).toBe(false);
+  });
+
+  it('still accepts a flag given once, so the refusal is not blanket', async () => {
+    const study = makeStudy();
+    const seen: (number | undefined)[] = [];
+
+    const result = await invoke(['run', '--max-calls', '9'], {
+      cwd: study,
+      env: {},
+      seams: {
+        importModule: (): Promise<unknown> => Promise.resolve({ default: makeConfig() }),
+        createProvider: (): Provider => createFakeProvider().provider,
+        runImpl: (options): Promise<RunSummary> => {
+          seen.push(options.maxCalls);
+          return Promise.resolve(summary());
+        },
+      },
+    });
+
+    expect(result.code).toBe(ExitCode.Success);
+    expect(seen).toStrictEqual([9]);
   });
 });

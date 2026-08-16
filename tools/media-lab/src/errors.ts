@@ -27,9 +27,15 @@ export type ExitCodeValue = (typeof ExitCode)[keyof typeof ExitCode];
  * and the commands each is checked on are in the contract, not restated in
  * code.
  *
- * §1's table is **closed** at these twelve: a refusal without a row is a
+ * §1's table is **closed** at these thirteen: a refusal without a row is a
  * contract gap to report rather than a code to invent, so nothing is added here
  * without an amendment to §1 first.
+ *
+ * `E_NO_REPO` is the thirteenth, added to §1 on 2026-08-16 — and it is the
+ * closed table working rather than failing. §11 mandated a refusal outside a git
+ * repository, Phase 5 found no row for it, **reported the gap rather than
+ * inventing a code**, and shipped the refusal as a plain error mapped to exit 1
+ * in the meantime. The row exists now, so the interim is gone.
  *
  * Note that a **mid-run I/O fault is not one of these** (§1): exit 3 means
  * refused to start, while a short write, a failed rename or a full disk during
@@ -48,7 +54,8 @@ export type NamedErrorCode =
   | 'E_CAP_EXCEEDED'
   | 'E_CONFIG_INVALID'
   | 'E_INPUT_INVALID'
-  | 'E_NOT_CANONICAL';
+  | 'E_NOT_CANONICAL'
+  | 'E_NO_REPO';
 
 /** An error carrying the contract's named code and the exit status for it. */
 export class MediaLabError extends Error {

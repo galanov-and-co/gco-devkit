@@ -31,7 +31,7 @@
  *    money.
  *
  * Like every library module here it never exits the process. Nothing in this
- * file is an exit-3 condition: contract §1's table is closed at twelve named
+ * file is an exit-3 condition: contract §1's table is closed at thirteen named
  * codes and none covers a bad container or a failed write, and §1 rules
  * explicitly that "a mid-run I/O fault is not an exit-3 condition… recorded as
  * that cell's `error` outcome (§9)". So the throws here are plain `Error`
@@ -52,7 +52,7 @@ import type { Outcome, OutputExt } from './types.js';
 
 /**
  * Why stripping refused. Internal vocabulary, deliberately **not** one of
- * contract §1's named exit codes: that table is closed at twelve, and neither
+ * contract §1's named exit codes: that table is closed at thirteen, and neither
  * of these is a precondition an operator can satisfy before the run starts.
  */
 export type StripFailure = 'unhandled-container' | 'malformed-container';
@@ -620,13 +620,29 @@ export interface ManifestRecordFields {
   /**
    * The attempt's error message.
    *
-   * **`null` on every `ok` and every `cached` row, without exception** (§6) —
-   * "which is what makes `error !== null` a usable failure predicate for the
-   * review surface and the git helpers. A row that needs to explain itself is
-   * not an `ok` row; reclassify it rather than annotating it." The
-   * `refusalExhausted` skip row carries `null` too, by §6's synthetic-row rule.
+   * **`null` on every `ok` and every `cached` row, without exception** (§6):
+   * "A row that needs to explain itself is not an `ok` row; reclassify it
+   * rather than annotating it." The `refusalExhausted` skip row carries `null`
+   * too, by §6's synthetic-row rule.
    *
-   * Nothing in this module can break that predicate: it never constructs a
+   * **`error` is not the failure predicate, and never was.** §6 rules it by
+   * name: "`outcome` is the failure predicate, not `error`. A consumer asks
+   * `outcome !== 'ok' && outcome !== 'cached'`. `error !== null` looks
+   * equivalent and is not: the `refusalExhausted` skip row is a genuine failure
+   * carrying `error: null` by the synthetic-row rule above, so the tempting
+   * predicate reports a permanently refusing key as fine." This comment used to
+   * claim the opposite — that the null rule "is what makes `error !== null` a
+   * usable failure predicate for the review surface and the git helpers" —
+   * which is the two surfaces §6 names as the ones it under-reports on.
+   *
+   * **`error` is still un-droppable, for a different and still-good reason.**
+   * §6's always-written list carries it because a reduction that dropped it
+   * would lose the *diagnostic string* — the only record of what the vendor
+   * actually said about a failed cell, on precisely the oversized records a
+   * vendor's own error body produces. Losing the classification is not the
+   * risk; losing the explanation is.
+   *
+   * Nothing in this module can break either property: it never constructs a
    * record, never writes a field into one, and never rewrites `error` — the
    * reduction below cannot drop it (it is an always-written field), the fold
    * chooses whole records rather than merging fields, and
@@ -698,10 +714,16 @@ const MANIFEST_FIELD_PARTITION: Record<keyof ManifestRecordFields, 'always' | 'r
   ms: 'always',
   attempts: 'always',
   refusalExhausted: 'always',
-  // §6's always-written list now names both, ratified on 2026-08-16. `error`
-  // being un-droppable is what keeps `error !== null` a usable failure
-  // predicate: a reduction that could drop it would silently turn a failed cell
-  // into one that reads as fine.
+  // §6's always-written list now names both, ratified on 2026-08-16. `error` is
+  // un-droppable because it is the **diagnostic string**: it is the only record
+  // of what the vendor said about a failed cell, and the records the reduction
+  // fires on are exactly the ones an oversized vendor error body produces, so a
+  // droppable `error` would lose the explanation precisely where it is needed.
+  // It is *not* un-droppable to protect a failure predicate — §6 rules that
+  // "`outcome` is the failure predicate, not `error`", because the
+  // `refusalExhausted` skip row is a genuine failure carrying `error: null`.
+  // `outcome` is on the same always-written list, so the classification the
+  // consumer actually asks for survives the reduction on its own.
   accepted: 'always',
   error: 'always',
   outcome: 'always',

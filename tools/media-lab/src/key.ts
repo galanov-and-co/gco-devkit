@@ -79,7 +79,7 @@ const MAX_CANONICAL_DEPTH = 64;
  *
  * Contract §5 requires the refusal to be "a named error" and §1's table names
  * it: `E_NOT_CANONICAL` — "`canonicalJson` refuses a value per §5" — is one of
- * §1's **twelve** closed exit-3 codes, added on 2026-08-16. It is contract text,
+ * §1's **thirteen** closed exit-3 codes, added on 2026-08-16. It is contract text,
  * not an implementer's choice, and is declared in `errors.ts` with the rest.
  *
  * An earlier draft declared a bespoke `CanonicalJsonError` class here instead,

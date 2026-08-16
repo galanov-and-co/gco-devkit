@@ -1155,7 +1155,7 @@ describe('deriveQueueUrls', () => {
   it('produces an unresolvable URL for an empty request id — a reported §8 gap', () => {
     // Pinned as **current behaviour, not as intent.** Contract §8 defines
     // nothing for a submit fal accepted without naming, and §1's exit-code
-    // table is closed at twelve, so `fal.ts` does not invent a loud failure
+    // table is closed at thirteen, so `fal.ts` does not invent a loud failure
     // here; the unresolvable URL degrades into the bounded collection ladder
     // asserted above. Whether it should instead fail loudly is the maintainer's
     // call, and this test is what will fail when they make it.

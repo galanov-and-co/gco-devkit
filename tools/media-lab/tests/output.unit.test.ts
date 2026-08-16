@@ -841,7 +841,7 @@ describe('stripMetadata over an unhandled container (contract §5, §10)', () =>
   });
 
   it('throws a plain Error, not a MediaLabError at exit 3', () => {
-    // Contract §1's exit-3 table is closed at twelve codes and none covers a
+    // Contract §1's exit-3 table is closed at thirteen codes and none covers a
     // container this tool cannot strip. It is a descriptor/vendor defect
     // surfacing mid-run, so it takes the same posture as cache.ts's short
     // write: a plain throw the runner records as that cell's `error` outcome.
@@ -1043,10 +1043,13 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('can never drop error, whatever the reduction is asked to fit', () => {
-    // `error` is un-droppable (§6's always-written list), and that is what
-    // keeps `error !== null` a usable failure predicate for Phases 4 and 5: a
-    // reduction able to drop it would silently turn a failed cell into one that
-    // reads as fine. Asserted on the field the reduction is *driven* by — the
+    // `error` is un-droppable (§6's always-written list), because it is the
+    // **diagnostic string**: a reduction able to drop it would lose the only
+    // record of what the vendor said, on exactly the records an oversized vendor
+    // error body produces. Not because it carries the failure classification —
+    // §6 rules that "`outcome` is the failure predicate, not `error`", and
+    // `outcome` is on the same always-written list. Asserted on the field the
+    // reduction is *driven* by — the
     // oversize is the error message itself, so a reduction with any appetite
     // for it would take it here.
     const vendorMessage = `provider error: ${'!'.repeat(40_000)}`;
@@ -1064,7 +1067,7 @@ describe('appendManifestRecord (contract §6)', () => {
     expect(MANIFEST_REDUCIBLE_FIELDS).not.toContain('error');
     expect(row?.reducedFields).not.toContain('error');
     expect(row?.error).toBe(vendorMessage);
-    // And the predicate still answers correctly on the reduced row.
+    // And the diagnostic is still there to read on the reduced row.
     expect(row?.error !== null).toBe(true);
   });
 
@@ -1465,7 +1468,7 @@ describe('readManifest leniency (contract §6)', () => {
   it('carries exactly contract §6’s three W_ warning names', () => {
     // §6 names them: "`W_TORN_LINE` · `W_UNKNOWN_VERSION` · `W_MISSING_FIELD`.
     // They name a skipped line, never a process exit." A `W_` prefix is what
-    // keeps them off §1's exit-code table, which is closed at twelve `E_`
+    // keeps them off §1's exit-code table, which is closed at thirteen `E_`
     // codes — a warning that ends a run is not lenient.
     expect(Object.values(MANIFEST_WARNING)).toStrictEqual([
       'W_TORN_LINE',
@@ -1769,17 +1772,25 @@ describe('the cross-run fold as show reads it (contract §6)', () => {
 // Contract §6 — cost, and the two different nulls
 // ---------------------------------------------------------------------------
 
-describe('error !== null as the failure predicate (contract §6)', () => {
+describe('error stays null on every ok and cached row (contract §6)', () => {
   /**
    * §6: "`error` is `null` on every `ok` and every `cached` row, without
-   * exception, which is what makes `error !== null` a usable failure predicate
-   * for the review surface and the git helpers."
+   * exception. A row that needs to explain itself is not an `ok` row."
    *
-   * Phases 4 and 5 read the manifest through `readManifest` and nothing else,
-   * so the predicate has to survive every transformation this module applies.
-   * It never *constructs* a record — that is `run.ts`'s job — so what is pinned
-   * here is that nothing on the read side can produce an `ok` or `cached` row
-   * carrying a message: not the reduction, not the fold, not the lenient read.
+   * **This block used to be named for a predicate §6 rejects.** §6 rules that
+   * "`outcome` is the failure predicate, not `error`" — `error !== null` misses
+   * the `refusalExhausted` skip row, a genuine failure carrying `error: null` by
+   * the synthetic-row rule — so the old title claimed the suite pinned something
+   * the contract forbids consumers to rely on. The assertions were always right
+   * and are untouched: what they pin is the **null rule**, not a predicate.
+   *
+   * Phases 4 and 5 read the manifest through `readManifest` and nothing else, so
+   * the rule has to survive every transformation this module applies. It never
+   * *constructs* a record — that is `run.ts`'s job — so what is pinned here is
+   * that nothing on the read side can produce an `ok` or `cached` row carrying a
+   * message: not the reduction, not the fold, not the lenient read. The local
+   * `failed()` below is deliberately the **rejected** predicate, kept so the last
+   * test can show it disagreeing with `outcome` on the skip row.
    */
   function failed(row: ManifestRecord | undefined): boolean {
     return (row?.error ?? null) !== null;
@@ -1795,8 +1806,12 @@ describe('error !== null as the failure predicate (contract §6)', () => {
     ];
 
     expect(rows.map((row) => failed(row))).toStrictEqual([false, false, true, true, true]);
-    // The predicate and the outcome agree on every row, which is what makes it
-    // usable *instead of* re-deriving the outcome set downstream.
+    // The two agree here **because no row above is a `refusalExhausted` skip**:
+    // on real attempts the null rule and §6's `outcome` predicate coincide. That
+    // is exactly why the tempting predicate survives casual testing — the row it
+    // gets wrong is the synthetic one, asserted in the last test of this block.
+    // The agreement is a property of these five rows, never a licence to use
+    // `error !== null` downstream.
     for (const row of rows) expect(failed(row)).toBe(row.outcome !== 'ok' && row.outcome !== 'cached');
   });
 
@@ -1842,10 +1857,11 @@ describe('error !== null as the failure predicate (contract §6)', () => {
     // §6: "A `cached` row and a `refusalExhausted` skip row each carry
     // `accepted: false`, `ms: 0` and `error: null`." The skip row is the one
     // that must read as a *failure* despite its null error — which it does,
-    // through its `refused` outcome, not through the predicate. That is the
-    // division of labour the predicate depends on: `error !== null` answers
-    // "did something go wrong on the wire", and the outcome answers "what is
-    // this row".
+    // through its `refused` outcome, and **not** through `error !== null`, which
+    // reports it as fine. This is the row §6 points at when it rules "`outcome`
+    // is the failure predicate, not `error`": `error` answers "did something go
+    // wrong on the wire", the outcome answers "what is this row", and only the
+    // second is the classification a consumer may branch on.
     const cached = record({ requestKey: KEY_1, outcome: 'cached', attempts: 0, ms: 0, accepted: false, error: null });
     const skipped = record({
       requestKey: KEY_2, outcome: 'refused', attempts: 0, ms: 0,

@@ -26,7 +26,7 @@
  * static imports are `node:` builtins and this package's own pure modules — the
  * same test that asserts the barrel's graph covers it.
  *
- * It deliberately does **not** re-export the three modules that *act*:
+ * It deliberately does **not** re-export the four modules that *act*:
  *
  * - `fal.ts` — the provider is the one module that talks to a vendor, and a
  *   study importing a type should not be able to reach a network client through
@@ -38,8 +38,16 @@
  *   that spends money, not a shape a config author needs a name for.
  * - `cli.ts` — a `bin` entry point, not a library module. It carries a shebang,
  *   a top-level `if (isProcessEntry())` guard that runs on import, and static
- *   imports of both `./run.js` and `./fal.js`. Putting a process entry point on
- *   a type barrel would make `import type { RunConfig }` evaluate argv.
+ *   imports of `./run.js`, `./fal.js` and `./git.js`. Putting a process entry
+ *   point on a type barrel would make `import type { RunConfig }` evaluate argv.
+ * - `git.ts` — contract §11's helpers. `keep` **writes a commit** and `drop`
+ *   additionally **discards working-tree state**, both against the live product
+ *   repository the study sits in; they also reach `node:child_process` to spawn
+ *   git. A study's `run.config.ts` imports a *type* from this barrel, and
+ *   nothing about that should put `keep`, `drop` and `log` one autocomplete away
+ *   from a config author. The exclusion test below names one of them, so an
+ *   `export * from './git.js'` fails a case rather than contradicting this
+ *   paragraph.
  *
  * Nothing here pulls a third-party package into a consumer's graph. `config.ts`
  * reaches `tsx` through a dynamic `import()` inside `loadRunConfig`, and

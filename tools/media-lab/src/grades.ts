@@ -41,7 +41,7 @@
  * pointer** ({@link importGrades}), and a store that exists but cannot be read
  * ({@link readStore}). Both throw a plain `Error` — contract §1 rules that an
  * I/O fault is not an exit-3 condition, and §1's table of named codes is closed
- * at twelve, so neither invents a thirteenth.
+ * at thirteen, so neither invents a fourteenth.
  *
  * Contract §7's *page-side* rules — the merge-before-write, the File System
  * Access handle, `getFile()` rather than `fetch`, the keymap — belong to Phase 4
@@ -409,8 +409,8 @@ function parseStore(store: StoreContents): ParsedGrades {
  * check has to come first, and it has to refuse.
  *
  * A plain `Error`, for the reason {@link assertFullWrite} documents: §1's
- * exit-3 table is closed at twelve codes, none covers this file, and inventing
- * a thirteenth is a contract gap to report rather than a code to add. Read-only
+ * exit-3 table is closed at thirteen codes, none covers this file, and inventing
+ * a fourteenth is a contract gap to report rather than a code to add. Read-only
  * callers ({@link readGrades}) get {@link pointerMessage} as a warning instead,
  * since reading destroys nothing.
  */

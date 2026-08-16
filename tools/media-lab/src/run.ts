@@ -28,7 +28,7 @@
  *    serve — an unstripped object, while a byte-level test still passed.
  *
  * Nothing here calls `process.exit`. Refusals are `MediaLabError`s carrying one
- * of §1's **twelve** closed named codes; the CLI turns one into a status. §1's
+ * of §1's **thirteen** closed named codes; the CLI turns one into a status. §1's
  * table being closed is load-bearing: a condition without a row is a contract
  * gap to report, never a code to invent.
  *
@@ -262,7 +262,7 @@ const consoleLogger: RunLogger = {
  * A usage error — contract §1's **exit 2**, "unknown flag, missing argument".
  *
  * It is deliberately **not** a `MediaLabError`: §1's named-code table belongs to
- * exit 3 and is closed at twelve, so an exit-2 condition has no code to carry
+ * exit 3 and is closed at thirteen, so an exit-2 condition has no code to carry
  * and inventing one would be inventing contract. The `exitCode` field is what
  * `cli.ts` reads.
  *
@@ -1354,7 +1354,7 @@ function readProvenance(studyDir: string): Provenance {
  *
  * It degrades rather than refusing: a study directory outside a repository is a
  * provenance gap, not a precondition failure, and contract §1's exit-3 table is
- * closed at twelve codes with no row for it. Refusing to run — or throwing
+ * closed at thirteen codes with no row for it. Refusing to run — or throwing
  * mid-run — over a missing sha would discard paid calls for a field nothing
  * downstream joins on (§11: `log` joins on the `Run:` trailers, not `gitSha`).
  */
@@ -1726,10 +1726,14 @@ interface CellFailureInput extends RecordBase {
  * object had already reached the store, annotating it with the message that
  * explained why the row existed at all. §6 (amended 2026-08-16) rules that out
  * in as many words: *"`error` is `null` on every `ok` and every `cached` row,
- * without exception, which is what makes `error !== null` a usable failure
- * predicate for the review surface and the git helpers. A row that needs to
- * explain itself is not an `ok` row; **reclassify it rather than annotating
- * it**."* The reclassification §6 asks for is settled by §9 and §1 together: a
+ * without exception. A row that needs to explain itself is not an `ok` row;
+ * **reclassify it rather than annotating it**."* (This quotation once carried a
+ * clause §6 does not: that the rule "is what makes `error !== null` a usable
+ * failure predicate for the review surface and the git helpers". §6 says the
+ * opposite by name — "`outcome` is the failure predicate, not `error`" — and the
+ * quote is corrected here rather than left as contract text it is not. The
+ * reclassification below is unaffected: it is what makes `outcome` right.)
+ * The reclassification §6 asks for is settled by §9 and §1 together: a
  * cell that could not be recorded failed on a mid-run I/O fault, which §1 makes
  * "that cell's `error` outcome (§9) … through §1's ordinary fold, which is exit
  * 1", explicitly not an exit-3 condition. So `error` it is — the outcome §9

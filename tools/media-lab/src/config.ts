@@ -16,7 +16,7 @@
  * `subject.id`, and an `arm.id`, `subject.id` or `endpoint` over §2's 64-byte
  * cap. The message names the offending field, and the duplicated id or the
  * over-long value where that is the cause. It is deliberately **not** a
- * thirteenth named code: §1's table is closed at twelve, and every one of these
+ * fourteenth named code: §1's table is closed at thirteen, and every one of these
  * is the same fault — a config that loads but is not a structurally valid
  * `RunConfig` per §2.
  *

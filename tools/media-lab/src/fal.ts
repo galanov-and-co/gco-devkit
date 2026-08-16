@@ -405,7 +405,7 @@ function isReportedValue(value: unknown): boolean {
  * `accepted: true`, so the generation stays visible as billed and is never
  * re-submitted. Whether that case should instead be a loud, named failure is a
  * contract §8 gap — §8 defines no behaviour for a submit fal accepted without
- * naming, and §1's exit-code table is closed at twelve — so it is reported to
+ * naming, and §1's exit-code table is closed at thirteen — so it is reported to
  * the maintainer rather than decided here.
  */
 export function deriveQueueUrls(
