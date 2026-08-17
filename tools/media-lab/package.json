@@ -1,0 +1,50 @@
+{
+  "name": "@galanov-and-co/media-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LLM media lab — a private harness for comparing image-generation endpoints across arms, subjects and replicates.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/media-lab"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "media-lab": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "postbuild": "mkdir -p dist/viewer && cp -R src/viewer/. dist/viewer/",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test": "pnpm test:unit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+  },
+  "dependencies": {
+    "@fal-ai/client": "^1.10.1",
+    "tsx": "^4.22.5"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "catalog:",
+    "jsdom": "^30.0.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

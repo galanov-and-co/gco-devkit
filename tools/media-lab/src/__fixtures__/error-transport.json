@@ -1,0 +1,19 @@
+{
+  "__provenance": {
+    "kind": "hand-authored",
+    "source": "fal, Model Errors — the `internal_server_error` example body, copied verbatim. Status code 500. fal's Retries page places 500 in the runner-health-check row and marks it NOT retried by the queue, so the tool's transport ladder is the only retry this class receives from a first-party model API.",
+    "sourceUrl": "https://fal.ai/docs/documentation/model-apis/errors",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": false,
+    "httpStatus": 500
+  },
+  "detail": [
+    {
+      "loc": ["body"],
+      "msg": "Internal server error",
+      "type": "internal_server_error",
+      "url": "https://docs.fal.ai/errors#internal_server_error",
+      "input": { "prompt": "a cat" }
+    }
+  ]
+}

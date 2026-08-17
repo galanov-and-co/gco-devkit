@@ -1,0 +1,17 @@
+{
+  "__provenance": {
+    "kind": "hand-authored",
+    "source": "GUESSED BODY, DOCUMENTED STATUS. fal publishes no 429 response body anywhere in its documentation: the Errors page enumerates first-party error types for 422/500/504/400 and lists none for 429, and the Concurrency Limits page states that queue-based requests are never rejected for concurrency — they are requeued — so the 429 an application-level throttle returns is undocumented. The classification in `fal.ts` therefore keys on the HTTP status alone (429 → `rate-limited`) and never on this body, so a real capture that carries a different body changes nothing. The shape below follows the `detail` envelope the Errors page fixes for every other status.",
+    "sourceUrl": "https://fal.ai/docs/documentation/model-apis/errors",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": true,
+    "httpStatus": 429
+  },
+  "detail": [
+    {
+      "loc": ["body"],
+      "msg": "Too many requests.",
+      "type": "rate_limit_exceeded"
+    }
+  ]
+}

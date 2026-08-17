@@ -1,0 +1,19 @@
+{
+  "__provenance": {
+    "kind": "hand-authored",
+    "source": "fal, Model Errors — the `content_policy_violation` example body, copied verbatim from the documentation. Status code 422, `Retryable: false`. fal's own page warns that \"Some APIs are still being migrated to this error structure\", so `fal.ts` also carries a documented textual fallback for endpoints that have not migrated; that fallback is a GUESS and is marked as one in the source.",
+    "sourceUrl": "https://fal.ai/docs/documentation/model-apis/errors",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": false,
+    "httpStatus": 422
+  },
+  "detail": [
+    {
+      "loc": ["body", "prompt"],
+      "msg": "The content could not be processed because it contained material flagged by a content checker.",
+      "type": "content_policy_violation",
+      "url": "https://docs.fal.ai/errors#content_policy_violation",
+      "input": "a prompt containing forbidden content"
+    }
+  ]
+}

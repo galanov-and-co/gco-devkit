@@ -1,0 +1,737 @@
+<!doctype html>
+<!--
+  media-lab contact sheet — plan step 4.1.
+
+  ONE SOURCE, TWO EMITTED FILES. `sheet.html` and `sheet.blind.html` are this
+  file, byte-identical except for the single line marked below. The emitter
+  (`sheet.ts`, a parallel unit) copies this file verbatim for the sighted page
+  and substitutes exactly that one line's text content for the blind one, so
+  `viewer.js` — the only script either page loads — serves both. Keeping the
+  difference to one line is what makes "one viewer serves both" checkable
+  rather than aspirational: see contract.md §4.
+
+  ==> THE SUBSTITUTION POINT is the <script type="application/json"
+      id="manifest-src"> element below. Its content is a JSON string naming the
+      manifest this page fetches: "manifest.json" here, "manifest.blind.json"
+      in the blind emission. Nothing else in this file differs between the two,
+      and nothing else in this file may be templated.
+
+  NO EXTERNAL ASSET. Contract §4 fixes the emitted asset list at
+  `sheet.html`, `manifest.json` and `viewer.js`, so the styles live in the
+  <style> block below rather than in a stylesheet, and no font, script or image
+  is fetched from a network host. The page is opened over a static server on
+  http://localhost (decisions.md §9) and must render with the machine offline.
+
+  DESIGN NOTES — the craft floor in portfolio/rules/design/foundation.md applies
+  (decisions.md §12 puts only the design-*direction* contract out of scope):
+
+  - Grounded in the subject (§2): this surface is the darkroom contact sheet the
+    tool is named for. A neutral dark surround is what image judging is done
+    against, hairline frames separate exposures without competing with them, and
+    the replicate index is set as a film-strip frame number — a structural
+    device that encodes something true (§7), not decoration.
+  - Single theme, deliberately (§4): one dark set, not an auto-inversion. A
+    light surround shifts perceived contrast and saturation of the very images
+    being graded, so a theme toggle here would change the measurement. Recorded
+    as a decision because §4 requires one to be recorded.
+  - Colour (§4): OKLCH throughout; one dominant ink, one accent — the safelight
+    amber, held to the frame numbers, focus ring and the reveal control, well
+    under 5% of a viewport.
+  - Type (§3): two families — a grotesque for prose, a mono for every measured
+    value and identifier, which is where the data actually is. Weight extremes
+    (300 against 700), a hand-picked scale, and a 3.1x display-to-body jump.
+    No webfont is available offline, so the families are local stacks; that is a
+    constraint of the emitted-asset list, not a default reached for.
+
+  DESIGN NOTES — unit 2c (the overlay, zoom and the filters):
+
+  - The overlay paragraph is set at the *product's* body step (17/1.55), scaled
+    by how far each object is scaled down in its frame, so the text keeps the
+    reader's own proportion in the grid and reaches literal reader size in the
+    zoom layer, where the object is at native resolution.
+  - No scrim, plate or shadow sits behind that paragraph (§8 — remove one
+    decoration): the reserved zone has no other test, and a treatment that
+    rescues illegible text rescues every arm equally.
+  - The filters read as controls, not as a panel: three native selects and two
+    toggles, in the one toolbar, ahead of the export controls because that is
+    frequency order over a two-hour pass. No new colour, no new family, and no
+    motion is introduced by any of them.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>media-lab contact sheet</title>
+
+    <!-- The one line that differs between sheet.html and sheet.blind.html. -->
+    <script type="application/json" id="manifest-src">"manifest.json"</script>
+
+    <style>
+      :root {
+        color-scheme: dark;
+
+        /* Tinted neutrals — never a zero-chroma grey (foundation §4). */
+        --ink-ground: oklch(0.17 0.012 264);
+        --ink-panel: oklch(0.22 0.014 264);
+        --ink-frame: oklch(0.31 0.016 264);
+        --ink-quiet: oklch(0.66 0.018 264);
+        --ink-body: oklch(0.92 0.01 264);
+
+        /* THE BOUNDARY BETWEEN THESE TWO TOKENS IS WCAG 1.4.11, AND COLLAPSING
+           THEM BACK TOGETHER IS A REGRESSION.
+
+           `--ink-frame` is for DECORATIVE rules — the masthead hairline, the
+           column-head underline, the notices' left rule, the frame's own edge,
+           the help and zoom-bar borders. Nothing there is a control boundary,
+           so 1.4.11 does not govern it and the quiet hairline is the point.
+
+           `--ink-edge` is for CONTROL borders — `.control`, `.select`. WCAG
+           1.4.11 puts a 3:1 floor on the visual boundary of a user-interface
+           component, and `--ink-frame` measures 1.45:1 against `--ink-ground`
+           (OKLCH -> linear sRGB -> WCAG relative luminance). `--ink-edge`
+           measures 3.47:1 against `--ink-ground` and 3.14:1 against
+           `--ink-panel` — the second number is the binding one, because
+           `.select` paints its own panel background and its border is read
+           against the lighter of the two surfaces it separates. A value picked
+           against the ground alone lands near 2.9:1 on a panel and misses.
+           foundation.md §9 puts contrast on the floor that is never traded. */
+        --ink-edge: oklch(0.52 0.016 264);
+
+        /* The safelight. One accent, used sparingly. */
+        --accent: oklch(0.79 0.135 74);
+
+        /* Named by direction, not by an index that reads backwards: the 0.75rem
+           step is one step DOWN from the body step, so calling it `--step-1`
+           beside a larger `--step-1-up` made the smaller of the two look like
+           the bigger one at every use site. */
+        --step-down-1: 0.75rem;
+        --step-0: 0.875rem;
+        --step-1: 1rem;
+        --step-4: 1.75rem;
+        --step-6: 2.75rem;
+
+        --space-1: 0.25rem;
+        --space-2: 0.5rem;
+        --space-3: 0.75rem;
+        --space-4: 1rem;
+        --space-6: 1.5rem;
+        --space-8: 2rem;
+
+        --font-body: ui-sans-serif, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+        --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "IBM Plex Mono", monospace;
+
+        /* Kept in sync with CELL_BOX_PX in viewer.js — the fixed box every
+           lazily-loaded image reserves before it decodes (step 4.14). */
+        --cell-box: 240px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 0 var(--space-6) var(--space-8);
+        background: var(--ink-ground);
+        color: var(--ink-body);
+        font: 300 var(--step-0) / 1.5 var(--font-body);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .masthead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-2) var(--space-6);
+        padding: var(--space-8) 0 var(--space-4);
+        border-bottom: 1px solid var(--ink-frame);
+      }
+
+      /* The display face is the MONO, not the body sans at a lighter weight.
+         Two families by role is foundation §3's pairing; carrying the display
+         role on a weight change alone left the system sans as the surface's
+         sole typeface, which is anti-slop §1's first entry. The mono is also
+         the face this surface is actually grounded in — frame numbers, hashes,
+         object paths and every measured value already wear it — so the
+         masthead is set in the same voice as the data underneath it, and no
+         webfont is needed to do it. */
+      .masthead h1 {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: var(--step-6);
+        font-weight: 200;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+
+      .masthead p {
+        margin: 0;
+        max-width: 60ch;
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 44px;
+        padding: var(--space-2) 0;
+      }
+
+      .toolbar:empty {
+        display: none;
+      }
+
+      .status {
+        min-height: 1.5rem;
+        padding: var(--space-1) 0 var(--space-4);
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .status[data-tone="error"] {
+        color: oklch(0.78 0.15 30);
+      }
+
+      /* Sticky notices. Same voice as the status line — mono, quiet — with a
+         hairline rule that says "this is still true", which the transient line
+         above deliberately does not have. No new colour and no new family. */
+      .notices:empty {
+        display: none;
+      }
+
+      .notices {
+        display: grid;
+        gap: var(--space-1);
+        margin: 0 0 var(--space-4);
+        padding-left: var(--space-3);
+        border-left: 2px solid var(--ink-frame);
+      }
+
+      .notice {
+        margin: 0;
+        max-width: 75ch;
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .notice[data-tone="error"] {
+        color: oklch(0.78 0.15 30);
+      }
+
+      /* One grid for the whole sheet, so the column heads and every subject
+         row share the same column tracks. The head strip and each row are
+         `display: contents` rather than nested grids, which is what keeps an
+         arm's column the same width all the way down the page. */
+      .grid {
+        display: grid;
+        grid-template-columns: var(--grid-columns, 1fr);
+        gap: var(--space-3) var(--space-8);
+        overflow-x: auto;
+        padding-bottom: var(--space-4);
+      }
+
+      .grid__heads,
+      .row {
+        display: contents;
+      }
+
+      .arm-head {
+        padding: var(--space-2) 0;
+        border-bottom: 1px solid var(--ink-frame);
+        font-family: var(--font-mono);
+        font-size: var(--step-1);
+        font-weight: 700;
+      }
+
+      /* Plain mono, not a tracked-out uppercase eyebrow: this label is a
+         subject identifier the config chose, and shouting it would both cost
+         legibility on a token and read as decoration. */
+      .row__label {
+        grid-column: 1 / -1;
+        margin: var(--space-4) 0 0;
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+        font-weight: 700;
+      }
+
+      .cell {
+        min-width: 0;
+      }
+
+      /* Step 4.6: every replicate of one subject x arm cell sits in ONE row.
+         nowrap is load-bearing — "is the worst of these acceptable?" is only
+         askable while the replicates are side by side. */
+      .replicates {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: var(--space-3);
+        overflow-x: auto;
+        padding-bottom: var(--space-2);
+      }
+
+      .frame {
+        flex: 0 0 auto;
+        margin: 0;
+        width: var(--cell-box);
+      }
+
+      .frame[hidden] {
+        display: none;
+      }
+
+      .frame__box {
+        position: relative;
+        width: var(--cell-box);
+        height: var(--cell-box);
+        background: var(--ink-panel);
+        border: 1px solid var(--ink-frame);
+      }
+
+      .frame__box img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+
+      /* The lower third, reserved for the dummy paragraph (step 4.9, unit 2c). */
+      .frame__overlay {
+        position: absolute;
+        inset: 66.667% 0 0;
+        pointer-events: none;
+      }
+
+      .frame__missing {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100%;
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .frame__caption {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        padding-top: var(--space-1);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      /* The signature: the replicate index as a film-strip frame number. */
+      .frame__number {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      /* Deliberately not named for the field it carries: the blind page must
+         contain no occurrence of an omitted field's name anywhere in its
+         source, and the stylesheet is part of that source. */
+      .frame__flag {
+        color: var(--ink-quiet);
+      }
+
+      /* ---- Grading (unit 2b, steps 4.7/4.8). Additive: the tokens above are
+             unchanged, and nothing here restyles what the shell already had. */
+
+      .grading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .control {
+        min-height: 44px;
+        padding: var(--space-2) var(--space-4);
+        background: transparent;
+        color: var(--ink-body);
+        border: 1px solid var(--ink-edge);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+        cursor: pointer;
+      }
+
+      .control:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      /* The one thing that stops a grader closing the tab on two hours of
+         verdicts, so it is set in the safelight and never whispered. */
+      .unsaved {
+        margin-right: var(--space-2);
+        color: var(--accent);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+        font-weight: 700;
+      }
+
+      .unsaved[hidden] {
+        display: none;
+      }
+
+      .help {
+        flex-basis: 100%;
+        margin: 0;
+        padding: var(--space-3) var(--space-4);
+        background: var(--ink-panel);
+        border: 1px solid var(--ink-frame);
+        border-radius: 2px;
+      }
+
+      .help[hidden] {
+        display: none;
+      }
+
+      .help dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: var(--space-1) var(--space-4);
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .help dt {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .help dd {
+        margin: 0;
+        color: var(--ink-quiet);
+      }
+
+      /* The keyboard cursor. A frame is graded where the grader is looking, so
+         which frame that is has to be unmistakable at a glance across a wall of
+         near-identical images — hence the ring plus the offset, not a tint. */
+      .frame[data-cursor] .frame__box,
+      .frame:focus-visible .frame__box {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* The ring is drawn on the BOX, so the figure's own default one would sit
+         outside it as a second rectangle. Keying the box ring off `:focus-visible`
+         as well as `[data-cursor]` is what makes foundation §9's "keep keyboard
+         focus visible" structural here rather than a consequence of the cursor
+         attribute and focus happening to stay coupled. */
+      .frame:focus-visible {
+        outline: none;
+      }
+
+      /* A verdict reads as a state of the frame, not as a badge stuck on it:
+         the border carries it, so the grid is scannable without reading a word.
+         Hue does the work and the caption word is the redundant, accessible
+         channel (foundation §4 — never colour alone). */
+      .frame[data-verdict="keep"] .frame__box {
+        border-color: oklch(0.72 0.13 150);
+      }
+
+      .frame[data-verdict="maybe"] .frame__box {
+        border-color: var(--accent);
+      }
+
+      .frame[data-verdict="reject"] .frame__box {
+        border-color: oklch(0.66 0.14 25);
+      }
+
+      /* A reject is NOT dimmed. This is the one surface whose job is judging
+         pixels, and a grader who comes back to re-examine a reject has to see
+         the image the model produced rather than a faded copy of it. The border
+         hue and the caption word already carry the state, on two channels. */
+
+      .frame__verdict {
+        margin-left: auto;
+        color: var(--ink-quiet);
+      }
+
+      .frame__verdict[hidden] {
+        display: none;
+      }
+
+      .frame[data-note] .frame__verdict::after {
+        content: " ·";
+        color: var(--accent);
+      }
+
+      .reveal {
+        display: block;
+        min-height: 44px;
+        margin: var(--space-6) auto 0;
+        padding: var(--space-2) var(--space-6);
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: var(--step-0);
+        cursor: pointer;
+      }
+
+      .reveal:hover {
+        background: color-mix(in oklch, var(--accent) 12%, transparent);
+      }
+
+      /* ---- The overlay, zoom and filters (unit 2c, steps 4.9-4.11). Additive:
+             every token above is unchanged, and nothing here restyles what the
+             shell or the grading unit already had. */
+
+      /* The paragraph is set at the PRODUCT's body step (nightale's design
+         system: 17/1.55, measure 56ch), multiplied by how far this object is
+         scaled down in its frame — see overlayScale() in viewer.js. Setting
+         17px flat in a 240px box would render the text several times larger
+         relative to the art than the reader ever sees it, and habit 4 would be
+         testing a caption instead of a page. */
+      :root {
+        --overlay-body: 17px;
+        --overlay-measure: 56ch;
+      }
+
+      /* The slot is already pinned to the lower third by .frame__overlay above;
+         this only says where in that band the text block starts. */
+      .frame__overlay {
+        display: grid;
+        align-content: start;
+      }
+
+      .overlay__text {
+        margin: 0;
+        padding: calc(var(--overlay-body) * var(--overlay-scale, 1));
+        max-width: var(--overlay-measure);
+        /* nightale's page foreground, a warm cream — the ink the reader sees. */
+        color: oklch(0.92 0.03 85);
+        font-family: var(--font-body);
+        font-size: calc(var(--overlay-body) * var(--overlay-scale, 1));
+        font-weight: 400;
+        line-height: 1.55;
+      }
+
+      /* NO scrim, shadow or plate behind the paragraph, deliberately. The
+         reserved zone has no other test: a treatment that rescues illegible
+         text would rescue every arm equally and hide the failure this overlay
+         exists to expose. */
+
+      [data-overlay="off"] .overlay__text {
+        display: none;
+      }
+
+      .review {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .review__field {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .review__field > span {
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .select {
+        min-height: 44px;
+        padding: var(--space-2) var(--space-3);
+        background: var(--ink-panel);
+        color: var(--ink-body);
+        border: 1px solid var(--ink-edge);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .select:hover {
+        border-color: var(--accent);
+      }
+
+      /* A toggle that is on reads as on without hovering it. */
+      .control[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      /* The path is what makes a rejected image findable on disk, so it is
+         shown for a rejected frame whether or not the toggle is on — that is
+         the moment the grader needs it, and having to reach for a control at
+         exactly that moment is the whole friction the line removes. */
+      .frame__path {
+        margin: var(--space-1) 0 0;
+        color: var(--ink-quiet);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+        overflow-wrap: anywhere;
+      }
+
+      [data-paths="off"] .frame:not([data-verdict="reject"]) .frame__path {
+        display: none;
+      }
+
+      .frame__hide {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-width: 44px;
+        min-height: 44px;
+        margin-left: var(--space-2);
+        padding: 0;
+        background: transparent;
+        color: var(--ink-quiet);
+        border: 0;
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+        cursor: pointer;
+      }
+
+      .frame__hide:hover {
+        color: var(--accent);
+      }
+
+      /* Quiet until the frame is reached — ~48 of these on a full sweep is a
+         wall of controls on a surface whose whole job is looking at pictures
+         (foundation §8). `opacity` rather than `visibility` or `display`, and
+         `:focus-within` alongside `:hover`, because the control must stay
+         focusable and reachable by keyboard: tabbing to it reveals it. It also
+         stays hit-testable throughout, so a pointer that reached it has
+         necessarily hovered the frame and is looking at a visible button.
+
+         This is the BUTTON's paint and nothing else. A frame's visibility is
+         `hideItem()` -> `hiddenKeys` -> `matches()` -> `setVisibility`, which
+         is the same predicate `isVisible()`/`onScreen()` reads before a verdict
+         key is allowed to land — so no CSS state here can drift away from what
+         the keymap believes is on screen. */
+      .frame__hide {
+        opacity: 0;
+      }
+
+      .frame:hover .frame__hide,
+      .frame:focus-within .frame__hide,
+      .frame__hide:focus-visible {
+        opacity: 1;
+      }
+
+      .zoom {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        background: oklch(0.13 0.012 264);
+      }
+
+      .zoom[hidden] {
+        display: none;
+      }
+
+      .zoom__bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-6);
+        border-bottom: 1px solid var(--ink-frame);
+        font-family: var(--font-mono);
+        font-size: var(--step-down-1);
+      }
+
+      .zoom__meta {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .zoom__path {
+        color: var(--ink-quiet);
+        overflow-wrap: anywhere;
+      }
+
+      .zoom__bar .control {
+        margin-left: auto;
+      }
+
+      .zoom__stage {
+        flex: 1;
+        overflow: auto;
+        padding: var(--space-6);
+      }
+
+      /* Native resolution, and nothing may re-impose the grid's fixed box on
+         it: no width, no height, no object-fit. §10 forbids re-encoding, so no
+         thumbnail exists and the full object is already the <img src> — face
+         detail costs one scroll container and nothing else. */
+      .zoom__frame {
+        position: relative;
+        margin: 0;
+        width: max-content;
+        --overlay-scale: 1;
+      }
+
+      #sheet-zoom-image {
+        display: block;
+        width: auto;
+        height: auto;
+        max-width: none;
+      }
+
+      @media (max-width: 720px) {
+        body {
+          padding-inline: var(--space-3);
+        }
+
+        .masthead h1 {
+          font-size: var(--step-4);
+        }
+
+        :root {
+          --cell-box: 168px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <header class="masthead">
+      <h1>Contact sheet</h1>
+      <p id="sheet-run">media-lab</p>
+    </header>
+
+    <!-- Extension region: unit 2b's unsaved-grade indicator and unit 2c's
+         filter controls mount here. Empty in this unit, and hidden while it
+         stays empty. -->
+    <div class="toolbar" id="sheet-toolbar"></div>
+
+    <!-- The one place the page speaks to the grader about the moment it is in:
+         the frame counter, the last verdict, a load failure. Polite, so a
+         verdict keystroke is never interrupted mid-word. Rewritten constantly —
+         anything that must survive the next keystroke goes below instead. -->
+    <p class="status" id="sheet-status" role="status" aria-live="polite"></p>
+
+    <!-- Sticky. A warning a grader is given exactly once — the store file is
+         torn, or could not be read at all — cannot live in a line the next
+         filter change overwrites. Nothing here is ever replaced. -->
+    <div class="notices" id="sheet-notices" role="status" aria-live="polite"></div>
+
+    <main id="sheet"></main>
+
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "__provenance": {
+    "kind": "captured",
+    "source": "Captured verbatim from the step-1.16 live call: the HTTP 200 body of POST https://queue.fal.run/fal-ai/flux-2/flash/edit on 2026-08-16. Note the status_url and response_url fal itself returns drop the endpoint trailing segment (.../fal-ai/flux-2/requests/...), confirming the derivation measurements.md records. No credential appears in any queue response body.",
+    "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
+    "verifiedOn": "2026-08-16",
+    "awaitingCapture": false
+  },
+  "status": "IN_QUEUE",
+  "request_id": "01a00686-140d-73d3-92ab-4f53ae62b014",
+  "response_url": "https://queue.fal.run/fal-ai/flux-2/requests/01a00686-140d-73d3-92ab-4f53ae62b014",
+  "status_url": "https://queue.fal.run/fal-ai/flux-2/requests/01a00686-140d-73d3-92ab-4f53ae62b014/status",
+  "cancel_url": "https://queue.fal.run/fal-ai/flux-2/requests/01a00686-140d-73d3-92ab-4f53ae62b014/cancel",
+  "logs": null,
+  "metrics": {},
+  "queue_position": 0
+}
