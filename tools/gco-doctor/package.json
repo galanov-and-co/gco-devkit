@@ -36,7 +36,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
-    "typescript": "^6.0.0",
+    "typescript": "^7.0.0",
     "vitest": "^4.0.0"
   }
 }

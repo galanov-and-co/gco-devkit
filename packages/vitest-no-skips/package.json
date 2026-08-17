@@ -32,7 +32,7 @@
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "^6.0.0",
+    "typescript": "^7.0.0",
     "vitest": "^4.0.0"
   }
 }
