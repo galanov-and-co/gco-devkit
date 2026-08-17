@@ -168,7 +168,7 @@ catalogs:
     # from it. Bump this and the natives together, via `expo install --fix` in a
     # real scaffold; the `expo` devDependency of create-gco-app mirrors it and
     # must move in the same edit.
-    expo: '57.0.9'
+    expo: '57.0.11'
     expo-constants: '~57.0.2'
     expo-linking: '~57.0.1'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
@@ -187,8 +187,8 @@ catalogs:
     # the frozen mobile catalog with the other Expo deps (not bundledNativeModules,
     # so bump it explicitly during the SDK upgrade). gluestack-ui uses it on web.
     '@expo/html-elements': '57.0.0'
-    react: '19.2.3'
-    react-dom: '19.2.3'
+    react: '19.2.8'
+    react-dom: '19.2.8'
     # Every entry from here down that `bundledNativeModules.json` blesses carries
     # the SAME SPEC Expo publishes for it — exact where Expo blesses an exact
     # version, tilde where Expo blesses a range (`react-native-screens`,
@@ -196,13 +196,13 @@ catalogs:
     # the reverse: the shape is Expo's, and `bundled-natives.test.ts` holds these
     # to it.
     react-native: '0.86.2'
-    react-native-reanimated: '4.5.1'
-    react-native-safe-area-context: '~5.7.0'
-    react-native-screens: '~4.26.0'
-    react-native-svg: '15.15.4'
+    react-native-reanimated: '4.5.3'
+    react-native-safe-area-context: '~5.8.0'
+    react-native-screens: '~4.27.0'
+    react-native-svg: '15.15.5'
     react-native-web: '~0.21.0'
-    react-native-worklets: '0.10.1'
-    '@sentry/react-native': '~7.11.0'
+    react-native-worklets: '0.11.3'
+    '@sentry/react-native': '~7.13.0'
     babel-preset-expo: '~57.0.1'
     eslint: '^9.39.0'
     eslint-config-expo: '~57.0.0'
@@ -225,4 +225,4 @@ catalogs:
     '@types/jest': '^29.5.0'
     '@types/react': '~19.2.2'
     '@testing-library/react-native': '^13.3.3'
-    react-test-renderer: '19.2.3'
+    react-test-renderer: '19.2.8'
