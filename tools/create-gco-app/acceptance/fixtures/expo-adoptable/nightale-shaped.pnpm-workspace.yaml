@@ -1,0 +1,62 @@
+# A workspace file reproducing the STRUCTURAL HAZARDS measured in nightale's real
+# `pnpm-workspace.yaml`, so the hand-written pin reader can be proved against them from
+# devkit's own CI — which never has nightale checked out.
+#
+# The three hazards, and where they sit in the real file (measured 2026-08-21):
+#
+#   line 44   `'@expo-google-fonts/fraunces'` in the DEFAULT catalog. A `grep -m1 expo`
+#             hits this, not the pin. That is why the reader is block-scoped.
+#   line 179  `catalogs:` — the pin is nowhere near the top of the file.
+#   line 207  `expo: '57.0.12'` — the pin, 28 lines inside its catalog, behind a wall of
+#             comments, with `expo-`-prefixed siblings both before and after it.
+#
+# The line numbers here are not the real file's and are not asserted; the SHAPE is.
+# Every value below is arbitrary except `catalogs.mobile.expo`, which the test reads.
+
+packages:
+  - mobile/nightale
+  - e2e
+
+allowBuilds:
+  '@sentry/cli': true
+  esbuild: true
+  # Native Rust resolver pulled in transitively by eslint-config-expo's
+  # eslint-plugin-import-x. Note the word `expo` in a COMMENT, above the catalogs.
+  unrs-resolver: true
+
+catalog:
+  # The decoy. Alphabetically and positionally ahead of the real pin, and a plain
+  # substring search for `expo` finds it first.
+  '@expo-google-fonts/fraunces': ^0.4.1
+  '@expo-google-fonts/hanken-grotesk': ^0.4.3
+  '@types/node': ^24.0.0
+  typescript: ^6.0.0
+
+catalogs:
+  mobile:
+    # ── Expo SDK 57, aligned to expo 57.0.12 ──────────────────────────────────
+    # `expo` is pinned EXACT (mobile/security.md §5): expo-doctor measures the
+    # natives against the INSTALLED `expo`'s `bundledNativeModules.json`, so a
+    # range here lets the parent float off the manifest its children were pinned
+    # against. Every entry below is DERIVED from this version, not chosen.
+    #
+    # A second decoy: this comment block mentions `expo` seven times before the
+    # key itself appears, and `babel-preset-expo` below is a key that CONTAINS
+    # `expo` without being it.
+    babel-preset-expo: '~57.0.0'
+    expo: '57.0.12'
+    expo-constants: '~57.0.2'
+    expo-linking: '~57.0.1'
+    expo-router: '~57.0.4'
+    '@expo/html-elements': '57.0.0'
+    react: '19.2.3'
+    react-native: '0.86.2'
+  tooling:
+    # A SECOND named catalog with no `expo` key at all. Reading the wrong catalog
+    # must fail loudly rather than fall through to this one.
+    eslint: '^9.39.1'
+    jest: '^30.2.0'
+
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - '@galanov-and-co/*'

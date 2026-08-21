@@ -1,0 +1,16 @@
+# Legal YAML that the hand-written pin reader MUST REFUSE rather than parse.
+#
+# The `yaml` package reads this perfectly well and returns `57.0.12`. The hand reader
+# cannot: it walks block structure by indentation, and flow style has none. Half-parsing
+# it would produce a confident wrong answer, and a wrong pin is a wrong verdict; a
+# refusal is a `did not run`, which is the only honest outcome.
+#
+# This file is the negative half of the cross-check: on every block-style file the two
+# readers must AGREE, and on this one the hand reader must refuse while `yaml` succeeds.
+
+packages:
+  - mobile/app
+
+catalogs: { mobile: { expo: '57.0.12', expo-constants: '~57.0.2' } }
+
+minimumReleaseAge: 10080

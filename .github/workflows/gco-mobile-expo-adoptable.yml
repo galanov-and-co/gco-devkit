@@ -1,0 +1,168 @@
+# The adoptable-SDK notifier: the staleness signal for a deliberately-gated Expo pin.
+#
+# Under the gated dependency model a mobile app sits behind `latest` on purpose, so the
+# model's central weakness is that nothing raises an alarm when the pin goes stale. Two
+# candidate signals were measured and BOTH are structurally silent:
+#
+#   * `EXPO_OFFLINE=1` expo-doctor grades the installed tree against the INSTALLED
+#     `expo`'s own `bundledNativeModules.json`, so it grades the pin against itself and
+#     can never report the pin as stale;
+#   * Renovate cannot carry it either — the shared preset (`configs/renovate/default.json`)
+#     DISABLES the frozen Expo catalog in every consuming repository, so Renovate never
+#     raises an `expo` update in a scaffolded app at all.
+#
+# That gap is `galanov-and-co/gco-devkit#207`, and this workflow discharges it.
+#
+# WHY `gco-mobile-` AND NOT `gco-expo-`. `devkit/rules/reusable-workflows.md` §2 defines
+# a CLOSED scope set. `expo` is not in it; `mobile` is.
+#
+# THE LOGIC IS A COMPOSITE ACTION, not `run:` steps here. A reusable workflow's `run:`
+# steps execute in the CALLER's checkout and cannot see the files beside the reusable in
+# gco-devkit; a composite action is resolved out of gco-devkit at the ref the caller
+# pins. Same mechanism, same reason as `.github/actions/pr-issue-reference/`.
+#
+# IT COMPOSES NOTHING. No branch, no install, no lockfile, no pull request — so no PAT,
+# no catalog write-back and no cross-repo problem. The bump itself stays with
+# `portfolio/how-to/mobile/sdk-upgrade.md`, which produces an ordinary human-reviewed
+# pull request; this job only says WHEN.
+#
+# THE REQUIRED CALLER SHAPE — copy it verbatim, and note the THIRD scope:
+#
+#     on:
+#       schedule:
+#         - cron: '17 4 * * *'
+#       workflow_dispatch:
+#         inputs:
+#           dry-run:
+#             type: boolean
+#             default: false
+#     permissions:
+#       contents: read
+#       issues: write
+#       actions: read
+#     jobs:
+#       expo-adoptable:
+#         uses: galanov-and-co/gco-devkit/.github/workflows/gco-mobile-expo-adoptable.yml@v1
+#         with:
+#           catalog-name: expo
+#           dry-run: ${{ inputs.dry-run || false }}
+#
+# `actions: read` is NOT decorative and a caller that omits it silently loses H2. A
+# workflow declaring a `permissions:` block sets every UNLISTED scope to `none`, and a
+# called workflow can only NARROW its caller's token — so without it the workflow-runs
+# API answers 403 and skipped-run detection reports "not evaluated" for the life of the
+# installation. The script says so in the log rather than failing: a caller's missing
+# scope must not become a daily failure email, and H1 (the offline `gco-doctor`
+# conformance rule, a REQUIRED check) independently guarantees a scheduled caller exists.
+#
+# THE CRON IS DAILY, NOT WEEKLY. The accepted detection lag for an adoptable SDK is 8–11
+# days; a weekly cron adds up to 7.0 days of pure detection latency on top — a 64–88%
+# increase on the typical figure — where a daily one bounds it at 24 h. On days with
+# nothing to say the run makes ZERO GitHub writes, so the cost of running daily is one
+# registry request and at most three cheap GitHub reads. The off-the-hour minute dodges
+# the congested `:00` queue: measured drift on an existing weekly job in this
+# organization is 39–162 minutes.
+#
+# THE HEARTBEAT IS NOT THIS ISSUE. "Absent or closed" is simultaneously the healthy
+# steady state, the never-installed state, the schedule-stopped state and the
+# just-snoozed state — four states, one signal — so neither the issue's open/closed state
+# nor its last-updated time is a heartbeat, and `$GITHUB_STEP_SUMMARY` is per-run and
+# expires with retention. Liveness is H1 (a `gco-doctor` conformance rule requiring a
+# scheduled caller to exist; offline, and a required check) plus H2 (this job's own
+# skipped-run detection, in the composite action). H3 — a network liveness assertion
+# inside `gco-doctor` — is deferred with its reasoning as `gco-devkit#300`.
+
+name: Expo Adoptable SDK
+
+on:
+  workflow_call:
+    inputs:
+      workspace-file:
+        description: 'Path to the pnpm workspace file, relative to the checkout root.'
+        type: string
+        required: false
+        default: 'pnpm-workspace.yaml'
+      catalog-name:
+        description: 'The named catalog whose exact `expo` entry is the pin.'
+        type: string
+        required: false
+        default: 'expo'
+      dry-run:
+        description: 'Compute the verdict and report it, but make no GitHub write.'
+        type: boolean
+        required: false
+        default: false
+    # NO `secrets:` BLOCK, ANYWHERE. This job runs no `pnpm install`, so it needs no
+    # registry credential; the token is the built-in `github.token`, passed through the
+    # composite action's `env:`. Adding a secret here would drag the notifier into
+    # secret-bearing territory for nothing.
+
+# `cicd.md` §7 — explicit, least-privilege, never the repository or organization default.
+#   contents: read  — the composite action checks the caller's tree out to read one
+#                     workspace file.
+#   issues:   write — the whole point: open, patch, comment on and close ONE sticky
+#                     issue. This is a DE-13 write scope, which is what pins the job to
+#                     a hosted runner; see the `runner-class` comment below.
+#   actions:  read  — H2 reads this workflow's own completed scheduled runs. Read-only,
+#                     and deliberately NOT `actions: write`, which would be a DE-13
+#                     scope in its own right.
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+# §8. Keyed on BOTH inputs plus the caller ref, not the ref alone. The subject dimension
+# of this notifier is (workspace-file, catalog-name) — a monorepo with two mobile apps
+# under two catalogs is two subjects and two sticky issues — so a caller CAN legitimately
+# invoke this twice in one run. Inside a called workflow `${{ github.ref }}` resolves to
+# the CALLER's ref, identical across every such invocation, so a ref-only group would
+# have the second call cancel the first and one of the two subjects would silently never
+# be checked.
+#
+# `cancel-in-progress: true` has one interaction worth naming, and H2 is designed around
+# it: a `workflow_dispatch` dry run CANCELS an in-flight scheduled run, and a cancelled
+# run records no success. H2 compares against the newest COMPLETED scheduled run
+# regardless of conclusion — a cancelled run is a completion — which is exactly what
+# keeps that from reading as a dead schedule.
+concurrency:
+  group: gco-mobile-expo-adoptable-${{ inputs.workspace-file }}-${{ inputs.catalog-name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  expo-adoptable:
+    name: Expo Adoptable SDK
+    # runner-class: Hosted. Credential-bearing by the DE-13 rule — the workflow-level
+    #   block grants `issues: write`, a write-scoped BUILT-IN token. No organisation
+    #   secret is consumed (there is no `secrets:` block at all), so the credential is
+    #   the built-in token alone: it expires with the job, but while it lives it can
+    #   open, edit and close issues in the calling repository.
+    runs-on: ubuntu-latest
+    # One registry request, at most three GitHub reads and at most two GitHub writes,
+    # around a dependency-free script. A required-check-style hang would be pointless
+    # here — this job gates nothing — but a wedged scheduled job burns a runner slot
+    # daily, so the ceiling stays tight.
+    timeout-minutes: 10
+    steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches
+      # the job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS:
+      # under `bash -e` a failing command exits the block, `tee` still returns 0, and the
+      # step reports SUCCESS with the rest of its output missing (observed, run
+      # 30641578052). So the raw log is the evidence source and the summary append is a
+      # convenience that is allowed to fail loudly without failing the job.
+      - name: Record runner identity
+        # Runs BEFORE the composite action's checkout, so it must not inherit a
+        # working-directory that does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # Pinned to `@v1`, exactly as a foreign caller would reference it. Resolved by
+      # GitHub out of gco-devkit at that tag, never out of the calling repository.
+      - name: Report whether a newer Expo SDK is adoptable
+        uses: galanov-and-co/gco-devkit/.github/actions/expo-adoptable@v1
+        with:
+          workspace-file: ${{ inputs.workspace-file }}
+          catalog-name: ${{ inputs.catalog-name }}
+          dry-run: ${{ inputs.dry-run }}
