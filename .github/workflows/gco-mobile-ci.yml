@@ -93,13 +93,199 @@ jobs:
 
       # Validates Expo SDK dependency alignment (mobile's analog of worker's
       # openapi:codegen:check / astro check / go vet) — catches version drift
-      # that plain JS-level CI misses (design §5.11/§5.15). Makes registry
-      # network calls, so it lives in CI, not in a git hook. Run via `pnpm dlx`
+      # that plain JS-level CI misses (design §5.11/§5.15). Run via `pnpm dlx`
       # (the ecosystem-standard `npx expo-doctor`): expo-doctor is a standalone
-      # CLI that is intentionally NOT a project dependency and self-detects the
-      # installed SDK, so it is fetched on demand rather than pinned.
+      # CLI that is intentionally NOT a project dependency.
+      #
+      # EXPO_OFFLINE=1 — grade the tree against the PINNED SDK's own
+      # `bundledNativeModules.json`, not against Expo's live registry view. Under
+      # the maturity-gated model an app deliberately sits behind `latest`:
+      # `catalog:expo` holds exactly the versions the pinned SDK decides, and
+      # every one is admitted only after the 7-day `minimumReleaseAge` floor. An
+      # ONLINE doctor reports that deliberate lag as drift — a check the app can
+      # never clear without violating the gate it is built on, which is
+      # nightale#38's red `ci / Lint` at "Check that packages match versions
+      # required by installed Expo SDK". Offline it asks the question the model
+      # actually poses: does the installed tree match the SDK that is pinned?
+      #
+      # This is NOT a fail-open. `EXPO_DOCTOR_WARN_ON_NETWORK_ERRORS` is
+      # forbidden by `portfolio/rules/devops/security-scanning.md` precisely
+      # because that one downgrades a could-not-run to a warning; EXPO_OFFLINE
+      # changes which manifest is authoritative and leaves every check enforcing.
+      #
+      # The version is PINNED. `pnpm dlx expo-doctor` floats to whatever is
+      # newest, so the set of checks CI runs — and what each one means — changes
+      # release to release on an unchanged commit. Renovate sees this literal
+      # through the `expo-doctor` customManager in `configs/renovate/default.json`,
+      # which also matches `tools/create-gco-app/scripts/expo-doctor-canary.mjs`:
+      # one PR moves both, so the semantics canary can never drift from the check
+      # it is a canary for. `toolchain-alignment.test.ts` guards that reachability.
+      # `--verbose` is load-bearing — it is the only way the per-check titles
+      # reach the log, and the next step asserts on one of them.
+      #
+      # The pin is subject to the caller's OWN maturity gate: `pnpm dlx` honours
+      # `minimumReleaseAge` from the workspace it runs in (measured — a
+      # 5.3-day-old expo-doctor is refused outright, with the same advice to
+      # widen `minimumReleaseAgeExclude` that the rules forbid taking). The
+      # shared Renovate preset's 7-day `minimumReleaseAge` is what keeps the two
+      # in step, so a bump never lands younger than the floor that must admit it.
+      # If this step ever fails resolving the doctor itself rather than running
+      # it, the fix is to wait or lower the pin — never to widen the exclude.
       - name: Expo doctor
-        run: pnpm dlx expo-doctor
+        env:
+          EXPO_OFFLINE: '1'
+        run: |
+          set -euo pipefail
+          pnpm dlx expo-doctor@1.20.2 --verbose 2>&1 | tee "${RUNNER_TEMP}/expo-doctor.log"
+
+      # POSITIVE EVIDENCE that the SDK-match check graded the packages this job
+      # claims to protect. expo-doctor's own verdict line is a COUNT ("21/21
+      # checks passed"), and a count is non-zero on every run — including one
+      # where that check compared nothing at all. Offline grading covers only
+      # the declared packages the pinned SDK's manifest names; the rest (nine in
+      # nightale, `expo` itself among them) are ungraded here by construction, so
+      # a green doctor is not on its own evidence of dependency alignment.
+      #
+      # So this step asserts on names, never on a number, and on the doctor's own
+      # distinguishing output rather than on a banner any run emits. It fails
+      # closed — an `expo` that does not resolve, a missing or unparseable
+      # manifest, or an empty graded set is a FAILED run, never a smaller scope
+      # (`portfolio/rules/devops/security-scanning.md` §1).
+      - name: Assert the SDK-match check graded named packages
+        env:
+          # Must name the file the step above wrote. If the two ever drift, this
+          # step fails closed ("the doctor left no log at …") rather than
+          # grading a stale or absent one.
+          EXPO_DOCTOR_LOG: ${{ runner.temp }}/expo-doctor.log
+        run: |
+          set -euo pipefail
+          cat > "${RUNNER_TEMP}/assert-expo-graded.mjs" <<'MJS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { createRequire } from 'node:module';
+          import path from 'node:path';
+
+          const TAG = 'gco-expo-doctor-evidence';
+          const [appDir, logPath] = process.argv.slice(2);
+
+          // The exact title the pinned expo-doctor prints for the check that
+          // grades declared packages against the installed SDK. Asserting on
+          // THIS line — which only `--verbose` emits — is what separates "the
+          // check ran" from "the process exited 0". If a pin bump renames or
+          // drops it, this goes red on the bump PR, which is where that must
+          // surface: re-point the assertion there, never delete it.
+          //
+          // The pinned version is deliberately NOT restated in this comment.
+          // `toolchain-alignment.test.ts` asserts this file carries exactly one
+          // `expo-doctor@<version>` capture, because Renovate would rewrite a
+          // second one too — and a stale copy sitting ABOVE the invocation is
+          // the one a reader would trust.
+          const CHECK_TITLE =
+            'Check that packages match versions required by installed Expo SDK';
+
+          // Named floor. Every Expo app declares both, and every SDK's
+          // bundledNativeModules.json blesses both, so an intersection missing
+          // either one means the derivation broke rather than that the app is
+          // unusual.
+          const FLOOR = ['react', 'react-native'];
+
+          function die(message) {
+            console.error(`${TAG}: FAILED — ${message}`);
+            process.exit(1);
+          }
+
+          function readJson(file, what) {
+            let raw;
+            try {
+              raw = readFileSync(file, 'utf8');
+            } catch (error) {
+              die(`could not read ${what} (${file}): ${error.message}`);
+            }
+            try {
+              return JSON.parse(raw);
+            } catch (error) {
+              die(`could not parse ${what} (${file}): ${error.message}`);
+            }
+          }
+
+          let log;
+          try {
+            log = readFileSync(logPath, 'utf8');
+          } catch (error) {
+            die(`the doctor left no log at ${logPath}: ${error.message}`);
+          }
+          if (!log.includes(CHECK_TITLE)) {
+            die(
+              `the doctor output carries no "${CHECK_TITLE}" line, so the ` +
+                'SDK-match check did not run under this pin and its exit status ' +
+                'says nothing about dependency alignment',
+            );
+          }
+
+          const require = createRequire(path.join(appDir, 'noop.mjs'));
+          let manifestPath;
+          let expoPkgPath;
+          try {
+            manifestPath = require.resolve('expo/bundledNativeModules.json');
+            expoPkgPath = require.resolve('expo/package.json');
+          } catch (error) {
+            die(
+              `\`expo\` does not resolve from ${appDir}, so the offline check had ` +
+                `no manifest to grade against: ${error.message}`,
+            );
+          }
+
+          const manifest = readJson(manifestPath, "the pinned SDK's bundledNativeModules.json");
+          const expoPkg = readJson(expoPkgPath, 'the installed expo package.json');
+          const appPkg = readJson(path.join(appDir, 'package.json'), "the app's package.json");
+
+          const declared = [
+            ...Object.keys(appPkg.dependencies ?? {}),
+            ...Object.keys(appPkg.devDependencies ?? {}),
+          ];
+          if (declared.length === 0) {
+            die(`${appDir}/package.json declares no dependencies at all`);
+          }
+
+          const blessed = new Set(Object.keys(manifest));
+          const graded = declared.filter((name) => blessed.has(name)).sort();
+          const ungraded = declared.filter((name) => !blessed.has(name)).sort();
+
+          if (graded.length === 0) {
+            die(
+              `expo@${expoPkg.version} blesses ${blessed.size} packages and the app ` +
+                `declares ${declared.length}, and they do not intersect — the ` +
+                'SDK-match check graded nothing',
+            );
+          }
+
+          const missing = FLOOR.filter((name) => !graded.includes(name));
+          if (missing.length > 0) {
+            die(
+              `the graded set omits ${missing.join(', ')} — expected every one of ` +
+                `${FLOOR.join(', ')} to be both declared by the app and blessed by ` +
+                `expo@${expoPkg.version}`,
+            );
+          }
+
+          const lines = [
+            `${TAG}: graded offline against expo@${expoPkg.version}'s own bundledNativeModules.json`,
+            `${TAG}: graded — ${graded.join(' ')}`,
+            `${TAG}: ungraded (declared, not blessed by this SDK) — ${ungraded.join(' ')}`,
+          ];
+          for (const line of lines) console.log(line);
+
+          // The log above is the evidence. The summary is a convenience and is
+          // allowed to fail without failing the job.
+          const summary = process.env.GITHUB_STEP_SUMMARY;
+          if (summary) {
+            try {
+              appendFileSync(summary, `${lines.map((line) => `- ${line}`).join('\n')}\n`);
+            } catch (error) {
+              console.log(`${TAG}: job-summary append failed (${error.message}) — see the log lines above`);
+            }
+          }
+          MJS
+          node "${RUNNER_TEMP}/assert-expo-graded.mjs" "$PWD" "${EXPO_DOCTOR_LOG}"
 
   unit-tests:
     name: Unit Tests
