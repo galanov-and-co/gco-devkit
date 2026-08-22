@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.2.0...create-gco-app-v4.0.0) (2026-08-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the emitted `pnpm-workspace.yaml` has a new shape. A scaffolded project no longer keeps its mobile dependency set in one flat `catalog:`; it now carries a `catalogs:` block with a named **`expo`** catalog — the rows the pinned Expo SDK decides, which the shared Renovate preset freezes — and a named **`mobile`** catalog for everything else, which is free to move. The emitted mobile manifest references `catalog:expo` and `catalog:mobile` accordingly. **A project scaffolded with 3.x does not have this shape**, and anything that reads or writes the single-catalog layout — a script, a CI step, a generator — needs updating before it runs against a 4.x scaffold.
+* **create-gco-app:** the hand-maintained Expo-coupled exemption list is gone. 3.x kept the two sets apart with a checked-in partition of tooling and native package names that had to be edited by hand on every SDK bump. The split is now derived from the pinned SDK on every run, so the exemption source it exported no longer exists.
+* **create-gco-app:** `add` now writes to `pnpm-workspace.yaml`'s `catalogs:` block, which it never did in 3.x. `create` renders that file once and `add` only amends it, so a project scaffolded without a mobile component carries no named catalogs and `add mobile` has to bring them with it — `ensureNamedCatalogs` in `src/scaffold/project-files/workspace.ts`, called from `src/add.ts`, writes `catalogs.expo` and `catalogs.mobile` on the same call that writes the component. Without it the emitted manifest would reference catalog keys the workspace does not declare, which `pnpm install` refuses outright. Anything that reads or rewrites `pnpm-workspace.yaml` around an `add` must expect that block to change; an existing catalog of either name is left exactly as the project has it, so a project that has edited a pin keeps its edit.
+
+### Features
+
+* **ci:** add the Expo adoptable-SDK notifier ([#303](https://github.com/galanov-and-co/gco-devkit/issues/303)) ([2d86ad7](https://github.com/galanov-and-co/gco-devkit/commit/2d86ad700bace068362b651fa8af2699f7b623aa)), closes [#207](https://github.com/galanov-and-co/gco-devkit/issues/207)
+* **ci:** exempt machine-authored pull requests via a bot label ([#274](https://github.com/galanov-and-co/gco-devkit/issues/274)) ([d4d4697](https://github.com/galanov-and-co/gco-devkit/commit/d4d4697aa745ba381921e1b874bcdafe687ba469))
+* **ci:** fail a Playwright/runner-image skew cheaply instead of on the fleet ([#181](https://github.com/galanov-and-co/gco-devkit/issues/181)) ([a9cdc82](https://github.com/galanov-and-co/gco-devkit/commit/a9cdc82729c6ee318c28c271e823d3465416000f))
+* **devkit:** gate the Expo family in tooling, rules and Renovate ([#320](https://github.com/galanov-and-co/gco-devkit/issues/320)) ([c0ceee4](https://github.com/galanov-and-co/gco-devkit/commit/c0ceee448aa01c09bf616e82833fcf89962b23cb)), closes [#191](https://github.com/galanov-and-co/gco-devkit/issues/191) [#296](https://github.com/galanov-and-co/gco-devkit/issues/296)
+* **scaffold:** gate the Expo family like everything else ([#312](https://github.com/galanov-and-co/gco-devkit/issues/312)) ([771353a](https://github.com/galanov-and-co/gco-devkit/commit/771353a343eebb1950d82d276e1b1072f1f91344)), closes [#297](https://github.com/galanov-and-co/gco-devkit/issues/297) [#296](https://github.com/galanov-and-co/gco-devkit/issues/296)
+
+
+### Bug Fixes
+
+* **ci:** download release assets through the API so a 404 cannot pass as a download ([#189](https://github.com/galanov-and-co/gco-devkit/issues/189)) ([d083c00](https://github.com/galanov-and-co/gco-devkit/commit/d083c0038554f31e6c6c33906245f171e5f8486e))
+* **ci:** grade expo-doctor offline, pinned, and against named packages ([#325](https://github.com/galanov-and-co/gco-devkit/issues/325)) ([5b6e7a6](https://github.com/galanov-and-co/gco-devkit/commit/5b6e7a64c24abb4a164c0a5b1c387f1b5fd2ab65))
+* **ci:** map secrets explicitly in the scaffolder's fleet-routed thin callers ([#182](https://github.com/galanov-and-co/gco-devkit/issues/182)) ([2d97cd7](https://github.com/galanov-and-co/gco-devkit/commit/2d97cd70adce227b8373a330c7a740544e382e84))
+* **ci:** refuse non-scalar runs-on and close the runner-contract guard gaps ([#178](https://github.com/galanov-and-co/gco-devkit/issues/178)) ([7adc544](https://github.com/galanov-and-co/gco-devkit/commit/7adc54466221169bd5ac52723560d36a819b2456))
+* **ci:** resolve pnpm catalogs in the D1 migration and browser-cache paths ([#180](https://github.com/galanov-and-co/gco-devkit/issues/180)) ([5ef5761](https://github.com/galanov-and-co/gco-devkit/commit/5ef5761496f8a093f97126110ef0d48ac345960f))
+* **ci:** write the packages credential where the nested install reads it ([#315](https://github.com/galanov-and-co/gco-devkit/issues/315)) ([ff6e2e7](https://github.com/galanov-and-co/gco-devkit/commit/ff6e2e76c805dfdf583de387898673656cb8924f)), closes [#304](https://github.com/galanov-and-co/gco-devkit/issues/304)
+* **scaffold:** hold paraglide below the glibc-2.39 lix line ([#314](https://github.com/galanov-and-co/gco-devkit/issues/314)) ([737b03c](https://github.com/galanov-and-co/gco-devkit/commit/737b03cb665f960eb9d7094099a9f64db492722f)), closes [#313](https://github.com/galanov-and-co/gco-devkit/issues/313)
+
 ## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.1.0...create-gco-app-v3.2.0) (2026-08-10)
 
 
