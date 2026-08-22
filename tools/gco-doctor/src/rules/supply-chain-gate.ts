@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectManifest } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
+import { expoBearingCatalogs } from './expo-notifier.js';
 
 /**
  * supply-chain-gate — the CI half of the dependency-maturity guard.
@@ -140,9 +141,11 @@ function ungated(): RuleResult {
       'No `minimumReleaseAge` declared — this repository resolves dependencies with no ' +
       'supply-chain cooldown, so a package published minutes ago can enter the tree',
     action:
-      `Declare \`minimumReleaseAge: ${MINIMUM_RELEASE_AGE}\` (7 days) in ${WORKSPACE}, plus ` +
-      `\`minimumReleaseAgeExclude: ['${PERMITTED.join("', '")}']\` for the first-party scope. ` +
-      'See portfolio/rules/tech-stack.md §4.',
+      `Declare \`minimumReleaseAge: ${MINIMUM_RELEASE_AGE}\` (7 days) in ${WORKSPACE}, then ` +
+      `\`minimumReleaseAgeExclude:\` with the first-party scope as an indented block item — ` +
+      `\`- '${PERMITTED.join("'\`, \`- '")}'\`. NOT the flow form \`[...]\`: this rule's reader ` +
+      'refuses flow sequences, so the inline spelling this text used to suggest produced a ' +
+      'file the very next run reported as unparseable. See portfolio/rules/tech-stack.md §4.',
     severity: 'warn',
   };
 }
@@ -311,8 +314,27 @@ function readExclude(source: string, matches: RegExpMatchArray[]): ExcludeRead {
   return { ok: true, entries };
 }
 
-/** Grade a workspace file that was read successfully. */
+/**
+ * Grade a workspace file that was read successfully.
+ *
+ * `policesExclude` is NOT `hasMobile`, and the difference is the whole of gco-devkit#320's
+ * first Must Fix. The manifest does not control `pnpm-workspace.yaml`: pnpm honours
+ * `minimumReleaseAgeExclude` whatever `.gco.spec.json` says, so keying the exclude-contents
+ * check on a declared `mobile` component let a workspace keep `@expo/*`, `expo-*` and
+ * `react-native` exempt simply by declaring its component as a worker. Measured: identical
+ * workspace files, only the manifest differing, gave exit 1 naming all three with a mobile
+ * component and exit 0 with a worker one — while the exemptions were live in both trees.
+ *
+ * It was also an internal contradiction. `expo-notifier` keys on `catalogs.<name>.expo`, so
+ * the same second tree had one rule demanding a scheduled SDK notifier while this one
+ * declined to police the SDK's own exemption list. Both rules now answer "is this an Expo
+ * project?" with ONE detector — {@link expoBearingCatalogs}, imported rather than
+ * re-implemented — so they cannot drift apart again.
+ */
 function grade(source: string, hasMobile: boolean): RuleResult[] {
+  // A named catalog pinning `expo` is a stronger signal than the manifest, because it is
+  // the file the exemption actually lives in.
+  const policesExclude = hasMobile || expoBearingCatalogs(source).length > 0;
   // `minimumReleaseAge: <value>` — a top-level scalar. Match the KEY generally and
   // validate the VALUE separately: a value-shaped regex cannot tell "absent" from
   // "present but wrong", and those need different messages and different fixes. It is
@@ -425,18 +447,23 @@ function grade(source: string, hasMobile: boolean): RuleResult[] {
     ];
   }
 
-  // No mobile component: the gate is ARMED and that is the whole of the check here. The
-  // exclude's CONTENTS are deliberately not policed — see the header.
-  if (!hasMobile) {
+  // Not an Expo project: the gate is ARMED and that is the whole of the check here. The
+  // exclude's CONTENTS are deliberately not policed — see the header. THE SCOPING IS STILL
+  // LOAD-BEARING after the widening: `checks / Project Standards Check` is required in
+  // gco-iam, whose `pnpm-workspace.yaml` declares no `catalogs:` key at all, so the
+  // sanctioned version-pinned `# gco-emergency:` waiver the 20260814 plan adds there stays
+  // out of scope — which is the reason this branch exists.
+  if (!policesExclude) {
     emitEvidence(
       `✓ supply-chain gate armed at ${age} min (${age / 1440} days); ` +
-        'minimumReleaseAgeExclude contents not policed — no mobile component is declared in ' +
-        '.gco.spec.json (mobile/security.md §5 does not reach this repository)',
+        'minimumReleaseAgeExclude contents not policed — no mobile component in .gco.spec.json ' +
+        'and no named catalog pinning `expo` (mobile/security.md §5 does not reach this ' +
+        'repository)',
     );
     return [];
   }
 
-  // 4. Mobile only — the exclude's contents.
+  // 4. Expo projects only — the exclude's contents.
   const read = readExclude(source, excludeMatches);
   if (!read.ok) return [read.problem];
   const { entries } = read;

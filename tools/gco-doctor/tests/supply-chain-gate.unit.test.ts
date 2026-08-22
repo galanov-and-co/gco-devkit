@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readManifest } from '../src/manifest.js';
 import type { ProjectManifest } from '../src/manifest.js';
 import type { RuleResult } from '../src/types.js';
+import { expoBearingCatalogs } from '../src/rules/expo-notifier.js';
 import {
   MINIMUM_RELEASE_AGE,
   PERMITTED,
@@ -311,7 +312,84 @@ describe('assertion 3 — the gate value', () => {
   });
 });
 
-describe('assertion 4 — the exclude contents, MOBILE ONLY', () => {
+describe('assertion 4 is keyed on the WORKSPACE, not on the manifest', () => {
+  // gco-devkit#320 Must Fix 1, and it is the H1 defect running the other direction.
+  // pnpm honours `minimumReleaseAgeExclude` whatever `.gco.spec.json` says, so keying
+  // the exclude-contents check on a declared `mobile` component let a workspace keep
+  // `@expo/*`, `expo-*` and `react-native` exempt by declaring its component a worker.
+  // Measured before the fix: identical workspace files, only the manifest differing,
+  // gave exit 1 with a mobile component and exit 0 with a worker one — the exemptions
+  // live in both trees.
+  const WIDENED_WITH_EXPO_CATALOG = [
+    'minimumReleaseAge: 10080',
+    'minimumReleaseAgeExclude:',
+    "  - '@galanov-and-co/*'",
+    "  - '@expo/*'",
+    "  - 'expo-*'",
+    "  - 'react-native'",
+    'catalogs:',
+    '  expo:',
+    "    expo: '57.0.12'",
+  ];
+
+  it('polices the exclude when a named catalog pins expo, whatever the manifest says', async () => {
+    write(...WIDENED_WITH_EXPO_CATALOG);
+
+    // The SAME file, graded under BOTH manifests. Before the fix the second returned [].
+    for (const spec of [MOBILE, NOT_MOBILE]) {
+      const results = await supplyChainGateRule.run(root, spec);
+      expect(results).toHaveLength(1);
+      expect(results[0]?.message).toContain('3 entries');
+      for (const entry of ['@expo/*', 'expo-*', 'react-native']) {
+        expect(results[0]?.message).toContain(entry);
+      }
+    }
+  });
+
+  it('agrees with expo-notifier about what an Expo project is', async () => {
+    // The contradiction the widening removes: `expo-notifier` keys on
+    // `catalogs.<name>.expo`, so the worker-manifest tree above had one rule demanding a
+    // scheduled SDK notifier while this one declined to police the SDK's own exemption
+    // list. Both now answer through ONE detector.
+    write(...WIDENED_WITH_EXPO_CATALOG);
+    const source = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf-8');
+
+    expect(expoBearingCatalogs(source).map((c) => c.name)).toEqual(['expo']);
+    expect(await supplyChainGateRule.run(root, NOT_MOBILE)).toHaveLength(1);
+  });
+
+  it('leaves a repository with no catalogs and no mobile component out of scope', async () => {
+    // THE SCOPING IS STILL LOAD-BEARING, and this is the case it exists for. gco-iam
+    // requires `checks / Project Standards Check` and its pnpm-workspace.yaml declares no
+    // `catalogs:` key at all, so the sanctioned version-pinned `# gco-emergency:` waiver
+    // the 20260814 plan adds there must stay unpoliced by this assertion.
+    write(
+      'minimumReleaseAge: 10080',
+      'minimumReleaseAgeExclude:',
+      "  - '@galanov-and-co/*'",
+      "  - 'lefthook'",
+    );
+
+    expect(await supplyChainGateRule.run(root, NOT_MOBILE)).toEqual([]);
+    expect(logged.join('\n')).toContain('no named catalog pinning');
+  });
+
+  it('does not widen on a catalog that pins something other than expo', async () => {
+    write(
+      'minimumReleaseAge: 10080',
+      'minimumReleaseAgeExclude:',
+      "  - '@galanov-and-co/*'",
+      "  - 'lefthook'",
+      'catalogs:',
+      '  tooling:',
+      "    prettier: '3.9.6'",
+    );
+
+    expect(await supplyChainGateRule.run(root, NOT_MOBILE)).toEqual([]);
+  });
+});
+
+describe('assertion 4 — the exclude contents, EXPO PROJECTS ONLY', () => {
   it('names every entry beyond the first-party scope, not a count', async () => {
     write(
       'minimumReleaseAge: 10080',
