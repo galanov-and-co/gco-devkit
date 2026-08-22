@@ -265,9 +265,12 @@ async function writeInitialConfigs(
   // what keeps `catalogs.expo` equivalent to a mobile component, which is the
   // pair `gco-doctor`'s `expo-notifier` rule reads together — see
   // `dependencies/named-catalogs.ts`.
-  // Resolved here rather than left to `renderTemplate`'s own fallback: that
-  // fallback injects the FULL source catalogs, so a narrowing passed any other
-  // way is silently discarded.
+  // Resolved here rather than left to `renderTemplate`'s own fallback, and this
+  // is not stylistic: that fallback fires on `context.dependencies === undefined`
+  // and injects the FULL source catalogs, so a narrowing expressed as anything
+  // less than a complete replacement object is silently discarded and the render
+  // still succeeds. The first attempt at this gate was exactly that no-op. See
+  // the note on `renderTemplate`.
   const sources = context.dependencies ?? (await getDependencySources());
   const dependencies = {
     ...sources,

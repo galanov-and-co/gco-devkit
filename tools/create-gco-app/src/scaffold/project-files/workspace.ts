@@ -81,6 +81,18 @@ export async function updateWorkspace(
  * is the cost of gating the emission rather than shipping the catalog to
  * everyone and calling it inert.
  *
+ * DO NOT DELETE THIS AS REDUNDANT WITH THE RENDER PATH. It is not: the render
+ * path runs once, at `create`, and `add` never re-runs it. The two writers are
+ * deliberate, and the argument for accepting a second one is the direction it
+ * fails in. `PEER_ALLOWANCES` in `dependencies/sources.ts` faces the same choice
+ * and decides the OTHER way for a reason worth reading before changing either:
+ * a missed peer-allowance amendment fails OPEN — an install that resolves when
+ * it should not — so the allowances ship into every project unconditionally and
+ * are documented as inert without a mobile app. A missed catalog amendment fails
+ * CLOSED, loudly, at install. Fail-open is what makes a second writer unaffordable;
+ * fail-closed is what makes this one affordable. That asymmetry, not taste, is
+ * why the two cases look inconsistent and are not.
+ *
  * The pair is what matters: the notifier's caller is re-rendered from the
  * updated component list by `renderWorkflows` on the same `add`, so the catalog
  * has to appear on the same call for `gco-doctor`'s `expo-notifier` rule to stay
