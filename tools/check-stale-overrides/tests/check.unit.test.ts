@@ -1,0 +1,410 @@
+/**
+ * The verdict paths, the fail-closed paths and the visible skips.
+ *
+ * `parseMinVersion` and the lockfile lookup are exactly what gco-devkit#191
+ * changes, so "it reads the right file" and "it fails closed" are necessary and
+ * NOT sufficient: the four verdict paths below — stale override, still-needed
+ * override, stale allowance, still-needed allowance — are the point.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { runCheck } from '../src/check.js';
+import { printReport } from '../src/report.js';
+import type { CheckOptions } from '../src/types.js';
+import { FakeIo } from './fake-io.js';
+
+const ROOT = '/repo';
+
+/** The six-line justification a regex rewriter would destroy, verbatim. */
+const JUSTIFICATION = [
+  "  # GHSA-5p4m-2wfm-xmqj (js-yaml prototype pollution, fixed in 4.3.1).",
+  "  # orval@8.23.0 depends on js-yaml at the EXACT version 4.3.0. orval@8.24.0",
+  "  # moves to 4.3.1 and the catalog range `^8.9.1` already admits it, but 8.24.0",
+  "  # is younger than the 7-day `minimumReleaseAge` gate above, so it cannot be",
+  "  # resolved yet. js-yaml 4.3.1 itself is mature. Remove once orval 8.24.0",
+  "  # passes the maturity gate and is picked up.",
+];
+
+const WORKSPACE = [
+  'packages:',
+  "  - 'mobile/*'",
+  '',
+  '# Emergency vulnerability overrides (portfolio/rules/frontend/security.md §3).',
+  'overrides:',
+  ...JUSTIFICATION,
+  "  'js-yaml@4.3.0': '4.3.1'",
+  '  # minimist reached 1.2.8 through its own parents; kept here to be caught.',
+  "  'minimist@1.2.5': '1.2.8'",
+  '',
+  'strictPeerDependencies: true',
+  '',
+  'peerDependencyRules:',
+  '  allowedVersions:',
+  '    # RETIRE: once react-native-css-interop peers tailwindcss 4.',
+  "    'react-native-css-interop>tailwindcss': '4'",
+  '    # RETIRE: once storybook-addon-x peers react 19.',
+  "    'storybook-addon-x>react': '19'",
+  '',
+].join('\n');
+
+/** A lockfile in which js-yaml is still stuck at 4.3.0 and minimist has moved. */
+const LOCKFILE_WITHOUT_OVERRIDES = [
+  'lockfileVersion: 11.0',
+  'packages:',
+  '  js-yaml@4.3.0:',
+  '    resolution: {integrity: sha512-aaa}',
+  '  minimist@1.2.8:',
+  '    resolution: {integrity: sha512-bbb}',
+].join('\n');
+
+const OPTIONS: CheckOptions = { apply: false, skipRegistry: true };
+
+/**
+ * The resolver a real pnpm would be:
+ *  - overrides gone  → the graph falls back to js-yaml 4.3.0 / minimist 1.2.8
+ *  - the tailwindcss allowance gone → the peer check fails (still needed)
+ *  - the react allowance gone       → resolution succeeds (suppresses nothing)
+ */
+function pnpmLike(yaml: string, io: FakeIo) {
+  if (!yaml.includes('overrides:')) {
+    io.seed('pnpm-lock.yaml', LOCKFILE_WITHOUT_OVERRIDES);
+    return { ok: true } as const;
+  }
+  if (!yaml.includes('react-native-css-interop>tailwindcss')) {
+    return {
+      ok: false,
+      stderr:
+        'ERR_PNPM_PEER_DEP_ISSUES  Unmet peer dependencies\n' +
+        '  unmet peer tailwindcss@~3: found 4.1.18',
+    } as const;
+  }
+  return { ok: true } as const;
+}
+
+function makeIo(workspace = WORKSPACE, packageJson = '{"name":"app"}'): FakeIo {
+  return new FakeIo(ROOT, pnpmLike)
+    .seed('pnpm-workspace.yaml', workspace)
+    .seed('package.json', packageJson)
+    .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\npackages:\n  js-yaml@4.3.1:\n');
+}
+
+function entriesOf(io: FakeIo, options: CheckOptions = OPTIONS) {
+  const outcome = runCheck(ROOT, options, io);
+  printReport(outcome.report, io);
+  const byKey = new Map(
+    outcome.report.sections.flatMap((s) => s.entries.map((e) => [e.key, e] as const)),
+  );
+  return { outcome, byKey };
+}
+
+describe('verdict path (a) — a stale override is reported', () => {
+  it('reports minimist STALE and offers it for removal', () => {
+    const io = makeIo();
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('minimist@1.2.5')?.verdict).toBe('STALE');
+    expect(byKey.get('minimist@1.2.5')?.detail).toContain('suppresses nothing');
+    expect(outcome.report.removable.overrides).toContain('minimist@1.2.5');
+    expect(outcome.exitCode).toBe(1);
+  });
+});
+
+describe('verdict path (b) — a still-needed override is left untouched', () => {
+  it('reports js-yaml NEEDED and keeps it out of the removable set', () => {
+    const io = makeIo();
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml@4.3.0')?.verdict).toBe('NEEDED');
+    expect(byKey.get('js-yaml@4.3.0')?.detail).toContain('4.3.0');
+    expect(outcome.report.removable.overrides).not.toContain('js-yaml@4.3.0');
+  });
+
+  it('reports it at all — the pre-fix tool printed "No overrides found in package.json."', () => {
+    const io = makeIo();
+    entriesOf(io);
+    expect(io.output).not.toContain('No overrides found in package.json.');
+    expect(io.output).toContain('js-yaml@4.3.0 (4.3.1)');
+  });
+});
+
+describe('verdict path (c) — a stale allowedVersions entry is reported', () => {
+  it('reports the allowance whose removal still resolves, with strictPeerDependencies true', () => {
+    const io = makeIo();
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('storybook-addon-x>react')?.verdict).toBe('STALE');
+    expect(outcome.report.removable.allowedVersions).toContain('storybook-addon-x>react');
+  });
+});
+
+describe('verdict path (d) — a still-needed allowedVersions entry is not reported', () => {
+  it('reports the load-bearing allowance NEEDED and keeps it out of the removable set', () => {
+    const io = makeIo();
+    const { outcome, byKey } = entriesOf(io);
+
+    const entry = byKey.get('react-native-css-interop>tailwindcss');
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('ERR_PNPM_PEER_DEP_ISSUES');
+    expect(outcome.report.removable.allowedVersions).not.toContain(
+      'react-native-css-interop>tailwindcss',
+    );
+  });
+
+  it('scrubs the lockfile before each allowance probe — an up-to-date one skips peer checking', () => {
+    const io = makeIo();
+    runCheck(ROOT, OPTIONS, io);
+    // 1 overrides probe + 2 allowance probes.
+    expect(io.resolveCalls).toHaveLength(3);
+  });
+});
+
+describe('--apply preserves the comments a regex rewriter would destroy', () => {
+  it('keeps the six-line justification of the surviving override, verbatim', () => {
+    const io = makeIo();
+    const outcome = runCheck(ROOT, { apply: true, skipRegistry: true }, io);
+    expect(outcome.exitCode).toBe(0);
+
+    const rewritten = io.read('pnpm-workspace.yaml') ?? '';
+    for (const line of JUSTIFICATION) {
+      expect(rewritten).toContain(line);
+    }
+    expect(rewritten).toContain("'js-yaml@4.3.0': '4.3.1'");
+    expect(rewritten).toContain(
+      '# Emergency vulnerability overrides (portfolio/rules/frontend/security.md §3).',
+    );
+  });
+
+  it('removes the stale override and the stale allowance, and nothing else', () => {
+    const io = makeIo();
+    runCheck(ROOT, { apply: true, skipRegistry: true }, io);
+    const rewritten = io.read('pnpm-workspace.yaml') ?? '';
+
+    expect(rewritten).not.toContain("'minimist@1.2.5'");
+    expect(rewritten).not.toContain("'storybook-addon-x>react'");
+    expect(rewritten).toContain("'react-native-css-interop>tailwindcss': '4'");
+    expect(rewritten).toContain('strictPeerDependencies: true');
+  });
+
+  it('leaves no backup files behind', () => {
+    const io = makeIo();
+    runCheck(ROOT, { apply: true, skipRegistry: true }, io);
+    expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+  });
+});
+
+describe('the allowedVersions half is visibly skipped when strictPeerDependencies is false', () => {
+  const unarmed = WORKSPACE.replace('strictPeerDependencies: true', 'strictPeerDependencies: false');
+
+  it('prints the skip, its reason, and every unjudged entry', () => {
+    const io = makeIo(unarmed);
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(io.output).toContain('SKIPPED — `strictPeerDependencies: true` is not set');
+    expect(io.output).toContain('2 entries were left unjudged');
+    expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('storybook-addon-x>react')?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.allowedVersions).toEqual([]);
+  });
+
+  it('does not probe the allowances at all — only the overrides probe runs', () => {
+    const io = makeIo(unarmed);
+    runCheck(ROOT, OPTIONS, io);
+    expect(io.resolveCalls).toHaveLength(1);
+  });
+});
+
+describe('a non-semver override specifier is skipped visibly, not dropped', () => {
+  it('names the entry and why it could not be judged', () => {
+    const io = makeIo(
+      WORKSPACE.replace("'minimist@1.2.5': '1.2.8'", "'minimist@1.2.5': 'link:../vendored'"),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('minimist@1.2.5')?.verdict).toBe('SKIPPED');
+    expect(io.output).toContain('the specifier is not a semver range');
+    expect(outcome.report.removable.overrides).not.toContain('minimist@1.2.5');
+  });
+});
+
+describe('fail closed', () => {
+  it('exits 2 when pnpm-workspace.yaml is absent', () => {
+    const io = new FakeIo(ROOT).seed('package.json', '{"name":"app"}');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors[0]).toContain('pnpm-workspace.yaml not found');
+  });
+
+  it('exits 2 when pnpm-workspace.yaml is unreadable', () => {
+    const io = makeIo();
+    io.unreadable.add('/repo/pnpm-workspace.yaml');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors[0]).toContain('could not be read');
+  });
+
+  it('exits 2 when pnpm-workspace.yaml is unparseable', () => {
+    const io = makeIo('overrides:\n  - [unclosed\n    nope: : :\n');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toMatch(/unparseable YAML|not a mapping/);
+  });
+
+  it('exits 2 when nothing at all could be checked — a vacuous pass is not a pass', () => {
+    const io = makeIo('packages:\n  - "mobile/*"\n');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('nothing was checked');
+    printReport(outcome.report, io);
+    expect(io.output).toContain('no `overrides` key in the file');
+  });
+
+  it('exits 2 when the overrides probe fails to resolve', () => {
+    const io = new FakeIo(ROOT, () => ({ ok: false, stderr: 'ERR_PNPM_FETCH_401' }))
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\n');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('failed to re-resolve');
+  });
+
+  it('restores the workspace file after a failed probe', () => {
+    const io = new FakeIo(ROOT, () => ({ ok: false, stderr: 'boom' }))
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\n');
+    runCheck(ROOT, OPTIONS, io);
+    expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+  });
+});
+
+describe('the lockfile is re-discovered after the probe, not frozen before it', () => {
+  it('judges an override against a lockfile the probe itself created', () => {
+    // Observed live before this guard existed: in a tree with no lockfile yet,
+    // every override reported NOT USED and `--apply` deleted all of them.
+    const io = new FakeIo(ROOT, pnpmLike)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}');
+    const { byKey } = entriesOf(io);
+    expect(byKey.get('js-yaml@4.3.0')?.verdict).toBe('NEEDED');
+  });
+
+  it('leaves no lockfile behind that the probe created', () => {
+    const io = new FakeIo(ROOT, pnpmLike)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}');
+    runCheck(ROOT, OPTIONS, io);
+    expect(io.read('pnpm-lock.yaml')).toBeUndefined();
+  });
+
+  it('fails closed when the probe produces no lockfile at all', () => {
+    const io = new FakeIo(ROOT, () => ({ ok: true }))
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('produced no pnpm lockfile');
+  });
+});
+
+describe('a pnpm block in the root package.json is an error', () => {
+  it('reports pnpm.overrides as inert and exits 2', () => {
+    const io = makeIo(
+      WORKSPACE,
+      JSON.stringify({ name: 'app', pnpm: { overrides: { 'js-yaml@4': '4.3.1' } } }),
+    );
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('package.json carries `pnpm.overrides`');
+  });
+
+  it('reports pnpm.peerDependencyRules as inert and exits 2', () => {
+    const io = makeIo(
+      WORKSPACE,
+      JSON.stringify({
+        name: 'app',
+        pnpm: { peerDependencyRules: { allowedVersions: { eslint: '10' } } },
+      }),
+    );
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain(
+      'package.json carries `pnpm.peerDependencyRules`',
+    );
+  });
+});
+
+describe('Renovate allowedVersions caps', () => {
+  const preset = JSON.stringify({
+    packageRules: [
+      {
+        matchDepTypes: ['pnpm.catalog.mobile'],
+        matchPackageNames: ['eslint'],
+        allowedVersions: '<10',
+      },
+      { matchPackageNames: ['@react-native/jest-preset'], allowedVersions: '~0.86' },
+    ],
+  });
+
+  function renovateIo(): FakeIo {
+    const io = makeIo();
+    io.seed('configs/renovate/default.json', preset);
+    io.versions = {
+      eslint: ['9.38.0', '9.39.0'],
+      '@react-native/jest-preset': ['0.86.1', '0.86.2', '0.87.0'],
+    };
+    return io;
+  }
+
+  it('reports a cap the registry has outgrown as STALE and a live one as NEEDED', () => {
+    const io = renovateIo();
+    const { byKey } = entriesOf(io, { apply: false, skipRegistry: false });
+
+    const eslintKey = 'configs/renovate/default.json packageRules[0] eslint [pnpm.catalog.mobile]';
+    expect(byKey.get(eslintKey)?.verdict).toBe('STALE');
+    expect(
+      byKey.get('configs/renovate/default.json packageRules[1] @react-native/jest-preset')?.verdict,
+    ).toBe('NEEDED');
+  });
+
+  it('never offers a Renovate cap to --apply', () => {
+    const io = renovateIo();
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    expect(outcome.report.removable.overrides).not.toContain('eslint');
+    expect(outcome.report.removable.allowedVersions).not.toContain('eslint');
+  });
+
+  it('exits 2 when a registry lookup fails rather than passing vacuously', () => {
+    const io = renovateIo();
+    io.registryError = 'getaddrinfo ENOTFOUND registry.npmjs.org';
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('registry lookup for eslint failed');
+  });
+
+  it('exits 2 on an unparseable Renovate config', () => {
+    const io = makeIo();
+    io.seed('renovate.json', '{ nope');
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    expect(outcome.exitCode).toBe(2);
+  });
+
+  it('skips the half visibly when no Renovate config is present', () => {
+    const io = makeIo();
+    const { outcome } = entriesOf(io, { apply: false, skipRegistry: false });
+    expect(io.output).toContain('SKIPPED — no Renovate config found');
+    expect(outcome.exitCode).toBe(1);
+  });
+
+  it('skips a glob match visibly — no single registry lookup answers a pattern', () => {
+    const io = makeIo();
+    io.seed(
+      'renovate.json',
+      JSON.stringify({
+        packageRules: [{ matchPackageNames: ['@galanov-and-co/**'], allowedVersions: '<2' }],
+      }),
+    );
+    const { byKey } = entriesOf(io, { apply: false, skipRegistry: false });
+    expect(byKey.get('renovate.json packageRules[0] @galanov-and-co/**')?.verdict).toBe('SKIPPED');
+  });
+});

@@ -1,258 +1,96 @@
 #!/usr/bin/env node
-import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, copyFileSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
-import { gte, valid, coerce } from 'semver';
+/**
+ * `check-stale-overrides` — the retirement checker for every suppression the
+ * portfolio's dependency policy admits.
+ *
+ * `portfolio/rules/devops/security-scanning.md` §6 and
+ * `portfolio/rules/devops/licenses.md` §6 require one for every suppression
+ * mechanism. Before gco-devkit#191 this tool read the root `package.json` alone,
+ * which pnpm 11 ignores: run in a real repo it printed
+ * `No overrides found in package.json.` and exited 0 with a live emergency
+ * override sitting in `pnpm-workspace.yaml`.
+ *
+ * Usage:
+ *   check-stale-overrides                 report, exit 1 when something is stale
+ *   check-stale-overrides --apply         remove the stale entries and re-resolve
+ *   check-stale-overrides --skip-registry skip the Renovate half (offline), visibly
+ */
 
-// Use process.cwd() so we operate on the project that invokes this tool,
-// not the package installation directory inside node_modules.
-const ROOT = process.cwd();
-const PKG_PATH = join(ROOT, 'package.json');
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { runCheck } from './check.js';
+import { printReport } from './report.js';
+import type { Io } from './types.js';
 
-const LOCKFILES = [join(ROOT, 'pnpm-lock.yaml'), join(ROOT, 'frontend', 'pnpm-lock.yaml')].filter(
-  (f) => existsSync(f),
+const nodeIo: Io = {
+  exists: (filePath) => existsSync(filePath),
+  readFile: (filePath) => readFileSync(filePath, 'utf-8'),
+  writeFile: (filePath, content) => {
+    writeFileSync(filePath, content);
+  },
+  copyFile: (from, to) => {
+    copyFileSync(from, to);
+  },
+  removeFile: (filePath) => {
+    rmSync(filePath, { force: true });
+  },
+  resolve: (cwd) => {
+    try {
+      execFileSync('pnpm', ['install', '--lockfile-only'], {
+        cwd,
+        stdio: 'pipe',
+        timeout: 300_000,
+      });
+      return { ok: true };
+    } catch (error) {
+      // pnpm prints ERR_PNPM_PEER_DEP_ISSUES on STDOUT, so stderr alone loses the
+      // very line that says why the allowance is load-bearing.
+      const streams = ['stdout', 'stderr'] as const;
+      const captured = streams
+        .map((s) =>
+          error !== null && typeof error === 'object' && s in error
+            ? String((error as Record<string, unknown>)[s] ?? '')
+            : '',
+        )
+        .filter((text) => text.trim().length > 0);
+      return { ok: false, stderr: captured.length > 0 ? captured.join('\n') : String(error) };
+    }
+  },
+  publishedVersions: (packageName) => {
+    const raw = execFileSync('npm', ['view', packageName, 'versions', '--json'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 60_000,
+    });
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'string') return [parsed];
+    if (Array.isArray(parsed)) return parsed.filter((v): v is string => typeof v === 'string');
+    throw new Error('`npm view … versions --json` returned neither a string nor an array');
+  },
+  log: (line) => {
+    console.log(line);
+  },
+};
+
+// process.cwd(), so the tool operates on the project that invokes it rather than
+// its own installation directory inside node_modules.
+const outcome = runCheck(
+  process.cwd(),
+  {
+    apply: process.argv.includes('--apply'),
+    skipRegistry: process.argv.includes('--skip-registry'),
+  },
+  nodeIo,
 );
 
-const BACKUP_EXT = '.override-check-backup';
+printReport(outcome.report, nodeIo);
 
-interface RootPackageJson {
-  pnpm?: {
-    overrides?: Record<string, string>;
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
-}
-
-interface OverrideResult {
-  name: string;
-  specifier: string;
-  minVersion: string;
-  resolvedVersions: string[];
-  belowThreshold: string[];
-  stale: boolean;
-  notUsed: boolean;
-}
-
-function parseMinVersion(specifier: string): string | null {
-  const match = /^>=(.+)$/.exec(specifier);
-  if (!match) return null;
-  const version = valid(match[1]) ?? coerce(match[1])?.version;
-  return version ?? null;
-}
-
-// Semver-like version pattern anchored after @
-const VERSION_RE = /^(\d+\.\d+\.\d+[^'":( ]*)/;
-
-function extractVersionsFromLockfile(content: string, packageName: string): string[] {
-  // Scan lockfile lines for entries like:  '  pkg@version':  or  'pkg@version':
-  // Uses string matching instead of dynamic RegExp to avoid ReDoS concerns
-  const needle = `${packageName}@`;
-  const versions = new Set<string>();
-
-  for (const line of content.split('\n')) {
-    const trimmed = line.trimStart();
-    // Strip optional leading quote (' or ")
-    const unquoted =
-      trimmed.startsWith("'") || trimmed.startsWith('"') ? trimmed.slice(1) : trimmed;
-
-    if (!unquoted.startsWith(needle)) continue;
-
-    const afterNeedle = unquoted.slice(needle.length);
-    const match = VERSION_RE.exec(afterNeedle);
-    if (!match) continue;
-
-    const v = valid(match[1]) ?? coerce(match[1])?.version;
-    if (v) versions.add(v);
-  }
-
-  return [...versions];
-}
-
-function backup(): void {
-  copyFileSync(PKG_PATH, PKG_PATH + BACKUP_EXT);
-  for (const lockfile of LOCKFILES) {
-    copyFileSync(lockfile, lockfile + BACKUP_EXT);
+if (outcome.exitCode === 0 && process.argv.includes('--apply')) {
+  const removed = [...outcome.report.removable.overrides, ...outcome.report.removable.allowedVersions];
+  if (removed.length > 0) {
+    console.log('');
+    console.log(`--apply: removed ${removed.join(', ')} from pnpm-workspace.yaml and re-resolved.`);
   }
 }
 
-function restore(): void {
-  copyFileSync(PKG_PATH + BACKUP_EXT, PKG_PATH);
-  for (const lockfile of LOCKFILES) {
-    copyFileSync(lockfile + BACKUP_EXT, lockfile);
-  }
-}
-
-function cleanup(): void {
-  for (const file of [PKG_PATH, ...LOCKFILES]) {
-    const backupPath = file + BACKUP_EXT;
-    if (existsSync(backupPath)) {
-      try {
-        unlinkSync(backupPath);
-      } catch {
-        // Ignore cleanup errors
-      }
-    }
-  }
-}
-
-function analyzeWithoutOverrides(overrides: Record<string, string>): OverrideResult[] {
-  // Remove all overrides and re-resolve
-  const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf-8')) as RootPackageJson;
-  const modifiedPkg = {
-    ...pkg,
-    pnpm: { ...pkg.pnpm, overrides: {} },
-  };
-  writeFileSync(PKG_PATH, JSON.stringify(modifiedPkg, null, 2) + '\n');
-
-  try {
-    execSync('pnpm install --lockfile-only', {
-      cwd: ROOT,
-      stdio: 'pipe',
-      timeout: 180_000,
-    });
-  } catch (error) {
-    const stderr =
-      error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error);
-    throw new Error(`Failed to resolve without overrides:\n${stderr}`);
-  }
-
-  // Analyze each override — skip non-semver specifiers (e.g. link:, file:, workspace:)
-  const results: OverrideResult[] = [];
-  for (const [name, specifier] of Object.entries(overrides)) {
-    const minVersion = parseMinVersion(specifier);
-    if (minVersion === null) continue;
-    const allVersions = new Set<string>();
-
-    for (const lockfile of LOCKFILES) {
-      const content = readFileSync(lockfile, 'utf-8');
-      for (const v of extractVersionsFromLockfile(content, name)) {
-        allVersions.add(v);
-      }
-    }
-
-    const resolvedVersions = [...allVersions].sort();
-    const belowThreshold = resolvedVersions.filter((v) => !gte(v, minVersion));
-    const notUsed = resolvedVersions.length === 0;
-    const stale = !notUsed && belowThreshold.length === 0;
-
-    results.push({
-      name,
-      specifier,
-      minVersion,
-      resolvedVersions,
-      belowThreshold,
-      stale,
-      notUsed,
-    });
-  }
-
-  return results;
-}
-
-function printResults(results: OverrideResult[]): void {
-  console.log('\nOverride Staleness Check');
-  console.log('========================\n');
-
-  for (const r of results) {
-    const versions = r.resolvedVersions.join(', ') || 'none';
-    if (r.notUsed) {
-      console.log(`${r.name} (${r.specifier})`);
-      console.log(`  Status: NOT USED — no dependency resolves this package`);
-    } else if (r.stale) {
-      console.log(`${r.name} (${r.specifier})`);
-      console.log(`  Status: STALE — can be removed (resolved: ${versions} without override)`);
-    } else {
-      console.log(`${r.name} (${r.specifier})`);
-      console.log(
-        `  Status: NEEDED — ${r.belowThreshold.join(', ')} < ${r.minVersion} (all resolved: ${versions})`,
-      );
-    }
-    console.log();
-  }
-
-  const staleCount = results.filter((r) => r.stale || r.notUsed).length;
-  const neededCount = results.filter((r) => !r.stale && !r.notUsed).length;
-  console.log(`Summary: ${staleCount} stale, ${neededCount} needed`);
-}
-
-function applyCleanup(overrides: Record<string, string>, results: OverrideResult[]): void {
-  const staleNames = new Set(results.filter((r) => r.stale || r.notUsed).map((r) => r.name));
-
-  const cleanedOverrides: Record<string, string> = {};
-  for (const [name, specifier] of Object.entries(overrides)) {
-    if (!staleNames.has(name)) {
-      cleanedOverrides[name] = specifier;
-    }
-  }
-
-  const pkg = JSON.parse(readFileSync(PKG_PATH + BACKUP_EXT, 'utf-8')) as RootPackageJson;
-  const pnpm = pkg.pnpm ?? {};
-  if (Object.keys(cleanedOverrides).length > 0) {
-    pnpm.overrides = cleanedOverrides;
-  } else {
-    delete pnpm.overrides;
-  }
-  pkg.pnpm = pnpm;
-  writeFileSync(PKG_PATH, JSON.stringify(pkg, null, 2) + '\n');
-
-  // Re-resolve with only needed overrides
-  try {
-    execSync('pnpm install --lockfile-only', {
-      cwd: ROOT,
-      stdio: 'pipe',
-      timeout: 180_000,
-    });
-  } catch (error) {
-    const stderr =
-      error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error);
-    throw new Error(`Failed to resolve with cleaned overrides:\n${stderr}`);
-  }
-}
-
-function main(): void {
-  const applyMode = process.argv.includes('--apply');
-
-  const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf-8')) as RootPackageJson;
-  const overrides: Record<string, string> = pkg.pnpm?.overrides ?? {};
-
-  if (Object.keys(overrides).length === 0) {
-    console.log('No overrides found in package.json.');
-    process.exit(0);
-  }
-
-  console.log(`Found ${Object.keys(overrides).length} override(s) to check.`);
-
-  backup();
-
-  try {
-    const results = analyzeWithoutOverrides(overrides);
-    printResults(results);
-
-    const staleCount = results.filter((r) => r.stale || r.notUsed).length;
-
-    if (applyMode && staleCount > 0) {
-      console.log('\n--apply: Removing stale overrides and re-resolving...\n');
-      applyCleanup(overrides, results);
-
-      const removed = results.filter((r) => r.stale || r.notUsed).map((r) => r.name);
-      console.log(`Removed overrides: ${removed.join(', ')}`);
-      console.log('package.json and lockfiles updated.');
-
-      // Don't restore — leave the cleaned state
-      cleanup();
-      process.exit(0);
-    }
-
-    // Report mode — restore originals
-    restore();
-    cleanup();
-    process.exit(staleCount > 0 ? 1 : 0);
-  } catch (error) {
-    console.error('Unexpected error:', error);
-    restore();
-    cleanup();
-    process.exit(2);
-  }
-}
-
-main();
+process.exit(outcome.exitCode);

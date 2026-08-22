@@ -1,0 +1,561 @@
+/**
+ * The verdict engine.
+ *
+ * Three suppression mechanisms, one report:
+ *
+ *  1. `pnpm-workspace.yaml` → `overrides` — emergency version forcing.
+ *  2. `pnpm-workspace.yaml` → `peerDependencyRules.allowedVersions` — peer
+ *     waivers, checked ONLY when `strictPeerDependencies: true` sits in the same
+ *     file. With the setting off, removing an allowance cannot fail resolution,
+ *     so every allowance would report stale and the report would be noise. The
+ *     unchecked half is printed as SKIPPED with its reason; it is never silent.
+ *  3. Renovate `allowedVersions` caps — reported, never rewritten.
+ *
+ * Exit contract:
+ *
+ *  - `0` — something was checked and nothing is stale.
+ *  - `1` — stale entries found; `--apply` can remove them.
+ *  - `2` — the checker could not do its job: a missing, unreadable or
+ *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
+ *    ignores; a probe that failed to resolve; a registry lookup that failed; or
+ *    a run in which NOTHING was checked. A vacuous pass is not a pass.
+ */
+
+import { join, relative } from 'node:path';
+import { gte } from 'semver';
+import { extractVersionsFromLockfile } from './lockfile.js';
+import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
+import { overrideKeyToPackageName, parseMinVersion } from './specifier.js';
+import type { CheckOptions, CheckReport, EntryResult, Io, SectionResult } from './types.js';
+import {
+  parseWorkspaceFile,
+  removeAllowedVersion,
+  removeOverride,
+  serializeWorkspaceFile,
+  stripOverrides,
+  WorkspaceFileError,
+  type WorkspaceConfig,
+} from './workspace-file.js';
+
+const BACKUP_EXT = '.override-check-backup';
+
+/** Renovate config files this tool knows how to read, in precedence order. */
+const RENOVATE_CONFIGS = [join('configs', 'renovate', 'default.json'), 'renovate.json'];
+
+export interface CheckOutcome {
+  report: CheckReport;
+  exitCode: 0 | 1 | 2;
+}
+
+class FailClosed extends Error {}
+
+export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutcome {
+  const report: CheckReport = {
+    sections: [],
+    errors: [],
+    removable: { overrides: [], allowedVersions: [] },
+  };
+
+  const workspacePath = join(root, 'pnpm-workspace.yaml');
+  const packageJsonPath = join(root, 'package.json');
+  // Candidates, not survivors: a probe RE-RESOLVES, so a lockfile that is absent
+  // now can exist by the time the verdict is read. Judging against a list frozen
+  // before the probe reported every override NOT USED in a tree with no lockfile
+  // yet — and `--apply` deletes what it calls unused.
+  const lockCandidates = [join(root, 'pnpm-lock.yaml'), join(root, 'frontend', 'pnpm-lock.yaml')];
+  const lockfiles = lockCandidates.filter((f) => io.exists(f));
+  const absentAtStart = lockCandidates.filter((f) => !io.exists(f));
+
+  let workspaceText: string;
+  let config: WorkspaceConfig;
+  try {
+    workspaceText = readRequired(io, workspacePath, 'pnpm-workspace.yaml');
+    checkPackageJsonBlock(io, packageJsonPath, report);
+    config = parseWorkspaceFile(workspaceText);
+  } catch (error) {
+    report.errors.push(
+      error instanceof WorkspaceFileError
+        ? `${relative(root, workspacePath)}: ${error.message}`
+        : messageOf(error),
+    );
+    return { report, exitCode: 2 };
+  }
+
+  const managed = [workspacePath, ...lockfiles];
+  let backedUp = false;
+
+  try {
+    const needsProbe =
+      Object.keys(config.overrides).length > 0 ||
+      (config.strictPeerDependencies && Object.keys(config.allowedVersions).length > 0);
+    if (needsProbe) {
+      backup(io, managed);
+      backedUp = true;
+    }
+
+    report.sections.push(checkOverrides(root, workspaceText, config, lockCandidates, io, report));
+    report.sections.push(
+      checkAllowedVersions(root, workspaceText, config, lockCandidates, managed, io, report),
+    );
+    report.sections.push(checkRenovate(root, options, io, report));
+
+    if (backedUp) restore(io, managed);
+    discardCreated(io, absentAtStart);
+
+    if (report.sections.every((s) => !s.checked)) {
+      report.errors.push(
+        'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
+          'judged. A vacuous pass is not a pass; see the section notes above for why each ' +
+          'source was empty or skipped.',
+      );
+    }
+
+    const removableCount =
+      report.removable.overrides.length + report.removable.allowedVersions.length;
+
+    if (report.errors.length > 0) {
+      if (backedUp) cleanup(io, managed);
+      return { report, exitCode: 2 };
+    }
+
+    if (options.apply && removableCount > 0) {
+      applyCleanup(root, workspacePath, workspaceText, report, io);
+      cleanup(io, managed);
+      return { report, exitCode: 0 };
+    }
+
+    if (backedUp) cleanup(io, managed);
+    return { report, exitCode: removableCount > 0 ? 1 : 0 };
+  } catch (error) {
+    if (backedUp) {
+      restore(io, managed);
+      cleanup(io, managed);
+    }
+    discardCreated(io, absentAtStart);
+    report.errors.push(messageOf(error));
+    return { report, exitCode: 2 };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Section 1 — pnpm-workspace.yaml overrides
+// ---------------------------------------------------------------------------
+
+function checkOverrides(
+  root: string,
+  workspaceText: string,
+  config: WorkspaceConfig,
+  lockCandidates: string[],
+  io: Io,
+  report: CheckReport,
+): SectionResult {
+  const title = 'pnpm-workspace.yaml → overrides';
+  const entries = Object.entries(config.overrides);
+
+  if (!config.hasOverridesKey) {
+    return { title, checked: false, note: 'no `overrides` key in the file — nothing to check', entries: [] };
+  }
+  if (entries.length === 0) {
+    return { title, checked: false, note: '`overrides` is present but empty — nothing to check', entries: [] };
+  }
+
+  const results: EntryResult[] = [];
+  const judgeable: { key: string; specifier: string; minVersion: string }[] = [];
+
+  for (const [key, specifier] of entries) {
+    const minVersion = parseMinVersion(specifier);
+    if (minVersion === null) {
+      results.push({
+        key,
+        specifier,
+        verdict: 'SKIPPED',
+        detail: 'the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against',
+      });
+      continue;
+    }
+    judgeable.push({ key, specifier, minVersion });
+  }
+
+  if (judgeable.length === 0) {
+    return { title, checked: false, note: 'every entry has a non-semver specifier', entries: results };
+  }
+
+  // Probe: re-resolve with the overrides gone, then read what the graph picks.
+  const probe = parseWorkspaceFile(workspaceText);
+  stripOverrides(probe.doc);
+  io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
+
+  const outcome = io.resolve(root);
+  if (!outcome.ok) {
+    throw new FailClosed(`failed to re-resolve with the overrides removed:\n${outcome.stderr}`);
+  }
+
+  // Re-discover AFTER the probe: the re-resolution above is what writes them.
+  const present = lockCandidates.filter((f) => io.exists(f));
+  if (present.length === 0) {
+    throw new FailClosed(
+      're-resolving without the overrides produced no pnpm lockfile — there is no evidence to ' +
+        'judge an override against, and an unjudged override must never be reported unused',
+    );
+  }
+  const lockContents = present.map((f) => io.readFile(f));
+
+  for (const { key, specifier, minVersion } of judgeable) {
+    const packageName = overrideKeyToPackageName(key);
+    const resolved = new Set<string>();
+    for (const content of lockContents) {
+      for (const v of extractVersionsFromLockfile(content, packageName)) resolved.add(v);
+    }
+    const versions = [...resolved].sort();
+    const below = versions.filter((v) => !gte(v, minVersion));
+    const listed = versions.join(', ') || 'none';
+
+    if (versions.length === 0) {
+      results.push({
+        key,
+        specifier,
+        verdict: 'NOT USED',
+        detail: `no dependency resolves ${packageName} — the override reaches nothing`,
+      });
+      report.removable.overrides.push(key);
+    } else if (below.length === 0) {
+      results.push({
+        key,
+        specifier,
+        verdict: 'STALE',
+        detail: `without the override ${packageName} resolves ${listed}, all >= ${minVersion} — it suppresses nothing`,
+      });
+      report.removable.overrides.push(key);
+    } else {
+      results.push({
+        key,
+        specifier,
+        verdict: 'NEEDED',
+        detail: `without the override ${packageName} resolves ${below.join(', ')} < ${minVersion} (all: ${listed})`,
+      });
+    }
+  }
+
+  return { title, checked: true, entries: results };
+}
+
+// ---------------------------------------------------------------------------
+// Section 2 — pnpm-workspace.yaml peerDependencyRules.allowedVersions
+// ---------------------------------------------------------------------------
+
+function checkAllowedVersions(
+  root: string,
+  workspaceText: string,
+  config: WorkspaceConfig,
+  lockCandidates: string[],
+  managed: string[],
+  io: Io,
+  report: CheckReport,
+): SectionResult {
+  const title = 'pnpm-workspace.yaml → peerDependencyRules.allowedVersions';
+  const entries = Object.entries(config.allowedVersions);
+
+  if (!config.hasAllowedVersionsKey) {
+    return {
+      title,
+      checked: false,
+      note: 'no `peerDependencyRules.allowedVersions` key in the file — nothing to check',
+      entries: [],
+    };
+  }
+  if (entries.length === 0) {
+    return { title, checked: false, note: 'the key is present but empty — nothing to check', entries: [] };
+  }
+
+  if (!config.strictPeerDependencies) {
+    return {
+      title,
+      checked: false,
+      note:
+        'SKIPPED — `strictPeerDependencies: true` is not set in this file. With it off an unmet ' +
+        'peer is a warning, so removing an allowance can never fail resolution and every entry ' +
+        `below would report stale. ${String(entries.length)} entr` +
+        `${entries.length === 1 ? 'y was' : 'ies were'} left unjudged:`,
+      entries: entries.map(([key, specifier]) => ({
+        key,
+        specifier,
+        verdict: 'SKIPPED' as const,
+        detail: 'the peer check that would make this allowance load-bearing is disarmed',
+      })),
+    };
+  }
+
+  const results: EntryResult[] = [];
+
+  for (const [key, specifier] of entries) {
+    // Each probe starts from the untouched tree, removes exactly one allowance,
+    // and re-resolves from a SCRUBBED lockfile — an up-to-date lockfile skips
+    // peer checking entirely, which would make every probe pass.
+    restore(io, managed);
+    const probe = parseWorkspaceFile(workspaceText);
+    removeAllowedVersion(probe.doc, key);
+    io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
+    for (const lockfile of lockCandidates) io.removeFile(lockfile);
+
+    const outcome = io.resolve(root);
+    if (outcome.ok) {
+      results.push({
+        key,
+        specifier,
+        verdict: 'STALE',
+        detail: 'a scrubbed resolution without this allowance succeeds — it suppresses nothing',
+      });
+      report.removable.allowedVersions.push(key);
+    } else {
+      results.push({
+        key,
+        specifier,
+        verdict: 'NEEDED',
+        detail: `a scrubbed resolution without this allowance fails: ${diagnosticLine(outcome.stderr)}`,
+      });
+    }
+  }
+
+  restore(io, managed);
+  return { title, checked: true, entries: results };
+}
+
+// ---------------------------------------------------------------------------
+// Section 3 — Renovate allowedVersions caps
+// ---------------------------------------------------------------------------
+
+function checkRenovate(
+  root: string,
+  options: CheckOptions,
+  io: Io,
+  report: CheckReport,
+): SectionResult {
+  const title = 'Renovate → packageRules[].allowedVersions';
+  const files = RENOVATE_CONFIGS.map((p) => join(root, p)).filter((f) => io.exists(f));
+
+  if (files.length === 0) {
+    return {
+      title,
+      checked: false,
+      note: `SKIPPED — no Renovate config found (looked for ${RENOVATE_CONFIGS.join(', ')})`,
+      entries: [],
+    };
+  }
+
+  const results: EntryResult[] = [];
+  let judged = false;
+
+  for (const file of files) {
+    const shown = relative(root, file);
+    let caps;
+    try {
+      caps = extractCaps(readRequired(io, file, shown));
+    } catch (error) {
+      const detail =
+        error instanceof RenovateConfigError ? `${shown}: ${error.message}` : messageOf(error);
+      report.errors.push(detail);
+      results.push({ key: shown, specifier: '-', verdict: 'ERROR', detail });
+      continue;
+    }
+
+    for (const cap of caps) {
+      const scope = cap.depTypes.length > 0 ? ` [${cap.depTypes.join(', ')}]` : '';
+      const names = cap.packageNames.filter((n) => !n.includes('*') && !n.startsWith('!'));
+      const patterns = cap.packageNames.filter((n) => n.includes('*') || n.startsWith('!'));
+
+      for (const pattern of patterns) {
+        results.push({
+          key: `${shown} ${cap.location} ${pattern}${scope}`,
+          specifier: cap.allowedVersions,
+          verdict: 'SKIPPED',
+          detail: 'the match is a pattern, not a package name — no single registry lookup answers it',
+        });
+      }
+
+      if (names.length === 0 && patterns.length === 0) {
+        results.push({
+          key: `${shown} ${cap.location}${scope}`,
+          specifier: cap.allowedVersions,
+          verdict: 'SKIPPED',
+          detail: 'the rule names no package — `matchPackageNames` is absent',
+        });
+        continue;
+      }
+
+      for (const name of names) {
+        const key = `${shown} ${cap.location} ${name}${scope}`;
+        if (options.skipRegistry) {
+          results.push({
+            key,
+            specifier: cap.allowedVersions,
+            verdict: 'SKIPPED',
+            detail: '--skip-registry was passed — the cap was not judged',
+          });
+          continue;
+        }
+
+        let published: string[];
+        try {
+          published = io.publishedVersions(name);
+        } catch (error) {
+          const detail = `registry lookup for ${name} failed: ${messageOf(error)}`;
+          report.errors.push(detail);
+          results.push({ key, specifier: cap.allowedVersions, verdict: 'ERROR', detail });
+          continue;
+        }
+
+        const verdict = judgeCap(cap.allowedVersions, published);
+        if (verdict === null) {
+          const detail = `the registry lists no stable version of ${name}`;
+          report.errors.push(detail);
+          results.push({ key, specifier: cap.allowedVersions, verdict: 'ERROR', detail });
+          continue;
+        }
+
+        judged = true;
+        if (verdict.kind === 'excludes-everything') {
+          const detail = `the cap admits no published version of ${name} (newest: ${verdict.newest}) — it is not a cap, it is a block`;
+          report.errors.push(detail);
+          results.push({ key, specifier: cap.allowedVersions, verdict: 'ERROR', detail });
+        } else if (verdict.kind === 'stale') {
+          results.push({
+            key,
+            specifier: cap.allowedVersions,
+            verdict: 'STALE',
+            detail: `the newest published ${name} is ${verdict.newest} and the cap already admits it — it suppresses nothing`,
+          });
+        } else {
+          results.push({
+            key,
+            specifier: cap.allowedVersions,
+            verdict: 'NEEDED',
+            detail: `${name} has published ${verdict.newest}; the cap holds it at ${verdict.newestAllowed}`,
+          });
+        }
+      }
+    }
+  }
+
+  const seen = files.map((f) => relative(root, f)).join(', ');
+  const note =
+    results.length === 0
+      ? `no \`allowedVersions\` cap in ${seen} — nothing to check`
+      : 'Reported only — `--apply` never rewrites a Renovate cap. Each one is hand-authored ' +
+        'policy whose retirement touches the assertion and the how-to step it is paired with.';
+
+  return { title, checked: judged, note, entries: results };
+}
+
+// ---------------------------------------------------------------------------
+// --apply
+// ---------------------------------------------------------------------------
+
+function applyCleanup(
+  root: string,
+  workspacePath: string,
+  workspaceText: string,
+  report: CheckReport,
+  io: Io,
+): void {
+  // Rewrite from the ORIGINAL text, so every comment on every surviving entry
+  // is reproduced byte for byte. Only the stale keys — and the justification
+  // comments attached to them, which is correct — are dropped.
+  const doc = parseWorkspaceFile(workspaceText).doc;
+  for (const key of report.removable.overrides) removeOverride(doc, key);
+  for (const key of report.removable.allowedVersions) removeAllowedVersion(doc, key);
+  io.writeFile(workspacePath, serializeWorkspaceFile(doc));
+
+  const outcome = io.resolve(root);
+  if (!outcome.ok) {
+    throw new FailClosed(`failed to re-resolve after removing the stale entries:\n${outcome.stderr}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function readRequired(io: Io, filePath: string, shown: string): string {
+  if (!io.exists(filePath)) {
+    throw new FailClosed(`${shown} not found at ${filePath} — the checker has nothing to read`);
+  }
+  try {
+    return io.readFile(filePath);
+  } catch (error) {
+    throw new FailClosed(`${shown} could not be read: ${messageOf(error)}`);
+  }
+}
+
+/**
+ * A `pnpm` block in the root `package.json` is an ERROR, not a finding to check:
+ * pnpm 11 reads dependency-resolution settings from `pnpm-workspace.yaml` only
+ * and ignores this block entirely, so whatever it holds resolves nothing while
+ * reading as live mitigation.
+ */
+function checkPackageJsonBlock(io: Io, packageJsonPath: string, report: CheckReport): void {
+  const text = readRequired(io, packageJsonPath, 'package.json');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new FailClosed(`package.json is unparseable: ${messageOf(error)}`);
+  }
+  const pnpmBlock = (parsed as { pnpm?: Record<string, unknown> }).pnpm;
+  if (typeof pnpmBlock !== 'object' || pnpmBlock === null) return;
+
+  for (const field of ['overrides', 'peerDependencyRules'] as const) {
+    if (pnpmBlock[field] === undefined) continue;
+    report.errors.push(
+      `package.json carries \`pnpm.${field}\` — pnpm 11 reads dependency-resolution settings ` +
+        'from pnpm-workspace.yaml ONLY and ignores this block, so it suppresses nothing while ' +
+        `reading as active mitigation. Move it to pnpm-workspace.yaml's top-level \`${field}\`.`,
+    );
+  }
+}
+
+function backup(io: Io, files: string[]): void {
+  for (const file of files) io.copyFile(file, file + BACKUP_EXT);
+}
+
+function restore(io: Io, files: string[]): void {
+  for (const file of files) {
+    if (io.exists(file + BACKUP_EXT)) io.copyFile(file + BACKUP_EXT, file);
+  }
+}
+
+/** Remove lockfiles a probe created that were not there when the run began. */
+function discardCreated(io: Io, absentAtStart: string[]): void {
+  for (const file of absentAtStart) {
+    if (io.exists(file)) io.removeFile(file);
+  }
+}
+
+function cleanup(io: Io, files: string[]): void {
+  for (const file of files) {
+    if (io.exists(file + BACKUP_EXT)) io.removeFile(file + BACKUP_EXT);
+  }
+}
+
+/** pnpm's progress chatter, which says nothing about why a resolution failed. */
+const NOISE = /^(Progress:|Scope:|Packages:|Lockfile is|Already up to date|\.+\s|WARN\b)/;
+
+/**
+ * The line that says WHY. pnpm leads with progress counters and puts the real
+ * diagnosis several lines down, so "the first non-empty line" reports noise.
+ */
+export function diagnosticLine(text: string): string {
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  const diagnostic = lines.find((l) => /ERR_PNPM|unmet peer|^ERROR\b/.test(l));
+  if (diagnostic !== undefined) {
+    const detail = lines.find((l) => /unmet peer/.test(l));
+    return detail !== undefined && detail !== diagnostic ? `${diagnostic} — ${detail}` : diagnostic;
+  }
+  return lines.find((l) => !NOISE.test(l)) ?? lines[0] ?? '(no output)';
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

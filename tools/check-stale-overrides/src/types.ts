@@ -1,0 +1,77 @@
+/**
+ * Shared contracts for the staleness checker.
+ *
+ * Every side effect the checker performs — reading a file, rewriting one,
+ * re-resolving the workspace, asking the registry what a package has published —
+ * goes through {@link Io}. The verdict engine itself is pure, which is what makes
+ * the four verdict paths (stale/needed override, stale/needed allowance) provable
+ * by unit test rather than by a one-off shell observation.
+ */
+
+/** Outcome of a `pnpm install --lockfile-only` probe. */
+export type ResolveOutcome = { ok: true } | { ok: false; stderr: string };
+
+/**
+ * Every side effect, in one injectable seam.
+ *
+ * `readFile` and `publishedVersions` THROW on failure rather than returning a
+ * sentinel: the checker fails closed, and a swallowed read error is exactly the
+ * vacuous pass this rewrite exists to remove.
+ */
+export interface Io {
+  exists(filePath: string): boolean;
+  readFile(filePath: string): string;
+  writeFile(filePath: string, content: string): void;
+  copyFile(from: string, to: string): void;
+  removeFile(filePath: string): void;
+  /** Re-resolve the workspace in `cwd` with `pnpm install --lockfile-only`. */
+  resolve(cwd: string): ResolveOutcome;
+  /** Every version the registry has published for `packageName`. */
+  publishedVersions(packageName: string): string[];
+  log(line: string): void;
+}
+
+export interface CheckOptions {
+  /** Rewrite `pnpm-workspace.yaml`, dropping the entries proven stale. */
+  apply: boolean;
+  /**
+   * Skip the Renovate half instead of reaching the registry. The skip is
+   * printed; it is never silent.
+   */
+  skipRegistry: boolean;
+}
+
+/** How an entry came out. `SKIPPED` is a visible non-verdict, never a pass. */
+export type Verdict = 'STALE' | 'NOT USED' | 'NEEDED' | 'SKIPPED' | 'ERROR';
+
+export interface EntryResult {
+  /** The literal key as written in the source file. */
+  key: string;
+  /** The specifier / allowed range as written. */
+  specifier: string;
+  verdict: Verdict;
+  /** One line explaining the verdict. Always present, including for SKIPPED. */
+  detail: string;
+}
+
+export interface SectionResult {
+  /** Human name of the source, e.g. "pnpm-workspace.yaml → overrides". */
+  title: string;
+  /**
+   * True when this section actually reached a verdict for at least one entry.
+   * A section that skipped everything did not check anything, and a run where
+   * no section checked anything is a vacuous pass — which exits 2.
+   */
+  checked: boolean;
+  /** Section-level note printed above the entries (a skip reason, usually). */
+  note?: string;
+  entries: EntryResult[];
+}
+
+export interface CheckReport {
+  sections: SectionResult[];
+  /** Hard errors: fail-closed conditions and misplaced configuration. */
+  errors: string[];
+  /** Keys the `--apply` rewrite may drop, by source. */
+  removable: { overrides: string[]; allowedVersions: string[] };
+}
