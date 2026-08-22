@@ -66,7 +66,15 @@ strictPeerDependencies: true
 # The mobile-only entry is emitted unconditionally — this file is written before
 # any component exists, the same reason `allowBuilds` above lists the React
 # Native native builds unconditionally — so it is inert, not wrong, in a project
-# with no mobile app, and `pnpm deps:overrides:check` is what retires it there.
+# with no mobile app.
+#
+# NOTHING RETIRES THESE AUTOMATICALLY TODAY. `pnpm deps:overrides:check` does not
+# reach them: `check-stale-overrides` reads the root package.json's
+# `pnpm.overrides` and only the `>=x.y.z` specifiers there, and it opens neither
+# this file nor a `peerDependencyRules` block anywhere. So each RETIRE line below
+# is a condition a human checks, not one a gate enforces. Widening that checker
+# to cover this file is https://github.com/galanov-and-co/gco-devkit/issues/191;
+# until it lands, re-read these entries whenever the packages they name publish.
 peerDependencyRules:
   allowedVersions:
 <% for (const allowance of it.dependencies.peerAllowances) { -%>

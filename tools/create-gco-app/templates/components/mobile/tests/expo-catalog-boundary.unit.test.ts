@@ -198,11 +198,12 @@ describe('the catalog boundary holds in both directions', () => {
 
   it('polices its own exclusion list — a suppression that suppresses nothing fails', () => {
     // The retirement checker every suppression owes (`security-scanning.md` §6).
-    // `check-stale-overrides` cannot do this job: its scope is
-    // `pnpm-workspace.yaml` overrides and `peerDependencyRules`, and this list
-    // lives in a source file it neither reads nor could read. The authority is the
-    // derivation itself — re-run without the entry, and an unchanged result means
-    // the entry is dead.
+    // `check-stale-overrides` cannot do this job, and its scope is narrower than
+    // it is often described as: it reads the ROOT `package.json`'s
+    // `pnpm.overrides` and only the `>=x.y.z` specifiers there. It opens neither
+    // this file nor `pnpm-workspace.yaml`. The authority here is the derivation
+    // itself — re-run without the entry, and an unchanged result means the entry
+    // is dead.
     expect(
       staleExclusions({
         exclusions: BOUNDARY_EXCLUSIONS,

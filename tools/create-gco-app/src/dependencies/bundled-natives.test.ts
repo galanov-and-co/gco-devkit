@@ -159,7 +159,7 @@ describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
     // threshold cannot tell 20 judged from 1, so name the packages that MUST be
     // in scope: these four are the ones that actually broke (57.0.8 moved
     // screens; 57.0.9 moved the other three). If one of them stops being a
-    // `catalog:mobile` key — moved to a literal version in the mobile template,
+    // `catalog:expo` key — moved to a literal version in the mobile template,
     // say — it silently stops being judged, and only naming it here notices.
     const judged = Object.keys(expoCatalog).filter((name) => name in bundledNativeModules);
     for (const core of [

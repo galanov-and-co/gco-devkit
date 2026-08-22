@@ -48,6 +48,18 @@ export interface GoRequire {
  * — that is the measured result, not an aspiration: the Expo family, fully
  * gated under the split catalogs, is peer-clean in both trees.
  *
+ * THE `expiry` FIELD IS CHECKED BY A HUMAN, NOT BY A GATE, and saying otherwise
+ * was this docblock's own error. `pnpm deps:overrides:check` does not read these
+ * at all: `check-stale-overrides` reads the ROOT `package.json`'s
+ * `pnpm.overrides` and only the `>=x.y.z` specifiers there, and it opens neither
+ * `pnpm-workspace.yaml` nor any `peerDependencyRules` block. So an allowance
+ * whose upstream constraint has been fixed will sit here indefinitely with
+ * nothing to notice. Widening that checker to cover the workspace file and
+ * `allowedVersions` is
+ * {@link https://github.com/galanov-and-co/gco-devkit/issues/191 gco-devkit#191};
+ * until it lands, these entries are re-read by hand whenever the packages they
+ * name publish.
+ *
  * `mobileOnly` RECORDS which allowance the mobile component adds; it does NOT
  * gate emission, and it cannot. `pnpm-workspace.yaml` is rendered by
  * `writeInitialConfigs` with `components: []` — deliberately, so the `add` path
@@ -56,8 +68,12 @@ export interface GoRequire {
  * document instead of re-running this template. The file's `allowBuilds` block
  * already resolves the same problem the same way, listing the React Native
  * native builds unconditionally and saying they are harmless without a mobile
- * app. So the mobile allowance ships everywhere: inert in a project with no
- * mobile component, and retired there by `pnpm deps:overrides:check`.
+ * app. So all five allowances ship into every project, mobile or not: emitting
+ * the mobile one everywhere is inert (`allowedVersions` matches on
+ * `<consumer>><peer>`, and `react-native-css-interop` is absent from a project
+ * with no mobile app), while emitting it conditionally would put the same data
+ * behind two writers — this template and the `add` path's YAML amender — and a
+ * missed amendment fails OPEN, as an install that cannot resolve.
  */
 export interface PeerAllowance {
   /** The `<consumer>><peer>` selector pnpm matches. */

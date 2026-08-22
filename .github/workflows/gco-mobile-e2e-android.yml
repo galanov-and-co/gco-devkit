@@ -26,9 +26,9 @@ on:
         type: string
         # MUST equal the targetSdk of the pinned React Native, which is declared in
         # react-native/gradle/libs.versions.toml and re-exported by Expo's root
-        # Gradle plugin. `react-native` is pinned EXACTLY in catalog:mobile at
+        # Gradle plugin. `react-native` is pinned EXACTLY in catalog:expo at
         # tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml (NOT the repo-root
-        # pnpm-workspace.yaml, which has no `mobile` catalog).
+        # pnpm-workspace.yaml, which declares only the default catalog).
         #
         # Android gates its behavior changes on targetSdk >= X AND device OS >= X, so an
         # emulator below the app's targetSdk silently cannot execute them — a targetSdk-36
