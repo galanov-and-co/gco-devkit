@@ -92,6 +92,16 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // attacker-controlled pull request metadata on every fork PR, in a job that is a
   // required merge gate in six repositories. Hosted by that exclusion.
   "gco-issue-reference.yml#issue-reference",
+  // Credential-bearing by the DE-13 rule and by nothing else: it consumes no
+  // organisation secret (the reusable declares no `secrets:` block at all), and its
+  // only credential is a built-in token carrying `issues: write`. `issues` joined
+  // DE13_WRITE_SCOPES with this workflow.
+  "gco-mobile-expo-adoptable.yml#expo-adoptable",
+  // The caller, landing in nightale with Phase 4 step 4.6. Cross-repo entries are a
+  // durable LEDGER, not a derivation — `LOCAL_HOSTED_DIRECT` filters every entry
+  // carrying a `/` out before the on-disk comparison — so this row is a forward
+  // declaration made in the same change that publishes the reusable it calls.
+  "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-wiki/.github/workflows/ci.yml#validate",
@@ -232,7 +242,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(55);
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(57);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -258,9 +268,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(lighthouse?.route).toBe("HOSTED");
   });
 
-  it("all 27 reusables expose no runner-selection input", async () => {
+  it("all 28 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(27);
+    expect(files).toHaveLength(28);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(
@@ -344,7 +354,7 @@ describe("gco-* reusables — every one declares a safe concurrency group", () =
     "gco-secret-scan.yml",
   ];
 
-  it("all 27 declare a concurrency block", async () => {
+  it("all 28 declare a concurrency block", async () => {
     const missing: string[] = [];
     for (const file of await workflowFiles("gco-")) {
       const doc = await readWorkflow(file);
@@ -602,6 +612,26 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
         "pull-requests": "write",
       }).sort(),
     ).toEqual(["contents", "packages"]);
+    // `issues: write` is a DE-13 scope. The adoptable-SDK notifier consumes no
+    // organisation secret at all, so this built-in scope is the ONLY thing routing it
+    // hosted — drop it from the set and a job that can open, edit and close issues in
+    // the calling repository becomes eligible for the self-hosted fleet.
+    expect(de13WriteScopes({ issues: "write" })).toEqual(["issues"]);
+    expect(
+      validateTokenReach("expo-adoptable", "LIGHT", {
+        contents: "read",
+        issues: "write",
+      }).join("\n"),
+    ).toContain("may reach a self-hosted runner");
+    expect(
+      validateTokenReach("expo-adoptable", "HOSTED", {
+        contents: "read",
+        issues: "write",
+        actions: "read",
+      }),
+    ).toEqual([]);
+    // `actions: read` is NOT a write scope and must not route a job hosted on its own.
+    expect(de13WriteScopes({ actions: "read" })).toEqual([]);
     expect(
       validateTokenReach("publish", "LIGHT", { packages: "write" }).join("\n"),
     ).toContain("may reach a self-hosted runner");

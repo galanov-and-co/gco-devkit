@@ -28,12 +28,29 @@ export interface JobRouting {
   route: RunnerRoute | undefined;
 }
 
-/** The four built-in-token scopes that require a hosted runner (DE-13). */
+/**
+ * The five built-in-token scopes that require a hosted runner (DE-13).
+ *
+ * `issues` joined the set with the adoptable-SDK notifier
+ * (`gco-mobile-expo-adoptable.yml`), which consumes no organisation secret at all — its
+ * only credential is a built-in token carrying `issues: write`. That token expires with
+ * the job, but while it lives it can open, edit and close issues in the calling
+ * repository, which is exactly the reach DE-13 keeps off the self-hosted fleet.
+ *
+ * `portfolio/rules/devops/cicd.md` §7 and `devkit/rules/reusable-workflows.md` §10 carry
+ * the same list in prose. All three must move together: §10 cross-references the
+ * portfolio rule, so amending one leaves the two rules openly disagreeing.
+ *
+ * NOTE `actions` here is `actions: write`. `actions: read` — which the notifier also
+ * declares, for its skipped-run detection — is not a write scope and does not route a
+ * job hosted.
+ */
 export const DE13_WRITE_SCOPES = [
   "packages",
   "contents",
   "actions",
   "security-events",
+  "issues",
 ] as const;
 
 function isRunnerSelectionKey(key: string): boolean {

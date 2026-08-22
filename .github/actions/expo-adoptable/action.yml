@@ -1,0 +1,80 @@
+name: 'Expo Adoptable SDK Notifier'
+description: >-
+  Report when a newer Expo SDK becomes adoptable — a stable release, newer than the
+  catalog's exact `expo` pin and at least 8 days old — by opening, updating, closing or
+  reopening one machine-maintained sticky issue. Composes nothing: no branch, no install,
+  no lockfile, no pull request.
+
+# WHY A COMPOSITE ACTION AND NOT A STEP IN THE REUSABLE. A reusable workflow's `run:`
+# steps execute in the CALLER's checkout and cannot see the files sitting beside the
+# reusable in gco-devkit. A composite action can, through `$GITHUB_ACTION_PATH`: GitHub
+# resolves this directory out of `galanov-and-co/gco-devkit` at the ref its caller pins
+# and unpacks it under `_actions/`. The precedent is `.github/actions/pr-issue-reference`.
+# `devkit-tag-actions.yml` already path-filters `.github/actions/**`, so this directory
+# moves with the `v1` tag.
+#
+# THE INPUTS ARE DELIBERATELY THREE, AND TWO MORE ARE DELIBERATELY ABSENT:
+#
+#   NO `min-age-days`. The threshold is a constant in the script citing
+#   `portfolio/rules/mobile/tech-stack.md`. A weakenable threshold input is a foot-gun —
+#   a caller could set it to 0 and turn the notifier into the "bump to latest"
+#   instrument the gated model exists to refuse — and it would give the number a third
+#   home, where the whole design keeps it to exactly two (the rule, and the constant).
+#
+#   NO `service-path`. This reads a WORKSPACE-level catalog, not a component. The real
+#   multi-app dimension is (workspace-file, catalog-name), and both are already inputs.
+#
+# `dry-run` is the one production instrument, and it can only make the job do LESS.
+
+inputs:
+  workspace-file:
+    description: 'Path to the pnpm workspace file, relative to the checkout root.'
+    required: false
+    default: 'pnpm-workspace.yaml'
+  catalog-name:
+    description: 'The named catalog whose exact `expo` entry is the pin.'
+    required: false
+    default: 'expo'
+  dry-run:
+    description: 'Compute the verdict and report it, but make no GitHub write.'
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # This job DOES need the caller's tree — unlike `pr-issue-reference`, whose whole
+    # design is to run without one. The subject of the check is the caller's own
+    # workspace file. `persist-credentials: false` because nothing here pushes, and
+    # `fetch-depth: 1` because only the tip's workspace file is read.
+    - name: Check out the caller's workspace file
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 1
+        persist-credentials: false
+
+    # Pinned rather than left to whatever the image ships, per `cicd.md` §5, and matched
+    # to the `engines.node` floor gco-devkit declares.
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 26.5.0
+
+    # The script is dependency-free by construction (`node:` builtins plus global
+    # `fetch`), so there is no install step to fail, no lockfile to resolve and no
+    # registry token to grant.
+    #
+    # EVERY VALUE REACHES IT THROUGH `env:`. `$GITHUB_ACTION_PATH` is expanded by the
+    # shell, not by the workflow templating engine, so no `${{ }}` appears inside the
+    # `run:` body at all.
+    - name: Report whether a newer Expo SDK is adoptable
+      shell: bash
+      env:
+        INPUT_WORKSPACE_FILE: ${{ inputs.workspace-file }}
+        INPUT_CATALOG_NAME: ${{ inputs.catalog-name }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        # The BUILT-IN token, never an organization secret. This job runs no
+        # `pnpm install`, so it needs no registry credential, which is what keeps the
+        # whole notifier out of secret-bearing territory.
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node "${GITHUB_ACTION_PATH}/expo-adoptable.mjs"
