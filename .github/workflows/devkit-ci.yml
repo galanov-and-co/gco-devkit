@@ -260,5 +260,111 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Validate configs/renovate/default.json
-        run: npx --yes --package renovate@43 renovate-config-validator configs/renovate/default.json
+      # BOTH FILES, not just the preset. `renovate.json` is this repository's own
+      # config and it carries the rules that decide what Renovate may propose for the
+      # create-gco-app template — the `catalog:expo` re-enable at its 8-day
+      # minimumReleaseAge among them. Until this line named it, nothing validated it at
+      # all: a malformed edit there landed on main and was discovered by Renovate
+      # skipping the repository on its next run.
+      - name: Validate the Renovate configs
+        run: |
+          npx --yes --package renovate@43 renovate-config-validator \
+            configs/renovate/default.json \
+            renovate.json
+
+  # The expo-doctor SEMANTICS CANARY (`tools/create-gco-app/scripts/expo-doctor-canary.mjs`).
+  #
+  # WHAT IT PROTECTS. `expo-doctor`'s "Check that packages match versions required by
+  # installed Expo SDK" is the only mechanism in the portfolio that notices a native pin
+  # drifting off the SDK's own `bundledNativeModules.json`. Its check semantics have
+  # moved between releases before, and the sole compensation on record was a MANUAL
+  # mutate-restore inside `node_modules`, verified by sha256, run once by hand. This job
+  # is that check made permanent: it mutates one blessed package, asserts the doctor goes
+  # non-zero AND names it, restores the file and re-asserts the sha256. The failure it
+  # catches is the silent one — the doctor turning green, and every gate that trusts it
+  # going quiet at the same instant.
+  #
+  # DEVKIT-LOCAL ON PURPOSE. `devkit-ci.yml` sits outside `devkit-tag-actions.yml`'s
+  # `.github/workflows/gco-*.yml` path filter, so adding it does NOT force-move the `v1`
+  # tag and does not reach a single consuming repository.
+  #
+  # A SEPARATE JOB, NOT A STEP IN `Build & Test`. It scaffolds and installs a real Expo
+  # tree, which is minutes of work with its own failure modes; folding it into the
+  # required check would make a registry blip read as a semantics change on every pull
+  # request. It is a gate, and `portfolio/rules/devops/security-scanning.md` §1's
+  # proof-before-trust obligation is discharged by the script's own [1]/[3]/[5]
+  # sequence — a canary that cannot be seen failing is not a canary.
+  expo-doctor-canary:
+    name: expo-doctor semantics canary
+    # runner-class: hosted-general — a full scaffold plus an Expo install.
+    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.5.0
+          cache: pnpm
+
+      # The scaffolded project installs @galanov-and-co/* from GitHub Packages, and that
+      # install is nested inside this job rather than being this job's own — so the
+      # credential goes in a job-owned npmrc and NPM_CONFIG_USERCONFIG points every
+      # spawned process at it. Same reasoning, same shape and the same leading-newline
+      # trap as the `ci` job above; see the comment block there for why $HOME is wrong.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::PACKAGES_READ_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
+      # mobile importer — the script refuses any other count rather than guessing —
+      # and a frontend or worker component would add minutes of install for a tree
+      # the doctor never looks at. `create` installs by default, which is the install
+      # the canary then grades; there is deliberately no second `pnpm install`.
+      #
+      # THE CLI IS INVOKED BY ABSOLUTE PATH, from the temp directory, because `create`
+      # scaffolds into its CWD and there is no `--target`. `tsx` is a devDependency of
+      # create-gco-app, so under pnpm's isolated layout its bin is in THAT package's
+      # `.bin` and not the workspace root's — a bare `node --import tsx` resolves from
+      # the CWD and would not find it here.
+      - name: Scaffold and install a mobile-only project
+        run: |
+          rm -rf "${RUNNER_TEMP}/expo-doctor-canary"
+          mkdir -p "${RUNNER_TEMP}/expo-doctor-canary"
+          cd "${RUNNER_TEMP}/expo-doctor-canary"
+          "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
+            "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
+            create canary-app \
+            --org galanov-and-co \
+            --domain canary.invalid \
+            --mobile app \
+            --no-git
+
+      # Exit 0 = the semantics hold. Exit 1 = they CHANGED — read the log, do not
+      # silence it. Exit 2 = the canary did not run, which is never a pass.
+      - name: Run the expo-doctor semantics canary
+        run: |
+          node tools/create-gco-app/scripts/expo-doctor-canary.mjs \
+            --project "${RUNNER_TEMP}/expo-doctor-canary/canary-app"
