@@ -362,7 +362,7 @@ async function assertMobileI18n(
  * (8) gluestack-ui bake-in (mobile/styling.md §2–§4) — a mobile scaffold ships
  * gluestack as a first-class part: the runtime deps as catalog references (the JS
  * set on the default catalog, the native/SDK-coupled modules on the frozen
- * `catalog:mobile`), a provider that DEFAULTS `mode` to "system" (OS light/dark,
+ * `catalog:expo`), a provider that DEFAULTS `mode` to "system" (OS light/dark,
  * not a forced theme — the shipped gluestack default is 'dark'), that provider
  * MOUNTED `mode="system"` in the root layout, and `src/global.css` carrying
  * gluestack's semantic token roles in BOTH color schemes.
@@ -383,19 +383,25 @@ async function assertGluestackBakeIn(
   expect(deps['@galanov-and-co/i18n'], `${mode}: i18n runtime dep`).toBe('catalog:');
   expect(deps['@gluestack-ui/core'], `${mode}: @gluestack-ui/core dep`).toBe('catalog:');
   expect(deps['@gluestack-ui/utils'], `${mode}: @gluestack-ui/utils dep`).toBe('catalog:');
-  // Native/SDK-coupled modules ride the FROZEN mobile catalog.
+  // Native/SDK-coupled modules ride the FROZEN Expo catalog. All three are blessed by
+  // the pinned SDK's `bundledNativeModules.json`, so the split moved them out of
+  // `catalog:mobile` and into `catalog:expo` — where the SDK, not Renovate, decides the
+  // version. THE RETARGET HAD TO BE EXPLICIT: `catalog:mobile` still exists and still
+  // holds real entries, so the old expectation went on resolving to a live catalog and
+  // simply became wrong rather than unresolvable. Naming the catalog in each message
+  // keeps a future move loud instead of a one-word diff.
   expect(
     deps['react-native-reanimated'],
-    `${mode}: react-native-reanimated must ride catalog:mobile`,
-  ).toBe('catalog:mobile');
+    `${mode}: react-native-reanimated is SDK-blessed and must ride catalog:expo`,
+  ).toBe('catalog:expo');
   expect(
     deps['react-native-worklets'],
-    `${mode}: react-native-worklets must ride catalog:mobile`,
-  ).toBe('catalog:mobile');
+    `${mode}: react-native-worklets is SDK-blessed and must ride catalog:expo`,
+  ).toBe('catalog:expo');
   expect(
     deps['react-native-svg'],
-    `${mode}: react-native-svg must ride catalog:mobile`,
-  ).toBe('catalog:mobile');
+    `${mode}: react-native-svg is SDK-blessed and must ride catalog:expo`,
+  ).toBe('catalog:expo');
   expect(
     existsSync(appAbs('src/utils/format.ts')),
     `${mode}: mobile format boundary is missing`,

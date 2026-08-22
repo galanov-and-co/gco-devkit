@@ -3,7 +3,7 @@
  * `bundledNativeModules.json` — the file expo-doctor reads to decide whether a
  * mobile app's native versions are the ones its SDK supports.
  *
- * WHY: `catalog:mobile` restates, for every native the app installs, a version
+ * WHY: `catalog:expo` restates, for every native the app installs, a version
  * that Expo alone decides. Nothing checked that restatement, and it went wrong
  * the moment Expo shipped a patch: `expo` was pinned on a tilde, so it floated
  * to the newest 57.0.x while the natives beside it stayed put. 57.0.8 moved
@@ -28,7 +28,7 @@
 /** One catalog entry judged against what the pinned SDK blesses for it. */
 export interface NativeSpecMismatch {
   name: string;
-  /** The `catalog:mobile` value. */
+  /** The `catalog:expo` value. */
   catalog: string;
   /** The spec `bundledNativeModules.json` publishes for that package. */
   blessed: string;
@@ -73,7 +73,7 @@ const TILDE = /^~(\d+)\.(\d+)\.(\d+)$/;
  *
  * KNOWN BOUNDARY, fail-closed: a **caret** blessing is not modelled and falls to
  * literal string equality. The manifest carries two (`@expo/vector-icons`,
- * `react-native-bootsplash`) and neither is a `catalog:mobile` key today. If a
+ * `react-native-bootsplash`) and neither is a `catalog:expo` key today. If a
  * future SDK moves one into the catalog, `expo install --fix`'s own output gets
  * flagged even where expo-doctor would accept it. That is the safe direction and
  * it self-resolves — the failure message already says to keep Expo's spec SHAPE,
@@ -111,7 +111,7 @@ function isAdmissible(catalog: string, blessed: string): boolean {
 }
 
 /**
- * Every `catalog:mobile` entry the pinned SDK blesses but the catalog states
+ * Every `catalog:expo` entry the pinned SDK blesses but the catalog states
  * differently. An empty array is the invariant holding.
  *
  * Keys absent from `bundledNativeModules.json` are not judged: `expo` itself,

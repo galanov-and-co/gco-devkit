@@ -16,7 +16,7 @@ import { getDependencySources } from './sources.js';
  * A comment saying "keep these in sync" is the same hand-sync that produced the
  * stale value, so this derives the expected level instead of restating it:
  *
- *   catalog:mobile pins `react-native` EXACTLY
+ *   catalog:expo pins `react-native` EXACTLY
  *     → that package ships gradle/libs.versions.toml
  *       → whose `targetSdk` key is what Expo's root Gradle plugin applies
  *         → which is what the emulator must match.
@@ -123,7 +123,7 @@ async function readReactNativeDevDependency(): Promise<string> {
 
   if (!pinned) {
     throw new Error(
-      'create-gco-app must keep a `react-native` devDependency matching catalog:mobile ' +
+      'create-gco-app must keep a `react-native` devDependency matching catalog:expo ' +
         'so this guard can read the authoritative targetSdk offline.',
     );
   }

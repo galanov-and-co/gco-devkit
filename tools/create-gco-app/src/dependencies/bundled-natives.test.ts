@@ -7,14 +7,14 @@ import { findNativeSpecMismatches } from './bundled-natives.js';
 import { getDependencySources } from './sources.js';
 
 /**
- * `catalog:mobile` must state, for every native it pins, exactly what the pinned
+ * `catalog:expo` must state, for every native it pins, exactly what the pinned
  * Expo SDK blesses. expo-doctor is the downstream check and it runs in a real
  * scaffold — minutes of install, and only after a release. This is the same
  * assertion in milliseconds, offline, over the source of truth.
  *
  * The derivation chain, with no hand-written version anywhere in it:
  *
- *   catalog:mobile pins `expo` EXACTLY
+ *   catalog:expo pins `expo` EXACTLY
  *     → create-gco-app installs that same `expo` as a devDependency
  *       → whose `bundledNativeModules.json` is what expo-doctor compares against
  *         → which is what every other native pin in the catalog must state.
@@ -81,7 +81,7 @@ async function readExpoDevDependency(): Promise<string> {
 
   if (!pinned) {
     throw new Error(
-      'create-gco-app must keep an `expo` devDependency matching catalog:mobile so this ' +
+      'create-gco-app must keep an `expo` devDependency matching catalog:expo so this ' +
         'guard can read bundledNativeModules.json offline.',
     );
   }
