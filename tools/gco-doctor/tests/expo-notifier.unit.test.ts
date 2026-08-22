@@ -236,11 +236,12 @@ describe('registration — live, and asserted so the deferral cannot come back',
     // suite red on a scaffold that had done nothing wrong (observed: `t3-root-checks >
     // gco-doctor — PASSES once placeholders are replaced`).
     //
-    // This assertion was `not.toContain` for exactly as long as that held. The caller
-    // template now ships in `templates/.github/workflows/common/expo-adoptable.yml.eta`,
-    // gated on a mobile component, so the precondition is met and the rule runs. Inverted
-    // in the same change that emitted the caller — a test asserting the absence of
-    // something you just added is a failing test, not a stale one.
+    // This assertion was `not.toContain` for exactly as long as that held. Inverting it
+    // alongside the caller template was correct but INSUFFICIENT, and the gap is worth
+    // recording: the caller is gated on a mobile component while `catalogs:` was emitted
+    // unconditionally, so registering the rule made every NON-mobile scaffold fail
+    // instead. The precondition is met by `dependencies/named-catalogs.ts` deriving both
+    // the catalog and the caller from one condition — not by the caller existing.
     const { rules } = await import('../src/runner.js');
     expect(rules.map((rule) => rule.name)).toContain('expo-notifier');
   });

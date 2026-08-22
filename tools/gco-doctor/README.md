@@ -16,9 +16,12 @@ Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
 `expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
 repository whose pnpm workspace declares a named catalog containing an `expo`
 key and which carries no workflow with a `schedule:` trigger calling
-`gco-mobile-expo-adoptable.yml@v1`. `create-gco-app` emits that caller into every
-project with a mobile component, so a scaffolded app satisfies the rule from
-birth. `src/runner.ts` carries the registration constraint in full.
+`gco-mobile-expo-adoptable.yml@v1`. `create-gco-app` emits the Expo catalog and
+that caller from a single condition — a mobile component — so a scaffolded app
+satisfies the rule from birth whether or not it has one. The caller alone does
+not achieve this: it is mobile-gated, so while the catalog was emitted
+unconditionally every non-mobile scaffold failed this rule from birth.
+`src/runner.ts` carries the registration constraint in full.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,

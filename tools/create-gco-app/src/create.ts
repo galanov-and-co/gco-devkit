@@ -46,6 +46,8 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
+import { namedCatalogsFor } from './dependencies/named-catalogs.js';
+import { getDependencySources } from './dependencies/sources.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -256,8 +258,24 @@ async function writeInitialConfigs(
   // an OpenAPI consumer (worker → orval, go → oapi-codegen) is present.
   const hasOpenapiConsumer =
     Boolean(context.hasComponentType?.worker) || Boolean(context.hasComponentType?.go);
+  // `components` is blanked for the PACKAGES list (the `add` path appends those
+  // one at a time), but the named catalogs are decided here and never revisited
+  // by a re-render, so they are derived from the REAL component list before it
+  // is blanked. Dropping the mobile-only catalogs out of a non-mobile project is
+  // what keeps `catalogs.expo` equivalent to a mobile component, which is the
+  // pair `gco-doctor`'s `expo-notifier` rule reads together — see
+  // `dependencies/named-catalogs.ts`.
+  // Resolved here rather than left to `renderTemplate`'s own fallback: that
+  // fallback injects the FULL source catalogs, so a narrowing passed any other
+  // way is silently discarded.
+  const sources = context.dependencies ?? (await getDependencySources());
+  const dependencies = {
+    ...sources,
+    catalogs: namedCatalogsFor(sources.catalogs, context.components ?? []),
+  };
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,
+    dependencies,
     components: [],
     hasComponentType: {
       frontend: false,

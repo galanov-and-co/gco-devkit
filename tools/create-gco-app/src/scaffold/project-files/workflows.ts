@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
+import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -63,13 +64,19 @@ function shouldRenderCommonWorkflow(
     return hasComponent(components, 'go') || hasComponent(components, 'worker');
   }
   // The adoptable-SDK notifier. It reads the workspace-level `catalogs.expo`
-  // block, which only exists when there is a mobile app — and it belongs in
-  // `common/` rather than `mobile/` precisely because that block is
-  // workspace-level: `mobile/` renders once per component, so every copy would
-  // read the same catalog and reconcile the same sticky issue, giving N
-  // identical issues or N racing writers on one.
+  // block, and it belongs in `common/` rather than `mobile/` precisely because
+  // that block is workspace-level: `mobile/` renders once per component, so
+  // every copy would read the same catalog and reconcile the same sticky issue,
+  // giving N identical issues or N racing writers on one.
+  //
+  // This calls `hasMobileComponent` rather than re-deriving the same test
+  // locally, because the emission of `catalogs.expo` calls it too and
+  // `gco-doctor`'s `expo-notifier` rule (H1) errors on any workspace where the
+  // two disagree. They previously disagreed: the catalog was emitted
+  // unconditionally while this arm was mobile-gated, so every non-mobile
+  // scaffold was born failing a required check. Keep them on one function.
   if (fileName === 'expo-adoptable.yml.eta') {
-    return hasComponent(components, 'mobile');
+    return hasMobileComponent(components);
   }
   return true;
 }

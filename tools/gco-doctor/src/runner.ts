@@ -22,10 +22,19 @@ import { expoNotifierRule } from './rules/expo-notifier.js';
  * workflow schedules the adoptable-SDK notifier`, on a scaffold that had done nothing
  * wrong.
  *
- * That ordering constraint is now discharged: `templates/.github/workflows/common/
- * expo-adoptable.yml.eta` ships in this same change, gated on a mobile component by
- * `shouldRenderCommonWorkflow`, so every scaffold that pins `expo` in a named catalog is
- * born with the scheduled caller this rule requires.
+ * THE CALLER SHIPPING IS NOT WHAT DISCHARGED IT, AND BELIEVING OTHERWISE LEFT A HOLE.
+ * `templates/.github/workflows/common/expo-adoptable.yml.eta` is gated on a mobile
+ * component by `shouldRenderCommonWorkflow`, but the `catalogs:` block was emitted
+ * whenever ANY named catalog existed — which was always. Catalog unconditional, caller
+ * mobile-gated: every frontend-only, worker-only and go-only scaffold was therefore born
+ * with an unclearable error on a REQUIRED check, and would have stayed that way
+ * permanently, because no later step closes a window the caller was never able to close.
+ *
+ * What discharges it is the pair being derived from ONE condition:
+ * `dependencies/named-catalogs.ts` drops the mobile-only catalogs (`expo`, `mobile`) from
+ * a project with no mobile component, and `shouldRenderCommonWorkflow` gates the caller
+ * on the same `hasMobileComponent`. `catalogs.expo` present is now equivalent to a mobile
+ * component present, which is exactly the pair this rule reads together.
  *
  * The `it()` in `tests/expo-notifier.unit.test.ts` that asserted the deliberate ABSENCE
  * was inverted in the same change. A test asserting the absence of something that is now

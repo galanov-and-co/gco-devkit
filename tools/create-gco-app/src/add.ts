@@ -17,7 +17,11 @@ import {
 } from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
-import { updateWorkspace, updateWorkspaceForDatabase } from './scaffold/project-files/workspace.js';
+import {
+  updateWorkspace,
+  updateWorkspaceForDatabase,
+  ensureNamedCatalogs,
+} from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
   updateComposeForDatabase,
@@ -450,6 +454,10 @@ export async function addComponent(
 
   // 6. Update config files
   await updateWorkspace(projectRoot, component);
+  // A mobile component arriving after `create` brings its named catalogs with
+  // it; the notifier's caller is re-rendered from the same updated component
+  // list a few lines below, and H1 reads the two together.
+  await ensureNamedCatalogs(projectRoot, component);
   await updateCompose(projectRoot, component, manifest.spec.databases);
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)

@@ -1,0 +1,63 @@
+import type { Component } from '../engine/template.js';
+
+/**
+ * WHICH NAMED CATALOGS A PROJECT CARRIES, AND THE ONE CONDITION THEY SHARE WITH
+ * THE NOTIFIER'S CALLER.
+ *
+ * `catalog:expo` and `catalog:mobile` exist to serve a mobile component and
+ * nothing else — no other template references either (`templates/` grep: the
+ * only non-mobile mentions are this file's rendered output and the notifier
+ * workflow that reads it). A project with no Expo has no business carrying a
+ * 24-entry Expo catalog in its data model, so the emission is derived from the
+ * components rather than emitted unconditionally and explained away as inert.
+ *
+ * THE INVARIANT, AND WHY IT IS ONE FUNCTION RATHER THAN TWO AGREEING CONDITIONS.
+ * `gco-doctor`'s `expo-notifier` rule (H1) requires that a workspace declaring a
+ * named catalog with an `expo` key ALSO carries a scheduled caller of
+ * `gco-mobile-expo-adoptable.yml`. That rule keys on the CATALOG rather than on
+ * a component type, deliberately and with its reasoning written down — the
+ * subject is the thing that can go stale, and a repository may declare its
+ * mobile component under any path. So the rule is right, and the burden is on
+ * the emission: `catalogs.expo` present MUST be equivalent to a mobile component
+ * present.
+ *
+ * That equivalence held only by coincidence before, and the coincidence broke:
+ * the catalog was emitted whenever any named catalog existed, while
+ * `shouldRenderCommonWorkflow` gated the caller on a mobile component. Every
+ * frontend-only, worker-only or go-only scaffold was therefore born with an
+ * unclearable H1 error on a REQUIRED check. Both sides now call
+ * {@link hasMobileComponent}, so the two cannot drift apart again without
+ * someone editing this file.
+ *
+ * NOT CLOSED BY THE CALLER TEMPLATE EXISTING. The plan deferred H1's
+ * registration on the premise that emitting step 3.4's caller would close the
+ * window. It does not: the caller is mobile-gated and the catalog was not, so
+ * the window stayed open for every non-mobile scaffold permanently. Gating the
+ * catalog is what closes it.
+ */
+export const MOBILE_ONLY_CATALOGS: readonly string[] = ['expo', 'mobile'];
+
+/**
+ * The single condition the Expo catalog and the notifier's caller both hang off.
+ * Call this rather than re-deriving `type === 'mobile'` at either site.
+ */
+export function hasMobileComponent(components: readonly Component[]): boolean {
+  return components.some((component) => component.type === 'mobile');
+}
+
+/**
+ * The named catalogs this project's `pnpm-workspace.yaml` carries. Mobile-only
+ * catalogs are dropped when no mobile component is present; every other named
+ * catalog passes through untouched, so adding one is not silently gated by this.
+ */
+export function namedCatalogsFor(
+  catalogs: Record<string, Record<string, string>>,
+  components: readonly Component[],
+): Record<string, Record<string, string>> {
+  if (hasMobileComponent(components)) return catalogs;
+  return Object.fromEntries(
+    Object.entries(catalogs).filter(
+      ([name]) => !MOBILE_ONLY_CATALOGS.includes(name),
+    ),
+  );
+}
