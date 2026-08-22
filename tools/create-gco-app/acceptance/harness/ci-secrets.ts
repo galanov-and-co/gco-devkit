@@ -455,6 +455,38 @@ export async function registryAuthIsWired(): Promise<boolean> {
 }
 
 /**
+ * The same predicate, applied to devkit's OWN `Build & Test` workflow — which is the one
+ * place in the portfolio that actually fetches a `@galanov-and-co/*` tarball from the
+ * registry (gco-devkit#304).
+ *
+ * WHY THIS EXISTS SEPARATELY FROM `registryAuthIsWired`. The guard above was written
+ * against the composite and pointed only at the composite, and the naive form it forbids
+ * — a credential appended to `~/.npmrc` — went on shipping in `devkit-ci.yml`, out of its
+ * reach, for as long as the composite was clean. Everywhere else `@galanov-and-co/*`
+ * resolves as a workspace link, so this workflow is the only consumer that can fail; the
+ * guard covering everything except the only consumer is the gap that let it stand.
+ *
+ * WHAT `writesCredentialWherePnpmReadsIt` MEANS HERE, since this workflow does not use
+ * `actions/setup-node`'s `registry-url` and so has no redirect handed to it: it must
+ * CREATE the redirect. `${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}` picks a
+ * job-owned file and the step exports it to `$GITHUB_ENV`, so the nested `pnpm install`
+ * the e2e spawns four processes down reads the file this job wrote rather than whatever
+ * `$HOME/.npmrc` happens to hold on a long-lived self-hosted runner. `$RUNNER_TEMP` is
+ * emptied by the job-completed hook and is not on the fleet's periodic
+ * credential-reclaim list; `/root/.npmrc` is on it, deliberately, which is why a job may
+ * not depend on that path.
+ */
+export async function devkitOwnCiAuthIsWired(): Promise<boolean> {
+  try {
+    return selectsPackagesTokenWithFallback(
+      await readFile(path.join(DEVKIT_ROOT, '.github/workflows/devkit-ci.yml'), 'utf-8'),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * May ANY job of this reusable run on a SELF-HOSTED runner?
  *
  * This is the predicate `portfolio/rules/secrets.md` §4 and

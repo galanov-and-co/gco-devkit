@@ -40,6 +40,7 @@ import {
   reusableMapsPackagesEnv,
   reusableReadsPackages,
   secretRefs,
+  devkitOwnCiAuthIsWired,
   selectsPackagesTokenWithFallback,
   varRefs,
 } from '../harness/ci-secrets.js';
@@ -79,6 +80,32 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
         'The built-in token reaches the vrt-runner image only through a per-package ' +
         `Actions-access grant, which Phase 7 removes: ${offenders.join('; ')}`,
     ).toEqual([]);
+  });
+
+  // ── devkit's OWN Build & Test is the only real consumer ───────────────────
+
+  it("devkit-ci.yml writes the packages credential where the e2e's nested install reads it", async () => {
+    // THE ONE WORKFLOW IN THE PORTFOLIO THAT ACTUALLY FETCHES THESE TARBALLS.
+    // Everywhere else `@galanov-and-co/*` resolves as a workspace link; only the
+    // create-gco-app e2e scaffolds a project and runs a real `pnpm install` in it.
+    // So this file is where a mis-written credential turns into a 401, and it was
+    // outside `registryAuthIsWired`'s reach for as long as that guard existed —
+    // which is exactly why the `~/.npmrc` form went on shipping here (#304).
+    //
+    // The predicate is the composite's, unchanged: select PACKAGES_READ_TOKEN with an
+    // announced github.token backout, write to `${NPM_CONFIG_USERCONFIG:-…}` rather
+    // than to `$HOME/.npmrc`, and append with a LEADING-NEWLINE printf. A workflow
+    // that regresses on any of those fails here, in a second, instead of ten minutes
+    // into a scaffolder e2e with a message that names neither the file nor the token.
+    expect(
+      await devkitOwnCiAuthIsWired(),
+      '.github/workflows/devkit-ci.yml no longer selects PACKAGES_READ_TOKEN with an ' +
+        'announced fallback, or no longer writes the credential to the userconfig ' +
+        'path with a leading-newline printf. A credential in $HOME/.npmrc is not ' +
+        'durable for the length of a job on the self-hosted fleet: /root/.npmrc is on ' +
+        "the fleet's periodic credential-reclaim list, and the nested `pnpm install` " +
+        'the e2e spawns is what pays for it.',
+    ).toBe(true);
   });
 
   // ── Negatives — each predicate rejects the violation it claims to catch ────

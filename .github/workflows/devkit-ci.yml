@@ -38,34 +38,127 @@ jobs:
           path: ~/.cache/ffmpeg-static-nodejs
           key: ffmpeg-static-nodejs-${{ runner.os }}
 
-      # The create-gco-app e2e tests scaffold a project into a temp dir (/tmp)
-      # and run `pnpm install` there; that project pulls @galanov-and-co/* from
-      # GitHub Packages. pnpm reads ~/.npmrc for installs anywhere on disk, so
-      # publish the host auth token there. This ONLY adds a credential for that
-      # host — it does not set a default registry, so public-npm resolution is
-      # untouched.
+      # The create-gco-app e2e tests scaffold a project into a temp dir and run a
+      # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
+      # Packages. This step is the only thing that authenticates that install.
       #
       # The credential is the PACKAGES_READ_TOKEN organization secret (a classic PAT
       # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
       # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
       #
-      # Same contract as the setup-node-pnpm composite: an absent secret interpolates to
-      # the EMPTY STRING, so branch on -z and never write a bare `_authToken=` line (that
-      # turns a 403 into an anonymous 401 buried in the pnpm log). The github.token
-      # fallback is the backout, and it announces itself.
+      # WHY NOT ~/.npmrc, WHICH IS WHAT THIS USED TO WRITE (#304). On this self-hosted
+      # fleet ~/.npmrc is /root/.npmrc inside the runner container, and that path is on
+      # the fleet's periodic credential-reclaim list (RUNNER_ROOT_CREDENTIAL_PATHS in
+      # gco-infra's github-runner-stack.sh) precisely BECAUSE a job-written credential
+      # there outlives the job. A job that depends on it is depending on a file the
+      # fleet is designed to delete, and the symptom is the most expensive one
+      # available: public deps install for minutes and only the private tarballs 401,
+      # with pnpm reporting "No authorization header was set for the request".
+      #
+      # $RUNNER_TEMP is job-owned: the job-completed hook empties it unconditionally and
+      # nothing sweeps it mid-job. It is also where `actions/setup-node`'s `registry-url`
+      # puts the npm userconfig, so this is the location the runner image's own threat
+      # model already assumes for this credential.
+      #
+      # EXPORTING NPM_CONFIG_USERCONFIG IS THE HALF THAT MATTERS HERE. The install that
+      # needs the credential is not this job's own — it is nested four processes deep
+      # (`pnpm -r run test` -> vitest -> tsx -> `create` -> `pnpm install` in a temp
+      # dir). Pointing npm's userconfig at the file this job wrote makes every one of
+      # them read exactly that file, independent of $HOME and of anything else on the
+      # box. A composite action cannot do this — it cannot read `secrets` — which is why
+      # the credential is written here and not in setup-node-pnpm.
+      #
+      # THE LEADING NEWLINE IS NOT COSMETIC. `actions/setup-node` writes its npmrc with
+      # no trailing newline, so a bare `echo … >>` SPLICES the credential onto the end of
+      # its last line and yields a corrupt registry URL and no _authToken at all. Only a
+      # printf with a leading \n is safe (acceptance/harness/ci-secrets.ts).
+      #
+      # An absent secret interpolates to the EMPTY STRING, so branch on -z and never
+      # write a bare `_authToken=` line — that turns a clear 403 into an anonymous 401
+      # buried in the pnpm log. The github.token fallback is the backout, and it
+      # announces itself.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PKG_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
           FALLBACK_TOKEN: ${{ github.token }}
         run: |
-          TOKEN="${GH_PKG_TOKEN:-}"
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
           if [ -z "$TOKEN" ]; then
             echo "::warning title=GitHub Packages auth::PACKAGES_READ_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
             TOKEN="$FALLBACK_TOKEN"
           else
             echo "Authenticating to npm.pkg.github.com with PACKAGES_READ_TOKEN."
           fi
-          echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+          echo "npm userconfig for this job and every process it spawns: ${NPMRC_PATH}"
+
+      # A 20-second answer to the question the e2e otherwise takes ten minutes to ask
+      # badly (#304). It fetches ONE private tarball with the credential just written,
+      # in a throwaway directory, before anything expensive runs.
+      #
+      # It exists because the two failure modes are indistinguishable from the e2e's
+      # output and have completely different owners, and pnpm's own wording separates
+      # them in one line:
+      #
+      #   "No authorization header was set"  -> no credential reached pnpm. CI plumbing:
+      #                                          this repo's problem, start with the path
+      #                                          printed by the step above.
+      #   "An authorization header was used" -> the credential was sent and the registry
+      #                                          rejected it. The secret is expired,
+      #                                          revoked, out of scope, or has been
+      #                                          "modernized" into a fine-grained PAT or
+      #                                          an App token, neither of which GitHub
+      #                                          Packages accepts. Rotate it as a CLASSIC
+      #                                          PAT; nothing in this repo can fix it.
+      #
+      # NOT a gate and deliberately not fatal: `continue-on-error` keeps a registry blip
+      # from failing a run whose tests would have passed. Its whole job is to put the
+      # diagnosis at the top of the log instead of 1500 lines down.
+      - name: Preflight — can this job read a private tarball?
+        continue-on-error: true
+        run: |
+          probe="$(mktemp -d)"
+          cd "$probe"
+          printf '@galanov-and-co:registry=https://npm.pkg.github.com\n' > .npmrc
+          printf '{"name":"packages-auth-probe","private":true}\n' > package.json
+          if pnpm add --ignore-scripts --ignore-workspace '@galanov-and-co/capture-animation@2.0.1' > probe.log 2>&1; then
+            echo "Private registry read OK."
+          else
+            echo "::error title=GitHub Packages auth::Could not read a private @galanov-and-co tarball. pnpm's output follows; the 'authorization header' line names the owner of the fault."
+            cat probe.log
+            cd / && rm -rf "$probe"
+            exit 1
+          fi
+          cd / && rm -rf "$probe"
+
+      # TEMPORARY, AND ITS REMOVAL CONDITION IS #304 BEING CLOSED WITH A MECHANISM.
+      #
+      # The 401 this PR fixes was intermittent on one runner — 04:38 OK, 04:50 401,
+      # 05:01 OK, 12:36 401 — with an identical 74-byte /root/.npmrc written by the job
+      # itself each time. Something removed it between the auth step and the nested
+      # install, and no per-job hook can do that (the job-started hook runs before the
+      # write, the job-completed hook after the read). This measures that directly.
+      #
+      # THE CANARY CARRIES NO CREDENTIAL. It is a comment line: /root/.npmrc is swept by
+      # path, not by content, so a comment detects the sweep exactly as a token would and
+      # leaks nothing if it survives. Never put the real credential here — that is the
+      # exposure this whole change is moving away from.
+      #
+      # Read the pair of reports together:
+      #   canary gone, userconfig intact -> host hygiene deletes /root/.npmrc mid-job,
+      #                                     and moving the credential is the right fix.
+      #   both intact                     -> the deleter is something else; #304's
+      #                                     mechanism is still open, do not close it.
+      # Byte counts only. Never the contents of either file.
+      - name: Credential-liveness canary (write)
+        run: |
+          printf '# gco-devkit#304 canary — no credential here. Written %s by run %s.\n' \
+            "$(date -u +%FT%TZ)" "${GITHUB_RUN_ID}" > "$HOME/.npmrc"
+          echo "canary written to $HOME/.npmrc"
 
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the
@@ -118,8 +211,34 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
+      - name: Credential liveness (before tests)
+        if: always()
+        run: |
+          for f in "$HOME/.npmrc" "${NPM_CONFIG_USERCONFIG:-<unset>}"; do
+            if [ "$f" = "<unset>" ]; then
+              echo "gco-304: NPM_CONFIG_USERCONFIG is unset"
+            elif [ -e "$f" ]; then
+              echo "gco-304: path=$f present=yes bytes=$(wc -c < "$f" | tr -d ' ') lines=$(wc -l < "$f" | tr -d ' ')"
+            else
+              echo "gco-304: path=$f present=NO"
+            fi
+          done
+
       - name: Run tests (if test scripts exist)
         run: pnpm -r --if-present run test
+
+      - name: Credential liveness (after tests)
+        if: always()
+        run: |
+          for f in "$HOME/.npmrc" "${NPM_CONFIG_USERCONFIG:-<unset>}"; do
+            if [ "$f" = "<unset>" ]; then
+              echo "gco-304: NPM_CONFIG_USERCONFIG is unset"
+            elif [ -e "$f" ]; then
+              echo "gco-304: path=$f present=yes bytes=$(wc -c < "$f" | tr -d ' ') lines=$(wc -l < "$f" | tr -d ' ')"
+            else
+              echo "gco-304: path=$f present=NO"
+            fi
+          done
 
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
