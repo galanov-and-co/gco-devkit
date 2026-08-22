@@ -415,6 +415,51 @@ export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile
 export const BOUNDARY_EXCLUSIONS = [];
 
 /**
+ * Refuse a precondition on an exclusion list that has no machinery to honour one.
+ *
+ * `requiresWorkspaceImporterUnder` lives on the SHARED {@link Exclusion} type, so
+ * nothing about the type stops a boundary entry carrying it — and a boundary
+ * entry carrying it would be silently wrong in three separate ways:
+ * {@link boundaryFindings} suppresses by name alone and never consults
+ * {@link exclusionApplies}, so the entry would suppress in every workspace shape
+ * including the ones that do not create its collision; the staleness re-run below
+ * passes no `importers`, so the entry would be judged as if its precondition were
+ * met; and {@link unexercisedExclusions} is never called for this list, so an
+ * inert entry would be invisible rather than reported.
+ *
+ * WHY A GUARD RATHER THAN WIRING THE MACHINERY THROUGH. The list is empty. Wiring
+ * `importers` into the boundary half would ship three code paths that no entry
+ * exercises — a gate carrying untested machinery is the same vacuity class this
+ * file exists to prevent, and an unexercised suppression path is the worst place
+ * to have one. So the narrow claim is made true instead: preconditions are a
+ * SINGLETON-list feature, enforced here, and the day a boundary entry genuinely
+ * needs one this throws at load with the three things to fix.
+ *
+ * Fail-closed by construction: it runs at module scope, so a malformed list stops
+ * the gate rather than producing a green run over a suppression nobody graded.
+ *
+ * @param {import('./expo-catalog.d.mts').Exclusion[]} exclusions
+ * @param {string} listName
+ */
+export function assertNoPreconditions(exclusions, listName) {
+  const offenders = exclusions
+    .filter((entry) => entry.requiresWorkspaceImporterUnder !== undefined)
+    .map((entry) => entry.name);
+  if (offenders.length > 0) {
+    throw new Error(
+      `expo-catalog: ${listName} carries requiresWorkspaceImporterUnder on ` +
+        `${offenders.join(', ')}, but nothing honours it for this list. ` +
+        `Preconditions are a SINGLETON_EXCLUSIONS feature: boundaryFindings ` +
+        `suppresses by name without exclusionApplies, its staleness re-run passes ` +
+        `no importers, and unexercisedExclusions is never called for it. Wire all ` +
+        `three through before adding a conditional entry here.`,
+    );
+  }
+}
+
+assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
+
+/**
  * Derived members allowed to resolve to more than one version inside the mobile
  * resolution subtree.
  *
@@ -946,6 +991,10 @@ function main() {
   }
 
   const boundary = boundaryFindings({ tree, catalogExpo });
+  // No `importers` here, and that is not an omission: `assertNoPreconditions`
+  // guarantees this list carries none, so every entry is unconditional and
+  // `live` is the whole list. Passing importers would imply a filtering step
+  // that `boundaryFindings` does not perform.
   const boundaryStale = staleExclusions({
     exclusions: BOUNDARY_EXCLUSIONS,
     run: (exclusions) => boundaryFindings({ tree, catalogExpo, exclusions }),

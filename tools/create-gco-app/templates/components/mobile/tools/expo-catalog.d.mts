@@ -64,6 +64,14 @@ export interface Exclusion {
    * INERT: it suppresses nothing, and {@link staleExclusions} does not judge it —
    * "this shape never creates the collision" is not "upstream converged".
    * {@link unexercisedExclusions} reports it instead.
+   *
+   * SINGLETON_EXCLUSIONS ONLY, AND ENFORCED. This field is on the shared type for
+   * convenience, but only the singleton half honours it: `boundaryFindings`
+   * suppresses by name without consulting {@link exclusionApplies}, its staleness
+   * re-run passes no importers, and {@link unexercisedExclusions} is never called
+   * for that list. `assertNoPreconditions` throws at module load if a
+   * BOUNDARY_EXCLUSIONS entry carries this, so the narrower claim holds rather
+   * than being a convention.
    */
   requiresWorkspaceImporterUnder?: string;
 }
@@ -94,6 +102,8 @@ export declare function readCatalogExpo(options?: {
 export declare function readWorkspaceImporters(options?: { workspaceFile?: string }): string[];
 
 export declare function exclusionApplies(entry: Exclusion, importers: readonly string[]): boolean;
+
+export declare function assertNoPreconditions(exclusions: Exclusion[], listName: string): void;
 
 export declare function boundaryFindings(options: {
   tree: DerivedTree;

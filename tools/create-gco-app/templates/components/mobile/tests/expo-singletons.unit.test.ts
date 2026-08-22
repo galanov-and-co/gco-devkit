@@ -43,6 +43,8 @@
 import path from 'node:path';
 
 import {
+  assertNoPreconditions,
+  BOUNDARY_EXCLUSIONS,
   deriveExpoOwned,
   GateDidNotRun,
   readSubtree,
@@ -246,5 +248,51 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
     // fails the run rather than falling back to a smaller scope. Omitting
     // `importers` would disarm every preconditioned entry silently.
     expect(() => singletonFindings({ tree, subtree })).toThrow(GateDidNotRun);
+  });
+});
+
+describe('preconditions are a singleton-list feature, and that is enforced', () => {
+  it('BOUNDARY_EXCLUSIONS carries no precondition', () => {
+    // The guard runs at module load, so this cannot be red without the import
+    // above having already thrown. It is here so the REASON is discoverable from
+    // the test file: `boundaryFindings` suppresses by name without consulting
+    // `exclusionApplies`, so a conditional entry there would suppress in every
+    // workspace shape, including the ones that never create its collision.
+    expect(
+      BOUNDARY_EXCLUSIONS.filter((entry) => entry.requiresWorkspaceImporterUnder !== undefined),
+    ).toEqual([]);
+    expect(() => {
+      assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
+    }).not.toThrow();
+  });
+
+  it('refuses a conditional entry on a list with no machinery to honour one', () => {
+    // The failure that matters is the one nobody would notice: without this the
+    // entry is accepted, suppresses unconditionally, is graded as though its
+    // precondition were met, and is never reported as inert. Three silent wrongs,
+    // so the throw names all three rather than saying "not supported".
+    const conditional: Exclusion[] = [
+      {
+        name: 'react-refresh',
+        reason: 'irrelevant to this test',
+        expiry: 'irrelevant to this test',
+        requiresWorkspaceImporterUnder: 'frontend/',
+      },
+    ];
+    expect(() => {
+      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
+    }).toThrow(/react-refresh/);
+    expect(() => {
+      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
+    }).toThrow(/SINGLETON_EXCLUSIONS feature/);
+  });
+
+  it('accepts an unconditional entry, so the guard is not just "throw"', () => {
+    const unconditional: Exclusion[] = [
+      { name: 'scheduler', reason: 'irrelevant', expiry: 'irrelevant' },
+    ];
+    expect(() => {
+      assertNoPreconditions(unconditional, 'BOUNDARY_EXCLUSIONS');
+    }).not.toThrow();
   });
 });
