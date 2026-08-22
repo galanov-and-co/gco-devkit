@@ -46,7 +46,7 @@ const MINIMUM_RELEASE_AGE = 10080;
  * fails to match the permitted list, so a correctly-written file is reported as
  * a SECURITY VIOLATION rather than as the parse problem it is.
  *
- * THE TWO MALFORMED SHAPES RETURN `null` RATHER THAN THE RAW VALUE, and that is
+ * THE MALFORMED SHAPES RETURN `null` RATHER THAN THE RAW VALUE, and that is
  * the same defect one level down. Returning the raw text for a quoted scalar that
  * is unterminated, or followed by something that is not a comment, hands the
  * caller a string it cannot have established: the exclude-list caller then either
@@ -55,6 +55,19 @@ const MINIMUM_RELEASE_AGE = 10080;
  * the stray quote and MATCHES the permitted entry, passing a line it never read.
  * A scalar this function cannot resolve is a failure of the run
  * (`security-scanning.md` §1), so it says so and the callers exit 2.
+ *
+ * THE BARE BRANCH REFUSES TO BEGIN OR END ON A QUOTE, for exactly that reason and
+ * in exactly the form the emitted catalog reader's bare alternatives take
+ * (`mobile/tools/expo-catalog.mjs`). Written without the second half it is a
+ * silent catch-all for every quoted shape that failed to OPEN: the closing quote
+ * of `@galanov-and-co/*'` is not at index 0, so the value never reaches the
+ * quoted branch, is returned verbatim, and the exclude-list caller's
+ * `replace(/^['"]|['"]$/g, '')` then removes the stray quote and matches the
+ * permitted entry — a line read as data that no workspace ever held. YAML would
+ * accept that plain scalar with the quote as part of the value; erring loud on it
+ * is the deliberate trade, because no entry this gate grades contains a quote and
+ * a gate that resolves an unresolvable row to something plausible is the vacuity
+ * class §1 is written against.
  */
 function stripInlineComment(value) {
   const quote = value[0];
@@ -66,7 +79,9 @@ function stripInlineComment(value) {
     return value.slice(0, close + 1);
   }
   const hash = value.search(/(?:^|[ \t])#/);
-  return (hash === -1 ? value : value.slice(0, hash)).trim();
+  const bare = (hash === -1 ? value : value.slice(0, hash)).trim();
+  if (/^['"]|['"]$/.test(bare)) return null; // a bare scalar carries no quote at either end
+  return bare;
 }
 
 function die(message) {
@@ -107,8 +122,9 @@ const rawAge = stripInlineComment(ageMatches[0][1]);
 if (rawAge === null) {
   die(
     `\`minimumReleaseAge\` does not read as a YAML scalar: ${JSON.stringify(ageMatches[0][1])}\n` +
-      `  The quoted value is unterminated, or is followed by something that is not a comment, so\n` +
-      `  this check cannot establish what pnpm honours. That is a MALFORMED ENTRY — fix the line.`,
+      `  The quoted value is unterminated, is followed by something that is not a comment, or is\n` +
+      `  a bare value carrying a stray quote at one end — so this check cannot establish what pnpm\n` +
+      `  honours. That is a MALFORMED ENTRY — fix the line.`,
   );
 }
 // Duration STRINGS are the dangerous case, and they are not equivalent to each
@@ -175,7 +191,8 @@ for (const line of rest) {
   if (scalar === null) {
     die(
       `unreadable entry in minimumReleaseAgeExclude: ${JSON.stringify(line)}\n` +
-        `  Its quoted scalar is unterminated, or is followed by something that is not a comment.\n` +
+        `  Its quoted scalar is unterminated, is followed by something that is not a comment, or\n` +
+        `  is a bare value carrying a stray quote at one end.\n` +
         `  That is a MALFORMED ENTRY, not an ungoverned exemption: this check reports the line it\n` +
         `  could not read rather than naming a security violation it never established.`,
     );
