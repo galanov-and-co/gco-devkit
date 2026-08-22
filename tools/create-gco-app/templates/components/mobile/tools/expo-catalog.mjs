@@ -102,6 +102,15 @@ function majorOf(version) {
 }
 
 /** Raised for every "could not run" condition. The CLI turns it into exit 2. */
+/**
+ * Whether this module is being run as the CLI rather than imported.
+ *
+ * `import.meta.filename` is `undefined` under the Jest transform, which never
+ * equals an argv entry — so the tests import the engine without any
+ * `process.exit` firing underneath them.
+ */
+const IS_CLI = import.meta.filename !== undefined && process.argv[1] === import.meta.filename;
+
 export class GateDidNotRun extends Error {
   constructor(message) {
     super(message);
@@ -436,7 +445,15 @@ export const BOUNDARY_EXCLUSIONS = [];
  * needs one this throws at load with the three things to fix.
  *
  * Fail-closed by construction: it runs at module scope, so a malformed list stops
- * the gate rather than producing a green run over a suppression nobody graded.
+ * the gate rather than producing a green run over a suppression nobody graded —
+ * and it guards every importer of this module, not just the CLI path.
+ *
+ * Throws {@link GateDidNotRun}, so it lands in the right half of this file's exit
+ * contract. A plain `Error` escaping module scope would exit 1, and 1 is reserved
+ * here for FINDINGS: a gate that could not evaluate its own suppression list has
+ * not found anything, it has failed to run. The module-scope call below maps it
+ * to 2 for the CLI, because `main()`'s handler cannot — module evaluation happens
+ * first.
  *
  * @param {import('./expo-catalog.d.mts').Exclusion[]} exclusions
  * @param {string} listName
@@ -446,8 +463,8 @@ export function assertNoPreconditions(exclusions, listName) {
     .filter((entry) => entry.requiresWorkspaceImporterUnder !== undefined)
     .map((entry) => entry.name);
   if (offenders.length > 0) {
-    throw new Error(
-      `expo-catalog: ${listName} carries requiresWorkspaceImporterUnder on ` +
+    throw new GateDidNotRun(
+      `${listName} carries requiresWorkspaceImporterUnder on ` +
         `${offenders.join(', ')}, but nothing honours it for this list. ` +
         `Preconditions are a SINGLETON_EXCLUSIONS feature: boundaryFindings ` +
         `suppresses by name without exclusionApplies, its staleness re-run passes ` +
@@ -457,7 +474,20 @@ export function assertNoPreconditions(exclusions, listName) {
   }
 }
 
-assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
+try {
+  assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
+} catch (error) {
+  // Module evaluation runs before `main()` exists to catch anything, so the exit
+  // contract is honoured here rather than left to a stack trace and exit 1.
+  // Importers — the tests, and any consumer of the derivation — still get the
+  // throw, which is the stronger guarantee and the reason this stays at module
+  // scope.
+  if (error instanceof GateDidNotRun && IS_CLI) {
+    process.stderr.write(`expo-catalog: DID NOT RUN — ${error.message}\n`);
+    process.exit(2);
+  }
+  throw error;
+}
 
 /**
  * Derived members allowed to resolve to more than one version inside the mobile
@@ -1035,7 +1065,7 @@ function main() {
   process.stdout.write('expo-catalog: OK — boundary and singleton assertions both hold.\n');
 }
 
-// Run as a CLI, never on import. `import.meta.filename` is `undefined` under the
-// Jest transform, which never equals an argv entry — so the tests import the
-// engine without the CLI's `process.exit` firing underneath them.
-if (import.meta.filename !== undefined && process.argv[1] === import.meta.filename) main();
+// Run as a CLI, never on import — see `IS_CLI`, which the module-scope exclusion
+// guard above shares so the two cannot disagree about what "running as the CLI"
+// means.
+if (IS_CLI) main();

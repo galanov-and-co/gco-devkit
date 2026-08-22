@@ -285,6 +285,12 @@ describe('preconditions are a singleton-list feature, and that is enforced', () 
     expect(() => {
       assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
     }).toThrow(/SINGLETON_EXCLUSIONS feature/);
+    // The CLASS is load-bearing, not decoration: this file's exit contract
+    // reserves 1 for findings, and a gate that cannot evaluate its own
+    // suppression list has not found anything — it failed to run, which is 2.
+    expect(() => {
+      assertNoPreconditions(conditional, 'BOUNDARY_EXCLUSIONS');
+    }).toThrow(GateDidNotRun);
   });
 
   it('accepts an unconditional entry, so the guard is not just "throw"', () => {
