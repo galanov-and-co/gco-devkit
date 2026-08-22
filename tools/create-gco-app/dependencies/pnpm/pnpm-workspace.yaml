@@ -162,15 +162,15 @@ catalogs:
     # -reanimated and -worklets). It also blinded Renovate: an in-range value
     # raises no update, so `expo` was absent from its own `expo-sdk` group.
     #
-    # The pins below are DERIVED from this version, not chosen — 57.0.9's
+    # The pins below are DERIVED from this version, not chosen — 57.0.12's
     # `bundledNativeModules.json` is the arbiter, and `bundled-natives.test.ts`
     # reads it from the installed `expo` and fails when any entry here drifts
     # from it. Bump this and the natives together, via `expo install --fix` in a
     # real scaffold; the `expo` devDependency of create-gco-app mirrors it and
     # must move in the same edit.
-    expo: '57.0.9'
-    expo-constants: '~57.0.2'
-    expo-linking: '~57.0.1'
+    expo: '57.0.12'
+    expo-constants: '~57.0.10'
+    expo-linking: '~57.0.5'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
     # 57.x minors above bundledNativeModules, which is exactly what turns
@@ -178,11 +178,11 @@ catalogs:
     # `expo-coupled.ts`, so the maturity-gate exemption covers this with no
     # hand-added entry.
     expo-localization: '~57.0.1'
-    expo-router: '~57.0.2'
-    expo-splash-screen: '~57.0.1'
-    expo-status-bar: '~57.0.0'
-    expo-system-ui: '~57.0.0'
-    expo-updates: '~57.0.0'
+    expo-router: '~57.0.12'
+    expo-splash-screen: '~57.0.6'
+    expo-status-bar: '~57.0.1'
+    expo-system-ui: '~57.0.2'
+    expo-updates: '~57.0.13'
     # Pure-JS, but Expo versions it per SDK (major tracks the SDK), so it rides
     # the frozen mobile catalog with the other Expo deps (not bundledNativeModules,
     # so bump it explicitly during the SDK upgrade). gluestack-ui uses it on web.
@@ -203,11 +203,11 @@ catalogs:
     react-native-web: '~0.21.0'
     react-native-worklets: '0.10.1'
     '@sentry/react-native': '~7.11.0'
-    babel-preset-expo: '~57.0.1'
+    babel-preset-expo: '~57.0.6'
     eslint: '^9.39.0'
-    eslint-config-expo: '~57.0.0'
+    eslint-config-expo: '~57.0.1'
     jest: '^29.7.0'
-    jest-expo: '~57.0.0'
+    jest-expo: '~57.0.4'
     # One of jest-expo's two REQUIRED peers: it declares four
     # (`expo`, `react-native`, `react-server-dom-webpack`, this one) and marks
     # only `expo` and `react-server-dom-webpack` optional. The other required
