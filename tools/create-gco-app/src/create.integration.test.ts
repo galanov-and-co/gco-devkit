@@ -287,6 +287,17 @@ describe('createProject — full create (all component types)', () => {
         `missing: ${fileName}`,
       ).toBe(true);
     }
+
+    // The other half of `shouldRenderCommonWorkflow`'s mobile arm. This scenario
+    // has no mobile component, so the adoptable-SDK notifier's caller must be
+    // ABSENT: it reads the workspace-level `catalogs.expo` block, which only
+    // exists alongside a mobile app, and gco-doctor's `expo-notifier` rule reads
+    // the pair together. A positive-only assertion elsewhere cannot see an arm
+    // that returns `true` unconditionally.
+    expect(
+      await fileExists(path.join(workflowsDir, 'expo-adoptable.yml')),
+      'expo-adoptable.yml rendered into a project with no mobile component',
+    ).toBe(false);
   });
 
   it('always creates the e2e/ directory at the project root', async () => {

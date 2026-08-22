@@ -163,7 +163,13 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'test:unit',
   ],
   go: ['fmt-check', 'lint', 'openapi-codegen-check', 'test-cover'],
-  mobile: ['build', 'format:check', 'lint:code', 'test:unit'],
+  mobile: [
+    'build',
+    'deps:expo-catalog:check',
+    'format:check',
+    'lint:code',
+    'test:unit',
+  ],
 };
 
 /**
