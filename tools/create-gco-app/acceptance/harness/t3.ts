@@ -965,6 +965,14 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test-cover:coverage-drop:p3', check: 'test-cover', laterInstances: false },
   ],
   mobile: [
+    // The Expo catalog boundary + singleton gate. `laterInstances: false` on
+    // both: it derives from the workspace-level `catalogs.expo` block and the
+    // mobile importer's own manifest, and a second mobile instance is emitted
+    // from the same template against the same catalog — there is no per-instance
+    // property for it to have. It runs FIRST in the emitted `quality:local`, so
+    // it is declared first here.
+    { key: 'deps:expo-catalog:check:p2', check: 'deps:expo-catalog:check', laterInstances: false },
+    { key: 'deps:expo-catalog:check:p3', check: 'deps:expo-catalog:check', laterInstances: false },
     { key: 'format:check:p2', check: 'format:check', laterInstances: true },
     { key: 'format:check:p3', check: 'format:check', laterInstances: false },
     { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },

@@ -129,6 +129,73 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
 }
 
 /**
+ * `deps:maturity-gate:check` ← re-add an `@expo/*` exemption.
+ *
+ * The gate the whole Expo-maturity change rests on: the scaffolded workspace
+ * exempts the first-party scope from the supply-chain cooldown and NOTHING else,
+ * because exempting the Expo family is what let the tree float to releases
+ * published hours earlier. `@expo/*` is the exact entry that used to be there,
+ * so it is the entry a regression re-adds — and adding a fictional name instead
+ * would prove only that the guard rejects nonsense.
+ *
+ * The mutation targets `pnpm-workspace.yaml`, which is the only file pnpm 11
+ * reads for this setting.
+ */
+export async function mutateMaturityGateExemption(projectDir: string): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    const marker = "  - '@galanov-and-co/*'";
+    if (!content.includes(marker)) {
+      throw new Error(
+        `mutateMaturityGateExemption: ${wsPath} carries no ${marker} entry to append to — ` +
+          'the scaffolded exemption list changed shape and this mutation no longer injects ' +
+          'the defect it claims to.',
+      );
+    }
+    return content.replace(marker, `${marker}\n  - '@expo/*'`);
+  });
+}
+
+/**
+ * `deps:expo-catalog:check` ← move a `catalog:expo` member into `catalog:mobile`.
+ *
+ * Boundary assertion [1]: `expo-router` is blessed by the pinned SDK's
+ * `bundledNativeModules.json`, so the derivation reaches it whatever the manifest
+ * says, and declaring it anywhere but `catalog:expo` is the drift the gate
+ * exists for. Both halves move — the reference in the mobile manifest and the
+ * entry in the workspace catalog — because leaving the catalog entry behind
+ * would trip stale-entry assertion [3] instead, and a mutation that fires the
+ * wrong assertion proves the wrong thing.
+ */
+export async function mutateExpoCatalogBoundary(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const pkgPath = path.join(projectDir, mobileDir(name), 'package.json');
+  await patchFile(pkgPath, (content) => {
+    if (!content.includes('"expo-router": "catalog:expo"')) {
+      throw new Error(
+        `mutateExpoCatalogBoundary: ${pkgPath} does not declare expo-router as catalog:expo — ` +
+          'the emitted manifest changed and this mutation injects nothing.',
+      );
+    }
+    return content.replace('"expo-router": "catalog:expo"', '"expo-router": "catalog:mobile"');
+  });
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    const entry = /^ {4}expo-router: '[^']+'$/m.exec(content);
+    if (!entry) {
+      throw new Error(
+        `mutateExpoCatalogBoundary: ${wsPath} carries no catalogs.expo expo-router entry.`,
+      );
+    }
+    return content
+      .replace(`${entry[0]}\n`, '')
+      .replace(/^ {4}jest: '[^']+'$/m, (jest) => `${jest}\n${entry[0]}`);
+  });
+}
+
+/**
  * `semgrep` ← inject a command-injection sink. The scaffold's `scan:semgrep`
  * only FAILS on ≥1 ERROR-severity finding (its jq filter selects
  * `severity == "ERROR"`); `eval(userInput)` is only WARNING-severity in the

@@ -4,6 +4,10 @@
  * Covers the §6.3 rows that run at the SCAFFOLD ROOT for every scenario that
  * carries the relevant component shape:
  *
+ *  - `deps:maturity-gate:check` — runs; names the age it read and the single
+ *                             entry it graded. Negative: a re-added `@expo/*`
+ *                             exemption, asserted at EXIT 1 specifically — the
+ *                             guard reserves 2 for "could not run".
  *  - `deps:overrides:check` — runs; exit 0. Negative: a stale `pnpm.overrides`.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
@@ -86,6 +90,69 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
   });
+
+  // ── deps:maturity-gate:check ───────────────────────────────────────────
+  it.skipIf(gate.skip)(
+    `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [Phase 2]`,
+    async () => {
+      const result = await runCommand(
+        'pnpm',
+        ['run', 'deps:maturity-gate:check'],
+        { cwd: scaffold.projectDir, timeout: 2 * 60_000 },
+      );
+      expect(
+        result.exitCode,
+        `deps:maturity-gate:check failed on a clean scaffold:\n${result.output.slice(-2000)}`,
+      ).toBe(0);
+      // §6.4 — exit 0 is not the proof. The check reports the age it read and
+      // the entries it graded, and both numbers are asserted rather than the
+      // status line: a guard that found no `minimumReleaseAge` key, or an
+      // exclude block it parsed to zero entries, must not read as a pass.
+      //
+      // Attribution goes against the ECHO-STRIPPED output. `pnpm run` prints the
+      // script body first, and this script's body is the node invocation — but
+      // the habit matters more than this one case, because a scan script's body
+      // contains every one of its own strings.
+      const output = withoutCommandEcho(result.output);
+      expect(output).toContain('maturity gate armed at 10080 min');
+      expect(output).toContain('carries exactly 1 permitted entry: @galanov-and-co/*');
+    },
+    4 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'deps:maturity-gate:check — FAILS on a re-added @expo/* exemption [Phase 3]',
+    async () => {
+      // The defect this gate exists for, injected as itself. Exempting the Expo
+      // family from the supply-chain cooldown is what let a scaffolded tree
+      // float to releases published hours earlier and, ultimately, stop being
+      // installable at all. `@expo/*` is the entry that used to be emitted here,
+      // so it is the entry a regression re-adds.
+      const result = await negativeCheck(
+        scaffold,
+        {
+          id: 'root:deps:maturity-gate:check',
+          name: 'deps:maturity-gate:check',
+          timeout: 2 * 60_000,
+          // The guard reads one YAML file and installs nothing.
+          excludeNodeModules: true,
+        },
+        mutations.mutateMaturityGateExemption,
+      );
+      // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
+      // (unreadable file, duplicated key, malformed scalar), and a copy that
+      // lost the workspace file would exit 2 on every mutation and satisfy a
+      // bare non-zero assertion while proving nothing.
+      expect(
+        result.exitCode,
+        `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-2000)}`,
+      ).toBe(1);
+      const output = withoutCommandEcho(result.output);
+      expect(output).toContain('beyond the first-party scope');
+      expect(output).toContain('@expo/*');
+    },
+    6 * 60_000,
+  );
 
   // ── deps:overrides:check ───────────────────────────────────────────────
   it.skipIf(gate.skip)(

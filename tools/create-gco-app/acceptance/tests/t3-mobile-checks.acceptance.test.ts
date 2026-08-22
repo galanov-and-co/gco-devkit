@@ -7,6 +7,11 @@
  *
  *  | check        | positive + no-op proof                 | negative              |
  *  |--------------|----------------------------------------|-----------------------|
+ *  | deps:expo-   | the four derived sizes it prints are   | an Expo-owned package |
+ *  | catalog:check| all above their floors (fixpoint,      | moved out of          |
+ *  |              | declared ∩ derived, subtree, singleton | catalog:expo          |
+ *  |              | set) — every assertion in this gate    |                       |
+ *  |              | ranges over a set it DERIVES          |                       |
  *  | format:check | runs; matched >0 files (not "No files")| mis-indented file     |
  *  | lint:code    | files-linted > 0 (ESLint composition   | no-unused-vars;       |
  *  |              | loads — §5.2 plugin-collision guard)   | + test-filename rule; |
@@ -38,6 +43,13 @@
  *    whole tree would fail rather than vacuously pass.
  *
  * PHASE-3 MUTATIONS (`harness/t3-mutations.ts`):
+ *  - deps:expo-catalog:check → `mutateExpoCatalogBoundary` (`expo-router` moved
+ *    from `catalog:expo` to `catalog:mobile`, in the manifest AND the workspace
+ *    catalog together). The assertion pins EXIT 1 rather than a bare non-zero:
+ *    this gate reserves 2 for "could not run", and a copy whose `node_modules`
+ *    did not come across exits 2 on every mutation — which would satisfy a
+ *    non-zero check while proving nothing. It also pins the `[1]` finding text,
+ *    so an unrelated failure cannot stand in for the one being provoked.
  *  - format → `mutateMobileFormat` (mis-indentation).
  *  - lint:code → `mutateMobileLintCode` (non-fixable no-unused-vars) AND
  *    `mutateMobileTestFilename` (a misnamed `*.test.ts` that fires the
@@ -137,6 +149,7 @@ import {
   rowGate,
   runCommand,
   withMutatedCopy,
+  withoutCommandEcho,
   type GeneratedScaffold,
   type InstanceBattery,
 } from '../harness/index.js';
@@ -191,6 +204,90 @@ function mobileChecks(
      * coverage.
      */
     const rows = rowGate('mobile', battery, it);
+
+    // ── deps:expo-catalog:check ──────────────────────────────────────────
+    rows('deps:expo-catalog:check:p2').skipIf(gate.skip)(
+      'deps:expo-catalog:check — passes; derivation and subtree walk both reached the tree [Phase 2]',
+      async () => {
+        const result = await mobileScript(
+          getScaffold(),
+          name,
+          'deps:expo-catalog:check',
+        );
+        expect(
+          result.exitCode,
+          `mobile ${name} deps:expo-catalog:check failed:\n${result.output.slice(-3000)}`,
+        ).toBe(0);
+
+        // §6.4 — exit 0 here is worth nothing on its own. Both halves of this
+        // gate range over sets they DERIVE, so a derivation that reached
+        // nothing and a subtree walk that saw only the direct dependencies both
+        // satisfy every assertion silently. The check prints the four sizes for
+        // exactly this reason, and the floors below are what turn them into
+        // evidence.
+        //
+        // The subtree floor is the one that has actually been wrong: under
+        // pnpm's isolated layout a package's dependencies are its SIBLINGS in
+        // `.pnpm`, not its children, so a walk written for the flat layout
+        // reaches ~70 packages, finds zero duplicates, and reads exactly like a
+        // clean tree. Measured on a real scaffold: 1124 distinct names.
+        const summary = withoutCommandEcho(result.output);
+        const fixpoint = /fixpoint (\d+)/.exec(summary);
+        const declared = /declared ∩ derived (\d+)/.exec(summary);
+        const subtree = /subtree (\d+) packages/.exec(summary);
+        const singletons = /singleton set (\d+)/.exec(summary);
+        expect(
+          [fixpoint, declared, subtree, singletons].every((m) => m !== null),
+          `deps:expo-catalog:check printed no size summary — it cannot have run:\n${summary.slice(-2000)}`,
+        ).toBe(true);
+        expect(Number(fixpoint![1]), 'the R1-R5 fixpoint reached almost nothing').toBeGreaterThan(
+          100,
+        );
+        expect(
+          Number(declared![1]),
+          'no declared dependency was judged Expo-owned — the boundary assertions ranged over nothing',
+        ).toBeGreaterThan(15);
+        expect(
+          Number(subtree![1]),
+          'the resolution subtree walk saw only the direct dependencies (pnpm isolated-layout trap)',
+        ).toBeGreaterThan(400);
+        expect(
+          Number(singletons![1]),
+          'the singleton set is empty — the assertion ranged over nothing',
+        ).toBeGreaterThan(40);
+      },
+      6 * 60_000,
+    );
+
+    rows('deps:expo-catalog:check:p3').skipIf(gate.skip)(
+      'deps:expo-catalog:check — fails on an Expo-owned package moved out of catalog:expo [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(scaffold.projectDir, async (copy) => {
+          await mutations.mutateExpoCatalogBoundary(copy, name);
+          return runCommand('pnpm', ['run', 'deps:expo-catalog:check'], {
+            cwd: path.join(copy, mobileDir(name)),
+            timeout: 6 * 60_000,
+          });
+        });
+        // EXIT 1, NOT MERELY NON-ZERO. This gate reserves 2 for "could not run"
+        // — no `expo` installed, no workspace file, a catalog block it cannot
+        // parse — and a copy whose `node_modules` did not come across would exit
+        // 2 on every mutation, passing a bare non-zero assertion while proving
+        // nothing. The two codes are the whole point of the contract
+        // (`security-scanning.md` §1), so the row holds them apart.
+        expect(
+          result.exitCode,
+          `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-3000)}`,
+        ).toBe(1);
+        // And it must be assertion [1] that fired, naming the package and the
+        // rule that derived it — not some unrelated finding.
+        const output = withoutCommandEcho(result.output);
+        expect(output).toContain('[1] expo-router is Expo-owned');
+        expect(output).toContain('Move it to catalog:expo');
+      },
+      10 * 60_000,
+    );
 
     // ── format:check ─────────────────────────────────────────────────────
     rows('format:check:p2').skipIf(gate.skip)(
