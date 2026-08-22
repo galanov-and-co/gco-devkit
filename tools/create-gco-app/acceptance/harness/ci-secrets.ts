@@ -144,7 +144,37 @@ export function effectivePermissions(doc: unknown, jobKey: string): unknown {
  * two different failure modes (an npm 403 vs a container-pull 403).
  */
 export function installsPrivateNpmPackages(text: string): boolean {
-  return text.includes('pnpm install');
+  return withoutYamlComments(text).includes('pnpm install');
+}
+
+/**
+ * Blank out YAML comments, preserving line structure.
+ *
+ * WITHOUT THIS THE PREDICATE ABOVE IS A SUBSTRING MATCH OVER PROSE, and it
+ * measurably reads the opposite of the truth: both
+ * `.github/workflows/gco-mobile-expo-adoptable.yml` and
+ * `.github/actions/expo-adoptable/action.yml` contain the phrase `pnpm install`
+ * exactly once each, inside a comment explaining that they run NO install and
+ * therefore need no registry credential. The notifier was classified as an
+ * installer on the strength of a sentence saying it is not one — and then
+ * required to declare a secret it must never receive, which is the wrong
+ * direction for a suite whose whole subject is keeping credential scope minimal.
+ *
+ * A `#` opens a comment at the start of a token or after whitespace, and this
+ * does not model quoting — a `#` inside a quoted scalar is treated as a comment
+ * too. That is deliberately the SAFE direction here: the predicate is looking for
+ * a literal command in a `run:` block, and no such command hides inside a quoted
+ * string carrying a `#`. Erring the other way — the old behaviour — is what
+ * over-grants.
+ */
+function withoutYamlComments(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const at = line.search(/(?:^|\s)#/);
+      return at === -1 ? line : line.slice(0, at);
+    })
+    .join('\n');
 }
 
 /**

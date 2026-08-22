@@ -76,6 +76,22 @@ export default defineConfig([
     files: ['*.config.{js,cjs,mjs}'],
   },
 
+  // 2b. Host scripts under `tools/` — today just the Expo catalog gate
+  //     (`tools/expo-catalog.mjs`), which derives catalog:expo membership from
+  //     the installed SDK and owns the 0/1/2 exit contract behind
+  //     `pnpm deps:expo-catalog:check`. These run under Node on the developer's
+  //     machine and never enter the app bundle, so they get node globals
+  //     (`process`, `__dirname`) that React Native does not have. Scoped to
+  //     `.mjs`: anything in `tools/` that is app code belongs under `src/`.
+  {
+    ...baseJsConfig,
+    files: ['tools/**/*.mjs'],
+    languageOptions: {
+      ...baseJsConfig.languageOptions,
+      globals: { ...globals.node },
+    },
+  },
+
   // 3. Shared strict type-aware TypeScript config (owns import + @typescript-eslint)
   {
     ...createTsConfig({ ...globals.browser }, import.meta.dirname),

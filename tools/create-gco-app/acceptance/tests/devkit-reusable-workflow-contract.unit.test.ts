@@ -134,11 +134,22 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // composite, so a derivation that read the reusable's own body alone would
     // miss it and the loop would never check it.
     expect(installing).toContain('gco-frontend-vrt-baselines.yml');
-    // The excluded trio, as an assertion rather than a paragraph.
+    // The excluded set, as an assertion rather than a paragraph. The three
+    // scanners delegate to a project `pnpm scan:*` script running a pinned
+    // public image, so no dependency tree is ever resolved.
+    //
+    // `gco-mobile-expo-adoptable.yml` joined them when the scaffolder started
+    // emitting a caller for it, and it is the reason the installing predicate
+    // had to stop being a bare substring match: its body and its composite
+    // action each carry the phrase `pnpm install` inside a COMMENT saying they
+    // run none, so the old predicate classified it as an installer and demanded
+    // it declare a registry secret it must never receive. Its script is
+    // dependency-free by construction — `node:` builtins plus global `fetch`.
     for (const scanner of [
       'gco-semgrep.yml',
       'gco-osv-scan.yml',
       'gco-secret-scan.yml',
+      'gco-mobile-expo-adoptable.yml',
     ]) {
       expect(emittable, `${scanner} must be reachable for its exclusion to mean ` +
         'anything').toContain(scanner);

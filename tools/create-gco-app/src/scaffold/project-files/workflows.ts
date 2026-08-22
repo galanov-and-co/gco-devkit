@@ -62,6 +62,15 @@ function shouldRenderCommonWorkflow(
   if (fileName === 'openapi-ci.yml.eta') {
     return hasComponent(components, 'go') || hasComponent(components, 'worker');
   }
+  // The adoptable-SDK notifier. It reads the workspace-level `catalogs.expo`
+  // block, which only exists when there is a mobile app — and it belongs in
+  // `common/` rather than `mobile/` precisely because that block is
+  // workspace-level: `mobile/` renders once per component, so every copy would
+  // read the same catalog and reconcile the same sticky issue, giving N
+  // identical issues or N racing writers on one.
+  if (fileName === 'expo-adoptable.yml.eta') {
+    return hasComponent(components, 'mobile');
+  }
   return true;
 }
 

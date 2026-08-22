@@ -226,28 +226,30 @@ describe('the rule end to end, on a real tree', () => {
   });
 });
 
-describe('registration — DEFERRED, deliberately, and asserted so it cannot rot', () => {
-  it('is NOT yet in the runner, because the caller it requires cannot exist yet', async () => {
-    // THE ORDERING CONSTRAINT, ASSERTED RATHER THAN COMMENTED. This rule errors on any
-    // repository whose workspace pins `expo` in a named catalog with no scheduled caller
-    // of `gco-mobile-expo-adoptable.yml` — and EVERY scaffold `create-gco-app` emits with
-    // a mobile component is in that state until the caller template ships. Registering it
-    // now turns devkit's own acceptance suite red on a scaffold that has done nothing
-    // wrong (observed: `t3-root-checks > gco-doctor — PASSES once placeholders are
-    // replaced`).
+describe('registration — live, and asserted so the deferral cannot come back', () => {
+  it('IS in the runner, now that the scheduled caller it requires ships with the scaffold', async () => {
+    // THE ORDERING CONSTRAINT, AND ITS DISCHARGE, ASSERTED RATHER THAN COMMENTED. This
+    // rule errors on any repository whose workspace pins `expo` in a named catalog with
+    // no scheduled caller of `gco-mobile-expo-adoptable.yml`, and EVERY scaffold
+    // `create-gco-app` emitted with a mobile component was in that state until the
+    // caller template shipped. Registering it before that turned devkit's own acceptance
+    // suite red on a scaffold that had done nothing wrong (observed: `t3-root-checks >
+    // gco-doctor — PASSES once placeholders are replaced`).
     //
-    // It costs nothing to wait: gco-doctor reaches consumers only through a release, and
-    // H1's release is already scheduled for the batch that lands AFTER the caller
-    // template. When that template lands, add `expoNotifierRule` to `rules[]` and INVERT
-    // this assertion to `toContain` in the same change.
+    // This assertion was `not.toContain` for exactly as long as that held. The caller
+    // template now ships in `templates/.github/workflows/common/expo-adoptable.yml.eta`,
+    // gated on a mobile component, so the precondition is met and the rule runs. Inverted
+    // in the same change that emitted the caller — a test asserting the absence of
+    // something you just added is a failing test, not a stale one.
     const { rules } = await import('../src/runner.js');
-    expect(rules.map((rule) => rule.name)).not.toContain('expo-notifier');
+    expect(rules.map((rule) => rule.name)).toContain('expo-notifier');
   });
 
   it('is nonetheless a complete, runnable rule — not a stub parked behind the deferral', () => {
-    // The deferral must be about WHEN it runs, never about whether it works. Everything
-    // above this describe block exercises the real implementation; this pins the shape
-    // the runner will accept the day the registration flips.
+    // The deferral was always about WHEN it runs, never about whether it works.
+    // Everything above this describe block exercises the real implementation; this pins
+    // the shape the runner accepts, which is what made flipping the registration a
+    // one-line change rather than a rewrite.
     expect(expoNotifierRule.name).toBe('expo-notifier');
     expect(typeof expoNotifierRule.run).toBe('function');
   });

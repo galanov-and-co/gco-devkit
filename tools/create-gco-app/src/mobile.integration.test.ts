@@ -303,84 +303,63 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['expo']?.['react-native-svg']).toBeTruthy();
   });
 
-  it('exempts ONLY the Expo-coupled catalog from the maturity gate', async () => {
+  it('gates the WHOLE tree — the exemption list is the first-party scope alone', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAge?: number;
       minimumReleaseAgeExclude?: string[];
       catalogs?: Record<string, Record<string, string>>;
     };
-    // The real 7-day supply-chain gate is KEPT — the fix narrows what is
-    // exempt, it does not relax the gate.
+    // The 7-day supply-chain gate, in the integer-minutes form. pnpm accepts
+    // duration STRINGS too and they are not equivalent to each other: "7 days"
+    // is honoured while "10 years" is SILENTLY IGNORED and the gate goes off
+    // entirely. Only the integer form is safe, so only the integer form ships.
     expect(ws.minimumReleaseAge).toBe(10080);
 
+    // WRITTEN OUT, NOT DERIVED. The predecessor of this assertion compared the
+    // rendered list against `getDependencySources().expoCoupledExemptions` — the
+    // same value the template rendered from — so it tracked the derivation
+    // instead of judging it, and would have stayed green through any change to
+    // what the derivation emits. The list is one line now, which is precisely
+    // when a literal is affordable and a derived expectation is indefensible.
+    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*']);
+
+    // The Expo family is GATED, not exempt. This is the whole change: the
+    // publisher globs and exact names that used to sit here are gone, and an SDK
+    // is adopted only once it is >= 8 days old — at which point its blessed
+    // closure is mature and needs no exemption at all. Named individually so the
+    // failure says which one came back rather than only that the list grew.
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // Emitted list == the first-party wildcard + the source-derived exemption
-    // set, verbatim. Drift-free: an Expo SDK bump regenerates the exemption, so
-    // this assertion never goes stale on a version bump.
-    const exemptions = (await getDependencySources()).expoCoupledExemptions;
-    expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
-
-    // Containment invariant #1: the ONLY wildcards are first-party publisher
-    // namespaces — the locked npm org SCOPES `@galanov-and-co/*` (ours),
-    // `@expo/*` and `@react-native/*` (registry-enforced; only the org's own
-    // members can publish into them), plus Expo's `expo-*` module prefix. The
-    // community-open `react-native-*` PREFIX is deliberately NOT here: a scope
-    // is not a prefix, and globbing that one would exempt a community
-    // react-native-<x> an app adds later.
-    expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
+    for (const gone of [
       '@expo/*',
-      '@galanov-and-co/*',
       '@react-native/*',
+      'expo',
       'expo-*',
-    ]);
-    expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
-      'react-native-*',
-    );
-
-    // Containment invariant #2: the gated tooling/test packages that sit in
-    // catalog:mobile are NOT exempt — they keep the maturity buffer.
-    for (const gated of [
-      'eslint',
-      'jest',
-      '@types/jest',
-      '@types/react',
-      '@testing-library/react-native',
-      'react-test-renderer',
+      'react-native',
+      'react-native-reanimated',
+      'react-native-safe-area-context',
+      'react-native-screens',
+      'react-native-svg',
+      'react-native-web',
+      'react-native-worklets',
+      '@sentry/react-native',
+      'babel-preset-expo',
+      'eslint-config-expo',
+      'jest-expo',
     ]) {
-      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+      expect(exclude, `${gone} must be GATED, not exempt`).not.toContain(gone);
     }
+    // And no wildcard beyond the first-party scope, whatever its spelling — a
+    // per-name check cannot see a newly invented glob.
+    expect(exclude.filter((entry) => entry.includes('*'))).toEqual(['@galanov-and-co/*']);
 
-    // Containment invariant #3: react/react-dom are Expo-coupled but ALSO in the
-    // default catalog; pnpm's exclude is global by package name, so exempting
-    // them would strip the buffer from the default catalog's copy. They must NOT
-    // be exempt (they are exact-pinned, so this is a no-op for the mobile app).
-    for (const shared of ['react', 'react-dom']) {
-      expect(exclude, `${shared} must stay gated (shared with default catalog)`).not.toContain(
-        shared,
-      );
-    }
-
-    // Spot-check the exemption shape: the Expo publisher globs + EXACT names for
-    // the coupled packages outside those namespaces. expo-* satellites (e.g.
-    // expo-router) ride the glob, not a literal entry.
-    for (const name of ['expo', '@expo/*', 'expo-*', 'react-native', 'jest-expo', '@sentry/react-native']) {
-      expect(exclude, `${name} must be exempt`).toContain(name);
-    }
-    expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
-
-    // The `expo` pin the scaffolded app receives is EXACT, never a range — and
-    // the exemption above is why an exact pin on a days-old SDK still installs.
-    //
-    // This assertion was the inverse until the tilde's cost came due. Letting
-    // `expo` float was meant to keep patch currency for expo-doctor, but
-    // expo-doctor compares the natives against the INSTALLED expo's
-    // bundledNativeModules.json: the parent reached a patch that blessed
-    // different natives than the ones pinned beside it (57.0.8 moved
-    // react-native-screens; 57.0.9 moved react-native, -reanimated, -worklets)
-    // and a fresh scaffold reported 19/20 checks, exit 1. Patch currency for the
-    // SDK is now a deliberate bump, verified by `bundled-natives.test.ts`, which
-    // holds every native pin to what this exact SDK blesses.
+    // The `expo` pin the scaffolded app receives is EXACT, never a range. A
+    // range lets the SDK reach a patch that blesses natives other than the ones
+    // pinned beside it, and `expo-doctor` goes red with no catalog edit — 57.0.8
+    // moved react-native-screens; 57.0.9 moved react-native, -reanimated and
+    // -worklets, and a fresh scaffold reported 19/20 checks, exit 1. An exact
+    // pin used to need the exemption above to install at all; under the >= 8-day
+    // adoption rule it does not.
     expect(
       ws.catalogs?.['expo']?.['expo'],
       'the scaffolded expo pin must be exact — a range lets the SDK outrun the natives pinned with it',
@@ -539,22 +518,20 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['mobile']?.['i18next']).toBeUndefined();
   });
 
-  it('exempts expo-localization from the maturity gate via the glob, not a literal', async () => {
+  it('gates expo-localization and the JS message runtime alike', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAgeExclude?: string[];
     };
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // `expo-*` is a first-party publisher glob already in the derivation, so a
-    // hand-added literal would be a second, drifting source of truth — and the
-    // one that stops regenerating when the SDK moves.
-    expect(exclude).toContain('expo-*');
-    expect(exclude, 'expo-localization rides the expo-* glob').not.toContain(
-      'expo-localization',
-    );
-    // The JS runtime keeps the buffer: it is not Expo-coupled.
-    for (const gated of ['i18next', 'react-i18next']) {
-      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    // This assertion used to say the opposite: `expo-localization` rode the
+    // `expo-*` publisher glob out of the maturity gate, and the glob's existence
+    // was the thing under test. There is no glob now. The i18n stack — the
+    // Expo-published half and the plain-JS half — is gated exactly like the rest
+    // of the tree, which is what makes the buffer mean anything.
+    expect(exclude, 'the expo-* publisher glob is gone').not.toContain('expo-*');
+    for (const gated of ['expo-localization', 'i18next', 'react-i18next']) {
+      expect(exclude, `${gated} must be gated`).not.toContain(gated);
     }
   });
 

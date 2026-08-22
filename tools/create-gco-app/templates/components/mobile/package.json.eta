@@ -17,7 +17,8 @@
     "test:unit": "jest --config jest.unit.config.js --coverage",
     "test:integration": "jest --config jest.integration.config.js --passWithNoTests",
     "test:e2e": "maestro test .maestro",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration"
+    "deps:expo-catalog:check": "node tools/expo-catalog.mjs",
+    "quality:local": "pnpm deps:expo-catalog:check && pnpm format:check && pnpm lint:all && pnpm test:unit && pnpm test:integration"
   },
   "dependencies": {
     "@expo/html-elements": "catalog:expo",
