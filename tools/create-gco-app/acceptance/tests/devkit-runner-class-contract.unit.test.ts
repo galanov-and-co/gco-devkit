@@ -40,7 +40,7 @@ const WORKFLOW_TEMPLATES = path.join(
   "workflows",
 );
 
-/** All 32 fleet-routable jobs from target-runner-topology.md. */
+/** All 33 fleet-routable jobs from target-runner-topology.md. */
 const FLEET_ROUTE_CONTRACT = new Map<string, RunnerRoute>([
   ["gco-secret-scan.yml#secret-scan", "LIGHT"],
   ["gco-osv-scan.yml#osv-scan", "LIGHT"],
@@ -72,6 +72,7 @@ const FLEET_ROUTE_CONTRACT = new Map<string, RunnerRoute>([
   ["gco-go-ci.yml#docker-build", "GENERAL"],
   ["devkit-ci.yml#ci", "GENERAL"],
   ["devkit-ci.yml#renovate-config", "LIGHT"],
+  ["devkit-ci.yml#expo-doctor-canary", "GENERAL"],
   ["gco-infra/.github/workflows/ci.yml#quality", "LIGHT"],
   ["gco-iam/.github/workflows/utils-ci.yml#quality", "GENERAL"],
 ]);
@@ -220,12 +221,12 @@ async function observedLocalRoutings(): Promise<{
 }
 
 describe("DA-12 reusable-owned routing — exact positive contract", () => {
-  it("pins the complete 32-job fleet map and re-derives all 30 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(32);
+  it("pins the complete 33-job fleet map and re-derives all 31 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(33);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(30);
+    expect(expectedLocal.size).toBe(31);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();

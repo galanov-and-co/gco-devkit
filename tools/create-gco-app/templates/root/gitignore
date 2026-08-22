@@ -43,3 +43,11 @@ osv-scan.log
 # Go
 coverage.out
 bin/
+
+# `check-stale-overrides` probe backups. `pnpm deps:overrides:check` proves an override
+# load-bearing by removing it and re-resolving, so it copies pnpm-workspace.yaml and the
+# lockfiles aside first and restores them afterwards. A normal run — or a SIGINT/SIGTERM,
+# which it handles — removes them. Nothing but a SIGKILL leaves one behind, and then it is
+# the recovery copy of a file stripped of every justification comment: ignored so it is
+# never committed, kept on disk so it can be restored by hand.
+*.override-check-backup

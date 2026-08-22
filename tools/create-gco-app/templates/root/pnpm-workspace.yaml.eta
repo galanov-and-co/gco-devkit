@@ -68,13 +68,22 @@ strictPeerDependencies: true
 # Native native builds unconditionally — so it is inert, not wrong, in a project
 # with no mobile app.
 #
-# NOTHING RETIRES THESE AUTOMATICALLY TODAY. `pnpm deps:overrides:check` does not
-# reach them: `check-stale-overrides` reads the root package.json's
-# `pnpm.overrides` and only the `>=x.y.z` specifiers there, and it opens neither
-# this file nor a `peerDependencyRules` block anywhere. So each RETIRE line below
-# is a condition a human checks, not one a gate enforces. Widening that checker
-# to cover this file is https://github.com/galanov-and-co/gco-devkit/issues/191;
-# until it lands, re-read these entries whenever the packages they name publish.
+# `pnpm deps:overrides:check` NOW REACHES THESE, and reports one that suppresses
+# nothing. `check-stale-overrides` reads THIS file — the `overrides` block above
+# and the `allowedVersions` entries below — through a YAML document parser, so
+# `--apply` removes a stale entry without destroying the RETIRE comment beside it
+# (gco-devkit#191).
+#
+# THE `allowedVersions` HALF IS JUDGED ONLY WHILE `strictPeerDependencies: true`
+# IS SET IN THIS FILE, and that condition is not a detail. With the flag off an
+# unmet peer is a warning, so removing an allowance can never fail resolution and
+# every entry below would report stale. When the half is skipped the checker says
+# so in its output and names the entries it left unjudged — a skipped check is
+# visible, never silent.
+#
+# Each RETIRE line stays, because the checker answers "does this still suppress
+# something today", which is a narrower question than "is the upstream constraint
+# the entry names still true".
 peerDependencyRules:
   allowedVersions:
 <% for (const allowance of it.dependencies.peerAllowances) { -%>

@@ -230,6 +230,13 @@ const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   // Metro against the SHARED scaffold — yet the run emits no such file, so it
   // stays protected. Do not downgrade this to "no check runs Metro": one does.
   'src/uniwind-types.d.ts',
+  // `deps:overrides:check` DOES write these — `check-stale-overrides` copies
+  // pnpm-workspace.yaml and the lockfiles aside before its probe — but only
+  // inside the probe window, and it removes them again on every exit path,
+  // signals included. One that OUTLIVES the check means the checker died
+  // mid-probe and the tree may be sitting on the stripped copy, which is
+  // exactly what a full run should go red on. Protected deliberately.
+  '*.override-check-backup',
 ]);
 
 /** Read every `gitignore` the templates ship, as (file, entry) pairs. */

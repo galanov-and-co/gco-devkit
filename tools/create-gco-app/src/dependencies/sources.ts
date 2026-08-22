@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
-import { deriveExpoCoupledExemptions } from './expo-coupled.js';
 import { COREPACK_VERSION } from './toolchain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,17 +47,21 @@ export interface GoRequire {
  * — that is the measured result, not an aspiration: the Expo family, fully
  * gated under the split catalogs, is peer-clean in both trees.
  *
- * THE `expiry` FIELD IS CHECKED BY A HUMAN, NOT BY A GATE, and saying otherwise
- * was this docblock's own error. `pnpm deps:overrides:check` does not read these
- * at all: `check-stale-overrides` reads the ROOT `package.json`'s
- * `pnpm.overrides` and only the `>=x.y.z` specifiers there, and it opens neither
- * `pnpm-workspace.yaml` nor any `peerDependencyRules` block. So an allowance
- * whose upstream constraint has been fixed will sit here indefinitely with
- * nothing to notice. Widening that checker to cover the workspace file and
- * `allowedVersions` is
- * {@link https://github.com/galanov-and-co/gco-devkit/issues/191 gco-devkit#191};
- * until it lands, these entries are re-read by hand whenever the packages they
- * name publish.
+ * THE `expiry` FIELD IS STILL CHECKED BY A HUMAN — but it is no longer the ONLY
+ * thing watching these entries, and this docblock said otherwise for as long as
+ * that was true. `check-stale-overrides` now reads the emitted
+ * `pnpm-workspace.yaml` — the `overrides` block and the `allowedVersions`
+ * entries alike — and reports any entry a scrubbed re-resolution shows to be
+ * suppressing nothing (gco-devkit#191). It judges the `allowedVersions` half only
+ * while `strictPeerDependencies: true` is set in the same file, because with the
+ * flag off removing an allowance can never fail resolution and every entry would
+ * report stale; when it skips that half it says so and names what it left
+ * unjudged.
+ *
+ * The two questions are different, which is why `expiry` survives: the checker
+ * asks "does this suppress something today", and `expiry` records the upstream
+ * fact whose change makes the entry unnecessary. An entry can still be
+ * load-bearing while its recorded expiry has already come true.
  *
  * `mobileOnly` RECORDS which allowance the mobile component adds; it does NOT
  * gate emission, and it cannot. `pnpm-workspace.yaml` is rendered by
@@ -150,29 +153,6 @@ export interface TemplateDependencies {
    */
   catalogs: Record<string, Record<string, string>>;
   /**
-   * The Expo-coupled exemptions emitted into the generated app's
-   * `minimumReleaseAgeExclude` (alongside the first-party `@galanov-and-co/*`
-   * template literal): the fixed Expo publisher-namespace globs (`@expo/*`,
-   * `expo`, `expo-*`, which cover `expo` and its transitive closure) plus EXACT
-   * catalog:mobile names for the Expo-coupled packages outside those namespaces
-   * (the React-Native family, `@sentry/react-native`, `*-expo` tooling). Derived
-   * from the catalogs so an SDK bump regenerates it with no manual edits — see
-   * `deriveExpoCoupledExemptions`. The community-open `react-native-*` prefix is
-   * never globbed, and keys shared with the default `catalog:` (`react` /
-   * `react-dom`) are omitted, so the whole default catalog and any community /
-   * app-added package keep the maturity buffer.
-   *
-   * RENDER-ORPHANED, DELIBERATELY, AND AWAITING DELETION. Nothing consumes this
-   * any more: `templates/root/pnpm-workspace.yaml.eta` no longer emits it, so a
-   * scaffolded app's `minimumReleaseAgeExclude` carries the first-party scope
-   * alone and the whole Expo family is gated like everything else. The field,
-   * `expo-coupled.ts` and `expo-coupled.test.ts` are retired together by step
-   * 2.1 of the Expo-maturity-gate plan's batch 3; they are left in place here
-   * only so that removal stays one reviewable change. Do not build anything new
-   * on it.
-   */
-  expoCoupledExemptions: string[];
-  /**
    * `peerDependencyRules.allowedVersions` entries emitted into the generated
    * workspace beside `strictPeerDependencies: true`. See {@link PEER_ALLOWANCES}
    * for why each one exists and what retires it.
@@ -249,14 +229,6 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
   return {
     catalog,
     catalogs,
-    // Minimal retarget for the catalog split: the derivation classifies over the
-    // mobile importer's named-catalog keys, which now live in two catalogs
-    // rather than one. Merging them reproduces the pre-split input set exactly.
-    // Not worth improving — batch 3 deletes the whole derivation.
-    expoCoupledExemptions: deriveExpoCoupledExemptions(
-      { ...catalogs['expo'], ...catalogs['mobile'] },
-      catalog,
-    ),
     peerAllowances: [...PEER_ALLOWANCES],
     corepackVersion: COREPACK_VERSION,
     go,
