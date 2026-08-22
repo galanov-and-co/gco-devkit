@@ -135,31 +135,6 @@ jobs:
           fi
           cd / && rm -rf "$probe"
 
-      # TEMPORARY, AND ITS REMOVAL CONDITION IS #304 BEING CLOSED WITH A MECHANISM.
-      #
-      # The 401 this PR fixes was intermittent on one runner — 04:38 OK, 04:50 401,
-      # 05:01 OK, 12:36 401 — with an identical 74-byte /root/.npmrc written by the job
-      # itself each time. Something removed it between the auth step and the nested
-      # install, and no per-job hook can do that (the job-started hook runs before the
-      # write, the job-completed hook after the read). This measures that directly.
-      #
-      # THE CANARY CARRIES NO CREDENTIAL. It is a comment line: /root/.npmrc is swept by
-      # path, not by content, so a comment detects the sweep exactly as a token would and
-      # leaks nothing if it survives. Never put the real credential here — that is the
-      # exposure this whole change is moving away from.
-      #
-      # Read the pair of reports together:
-      #   canary gone, userconfig intact -> host hygiene deletes /root/.npmrc mid-job,
-      #                                     and moving the credential is the right fix.
-      #   both intact                     -> the deleter is something else; #304's
-      #                                     mechanism is still open, do not close it.
-      # Byte counts only. Never the contents of either file.
-      - name: Credential-liveness canary (write)
-        run: |
-          printf '# gco-devkit#304 canary — no credential here. Written %s by run %s.\n' \
-            "$(date -u +%FT%TZ)" "${GITHUB_RUN_ID}" > "$HOME/.npmrc"
-          echo "canary written to $HOME/.npmrc"
-
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the
       # scaffolder tests' `go mod tidy` never triggers a slow GOTOOLCHAIN
@@ -211,34 +186,8 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
-      - name: Credential liveness (before tests)
-        if: always()
-        run: |
-          for f in "$HOME/.npmrc" "${NPM_CONFIG_USERCONFIG:-<unset>}"; do
-            if [ "$f" = "<unset>" ]; then
-              echo "gco-304: NPM_CONFIG_USERCONFIG is unset"
-            elif [ -e "$f" ]; then
-              echo "gco-304: path=$f present=yes bytes=$(wc -c < "$f" | tr -d ' ') lines=$(wc -l < "$f" | tr -d ' ')"
-            else
-              echo "gco-304: path=$f present=NO"
-            fi
-          done
-
       - name: Run tests (if test scripts exist)
         run: pnpm -r --if-present run test
-
-      - name: Credential liveness (after tests)
-        if: always()
-        run: |
-          for f in "$HOME/.npmrc" "${NPM_CONFIG_USERCONFIG:-<unset>}"; do
-            if [ "$f" = "<unset>" ]; then
-              echo "gco-304: NPM_CONFIG_USERCONFIG is unset"
-            elif [ -e "$f" ]; then
-              echo "gco-304: path=$f present=yes bytes=$(wc -c < "$f" | tr -d ' ') lines=$(wc -l < "$f" | tr -d ' ')"
-            else
-              echo "gco-304: path=$f present=NO"
-            fi
-          done
 
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
