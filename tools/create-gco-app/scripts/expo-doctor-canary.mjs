@@ -60,7 +60,7 @@
  * them read as "the doctor's semantics changed".
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
@@ -127,16 +127,57 @@ function findMobileDir(project) {
   return apps[0];
 }
 
-/** Node's `node_modules` walk upward from `fromDir` — the same one the catalog engine uses. */
-function resolvePackageJson(name, fromDir) {
+/**
+ * Node's `node_modules` walk upward from `fromDir`, BOUNDED AT `projectRoot`.
+ *
+ * The bound is not tidiness. This walk picks the file the canary then MUTATES,
+ * and an unbounded one does not stop at the scaffold: run from a temp dir nested
+ * anywhere inside a checkout, it will happily resolve `expo` out of an ancestor's
+ * `node_modules` and the canary will rewrite a package manifest in a tree nobody
+ * asked it to touch. Under CI that ancestor is the devkit checkout itself.
+ *
+ * Stops after checking `projectRoot` — which must be checked, since a pnpm
+ * workspace hoists to exactly there — and never one directory above it.
+ */
+function resolvePackageJson(name, fromDir, projectRoot) {
+  const inside = path.relative(projectRoot, fromDir);
+  if (inside.startsWith('..') || path.isAbsolute(inside)) {
+    throw new DidNotRun(
+      `${fromDir} is not inside ${projectRoot}; refusing to resolve — and later mutate — ` +
+        'a manifest outside the project under test.',
+    );
+  }
+
   let dir = fromDir;
   for (;;) {
     const candidate = path.join(dir, 'node_modules', name, 'package.json');
     if (existsSync(candidate)) return candidate;
+    // The boundary. `path.dirname('/')` is `/`, so the second guard is only a
+    // belt for a projectRoot that is somehow not an ancestor after all.
+    if (dir === projectRoot) return null;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
+}
+
+/**
+ * A last check before anything is written: the file the canary is about to
+ * mutate must REALLY live inside the project. pnpm links `node_modules/<name>`
+ * into a store, so the path that passed the walk above can still point somewhere
+ * else once the symlinks are followed.
+ */
+function assertInsideProject(manifest, projectRoot) {
+  const real = realpathSync(manifest);
+  const root = realpathSync(projectRoot);
+  const inside = path.relative(root, real);
+  if (inside.startsWith('..') || path.isAbsolute(inside)) {
+    throw new DidNotRun(
+      `${manifest} resolves to ${real}, which is outside ${root}. The canary mutates the file ` +
+        'it picks, so it will not pick one it cannot also guarantee it is restoring.',
+    );
+  }
+  return manifest;
 }
 
 /**
@@ -147,8 +188,8 @@ function resolvePackageJson(name, fromDir) {
  * anything else would prove nothing and read as "the semantics changed" the
  * first time the tree shifted.
  */
-function pickSubject(mobileDir) {
-  const expoPkgPath = resolvePackageJson('expo', mobileDir);
+function pickSubject(mobileDir, projectRoot) {
+  const expoPkgPath = resolvePackageJson('expo', mobileDir, projectRoot);
   if (expoPkgPath === null) {
     throw new DidNotRun(
       `\`expo\` is not installed under ${mobileDir} — run \`pnpm install\` before the canary.`,
@@ -160,8 +201,9 @@ function pickSubject(mobileDir) {
   }
   const blessed = Object.keys(readJson(bundledPath)).sort();
   for (const name of blessed) {
-    const manifest = resolvePackageJson(name, mobileDir);
+    const manifest = resolvePackageJson(name, mobileDir, projectRoot);
     if (manifest === null) continue;
+    assertInsideProject(manifest, projectRoot);
     return { name, manifest, expoVersion: readJson(expoPkgPath).version };
   }
   throw new DidNotRun(
@@ -193,7 +235,7 @@ function runDoctor(mobileDir) {
 function main() {
   const { project } = parseArgs(process.argv.slice(2));
   const mobileDir = findMobileDir(project);
-  const subject = pickSubject(mobileDir);
+  const subject = pickSubject(mobileDir, project);
 
   say(`canary: expo@${subject.expoVersion} in ${mobileDir}`);
   say(`canary: subject ${subject.name} (${path.relative(project, subject.manifest)})`);
@@ -284,5 +326,18 @@ try {
     process.stderr.write(`expo-doctor-canary: DID NOT RUN — ${error.message}\n`);
     process.exit(2);
   }
-  throw error;
+  // EVERY other throw is also a could-not-run, and it must not be allowed to
+  // exit 1. In this canary's contract 1 means "the semantics CHANGED" — the one
+  // signal that says an expo-doctor release stopped grading native drift. A
+  // rethrow here exits 1 by Node's default, so an ENOENT, a JSON parse error or
+  // a typo in this file would raise that alarm and send someone hunting an
+  // upstream regression that never happened. `security-scanning.md` §1: 0 pass,
+  // 1 fail, 2 COULD NOT RUN. The stack still prints; only the code changes.
+  process.stderr.write(
+    'expo-doctor-canary: DID NOT RUN — unexpected error, which is a could-not-run and NOT a ' +
+      'semantics change:\n' +
+      (error instanceof Error ? (error.stack ?? error.message) : String(error)) +
+      '\n',
+  );
+  process.exit(2);
 }
