@@ -5,11 +5,14 @@ import type { Component } from '../engine/template.js';
  * THE NOTIFIER'S CALLER.
  *
  * `catalog:expo` and `catalog:mobile` exist to serve a mobile component and
- * nothing else — no other template references either (`templates/` grep: the
- * only non-mobile mentions are this file's rendered output and the notifier
- * workflow that reads it). A project with no Expo has no business carrying a
- * 24-entry Expo catalog in its data model, so the emission is derived from the
- * components rather than emitted unconditionally and explained away as inert.
+ * nothing else: no template outside `components/mobile/` consumes either as a
+ * DEPENDENCY SPEC. The other mentions under `templates/` all reason ABOUT the
+ * catalog rather than resolving from it — this file's own rendered output, the
+ * notifier workflow that reads the pin, and `root/renovate.json`, which freezes
+ * `pnpm.catalog.expo` so no bot moves a row there. A project with no Expo has no
+ * business carrying a 24-entry Expo catalog in its data model, so the emission is
+ * derived from the components rather than emitted unconditionally and explained
+ * away as inert.
  *
  * THE INVARIANT, AND WHY IT IS ONE FUNCTION RATHER THAN TWO AGREEING CONDITIONS.
  * `gco-doctor`'s `expo-notifier` rule (H1) requires that a workspace declaring a
