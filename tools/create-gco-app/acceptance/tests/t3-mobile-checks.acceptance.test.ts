@@ -142,6 +142,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countEslintFiles,
   countTotalTests,
+  extractJson,
   loadSharedScaffolds,
   mobileDir,
   mutations,
@@ -501,9 +502,22 @@ function mobileChecks(
             timeout: 10 * 60_000,
           },
         );
+        // THE MESSAGE READS `stderr`, NOT `output`, AND THAT IS THE WHOLE POINT OF
+        // THE COMMENT ABOVE. Under `--json` the coverage report is a single
+        // multi-hundred-kilobyte line on stdout, so tailing the COMBINED stream
+        // printed 3000 characters of `statementMap` and nothing else — a failure
+        // report in which the failure does not appear. The human summary, the suite
+        // names, and the assertion diffs are all on stderr; `numFailedTests` from the
+        // JSON names how many to look for.
+        const report = extractJson(result.stdout);
+        const failedCount =
+          report && typeof report === 'object' && 'numFailedTests' in report
+            ? String(report.numFailedTests)
+            : 'unknown';
         expect(
           result.exitCode,
-          `mobile ${name} test:unit failed:\n` + result.output.slice(-3000),
+          `mobile ${name} test:unit failed (numFailedTests=${failedCount}); stderr tail:\n` +
+            result.stderr.slice(-4000),
         ).toBe(0);
         expect(
           countTotalTests(result),

@@ -710,10 +710,10 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     // Treating a column-0 comment as the block's end would therefore TRUNCATE the
     // catalog silently; skipping it leaves the block's extent depending on a line
     // whose column carries no meaning. So it is remembered, and content after one
-    // raises: nothing is read past it and nothing is dropped behind it. Comments
-    // that are indented — including the two-space `catalog:mobile` banner that
-    // follows this block — keep being skipped, and the four-space test below is
-    // what actually bounds `catalogs.expo`.
+    // raises: nothing is read past it and nothing is dropped behind it. Indented
+    // comments keep being skipped wherever they sit, and the four-space test
+    // below is what actually bounds `catalogs.expo` — the two-space `mobile:`
+    // key that follows it ends the block on indentation, not on a comment.
     if (!/^[ \t]/.test(line)) {
       if (!comment) break;
       dedentedComment = line;
@@ -735,16 +735,38 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     // failing with a message that read like a security violation. Anything that
     // is not one of these shapes RAISES rather than being skipped — an entry a
     // reader cannot resolve is a failure of the run, never a smaller scope.
-    const match = /^ {4}'?([^':]+)'?:\s*(?:'([^']*)'|"([^"]*)"|([^\s#]+))(?:\s+#.*)?\s*$/.exec(
-      line,
-    );
+    //
+    // THE KEY IS READ WITH THE SAME THREE ALTERNATIVES AS THE VALUE — single-quoted,
+    // double-quoted, bare — and the symmetry is not tidiness. The first shape this
+    // reader shipped with was `'?([^':]+)'?`, which excluded `'` from the key body but
+    // not `"`, so a double-quoted key was captured WITH ITS QUOTES: `"@sentry/react-native"`
+    // became a four-character-longer name that matched nothing. Both quote styles are
+    // ordinary YAML and pnpm reads them identically, and any tool that rewrites this file
+    // through a YAML serialiser emits the double-quoted form — so the asymmetry turned a
+    // byte-for-byte equivalent workspace into two spurious findings naming packages that
+    // were declared correctly all along. It errs loud rather than silent (a mangled key
+    // misses no entry; it adds a phantom one), but a gate that fails on valid input is a
+    // gate teams learn to override.
+    //
+    // THE BARE ALTERNATIVES REFUSE TO BEGIN OR END ON A QUOTE, which is what makes an
+    // unterminated quote a could-not-run instead of a guess. Written as a plain
+    // `[^\s#]+`, the bare branch is a silent catch-all for every quoted shape that
+    // failed to close: `'~7.11.0` (no closing quote) does not match the quoted branch,
+    // falls through to bare, and is captured verbatim WITH the stray quote — a value no
+    // catalog ever held, read without a word of complaint. Same fail-closed reading the
+    // root maturity-gate guard's `stripInlineComment` takes: a row whose quoting cannot
+    // be resolved stops the run rather than resolving to something plausible.
+    const match =
+      /^ {4}(?:'([^']+)'|"([^"]+)"|([^\s:'"#]+))\s*:\s*(?:'([^']*)'|"([^"]*)"|([^\s#'"](?:[^\s#]*[^\s#'"])?))(?:\s+#.*)?\s*$/.exec(
+        line,
+      );
     if (match === null) {
       throw new GateDidNotRun(
         `${workspaceFile}:${String(index + 1)} is inside catalogs.expo but does not read as ` +
           `\`  key: value\`: ${line} — the gate did not run rather than skipping a row.`,
       );
     }
-    entries[match[1]] = match[2] ?? match[3] ?? match[4];
+    entries[match[1] ?? match[2] ?? match[3]] = match[4] ?? match[5] ?? match[6];
   }
   if (Object.keys(entries).length === 0) {
     throw new GateDidNotRun(

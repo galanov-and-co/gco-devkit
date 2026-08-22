@@ -92,17 +92,31 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
   });
 
   // ── deps:maturity-gate:check ───────────────────────────────────────────
+  //
+  // BOTH PHASES RUN ON A COPY, and the reason is a fixture artefact rather than a
+  // property of the check. `relaxMaturityGate` rewrites every throwaway scaffold's
+  // `minimumReleaseAge` to 0 so the suite can install packages published minutes ago;
+  // this check grades exactly that value, so against the scaffold as built it reports
+  // the harness's own doing. `restoreShippedMaturityGate` puts the shipped 10080 back,
+  // and the rows then grade the template rather than the harness.
   it.skipIf(gate.skip)(
     `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [Phase 2]`,
     async () => {
-      const result = await runCommand(
-        'pnpm',
-        ['run', 'deps:maturity-gate:check'],
-        { cwd: scaffold.projectDir, timeout: 2 * 60_000 },
+      const result = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          await mutations.restoreShippedMaturityGate(copy);
+          return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
+            cwd: copy,
+            timeout: 2 * 60_000,
+          });
+        },
+        // The guard reads one YAML file and installs nothing.
+        { excludeNodeModules: true },
       );
       expect(
         result.exitCode,
-        `deps:maturity-gate:check failed on a clean scaffold:\n${result.output.slice(-2000)}`,
+        `deps:maturity-gate:check failed on the shipped policy:\n${result.output.slice(-2000)}`,
       ).toBe(0);
       // §6.4 — exit 0 is not the proof. The check reports the age it read and
       // the entries it graded, and both numbers are asserted rather than the
@@ -117,7 +131,7 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       expect(output).toContain('maturity gate armed at 10080 min');
       expect(output).toContain('carries exactly 1 permitted entry: @galanov-and-co/*');
     },
-    4 * 60_000,
+    6 * 60_000,
   );
 
   it.skipIf(gate.skip)(
@@ -128,16 +142,22 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       // float to releases published hours earlier and, ultimately, stop being
       // installable at all. `@expo/*` is the entry that used to be emitted here,
       // so it is the entry a regression re-adds.
-      const result = await negativeCheck(
-        scaffold,
-        {
-          id: 'root:deps:maturity-gate:check',
-          name: 'deps:maturity-gate:check',
-          timeout: 2 * 60_000,
-          // The guard reads one YAML file and installs nothing.
-          excludeNodeModules: true,
+      const result = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          // The harness's relaxation goes first: the guard checks the floor BEFORE
+          // it reads the exemption list, so on the relaxed fixture it would exit 1
+          // on `minimumReleaseAge is 0` and never reach the entry this row injects
+          // — a green row proving the wrong failure.
+          await mutations.restoreShippedMaturityGate(copy);
+          await mutations.mutateMaturityGateExemption(copy);
+          return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
+            cwd: copy,
+            timeout: 2 * 60_000,
+          });
         },
-        mutations.mutateMaturityGateExemption,
+        // The guard reads one YAML file and installs nothing.
+        { excludeNodeModules: true },
       );
       // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
       // (unreadable file, duplicated key, malformed scalar), and a copy that
