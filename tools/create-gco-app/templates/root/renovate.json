@@ -1,4 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"]
+  "extends": [
+    "local>galanov-and-co/gco-devkit//configs/renovate/default"
+  ],
+  "packageRules": [
+    {
+      "description": "TEMPORARY LOCAL OVERRIDE — DELETE IT, DO NOT MAINTAIN IT. What it does: freezes every entry in this project's `catalog:expo`, the packages the pinned Expo SDK decides, so no bot may move a row there. Why it is here: this project inherits `configs/renovate/default.json`, whose single catalog rule still names `pnpm.catalog.mobile` — the name this catalog had before the split. From the moment a scaffolded app emits `catalogs.expo`, that inherited rule matches nothing, and `catalog:expo` does not merely lose its freeze: it falls through to the preset's 'npm non-major dependencies' group at the top-level `minimumReleaseAge` of 7 days, the threshold Phase 1 measured as too short for `expo` in 10 of its 11 releases. `sdk-upgrade.md` records that a Renovate-proposed SDK bump arrives RED — Renovate moves each native to the registry's latest while the SDK blesses different versions — so an ungrouped Expo bump would sit inside the app's routine weekly npm PR and hold every unrelated update behind a red, hand-finished SDK migration. This is nightale's entry, not devkit's: a scaffolded app INHERITS the preset's freeze and wants it back, so this restores centrally-supplied behaviour rather than overriding it. INERT IN A PROJECT WITH NO MOBILE COMPONENT: `catalogs.expo` is emitted only alongside a mobile app (see `dependencies/named-catalogs.ts` in create-gco-app), so `pnpm.catalog.expo` matches nothing here and the rule suppresses nothing. It ships unconditionally because `templates/root/` is copied wholesale and the alternative is a second writer on the `add` path. RETIREMENT — delete this whole packageRules entry from `templates/root/renovate.json`, and the condition is not a judgement call: step 2.8 of the Expo-maturity-gate plan retargets the shared preset's catalog rule from `pnpm.catalog.mobile` to `pnpm.catalog.expo`. The moment that lands on gco-devkit's default branch, every project inherits the freeze again and this entry duplicates it. Unlike devkit's own temporary entry it does not CONTRADICT anything once stale — a local freeze plus an inherited freeze is still frozen — so an already-scaffolded project that keeps it is safe; the obligation is on this template, so new projects stop being born with a rule that says nothing.",
+      "matchDepTypes": [
+        "pnpm.catalog.expo"
+      ],
+      "enabled": false
+    }
+  ]
 }
