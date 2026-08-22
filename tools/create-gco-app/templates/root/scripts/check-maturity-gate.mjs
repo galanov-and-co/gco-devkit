@@ -122,17 +122,25 @@ if (ageMatches.length === 0) {
   fail('no top-level `minimumReleaseAge` key — the cooldown gate is not armed at all');
 }
 // A duplicated key is not a style problem, and it is not a last-wins ambiguity
-// either — an earlier version of this comment said it was, and that was wrong.
-// pnpm loads this file with `yaml`, which REJECTS a duplicate map key outright
-// (`yaml@2.8.4`: "YAMLParseError: Map keys must be unique"), so the file does not
-// resolve to a value at all: pnpm cannot load it. Grading either copy would mean
-// reporting on a workspace configuration that does not exist, which is a
-// could-not-run.
+// either. Two earlier versions of this comment got that wrong in different ways,
+// so what follows is only what was measured. `pnpm install` on a workspace
+// carrying a duplicated key REFUSES THE FILE — pnpm 11.15.1 exits 1 printing
+//
+//   [ERROR] duplicated mapping key (8:1)
+//
+// followed by a caret snippet naming the line. That is pnpm's own YAML loader
+// talking, NOT the `yaml` package the scaffolder itself depends on: `yaml@2.8.4`
+// rejects the identical file with a different message ("Map keys must be
+// unique"). Quoting `yaml` here was the previous error — right conclusion, wrong
+// speaker. Either way the file does not load, so there is no effective value and
+// grading any copy of the key would report on a configuration that does not
+// exist. That is a could-not-run, not a finding.
 if (ageMatches.length > 1) {
   die(
     `${ageMatches.length} top-level \`minimumReleaseAge\` keys — pnpm cannot load this file.\n` +
       `  Values found: ${ageMatches.map((m) => JSON.stringify(m[1])).join(', ')}\n` +
-      `  YAML rejects duplicate map keys, so there is no effective value to grade. Remove the duplicates.`,
+      `  pnpm refuses a file with duplicate map keys, so there is no effective value to grade.\n` +
+      `  Remove the duplicates.`,
   );
 }
 const rawAge = stripInlineComment(ageMatches[0][1]);
@@ -176,20 +184,44 @@ if (age < MINIMUM_RELEASE_AGE) {
 // turns out to CONTINUE after one, the check exits 2 — did not run — naming the
 // line. Nothing is read past it and nothing is dropped behind it.
 // The SAME duplicate guard as `minimumReleaseAge` above, and this is the key that
-// needed it more: this one carries the security waiver, so a second block is the
-// one place a re-added exemption could hide. A single `.exec` finds the first
-// block and grades it, reporting green on a file whose second block lists
-// anything at all — and, as above, pnpm cannot load such a file in the first
-// place, so there is nothing to grade rather than a choice of which to grade.
-const excludeMatches = [...source.matchAll(/^minimumReleaseAgeExclude:[ \t]*$/gm)];
+// needed it more: this one carries the security waiver, so a second key is the
+// one place a re-added exemption could hide from this reader.
+//
+// MATCH THE KEY GENERALLY AND VALIDATE THE VALUE SEPARATELY, exactly as the
+// sibling above does. A counting pattern anchored on `[ \t]*$` only counts the
+// BLOCK spelling, so a second key written inline —
+// `minimumReleaseAgeExclude: ['@expo/*']` — was not counted at all and the file
+// exited 0. A guard that holds for one spelling of a key is not a guard on the
+// key, and the message below claims to refuse the whole file, so it has to.
+const excludeMatches = [...source.matchAll(/^minimumReleaseAgeExclude:[ \t]*(.*?)[ \t]*$/gm)];
 if (excludeMatches.length === 0) {
   die('no top-level `minimumReleaseAgeExclude` key — expected the first-party scope to be listed');
 }
 if (excludeMatches.length > 1) {
   die(
     `${excludeMatches.length} top-level \`minimumReleaseAgeExclude\` keys — pnpm cannot load this file.\n` +
-      `  YAML rejects duplicate map keys, so there is no effective exemption list to grade.\n` +
-      `  This check refuses to grade the first block and call the file compliant. Remove the duplicates.`,
+      `  Values found: ${excludeMatches.map((m) => JSON.stringify(m[1])).join(', ')}\n` +
+      `  pnpm refuses a file with duplicate map keys, so there is no effective exemption list to\n` +
+      `  grade. This check refuses to read one of them and call the file compliant, whichever\n` +
+      `  spelling each is written in. Remove the duplicates.`,
+  );
+}
+// The block form carries nothing after the colon but a comment. Anything else is
+// a flow sequence this reader does not parse, and reading zero entries out of it
+// would report "no exemptions" for a file that lists several — so it is a
+// could-not-run rather than a silently empty list.
+const excludeInline = stripInlineComment(excludeMatches[0][1]);
+if (excludeInline === null) {
+  die(
+    `\`minimumReleaseAgeExclude\` does not read as a YAML scalar: ${JSON.stringify(excludeMatches[0][1])}`,
+  );
+}
+if (excludeInline !== '') {
+  die(
+    `\`minimumReleaseAgeExclude\` carries an inline value: ${JSON.stringify(excludeInline)}\n` +
+      `  This check reads the BLOCK form only (\`key:\` then indented \`- entry\` lines). It will not\n` +
+      `  guess at a flow sequence, and it will not report an empty exemption list for a file that\n` +
+      `  plainly has one. Rewrite it in block form.`,
   );
 }
 const excludeStart = excludeMatches[0];

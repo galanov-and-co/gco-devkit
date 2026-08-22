@@ -157,8 +157,14 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     // THE UNGUARDED KEY WAS THE ONE CARRYING THE WAIVER. `minimumReleaseAge` has
     // had a duplicate guard from the start; this key did not, and a single `.exec`
     // finds the first block and grades it — so a second block listing anything at
-    // all reported GREEN. That is the whole exemption policy hidden behind a
-    // duplicate key.
+    // all reported GREEN.
+    //
+    // Stated precisely, because the overstated version is wrong: pnpm REFUSES a
+    // duplicate-key workspace outright, so the re-added `@expo/*` could never
+    // actually have taken effect. This was never a live exemption. It was a gate
+    // reporting PASS on a file it had not graded and could not grade — a
+    // `security-scanning.md` §1 violation (0/1/2 must distinguish "ran and found
+    // nothing" from "could not run"), which is reason enough.
     const run = await runGate(
       [
         'minimumReleaseAge: 10080',
@@ -174,17 +180,73 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
   });
 
   it('says pnpm cannot load a duplicated key, not that YAML takes the last', async () => {
-    // The message is the fix instruction, so its premise has to be true. `yaml`
-    // — the parser pnpm itself uses — REJECTS duplicate map keys outright
-    // (`yaml@2.8.4`: "Map keys must be unique"), so there is no last-wins value to
-    // disagree with the reader about: the file does not load at all. The earlier
-    // wording sent a reader looking for which copy pnpm honoured, and the answer
-    // is neither.
+    // The message is the fix instruction, so its premise has to be true — and it
+    // has now been wrong twice, in opposite directions, which is why this is
+    // asserted rather than commented. Measured: `pnpm install` (11.15.1) on a
+    // duplicate-key workspace exits 1 with `[ERROR] duplicated mapping key (8:1)`
+    // and a caret snippet. That is pnpm's own YAML loader, NOT the `yaml` package
+    // the scaffolder depends on — `yaml@2.8.4` rejects the same file with a
+    // different message ("Map keys must be unique"), so quoting it here was the
+    // second error: right conclusion, wrong speaker. What matters to a reader is
+    // that the file does not load, so neither copy is honoured.
     const run = await runGate(
       ['minimumReleaseAge: 10080', 'minimumReleaseAge: 1', 'minimumReleaseAgeExclude:', "  - '@galanov-and-co/*'", ''].join('\n'),
     );
     expect(run.exitCode, run.stdout).toBe(2);
     expect(run.stderr).toContain('pnpm cannot load this file');
     expect(run.stderr).not.toContain('YAML takes the last');
+    // The guard must not re-acquire a claim about WHICH parser: the scaffolder's
+    // `yaml` is not what pnpm loads this file with.
+    expect(run.stderr).not.toContain('yaml@');
+  });
+
+  it('exits 2 on a duplicate key written INLINE, not just the block spelling', async () => {
+    // The guard counted `/^minimumReleaseAgeExclude:[ \t]*$/gm`, which requires an
+    // empty value after the colon — so a second key spelled as a flow sequence was
+    // not counted at all and the file exited 0. A guard that holds for one
+    // spelling of a key is not a guard on the key, and this one's own message
+    // claims to refuse the whole file.
+    const run = await runGate(
+      [
+        'minimumReleaseAge: 10080',
+        'minimumReleaseAgeExclude:',
+        "  - '@galanov-and-co/*'",
+        "minimumReleaseAgeExclude: ['@expo/*', 'expo']",
+        '',
+      ].join('\n'),
+    );
+    expect(run.exitCode, run.stdout).toBe(2);
+    expect(run.stderr).toContain('2 top-level `minimumReleaseAgeExclude` keys');
+    // The values are echoed so the reader can see WHICH spellings collided.
+    expect(run.stderr).toContain("['@expo/*', 'expo']");
+  });
+
+  it('exits 2 rather than reporting an empty list for a flow-sequence exclude', async () => {
+    // The block reader finds no indented `- ` lines under a flow sequence, so
+    // before the value check it would have parsed ZERO entries — and "zero
+    // entries" is a different report from "could not read this shape". One of
+    // those says the file lists no exemptions; the file plainly lists one.
+    const run = await runGate(
+      ['minimumReleaseAge: 10080', "minimumReleaseAgeExclude: ['@galanov-and-co/*']", ''].join('\n'),
+    );
+    expect(run.exitCode, run.stdout).toBe(2);
+    expect(run.stderr).toContain('carries an inline value');
+    expect(run.stderr).not.toContain('parsed to zero entries');
+  });
+
+  it('still reads the block form when the key carries a trailing comment', async () => {
+    // The general key pattern has to keep accepting what the block spelling
+    // legitimately allows, or item 1's fix trades one false could-not-run for
+    // another.
+    const run = await runGate(
+      [
+        'minimumReleaseAge: 10080',
+        'minimumReleaseAgeExclude: # the one permitted scope',
+        "  - '@galanov-and-co/*'",
+        '',
+      ].join('\n'),
+    );
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
   });
 });
