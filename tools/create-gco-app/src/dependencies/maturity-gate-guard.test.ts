@@ -1,44 +1,65 @@
 /**
- * The maturity-gate guard's three-way exit contract, exercised as a process.
+ * The emitted maturity-gate guard's three-way exit contract.
  *
- * WHY A SUBPROCESS AND NOT AN IMPORT. `check-maturity-gate.mjs` is a script: its
- * whole body runs at module load and it reports through `process.exit`, which is
- * the point — `security-scanning.md` §1 requires "ran and found nothing" and
- * "could not run" to be distinguishable, and only an exit code carries that
- * distinction out of the process. Importing it to unit-test `stripInlineComment`
- * would test a copy of the function rather than the gate, and would need the
- * script restructured around a mode this repository does not otherwise want.
- * Spawning it against a fixture workspace grades the shipped artefact whole.
+ * `templates/root/scripts/check-maturity-gate.mjs` is the gate a scaffolded
+ * project runs as `deps:maturity-gate:check`: it grades `pnpm-workspace.yaml`'s
+ * `minimumReleaseAge` and the single first-party entry permitted in
+ * `minimumReleaseAgeExclude` (`mobile/security.md` §5).
  *
- * The script resolves its workspace as `<script dir>/../pnpm-workspace.yaml`, so
+ * WHY THIS TEST DOES NOT SHIP WITH THE GUARD IT GRADES, WHICH IS THE ONE
+ * NON-OBVIOUS THING HERE. The mobile template's gate tests DO ship — a generated
+ * project installs jest-expo and runs them as `test:unit`, so
+ * `tests/expo-singletons.unit.test.ts` grades that project's own tree, which is
+ * the whole point of emitting it. The generated ROOT has no such runner: it
+ * carries `vitest` as a devDependency (the e2e and openapi workspaces use it)
+ * but declares no root `test` script and no root vitest config, and
+ * `templates/root/**` is copied into a project wholesale apart from the handful
+ * of files `create.ts` assembles dynamically. A test placed beside the guard
+ * would therefore be emitted into every project and executed by none of them.
+ * So it lives here, in devkit's own `scaffolder` project — the same placement,
+ * and for a sibling reason, as `catalog-expo-reader.test.ts`.
+ *
+ * WHY A SUBPROCESS AND NOT AN IMPORT. The guard is a script: its whole body runs
+ * at module load and it reports through `process.exit`, which is the point —
+ * `security-scanning.md` §1 requires "ran and found nothing" and "could not run"
+ * to be distinguishable, and only an exit code carries that distinction out of
+ * the process. Importing it to unit-test `stripInlineComment` would grade a copy
+ * of the function rather than the gate. Spawning it against a fixture workspace
+ * grades the shipped artefact whole, and needs nothing the guard does not
+ * already have: it is dependency-free by design.
+ *
+ * The guard resolves its workspace as `<script dir>/../pnpm-workspace.yaml`, so
  * each case gets a temp directory laid out the way a scaffolded project is.
  *
- * WHAT THE FOURTH ROW IS FOR. The bare branch of `stripInlineComment` used to
- * accept a value that ENDS on a quote, and the exclude-list caller then stripped
- * that quote and matched the permitted entry — so `- @galanov-and-co/*'` exited
- * 0 with `✓ maturity gate armed`, having read a line no workspace ever held.
- * That is precisely the shape the emitted catalog reader refuses
- * (`src/dependencies/catalog-expo-reader.test.ts`, "stray trailing quote on a
- * bare value"), and that test's comment claims this guard takes the same
- * fail-closed reading. This row is what makes the claim true rather than
- * aspirational.
+ * WHAT THE STRAY-QUOTE ROW IS FOR. The bare branch of `stripInlineComment` used
+ * to accept a value that ENDS on a quote, and the exclude-list caller then
+ * stripped that quote and matched the permitted entry — so
+ * `- @galanov-and-co/*'` exited 0 printing `✓ maturity gate armed`, having read
+ * a line no workspace ever held. That is precisely the shape the emitted catalog
+ * reader refuses (`catalog-expo-reader.test.ts`, "stray trailing quote on a bare
+ * value"), whose comment claims this guard takes the same fail-closed reading.
+ * That row is what makes the claim true rather than aspirational.
  */
-import { describe, expect, it } from 'vitest';
-
 import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { describe, expect, it } from 'vitest';
 
 const execFileAsync = promisify(execFile);
 
-const SCRIPT = path.join(import.meta.dirname, 'check-maturity-gate.mjs');
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const GUARD = path.join(PACKAGE_ROOT, 'templates', 'root', 'scripts', 'check-maturity-gate.mjs');
 
 /** The smallest workspace the guard grades: the two keys it reads, nothing else. */
-const ARMED = ['minimumReleaseAge: 10080', 'minimumReleaseAgeExclude:', "  - '@galanov-and-co/*'", ''].join(
-  '\n',
-);
+const ARMED = [
+  'minimumReleaseAge: 10080',
+  'minimumReleaseAgeExclude:',
+  "  - '@galanov-and-co/*'",
+  '',
+].join('\n');
 
 interface GateRun {
   exitCode: number;
@@ -50,7 +71,7 @@ interface GateRun {
 async function runGate(workspace: string): Promise<GateRun> {
   const root = await mkdtemp(path.join(tmpdir(), 'cga-maturity-'));
   await mkdir(path.join(root, 'scripts'));
-  await copyFile(SCRIPT, path.join(root, 'scripts', 'check-maturity-gate.mjs'));
+  await copyFile(GUARD, path.join(root, 'scripts', 'check-maturity-gate.mjs'));
   await writeFile(path.join(root, 'pnpm-workspace.yaml'), workspace, 'utf-8');
   try {
     const { stdout, stderr } = await execFileAsync(
@@ -65,7 +86,7 @@ async function runGate(workspace: string): Promise<GateRun> {
   }
 }
 
-describe('the maturity-gate guard grades what it claims to', () => {
+describe('the emitted maturity-gate guard grades what it claims to', () => {
   it('exits 0 on the shipped policy, naming what it read', async () => {
     const run = await runGate(ARMED);
     expect(run.exitCode, run.stderr).toBe(0);
@@ -76,7 +97,9 @@ describe('the maturity-gate guard grades what it claims to', () => {
   });
 
   it('exits 1 — a FINDING — on an exemption beyond the first-party scope', async () => {
-    const run = await runGate(ARMED.replace("  - '@galanov-and-co/*'\n", "  - '@galanov-and-co/*'\n  - '@expo/*'\n"));
+    const run = await runGate(
+      ARMED.replace("  - '@galanov-and-co/*'\n", "  - '@galanov-and-co/*'\n  - '@expo/*'\n"),
+    );
     expect(run.exitCode).toBe(1);
     expect(run.stderr).toContain('@expo/*');
   });
@@ -88,8 +111,6 @@ describe('the maturity-gate guard grades what it claims to', () => {
   });
 
   it('exits 2 — DID NOT RUN — on a bare entry carrying a stray quote', async () => {
-    // The regression this row exists for. Before the bare branch refused to end
-    // on a quote, this exited 0 and printed the armed banner.
     const run = await runGate(ARMED.replace("  - '@galanov-and-co/*'", "  - @galanov-and-co/*'"));
     expect(run.exitCode, `stdout: ${run.stdout}`).toBe(2);
     expect(run.stderr).toContain('unreadable entry in minimumReleaseAgeExclude');
@@ -113,9 +134,7 @@ describe('the maturity-gate guard grades what it claims to', () => {
   });
 
   it('exits 2 when the exclude block continues past a column-0 comment', async () => {
-    const run = await runGate(
-      `${ARMED}# banner at column 0\n  - '@galanov-and-co/*'\n`,
-    );
+    const run = await runGate(`${ARMED}# banner at column 0\n  - '@galanov-and-co/*'\n`);
     expect(run.exitCode, `stdout: ${run.stdout}`).toBe(2);
     expect(run.stderr).toContain('continues after a comment at column 0');
   });
