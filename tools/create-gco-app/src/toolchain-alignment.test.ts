@@ -907,3 +907,104 @@ describe('toolchain alignment — scaffolded workflow action pins', () => {
     ).toHaveLength(1);
   });
 });
+
+/**
+ * The two files that carry the `expo-doctor` pin, by repo-relative path.
+ *
+ * `pnpm dlx expo-doctor` floats to whatever npm calls newest, so an unpinned
+ * invocation changes which checks CI runs — and what each one means — on an
+ * unchanged commit. Two independent literals hold the pin, and they must move
+ * together:
+ *
+ * - the CI invocation in `gco-mobile-ci.yml`, which every mobile repo reaches
+ *   through `@v1`. A reusable workflow cannot import a constant from
+ *   `create-gco-app`, so this is a literal by construction, not by choice;
+ * - the semantics canary, whose whole job is to detect release-to-release drift
+ *   in expo-doctor and which therefore must not drift itself.
+ *
+ * A canary pinned to one version while CI runs another measures nothing about
+ * the version CI runs. Renovate is what keeps them equal: one manager matching
+ * both paths raises one PR moving both. This guard asserts that manager still
+ * reaches both files and that the two literals agree today.
+ */
+const EXPO_DOCTOR_PIN_PATHS = [
+  'tools/create-gco-app/scripts/expo-doctor-canary.mjs',
+  '.github/workflows/gco-mobile-ci.yml',
+] as const;
+
+describe('expo-doctor pin — Renovate reachability and lockstep', () => {
+  it('the preset reaches both pin sites and both name the same version', async () => {
+    const managers = await readCustomManagers();
+    const matching = managers.filter((m) => m.depNameTemplate === 'expo-doctor');
+    expect(
+      matching.length,
+      'expected exactly one customManager with depNameTemplate "expo-doctor" — ' +
+        'a second one would raise two competing PRs, and none at all means the pin ' +
+        'is invisible to Renovate (portfolio/rules/devops/security-scanning.md §2)',
+    ).toBe(1);
+
+    const manager = matching[0]!;
+    const patterns = filePatternsOf(manager, 'expo-doctor');
+    const matchStrings = manager.matchStrings ?? [];
+    expect(patterns.length, 'the expo-doctor manager declares no file patterns').toBeGreaterThan(
+      0,
+    );
+    expect(matchStrings.length, 'the expo-doctor manager declares no matchStrings').toBeGreaterThan(
+      0,
+    );
+
+    // Real bytes from both files. A synthetic subject would sail straight through
+    // a reformat of either one — `matchStrings` hardcodes the single quotes and
+    // the spacing around `=` in the canary, and the `@` form in the workflow, and
+    // nothing else in this package's gates enforces either.
+    const captured: { relPath: string; version: string }[] = [];
+    for (const relPath of EXPO_DOCTOR_PIN_PATHS) {
+      const contents = await readFile(path.join(DEVKIT_ROOT, relPath), 'utf-8');
+
+      expect(
+        patterns.some((pattern) => pattern.test(relPath)),
+        `no file pattern of the expo-doctor manager matches ${relPath} — Renovate ` +
+          'would never open the file, so the pin would silently stop being bumped',
+      ).toBe(true);
+
+      // `matchStringsStrategy` defaults to "any", so the patterns are
+      // ALTERNATIVES: the canary matches the `const` form and the workflow the
+      // `expo-doctor@` form. Exactly one capture per file though — a pattern that
+      // starts over-matching must not slip through.
+      const versions = matchStrings.flatMap((matchString) =>
+        [...contents.matchAll(new RegExp(matchString, 'g'))].map(
+          (match) => match.groups?.['currentValue'],
+        ),
+      );
+      expect(
+        versions,
+        `expected exactly one expo-doctor version captured from ${relPath}, got ` +
+          `${versions.length} [${versions.join(', ')}]`,
+      ).toHaveLength(1);
+      // Two assertions, not one. A `matchString` that still MATCHES but no
+      // longer names its group captures `undefined` — Renovate is blind to the
+      // pin while the pattern looks like it works — and `toMatch` throws a bare
+      // TypeError on `undefined`, hiding exactly the diagnosis a reader needs.
+      expect(
+        typeof versions[0],
+        `${relPath}: the expo-doctor manager matched but captured no currentValue — ` +
+          'the pattern lost its named group, so Renovate is blind to the pin ' +
+          'while still appearing to work',
+      ).toBe('string');
+      expect(
+        versions[0],
+        `${relPath}: the captured expo-doctor pin is not an exact version`,
+      ).toMatch(/^\d+\.\d+\.\d+$/);
+
+      captured.push({ relPath, version: versions[0]! });
+    }
+
+    const distinct = [...new Set(captured.map((c) => c.version))];
+    expect(
+      distinct,
+      'the expo-doctor pin disagrees between its two sites: ' +
+        captured.map((c) => `${c.relPath}→${c.version}`).join(', ') +
+        ' — the canary must measure the same expo-doctor CI runs',
+    ).toHaveLength(1);
+  });
+});
