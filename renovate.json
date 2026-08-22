@@ -20,6 +20,12 @@
       "matchFileNames": ["tools/create-gco-app/package.json"],
       "matchPackageNames": ["react-native", "expo"],
       "enabled": false
+    },
+    {
+      "description": "Holds the `@inlang/paraglide-js` cap at `<2.24.0` in the create-gco-app default catalog (gco-devkit#313). WHAT IT DOES: stops Renovate proposing 2.24.x for the catalog entry, which is otherwise a routine non-major bump it would open within a week. WHY: 2.24.0 moves `@inlang/sdk` from ^2.10 to ^3, and `@inlang/sdk@3` swaps the WASM/JS backend for `@lix-js/sdk@0.12`, a NATIVE ADDON. Its linux binaries are published and install correctly on arm64 and x64 alike, so this is neither an architecture question nor a missing-binary question — they require up to GLIBC_2.39 and fail to `dlopen` on anything older. The CI fleet's runner image is `node:26.5.0-bookworm-slim` (Debian 12, glibc 2.36), and so is any developer on Debian 12 or Ubuntu 22.04. A scaffolded project therefore cannot run `prepare` at all on 2.24.x, and the failure is silent about its real cause: lix reports it as a missing optional native binary package. MEASURED 2026-08-22: 2.24.0 cleared the 7-day maturity gate at 06:50Z and took `Build & Test` on main from green at 04:33Z to red at 12:36Z on an unchanged commit. THE CATALOG ENTRY ALONE IS NOT ENOUGH: without this rule Renovate reverses the cap on its next run and the red returns with a dependency-bump PR in front of it. Scoped by `matchFileNames` to the catalog source rather than by depType, so it holds however the default catalog's depType is spelled. RETIRE — delete this entry, the `~2.23.2` cap and its comment in `tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml`, the matching entry in `tools/create-gco-app/templates/root/renovate.json`, and `tools/create-gco-app/src/dependencies/paraglide-glibc-cap.test.ts`, when EITHER `@lix-js/sdk` ships linux binaries built against an older glibc, OR the runner image and the documented developer floor both reach glibc >= 2.39 (Ubuntu 24.04 / Debian trixie).",
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "matchPackageNames": ["@inlang/paraglide-js"],
+      "allowedVersions": "<2.24.0"
     }
   ]
 }
