@@ -8,7 +8,7 @@
   "packages/i18n": "2.0.1",
   "packages/openapi-toolkit": "2.0.3",
   "tools/start-stack": "2.0.1",
-  "tools/check-stale-overrides": "2.0.1",
+  "tools/check-stale-overrides": "3.0.0",
   "tools/capture-animation": "2.0.1",
   "tools/create-worktree": "2.0.1",
   "tools/create-gco-app": "3.2.0",
