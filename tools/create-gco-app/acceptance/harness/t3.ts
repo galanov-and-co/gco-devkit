@@ -1187,6 +1187,12 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
     // not run.
     'scan:secrets:history',
     'gco-doctor',
+    // Two rows in `t3-root-checks` execute this — the Phase-2 positive that
+    // names what it graded, and the Phase-3 negative that re-adds an `@expo/*`
+    // exemption. Declared here because the matrix's job is to say what T3
+    // covers; a check that runs and is not declared is coverage the deliverable
+    // cannot see, which is the same drift as declaring one that never runs.
+    'deps:maturity-gate:check',
   ]) {
     checks.push({ id: `root:${check}`, family: 'root', check });
   }
