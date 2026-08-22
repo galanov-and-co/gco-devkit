@@ -6,33 +6,41 @@ import { seoRule } from './rules/seo.js';
 import { dbStructureRule } from './rules/db-structure.js';
 import { i18nRule } from './rules/i18n.js';
 import { projectProfileRule } from './rules/project-profile.js';
+import { expoNotifierRule } from './rules/expo-notifier.js';
 
 /**
- * `expo-notifier` (H1) is AUTHORED AND FULLY TESTED but deliberately NOT REGISTERED yet
- * — see `src/rules/expo-notifier.ts` and `tests/expo-notifier.unit.test.ts`.
+ * `expo-notifier` (H1) is registered HERE and nowhere else, and the registration is the
+ * whole of it — the rule itself has been complete and tested since it was written.
  *
- * IT CANNOT BE REGISTERED BEFORE THE SCHEDULED CALLER IT REQUIRES CAN EXIST. The rule
- * errors on any repository whose workspace declares a named catalog pinning `expo` and
- * that carries no `schedule:`-triggered caller of `gco-mobile-expo-adoptable.yml`. Every
- * scaffold `create-gco-app` emits with a mobile component is in exactly that state until
- * the caller template ships, so registering it here turns devkit's OWN acceptance suite
- * red — observed: `t3-root-checks.acceptance.test.ts > gco-doctor — PASSES once
- * placeholders are replaced` fails with `catalogs.mobile pins expo, but no workflow
- * schedules the adoptable-SDK notifier`, on a scaffold that has done nothing wrong.
+ * IT COULD NOT BE REGISTERED BEFORE THE SCHEDULED CALLER IT REQUIRES COULD EXIST. The
+ * rule errors on any repository whose workspace declares a named catalog pinning `expo`
+ * and that carries no `schedule:`-triggered caller of `gco-mobile-expo-adoptable.yml`.
+ * Every scaffold `create-gco-app` emitted with a mobile component was in exactly that
+ * state until the caller template shipped, so registering it any earlier turned devkit's
+ * OWN acceptance suite red — observed: `t3-root-checks.acceptance.test.ts > gco-doctor —
+ * PASSES once placeholders are replaced` failed with `catalogs.mobile pins expo, but no
+ * workflow schedules the adoptable-SDK notifier`, on a scaffold that had done nothing
+ * wrong.
  *
- * This is not a weakened gate; it is an ORDERING constraint, and it costs nothing:
- * gco-doctor reaches consumers only through a release, and the plan already schedules
- * H1's release for the batch that lands AFTER the caller template. Flip this on in the
- * same change that emits the caller.
+ * THE CALLER SHIPPING IS NOT WHAT DISCHARGED IT, AND BELIEVING OTHERWISE LEFT A HOLE.
+ * `templates/.github/workflows/common/expo-adoptable.yml.eta` is gated on a mobile
+ * component by `shouldRenderCommonWorkflow`, but the `catalogs:` block was emitted
+ * whenever ANY named catalog existed — which was always. Catalog unconditional, caller
+ * mobile-gated: every frontend-only, worker-only and go-only scaffold was therefore born
+ * with an unclearable error on a REQUIRED check, and would have stayed that way
+ * permanently, because no later step closes a window the caller was never able to close.
  *
- *   registration lands with: the `expo-adoptable.yml.eta` caller template + the
- *   `shouldRenderCommonWorkflow` mobile arm
+ * What discharges it is the pair being derived from ONE condition:
+ * `dependencies/named-catalogs.ts` drops the mobile-only catalogs (`expo`, `mobile`) from
+ * a project with no mobile component, and `shouldRenderCommonWorkflow` gates the caller
+ * on the same `hasMobileComponent`. `catalogs.expo` present is now equivalent to a mobile
+ * component present, which is exactly the pair this rule reads together.
  *
- * A rule that runs nowhere is the failure class this portfolio tracks, so this comment —
- * and the `it()` in `tests/expo-notifier.unit.test.ts` asserting the deliberate absence —
- * exist so the omission cannot rot silently.
+ * The `it()` in `tests/expo-notifier.unit.test.ts` that asserted the deliberate ABSENCE
+ * was inverted in the same change. A test asserting the absence of something that is now
+ * present is not a stale test, it is a failing one — and leaving it to be discovered by
+ * the runner is how a deferral outlives its reason.
  */
-
 export const rules: Rule[] = [
   scaffoldRule,
   assetsRule,
@@ -40,6 +48,7 @@ export const rules: Rule[] = [
   dbStructureRule,
   i18nRule,
   projectProfileRule,
+  expoNotifierRule,
 ];
 
 /** Run all rules (or a single named rule) in parallel and collect their results. */

@@ -46,9 +46,53 @@ catalogs:
 <% } -%>
 <% } -%>
 
+# Peer ranges are a hard install failure here, not a warning: a bump whose peers
+# do not line up stops at resolution instead of shipping a silently skewed tree.
+# It is the fail-closed backstop under the frozen `catalog:expo` above — it does
+# not PREVENT a bad bump, it makes one impossible to install quietly.
+#
+# Two limits worth knowing before trusting it. `allowedVersions` is GLOBAL and
+# not per-importer, so an allowance added for one package disarms the check for
+# every consumer of that peer — which is why the mobile ESLint 9 pin is held by
+# a Renovate `<10` cap and not by this setting. And every CI install is
+# `--frozen-lockfile`, which skips peer checking entirely: this fires on a
+# scrubbed resolution and on Renovate's lockfile refresh, never on a CI job.
+strictPeerDependencies: true
+
+#
+# Every entry below is a SUPPRESSION and carries its retirement condition, per
+# portfolio/rules/devops/security-scanning.md §6. None of them is Expo-related:
+# the Expo family, fully gated under the split catalogs above, is peer-clean.
+# The mobile-only entry is emitted unconditionally — this file is written before
+# any component exists, the same reason `allowBuilds` above lists the React
+# Native native builds unconditionally — so it is inert, not wrong, in a project
+# with no mobile app.
+#
+# NOTHING RETIRES THESE AUTOMATICALLY TODAY. `pnpm deps:overrides:check` does not
+# reach them: `check-stale-overrides` reads the root package.json's
+# `pnpm.overrides` and only the `>=x.y.z` specifiers there, and it opens neither
+# this file nor a `peerDependencyRules` block anywhere. So each RETIRE line below
+# is a condition a human checks, not one a gate enforces. Widening that checker
+# to cover this file is https://github.com/galanov-and-co/gco-devkit/issues/191;
+# until it lands, re-read these entries whenever the packages they name publish.
+peerDependencyRules:
+  allowedVersions:
+<% for (const allowance of it.dependencies.peerAllowances) { -%>
+    # <%= allowance.reason %>
+    # RETIRE: <%= allowance.expiry %>
+    '<%= allowance.selector %>': '<%= allowance.allowed %>'
+<% } -%>
+
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
+  # THE ONLY PERMITTED ENTRY: the first-party scope. Every Expo / React-Native
+  # glob and exact name that used to sit here is gone — the Expo family is gated
+  # like everything else, and an SDK is adopted only once it is >= 8 days old, at
+  # which point its whole blessed closure is mature and needs no exemption.
+  #
+  # Widening this list is a security waiver governed by
+  # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
+  # is what makes an ungoverned one fail. If you arrived here from
+  # ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to lower the `expo` target,
+  # not to add a line below.
   - '@galanov-and-co/*'
-<% for (const name of it.dependencies.expoCoupledExemptions) { -%>
-  - '<%= name %>'
-<% } -%>

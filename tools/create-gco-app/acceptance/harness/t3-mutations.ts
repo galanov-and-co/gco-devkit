@@ -128,6 +128,189 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
   }
 }
 
+/** The cooldown the template ships: 7 days, in minutes. */
+export const SHIPPED_MINIMUM_RELEASE_AGE = 10080;
+
+/**
+ * Undo the HARNESS's own relaxation of the supply-chain cooldown.
+ *
+ * Not a mutation in the Phase-3 sense — it removes a fixture artefact rather than
+ * injecting a defect, and BOTH phases of the `deps:maturity-gate:check` rows need it.
+ * `relaxMaturityGate` in `harness/generate.ts` rewrites every throwaway scaffold's
+ * `minimumReleaseAge` to `GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE` (default 0) so the suite
+ * can install packages published minutes ago. That is right for the fixture and wrong
+ * for this check, which grades exactly the value the harness overwrote: run against the
+ * scaffold as built it reports `minimumReleaseAge is 0 min; the floor is 10080` — the
+ * harness's doing, not the scaffolder's.
+ *
+ * So the rows grade the SHIPPED policy on a copy. The alternative — asserting the check
+ * fails on the relaxed fixture — would pin the harness's behaviour instead of the
+ * template's, and would stay green if the scaffolder stopped emitting a cooldown at all.
+ */
+export async function restoreShippedMaturityGate(projectDir: string): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    const restored = content.replace(
+      /^(\s*)minimumReleaseAge:\s*\d+\s*$/m,
+      `$1minimumReleaseAge: ${String(SHIPPED_MINIMUM_RELEASE_AGE)}`,
+    );
+    if (restored === content) {
+      throw new Error(
+        `restoreShippedMaturityGate: ${wsPath} carries no integer \`minimumReleaseAge\` key to ` +
+          'restore — the scaffolder stopped emitting one, or emitted it in a shape this cannot ' +
+          'read. Either way the rows below would grade nothing.',
+      );
+    }
+    return restored;
+  });
+}
+
+/**
+ * `deps:maturity-gate:check` ← re-add an `@expo/*` exemption.
+ *
+ * The gate the whole Expo-maturity change rests on: the scaffolded workspace
+ * exempts the first-party scope from the supply-chain cooldown and NOTHING else,
+ * because exempting the Expo family is what let the tree float to releases
+ * published hours earlier. `@expo/*` is the exact entry that used to be there,
+ * so it is the entry a regression re-adds — and adding a fictional name instead
+ * would prove only that the guard rejects nonsense.
+ *
+ * The mutation targets `pnpm-workspace.yaml`, which is the only file pnpm 11
+ * reads for this setting.
+ */
+export async function mutateMaturityGateExemption(projectDir: string): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    // QUOTE- AND INDENT-AGNOSTIC ON PURPOSE. The template emits single quotes, but
+    // `useLocalDeps` re-serialises this file through the `yaml` package when it mirrors
+    // the local overrides, and that writes DOUBLE quotes. A literal match against either
+    // style is a mutation that silently stops injecting anything depending on how the
+    // fixture was built — so the pattern accepts both and the failure below is loud.
+    const entry = /^([ \t]*)-[ \t]*(['"]?)@galanov-and-co\/\*\2[ \t]*$/m.exec(content);
+    if (!entry) {
+      throw new Error(
+        `mutateMaturityGateExemption: ${wsPath} carries no \`@galanov-and-co/*\` exclude entry ` +
+          'to append to — the scaffolded exemption list changed shape and this mutation no ' +
+          'longer injects the defect it claims to.',
+      );
+    }
+    const quote = entry[2] ?? '';
+    return content.replace(entry[0], `${entry[0]}\n${entry[1]}- ${quote}@expo/*${quote}`);
+  });
+}
+
+/**
+ * `deps:expo-catalog:check` ← withdraw the workspace shape a singleton exclusion
+ * records as its precondition.
+ *
+ * WHAT IT PROVES, AND WHY IT NEEDS NO REINSTALL. `SINGLETON_EXCLUSIONS`'s
+ * `react-refresh` entry carries `requiresWorkspaceImporterUnder: 'frontend/'`:
+ * the second copy exists only because a frontend importer put a newer
+ * `react-refresh` in the workspace for pnpm to resolve `babel-preset-expo`'s peer
+ * against, so in a mobile-only workspace there is one copy and the entry is inert
+ * rather than stale. The precondition is read from `pnpm-workspace.yaml` on every
+ * run, and the installed tree is not re-resolved — so deleting the `frontend/*`
+ * importers from a COPY leaves the two `react-refresh` copies in `node_modules`
+ * while withdrawing the entry that excuses them. The gate must then report the
+ * duplicate by name.
+ *
+ * That is the half of the mechanism a green run cannot show. "Not exercised"
+ * exempting an entry from the staleness check is a NARROWING of a §6 retirement
+ * mechanism, and a narrowing is only safe if it also narrows the suppression: an
+ * inert entry that still silently withdrew its package from the assertion would
+ * be a mute button with a precondition on it. This row is what holds the two
+ * halves together.
+ */
+export async function mutateSingletonExclusionShape(projectDir: string): Promise<void> {
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    // Quote-agnostic: `useLocalDeps` re-serialises this file through the `yaml`
+    // package, which writes the double-quoted form.
+    const items = [...content.matchAll(/^[ \t]*-[ \t]+(['"]?)frontend\/[^\s'"]+\1[ \t]*$/gm)];
+    if (items.length === 0) {
+      throw new Error(
+        `mutateSingletonExclusionShape: ${wsPath} declares no \`frontend/*\` importer, so the ` +
+          'exclusion whose precondition this mutation withdraws was never armed — the fixture ' +
+          'shape changed and this mutation injects nothing.',
+      );
+    }
+    let mutated = content;
+    for (const item of items) mutated = mutated.replace(`${item[0]}\n`, '');
+    return mutated;
+  });
+}
+
+/**
+ * `deps:expo-catalog:check` ← move a `catalog:expo` member into `catalog:mobile`.
+ *
+ * Boundary assertion [1]: `expo-router` is blessed by the pinned SDK's
+ * `bundledNativeModules.json`, so the derivation reaches it whatever the manifest
+ * says, and declaring it anywhere but `catalog:expo` is the drift the gate
+ * exists for. Both halves move — the reference in the mobile manifest and the
+ * entry in the workspace catalog — because leaving the catalog entry behind
+ * would trip stale-entry assertion [3] instead, and a mutation that fires the
+ * wrong assertion proves the wrong thing.
+ *
+ * EVERY MOBILE MANIFEST MOVES, NOT JUST THE GRADED ONE, AND THE §6.7 FIXTURE IS WHY.
+ * A catalog is workspace-wide: `full-multi-stack` scaffolds two mobile apps, both
+ * declaring `expo-router: catalog:expo`. Retargeting only the app under test while
+ * deleting the entry left the OTHER app pointing at a catalog key that no longer
+ * existed, and pnpm refused the whole workspace before the gate ever ran —
+ * `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`, exit 1 out of the install precheck.
+ * That still reddens a row asserting a bare non-zero, which is exactly the trap this
+ * suite's own methodology names: the row would have "passed" on an exit code the gate
+ * never produced. It was caught only because the assertion also pins the `[1]` text.
+ */
+export async function mutateExpoCatalogBoundary(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const mobileRoot = path.join(projectDir, path.dirname(mobileDir(name)));
+  let moved = 0;
+  for (const instance of await readdir(mobileRoot, { withFileTypes: true })) {
+    if (!instance.isDirectory()) continue;
+    const manifest = path.join(mobileRoot, instance.name, 'package.json');
+    if (!(await isFile(manifest))) continue;
+    await patchFile(manifest, (content) => {
+      if (!content.includes('"expo-router": "catalog:expo"')) return content;
+      moved += 1;
+      return content.replace('"expo-router": "catalog:expo"', '"expo-router": "catalog:mobile"');
+    });
+  }
+  // Non-vacuity: the graded app must be one of the ones that moved, or the gate is
+  // being asked to grade a manifest this mutation never touched.
+  const pkgPath = path.join(projectDir, mobileDir(name), 'package.json');
+  const graded = await readFile(pkgPath, 'utf-8');
+  if (moved === 0 || !graded.includes('"expo-router": "catalog:mobile"')) {
+    throw new Error(
+      `mutateExpoCatalogBoundary: ${pkgPath} does not declare expo-router as catalog:expo — ` +
+        'the emitted manifest changed and this mutation injects nothing.',
+    );
+  }
+  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
+  await patchFile(wsPath, (content) => {
+    // Quote- and indentation-agnostic, for the same reason as the exemption mutation
+    // above: `useLocalDeps` re-serialises this file through the `yaml` package.
+    const entry = /^([ \t]+)(['"]?)expo-router\2:[ \t]*(['"]?)[^'"\s]+\3[ \t]*$/m.exec(content);
+    if (!entry) {
+      throw new Error(
+        `mutateExpoCatalogBoundary: ${wsPath} carries no catalogs.expo expo-router entry — ` +
+          'the emitted catalog changed shape and this mutation injects nothing.',
+      );
+    }
+    const jest = /^([ \t]+)(['"]?)jest\2:[ \t]*(['"]?)[^'"\s]+\3[ \t]*$/m.exec(content);
+    if (!jest) {
+      throw new Error(
+        `mutateExpoCatalogBoundary: ${wsPath} carries no catalogs.mobile jest entry to move ` +
+          'expo-router beside.',
+      );
+    }
+    return content
+      .replace(`${entry[0]}\n`, '')
+      .replace(jest[0], `${jest[0]}\n${entry[0].trimEnd()}`);
+  });
+}
+
 /**
  * `semgrep` ← inject a command-injection sink. The scaffold's `scan:semgrep`
  * only FAILS on ≥1 ERROR-severity finding (its jq filter selects

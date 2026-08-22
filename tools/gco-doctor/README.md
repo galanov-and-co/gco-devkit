@@ -10,15 +10,18 @@ gco-doctor --rule <name>     # run a single named rule
 gco-doctor --list            # list available rules
 ```
 
-Rules: `scaffold`, `assets`, `seo`, `db-structure`, `project-profile`. Exits
-non-zero if any rule reports an error.
+Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
+`expo-notifier`. Exits non-zero if any rule reports an error.
 
-`expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) is authored and
-tested but **not yet registered**: it requires a repository whose pnpm workspace
-declares a named catalog containing an `expo` key to carry a workflow with a
-`schedule:` trigger calling `gco-mobile-expo-adoptable.yml@v1`, and the caller
-template that satisfies it has not shipped yet. `src/runner.ts` carries the
-ordering constraint in full.
+`expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
+repository whose pnpm workspace declares a named catalog containing an `expo`
+key and which carries no workflow with a `schedule:` trigger calling
+`gco-mobile-expo-adoptable.yml@v1`. `create-gco-app` emits the Expo catalog and
+that caller from a single condition — a mobile component — so a scaffolded app
+satisfies the rule from birth whether or not it has one. The caller alone does
+not achieve this: it is mobile-gated, so while the catalog was emitted
+unconditionally every non-mobile scaffold failed this rule from birth.
+`src/runner.ts` carries the registration constraint in full.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,

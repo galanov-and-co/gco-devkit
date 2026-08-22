@@ -76,7 +76,7 @@ describe('deriveExpoCoupledExemptions — over the live source catalogs', () => 
       'react-native-worklets',
     ]) {
       expect(expoCoupledExemptions, `should exempt ${name}`).toContain(name);
-      expect(catalogs['mobile'], `${name} must be a catalog:mobile key`).toHaveProperty(name);
+      expect({ ...catalogs['expo'], ...catalogs['mobile'] }, `${name} must be a key of one of the mobile catalogs`).toHaveProperty(name);
     }
   });
 
@@ -159,7 +159,7 @@ describe('deriveExpoCoupledExemptions — over the live source catalogs', () => 
     // Expo publisher namespace (covered by a glob) nor shared with the default
     // catalog. A new coupled native the classifier misses would drop out here.
     for (const name of nonGlob) {
-      expect(catalogs['mobile'], `${name} must be a catalog:mobile key`).toHaveProperty(name);
+      expect({ ...catalogs['expo'], ...catalogs['mobile'] }, `${name} must be a key of one of the mobile catalogs`).toHaveProperty(name);
       expect(defaultKeys.has(name), `${name} is default-catalog shared — must not be exempt`).toBe(
         false,
       );

@@ -11,6 +11,11 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
+import { addComponent } from './add.js';
+import {
+  expoNotifierRule,
+  expoBearingCatalogs,
+} from '../../gco-doctor/src/rules/expo-notifier.js';
 import { distConsumingScripts } from '../acceptance/harness/dist-consumers.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
@@ -287,6 +292,19 @@ describe('createProject — full create (all component types)', () => {
         `missing: ${fileName}`,
       ).toBe(true);
     }
+
+    // The other half of `shouldRenderCommonWorkflow`'s mobile arm. This scenario
+    // has no mobile component, so the adoptable-SDK notifier's caller must be
+    // ABSENT — and so must the `catalogs.expo` block it reads, which is asserted
+    // directly in the `expo-notifier` describe below. Absence of the caller alone
+    // was never enough: the catalog used to ship here anyway, and gco-doctor's
+    // `expo-notifier` rule reads the PAIR, so this assertion passed while the
+    // scaffold failed a required check. A positive-only assertion elsewhere
+    // cannot see an arm that returns `true` unconditionally.
+    expect(
+      await fileExists(path.join(workflowsDir, 'expo-adoptable.yml')),
+      'expo-adoptable.yml rendered into a project with no mobile component',
+    ).toBe(false);
   });
 
   it('always creates the e2e/ directory at the project root', async () => {
@@ -1649,4 +1667,97 @@ describe('createProject — project-wide lefthook hooks', () => {
     // gco-doctor present from template
     expect(content).toContain('gco-doctor');
   });
+});
+
+/**
+ * The pair `gco-doctor`'s `expo-notifier` rule (H1) reads together, asserted by
+ * RUNNING THAT RULE rather than by restating its logic here.
+ *
+ * WHY THIS EXISTS. Two assertions covered the halves and neither covered the
+ * pair: the T3 `gco-doctor` row runs against `full-multi-stack`, which HAS a
+ * mobile component, and the workflow test above asserts the caller is absent
+ * from a non-mobile scaffold but never ran the rule. So a scaffold that emitted
+ * the catalog unconditionally while gating the caller on mobile satisfied both
+ * and still failed a REQUIRED check from birth, on every non-mobile shape.
+ *
+ * The rule is imported from `tools/gco-doctor` directly: a local re-derivation
+ * of "does this workspace declare an expo-bearing catalog" is exactly the kind
+ * of restatement that can agree with itself while disagreeing with the rule that
+ * actually gates the pull request.
+ */
+describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
+  async function scaffoldAndGrade(components: Record<string, string[]>) {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components,
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const workspace = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+    return {
+      targetDir,
+      expoCatalog: expoBearingCatalogs(workspace).length > 0,
+      caller: await fileExists(
+        path.join(targetDir, '.github', 'workflows', 'expo-adoptable.yml'),
+      ),
+      findings: await expoNotifierRule.run(targetDir, {} as never),
+    };
+  }
+
+  it.each([
+    ['frontend-only', { frontend: ['main'] }, false],
+    ['worker-only', { worker: ['api'] }, false],
+    ['go-only', { go: ['svc'] }, false],
+    ['root-only', {}, false],
+    ['mobile-only', { mobile: ['app'] }, true],
+    ['frontend + mobile', { frontend: ['main'], mobile: ['app'] }, true],
+  ] as [string, Record<string, string[]>, boolean][])(
+    '%s — catalogs.expo ⟺ a mobile component, and H1 is clean',
+    async (_label, components, expectExpo) => {
+      const { expoCatalog, caller, findings } = await scaffoldAndGrade(components);
+
+      // The biconditional itself. Asserted in BOTH directions on purpose: an
+      // Expo catalog with no caller is the error H1 raises, and a caller with no
+      // catalog is a mobile workflow shipped into a project that cannot use it.
+      expect(expoCatalog, 'catalogs.expo presence').toBe(expectExpo);
+      expect(caller, 'notifier caller presence').toBe(expectExpo);
+
+      expect(
+        findings,
+        `a freshly scaffolded project must satisfy expo-notifier from birth; ` +
+          `got:\n${findings.map((f) => `${f.file}:${f.line} ${f.message}`).join('\n')}`,
+      ).toEqual([]);
+    },
+    120_000,
+  );
+
+  it('add mobile brings the catalogs with it, so H1 stays clean', async () => {
+    // `create` renders `pnpm-workspace.yaml` once and `add` never re-renders it,
+    // so gating the catalog on components put the burden on the add path. Without
+    // `ensureNamedCatalogs` this scaffold gains a mobile component referencing
+    // `catalog:expo` (24 keys) and `catalog:mobile` (6) that the workspace does
+    // not declare — an install that cannot resolve.
+    const { targetDir, expoCatalog } = await scaffoldAndGrade({ frontend: ['main'] });
+    expect(expoCatalog, 'precondition: no Expo catalog before the add').toBe(false);
+
+    await addComponent('mobile', 'app', { projectRoot: targetDir, skipInstall: true });
+
+    const workspace = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+    expect(expoBearingCatalogs(workspace).length, 'catalogs.expo after add').toBeGreaterThan(0);
+    const parsed = parseYaml(workspace) as {
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    expect(parsed.catalogs?.['mobile'], 'catalogs.mobile after add').toBeTruthy();
+    expect(
+      await fileExists(path.join(targetDir, '.github', 'workflows', 'expo-adoptable.yml')),
+      'notifier caller after add',
+    ).toBe(true);
+    expect(await expoNotifierRule.run(targetDir, {} as never)).toEqual([]);
+  }, 180_000);
 });

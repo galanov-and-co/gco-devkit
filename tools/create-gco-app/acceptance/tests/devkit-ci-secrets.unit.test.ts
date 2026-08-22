@@ -134,6 +134,24 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     expect(installsPrivateNpmPackages('      - run: go build ./...')).toBe(false);
     expect(pullsPrivateGhcrImage('      - run: pnpm install')).toBe(false);
 
+    // (b2) A COMMENT IS NOT A COMMAND, and the predicate used to think it was.
+    // It was a bare `text.includes('pnpm install')` over the whole file, so the
+    // adoptable-SDK notifier — whose reusable and composite action each carry the
+    // sentence "This job runs no `pnpm install`, so it needs no registry
+    // credential" — was classified as an installer on the strength of a sentence
+    // saying it is not one, and then required to declare a secret it must never
+    // be given. That is the wrong direction for a suite whose subject is keeping
+    // credential scope minimal, so both forms are pinned here.
+    expect(
+      installsPrivateNpmPackages('    # This job runs no `pnpm install`, so it needs no token'),
+    ).toBe(false);
+    expect(installsPrivateNpmPackages('      - run: pnpm install # restore the lockfile')).toBe(
+      true,
+    );
+    // A `#` with no leading whitespace is part of the token, not a comment
+    // opener — so this is still a command and must still count.
+    expect(installsPrivateNpmPackages('      - run: pnpm install --filter=a#b')).toBe(true);
+
     const login = [
       '      - uses: docker/login-action@v3',
       '        with:',

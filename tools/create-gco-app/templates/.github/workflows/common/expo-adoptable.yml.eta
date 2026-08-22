@@ -1,0 +1,58 @@
+# Reports when a newer Expo SDK becomes adoptable.
+#
+# `catalog:expo` is frozen on purpose — the pinned SDK decides those versions, and the
+# shared Renovate preset disables the catalog so nothing proposes a bump. That is the
+# point, and it is also the model's one blind spot: without this job the pin can go
+# stale indefinitely and nothing says so. `EXPO_OFFLINE=1` expo-doctor cannot fill the
+# gap either, because it grades the installed tree against the INSTALLED `expo`'s own
+# manifest — it grades the pin against itself.
+#
+# This job composes nothing. It opens no branch and no pull request; the bump itself
+# stays with `portfolio/how-to/mobile/sdk-upgrade.md` and stays human-reviewed. This
+# only says WHEN.
+#
+# ONE CALLER PER PROJECT, NOT ONE PER MOBILE COMPONENT. It is emitted from the scaffolder's
+# `common/` directory rather than `mobile/`, because `mobile/` renders once per component
+# and every copy would read the SAME workspace-level `catalog:expo` and reconcile the SAME
+# sticky issue — N identical issues, or N racing writers on one.
+#
+# ONE MANUAL STEP BEFORE THE FIRST RUN: create the label.
+#
+#     gh label create expo-sdk --description "Expo SDK adoption" --color 4630EB
+#
+# The reusable exits 2 rather than creating it, because a label minted by a machine is a
+# vocabulary nobody agreed to.
+name: Expo Adoptable
+
+on:
+  schedule:
+    # DAILY, not weekly. The accepted detection lag for an adoptable SDK is 8-11 days;
+    # a weekly cron adds up to 7.0 days of pure latency on top of that, where a daily one
+    # bounds it at 24 h. On days with nothing to say the run makes ZERO GitHub writes, so
+    # running daily costs one registry request and at most three cheap GitHub reads. The
+    # off-the-hour minute dodges the congested `:00` queue.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Report the verdict without writing to any issue'
+        type: boolean
+        default: false
+
+# `actions: read` is NOT decorative, and a caller that omits it silently loses the
+# liveness check. Declaring a `permissions:` block sets every UNLISTED scope to `none`,
+# and a called workflow can only NARROW its caller's token — so without it the
+# workflow-runs API answers 403 and skipped-run detection reports "not evaluated" for the
+# life of this installation. A liveness check that is itself quietly dead is worse than
+# none. It is not a write scope, so it does not change the runner class.
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+jobs:
+  expo-adoptable:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-mobile-expo-adoptable.yml@v1
+    with:
+      catalog-name: expo
+      dry-run: ${{ inputs.dry-run || false }}

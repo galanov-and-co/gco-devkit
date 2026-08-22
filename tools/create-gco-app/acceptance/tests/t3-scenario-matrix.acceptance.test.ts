@@ -163,7 +163,13 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'test:unit',
   ],
   go: ['fmt-check', 'lint', 'openapi-codegen-check', 'test-cover'],
-  mobile: ['build', 'format:check', 'lint:code', 'test:unit'],
+  mobile: [
+    'build',
+    'deps:expo-catalog:check',
+    'format:check',
+    'lint:code',
+    'test:unit',
+  ],
 };
 
 /**
@@ -203,6 +209,44 @@ const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]>
   go: ['openapi-codegen-check:p2', 'openapi-codegen-check:p3'],
   mobile: ['build:p2', 'format:check:p2', 'lint:code:restricted-import:p3'],
 };
+
+/**
+ * The ROOT family's declared checks — pinned for the same reason as the
+ * per-instance tables, and it had no cover at all until now.
+ *
+ * `root` is not a `PerInstanceFamily`, so every table above skips it, and the
+ * only other root assertion in this file is that *some* scenario exercises the
+ * family — which stays true however wrong the list is. That gap is not
+ * theoretical: this matrix has already drifted on root once (it claimed
+ * `root:commitlint`, which nothing runs), and it had drifted again —
+ * `deps:maturity-gate:check` was executed by two rows in `t3-root-checks` while
+ * the matrix declared neither.
+ *
+ * Split in two because the root family is scenario-dependent in exactly one way:
+ * the openapi pair is gated on a worker or go component.
+ */
+const EXPECTED_ROOT_ALWAYS: readonly string[] = [
+  'deps:maturity-gate:check',
+  'deps:overrides:check',
+  'gco-doctor',
+  'scan:osv',
+  'scan:secrets:history',
+  'scan:semgrep',
+];
+
+/** Added to the root family only when the scenario has a worker or a go service. */
+const EXPECTED_ROOT_WITH_OPENAPI: readonly string[] = [
+  'openapi:codegen:check',
+  'openapi:manifest:check',
+];
+
+/** The check names of every ROOT matrix entry for a scenario, sorted. */
+function rootChecksFor(checks: readonly T3Check[]): string[] {
+  return checks
+    .filter((c) => c.family === 'root')
+    .map((c) => c.check)
+    .sort();
+}
 
 /** The check names of every matrix entry for one family + instance, sorted. */
 function checksFor(
@@ -370,6 +414,25 @@ describe('T3 — scenario→check matrix (§6.7 deliverable) [T3]', () => {
       'the §6.7 halving keeps 12 of a later instance set of rows',
     ).toBe(12);
   });
+
+  // ── (3c) the ROOT family is pinned, in both of its two shapes ───────────
+  for (const scenario of SCENARIOS) {
+    const hasWorkerOrGo = scenario.components.some(
+      (c) => c.type === 'worker' || c.type === 'go',
+    );
+    it(`${scenario.slug} — the root family declares exactly what t3-root-checks runs`, () => {
+      const expected = [
+        ...EXPECTED_ROOT_ALWAYS,
+        ...(hasWorkerOrGo ? EXPECTED_ROOT_WITH_OPENAPI : []),
+      ].sort();
+      expect(
+        rootChecksFor(scenarioCheckMatrix(scenario)),
+        `${scenario.slug}: the root family drifted. Every entry must name a row ` +
+          `t3-root-checks EXECUTES, and every row it executes must be declared — ` +
+          `a check that runs undeclared is coverage the §6.7 deliverable cannot see.`,
+      ).toEqual(expected);
+    });
+  }
 
   // ── (7) the matrix union covers every T3 check family ───────────────────
   it('the matrix union exercises every §6.3 T3 check family', () => {

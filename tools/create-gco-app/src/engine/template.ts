@@ -156,6 +156,24 @@ const eta = new Eta({
  *
  * - Files with a `.eta` extension are rendered with Eta.
  * - All other files are returned verbatim (no interpolation).
+ *
+ * NARROWING `dependencies` IS ALL-OR-NOTHING, AND GETTING IT WRONG IS SILENT.
+ * `context.dependencies` is filled from `getDependencySources()` when the caller
+ * leaves it undefined, and that fallback hands the template the FULL source set.
+ * There is no partial narrowing: a caller that wants the template to see less
+ * than everything must resolve the sources itself and pass a complete, modified
+ * object. Passing a narrowed field any other way — a conditional spread that
+ * collapses because `context.dependencies` was undefined, for instance — leaves
+ * the fallback to re-inject the unnarrowed set, the render succeeds, and the
+ * output looks exactly like a caller that never tried.
+ *
+ * `writeInitialConfigs` in `create.ts` is the live example: it narrows
+ * `dependencies.catalogs` so a non-mobile project carries no Expo catalog, and it
+ * resolves the sources explicitly for precisely this reason. That narrowing is
+ * load-bearing — `gco-doctor`'s `expo-notifier` rule errors on a workspace whose
+ * catalog and notifier caller disagree — and it is pinned behind the scaffold
+ * matrix in `create.integration.test.ts`, which goes red if this fallback ever
+ * wins again.
  */
 export async function renderTemplate(
   templatePath: string,

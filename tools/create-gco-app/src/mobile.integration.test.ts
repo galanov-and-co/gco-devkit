@@ -180,26 +180,113 @@ describe('createProject — mobile component', () => {
       allowBuilds?: Record<string, boolean>;
     };
     expect(ws.packages).toContain('mobile/app');
-    // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
-    // Drift-free: assert the scaffolder propagates the source-of-truth `mobile`
-    // catalog VERBATIM, so an Expo SDK bump (`dependencies/pnpm/pnpm-workspace.yaml`
-    // is the single source of truth) needs NO edit here — this test can never go
-    // stale on a version bump.
-    const sourceMobileCatalog = (await getDependencySources()).catalogs['mobile'];
-    expect(ws.catalogs?.['mobile']).toEqual(sourceMobileCatalog);
+    // THE MEMBERSHIP OF BOTH NAMED CATALOGS, WRITTEN OUT INDEPENDENTLY.
+    //
+    // This assertion used to read
+    //
+    //     const source = (await getDependencySources()).catalogs['mobile'];
+    //     expect(ws.catalogs?.['mobile']).toEqual(source);
+    //
+    // and called itself drift-free because it re-derived its expectation from the
+    // same file the scaffolder renders from. Both sides moved together, so it
+    // could not fail: it asserted that the renderer copies a literal, which is
+    // the one property no bump can break. It is the shape
+    // `devkit/how-to/update-acceptance-suite.md` calls the false-confidence trap.
+    //
+    // The split makes the vacuity worse rather than exposing it, which is why it
+    // is written out here rather than repointed. `catalogs.mobile` still EXISTS
+    // after the split — it holds the free entries — so both sides of the old
+    // comparison would have resolved to that catalog and it would have kept
+    // passing while silently narrowing its guarantee from 30 entries to 6. It
+    // would NOT have become `undefined === undefined`, and a repair that assumed
+    // so would repoint both sides at `catalogs.expo` and lose the mobile half
+    // entirely.
+    //
+    // So: the KEY SETS are written by hand, because membership is the property
+    // under test and a hand-written set is the only thing that can disagree with
+    // the source. The VALUES are deliberately not — `bundled-natives.test.ts`
+    // owns those against the installed SDK, and restating them here would be the
+    // second drifting copy this whole design exists to remove.
+    const EXPECTED_EXPO_CATALOG = [
+      '@expo/html-elements',
+      '@sentry/react-native',
+      'babel-preset-expo',
+      'eslint-config-expo',
+      'expo',
+      'expo-constants',
+      'expo-linking',
+      'expo-localization',
+      'expo-router',
+      'expo-splash-screen',
+      'expo-status-bar',
+      'expo-system-ui',
+      'expo-updates',
+      'jest-expo',
+      'react',
+      'react-dom',
+      'react-native',
+      'react-native-reanimated',
+      'react-native-safe-area-context',
+      'react-native-screens',
+      'react-native-svg',
+      'react-native-web',
+      'react-native-worklets',
+      'react-test-renderer',
+    ];
+    const EXPECTED_MOBILE_CATALOG = [
+      '@eslint/js',
+      '@react-native/jest-preset',
+      '@testing-library/react-native',
+      '@types/jest',
+      'eslint',
+      'jest',
+    ];
+
+    expect(
+      Object.keys(ws.catalogs?.['expo'] ?? {}).sort(),
+      'catalog:expo is the set the pinned SDK owns — every entry is derivable from ' +
+        'the installed expo by R1-R5, and nothing else may be parked in it',
+    ).toEqual(EXPECTED_EXPO_CATALOG);
+    expect(
+      Object.keys(ws.catalogs?.['mobile'] ?? {}).sort(),
+      'catalog:mobile is the set the mobile app needs and Expo does NOT decide — ' +
+        'nothing derivable from the pinned SDK belongs here',
+    ).toEqual(EXPECTED_MOBILE_CATALOG);
+    // The two are disjoint, and neither may absorb the other. Asserting the key
+    // sets separately does not say this on its own: both lists above could have
+    // named the same package and each assertion would still pass.
+    expect(
+      EXPECTED_EXPO_CATALOG.filter((name) => EXPECTED_MOBILE_CATALOG.includes(name)),
+      'a package has exactly one version owner, so the two catalogs are disjoint',
+    ).toEqual([]);
+    // `@types/react` moved OUT of the named catalogs and into the default one,
+    // which is what makes it a workspace singleton: `^19.2.14` resolves to a
+    // version satisfying Expo's `~19.2.4`, react-native's `^19.1.1` and the
+    // frontend simultaneously.
+    expect(ws.catalog?.['@types/react'], '@types/react is a workspace singleton').toBeDefined();
+    for (const named of ['expo', 'mobile']) {
+      expect(
+        ws.catalogs?.[named]?.['@types/react'],
+        `@types/react must not be re-declared in catalog:${named}`,
+      ).toBeUndefined();
+    }
     // Then pin the one invariant that is a RULE, not a version: the mobile catalog
     // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
     // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
     // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
-    // stealth bump to 10, which must be a deliberate rule change.
-    expect(
-      ws.catalogs?.['mobile']?.['eslint'],
-      'mobile catalog must stay on ESLint 9',
-    ).toMatch(/^[\^~]?9\./);
-    expect(
-      ws.catalogs?.['mobile']?.['eslint'],
-      'mobile ESLint must diverge from the default catalog (ESLint 10)',
-    ).not.toBe(ws.catalog?.['eslint']);
+    // stealth bump to 10, which must be a deliberate rule change. `@eslint/js`
+    // carries the same pin and must be declared beside it: without its own entry
+    // the mobile importer dedupes onto the frontend's ESLint 10 copy.
+    for (const pinned of ['eslint', '@eslint/js']) {
+      expect(
+        ws.catalogs?.['mobile']?.[pinned],
+        `mobile catalog must stay on ESLint 9 for ${pinned}`,
+      ).toMatch(/^[\^~]?9\./);
+      expect(
+        ws.catalogs?.['mobile']?.[pinned],
+        `mobile ${pinned} must diverge from the default catalog (ESLint 10)`,
+      ).not.toBe(ws.catalog?.[pinned]);
+    }
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
@@ -209,93 +296,72 @@ describe('createProject — mobile component', () => {
     // frozen `mobile` catalog with the other Expo-SDK-coupled native modules.
     expect(ws.allowBuilds?.['react-native-reanimated']).toBe(true);
     expect(ws.allowBuilds?.['react-native-worklets']).toBe(true);
-    expect(ws.catalogs?.['mobile']?.['react-native-reanimated']).toBeTruthy();
-    expect(ws.catalogs?.['mobile']?.['react-native-worklets']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-reanimated']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-worklets']).toBeTruthy();
     // react-native-svg is prebuilt (no allowBuilds needed) but is Expo-SDK
     // coupled, so it also rides the frozen mobile catalog.
-    expect(ws.catalogs?.['mobile']?.['react-native-svg']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-svg']).toBeTruthy();
   });
 
-  it('exempts ONLY the Expo-coupled catalog from the maturity gate', async () => {
+  it('gates the WHOLE tree — the exemption list is the first-party scope alone', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAge?: number;
       minimumReleaseAgeExclude?: string[];
       catalogs?: Record<string, Record<string, string>>;
     };
-    // The real 7-day supply-chain gate is KEPT — the fix narrows what is
-    // exempt, it does not relax the gate.
+    // The 7-day supply-chain gate, in the integer-minutes form. pnpm accepts
+    // duration STRINGS too and they are not equivalent to each other: "7 days"
+    // is honoured while "10 years" is SILENTLY IGNORED and the gate goes off
+    // entirely. Only the integer form is safe, so only the integer form ships.
     expect(ws.minimumReleaseAge).toBe(10080);
 
+    // WRITTEN OUT, NOT DERIVED. The predecessor of this assertion compared the
+    // rendered list against `getDependencySources().expoCoupledExemptions` — the
+    // same value the template rendered from — so it tracked the derivation
+    // instead of judging it, and would have stayed green through any change to
+    // what the derivation emits. The list is one line now, which is precisely
+    // when a literal is affordable and a derived expectation is indefensible.
+    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*']);
+
+    // The Expo family is GATED, not exempt. This is the whole change: the
+    // publisher globs and exact names that used to sit here are gone, and an SDK
+    // is adopted only once it is >= 8 days old — at which point its blessed
+    // closure is mature and needs no exemption at all. Named individually so the
+    // failure says which one came back rather than only that the list grew.
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // Emitted list == the first-party wildcard + the source-derived exemption
-    // set, verbatim. Drift-free: an Expo SDK bump regenerates the exemption, so
-    // this assertion never goes stale on a version bump.
-    const exemptions = (await getDependencySources()).expoCoupledExemptions;
-    expect(exclude).toEqual(['@galanov-and-co/*', ...exemptions]);
-
-    // Containment invariant #1: the ONLY wildcards are first-party publisher
-    // namespaces — the locked npm org SCOPES `@galanov-and-co/*` (ours),
-    // `@expo/*` and `@react-native/*` (registry-enforced; only the org's own
-    // members can publish into them), plus Expo's `expo-*` module prefix. The
-    // community-open `react-native-*` PREFIX is deliberately NOT here: a scope
-    // is not a prefix, and globbing that one would exempt a community
-    // react-native-<x> an app adds later.
-    expect(exclude.filter((e) => e.includes('*')).sort()).toEqual([
+    for (const gone of [
       '@expo/*',
-      '@galanov-and-co/*',
       '@react-native/*',
+      'expo',
       'expo-*',
-    ]);
-    expect(exclude, 'community-open react-native-* must never be globbed').not.toContain(
-      'react-native-*',
-    );
-
-    // Containment invariant #2: the gated tooling/test packages that sit in
-    // catalog:mobile are NOT exempt — they keep the maturity buffer.
-    for (const gated of [
-      'eslint',
-      'jest',
-      '@types/jest',
-      '@types/react',
-      '@testing-library/react-native',
-      'react-test-renderer',
+      'react-native',
+      'react-native-reanimated',
+      'react-native-safe-area-context',
+      'react-native-screens',
+      'react-native-svg',
+      'react-native-web',
+      'react-native-worklets',
+      '@sentry/react-native',
+      'babel-preset-expo',
+      'eslint-config-expo',
+      'jest-expo',
     ]) {
-      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+      expect(exclude, `${gone} must be GATED, not exempt`).not.toContain(gone);
     }
+    // And no wildcard beyond the first-party scope, whatever its spelling — a
+    // per-name check cannot see a newly invented glob.
+    expect(exclude.filter((entry) => entry.includes('*'))).toEqual(['@galanov-and-co/*']);
 
-    // Containment invariant #3: react/react-dom are Expo-coupled but ALSO in the
-    // default catalog; pnpm's exclude is global by package name, so exempting
-    // them would strip the buffer from the default catalog's copy. They must NOT
-    // be exempt (they are exact-pinned, so this is a no-op for the mobile app).
-    for (const shared of ['react', 'react-dom']) {
-      expect(exclude, `${shared} must stay gated (shared with default catalog)`).not.toContain(
-        shared,
-      );
-    }
-
-    // Spot-check the exemption shape: the Expo publisher globs + EXACT names for
-    // the coupled packages outside those namespaces. expo-* satellites (e.g.
-    // expo-router) ride the glob, not a literal entry.
-    for (const name of ['expo', '@expo/*', 'expo-*', 'react-native', 'jest-expo', '@sentry/react-native']) {
-      expect(exclude, `${name} must be exempt`).toContain(name);
-    }
-    expect(exclude, 'expo-router rides the expo-* glob, not a literal').not.toContain('expo-router');
-
-    // The `expo` pin the scaffolded app receives is EXACT, never a range — and
-    // the exemption above is why an exact pin on a days-old SDK still installs.
-    //
-    // This assertion was the inverse until the tilde's cost came due. Letting
-    // `expo` float was meant to keep patch currency for expo-doctor, but
-    // expo-doctor compares the natives against the INSTALLED expo's
-    // bundledNativeModules.json: the parent reached a patch that blessed
-    // different natives than the ones pinned beside it (57.0.8 moved
-    // react-native-screens; 57.0.9 moved react-native, -reanimated, -worklets)
-    // and a fresh scaffold reported 19/20 checks, exit 1. Patch currency for the
-    // SDK is now a deliberate bump, verified by `bundled-natives.test.ts`, which
-    // holds every native pin to what this exact SDK blesses.
+    // The `expo` pin the scaffolded app receives is EXACT, never a range. A
+    // range lets the SDK reach a patch that blesses natives other than the ones
+    // pinned beside it, and `expo-doctor` goes red with no catalog edit — 57.0.8
+    // moved react-native-screens; 57.0.9 moved react-native, -reanimated and
+    // -worklets, and a fresh scaffold reported 19/20 checks, exit 1. An exact
+    // pin used to need the exemption above to install at all; under the >= 8-day
+    // adoption rule it does not.
     expect(
-      ws.catalogs?.['mobile']?.['expo'],
+      ws.catalogs?.['expo']?.['expo'],
       'the scaffolded expo pin must be exact — a range lets the SDK outrun the natives pinned with it',
     ).toMatch(/^\d+\.\d+\.\d+$/);
   });
@@ -354,9 +420,15 @@ describe('createProject — mobile component', () => {
     expect(pkg['main']).toBe('expo-router/entry');
     const devDeps = pkg['devDependencies'] as Record<string, string>;
     expect(devDeps['eslint']).toBe('catalog:mobile');
+    // Declared, not inherited. Without its own entry the mobile importer dedupes
+    // onto the frontend's `@eslint/js: catalog:` at ^10.0.1 and
+    // `@galanov-and-co/config-eslint`'s peer goes unmet against the ESLint 9 pin
+    // beside it — a defect only a MULTI-COMPONENT scaffold exhibits, which is why
+    // it survived here so long.
+    expect(devDeps['@eslint/js']).toBe('catalog:mobile');
     expect(devDeps['eslint-plugin-import']).toBe('catalog:');
     const deps = pkg['dependencies'] as Record<string, string>;
-    expect(deps['expo']).toBe('catalog:mobile');
+    expect(deps['expo']).toBe('catalog:expo');
     // Uniwind styling stack: the engine is a runtime dep; tailwindcss is the
     // build-time token compiler. Both ride the default (non-Expo-SDK) catalog.
     expect(deps['uniwind']).toBe('catalog:');
@@ -374,7 +446,7 @@ describe('createProject — mobile component', () => {
     // Jest dies at preset load before any test file and `test:unit` cannot run
     // at all. The scaffolder's own gates never saw it — only T3, which runs the
     // emitted script in a real scaffold.
-    expect(devDeps['jest-expo']).toBe('catalog:mobile');
+    expect(devDeps['jest-expo']).toBe('catalog:expo');
     expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
 
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
@@ -437,7 +509,7 @@ describe('createProject — mobile component', () => {
     // A caret admits 57.x minors ABOVE the version bundledNativeModules
     // blesses, which is exactly what turns `expo-doctor` red. Every native
     // sibling in this catalog is a tilde or an exact pin for that reason.
-    expect(ws.catalogs?.['mobile']?.['expo-localization']).toBe('~57.0.1');
+    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~57.0.1');
     expect(ws.catalog?.['expo-localization']).toBeUndefined();
     // The JS message runtime is NOT SDK-coupled — default catalog, normal
     // Renovate cadence, and the 7-day maturity buffer applies to it.
@@ -446,22 +518,20 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['mobile']?.['i18next']).toBeUndefined();
   });
 
-  it('exempts expo-localization from the maturity gate via the glob, not a literal', async () => {
+  it('gates expo-localization and the JS message runtime alike', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAgeExclude?: string[];
     };
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // `expo-*` is a first-party publisher glob already in the derivation, so a
-    // hand-added literal would be a second, drifting source of truth — and the
-    // one that stops regenerating when the SDK moves.
-    expect(exclude).toContain('expo-*');
-    expect(exclude, 'expo-localization rides the expo-* glob').not.toContain(
-      'expo-localization',
-    );
-    // The JS runtime keeps the buffer: it is not Expo-coupled.
-    for (const gated of ['i18next', 'react-i18next']) {
-      expect(exclude, `${gated} must stay gated`).not.toContain(gated);
+    // This assertion used to say the opposite: `expo-localization` rode the
+    // `expo-*` publisher glob out of the maturity gate, and the glob's existence
+    // was the thing under test. There is no glob now. The i18n stack — the
+    // Expo-published half and the plain-JS half — is gated exactly like the rest
+    // of the tree, which is what makes the buffer mean anything.
+    expect(exclude, 'the expo-* publisher glob is gone').not.toContain('expo-*');
+    for (const gated of ['expo-localization', 'i18next', 'react-i18next']) {
+      expect(exclude, `${gated} must be gated`).not.toContain(gated);
     }
   });
 
