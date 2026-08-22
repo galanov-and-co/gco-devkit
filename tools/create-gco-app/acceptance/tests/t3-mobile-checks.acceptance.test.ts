@@ -9,9 +9,10 @@
  *  |--------------|----------------------------------------|-----------------------|
  *  | deps:expo-   | the four derived sizes it prints are   | an Expo-owned package |
  *  | catalog:check| all above their floors (fixpoint,      | moved out of          |
- *  |              | declared ∩ derived, subtree, singleton | catalog:expo          |
- *  |              | set) — every assertion in this gate    |                       |
- *  |              | ranges over a set it DERIVES          |                       |
+ *  |              | declared ∩ derived, subtree, singleton | catalog:expo;         |
+ *  |              | set) — every assertion in this gate    | + a singleton         |
+ *  |              | ranges over a set it DERIVES           | exclusion stripped of |
+ *  |              |                                        | its workspace shape   |
  *  | format:check | runs; matched >0 files (not "No files")| mis-indented file     |
  *  | lint:code    | files-linted > 0 (ESLint composition   | no-unused-vars;       |
  *  |              | loads — §5.2 plugin-collision guard)   | + test-filename rule; |
@@ -50,6 +51,16 @@
  *    did not come across exits 2 on every mutation — which would satisfy a
  *    non-zero check while proving nothing. It also pins the `[1]` finding text,
  *    so an unrelated failure cannot stand in for the one being provoked.
+ *  - deps:expo-catalog:check → `mutateSingletonExclusionShape` (the `frontend/*`
+ *    importers deleted from the copy's `pnpm-workspace.yaml`, WITHOUT
+ *    reinstalling). One of the four singleton exclusions records a workspace
+ *    precondition — the second `react-refresh` copy exists only because a
+ *    frontend importer put a newer one in the workspace — and the staleness
+ *    check does not judge an entry whose precondition is absent, because
+ *    otherwise the emitted gate is red on arrival in every mobile-only scaffold.
+ *    Narrowing a §6 retirement mechanism is only safe if the suppression narrows
+ *    with it, and this row is what proves it does: the duplicate is still in
+ *    `node_modules`, the entry is inert, and the gate reports the finding.
  *  - format → `mutateMobileFormat` (mis-indentation).
  *  - lint:code → `mutateMobileLintCode` (non-fixable no-unused-vars) AND
  *    `mutateMobileTestFilename` (a misnamed `*.test.ts` that fires the
@@ -231,7 +242,12 @@ function mobileChecks(
         // pnpm's isolated layout a package's dependencies are its SIBLINGS in
         // `.pnpm`, not its children, so a walk written for the flat layout
         // reaches ~70 packages, finds zero duplicates, and reads exactly like a
-        // clean tree. Measured on a real scaffold: 1124 distinct names.
+        // clean tree. The floor separates those two regimes; it is deliberately
+        // not a pin on a graph size. Measured 2026-08-22T07:49Z on published
+        // dependencies: 1123 distinct names in a mobile-only scaffold, 1124 in
+        // frontend+mobile. THIS scaffold is `full-multi-stack` with the local
+        // devkit checkout linked in, which drags devkit's own graph into the
+        // fixture and runs higher than either.
         const summary = withoutCommandEcho(result.output);
         const fixpoint = /fixpoint (\d+)/.exec(summary);
         const declared = /declared ∩ derived (\d+)/.exec(summary);
@@ -286,6 +302,45 @@ function mobileChecks(
         const output = withoutCommandEcho(result.output);
         expect(output).toContain('[1] expo-router is Expo-owned');
         expect(output).toContain('Move it to catalog:expo');
+      },
+      10 * 60_000,
+    );
+
+    rows('deps:expo-catalog:check:exclusion-shape:p3').skipIf(gate.skip)(
+      'deps:expo-catalog:check — fails when a singleton exclusion loses the workspace shape it rests on [Phase 3]',
+      async () => {
+        // The singleton exclusion list ships into every project shape, but one of
+        // its four entries describes a collision only a frontend importer creates.
+        // That entry therefore records its precondition, and the staleness check
+        // does not judge it where the precondition does not hold — otherwise the
+        // gate is RED on arrival in every mobile-only scaffold, which is the "a
+        // gate that ships red with no decision recorded is a gate someone mutes"
+        // failure the design exists to avoid.
+        //
+        // The narrowing has to cut both ways or it is a mute button. This row
+        // removes the `frontend/*` importers from a copy WITHOUT reinstalling, so
+        // the two `react-refresh` copies are still on disk while the entry that
+        // excuses them is inert — and the gate must report them.
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(scaffold.projectDir, async (copy) => {
+          await mutations.mutateSingletonExclusionShape(copy);
+          return runCommand('pnpm', ['run', 'deps:expo-catalog:check'], {
+            cwd: path.join(copy, mobileDir(name)),
+            timeout: 6 * 60_000,
+          });
+        });
+        // 1, not merely non-zero: 2 is this gate's could-not-run, and a copy whose
+        // `node_modules` did not come across would produce it on every mutation.
+        expect(
+          result.exitCode,
+          `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-3000)}`,
+        ).toBe(1);
+        const output = withoutCommandEcho(result.output);
+        // The finding, not just a failure — and the inert line beside it, which is
+        // what proves the entry was withdrawn rather than never present.
+        expect(output).toContain('react-refresh is Expo-owned');
+        expect(output).toContain('resolves to 2 versions inside the mobile subtree');
+        expect(output).toContain('not exercised in this workspace');
       },
       10 * 60_000,
     );

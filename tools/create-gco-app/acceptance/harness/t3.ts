@@ -973,6 +973,11 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // it is declared first here.
     { key: 'deps:expo-catalog:check:p2', check: 'deps:expo-catalog:check', laterInstances: false },
     { key: 'deps:expo-catalog:check:p3', check: 'deps:expo-catalog:check', laterInstances: false },
+    {
+      key: 'deps:expo-catalog:check:exclusion-shape:p3',
+      check: 'deps:expo-catalog:check',
+      laterInstances: false,
+    },
     { key: 'format:check:p2', check: 'format:check', laterInstances: true },
     { key: 'format:check:p3', check: 'format:check', laterInstances: false },
     { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },
