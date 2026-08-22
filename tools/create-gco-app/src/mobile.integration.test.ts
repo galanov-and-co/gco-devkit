@@ -180,26 +180,113 @@ describe('createProject — mobile component', () => {
       allowBuilds?: Record<string, boolean>;
     };
     expect(ws.packages).toContain('mobile/app');
-    // The named `mobile` catalog ships (ESLint 9 + Expo-SDK pins — §5.2/§5.15).
-    // Drift-free: assert the scaffolder propagates the source-of-truth `mobile`
-    // catalog VERBATIM, so an Expo SDK bump (`dependencies/pnpm/pnpm-workspace.yaml`
-    // is the single source of truth) needs NO edit here — this test can never go
-    // stale on a version bump.
-    const sourceMobileCatalog = (await getDependencySources()).catalogs['mobile'];
-    expect(ws.catalogs?.['mobile']).toEqual(sourceMobileCatalog);
+    // THE MEMBERSHIP OF BOTH NAMED CATALOGS, WRITTEN OUT INDEPENDENTLY.
+    //
+    // This assertion used to read
+    //
+    //     const source = (await getDependencySources()).catalogs['mobile'];
+    //     expect(ws.catalogs?.['mobile']).toEqual(source);
+    //
+    // and called itself drift-free because it re-derived its expectation from the
+    // same file the scaffolder renders from. Both sides moved together, so it
+    // could not fail: it asserted that the renderer copies a literal, which is
+    // the one property no bump can break. It is the shape
+    // `devkit/how-to/update-acceptance-suite.md` calls the false-confidence trap.
+    //
+    // The split makes the vacuity worse rather than exposing it, which is why it
+    // is written out here rather than repointed. `catalogs.mobile` still EXISTS
+    // after the split — it holds the free entries — so both sides of the old
+    // comparison would have resolved to that catalog and it would have kept
+    // passing while silently narrowing its guarantee from 30 entries to 6. It
+    // would NOT have become `undefined === undefined`, and a repair that assumed
+    // so would repoint both sides at `catalogs.expo` and lose the mobile half
+    // entirely.
+    //
+    // So: the KEY SETS are written by hand, because membership is the property
+    // under test and a hand-written set is the only thing that can disagree with
+    // the source. The VALUES are deliberately not — `bundled-natives.test.ts`
+    // owns those against the installed SDK, and restating them here would be the
+    // second drifting copy this whole design exists to remove.
+    const EXPECTED_EXPO_CATALOG = [
+      '@expo/html-elements',
+      '@sentry/react-native',
+      'babel-preset-expo',
+      'eslint-config-expo',
+      'expo',
+      'expo-constants',
+      'expo-linking',
+      'expo-localization',
+      'expo-router',
+      'expo-splash-screen',
+      'expo-status-bar',
+      'expo-system-ui',
+      'expo-updates',
+      'jest-expo',
+      'react',
+      'react-dom',
+      'react-native',
+      'react-native-reanimated',
+      'react-native-safe-area-context',
+      'react-native-screens',
+      'react-native-svg',
+      'react-native-web',
+      'react-native-worklets',
+      'react-test-renderer',
+    ];
+    const EXPECTED_MOBILE_CATALOG = [
+      '@eslint/js',
+      '@react-native/jest-preset',
+      '@testing-library/react-native',
+      '@types/jest',
+      'eslint',
+      'jest',
+    ];
+
+    expect(
+      Object.keys(ws.catalogs?.['expo'] ?? {}).sort(),
+      'catalog:expo is the set the pinned SDK owns — every entry is derivable from ' +
+        'the installed expo by R1-R5, and nothing else may be parked in it',
+    ).toEqual(EXPECTED_EXPO_CATALOG);
+    expect(
+      Object.keys(ws.catalogs?.['mobile'] ?? {}).sort(),
+      'catalog:mobile is the set the mobile app needs and Expo does NOT decide — ' +
+        'nothing derivable from the pinned SDK belongs here',
+    ).toEqual(EXPECTED_MOBILE_CATALOG);
+    // The two are disjoint, and neither may absorb the other. Asserting the key
+    // sets separately does not say this on its own: both lists above could have
+    // named the same package and each assertion would still pass.
+    expect(
+      EXPECTED_EXPO_CATALOG.filter((name) => EXPECTED_MOBILE_CATALOG.includes(name)),
+      'a package has exactly one version owner, so the two catalogs are disjoint',
+    ).toEqual([]);
+    // `@types/react` moved OUT of the named catalogs and into the default one,
+    // which is what makes it a workspace singleton: `^19.2.14` resolves to a
+    // version satisfying Expo's `~19.2.4`, react-native's `^19.1.1` and the
+    // frontend simultaneously.
+    expect(ws.catalog?.['@types/react'], '@types/react is a workspace singleton').toBeDefined();
+    for (const named of ['expo', 'mobile']) {
+      expect(
+        ws.catalogs?.[named]?.['@types/react'],
+        `@types/react must not be re-declared in catalog:${named}`,
+      ).toBeUndefined();
+    }
     // Then pin the one invariant that is a RULE, not a version: the mobile catalog
     // stays on ESLint 9, deliberately BELOW the default catalog's ESLint 10
     // (eslint-config-expo@57 calls sourceCode APIs removed in ESLint 10 —
     // portfolio/rules/mobile/code-quality.md §1). Survives 9.x patch bumps; fails a
-    // stealth bump to 10, which must be a deliberate rule change.
-    expect(
-      ws.catalogs?.['mobile']?.['eslint'],
-      'mobile catalog must stay on ESLint 9',
-    ).toMatch(/^[\^~]?9\./);
-    expect(
-      ws.catalogs?.['mobile']?.['eslint'],
-      'mobile ESLint must diverge from the default catalog (ESLint 10)',
-    ).not.toBe(ws.catalog?.['eslint']);
+    // stealth bump to 10, which must be a deliberate rule change. `@eslint/js`
+    // carries the same pin and must be declared beside it: without its own entry
+    // the mobile importer dedupes onto the frontend's ESLint 10 copy.
+    for (const pinned of ['eslint', '@eslint/js']) {
+      expect(
+        ws.catalogs?.['mobile']?.[pinned],
+        `mobile catalog must stay on ESLint 9 for ${pinned}`,
+      ).toMatch(/^[\^~]?9\./);
+      expect(
+        ws.catalogs?.['mobile']?.[pinned],
+        `mobile ${pinned} must diverge from the default catalog (ESLint 10)`,
+      ).not.toBe(ws.catalog?.[pinned]);
+    }
     // unrs-resolver (transitive of eslint-config-expo) is build-approved so
     // `pnpm install` doesn't stall on an unapproved native build.
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
@@ -209,11 +296,11 @@ describe('createProject — mobile component', () => {
     // frozen `mobile` catalog with the other Expo-SDK-coupled native modules.
     expect(ws.allowBuilds?.['react-native-reanimated']).toBe(true);
     expect(ws.allowBuilds?.['react-native-worklets']).toBe(true);
-    expect(ws.catalogs?.['mobile']?.['react-native-reanimated']).toBeTruthy();
-    expect(ws.catalogs?.['mobile']?.['react-native-worklets']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-reanimated']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-worklets']).toBeTruthy();
     // react-native-svg is prebuilt (no allowBuilds needed) but is Expo-SDK
     // coupled, so it also rides the frozen mobile catalog.
-    expect(ws.catalogs?.['mobile']?.['react-native-svg']).toBeTruthy();
+    expect(ws.catalogs?.['expo']?.['react-native-svg']).toBeTruthy();
   });
 
   it('exempts ONLY the Expo-coupled catalog from the maturity gate', async () => {
@@ -295,7 +382,7 @@ describe('createProject — mobile component', () => {
     // SDK is now a deliberate bump, verified by `bundled-natives.test.ts`, which
     // holds every native pin to what this exact SDK blesses.
     expect(
-      ws.catalogs?.['mobile']?.['expo'],
+      ws.catalogs?.['expo']?.['expo'],
       'the scaffolded expo pin must be exact — a range lets the SDK outrun the natives pinned with it',
     ).toMatch(/^\d+\.\d+\.\d+$/);
   });
@@ -354,9 +441,15 @@ describe('createProject — mobile component', () => {
     expect(pkg['main']).toBe('expo-router/entry');
     const devDeps = pkg['devDependencies'] as Record<string, string>;
     expect(devDeps['eslint']).toBe('catalog:mobile');
+    // Declared, not inherited. Without its own entry the mobile importer dedupes
+    // onto the frontend's `@eslint/js: catalog:` at ^10.0.1 and
+    // `@galanov-and-co/config-eslint`'s peer goes unmet against the ESLint 9 pin
+    // beside it — a defect only a MULTI-COMPONENT scaffold exhibits, which is why
+    // it survived here so long.
+    expect(devDeps['@eslint/js']).toBe('catalog:mobile');
     expect(devDeps['eslint-plugin-import']).toBe('catalog:');
     const deps = pkg['dependencies'] as Record<string, string>;
-    expect(deps['expo']).toBe('catalog:mobile');
+    expect(deps['expo']).toBe('catalog:expo');
     // Uniwind styling stack: the engine is a runtime dep; tailwindcss is the
     // build-time token compiler. Both ride the default (non-Expo-SDK) catalog.
     expect(deps['uniwind']).toBe('catalog:');
@@ -374,7 +467,7 @@ describe('createProject — mobile component', () => {
     // Jest dies at preset load before any test file and `test:unit` cannot run
     // at all. The scaffolder's own gates never saw it — only T3, which runs the
     // emitted script in a real scaffold.
-    expect(devDeps['jest-expo']).toBe('catalog:mobile');
+    expect(devDeps['jest-expo']).toBe('catalog:expo');
     expect(devDeps['@react-native/jest-preset']).toBe('catalog:mobile');
 
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
@@ -437,7 +530,7 @@ describe('createProject — mobile component', () => {
     // A caret admits 57.x minors ABOVE the version bundledNativeModules
     // blesses, which is exactly what turns `expo-doctor` red. Every native
     // sibling in this catalog is a tilde or an exact pin for that reason.
-    expect(ws.catalogs?.['mobile']?.['expo-localization']).toBe('~57.0.1');
+    expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~57.0.1');
     expect(ws.catalog?.['expo-localization']).toBeUndefined();
     // The JS message runtime is NOT SDK-coupled — default catalog, normal
     // Renovate cadence, and the 7-day maturity buffer applies to it.

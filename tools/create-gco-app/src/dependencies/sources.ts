@@ -53,6 +53,15 @@ export interface TemplateDependencies {
    * never globbed, and keys shared with the default `catalog:` (`react` /
    * `react-dom`) are omitted, so the whole default catalog and any community /
    * app-added package keep the maturity buffer.
+   *
+   * RENDER-ORPHANED, DELIBERATELY, AND AWAITING DELETION. Nothing consumes this
+   * any more: `templates/root/pnpm-workspace.yaml.eta` no longer emits it, so a
+   * scaffolded app's `minimumReleaseAgeExclude` carries the first-party scope
+   * alone and the whole Expo family is gated like everything else. The field,
+   * `expo-coupled.ts` and `expo-coupled.test.ts` are retired together by step
+   * 2.1 of the Expo-maturity-gate plan's batch 3; they are left in place here
+   * only so that removal stays one reviewable change. Do not build anything new
+   * on it.
    */
   expoCoupledExemptions: string[];
   /**
@@ -126,7 +135,14 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
   return {
     catalog,
     catalogs,
-    expoCoupledExemptions: deriveExpoCoupledExemptions(catalogs['mobile'], catalog),
+    // Minimal retarget for the catalog split: the derivation classifies over the
+    // mobile importer's named-catalog keys, which now live in two catalogs
+    // rather than one. Merging them reproduces the pre-split input set exactly.
+    // Not worth improving — batch 3 deletes the whole derivation.
+    expoCoupledExemptions: deriveExpoCoupledExemptions(
+      { ...catalogs['expo'], ...catalogs['mobile'] },
+      catalog,
+    ),
     corepackVersion: COREPACK_VERSION,
     go,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),

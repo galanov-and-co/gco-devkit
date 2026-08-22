@@ -134,23 +134,27 @@ async function readReactNativeDevDependency(): Promise<string> {
 describe('Android E2E emulator api-level — derived from the pinned React Native', () => {
   it('installs the same react-native the mobile template pins', async () => {
     const { catalogs } = await getDependencySources();
-    const catalogPin = catalogs['mobile']?.['react-native'];
+    // `catalogs.expo`, not `catalogs.mobile` — the named catalog was split by who
+    // owns the version, and `react-native` is blessed by the pinned SDK. The old
+    // name still resolves to a real catalog, so reading it here would give
+    // `undefined` and this guard would fail for the wrong reason.
+    const catalogPin = catalogs['expo']?.['react-native'];
 
     expect(
       catalogPin,
-      'catalog:mobile must pin react-native — it anchors the whole derivation',
+      'catalog:expo must pin react-native — it anchors the whole derivation',
     ).toBeDefined();
 
     // Exact (not a range) so `targetSdk` read locally is the one scaffolded apps build
-    // against. catalog:mobile pins the natives exactly by policy; if that ever changes,
+    // against. catalog:expo pins the natives exactly by policy; if that ever changes,
     // this guard's premise breaks and it must be re-derived, not relaxed.
-    expect(catalogPin, 'catalog:mobile must pin react-native exactly').toMatch(
+    expect(catalogPin, 'catalog:expo must pin react-native exactly').toMatch(
       /^\d+\.\d+\.\d+$/,
     );
 
     expect(
       await readReactNativeDevDependency(),
-      'the local react-native devDependency must equal catalog:mobile — otherwise this ' +
+      'the local react-native devDependency must equal catalog:expo — otherwise this ' +
         'guard reads the targetSdk of a version scaffolded apps do not use. On an SDK ' +
         'bump, move both.',
     ).toBe(catalogPin);
@@ -163,7 +167,7 @@ describe('Android E2E emulator api-level — derived from the pinned React Nativ
     // running tests over a stale node_modules is not, and is exactly who this helps.
     expect(
       await readInstalledReactNativeVersion(),
-      'the INSTALLED react-native must equal catalog:mobile — node_modules is stale, so ' +
+      'the INSTALLED react-native must equal catalog:expo — node_modules is stale, so ' +
         'the targetSdk assertion below would read the wrong version. Run `pnpm install`.',
     ).toBe(catalogPin);
   });

@@ -106,14 +106,20 @@ async function readBundledNativeModules(): Promise<Record<string, string>> {
   return manifest;
 }
 
-describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
+describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
   it('installs the same expo the mobile template pins', async () => {
     const { catalogs } = await getDependencySources();
-    const catalogPin = catalogs['mobile']?.['expo'];
+    // `catalogs.expo`, not `catalogs.mobile`. The named catalog was split by who
+    // OWNS the version: `catalog:expo` is the set the pinned SDK decides, which
+    // is exactly the set this guard grades. `catalog:mobile` still exists and
+    // still has entries, so reading the old name here would resolve to a real
+    // catalog with none of the natives in it and this suite would go vacuous
+    // rather than red.
+    const catalogPin = catalogs['expo']?.['expo'];
 
     expect(
       catalogPin,
-      'catalog:mobile must pin expo — it anchors the whole derivation',
+      'catalog:expo must pin expo — it anchors the whole derivation',
     ).toBeDefined();
 
     // EXACT, not a range. A tilde lets the SDK float to a patch that blesses
@@ -121,13 +127,13 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
     // guard closes; it would also read one SDK's manifest while apps install
     // another's. It further blinds Renovate: an in-range value raises no update,
     // so `expo` never appeared in its own `expo-sdk` group.
-    expect(catalogPin, 'catalog:mobile must pin expo exactly, never a range').toMatch(
+    expect(catalogPin, 'catalog:expo must pin expo exactly, never a range').toMatch(
       /^\d+\.\d+\.\d+$/,
     );
 
     expect(
       await readExpoDevDependency(),
-      'the local expo devDependency must equal catalog:mobile — otherwise this guard reads ' +
+      'the local expo devDependency must equal catalog:expo — otherwise this guard reads ' +
         'the blessings of an SDK scaffolded apps do not install. On an SDK bump, move both.',
     ).toBe(catalogPin);
 
@@ -139,7 +145,7 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
     // stale node_modules is not, and is exactly who this helps.
     expect(
       await readInstalledExpoVersion(),
-      'the INSTALLED expo must equal catalog:mobile — node_modules is stale, so the ' +
+      'the INSTALLED expo must equal catalog:expo — node_modules is stale, so the ' +
         'assertion below would read the wrong SDK. Run `pnpm install`.',
     ).toBe(catalogPin);
   });
@@ -147,7 +153,7 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
   it('states exactly what the pinned SDK blesses for every native it pins', async () => {
     const { catalogs } = await getDependencySources();
     const bundledNativeModules = await readBundledNativeModules();
-    const mobileCatalog = catalogs['mobile'] ?? {};
+    const expoCatalog = catalogs['expo'] ?? {};
 
     // "No mismatches" must not be able to mean "nothing was compared". A count
     // threshold cannot tell 20 judged from 1, so name the packages that MUST be
@@ -155,7 +161,7 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
     // screens; 57.0.9 moved the other three). If one of them stops being a
     // `catalog:mobile` key — moved to a literal version in the mobile template,
     // say — it silently stops being judged, and only naming it here notices.
-    const judged = Object.keys(mobileCatalog).filter((name) => name in bundledNativeModules);
+    const judged = Object.keys(expoCatalog).filter((name) => name in bundledNativeModules);
     for (const core of [
       'react-native',
       'react-native-reanimated',
@@ -168,15 +174,15 @@ describe('catalog:mobile natives — derived from the pinned Expo SDK', () => {
       ).toContain(core);
     }
 
-    const mismatches = findNativeSpecMismatches(mobileCatalog, bundledNativeModules);
+    const mismatches = findNativeSpecMismatches(expoCatalog, bundledNativeModules);
 
     expect(
       mismatches,
-      `catalog:mobile disagrees with expo@${await readInstalledExpoVersion()}'s ` +
+      `catalog:expo disagrees with expo@${await readInstalledExpoVersion()}'s ` +
         'bundledNativeModules.json:\n' +
         mismatches.map((m) => `  - ${m.name}: ${m.reason}`).join('\n') +
         '\nRun `pnpm exec expo install --fix` in a real scaffold and copy the resulting ' +
-        'versions into catalog:mobile — keep Expo\'s spec SHAPE (exact stays exact, tilde ' +
+        'versions into catalog:expo — keep Expo\'s spec SHAPE (exact stays exact, tilde ' +
         'stays tilde). Do not edit this test to make it pass.',
     ).toEqual([]);
   });
