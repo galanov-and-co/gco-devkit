@@ -63,6 +63,14 @@ export interface SectionResult {
    * no section checked anything is a vacuous pass — which exits 2.
    */
   checked: boolean;
+  /**
+   * True only when the source was READ successfully and contains nothing to
+   * judge — no key, or the key present and empty. It is the difference between
+   * "this project declares no override" (a fact, and a pass) and "an override
+   * exists but could not be judged" (a non-verdict, and an exit 2). A section
+   * that skipped, errored, or left any entry unjudged is never `empty`.
+   */
+  empty?: boolean;
   /** Section-level note printed above the entries (a skip reason, usually). */
   note?: string;
   entries: EntryResult[];
@@ -72,6 +80,8 @@ export interface CheckReport {
   sections: SectionResult[];
   /** Hard errors: fail-closed conditions and misplaced configuration. */
   errors: string[];
+  /** Non-fatal findings that must still be read out loud, e.g. an empty pass. */
+  notes: string[];
   /** Keys the `--apply` rewrite may drop, by source. */
   removable: { overrides: string[]; allowedVersions: string[] };
 }

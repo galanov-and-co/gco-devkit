@@ -14,12 +14,17 @@
  *   check-stale-overrides                 report, exit 1 when something is stale
  *   check-stale-overrides --apply         remove the stale entries and re-resolve
  *   check-stale-overrides --skip-registry skip the Renovate half (offline), visibly
+ *
+ * Interrupt safety: the probe window rewrites pnpm-workspace.yaml in place, so
+ * SIGINT/SIGTERM are handled and the tree is restored before exiting. See
+ * src/rollback.ts.
  */
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { runCheck } from './check.js';
 import { printReport } from './report.js';
+import { installSignalHandlers } from './rollback.js';
 import type { Io } from './types.js';
 
 const nodeIo: Io = {
@@ -71,6 +76,23 @@ const nodeIo: Io = {
     console.log(line);
   },
 };
+
+// Before the first probe, never after: the probe window is exactly where an
+// uncaught SIGINT leaves pnpm-workspace.yaml as the stripped copy, justification
+// comments and all. See src/rollback.ts for what the handler can and cannot save.
+installSignalHandlers(
+  {
+    on: (signal, handler) => {
+      process.on(signal, handler);
+    },
+    exit: (code) => {
+      process.exit(code);
+    },
+  },
+  (line) => {
+    process.stderr.write(`${line}\n`);
+  },
+);
 
 // process.cwd(), so the tool operates on the project that invokes it rather than
 // its own installation directory inside node_modules.

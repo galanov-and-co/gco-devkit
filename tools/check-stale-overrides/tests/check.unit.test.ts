@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { runCheck } from '../src/check.js';
 import { printReport } from '../src/report.js';
+import { runArmedRollback } from '../src/rollback.js';
 import type { CheckOptions } from '../src/types.js';
 import { FakeIo } from './fake-io.js';
 
@@ -406,5 +407,139 @@ describe('Renovate allowedVersions caps', () => {
     );
     const { byKey } = entriesOf(io, { apply: false, skipRegistry: false });
     expect(byKey.get('renovate.json packageRules[0] @galanov-and-co/**')?.verdict).toBe('SKIPPED');
+  });
+});
+
+describe('an interrupt during the probe restores the tree instead of leaving it stripped', () => {
+  it('puts pnpm-workspace.yaml back, justification comments and all, and removes the backups', () => {
+    // Reproduced before the handler existed: a SIGTERM here left the stripped
+    // probe copy on disk. The assertions are taken INSIDE the probe window,
+    // because the real handler calls process.exit immediately after the
+    // rollback — the run never continues past this point in production.
+    let strippedDuringProbe: string | undefined;
+    let restoredByRollback: string | undefined;
+    let backupsAfterRollback: string[] = [];
+
+    const io = new FakeIo(ROOT, (workspaceYaml, fakeIo) => {
+      // The FIRST resolve is the overrides probe — the widest window, with the
+      // whole `overrides` block stripped. Later calls are allowance probes.
+      if (strippedDuringProbe === undefined) {
+        strippedDuringProbe = workspaceYaml;
+        runArmedRollback(); // exactly what the SIGINT/SIGTERM handler does
+        restoredByRollback = fakeIo.read('pnpm-workspace.yaml');
+        backupsAfterRollback = [...fakeIo.files.keys()].filter((f) =>
+          f.endsWith('.override-check-backup'),
+        );
+      }
+      return { ok: true };
+    })
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\n');
+
+    runCheck(ROOT, OPTIONS, io);
+
+    // The window is real: mid-probe the file has neither the entries nor the
+    // six-line justification the RETIRE policy requires them to carry.
+    expect(strippedDuringProbe).not.toContain("'js-yaml@4.3.0'");
+    expect(strippedDuringProbe).not.toContain('GHSA-5p4m-2wfm-xmqj');
+    // And the rollback closes it, byte for byte.
+    expect(restoredByRollback).toBe(WORKSPACE);
+    expect(backupsAfterRollback).toEqual([]);
+  });
+});
+
+describe('nothing to check is a pass ONLY when every source was read and is empty', () => {
+  const EMPTY_WORKSPACE = 'packages:\n  - "mobile/*"\n';
+  const NO_CAPS = JSON.stringify({ extends: ['local>galanov-and-co/gco-devkit'] });
+
+  it('passes, and says out loud that it judged nothing, when all three sources are empty', () => {
+    // The end state this tool exists to drive projects towards: every
+    // suppression retired. Exiting 2 on it trains the team to ignore the job.
+    const io = makeIo(EMPTY_WORKSPACE);
+    io.seed('renovate.json', NO_CAPS);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    printReport(outcome.report, io);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report.errors).toEqual([]);
+    expect(io.output).toContain('Nothing to check');
+    expect(io.output).toContain('is NOT evidence that any suppression was judged');
+  });
+
+  it('still exits 2 when a source was SKIPPED rather than empty', () => {
+    // No Renovate config: the checker could not look, which is not the same as
+    // looking and finding nothing.
+    const io = makeIo(EMPTY_WORKSPACE);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('at least one source was skipped');
+  });
+
+  it('still exits 2 when --skip-registry left a real cap unjudged', () => {
+    const io = makeIo(EMPTY_WORKSPACE);
+    io.seed(
+      'renovate.json',
+      JSON.stringify({
+        packageRules: [{ matchPackageNames: ['eslint'], allowedVersions: '<10' }],
+      }),
+    );
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: true }, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('at least one source was skipped');
+  });
+
+  it('still exits 2 when an override exists but no entry could be judged', () => {
+    const io = makeIo("overrides:\n  'foo': 'link:../foo'\n");
+    io.seed('renovate.json', NO_CAPS);
+    const outcome = runCheck(ROOT, { apply: false, skipRegistry: false }, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('at least one source was skipped');
+  });
+});
+
+describe('a backup left by an uncatchable death is recovered on the next run', () => {
+  // SIGKILL and power loss cannot be caught by any handler, so the next run has
+  // to be the repair. Before this, the stripped file simply stayed stripped.
+  const STRIPPED = 'packages:\n  - "mobile/*"\n';
+
+  it('restores the stripped file from its backup and says exactly what happened', () => {
+    const io = makeIo(STRIPPED);
+    io.seed('pnpm-workspace.yaml.override-check-backup', WORKSPACE);
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    printReport(outcome.report, io);
+
+    expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+    expect(io.read('pnpm-workspace.yaml.override-check-backup')).toBeUndefined();
+    expect(io.output).toContain('RECOVERED pnpm-workspace.yaml');
+    expect(io.output).toContain('RETIRE justification comments');
+  });
+
+  it('judges the RECOVERED content, not the stripped file it found', () => {
+    const io = makeIo(STRIPPED);
+    io.seed('pnpm-workspace.yaml.override-check-backup', WORKSPACE);
+    const { byKey } = entriesOf(io);
+    expect(byKey.get('js-yaml@4.3.0')?.verdict).toBe('NEEDED');
+  });
+
+  it('is idempotent: a backup identical to the file is cleaned up, not "recovered"', () => {
+    const io = makeIo();
+    io.seed('pnpm-workspace.yaml.override-check-backup', WORKSPACE);
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    printReport(outcome.report, io);
+
+    expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+    expect(io.read('pnpm-workspace.yaml.override-check-backup')).toBeUndefined();
+    expect(io.output).toContain('Removed a leftover pnpm-workspace.yaml.override-check-backup');
+    expect(io.output).not.toContain('RECOVERED');
+  });
+
+  it('exits 2 rather than guessing when the backup itself cannot be read', () => {
+    const io = makeIo(STRIPPED);
+    io.seed('pnpm-workspace.yaml.override-check-backup', WORKSPACE);
+    io.unreadable.add('/repo/pnpm-workspace.yaml.override-check-backup');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('could not be read to recover from');
   });
 });

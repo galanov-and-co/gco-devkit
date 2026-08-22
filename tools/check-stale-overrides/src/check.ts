@@ -13,18 +13,22 @@
  *
  * Exit contract:
  *
- *  - `0` — something was checked and nothing is stale.
+ *  - `0` — something was checked and nothing is stale, OR all three sources were
+ *    read and all three are empty (an empty set has nothing to retire; the run
+ *    says out loud that it judged nothing).
  *  - `1` — stale entries found; `--apply` can remove them.
  *  - `2` — the checker could not do its job: a missing, unreadable or
  *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
  *    ignores; a probe that failed to resolve; a registry lookup that failed; or
- *    a run in which NOTHING was checked. A vacuous pass is not a pass.
+ *    a run in which nothing was judged AND some source was skipped rather than
+ *    empty. A vacuous pass is not a pass.
  */
 
 import { join, relative } from 'node:path';
 import { gte } from 'semver';
 import { extractVersionsFromLockfile } from './lockfile.js';
 import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
+import { armRollback, disarmRollback } from './rollback.js';
 import { overrideKeyToPackageName, parseMinVersion } from './specifier.js';
 import type { CheckOptions, CheckReport, EntryResult, Io, SectionResult } from './types.js';
 import {
@@ -53,6 +57,7 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
   const report: CheckReport = {
     sections: [],
     errors: [],
+    notes: [],
     removable: { overrides: [], allowedVersions: [] },
   };
 
@@ -65,6 +70,13 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
   const lockCandidates = [join(root, 'pnpm-lock.yaml'), join(root, 'frontend', 'pnpm-lock.yaml')];
   const lockfiles = lockCandidates.filter((f) => io.exists(f));
   const absentAtStart = lockCandidates.filter((f) => !io.exists(f));
+
+  // BEFORE anything is read: a backup left on disk means the previous run died
+  // inside the probe window — a SIGKILL, a power loss, or a pre-fix version of
+  // this tool — and the file beside it may still be the stripped probe copy with
+  // every justification comment gone. This recovery needs no signal to have been
+  // delivered and no handler to have run, which is exactly why it exists.
+  recoverInterrupted(root, [workspacePath, ...lockCandidates], io, report);
 
   let workspaceText: string;
   let config: WorkspaceConfig;
@@ -91,6 +103,14 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
     if (needsProbe) {
       backup(io, managed);
       backedUp = true;
+      // From here until the `finally` below, the pnpm-workspace.yaml on disk is
+      // the stripped probe copy. Arm the interrupt rollback for that window; a
+      // SIGINT or SIGTERM inside it must not leave the developer's tree stripped.
+      armRollback(() => {
+        restore(io, managed);
+        cleanup(io, managed);
+        discardCreated(io, absentAtStart);
+      });
     }
 
     report.sections.push(checkOverrides(root, workspaceText, config, lockCandidates, io, report));
@@ -103,11 +123,35 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
     discardCreated(io, absentAtStart);
 
     if (report.sections.every((s) => !s.checked)) {
-      report.errors.push(
-        'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
-          'judged. A vacuous pass is not a pass; see the section notes above for why each ' +
-          'source was empty or skipped.',
-      );
+      // Two different nothings, and conflating them makes a project that has
+      // successfully retired every suppression it ever had exit 2 on every
+      // scheduled run — punishing the exact end state this tool exists to drive
+      // projects towards, and training its team to ignore the job. (A FRESH
+      // scaffold is not that shape: it ships CVE-floor overrides and a peer
+      // allowance, so it takes the judged path.)
+      //
+      //  - Every source was READ and every one is genuinely empty: there is no
+      //    suppression to retire. That is a positive finding and it passes, but
+      //    it says out loud that it judged nothing, so the pass can never be
+      //    mistaken for "every suppression was checked and held".
+      //  - Anything was skipped or unreadable — an unjudged entry, a missing
+      //    Renovate config, `--skip-registry`, a disarmed peer check: the
+      //    checker could not do its job and still exits 2. A vacuous pass is
+      //    not a pass.
+      if (report.sections.every((s) => s.empty === true)) {
+        report.notes.push(
+          'Nothing to check: no override, no peer allowance and no Renovate cap exists in this ' +
+            'project. All three sources were read and all three are empty, so there is no ' +
+            'suppression that could have gone stale. This is a pass on an empty set — it is NOT ' +
+            'evidence that any suppression was judged.',
+        );
+      } else {
+        report.errors.push(
+          'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
+            'judged, and at least one source was skipped rather than empty. A vacuous pass is ' +
+            'not a pass; see the section notes above for which source was skipped and why.',
+        );
+      }
     }
 
     const removableCount =
@@ -134,6 +178,10 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
     discardCreated(io, absentAtStart);
     report.errors.push(messageOf(error));
     return { report, exitCode: 2 };
+  } finally {
+    // Every return path above has already restored and cleaned up; the armed
+    // rollback has nothing left to do and must not fire on a later signal.
+    disarmRollback();
   }
 }
 
@@ -153,10 +201,22 @@ function checkOverrides(
   const entries = Object.entries(config.overrides);
 
   if (!config.hasOverridesKey) {
-    return { title, checked: false, note: 'no `overrides` key in the file — nothing to check', entries: [] };
+    return {
+      title,
+      checked: false,
+      empty: true,
+      note: 'no `overrides` key in the file — there is no override to go stale',
+      entries: [],
+    };
   }
   if (entries.length === 0) {
-    return { title, checked: false, note: '`overrides` is present but empty — nothing to check', entries: [] };
+    return {
+      title,
+      checked: false,
+      empty: true,
+      note: '`overrides` is present but empty — there is no override to go stale',
+      entries: [],
+    };
   }
 
   const results: EntryResult[] = [];
@@ -259,12 +319,21 @@ function checkAllowedVersions(
     return {
       title,
       checked: false,
-      note: 'no `peerDependencyRules.allowedVersions` key in the file — nothing to check',
+      empty: true,
+      note:
+        'no `peerDependencyRules.allowedVersions` key in the file — there is no peer allowance ' +
+        'to go stale',
       entries: [],
     };
   }
   if (entries.length === 0) {
-    return { title, checked: false, note: 'the key is present but empty — nothing to check', entries: [] };
+    return {
+      title,
+      checked: false,
+      empty: true,
+      note: 'the key is present but empty — there is no peer allowance to go stale',
+      entries: [],
+    };
   }
 
   if (!config.strictPeerDependencies) {
@@ -439,11 +508,14 @@ function checkRenovate(
   const seen = files.map((f) => relative(root, f)).join(', ');
   const note =
     results.length === 0
-      ? `no \`allowedVersions\` cap in ${seen} — nothing to check`
+      ? `no \`allowedVersions\` cap in ${seen} — there is no cap to go stale`
       : 'Reported only — `--apply` never rewrites a Renovate cap. Each one is hand-authored ' +
         'policy whose retirement touches the assertion and the how-to step it is paired with.';
 
-  return { title, checked: judged, note, entries: results };
+  // The config WAS read and it declares no cap: that is a positive nothing, not
+  // an inability to look. A config that could not be read pushed an ERROR entry
+  // above, and an entry of any kind disqualifies the section from `empty`.
+  return { title, checked: judged, empty: results.length === 0, note, entries: results };
 }
 
 // ---------------------------------------------------------------------------
@@ -510,6 +582,60 @@ function checkPackageJsonBlock(io: Io, packageJsonPath: string, report: CheckRep
         'from pnpm-workspace.yaml ONLY and ignores this block, so it suppresses nothing while ' +
         `reading as active mitigation. Move it to pnpm-workspace.yaml's top-level \`${field}\`.`,
     );
+  }
+}
+
+/**
+ * Repair whatever an uncatchable death left behind, and say so.
+ *
+ * Idempotent: if the file already matches its backup the previous run got as far
+ * as its own restore and only the cleanup was lost, so the backup is removed and
+ * the file is left exactly as it is.
+ */
+function recoverInterrupted(root: string, files: string[], io: Io, report: CheckReport): void {
+  for (const file of files) {
+    const backupPath = file + BACKUP_EXT;
+    if (!io.exists(backupPath)) continue;
+
+    const shown = relative(root, file);
+    let saved: string;
+    try {
+      saved = io.readFile(backupPath);
+    } catch (error) {
+      report.errors.push(
+        `${shown}${BACKUP_EXT} exists — a previous run died inside the probe window — but it ` +
+          `could not be read to recover from: ${messageOf(error)}. ${shown} may still be the ` +
+          'stripped probe copy. Resolve this by hand before trusting any verdict.',
+      );
+      continue;
+    }
+
+    const current = io.exists(file) ? tryRead(io, file) : null;
+    if (current === saved) {
+      io.removeFile(backupPath);
+      report.notes.push(
+        `Removed a leftover ${shown}${BACKUP_EXT}. ${shown} itself already matched it, so the ` +
+          'interrupted run had restored the file and only lost its cleanup — nothing was wrong.',
+      );
+      continue;
+    }
+
+    io.writeFile(file, saved);
+    io.removeFile(backupPath);
+    report.notes.push(
+      `RECOVERED ${shown} from ${shown}${BACKUP_EXT}. A previous run was killed inside the probe ` +
+        'window and left the STRIPPED copy on disk — without its `overrides` key, its entries, ' +
+        'and the RETIRE justification comments each one carries. The original is back; run ' +
+        '`git diff` to confirm before doing anything else.',
+    );
+  }
+}
+
+function tryRead(io: Io, file: string): string | null {
+  try {
+    return io.readFile(file);
+  } catch {
+    return null;
   }
 }
 

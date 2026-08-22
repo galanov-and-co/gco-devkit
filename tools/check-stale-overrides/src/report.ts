@@ -37,6 +37,13 @@ export function printReport(report: CheckReport, io: Io): void {
       `${String(counts.ERROR)} error`,
   );
 
+  if (report.notes.length > 0) {
+    io.log('');
+    io.log('Notes');
+    io.log('-----');
+    for (const note of report.notes) io.log(`  ${note}`);
+  }
+
   if (report.errors.length > 0) {
     io.log('');
     io.log('Errors');
