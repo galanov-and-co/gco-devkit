@@ -543,3 +543,68 @@ describe('a backup left by an uncatchable death is recovered on the next run', (
     expect(outcome.report.errors.join('\n')).toContain('could not be read to recover from');
   });
 });
+
+describe('--apply leaves no lockfile behind in a tree that had none', () => {
+  // `applyCleanup` re-resolves AFTER the run's discard, and a re-resolution in a
+  // lockfile-less tree writes one. `gco-check-overrides.yml` hands the working
+  // tree to `create-pull-request`, so the survivor was committed into the PR the
+  // job opens unattended — a lockfile silently added to a repo that has none.
+
+  /** Real pnpm always writes a lockfile on a successful resolution. */
+  function resolveThatWritesALockfile(yaml: string, io: FakeIo) {
+    const outcome = pnpmLike(yaml, io);
+    if (outcome.ok) io.seed('pnpm-lock.yaml', LOCKFILE_WITHOUT_OVERRIDES);
+    return outcome;
+  }
+
+  const APPLY: CheckOptions = { apply: true, skipRegistry: true };
+
+  it('removes the stale entry and still leaves no pnpm-lock.yaml', () => {
+    const io = new FakeIo(ROOT, resolveThatWritesALockfile)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}');
+
+    const outcome = runCheck(ROOT, APPLY, io);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(io.read('pnpm-workspace.yaml')).not.toContain("'minimist@1.2.5'");
+    expect(io.read('pnpm-lock.yaml')).toBeUndefined();
+    expect(io.read('frontend/pnpm-lock.yaml')).toBeUndefined();
+  });
+
+  it('leaves no backup files behind either', () => {
+    const io = new FakeIo(ROOT, resolveThatWritesALockfile)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}');
+    runCheck(ROOT, APPLY, io);
+    expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+  });
+
+  it('KEEPS a lockfile the tree already had, refreshed — that one is part of the change', () => {
+    // The mirror case. Removing an override changes resolution, so a lockfile
+    // that was already tracked must come back updated, not deleted.
+    const io = new FakeIo(ROOT, resolveThatWritesALockfile)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\npackages:\n  stale@0.0.0:\n');
+
+    runCheck(ROOT, APPLY, io);
+
+    expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITHOUT_OVERRIDES);
+  });
+
+  it('does not discard a lockfile the startup recovery just put back', () => {
+    // The census must run AFTER the recovery. Ordered the other way, a lockfile
+    // the previous run deleted for an allowance probe and never restored is
+    // recovered here and then deleted again as "created by this run".
+    const recovered = 'lockfileVersion: 11.0\npackages:\n  recovered@1.0.0:\n';
+    const io = new FakeIo(ROOT, resolveThatWritesALockfile)
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml.override-check-backup', recovered);
+
+    runCheck(ROOT, OPTIONS, io);
+
+    expect(io.read('pnpm-lock.yaml')).toBe(recovered);
+  });
+});

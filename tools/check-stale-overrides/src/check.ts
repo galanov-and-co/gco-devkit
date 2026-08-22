@@ -68,15 +68,22 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
   // before the probe reported every override NOT USED in a tree with no lockfile
   // yet — and `--apply` deletes what it calls unused.
   const lockCandidates = [join(root, 'pnpm-lock.yaml'), join(root, 'frontend', 'pnpm-lock.yaml')];
+
+  // BEFORE anything is read, and before the census below: a backup left on disk
+  // means the previous run died inside the probe window — a SIGKILL, a power
+  // loss, or a pre-fix version of this tool — and the file beside it may still
+  // be the stripped probe copy with every justification comment gone. This
+  // recovery needs no signal to have been delivered and no handler to have run,
+  // which is exactly why it exists.
+  //
+  // It runs FIRST so that a lockfile the recovery puts back counts as present at
+  // start. Censused the other way round, a lockfile the PREVIOUS run deleted for
+  // an allowance probe and never restored would be recovered here and then
+  // deleted again as "created by this run".
+  recoverInterrupted(root, [workspacePath, ...lockCandidates], io, report);
+
   const lockfiles = lockCandidates.filter((f) => io.exists(f));
   const absentAtStart = lockCandidates.filter((f) => !io.exists(f));
-
-  // BEFORE anything is read: a backup left on disk means the previous run died
-  // inside the probe window — a SIGKILL, a power loss, or a pre-fix version of
-  // this tool — and the file beside it may still be the stripped probe copy with
-  // every justification comment gone. This recovery needs no signal to have been
-  // delivered and no handler to have run, which is exactly why it exists.
-  recoverInterrupted(root, [workspacePath, ...lockCandidates], io, report);
 
   let workspaceText: string;
   let config: WorkspaceConfig;
@@ -164,6 +171,16 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
 
     if (options.apply && removableCount > 0) {
       applyCleanup(root, workspacePath, workspaceText, report, io);
+      // AGAIN, and it is not redundant: `applyCleanup` re-resolves, and a
+      // re-resolution in a tree that had no lockfile WRITES ONE. The earlier
+      // discard ran before that, so without this the tool leaves a generated
+      // pnpm-lock.yaml behind in a repository that deliberately has none — and
+      // `gco-check-overrides.yml` hands the working tree to `create-pull-request`,
+      // which would commit it into the PR the job opens unattended. A lockfile
+      // the tree already had is a different case and is left updated on purpose:
+      // removing an override changes resolution, so the refreshed lockfile is
+      // part of the same change.
+      discardCreated(io, absentAtStart);
       cleanup(io, managed);
       return { report, exitCode: 0 };
     }
