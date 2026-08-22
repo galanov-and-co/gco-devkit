@@ -16,8 +16,20 @@
  * are separate runtimes that never share an instance.
  *
  *   [1] every derived member declared here is referenced as `catalog:expo` — and,
- *       for every derived member `bundledNativeModules.json` does not judge, the
- *       catalog's SPEC equals the derived spec
+ *       for every derived member carrying a spec, the catalog's SPEC equals it
+ *
+ * THE SPEC HALF GRADES EVERY DERIVED MEMBER THAT HAS A SPEC — it defers to nothing
+ * and skips nothing, including the members `bundledNativeModules.json` blesses. The
+ * gate this file runs is scoped to THIS project, and in this project no other gate
+ * versions them: gco-devkit's `bundled-natives.test.ts` holds the SCAFFOLDER'S catalog
+ * source to the pinned SDK's manifest, which is why the catalog this project was born
+ * with is correct — but it lives in devkit's `src/`, never in `templates/`, so it does
+ * not ship here and it has nothing to say about a catalog that drifted after
+ * generation. `expo-doctor` does not close the gap either: it grades RESOLVED versions,
+ * so a stale tilde floor — `~57.0.6` where the pinned SDK now blesses `~57.0.10` —
+ * resolves to a version satisfying both and passes exactly the drift this half exists
+ * to catch. The one member with nothing to compare is `@expo/html-elements`: R5 fixes
+ * membership by namespace and major rather than by a spec.
  *   [2] every `catalog:expo` reference is derivable — no member is asserted
  *   [3] every `catalogs.expo` key is declared here — no stale entries
  *
