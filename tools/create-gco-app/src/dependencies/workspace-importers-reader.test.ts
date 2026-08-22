@@ -56,11 +56,15 @@ describe('the emitted gate reads packages: the same way a real YAML parser does'
     const source = await readFile(WORKSPACE, 'utf-8');
     const parsed = parseYaml(source) as { packages?: string[] };
 
-    // Non-vacuity, twice over: two empty arrays would satisfy the equality, and a
-    // reader that ran to end-of-file instead of stopping at the next mapping key
-    // would still agree on a document that had nothing after the sequence.
+    // Non-vacuity: two empty arrays would satisfy the equality below.
+    //
+    // This does NOT establish that the reader stops at the next mapping key, and
+    // an earlier version of this comment claimed it did. `allowBuilds:` and
+    // everything after it in THIS document is mapping keys, which a run-to-EOF
+    // reader simply skips — so `break` and `continue` are indistinguishable here.
+    // The row below carries that property; this one must not be read as covering
+    // it.
     expect(parsed.packages?.length ?? 0).toBeGreaterThan(0);
-    expect(source).toMatch(/^allowBuilds:/m);
 
     expect(read({ workspaceFile: WORKSPACE })).toEqual(parsed.packages);
   });
@@ -133,5 +137,40 @@ describe('the emitted gate reads packages: the same way a real YAML parser does'
     expect(() =>
       read({ workspaceFile: path.join(REPO_ROOT, 'no-such-workspace.yaml') }),
     ).toThrow(GateDidNotRun);
+  });
+
+  it('stops at the next mapping key, on a document with sequence items after it', async () => {
+    // THE PROPERTY THE OTHER ROWS CANNOT SEE, and the one the emitted reader
+    // actually meets. Devkit's own workspace has sequence items under `packages:`
+    // and nowhere else, so a reader that never terminated the block — `continue`
+    // where it says `break` — agreed with the parser on every row above. A
+    // SCAFFOLDED project's workspace does not look like that: it carries
+    // `minimumReleaseAgeExclude:` with its own `- ` items further down.
+    //
+    // The failure this pins is the over-report named in this file's docblock. An
+    // exclusion preconditioned on `frontend/` would be armed by an importer list
+    // that had swallowed `@galanov-and-co/*` — a suppression kept alive in a
+    // workspace shape that never earned it, decided by a package glob that is not
+    // an importer at all.
+    const body = [
+      'packages:',
+      "  - 'frontend/*'",
+      "  - 'mobile/app'",
+      '',
+      'minimumReleaseAge: 10080',
+      '',
+      'minimumReleaseAgeExclude:',
+      "  - '@galanov-and-co/*'",
+      '',
+    ].join('\n');
+    const file = await tmpFile('scaffolded-shape.yaml', body);
+    const parsed = parseYaml(body) as { packages?: string[] };
+
+    // Non-vacuity: there must be sequence items AFTER the block, or this is the
+    // first row again under a different name.
+    expect(body.slice(body.indexOf('minimumReleaseAgeExclude:'))).toContain('  - ');
+
+    expect(read({ workspaceFile: file })).toEqual(parsed.packages);
+    expect(read({ workspaceFile: file })).not.toContain('@galanov-and-co/*');
   });
 });
