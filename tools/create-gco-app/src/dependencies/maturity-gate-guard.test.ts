@@ -138,4 +138,53 @@ describe('the emitted maturity-gate guard grades what it claims to', () => {
     expect(run.exitCode, `stdout: ${run.stdout}`).toBe(2);
     expect(run.stderr).toContain('continues after a comment at column 0');
   });
+
+  it('grades a CRLF workspace instead of refusing to read it', async () => {
+    // A Windows checkout is not a malformed file. `.` does not match a carriage
+    // return in JavaScript and every line pattern in the guard anchors on
+    // `[ \t]*$`, so before normalisation this exact policy — byte-identical to
+    // the shipped one apart from its line endings — exited 2, DID NOT RUN, on the
+    // first exemption line. Fail-closed is right for an ambiguity; `\r` carries no
+    // YAML meaning, so this was refusing a spelling, and a gate that cannot run on
+    // a whole class of checkouts is one nobody will keep armed.
+    const run = await runGate(ARMED.replace(/\n/g, '\r\n'));
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stdout).toContain('maturity gate armed at 10080 min');
+    expect(run.stdout).toContain('exactly 1 permitted entry: @galanov-and-co/*');
+  });
+
+  it('exits 2 on a duplicated minimumReleaseAgeExclude rather than grading the first block', async () => {
+    // THE UNGUARDED KEY WAS THE ONE CARRYING THE WAIVER. `minimumReleaseAge` has
+    // had a duplicate guard from the start; this key did not, and a single `.exec`
+    // finds the first block and grades it — so a second block listing anything at
+    // all reported GREEN. That is the whole exemption policy hidden behind a
+    // duplicate key.
+    const run = await runGate(
+      [
+        'minimumReleaseAge: 10080',
+        'minimumReleaseAgeExclude:',
+        "  - '@galanov-and-co/*'",
+        'minimumReleaseAgeExclude:',
+        "  - '@expo/*'",
+        '',
+      ].join('\n'),
+    );
+    expect(run.exitCode, run.stdout).toBe(2);
+    expect(run.stderr).toContain('2 top-level `minimumReleaseAgeExclude` keys');
+  });
+
+  it('says pnpm cannot load a duplicated key, not that YAML takes the last', async () => {
+    // The message is the fix instruction, so its premise has to be true. `yaml`
+    // — the parser pnpm itself uses — REJECTS duplicate map keys outright
+    // (`yaml@2.8.4`: "Map keys must be unique"), so there is no last-wins value to
+    // disagree with the reader about: the file does not load at all. The earlier
+    // wording sent a reader looking for which copy pnpm honoured, and the answer
+    // is neither.
+    const run = await runGate(
+      ['minimumReleaseAge: 10080', 'minimumReleaseAge: 1', 'minimumReleaseAgeExclude:', "  - '@galanov-and-co/*'", ''].join('\n'),
+    );
+    expect(run.exitCode, run.stdout).toBe(2);
+    expect(run.stderr).toContain('pnpm cannot load this file');
+    expect(run.stderr).not.toContain('YAML takes the last');
+  });
 });

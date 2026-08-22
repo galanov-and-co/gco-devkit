@@ -102,6 +102,18 @@ try {
 }
 if (source.trim() === '') die(`${WORKSPACE} is empty`);
 
+// CRLF is normalised once, here, rather than tolerated per-regex. Every line
+// pattern below anchors on `[ \t]*$`, and JavaScript's `.` does not match a
+// carriage return, so on a Windows checkout the item pattern returns null for a
+// perfectly valid `  - '@galanov-and-co/*'` and the gate exits 2 — a
+// COULD-NOT-RUN on a file that is not merely readable but correct. Fail-closed
+// is the right default and this is the wrong place to spend it: `\r` carries no
+// YAML meaning, so refusing to read it is refusing a spelling, not refusing an
+// ambiguity. The emitted catalog reader in `mobile/tools/expo-catalog.mjs`
+// already tolerates it (its patterns use `\s`), and both files claim the same
+// fail-closed reading, so they have to agree on what is actually unreadable.
+source = source.replace(/\r\n/g, '\n');
+
 // `minimumReleaseAge: <value>` — a top-level scalar. Match the KEY generally and
 // validate the VALUE separately: a value-shaped regex cannot tell "absent" from
 // "present but wrong", and those need different messages and different fixes.
@@ -109,13 +121,18 @@ const ageMatches = [...source.matchAll(/^minimumReleaseAge:[ \t]*(.*?)[ \t]*$/gm
 if (ageMatches.length === 0) {
   fail('no top-level `minimumReleaseAge` key — the cooldown gate is not armed at all');
 }
-// A duplicated key is not a style problem. YAML's last-wins and this check's
-// first-wins would disagree, so the check would grade a value pnpm never sees.
+// A duplicated key is not a style problem, and it is not a last-wins ambiguity
+// either — an earlier version of this comment said it was, and that was wrong.
+// pnpm loads this file with `yaml`, which REJECTS a duplicate map key outright
+// (`yaml@2.8.4`: "YAMLParseError: Map keys must be unique"), so the file does not
+// resolve to a value at all: pnpm cannot load it. Grading either copy would mean
+// reporting on a workspace configuration that does not exist, which is a
+// could-not-run.
 if (ageMatches.length > 1) {
   die(
-    `${ageMatches.length} top-level \`minimumReleaseAge\` keys — cannot determine which one pnpm honours.\n` +
+    `${ageMatches.length} top-level \`minimumReleaseAge\` keys — pnpm cannot load this file.\n` +
       `  Values found: ${ageMatches.map((m) => JSON.stringify(m[1])).join(', ')}\n` +
-      `  YAML takes the last; this check would have taken the first. Remove the duplicates.`,
+      `  YAML rejects duplicate map keys, so there is no effective value to grade. Remove the duplicates.`,
   );
 }
 const rawAge = stripInlineComment(ageMatches[0][1]);
@@ -158,10 +175,24 @@ if (age < MINIMUM_RELEASE_AGE) {
 // the third option is taken: a column-0 comment is remembered, and if the block
 // turns out to CONTINUE after one, the check exits 2 — did not run — naming the
 // line. Nothing is read past it and nothing is dropped behind it.
-const excludeStart = /^minimumReleaseAgeExclude:[ \t]*$/m.exec(source);
-if (!excludeStart) {
+// The SAME duplicate guard as `minimumReleaseAge` above, and this is the key that
+// needed it more: this one carries the security waiver, so a second block is the
+// one place a re-added exemption could hide. A single `.exec` finds the first
+// block and grades it, reporting green on a file whose second block lists
+// anything at all — and, as above, pnpm cannot load such a file in the first
+// place, so there is nothing to grade rather than a choice of which to grade.
+const excludeMatches = [...source.matchAll(/^minimumReleaseAgeExclude:[ \t]*$/gm)];
+if (excludeMatches.length === 0) {
   die('no top-level `minimumReleaseAgeExclude` key — expected the first-party scope to be listed');
 }
+if (excludeMatches.length > 1) {
+  die(
+    `${excludeMatches.length} top-level \`minimumReleaseAgeExclude\` keys — pnpm cannot load this file.\n` +
+      `  YAML rejects duplicate map keys, so there is no effective exemption list to grade.\n` +
+      `  This check refuses to grade the first block and call the file compliant. Remove the duplicates.`,
+  );
+}
+const excludeStart = excludeMatches[0];
 
 const entries = [];
 let dedentedComment = null;
