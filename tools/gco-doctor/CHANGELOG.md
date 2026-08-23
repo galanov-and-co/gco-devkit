@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v2.1.0...gco-doctor-v3.0.0) (2026-08-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **devkit:** gco-doctor takes a major. `supply-chain-gate` enforces the maturity gate as a CI rule, and `expo-notifier` (registered after 2.1.0) errors on a workspace declaring an expo-bearing named catalog with no scheduled caller. Both fail input that previously passed.
+
+### Features
+
+* **ci:** add the Expo adoptable-SDK notifier ([#303](https://github.com/galanov-and-co/gco-devkit/issues/303)) ([2d86ad7](https://github.com/galanov-and-co/gco-devkit/commit/2d86ad700bace068362b651fa8af2699f7b623aa)), closes [#207](https://github.com/galanov-and-co/gco-devkit/issues/207)
+* **devkit:** gate the Expo family in tooling, rules and Renovate ([#320](https://github.com/galanov-and-co/gco-devkit/issues/320)) ([c0ceee4](https://github.com/galanov-and-co/gco-devkit/commit/c0ceee448aa01c09bf616e82833fcf89962b23cb)), closes [#191](https://github.com/galanov-and-co/gco-devkit/issues/191) [#296](https://github.com/galanov-and-co/gco-devkit/issues/296)
+* **scaffold:** gate the Expo family like everything else ([#312](https://github.com/galanov-and-co/gco-devkit/issues/312)) ([771353a](https://github.com/galanov-and-co/gco-devkit/commit/771353a343eebb1950d82d276e1b1072f1f91344)), closes [#297](https://github.com/galanov-and-co/gco-devkit/issues/297) [#296](https://github.com/galanov-and-co/gco-devkit/issues/296)
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v2.0.1...gco-doctor-v2.1.0) (2026-08-09)
 
 
