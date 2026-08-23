@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.3...openapi-toolkit-v2.1.0) (2026-08-23)
+
+
+### Features
+
+* **ci:** make CI parallel-safe and classify every job's runner ([#142](https://github.com/galanov-and-co/gco-devkit/issues/142)) ([9aee5b4](https://github.com/galanov-and-co/gco-devkit/commit/9aee5b45466e851465204215be69005eb9d27952))
+
+
+### Bug Fixes
+
+* **create-gco-app:** make a freshly scaffolded project installable again ([#135](https://github.com/galanov-and-co/gco-devkit/issues/135)) ([213083e](https://github.com/galanov-and-co/gco-devkit/commit/213083e65fa78a9a6f2124e8670fd3d1e6de358a))
+* **scaffolder:** complete i18n final review ([#156](https://github.com/galanov-and-co/gco-devkit/issues/156)) ([574949a](https://github.com/galanov-and-co/gco-devkit/commit/574949a9a076f22c72127dd8f445348715843fc0))
+
 ## [2.0.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.2...openapi-toolkit-v2.0.3) (2026-07-19)
 
 
