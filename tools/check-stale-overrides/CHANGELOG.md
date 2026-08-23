@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v2.0.1...check-stale-overrides-v3.0.0) (2026-08-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **check-stale-overrides:** the checker reads `pnpm-workspace.yaml` instead of the root `package.json`, and it fails closed. pnpm 11 ignores a `pnpm.overrides` block in `package.json`, so before this release the tool printed `No overrides found in package.json.` and exited 0 in a repository with live overrides sitting in `pnpm-workspace.yaml` — a green run that had inspected nothing. **A job that was green can now go red on findings that were always there**, and a `pnpm.overrides` or `pnpm.peerDependencyRules` block left in `package.json` is itself reported as an error rather than read.
+* **check-stale-overrides:** the exit contract is new. `0` — nothing stale, or every source was read and is empty; `1` — stale entries, which `--apply` can remove; `2` — the checker could not do its job: a missing, unreadable or unparseable input, a probe that failed to resolve, a registry lookup that failed. Anything consuming this tool that treated non-zero as "stale entries found" must now distinguish 1 from 2, and a run that judged nothing no longer passes silently.
+* **check-stale-overrides:** `--apply` rewrites `pnpm-workspace.yaml` through a YAML document parser rather than a regex, so the retirement comment attached to each surviving entry is preserved byte for byte, and it no longer leaves a generated lockfile behind in a tree that had none.
+
+### Features
+
+* **devkit:** gate the Expo family in tooling, rules and Renovate ([#320](https://github.com/galanov-and-co/gco-devkit/issues/320)) ([c0ceee4](https://github.com/galanov-and-co/gco-devkit/commit/c0ceee448aa01c09bf616e82833fcf89962b23cb)), closes [#191](https://github.com/galanov-and-co/gco-devkit/issues/191) [#296](https://github.com/galanov-and-co/gco-devkit/issues/296)
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v1.0.0...check-stale-overrides-v2.0.1) (2026-07-18)
 
 
