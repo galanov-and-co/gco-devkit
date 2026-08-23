@@ -68,17 +68,15 @@ runs:
         # (`aarch64` in that same key is CORRECT and is left alone: the fleet is genuinely
         # ARM64.)
         #
-        # WHAT THIS DOES NOT FIX, SAID FIRST SO NOBODY READS IT AS THE FLEET CACHE WORKING.
-        # An earlier draft of this comment claimed the fleet's key went "from a value that
-        # could never hit to one that can". That was wrong twice over. `actions/cache` saves
-        # under the key it restored by, so a fleet job would hit a FLEET-saved entry and the
-        # shape of the hosted keys never mattered to it. And the fleet still cannot hit,
-        # for a reason this change does not touch: the `gco-runner` image sets
-        # `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`, while the step below caches
-        # `~/.cache/ms-playwright` — a path that on that image is never written and does not
-        # exist. Nothing is saved, so nothing can be hit. This change makes the key CORRECT;
-        # it does not make the fleet cache useful, and the inert cache step on baked images
-        # is recorded as a follow-up rather than fixed here.
+        # THIS KEY IS HOSTED-ONLY, AND THAT IS WHY THE HOSTED KEY SHAPE IS THE ONLY ONE
+        # THAT MATTERS. `actions/cache` saves under the key it restored by, so the shape of
+        # the hosted keys never mattered to a fleet job in the first place — and the fleet
+        # no longer runs the cache step at all (see its `if:` below). The reason is the
+        # `gco-runner` image: it sets `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`, while
+        # the step below caches `~/.cache/ms-playwright`, a path that on that image is never
+        # written and does not exist. Nothing was ever saved, so nothing could ever be hit —
+        # confirmed against the live cache inventories, which hold zero
+        # `playwright-browsers-*` entries in any consumer repository.
         #
         # `/etc/os-release` is the freedesktop-standardised replacement for `lsb_release`
         # and is present on every image either runner class uses. Measured on this change:
@@ -164,9 +162,23 @@ runs:
     # built by ANY Playwright version, which is exactly the stale-revision restore this
     # action exists to avoid. A miss here costs one browser download; a wrong hit costs a
     # red job whose cause is three layers away.
+    #
+    # HOSTED ONLY. On the fleet this step saved and restored a path the `gco-runner` image
+    # never writes (see the `PLAYWRIGHT_BROWSERS_PATH` note above), so skipping it removes
+    # a guaranteed-miss restore and its save-time "path does not exist" warning, and nothing
+    # else: `Install Playwright browsers` below is unconditional by design, and this
+    # composite's `cache-hit` output has no consumer in any repository or scaffold template.
+    # The `~/.cache/ms-playwright` bind mount gco-infra keeps as a damage bound is unrelated
+    # to this step and stays.
+    #
+    # This step is the composite's only `uses:`, so skipping it means NO post step at all on
+    # the fleet — unlike `setup-node-pnpm`, whose post step remains and merely no-ops,
+    # because `actions/setup-node` declares its post unconditionally. Same rule, different
+    # mechanism; both are devkit/rules/reusable-workflows.md §11.
     - name: Cache Playwright browsers
       uses: actions/cache@v6
       id: playwright-cache
+      if: runner.environment == 'github-hosted'
       with:
         path: ~/.cache/ms-playwright
         key: playwright-browsers-${{ runner.os }}${{ steps.cache-env.outputs.os-version }}-${{ steps.cache-env.outputs.node-version }}-${{ steps.cache-env.outputs.arch }}-${{ steps.cache-env.outputs.playwright-version }}-chromium

@@ -1,5 +1,5 @@
 name: "Setup Node and pnpm"
-description: "Set up Node.js and pnpm with dependency caching"
+description: "Set up Node.js and pnpm, with an Actions dependency cache on GitHub-hosted runners only"
 
 inputs:
   node-version:
@@ -17,12 +17,47 @@ runs:
       with:
         run_install: false
 
+    # THE ACTIONS CACHE IS HOSTED-ONLY, AND THE EXPRESSION'S DIRECTION IS LOAD-BEARING.
+    #
+    # WHY IT IS OFF ON THE FLEET. gco-infra binds a persistent per-runner pnpm store onto
+    # the path pnpm actually chooses, `/actions-runner/_work/.pnpm-store`
+    # (`docker/gco-runner/compose.runner-pair.yml`), as a MOUNT POINT so `rm -rf` returns
+    # EBUSY and no reclaimer can destroy warm caching. The store is already warm on disk
+    # before this action runs, so an Actions cache there duplicates it at a cost:
+    #
+    #   * MEASURED, same commit, `checks / Project Standards Check` on gco-ci-light:
+    #     setup+install took 5m31s with the cache MISSING and 5m26s with it HITTING. The
+    #     restore spends 2m10s pulling ~900 MB to save 1m59s of install. Net: ~5 seconds.
+    #   * On a MISS the post step tars the 1.2-2.1 GiB / 72-108k-inode store. Measured at
+    #     4m17s and still unfinished when the job's `timeout-minutes` killed it — which
+    #     GitHub reports as a CANCELLED job with every substantive step green.
+    #   * The entries also crowd the repository's 10 GiB Actions cache ceiling, LRU-evicting
+    #     the hosted jobs' caches (Gradle, for one) that have no host-side equivalent.
+    #
+    # WRITE THE TERNARY THIS WAY ROUND. `A && 'pnpm' || ''` works; the natural-reading
+    # inverse `runner.environment == 'self-hosted' && '' || 'pnpm'` DOES NOT, because `''`
+    # is falsy in a GitHub expression, so the `||` always falls through and caching is
+    # never disabled. That variant looks right, passes review, and does nothing. If
+    # `runner.environment` were ever unset this yields `''` — caching off, jobs slower but
+    # correct, which is the right failure direction.
+    #
+    # THE POST STEP DOES NOT DISAPPEAR, AND IS NOT SUPPOSED TO. `actions/setup-node`
+    # declares `post: dist/cache-save/index.js` unconditionally — no input gates it — and
+    # `pnpm/action-setup` declares one of its own. What changes is that `cache-save` gates
+    # on the state the main step only writes when caching is on, so it returns in
+    # milliseconds instead of tarring the store. Expect a fast, green
+    # `Post Run …/setup-node-pnpm@v1` on the fleet, not an absent one. (`setup-browser-cache`
+    # is the other half of this and DOES lose its post step, because there the cache is a
+    # whole `uses:` step that gets skipped. The asymmetry is real, not an inconsistency.)
+    #
+    # Rule: devkit/rules/reusable-workflows.md §11. Enforced by
+    # `acceptance/tests/devkit-fleet-cache-contract.unit.test.ts`.
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:
         node-version: ${{ inputs.node-version }}
         registry-url: https://npm.pkg.github.com
-        cache: pnpm
+        cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
         cache-dependency-path: |
           **/pnpm-lock.yaml
 
