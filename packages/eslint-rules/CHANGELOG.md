@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v2.1.0...eslint-rules-v2.2.0) (2026-08-23)
+
+
+### Features
+
+* **i18n:** scaffold the en-XA pseudo-locale with enforcement gates ([#162](https://github.com/galanov-and-co/gco-devkit/issues/162)) ([dd63166](https://github.com/galanov-and-co/gco-devkit/commit/dd63166593d0caa174efae8f86dd15c542915b8d))
+* **i18n:** wire shared runtime into generated apps ([#154](https://github.com/galanov-and-co/gco-devkit/issues/154)) ([6671eb8](https://github.com/galanov-and-co/gco-devkit/commit/6671eb8f5963bc8cba43b1f15623cb9cba4d10f6))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v2.0.1...eslint-rules-v2.1.0) (2026-08-04)
 
 
