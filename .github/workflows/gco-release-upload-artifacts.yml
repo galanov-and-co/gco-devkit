@@ -224,7 +224,7 @@ jobs:
 
       - name: Setup Go
         if: steps.type.outputs.type == 'go'
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.service-path }}/go.mod
           cache-dependency-path: ${{ inputs.service-path }}/go.sum
