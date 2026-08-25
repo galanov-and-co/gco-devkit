@@ -19,6 +19,18 @@ on:
         required: false
         type: string
         default: '3000'
+      # WHY A PATH IS AN INPUT AT ALL: `/` is wrong for any frontend that does not serve its
+      # own root. An Astro frontend with `prefixDefaultLocale: true` authors nothing at the
+      # root — the deployed Worker's router is what negotiates a locale and redirects there,
+      # and `astro dev`, which is what a local stack runs, answers 404. A fully-healthy stack
+      # then fails all 30 polls and the red gate reads as an application failure.
+      #
+      # Defaulted to `/` so every existing consumer is unchanged.
+      stack-health-path:
+        description: 'Path the stack-health probe requests, e.g. `/en/` for a frontend that serves no root. Must begin with `/`.'
+        required: false
+        type: string
+        default: '/'
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -157,12 +169,24 @@ jobs:
 
       - name: Wait for stack health
         env:
-          # FALLBACK ONLY, not the answer. `start-stack` resolves the host port at `stack:up`
-          # time and writes it to `.env`; it SHIFTS when the default is occupied, which is the
-          # entire point of resolving it. Curling this input unconditionally polls a port
-          # nothing is listening on and then declares the stack unhealthy — a red gate that
-          # reads as an application failure. This input is what to try when `.env` names none.
-          FALLBACK_PORT: ${{ inputs.stack-health-port }}
+          # THE ORDINARY PATH ON CI, and `.env` is the exception — not the other way round.
+          #
+          # `start-stack` SHIFTS the host port when the default is occupied and writes the
+          # shifted value to `.env`, which is why reading `.env` first is right: on a machine
+          # where something already holds 3000, the stack is not on 3000 and curling this
+          # input would poll a port nothing is listening on, then declare a healthy stack
+          # unhealthy.
+          #
+          # But the write happens ONLY on that conflict path. On a hosted runner, and on any
+          # fleet host not already running a stack, there is no conflict — so no PORT is
+          # written and `.env` holds only the COMPOSE_PROJECT_NAME `start-stack` puts there.
+          # This input is then what the probe actually uses, which on CI is the common case.
+          # Treat it as the normal value and keep it correct; the `.env` read below is what
+          # covers the shifted one.
+          PORT: ${{ inputs.stack-health-port }}
+          # The path to probe. `/` for a frontend that serves its own root; a default-locale
+          # path such as `/en/` for one that does not. See the input's own comment.
+          HEALTH_PATH: ${{ inputs.stack-health-path }}
         run: |
           set -euo pipefail
 
@@ -177,22 +201,38 @@ jobs:
             HOST_PORT="$(sed -n 's/^HOST_PORT=//p' .env | tail -n 1 | tr -d '\r' | tr -d "\"'" | tr -d ' ')"
           fi
           if [ -z "$HOST_PORT" ]; then
-            HOST_PORT="$FALLBACK_PORT"
-            echo "HOST_PORT absent from .env — falling back to stack-health-port=$HOST_PORT"
+            HOST_PORT="$PORT"
+            echo "No shifted HOST_PORT in .env — using stack-health-port=$HOST_PORT"
           else
             echo "HOST_PORT read from .env: $HOST_PORT"
           fi
 
+          # A path without its leading slash concatenates into `http://localhost:3000en/`,
+          # whose PORT is not a number — curl rejects the URL outright (exit 3) without ever
+          # reaching the stack. Left to the loop that is 30 opaque failures and a
+          # two-and-a-half-minute wait; here it is one line.
+          #
+          # An EMPTY path fails here too, deliberately. It would otherwise probe
+          # `http://localhost:3000`, which curl normalises to `/` — a silently different
+          # target from the one the caller wrote.
+          case "$HEALTH_PATH" in
+            /*) ;;
+            *) echo "stack-health-path must begin with '/': got '$HEALTH_PATH'"; exit 1 ;;
+          esac
+
+          HEALTH_URL="http://localhost:${HOST_PORT}${HEALTH_PATH}"
+          echo "Probing ${HEALTH_URL}"
+
           for i in $(seq 1 30); do
-            if curl -sf "http://localhost:${HOST_PORT}/" > /dev/null 2>&1; then
-              echo "Stack is healthy on port ${HOST_PORT}"
+            if curl -sf "$HEALTH_URL" > /dev/null 2>&1; then
+              echo "Stack is healthy at ${HEALTH_URL}"
               break
             fi
-            echo "Waiting for stack on port ${HOST_PORT}... ($i/30)"
+            echo "Waiting for stack at ${HEALTH_URL}... ($i/30)"
             sleep 5
           done
-          curl -sf "http://localhost:${HOST_PORT}/" > /dev/null 2>&1 \
-            || { echo "Stack failed to become healthy on port ${HOST_PORT}"; exit 1; }
+          curl -sf "$HEALTH_URL" > /dev/null 2>&1 \
+            || { echo "Stack failed to become healthy at ${HEALTH_URL}"; exit 1; }
 
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
