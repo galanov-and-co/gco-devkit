@@ -23,14 +23,28 @@ on:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
+      # `required: false` IS LOAD-BEARING, not a default. The scaffolded-caller guard
+      # (`tools/create-gco-app/acceptance/harness/reusable-contract.ts`) fails a caller for an
+      # undeclared mapped secret or a MISSING REQUIRED one — so `required: true` here would
+      # redden every existing consumer's generated caller, none of which maps this.
+      AUTH_SECRET:
+        description: 'Repository Actions secret that signs sessions in the ephemeral full-stack E2E stack. Optional — a consumer whose compose file reads no such value leaves it unmapped.'
+        required: false
 
 permissions:
   contents: read
 
 # setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
 # read `secrets`. Workflow-level `env:` admits the `secrets` context; `jobs.<id>.with:` does not.
+#
+# AUTH_SECRET is here for the same class of reason. A DECLARED SECRET IS A CONTEXT, NOT AN
+# ENVIRONMENT: `pnpm stack:up` shells out to `docker compose`, which interpolates `${AUTH_SECRET}`
+# from the PROCESS environment it inherits and never sees the `secrets` context at all. Mapping it
+# at workflow level rather than on `Start full stack` also covers `Tear down stack`, which parses
+# the same compose file and would otherwise warn the variable is unset on every run.
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+  AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
 
 # Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called
 # workflow `github.ref` is the CALLER's ref, identical across every `strategy.matrix` leg
