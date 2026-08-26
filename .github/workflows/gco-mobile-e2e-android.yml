@@ -287,11 +287,30 @@ jobs:
           arch: ${{ env.EMULATOR_ARCH }}
           profile: pixel_6
           working-directory: ${{ inputs.component-path }}
+          # MEASURED, not tuned by feel. The action's defaults give the AVD 2 cores, and
+          # the emulator says so itself in the log: `USER_WARNING | AVD 'test' will run
+          # more smoothly with 4 CPU cores (currently using 2)`. A software-rendered
+          # emulator running a React Native app with custom fonts and Reanimated is
+          # exactly the workload that starves on two: nightale run 32981459749 failed all
+          # five flows on their FIRST assertion with a `System UI isn't responding` dialog
+          # covering a correctly-rendered app — the captured hierarchy was SystemUI's, not
+          # the app's, so no matcher could ever have passed. `ubuntu-latest` has 4 vCPUs;
+          # three go to the emulator and one stays for the host, Maestro and adb.
+          cores: 3
+          ram-size: 4096M
           # `pnpm test:e2e`, not `maestro test .maestro` directly: that script IS the
           # E2E suite per `portfolio/rules/mobile/testing.md` §1, and running the same
           # command CI and a developer run is what keeps a project's flow directory or
           # Maestro arguments from diverging between the two silently.
           script: |
+            # A system-level "isn't responding" dialog is a SystemUI window, so it takes
+            # the foreground and Maestro captures ITS hierarchy instead of the app's —
+            # every flow then fails its first assertion against an app that is rendering
+            # correctly behind the dialog (run 32981459749, screenshot in the artifact).
+            # Suppressing the dialog does not hide an app-level hang: an app that stops
+            # responding still fails its assertions, and the per-flow logcat Maestro
+            # captures still carries the ANR.
+            adb shell settings put global hide_error_dialogs 1
             adb install -r "${{ env.APK_PATH }}"
             pnpm test:e2e
 
