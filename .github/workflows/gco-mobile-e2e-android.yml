@@ -135,6 +135,8 @@ jobs:
       # in Sentry, whatever credentials the job did or did not carry.
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD: 'true'
+      # Where Maestro's own failure evidence is staged for upload — see the collect step.
+      MAESTRO_DEBUG_DIR: ${{ github.workspace }}/maestro-debug
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -293,11 +295,36 @@ jobs:
             adb install -r "${{ env.APK_PATH }}"
             pnpm test:e2e
 
+      # Maestro writes its OWN failure evidence — the screenshot taken at the moment an
+      # assertion failed, the view hierarchy it was matching against, and the command
+      # log — under `~/.maestro/tests/<run>/`, never into the flow directory. The upload
+      # below globbed only the flow directory, so a failing run uploaded nothing at all
+      # (`No files were found with the provided path`, observed on every run to date) and
+      # left whoever picked it up with a one-line assertion message and no way to see what
+      # was on screen. Stage the directory into the runner temp first: `upload-artifact`
+      # does not expand `~`, and copying keeps the checkout clean.
+      - name: Collect Maestro debug output
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p "$MAESTRO_DEBUG_DIR"
+          if [ -d "$HOME/.maestro/tests" ]; then
+            cp -R "$HOME/.maestro/tests/." "$MAESTRO_DEBUG_DIR/"
+            echo "staged Maestro debug output:"
+            find "$MAESTRO_DEBUG_DIR" -maxdepth 2 -type f | head -50
+          else
+            echo "no Maestro debug output at $HOME/.maestro/tests — the CLI never ran"
+          fi
+
       - name: Upload Maestro artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.component-name }}-maestro-report
-          path: ${{ inputs.component-path }}/.maestro/**/*.{png,mp4,xml}
+          # Both halves matter: a flow's own `takeScreenshot` lands in the flow directory,
+          # and everything Maestro records about a FAILURE lands in the staged directory.
+          path: |
+            ${{ inputs.component-path }}/.maestro/**/*.{png,mp4,xml}
+            ${{ env.MAESTRO_DEBUG_DIR }}/**
           if-no-files-found: ignore
           retention-days: 7

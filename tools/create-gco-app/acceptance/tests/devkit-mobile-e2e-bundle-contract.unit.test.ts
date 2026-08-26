@@ -47,8 +47,8 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
-  /** `with:` inputs. Only the emulator runner's `script` matters here. */
-  with?: { script?: string };
+  /** `with:` inputs. Only the emulator runner's `script` and the upload's `path` matter here. */
+  with?: { script?: string; path?: string };
 }
 
 interface Job {
@@ -167,6 +167,29 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
       'portfolio/rules/mobile/testing.md §4: pnpm test:e2e must stay runnable against an ' +
         'installed build with NO bundler attached, whatever variant CI installs',
     ).toEqual([]);
+  });
+
+  it("uploads Maestro's own failure evidence, not just the flow directory", () => {
+    // Maestro records a failure — the screenshot at the moment of the assertion, the view
+    // hierarchy, the command log — under `~/.maestro/tests/`, never in the flow directory.
+    // Globbing only the flow directory uploaded literally nothing on every failing run,
+    // which is the state this job spent its whole life in. Assert the staged directory is
+    // both written and uploaded, keyed on the same env so the two cannot drift apart.
+    const staged = job.env?.['MAESTRO_DEBUG_DIR'];
+    const collect = (job.steps ?? []).find((step) =>
+      (step.run ?? '').includes('.maestro/tests'),
+    );
+    const upload = (job.steps ?? []).find((step) =>
+      (step.uses ?? '').startsWith('actions/upload-artifact@'),
+    );
+
+    expect(staged, 'no MAESTRO_DEBUG_DIR declared in the job env').toBeDefined();
+    expect(collect, "no step stages Maestro's own debug output for upload").toBeDefined();
+    expect(collect?.run).toContain('MAESTRO_DEBUG_DIR');
+    expect(
+      String(upload?.with?.path ?? ''),
+      'the artifact upload must include the staged debug output, or a failing run uploads nothing',
+    ).toContain('env.MAESTRO_DEBUG_DIR');
   });
 
   it("runs the project's own E2E script, the same command a developer runs", () => {
