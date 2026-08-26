@@ -8,6 +8,29 @@ name: Reusable Mobile E2E (Android)
 # The APK is built on the Linux runner via prebuild + Gradle — no macOS, no EAS
 # quota. iOS E2E is a documented-manual pre-release step (§5.11). The caller owns
 # the schedule + workflow_dispatch triggers and the concurrency group.
+#
+# THE VARIANT IS RELEASE, AND THAT IS THE WHOLE POINT OF THIS JOB WORKING (#294).
+# This job ran `assembleDebug` from its introduction until 2026-08-26 and installed
+# `app-debug.apk` with no bundler anywhere in the job. A React Native DEBUG build
+# embeds no `index.android.bundle` — it fetches JS from Metro, and with dev support
+# on it red-boxes rather than falling back to whatever sits in `assets/`. So no JS
+# ever ran and every flow failed its first assertion regardless of what the app did:
+# 5/5 failed on `id: s01-heading is visible` as late as nightale run 32940494868,
+# and `unzip -l app-debug.apk | grep -c index.android.bundle` returned 0.
+#
+# Release is not merely the variant that happens to work — it is the one
+# `portfolio/rules/mobile/testing.md` §4 requires: `pnpm test:e2e` must stay runnable
+# against an INSTALLED build with NO bundler attached, whatever variant CI installs.
+# Attaching Metro here would go green while retiring that rule; embedding a bundle
+# into a debug build would satisfy its letter and not its point.
+#
+# Signing costs nothing to arrange, contrary to what one might expect of a release
+# build: Expo's CNG Android template signs the `release` buildType with the `debug`
+# keystore that `expo prebuild` generates (`android/app/build.gradle`:
+# `release { signingConfig signingConfigs.debug }`). `android/` is gitignored and
+# regenerated every run, so this job needs no keystore, no secret and no signing
+# config. This is NOT production signing — EAS owns that for store builds
+# (`gco-mobile-deploy.yml`) and is untouched by this file.
 
 on:
   workflow_call:
@@ -98,6 +121,20 @@ jobs:
       # only ever theoretical. If an ARM compile check is wanted, it belongs in its own
       # cheap build-only job, not smuggled into the E2E.
       EMULATOR_ARCH: x86_64
+      # THE single source of truth for the artifact this job installs, relative to
+      # `inputs.component-path`. The variant segment and the file name must agree with
+      # the Gradle task below; `devkit-mobile-e2e-bundle-contract.unit.test.ts` derives
+      # one from the other and fails when they drift.
+      APK_PATH: android/app/build/outputs/apk/release/app-release.apk
+      # `@sentry/react-native`'s `sentry.gradle` hooks NON-DEBUG variants only
+      # (`if (!v.name.toLowerCase().contains("debug"))`), so moving this job to
+      # `assembleRelease` is what ACTIVATES its source-map and native-symbol upload
+      # tasks — in a job that holds no `SENTRY_AUTH_TOKEN` and never should. These are
+      # the two flags `sentry.gradle` itself reads to turn them off, and turning them
+      # off is right on its own terms: a throwaway E2E APK's symbols have no business
+      # in Sentry, whatever credentials the job did or did not carry.
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD: 'true'
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -186,17 +223,38 @@ jobs:
         working-directory: ${{ inputs.component-path }}
         run: pnpm exec expo prebuild --platform android --no-install
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: ${{ inputs.component-path }}/android
         # `reactNativeArchitectures` overrides the value `expo prebuild` writes into the
         # generated android/gradle.properties. Sourced from EMULATOR_ARCH — see the job env.
+        # Release, not debug — see the variant note in this file's header (#294).
         run: |
-          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="$EMULATOR_ARCH"
           # The tightest point in the job: the NDK intermediates are on disk and the
           # emulator has not started yet. This is the number that says whether the
           # headroom is holding.
           echo "--- free space after the NDK build ---"
           df -h /
+
+      # #294's own repro command, promoted to a build-time gate. The defect it catches
+      # is silent by construction: an APK with no JS installs fine, boots fine, and only
+      # announces itself twenty minutes later as a Maestro assertion failure that reads
+      # like an app bug — which is exactly how it was misdiagnosed as nightale#20 for
+      # weeks. Assert the bundle is IN the artifact before an emulator is ever booted, so
+      # the class fails here, loudly, naming itself.
+      - name: Verify the APK embeds the JS bundle
+        working-directory: ${{ inputs.component-path }}
+        run: |
+          test -f "$APK_PATH" || {
+            echo "::error::No APK at $APK_PATH. The Gradle task and APK_PATH have drifted apart — see the job env." >&2
+            exit 1
+          }
+          ls -l "$APK_PATH"
+          unzip -l "$APK_PATH" | grep -q 'index.android.bundle' || {
+            echo "::error::$APK_PATH carries no index.android.bundle. This job attaches no bundler, so the app would have no JS to run and every flow would fail its first assertion (gco-devkit#294). Check the build variant." >&2
+            exit 1
+          }
+          echo "index.android.bundle is present — the app carries its own JS."
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
@@ -227,9 +285,13 @@ jobs:
           arch: ${{ env.EMULATOR_ARCH }}
           profile: pixel_6
           working-directory: ${{ inputs.component-path }}
+          # `pnpm test:e2e`, not `maestro test .maestro` directly: that script IS the
+          # E2E suite per `portfolio/rules/mobile/testing.md` §1, and running the same
+          # command CI and a developer run is what keeps a project's flow directory or
+          # Maestro arguments from diverging between the two silently.
           script: |
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            maestro test .maestro
+            adb install -r "${{ env.APK_PATH }}"
+            pnpm test:e2e
 
       - name: Upload Maestro artifacts
         if: always()
