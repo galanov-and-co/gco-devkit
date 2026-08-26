@@ -287,17 +287,25 @@ jobs:
           arch: ${{ env.EMULATOR_ARCH }}
           profile: pixel_6
           working-directory: ${{ inputs.component-path }}
-          # MEASURED, not tuned by feel. The action's defaults give the AVD 2 cores, and
-          # the emulator says so itself in the log: `USER_WARNING | AVD 'test' will run
-          # more smoothly with 4 CPU cores (currently using 2)`. A software-rendered
-          # emulator running a React Native app with custom fonts and Reanimated is
-          # exactly the workload that starves on two: nightale run 32981459749 failed all
-          # five flows on their FIRST assertion with a `System UI isn't responding` dialog
-          # covering a correctly-rendered app — the captured hierarchy was SystemUI's, not
-          # the app's, so no matcher could ever have passed. `ubuntu-latest` has 4 vCPUs;
-          # three go to the emulator and one stays for the host, Maestro and adb.
-          cores: 3
-          ram-size: 4096M
+          # MEASURED, not tuned by feel, and the flag matters more than the input.
+          # A software-rendered emulator running a React Native app with custom fonts and
+          # Reanimated starves on two cores: nightale runs 32981459749 and 32998580626
+          # both failed all five flows on their FIRST assertion with a `System UI isn't
+          # responding` dialog covering a correctly-rendered app — the captured hierarchy
+          # was SystemUI's, not the app's, so no matcher could have passed.
+          #
+          # The action's `cores:` input writes `hw.cpu.ncore` into the AVD's config.ini,
+          # and the emulator IGNORED it: run 32998580626 wrote `hw.cpu.ncore=3` and the
+          # emulator still logged `AVD 'test' will run more smoothly with 4 CPU cores
+          # (currently using 2)` one second later. So the count is passed as the `-cores`
+          # command-line flag instead, where it takes. `ubuntu-latest` has 4 vCPUs: three
+          # to the emulator, one left for adb and Maestro's driver.
+          #
+          # Restating the action's own defaults is the cost of setting this at all —
+          # `emulator-options` REPLACES them wholesale rather than appending.
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+            -cores 3 -memory 4096
           # `pnpm test:e2e`, not `maestro test .maestro` directly: that script IS the
           # E2E suite per `portfolio/rules/mobile/testing.md` §1, and running the same
           # command CI and a developer run is what keeps a project's flow directory or
@@ -311,6 +319,12 @@ jobs:
             # responding still fails its assertions, and the per-flow logcat Maestro
             # captures still carries the ANR.
             adb shell settings put global hide_error_dialogs 1
+            # `hide_error_dialogs` suppresses dialogs from here on; it does not retract
+            # one that is ALREADY on screen. Both observed failures had the dialog up
+            # before the first flow started — SystemUI had ANR'd during boot, while this
+            # setting was still unset — so the suppression alone changed nothing. BACK
+            # dismisses whatever is showing, and is a no-op on a clean launcher.
+            adb shell input keyevent KEYCODE_BACK
             adb install -r "${{ env.APK_PATH }}"
             pnpm test:e2e
 
