@@ -43,7 +43,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
 
 const DEPLOY_WORKERS_REL = '.github/actions/deploy-workers/action.yml';
 const RESOLVER_DIR = path.join(DEVKIT_ROOT, '.github/actions/resolve-locked-tool');
@@ -503,6 +503,28 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
       'configs/renovate/default.json caps wrangler versions — the cap belonged to the literal. ' +
         "A consumer's own lockfile decides the major now, and its own CI exercises it",
     ).toEqual([]);
+  });
+
+  it('the scaffolder emits a wrangler declaration in every importer this action deploys', async () => {
+    // THE COUPLING THIS CHANGE CREATES, MADE VISIBLE. The resolver deliberately
+    // fails rather than guessing, so a deploy target whose manifest declares no
+    // wrangler no longer deploys at all. The two components `deploy-workers`
+    // ever receives are the worker (`service-path`) and the frontend
+    // (`frontend-path`); both must therefore ship the declaration. Drop it from
+    // a template and every project scaffolded afterwards fails its FIRST
+    // Cloudflare deploy — which is the last place to discover it.
+    for (const template of [
+      'templates/components/worker/package.json.eta',
+      'templates/components/frontend/package.json.eta',
+    ]) {
+      const contents = await readFile(path.join(PACKAGE_ROOT, template), 'utf-8');
+      expect(
+        /"wrangler":\s*"catalog:"/.test(contents),
+        `${template}: declares no wrangler. \`deploy-workers\` resolves the version from the ` +
+          "deployed importer's lockfile entry and fails loudly when there is none, so a scaffolded " +
+          'project without this declaration cannot deploy',
+      ).toBe(true);
+    }
   });
 
   it('still installs nothing itself, by shape rather than by spelling', async () => {
