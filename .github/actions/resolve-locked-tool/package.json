@@ -1,0 +1,13 @@
+{
+  "name": "gco-resolve-locked-tool",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dependency manifest for the resolve-locked-tool composite action. Not a workspace package: .github/** is outside gco-devkit's pnpm-workspace.yaml globs (configs/*, packages/*, tools/*), so a root `pnpm install` never sees it. It is npm-managed on purpose — a committed package.json plus package-lock.json is what puts the reader under Renovate's NATIVE npm manager, with no bespoke regex anywhere, and gives the deploy job an integrity-pinned `npm ci` instead of a floating resolve.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@pnpm/lockfile.fs": "1100.2.4"
+  }
+}

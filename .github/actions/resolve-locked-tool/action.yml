@@ -1,0 +1,117 @@
+name: Resolve Locked Tool
+description: Resolve a tool's exact version from the calling repository's pnpm lockfile and emit an npx-ready spec
+
+# WHAT THIS IS FOR, AND WHAT IT IS NOT FOR.
+#
+# A job that CAN install its dependencies should install them and run the tool
+# from `node_modules` — that is `portfolio/rules/devops/cicd.md` §5's default and
+# `apply-d1-migrations` is the example. This action exists for the job that
+# cannot: it deploys a prebuilt artifact and has no registry credential for the
+# private `@galanov-and-co/*` tarballs a workspace install would pull
+# (`deploy-workers`, and see its notes for the measurement). Such a job used to
+# invoke the tool by a HAND-TYPED literal, which is a version nobody can check
+# against the repository being deployed. This resolves it from that
+# repository's own `pnpm-lock.yaml`, at the commit being deployed.
+#
+# THE READER IS INSTALLED IN $RUNNER_TEMP, NEVER IN A CHECKOUT. `npm install`
+# inside a pnpm-`catalog:` workspace is the defect this lineage of fixes exists
+# to remove (gco-devkit#352 — `EUNSUPPORTEDPROTOCOL / Unsupported URL Type
+# "catalog:"`), so the consumer's checkout is out of the question.
+#
+# THE REASON IT IS NOT `$GITHUB_ACTION_PATH` EITHER is the action checkout, not
+# concurrency. `github.action_path` points into `_actions/<owner>/<repo>/<ref>/`,
+# which the runner CACHES and reuses for every later job that resolves the same
+# ref. Installing there writes 66 packages into a directory this action does not
+# own and never cleans up, and leaves a `node_modules` whose contents outlive the
+# job that made it. $RUNNER_TEMP is job-owned instead: the job-completed hook
+# empties it unconditionally and nothing sweeps it mid-job
+# (`.github/workflows/devkit-ci.yml`, the npm-userconfig step's notes).
+#
+# A CONCURRENCY ARGUMENT WOULD NOT HOLD HERE, and is deliberately not made: a
+# runner process executes one job at a time, and all four callers of
+# `deploy-workers` are pinned `ubuntu-latest` anyway — `gco-release-deploy-staging.yml:56`,
+# `gco-workers-deploy.yml:206`, `gco-frontend-deploy-staging.yml:102`,
+# `gco-frontend-deploy-production.yml:182` — because they carry
+# `CLOUDFLARE_API_TOKEN` and `portfolio/rules/devops/cicd.md` §7 keeps a
+# credential-bearing job off the self-hosted fleet.
+#
+# THE READER'S OWN VERSION IS OWNED BY RENOVATE'S NATIVE npm MANAGER. The
+# committed `package.json` + `package-lock.json` beside this file are an
+# ordinary npm project, so no custom manager, no regex and no version cap is
+# needed anywhere in the shared preset.
+# `devkit-locked-tool-resolution.unit.test.ts` installs from that exact lockfile
+# and runs `resolve.mjs` against real pnpm-lock fixtures, so a bump — major
+# included — is exercised in devkit CI on its own pull request, before the `v1`
+# tag carries it into a consumer's production deploy.
+
+inputs:
+  tool:
+    description: 'Package name to resolve, e.g. `wrangler`'
+    required: true
+  importer:
+    description: >-
+      Workspace-root-relative path of the package whose lockfile entry decides the version
+      (`cloudflare/workers/iam`, `frontend`, or `.` for the workspace root). A caller
+      deploying a service already has this as its service path.
+    required: true
+  workspace-root:
+    description: >-
+      Directory holding `pnpm-lock.yaml`. Defaults to the job's checkout, `$GITHUB_WORKSPACE`.
+    required: false
+    default: ''
+
+outputs:
+  spec:
+    description: '`<tool>@<exact-version>`, ready to hand to `npx --yes`'
+    value: ${{ steps.resolve.outputs.spec }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install the pnpm lockfile reader (outside every checkout)
+      id: install
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        install_dir="${RUNNER_TEMP:?RUNNER_TEMP is unset — this action must run on a GitHub Actions runner}/gco-resolve-locked-tool"
+        rm -rf "$install_dir"
+        mkdir -p "$install_dir"
+        cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$ACTION_PATH/resolve.mjs" "$install_dir/"
+        # `cd` first, so npm's project config is $install_dir/.npmrc (absent) and
+        # never the CONSUMER checkout's .npmrc, which scopes @galanov-and-co to
+        # GitHub Packages and needs a credential this job does not have. Nothing
+        # installed here is scoped, so this is belt-and-braces rather than a fix.
+        cd "$install_dir"
+        # `ci`, not `install`: it installs the committed lockfile exactly, with
+        # integrity hashes, and fails if the two files disagree.
+        # `--ignore-scripts` because no package in this tree declares an install
+        # hook (asserted in `devkit-locked-tool-resolution.unit.test.ts`), so
+        # running them buys nothing and costs arbitrary code execution on a
+        # production deploy runner.
+        npm ci --ignore-scripts --no-audit --no-fund
+        echo "dir=$install_dir" >> "$GITHUB_OUTPUT"
+
+    - name: Resolve ${{ inputs.tool }} from the lockfile
+      id: resolve
+      shell: bash
+      env:
+        INSTALL_DIR: ${{ steps.install.outputs.dir }}
+        WORKSPACE_ROOT: ${{ inputs.workspace-root }}
+        IMPORTER: ${{ inputs.importer }}
+        TOOL: ${{ inputs.tool }}
+      run: |
+        set -euo pipefail
+        # An empty `workspace-root` means "this job's checkout". Resolved here
+        # rather than in the input default: a composite input default is not a
+        # place `github.workspace` is guaranteed to expand.
+        export WORKSPACE_ROOT="${WORKSPACE_ROOT:-$GITHUB_WORKSPACE}"
+        # `resolve.mjs` runs from $install_dir so Node's ESM resolver finds the
+        # reader in the node_modules beside it. NODE_PATH is NOT an option and
+        # is not a matter of taste: Node ignores it for ESM `import`, and
+        # `@pnpm/lockfile.fs` is `"type": "module"` with no CommonJS entry —
+        # measured, ERR_MODULE_NOT_FOUND.
+        spec="$(node "$INSTALL_DIR/resolve.mjs")"
+        echo "Resolved from ${WORKSPACE_ROOT}/pnpm-lock.yaml [$IMPORTER]: $spec"
+        echo "spec=$spec" >> "$GITHUB_OUTPUT"

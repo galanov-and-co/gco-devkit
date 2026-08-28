@@ -26,19 +26,119 @@ runs:
         echo "Build artifacts found in dist/:"
         ls -la dist/ | head -20
 
-    - name: Deploy to ${{ inputs.environment }}
-      uses: cloudflare/wrangler-action@v4
+    # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
+    # VERSION IS NOT WRITTEN DOWN HERE.
+    #
+    # This pair of steps used to be `cloudflare/wrangler-action@v4` with only
+    # `apiToken`, `workingDirectory` and `command`. No caller installs
+    # dependencies before it — `gco-release-deploy-staging.yml`,
+    # `gco-workers-deploy.yml`, `gco-frontend-deploy-staging.yml` and
+    # `gco-frontend-deploy-production.yml` all check the repository out, download
+    # the released artifact and extract it into `dist/`, nothing more. So
+    # `workingDirectory` had no `node_modules` and wrangler-action:
+    #
+    #   1. probed `npx --no-install wrangler --version`
+    #      -> "npx canceled due to missing packages and no YES option: [wrangler@...]"
+    #   2. fell back to `npm i wrangler@4` IN `workingDirectory`
+    #   3. npm read the service's package.json, hit pnpm's `catalog:` specifiers and died:
+    #      "npm error code EUNSUPPORTEDPROTOCOL / Unsupported URL Type "catalog:": catalog:"
+    #
+    # Measured in gco-iam run 33141090684, step "Deploy Workers service": every earlier
+    # step (checkout, classify, artifact download, integrity verify, extract) was green.
+    # Every Cloudflare deploy in every catalog-using consumer failed on this one step.
+    #
+    # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
+    # class of bug with `setup-node-pnpm` + a workspace install, and it can, because its
+    # only caller already carries the credential: `gco-workers-deploy.yml` declares
+    # `PACKAGES_READ_TOKEN` (:43) and maps it to `GH_PACKAGES_TOKEN` at workflow level
+    # (:53), precisely so that sibling can install.
+    #
+    # That caller is one of the four listed above; the OTHER THREE declare and map
+    # nothing. A workspace install here pulls the private `@galanov-and-co/*` tarballs,
+    # so it would have to add `PACKAGES_READ_TOKEN` to all three — declared on each
+    # reusable, mapped at workflow level, and passed by every consumer's thin caller.
+    # `t1-ci-born-compliance.acceptance.test.ts` asserts that whole chain end to end and
+    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14, so
+    # the cost is three reusables plus every caller in every repo, not one line here.
+    # (The scope at stake is the npm registry credential. It is NOT `packages: read`:
+    # `gco-release-deploy-staging.yml` already declares that one, for the GHCR manifest
+    # read on its Go deploy path — that reusable is not workers-only.)
+    #
+    # A `pnpm add wrangler@…` (what wrangler-action does under `packageManager: pnpm`)
+    # is worse still: measured against a copy of gco-iam it rewrote the service manifest's
+    # `"wrangler": "catalog:"` to a literal, rewrote `pnpm-lock.yaml`, and resolved 1629
+    # packages across the whole workspace — from a deploy job, at the tag it is deploying.
+    #
+    # `npx --yes <pkg>@<exact>` does none of that. It fetches that one spec into npm's
+    # own cache and never resolves the local project's dependencies, so the `catalog:`
+    # parse cannot happen: measured in the real service directory, the same one that
+    # fails `npm i wrangler@4`, it printed `4.119.0` and left package.json byte-identical
+    # with no `node_modules` created. The exact spec also makes the deploy DETERMINISTIC,
+    # which the `wrangler@4` fallback never was — and it beats a local install too: asked
+    # for 4.118.0 in a directory whose `node_modules` held 4.119.0, npx ran 4.118.0. The
+    # spec resolved below is the version that runs, whatever the checkout contains.
+    #
+    # WHERE THE VERSION COMES FROM. It used to be a literal typed into this file,
+    # tracked by a bespoke Renovate regex and capped `<5` — scaffolding that
+    # existed only because the number could not be checked against anything. It
+    # is now read from the CONSUMING repository's `pnpm-lock.yaml` by
+    # `resolve-locked-tool` (see that action for how the reader is installed
+    # outside every checkout). `inputs.service-path` is already the lockfile
+    # importer path, so no caller changes.
+    #
+    # WHICH REF THAT LOCKFILE COMES FROM: the one the job CHECKED OUT, which is
+    # not always the ref being deployed. Only `gco-workers-deploy.yml` pins it —
+    # `:233-237`, `ref: needs.validate.outputs.tag`, with its own comment saying
+    # it does so "so wrangler.toml matches the build version". The other three
+    # (`gco-release-deploy-staging.yml:83`, `gco-frontend-deploy-staging.yml:131`,
+    # `gco-frontend-deploy-production.yml:207`) use a bare `actions/checkout@v7`
+    # while deploying an artifact named by an arbitrary release tag.
+    #
+    # That is fine, and the reason is worth stating rather than glossing: the
+    # `wrangler.toml` this step deploys with comes from the SAME checkout, so the
+    # tool and the configuration it reads always agree. The alternative — a
+    # lockfile from the tag and a wrangler.toml from the branch — is the mismatch
+    # that would actually bite. Pinning the checkout is `gco-workers-deploy.yml`'s
+    # call to make and it already makes it; nothing here needs to reach into it.
+    #
+    # This also closes the divergence the literal could not: in a single
+    # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the
+    # consumer's lockfile pins and so, now, does this step. They agreed by hand
+    # before; they agree by construction now. Measured against the gco-iam checkout at
+    # 41de87b: `cloudflare/workers/iam` and `frontend` both resolve to 4.119.0,
+    # which is exactly the literal this replaced — a no-op on today's behaviour
+    # and a guarantee going forward.
+    #
+    # IT FAILS RATHER THAN GUESSES. A service that declares no wrangler fails the
+    # deploy naming the tool and the importer. There is no fallback version,
+    # because a fallback is how `wrangler@4` came to run production deploys.
+    - name: Resolve the wrangler version from the repository's lockfile
+      id: wrangler
+      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
       with:
-        apiToken: ${{ inputs.cloudflare-api-token }}
-        workingDirectory: ${{ inputs.service-path }}
-        command: deploy --env ${{ inputs.environment }}
+        tool: wrangler
+        importer: ${{ inputs.service-path }}
+
+    - name: Deploy to ${{ inputs.environment }}
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+      run: |
+        set -euo pipefail
+        echo "Deploying with $WRANGLER_SPEC (from the repository's lockfile; no project install)"
+        npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"
 
     - name: Publish summary
       shell: bash
       env:
         SERVICE_PATH: ${{ inputs.service-path }}
         ENVIRONMENT: ${{ inputs.environment }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
