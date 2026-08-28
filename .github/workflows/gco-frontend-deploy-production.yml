@@ -93,11 +93,16 @@ jobs:
       # `Frontend - Deploy Production` run failed at this job before touching Cloudflare
       # (galanov-and-co/gco-iam#168; measured on gco-iam run 33157831962).
       #
-      # `gco-frontend-deploy-staging.yml` already reads both names from their own sources, which
-      # is why staging deploys and production never has. This job now mirrors it: the tag is
-      # graded against the component, and `package-name` — which every downstream step turns into
-      # the archive stem — carries the MANIFEST name that `gco-release-upload-artifacts.yml:123`
-      # actually built the asset from.
+      # `gco-frontend-deploy-staging.yml` already reads both names from their own sources, and
+      # this job now mirrors it. That parity is a claim about the LOGIC only — not a deployment
+      # record: `Frontend - Deploy Staging` has 0 runs in gco-iam, and the release pipeline's
+      # frontend staging job has not reached it either (galanov-and-co/gco-iam#167), so the
+      # frontend's staging path is unexercised too. What is measured is the production one: its
+      # single run failed here.
+      #
+      # So: the tag is graded against the component, and `package-name` — which every downstream
+      # step turns into the archive stem — carries the MANIFEST name that
+      # `gco-release-upload-artifacts.yml:123` actually built the asset from.
       - name: Read release identity
         id: package-info
         shell: bash
