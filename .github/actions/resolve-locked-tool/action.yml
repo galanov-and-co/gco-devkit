@@ -25,11 +25,11 @@ description: Resolve a tool's exact version from the calling repository's pnpm l
 # THE READER'S OWN VERSION IS OWNED BY RENOVATE'S NATIVE npm MANAGER. The
 # committed `package.json` + `package-lock.json` beside this file are an
 # ordinary npm project, so no custom manager, no regex and no version cap is
-# needed anywhere in the shared preset. `resolve-locked-tool.test.ts` installs
-# from that exact lockfile and runs `resolve.mjs` against real pnpm-lock
-# fixtures, so a bump — major included — is exercised in devkit CI on its own
-# pull request, before the `v1` tag carries it into a consumer's production
-# deploy.
+# needed anywhere in the shared preset.
+# `devkit-locked-tool-resolution.unit.test.ts` installs from that exact lockfile
+# and runs `resolve.mjs` against real pnpm-lock fixtures, so a bump — major
+# included — is exercised in devkit CI on its own pull request, before the `v1`
+# tag carries it into a consumer's production deploy.
 
 inputs:
   tool:
@@ -72,10 +72,11 @@ runs:
         # installed here is scoped, so this is belt-and-braces rather than a fix.
         cd "$install_dir"
         # `ci`, not `install`: it installs the committed lockfile exactly, with
-        # integrity hashes, and fails if the two files disagree. `--ignore-scripts`
-        # because no package in this tree declares an install hook (asserted in
-        # `resolve-locked-tool.test.ts`), so running them buys nothing and costs
-        # arbitrary code execution on a production deploy runner.
+        # integrity hashes, and fails if the two files disagree.
+        # `--ignore-scripts` because no package in this tree declares an install
+        # hook (asserted in `devkit-locked-tool-resolution.unit.test.ts`), so
+        # running them buys nothing and costs arbitrary code execution on a
+        # production deploy runner.
         npm ci --ignore-scripts --no-audit --no-fund
         echo "dir=$install_dir" >> "$GITHUB_OUTPUT"
 
