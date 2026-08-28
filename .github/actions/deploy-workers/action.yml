@@ -26,13 +26,15 @@ runs:
         echo "Build artifacts found in dist/:"
         ls -la dist/ | head -20
 
-    # THE PINNED SPEC IS LOAD-BEARING, AND SO IS THE ABSENCE OF AN INSTALL.
+    # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
+    # VERSION IS NOT WRITTEN DOWN HERE.
     #
-    # This step used to be `cloudflare/wrangler-action@v4` with only `apiToken`,
-    # `workingDirectory` and `command`. No caller installs dependencies before it —
-    # `gco-release-deploy-staging.yml`, `gco-workers-deploy.yml`,
-    # `gco-frontend-deploy-staging.yml` and `gco-frontend-deploy-production.yml` all
-    # download the released artifact and extract it into `dist/`, nothing more. So
+    # This pair of steps used to be `cloudflare/wrangler-action@v4` with only
+    # `apiToken`, `workingDirectory` and `command`. No caller installs
+    # dependencies before it — `gco-release-deploy-staging.yml`,
+    # `gco-workers-deploy.yml`, `gco-frontend-deploy-staging.yml` and
+    # `gco-frontend-deploy-production.yml` all check the repository out, download
+    # the released artifact and extract it into `dist/`, nothing more. So
     # `workingDirectory` had no `node_modules` and wrangler-action:
     #
     #   1. probed `npx --no-install wrangler --version`
@@ -74,30 +76,44 @@ runs:
     # with no `node_modules` created. The exact spec also makes the deploy DETERMINISTIC,
     # which the `wrangler@4` fallback never was — and it beats a local install too: asked
     # for 4.118.0 in a directory whose `node_modules` held 4.119.0, npx ran 4.118.0. The
-    # spec below is the version that runs, whatever the checkout happens to contain.
+    # spec resolved below is the version that runs, whatever the checkout contains.
     #
-    # THE VERSION IS A SINGLE LITERAL ON PURPOSE. Renovate tracks it through the
-    # `wrangler` customManager in `configs/renovate/default.json`, capped below 5 so a
-    # major cannot land here unexercised. It would rewrite a second copy too — and a
-    # stale one sitting above the invocation is the one a reader would trust — so
-    # `toolchain-alignment.test.ts` asserts this file carries exactly one
-    # `wrangler@<version>` capture.
+    # WHERE THE VERSION COMES FROM. It used to be a literal typed into this file,
+    # tracked by a bespoke Renovate regex and capped `<5` — scaffolding that
+    # existed only because the number could not be checked against anything. It
+    # is now read from the CONSUMING repository's `pnpm-lock.yaml`, at the commit
+    # being deployed, by `resolve-locked-tool` (see that action for how the
+    # reader is installed outside every checkout). `inputs.service-path` is
+    # already the lockfile importer path, so no caller changes.
     #
-    # IT DOES NOT TRACK ANY CONSUMER'S LOCKFILE, and cannot: one composite serves every
-    # repo. In a single `gco-workers-deploy.yml` run, `apply-d1-migrations` uses the
-    # wrangler the consumer's lockfile pins and this step uses the literal below; they
-    # are independent versions that happen to agree today. Reconcile them by hand
-    # whenever either moves (portfolio/rules/devops/cicd.md §5).
+    # This also closes the divergence the literal could not: in a single
+    # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the
+    # consumer's lockfile pins and so, now, does this step. They agreed by hand
+    # before; they agree by construction now. Measured against the gco-iam checkout at
+    # 41de87b: `cloudflare/workers/iam` and `frontend` both resolve to 4.119.0,
+    # which is exactly the literal this replaced — a no-op on today's behaviour
+    # and a guarantee going forward.
+    #
+    # IT FAILS RATHER THAN GUESSES. A service that declares no wrangler fails the
+    # deploy naming the tool and the importer. There is no fallback version,
+    # because a fallback is how `wrangler@4` came to run production deploys.
+    - name: Resolve the wrangler version from the repository's lockfile
+      id: wrangler
+      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
+      with:
+        tool: wrangler
+        importer: ${{ inputs.service-path }}
+
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         ENVIRONMENT: ${{ inputs.environment }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: |
         set -euo pipefail
-        WRANGLER_SPEC='wrangler@4.119.0'
-        echo "Deploying with $WRANGLER_SPEC (pinned; no project install)"
+        echo "Deploying with $WRANGLER_SPEC (from the repository's lockfile; no project install)"
         npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"
 
     - name: Publish summary
@@ -105,7 +121,9 @@ runs:
       env:
         SERVICE_PATH: ${{ inputs.service-path }}
         ENVIRONMENT: ${{ inputs.environment }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"

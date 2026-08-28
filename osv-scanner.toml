@@ -218,6 +218,32 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 # ignoreUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
 # reason = "Why this vulnerability is acceptable to ignore for now."
 
+# `individual@3.0.0`, reached only as
+# `@pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual`, in
+# `.github/actions/resolve-locked-tool/package-lock.json` — the pnpm lockfile
+# reader the `deploy-workers` composite installs to read a consumer's pinned
+# wrangler version. Committing that lockfile is what puts the reader under
+# Renovate's native npm manager; it also brings its 68-package tree into this
+# repo's scan, which is correct: those packages run on a production deploy
+# runner.
+#
+# THE LICENCE IS MIT AND THE PACKAGE SAYS SO — in a file named `LICENCE`, and in
+# package.json through npm's DEPRECATED `licenses` array
+# (`[{"type":"MIT","url":"…/raw/master/LICENSE"}]`) rather than the `license`
+# field. deps.dev does not read that array, so osv-scanner reports UNKNOWN. Same
+# shape, same cause and same remedy as `parse-cache-control` above.
+#
+# `license.override`, not `license.ignore`: the identifier below was read out of
+# the package's own LICENCE text (the standard MIT permission notice,
+# "Copyright (c) 2012 Raynos"), not taken from the scan report. Not time-bound —
+# a republish or a deps.dev correction retires the entry by making it stop
+# firing, which `check-override-firing` reports.
+
+[[PackageOverrides]]
+name = "individual"
+license.override = ["MIT"]
+reason = "MIT per its bundled LICENCE (the standard MIT permission notice, Copyright (c) 2012 Raynos), declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN. Reached only as @pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual, from .github/actions/resolve-locked-tool/package-lock.json."
+
 # uuid@7.0.3, reached only as
 # `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.
 #
