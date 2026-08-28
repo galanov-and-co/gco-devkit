@@ -83,7 +83,70 @@ const workspaceRoot = required('WORKSPACE_ROOT');
 const importerPath = normaliseImporter(required('IMPORTER'));
 const tool = required('TOOL');
 
-const lockfile = await readWantedLockfile(workspaceRoot, { ignoreIncompatible: false });
+/**
+ * The ONLY lockfile format this reader is being asked to understand.
+ *
+ * `readWantedLockfile` applies its v9+ conversion UNCONDITIONALLY unless it is
+ * told which versions are wanted: `@pnpm/lockfile.fs/lib/read.js:110-124` runs
+ * the compatibility branch only when `wantedVersions` is non-empty. Without it
+ * `ignoreIncompatible: false` is dead config — the branch that reads it
+ * (`:129`) is unreachable — and an older lockfile is converted by a converter
+ * that was not written for it, silently.
+ *
+ * That is not theoretical, and the failure is the bad kind — loud but FALSE.
+ * Measured against hand-written fixtures with this reader at 1100.2.4:
+ *
+ *   lockfileVersion 5.4  (flat `specifiers:` map, `_`-joined peers)
+ *     -> importers.frontend === { specifiers: {}, devDependencies: {} }
+ *     -> this script would report "importer 'frontend' declares no 'wrangler'"
+ *        while the entry is sitting right there in the file, and send whoever
+ *        read that message off to add a dependency that already exists.
+ *   lockfileVersion '99.0' (a format that does not exist)
+ *     -> parsed best-effort, returns 4.119.0, no warning at all.
+ *   lockfileVersion '6.0'
+ *     -> resolves CORRECTLY. v6 already uses the nested `specifier`/`version`
+ *        importer shape, so the v9 converter happens to fit. That is a shape
+ *        coincidence, not a contract, and it is exactly why the guard is a
+ *        version assertion rather than a shape probe.
+ *
+ * With `wantedVersions` passed, the reader's own compatibility check runs and
+ * `ignoreIncompatible: false` makes it THROW `ERR_PNPM_LOCKFILE_BREAKING_CHANGE`
+ * on 5.4, 6.0 and 99.0 alike — measured. The catch below only replaces pnpm's
+ * generic message with one naming the tool, the importer and the version found.
+ *
+ * Every GCO consumer is on pnpm 11, which writes `9.0`. Raise this — and re-run
+ * the fixtures in `devkit-locked-tool-resolution.unit.test.ts` — when pnpm's
+ * lockfile format moves, rather than letting a converted-by-accident read
+ * decide a production deploy.
+ */
+const WANTED_LOCKFILE_VERSIONS = ['9.0'];
+
+let lockfile;
+try {
+  lockfile = await readWantedLockfile(workspaceRoot, {
+    ignoreIncompatible: false,
+    wantedVersions: WANTED_LOCKFILE_VERSIONS,
+  });
+} catch (cause) {
+  // Re-read WITHOUT the version constraint purely to report what was found;
+  // this path is already failing, so the second read costs nothing that matters.
+  let found = '(unreadable)';
+  try {
+    const raw = await readWantedLockfile(workspaceRoot, { ignoreIncompatible: true });
+    found = String(raw?.lockfileVersion ?? '(none)');
+  } catch {
+    /* keep the placeholder — the original error below is the real diagnosis */
+  }
+  throw new Error(
+    `resolve-locked-tool: ${workspaceRoot}/pnpm-lock.yaml is lockfileVersion ${found}, and this ` +
+      `action reads ${WANTED_LOCKFILE_VERSIONS.join(', ')} only, so '${tool}' for importer ` +
+      `'${importerPath}' was not resolved. Reading an older format through the v9 converter ` +
+      `reports a declared dependency as ABSENT rather than failing, so it is refused instead. ` +
+      `Run pnpm 11 in that repository, or raise WANTED_LOCKFILE_VERSIONS here once the new ` +
+      `format is proved against the fixtures. (${cause instanceof Error ? cause.message : String(cause)})`,
+  );
+}
+
 if (lockfile === null) {
   throw new Error(
     `resolve-locked-tool: no pnpm-lock.yaml under ${workspaceRoot}, so the version of ` +

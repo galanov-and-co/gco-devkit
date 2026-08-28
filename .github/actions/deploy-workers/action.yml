@@ -81,10 +81,25 @@ runs:
     # WHERE THE VERSION COMES FROM. It used to be a literal typed into this file,
     # tracked by a bespoke Renovate regex and capped `<5` — scaffolding that
     # existed only because the number could not be checked against anything. It
-    # is now read from the CONSUMING repository's `pnpm-lock.yaml`, at the commit
-    # being deployed, by `resolve-locked-tool` (see that action for how the
-    # reader is installed outside every checkout). `inputs.service-path` is
-    # already the lockfile importer path, so no caller changes.
+    # is now read from the CONSUMING repository's `pnpm-lock.yaml` by
+    # `resolve-locked-tool` (see that action for how the reader is installed
+    # outside every checkout). `inputs.service-path` is already the lockfile
+    # importer path, so no caller changes.
+    #
+    # WHICH REF THAT LOCKFILE COMES FROM: the one the job CHECKED OUT, which is
+    # not always the ref being deployed. Only `gco-workers-deploy.yml` pins it —
+    # `:233-237`, `ref: needs.validate.outputs.tag`, with its own comment saying
+    # it does so "so wrangler.toml matches the build version". The other three
+    # (`gco-release-deploy-staging.yml:83`, `gco-frontend-deploy-staging.yml:131`,
+    # `gco-frontend-deploy-production.yml:207`) use a bare `actions/checkout@v7`
+    # while deploying an artifact named by an arbitrary release tag.
+    #
+    # That is fine, and the reason is worth stating rather than glossing: the
+    # `wrangler.toml` this step deploys with comes from the SAME checkout, so the
+    # tool and the configuration it reads always agree. The alternative — a
+    # lockfile from the tag and a wrangler.toml from the branch — is the mismatch
+    # that would actually bite. Pinning the checkout is `gco-workers-deploy.yml`'s
+    # call to make and it already makes it; nothing here needs to reach into it.
     #
     # This also closes the divergence the literal could not: in a single
     # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the

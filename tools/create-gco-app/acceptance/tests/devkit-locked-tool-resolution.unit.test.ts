@@ -128,6 +128,33 @@ importers:
 `;
 
 /**
+ * The SAME importer, written in the pnpm v5.4 importer shape: a flat
+ * `specifiers:` map and a flat `name: version` map with `_`-joined peers.
+ *
+ * This is the fixture the version guard exists for. `readWantedLockfile`
+ * applies its v9+ conversion unconditionally unless `wantedVersions` is passed,
+ * and against this file that conversion yields
+ * `{ specifiers: {}, devDependencies: {} }` — so an unguarded resolver reports
+ * "declares no wrangler" about a file that plainly declares wrangler. Loud, and
+ * false, which sends whoever reads it to fix the wrong thing.
+ *
+ * v6 is deliberately NOT in this fixture set as a failing case: v6 already uses
+ * the nested `specifier`/`version` shape and resolves correctly through the v9
+ * converter. It is refused all the same, because working-by-shape-coincidence
+ * is not a contract worth betting a production deploy on.
+ */
+const LOCKFILE_V5_FIXTURE = `lockfileVersion: 5.4
+
+importers:
+
+  frontend:
+    specifiers:
+      wrangler: ^4.0.0
+    devDependencies:
+      wrangler: 4.119.0_@cloudflare+workers-types@5.20260804.1
+`;
+
+/**
  * Where `resolve.mjs` is installed and run from, and where the fixture
  * workspace lives. The install directory is keyed by a hash of the action's own
  * manifest + lockfile and REUSED across runs: `npm ci` deletes and rebuilds
@@ -137,6 +164,7 @@ importers:
  */
 let installDir = '';
 let workspaceRoot = '';
+let legacyWorkspaceRoot = '';
 
 interface RunResult {
   status: number | null;
@@ -182,10 +210,14 @@ beforeAll(async () => {
 
   workspaceRoot = await mkdtemp(path.join(tmpdir(), 'gco-locked-tool-fixture-'));
   await writeFile(path.join(workspaceRoot, 'pnpm-lock.yaml'), LOCKFILE_FIXTURE, 'utf-8');
+
+  legacyWorkspaceRoot = await mkdtemp(path.join(tmpdir(), 'gco-locked-tool-v5-'));
+  await writeFile(path.join(legacyWorkspaceRoot, 'pnpm-lock.yaml'), LOCKFILE_V5_FIXTURE, 'utf-8');
 }, 180_000);
 
 afterAll(async () => {
   if (workspaceRoot !== '') await rm(workspaceRoot, { recursive: true, force: true });
+  if (legacyWorkspaceRoot !== '') await rm(legacyWorkspaceRoot, { recursive: true, force: true });
 });
 
 describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () => {
@@ -279,6 +311,99 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
     }
   });
 
+  it('refuses a lockfile format it was not written for, instead of reporting a false absence', () => {
+    // THE FAILURE THIS PREVENTS IS LOUD BUT FALSE, which is worse than loud and
+    // correct. `readWantedLockfile` applies its v9+ conversion unconditionally
+    // unless `wantedVersions` is passed (`@pnpm/lockfile.fs/lib/read.js:110-124`
+    // guards the compatibility branch on it), and against a real v5.4 importer
+    // that conversion yields `{ specifiers: {}, devDependencies: {} }`. Without
+    // the guard this resolver says "importer 'frontend' declares no 'wrangler'"
+    // about a file whose very next line declares wrangler.
+    const run = resolveTool({
+      WORKSPACE_ROOT: legacyWorkspaceRoot,
+      IMPORTER: 'frontend',
+      TOOL: 'wrangler',
+    });
+    expect(run.status, 'a v5.4 lockfile must not resolve').not.toBe(0);
+    expect(
+      run.stdout,
+      `printed "${run.stdout.trim()}" on stdout for an unsupported lockfile format`,
+    ).toBe('');
+    expect(
+      run.stderr,
+      'the error must name the lockfileVersion it actually found, or the operator cannot tell ' +
+        'a format problem from a missing dependency — which is the whole defect',
+    ).toContain('5.4');
+    expect(
+      run.stderr,
+      'the error must not claim the dependency is absent: it is declared, and it is the FORMAT ' +
+        'that was refused',
+    ).not.toContain('declares no');
+  });
+
+  it('the shell around the resolver propagates its failure and writes no spec', async () => {
+    // EXECUTED, because this is the PR's central claim and no read can hold a
+    // shell to it. `spec="$(node … || true)"` swallows the exit code, the step
+    // goes green, and `$WRANGLER_SPEC` reaches `npx --yes "" deploy` empty — a
+    // guessed deploy dressed as a successful resolution. So run the composite's
+    // own `run:` block against a resolver stub that exits non-zero.
+    const steps = await compositeSteps('.github/actions/resolve-locked-tool/action.yml');
+    const resolveStep = steps.find(
+      (step) => typeof step.run === 'string' && /\bnode\b/.test(step.run),
+    );
+    expect(resolveStep, 'resolve-locked-tool has no step invoking node').toBeDefined();
+    expect(
+      resolveStep!.uses ?? null,
+      'the resolve step must be a `run:`, not a `uses:` — the script below IS the assertion',
+    ).toBeNull();
+    // `continue-on-error` would make the step green whatever the script returns.
+    expect(
+      (resolveStep as Record<string, unknown>)['continue-on-error'] ?? false,
+      'the resolve step is continue-on-error — a failed resolution would not fail the deploy',
+    ).toBe(false);
+
+    const sandbox = await mkdtemp(path.join(tmpdir(), 'gco-locked-tool-shell-'));
+    try {
+      // A stub standing in for a resolver that refused to guess: writes the
+      // diagnosis to stderr, nothing to stdout, exits 1.
+      await writeFile(
+        path.join(sandbox, 'resolve.mjs'),
+        "process.stderr.write('resolve-locked-tool: refused\\n');\nprocess.exit(1);\n",
+        'utf-8',
+      );
+      const script = path.join(sandbox, 'step.sh');
+      await writeFile(script, resolveStep!.run!, 'utf-8');
+      const outputFile = path.join(sandbox, 'github-output');
+      await writeFile(outputFile, '', 'utf-8');
+
+      const result = spawnSync('bash', [script], {
+        encoding: 'utf-8',
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          INSTALL_DIR: sandbox,
+          WORKSPACE_ROOT: '',
+          GITHUB_WORKSPACE: sandbox,
+          IMPORTER: 'frontend',
+          TOOL: 'wrangler',
+          GITHUB_OUTPUT: outputFile,
+        },
+      });
+
+      expect(
+        result.status,
+        'the resolve step exited 0 with a resolver that failed — the step swallows the failure ' +
+          '(`|| true`, `set +e`, a discarded exit code), so a deploy would continue with no spec',
+      ).not.toBe(0);
+      expect(
+        await readFile(outputFile, 'utf-8'),
+        'the step wrote a `spec` output even though the resolver failed — an empty or partial ' +
+          'spec reaches `npx --yes "$WRANGLER_SPEC" deploy` and deploys something nobody chose',
+      ).not.toContain('spec=');
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
+    }
+  });
+
   it('declares no install hooks anywhere in the reader tree, which is what makes --ignore-scripts free', async () => {
     // `action.yml` installs with `--ignore-scripts` on a runner that holds a
     // production Cloudflare token. If a future bump introduces a package that
@@ -354,6 +479,37 @@ describe('resolve-locked-tool — the action that installs and runs it', () => {
       'the install must not target the workspace: an `npm install` inside a pnpm-`catalog:` ' +
         'checkout is exactly the failure this whole action exists to remove',
     ).not.toContain('GITHUB_WORKSPACE');
+  });
+
+  it('passes its own inputs through to the resolver, unaltered', async () => {
+    // THE PLUMBING, WHICH THE CALLER-SIDE GUARD CANNOT SEE. `deploy-workers` is
+    // asserted to pass `importer: ${{ inputs.service-path }}`; nothing was
+    // asserting that THIS action then hands that value to the script. Pin
+    // `IMPORTER` to a constant here — `"."`, say — and every deploy in the
+    // portfolio resolves against the workspace root, which declares no wrangler
+    // in either consumer. That is a simultaneous outage of every Cloudflare
+    // deploy, shipped green.
+    const steps = await compositeSteps('.github/actions/resolve-locked-tool/action.yml');
+    const resolveStep = steps.find(
+      (step) => typeof step.run === 'string' && /\bnode\b/.test(step.run),
+    );
+    expect(resolveStep, 'resolve-locked-tool has no step invoking node').toBeDefined();
+    const env = resolveStep!.env ?? {};
+
+    // `resolve.mjs` reads exactly these three names (it takes no argv), so each
+    // one is a wire from an action input to the script, and each must be whole.
+    for (const [variable, input] of [
+      ['IMPORTER', 'importer'],
+      ['TOOL', 'tool'],
+      ['WORKSPACE_ROOT', 'workspace-root'],
+    ] as const) {
+      expect(
+        env[variable],
+        `resolve-locked-tool/action.yml: ${variable} is ${JSON.stringify(env[variable])}, not the ` +
+          `\`${input}\` input. The resolver would then answer a question nobody asked, and answer ` +
+          'it successfully',
+      ).toBe(`\${{ inputs.${input} }}`);
+    }
   });
 
   it('pins the reader exactly, so Renovate’s native npm manager owns it and no regex does', async () => {
@@ -433,11 +589,25 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     const deploy = steps.find((step) => typeof step.run === 'string' && /\bnpx\b/.test(step.run))!;
     const run = deploy.run!;
 
+    // THE WHOLE INVOCATION, `--env` INCLUDED, AS ONE UNIT. Asserting the prefix
+    // alone leaves the sharpest edge on this path unguarded: delete
+    // `--env "$ENVIRONMENT"` and `wrangler deploy` falls back to the TOP-LEVEL
+    // `wrangler.toml` instead of `[env.staging]`, so the next staging release
+    // deploys over the PRODUCTION Worker — with every test still green, because
+    // the prefix survives the deletion. This file's own history is the argument:
+    // a blocklist-shaped guard walked past review once already.
     expect(
       run,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs \`npx --yes "$WRANGLER_SPEC" deploy\` ` +
-        '— an npx that does not fetch the resolved spec is the #352 probe failure again',
-    ).toContain('npx --yes "$WRANGLER_SPEC" deploy');
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs ` +
+        '`npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"` verbatim. Losing `--yes` is the ' +
+        '#352 probe failure again; losing `--env` silently retargets the deploy at the top-level ' +
+        'wrangler.toml, which for a staging release is the production Worker',
+    ).toContain('npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"');
+    expect(
+      deploy.env ?? {},
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer carries ENVIRONMENT in its env, so ` +
+        '`--env "$ENVIRONMENT"` would expand to `--env ""`',
+    ).toHaveProperty('ENVIRONMENT');
     expect(
       run,
       `${DEPLOY_WORKERS_REL}: the deploy step passes --no-install, which is what wrangler-action's ` +

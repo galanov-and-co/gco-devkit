@@ -235,14 +235,30 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 #
 # `license.override`, not `license.ignore`: the identifier below was read out of
 # the package's own LICENCE text (the standard MIT permission notice,
-# "Copyright (c) 2012 Raynos"), not taken from the scan report. Not time-bound —
-# a republish or a deps.dev correction retires the entry by making it stop
-# firing, which `check-override-firing` reports.
+# "Copyright (c) 2012 Raynos"), not taken from the scan report.
+#
+# IT CARRIES `effectiveUntil`, AND `parse-cache-control` ABOVE DOES NOT — that is
+# the region boundary, not an inconsistency. `parse-cache-control` sits ABOVE the
+# END marker, in the template-managed region, where `licenses.md` §5 says an entry
+# NEVER carries an expiry: a consumer may not edit that region, so a date there
+# fires where nobody can act on it. This entry is hand-authored, below the marker,
+# in the repo that owns it — and §5 makes the date REQUIRED for exactly this
+# class, "metadata gaps upstream may fill". Do not copy the entry above as
+# precedent; copy the rule.
+#
+# A REVIEW DATE, NOT AN EXPECTATION OF A FIX. The realistic retirement is a
+# deps.dev correction rather than a republish: `individual` last shipped 3.0.0
+# and nothing suggests another release is coming (not verified beyond the absence
+# of a later version in the registry). On the date, re-check whether deps.dev
+# reports MIT; if it still reports UNKNOWN, re-derive rather than extend blindly.
+# The entry also stops firing on its own the moment the reader tree no longer
+# reaches it, which `check-override-firing` reports.
 
 [[PackageOverrides]]
 name = "individual"
 license.override = ["MIT"]
 reason = "MIT per its bundled LICENCE (the standard MIT permission notice, Copyright (c) 2012 Raynos), declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN. Reached only as @pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual, from .github/actions/resolve-locked-tool/package-lock.json."
+effectiveUntil = 2027-02-28T00:00:00Z
 
 # uuid@7.0.3, reached only as
 # `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.
