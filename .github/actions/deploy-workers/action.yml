@@ -26,12 +26,64 @@ runs:
         echo "Build artifacts found in dist/:"
         ls -la dist/ | head -20
 
+    # THE PINNED SPEC IS LOAD-BEARING, AND SO IS THE ABSENCE OF AN INSTALL.
+    #
+    # This step used to be `cloudflare/wrangler-action@v4` with only `apiToken`,
+    # `workingDirectory` and `command`. No caller installs dependencies before it —
+    # `gco-release-deploy-staging.yml`, `gco-workers-deploy.yml`,
+    # `gco-frontend-deploy-staging.yml` and `gco-frontend-deploy-production.yml` all
+    # download the released artifact and extract it into `dist/`, nothing more. So
+    # `workingDirectory` had no `node_modules` and wrangler-action:
+    #
+    #   1. probed `npx --no-install wrangler --version`
+    #      -> "npx canceled due to missing packages and no YES option: [wrangler@...]"
+    #   2. fell back to `npm i wrangler@4` IN `workingDirectory`
+    #   3. npm read the service's package.json, hit pnpm's `catalog:` specifiers and died:
+    #      "npm error code EUNSUPPORTEDPROTOCOL / Unsupported URL Type "catalog:": catalog:"
+    #
+    # Measured in gco-iam run 33141090684, step "Deploy Workers service": every earlier
+    # step (checkout, classify, artifact download, integrity verify, extract) was green.
+    # Every Cloudflare deploy in every catalog-using consumer failed on this one step.
+    #
+    # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
+    # class of bug with `setup-node-pnpm` + a workspace install, and it can: its only
+    # caller (`gco-workers-deploy.yml`) maps `PACKAGES_READ_TOKEN` to `GH_PACKAGES_TOKEN`
+    # at workflow level. The four callers of THIS action do not, and three of them must
+    # not — a workspace install pulls the private `@galanov-and-co/*` tarballs, so it
+    # would force `PACKAGES_READ_TOKEN` and `packages: read` onto reusables that today
+    # only ever touch a prebuilt artifact. `acceptance/harness/ci-secrets.ts` names that
+    # over-grant as the thing its checks exist to prevent, and
+    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14.
+    # A `pnpm add wrangler@…` (what wrangler-action does under `packageManager: pnpm`)
+    # is worse still: measured against a copy of gco-iam it rewrote the service manifest's
+    # `"wrangler": "catalog:"` to a literal, rewrote `pnpm-lock.yaml`, and resolved 1629
+    # packages across the whole workspace — from a deploy job, at the tag it is deploying.
+    #
+    # `npx --yes <pkg>@<exact>` does none of that. It fetches that one spec into npm's
+    # own cache and never resolves the local project's dependencies, so the `catalog:`
+    # parse cannot happen: measured in the real service directory, the same one that
+    # fails `npm i wrangler@4`, it printed `4.119.0` and left package.json byte-identical
+    # with no `node_modules` created. The exact spec also makes the deploy DETERMINISTIC,
+    # which the `wrangler@4` fallback never was — and it beats a local install too: asked
+    # for 4.118.0 in a directory whose `node_modules` held 4.119.0, npx ran 4.118.0. The
+    # spec below is the version that runs, whatever the checkout happens to contain.
+    #
+    # THE VERSION IS A SINGLE LITERAL ON PURPOSE. Renovate tracks it through the
+    # `wrangler` customManager in `configs/renovate/default.json`, which would rewrite a
+    # second copy too — and a stale one sitting above the invocation is the one a reader
+    # would trust. `toolchain-alignment.test.ts` asserts this file carries exactly one
+    # `wrangler@<version>` capture.
     - name: Deploy to ${{ inputs.environment }}
-      uses: cloudflare/wrangler-action@v4
-      with:
-        apiToken: ${{ inputs.cloudflare-api-token }}
-        workingDirectory: ${{ inputs.service-path }}
-        command: deploy --env ${{ inputs.environment }}
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        set -euo pipefail
+        WRANGLER_SPEC='wrangler@4.119.0'
+        echo "Deploying with $WRANGLER_SPEC (pinned; no project install)"
+        npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"
 
     - name: Publish summary
       shell: bash

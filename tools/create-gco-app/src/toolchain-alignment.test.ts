@@ -1008,3 +1008,100 @@ describe('expo-doctor pin — Renovate reachability and lockstep', () => {
     ).toHaveLength(1);
   });
 });
+
+/**
+ * The one file that carries the `wrangler` pin, by repo-relative path.
+ *
+ * `deploy-workers` deploys a PREBUILT artifact: no caller installs dependencies,
+ * so there is no lockfile entry for wrangler to come from and no `node_modules`
+ * for it to be found in. It is fetched by exact spec with `npx --yes`, which
+ * makes that spec the only thing deciding which wrangler every Cloudflare deploy
+ * in the portfolio runs — and an unpinned one would change the deploying tool on
+ * an unchanged commit, which is what `wrangler@4` did before this pin existed.
+ *
+ * Exactly ONE literal, unlike the expo-doctor pin's two. The comment above the
+ * invocation explains the failure this replaced and names no version of its own,
+ * because Renovate would rewrite a second `wrangler@<version>` too and leave a
+ * plausible-looking stale copy directly above the line that actually runs.
+ */
+const WRANGLER_PIN_PATH = '.github/actions/deploy-workers/action.yml';
+
+describe('wrangler pin — Renovate reachability', () => {
+  it('the preset reaches the deploy-workers pin, and the action carries exactly one', async () => {
+    const managers = await readCustomManagers();
+    const matching = managers.filter((m) => m.depNameTemplate === 'wrangler');
+    expect(
+      matching.length,
+      'expected exactly one customManager with depNameTemplate "wrangler" — ' +
+        'a second one would raise two competing PRs, and none at all means the pin ' +
+        'is invisible to Renovate (portfolio/rules/devops/security-scanning.md §2)',
+    ).toBe(1);
+
+    const manager = matching[0]!;
+    const patterns = filePatternsOf(manager, 'wrangler');
+    const matchStrings = manager.matchStrings ?? [];
+    expect(patterns.length, 'the wrangler manager declares no file patterns').toBeGreaterThan(0);
+    expect(matchStrings.length, 'the wrangler manager declares no matchStrings').toBeGreaterThan(0);
+
+    expect(
+      patterns.some((pattern) => pattern.test(WRANGLER_PIN_PATH)),
+      `no file pattern of the wrangler manager matches ${WRANGLER_PIN_PATH} — Renovate ` +
+        'would never open the file, so the pin would silently stop being bumped',
+    ).toBe(true);
+
+    // Real bytes, and the whole file rather than the `run:` block alone: the
+    // count below is the guard against a version literal creeping into the
+    // explanatory comment, where Renovate would bump it into a second truth.
+    const contents = await readFile(path.join(DEVKIT_ROOT, WRANGLER_PIN_PATH), 'utf-8');
+    const versions = matchStrings.flatMap((matchString) =>
+      [...contents.matchAll(new RegExp(matchString, 'g'))].map(
+        (match) => match.groups?.['currentValue'],
+      ),
+    );
+    expect(
+      versions,
+      `expected exactly one wrangler version captured from ${WRANGLER_PIN_PATH}, got ` +
+        `${versions.length} [${versions.join(', ')}]`,
+    ).toHaveLength(1);
+    // Two assertions, not one — a `matchString` that still MATCHES but lost its
+    // named group captures `undefined`, and `toMatch` would throw a bare
+    // TypeError over exactly the diagnosis a reader needs.
+    expect(
+      typeof versions[0],
+      `${WRANGLER_PIN_PATH}: the wrangler manager matched but captured no currentValue — ` +
+        'the pattern lost its named group, so Renovate is blind to the pin ' +
+        'while still appearing to work',
+    ).toBe('string');
+    expect(
+      versions[0],
+      `${WRANGLER_PIN_PATH}: the captured wrangler pin is not an exact version — a range ` +
+        'would put the deploy back on "whatever resolves today"',
+    ).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('the action installs nothing and never reaches wrangler-action', async () => {
+    // The two halves of the defect this pin replaced, asserted rather than
+    // described. `cloudflare/wrangler-action` is what fell back to
+    // `npm i wrangler@4` in a `catalog:` directory; a workspace install is the
+    // fix that WOULD have worked but drags `PACKAGES_READ_TOKEN` and
+    // `packages: read` onto three reusables that only ever touch a prebuilt
+    // artifact (see `acceptance/harness/ci-secrets.ts`). Either one reappearing
+    // here is a regression, not a refactor.
+    const contents = await readFile(path.join(DEVKIT_ROOT, WRANGLER_PIN_PATH), 'utf-8');
+    const body = contents
+      .split('\n')
+      .filter((line) => !/^\s*#/.test(line))
+      .join('\n');
+    expect(
+      body,
+      'deploy-workers is back on wrangler-action, whose fallback installer cannot ' +
+        'parse pnpm `catalog:` specifiers (galanov-and-co/gco-devkit#352)',
+    ).not.toContain('wrangler-action');
+    expect(
+      body,
+      'deploy-workers now installs the workspace — that forces PACKAGES_READ_TOKEN and ' +
+        '`packages: read` onto every caller, including three that deploy prebuilt ' +
+        'artifacts and must not hold the scope',
+    ).not.toContain('pnpm install');
+  });
+});

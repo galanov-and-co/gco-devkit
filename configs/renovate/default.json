@@ -181,6 +181,14 @@
       "datasourceTemplate": "docker",
       "depNameTemplate": "koalaman/shellcheck",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "wrangler pin in the `deploy-workers` composite action. The action deploys a PREBUILT artifact and installs no dependencies at all, so wrangler cannot come from a lockfile — it is fetched by exact spec with `npx --yes`, and that spec is the only thing deciding which wrangler every Cloudflare deploy in the portfolio runs. ONE fileMatch entry: the literal lives in gco-devkit's own composite and nowhere else, and it reaches every consumer through the moving `v1` tag rather than through a copy. Deliberately narrow — `wrangler` appears as a `catalog:` dependency in several scaffolded manifests, where the npm manager already owns it, so a `package.json` pattern here would double-manage it. `toolchain-alignment.test.ts` asserts this manager still captures the pin AND that the action carries exactly one capture: a second literal would be rewritten too, and a stale copy in the comment above the invocation is the one a reader would trust.",
+      "fileMatch": ["^\\.github/actions/deploy-workers/action\\.yml$"],
+      "matchStrings": ["wrangler@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "wrangler"
     }
   ]
 }
