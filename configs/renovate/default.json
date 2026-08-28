@@ -16,6 +16,12 @@
   "commitMessagePrefix": "chore(deps):",
   "packageRules": [
     {
+      "description": "Cap the `deploy-workers` wrangler pin below the next major. NOTHING IN devkit's OWN CI EXECUTES WRANGLER: this repo ships no wrangler catalog entry and runs no deploy, so a major bump would be green here, move the `v1` tag, and first execute in a consumer's PRODUCTION deploy. The custom manager is also outside the `matchManagers: [\"npm\"]` grouping above, so its PR arrives alone with no npm-side evidence beside it. `<5` keeps Renovate delivering patches and minors unattended and forces a major across a human's desk, where it can be tried against a real service before `v1` carries it to every repo. Raise the bound in the same change that proves the new major deploys. Scoped to the custom manager so the npm-declared `wrangler` in scaffolded projects is untouched.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["wrangler"],
+      "allowedVersions": "<5"
+    },
+    {
       "description": "Internal @galanov-and-co packages: skip release-age delay (we trust our own scope)",
       "matchPackageNames": ["@galanov-and-co/**"],
       "minimumReleaseAge": "0 days"

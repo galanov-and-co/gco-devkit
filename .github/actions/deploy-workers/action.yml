@@ -46,14 +46,22 @@ runs:
     # Every Cloudflare deploy in every catalog-using consumer failed on this one step.
     #
     # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
-    # class of bug with `setup-node-pnpm` + a workspace install, and it can: its only
-    # caller (`gco-workers-deploy.yml`) maps `PACKAGES_READ_TOKEN` to `GH_PACKAGES_TOKEN`
-    # at workflow level. The four callers of THIS action do not, and three of them must
-    # not — a workspace install pulls the private `@galanov-and-co/*` tarballs, so it
-    # would force `PACKAGES_READ_TOKEN` and `packages: read` onto reusables that today
-    # only ever touch a prebuilt artifact. `acceptance/harness/ci-secrets.ts` names that
-    # over-grant as the thing its checks exist to prevent, and
-    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14.
+    # class of bug with `setup-node-pnpm` + a workspace install, and it can, because its
+    # only caller already carries the credential: `gco-workers-deploy.yml` declares
+    # `PACKAGES_READ_TOKEN` (:43) and maps it to `GH_PACKAGES_TOKEN` at workflow level
+    # (:53), precisely so that sibling can install.
+    #
+    # That caller is one of the four listed above; the OTHER THREE declare and map
+    # nothing. A workspace install here pulls the private `@galanov-and-co/*` tarballs,
+    # so it would have to add `PACKAGES_READ_TOKEN` to all three — declared on each
+    # reusable, mapped at workflow level, and passed by every consumer's thin caller.
+    # `t1-ci-born-compliance.acceptance.test.ts` asserts that whole chain end to end and
+    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14, so
+    # the cost is three reusables plus every caller in every repo, not one line here.
+    # (The scope at stake is the npm registry credential. It is NOT `packages: read`:
+    # `gco-release-deploy-staging.yml` already declares that one, for the GHCR manifest
+    # read on its Go deploy path — that reusable is not workers-only.)
+    #
     # A `pnpm add wrangler@…` (what wrangler-action does under `packageManager: pnpm`)
     # is worse still: measured against a copy of gco-iam it rewrote the service manifest's
     # `"wrangler": "catalog:"` to a literal, rewrote `pnpm-lock.yaml`, and resolved 1629
@@ -69,10 +77,17 @@ runs:
     # spec below is the version that runs, whatever the checkout happens to contain.
     #
     # THE VERSION IS A SINGLE LITERAL ON PURPOSE. Renovate tracks it through the
-    # `wrangler` customManager in `configs/renovate/default.json`, which would rewrite a
-    # second copy too — and a stale one sitting above the invocation is the one a reader
-    # would trust. `toolchain-alignment.test.ts` asserts this file carries exactly one
+    # `wrangler` customManager in `configs/renovate/default.json`, capped below 5 so a
+    # major cannot land here unexercised. It would rewrite a second copy too — and a
+    # stale one sitting above the invocation is the one a reader would trust — so
+    # `toolchain-alignment.test.ts` asserts this file carries exactly one
     # `wrangler@<version>` capture.
+    #
+    # IT DOES NOT TRACK ANY CONSUMER'S LOCKFILE, and cannot: one composite serves every
+    # repo. In a single `gco-workers-deploy.yml` run, `apply-d1-migrations` uses the
+    # wrangler the consumer's lockfile pins and this step uses the literal below; they
+    # are independent versions that happen to agree today. Reconcile them by hand
+    # whenever either moves (portfolio/rules/devops/cicd.md §5).
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}

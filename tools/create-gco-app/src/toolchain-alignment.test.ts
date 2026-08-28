@@ -1077,31 +1077,101 @@ describe('wrangler pin — Renovate reachability', () => {
       `${WRANGLER_PIN_PATH}: the captured wrangler pin is not an exact version — a range ` +
         'would put the deploy back on "whatever resolves today"',
     ).toMatch(/^\d+\.\d+\.\d+$/);
+
+    // THE CAP. `matchStrings` captures any `N.N.N`, so `wrangler@5.0.0` is a
+    // valid capture. Nothing in devkit executes wrangler — no catalog entry, no
+    // deploy — so a major bump is green here, moves `v1`, and first runs in a
+    // consumer's production deploy. Renovate must be told to stop below 5.
+    const preset = JSON.parse(
+      await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
+    ) as { packageRules?: { matchDepNames?: string[]; allowedVersions?: string }[] };
+    const capped = (preset.packageRules ?? []).filter(
+      (rule) => (rule.matchDepNames ?? []).includes('wrangler') && rule.allowedVersions,
+    );
+    expect(
+      capped.length,
+      'configs/renovate/default.json declares no allowedVersions cap for wrangler — the custom ' +
+        'manager captures any N.N.N, so a major would land unexercised and move the v1 tag',
+    ).toBe(1);
+    expect(
+      capped[0]!.allowedVersions,
+      'the wrangler cap must bound the major, not merely exist',
+    ).toMatch(/^<\d+$/);
   });
 
-  it('the action installs nothing and never reaches wrangler-action', async () => {
-    // The two halves of the defect this pin replaced, asserted rather than
-    // described. `cloudflare/wrangler-action` is what fell back to
-    // `npm i wrangler@4` in a `catalog:` directory; a workspace install is the
-    // fix that WOULD have worked but drags `PACKAGES_READ_TOKEN` and
-    // `packages: read` onto three reusables that only ever touch a prebuilt
-    // artifact (see `acceptance/harness/ci-secrets.ts`). Either one reappearing
-    // here is a regression, not a refactor.
+  it('the deploy step runs the pinned spec, and the action still installs nothing', async () => {
+    // POSITIVE FIRST. The previous shape of this guard forbade two substrings,
+    // `wrangler-action` and `pnpm install`, and an adversarial review walked
+    // straight past both: `npx --yes` -> `npx --no-install` reinstates the exact
+    // probe failure from the #352 log while containing neither string, and
+    // `setup-node-pnpm` + `pnpm i --frozen-lockfile` is the workspace install in
+    // a spelling the blocklist never named. A blocklist can only forbid the
+    // wordings someone thought of; assert the property instead.
     const contents = await readFile(path.join(DEVKIT_ROOT, WRANGLER_PIN_PATH), 'utf-8');
-    const body = contents
-      .split('\n')
-      .filter((line) => !/^\s*#/.test(line))
-      .join('\n');
+    const action = parseYaml(contents) as {
+      runs?: { steps?: { name?: string; run?: string; uses?: string; env?: Record<string, unknown> }[] };
+    };
+    const steps = action.runs?.steps ?? [];
+    expect(steps.length, `${WRANGLER_PIN_PATH}: parsed no composite steps`).toBeGreaterThan(0);
+
+    // Read off the YAML, not the raw text: a `run:` block is what executes, and a
+    // comment that happens to quote the command is not.
+    const deploy = steps.filter((step) =>
+      typeof step.run === 'string' && /\bnpx\b/.test(step.run),
+    );
     expect(
-      body,
-      'deploy-workers is back on wrangler-action, whose fallback installer cannot ' +
-        'parse pnpm `catalog:` specifiers (galanov-and-co/gco-devkit#352)',
-    ).not.toContain('wrangler-action');
+      deploy.length,
+      `${WRANGLER_PIN_PATH}: expected exactly one step whose \`run\` invokes npx, got ` +
+        `${deploy.length} — the deploy is the only thing that should fetch a tool`,
+    ).toBe(1);
+    const run = deploy[0]!.run!;
+
+    // The exact invocation, not a fuzzy match. `--yes` is what fetches the spec;
+    // `--no-install` is what produced "npx canceled due to missing packages" in
+    // the run this pin was written against.
     expect(
-      body,
-      'deploy-workers now installs the workspace — that forces PACKAGES_READ_TOKEN and ' +
-        '`packages: read` onto every caller, including three that deploy prebuilt ' +
-        'artifacts and must not hold the scope',
-    ).not.toContain('pnpm install');
+      run,
+      `${WRANGLER_PIN_PATH}: the deploy step no longer runs \`npx --yes "$WRANGLER_SPEC" deploy\` ` +
+        '— an npx that does not fetch the pinned spec is the #352 probe failure again',
+    ).toContain('npx --yes "$WRANGLER_SPEC" deploy');
+    expect(
+      run,
+      `${WRANGLER_PIN_PATH}: the deploy step passes --no-install, which is what wrangler-action's ` +
+        'probe did before it fell back to `npm i wrangler@4` (galanov-and-co/gco-devkit#352)',
+    ).not.toContain('--no-install');
+    expect(
+      deploy[0]!.env ?? {},
+      `${WRANGLER_PIN_PATH}: the deploy step no longer carries CLOUDFLARE_API_TOKEN in its env — ` +
+        'nothing else authenticates wrangler now that wrangler-action is gone',
+    ).toHaveProperty('CLOUDFLARE_API_TOKEN');
+
+    // NO INSTALL STEP OF ANY KIND, by shape rather than by spelling. Three
+    // routes exist and all three are closed: a `uses:` of a setup/install
+    // composite, a package manager's install verb in a `run:`, and
+    // wrangler-action, whose own installer is the original defect. An install
+    // here would need PACKAGES_READ_TOKEN declared, mapped and passed on the
+    // three callers that carry none (see `acceptance/harness/ci-secrets.ts` and
+    // `t1-ci-born-compliance.acceptance.test.ts`).
+    const usesRefs = steps.map((step) => step.uses).filter((u): u is string => typeof u === 'string');
+    expect(
+      usesRefs.filter((u) => u.includes('wrangler-action')),
+      `${WRANGLER_PIN_PATH}: back on wrangler-action, whose fallback installer cannot parse ` +
+        'pnpm `catalog:` specifiers (galanov-and-co/gco-devkit#352)',
+    ).toEqual([]);
+    expect(
+      usesRefs.filter((u) => /setup-node|setup-node-pnpm|pnpm\/action-setup|actions\/setup-node/.test(u)),
+      `${WRANGLER_PIN_PATH}: pulled in a Node/pnpm setup action — the only reason to is to install, ` +
+        'and this action must not',
+    ).toEqual([]);
+    const installVerb =
+      /\b(?:pnpm|npm|yarn|bun)\s+(?:add|install|i|ci)\b|\bcorepack\s+enable\b/;
+    const installing = steps
+      .filter((step) => typeof step.run === 'string' && installVerb.test(step.run))
+      .map((step) => step.name ?? '(unnamed)');
+    expect(
+      installing,
+      `${WRANGLER_PIN_PATH}: these steps run a package-manager install: ${installing.join(', ')} — ` +
+        'installing here forces PACKAGES_READ_TOKEN onto the three callers that declare none',
+    ).toEqual([]);
   });
 });
