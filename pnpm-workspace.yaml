@@ -35,7 +35,7 @@ allowBuilds:
 # moves those; reach for an override only where a parent's range genuinely
 # cannot express the fix.
 overrides:
-  "js-yaml@4": "4.3.1"
+  "js-yaml@4": "5.4.1"
 
 catalog:
   # DECLARATIVE TODAY - this entry binds nothing yet. No package.json in this repo
