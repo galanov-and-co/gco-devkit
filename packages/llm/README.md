@@ -16,12 +16,42 @@ This is a **tooling library**, not a runtime library (`portfolio/rules/packages/
 depends on Node built-ins and never runs in a Cloudflare Worker or on Hermes.
 **Requires Node >= 22.**
 
-## Status
+## Prerequisites
 
-The vendor-neutral surface — types, the routing table, the effort map, error classification and
-usage normalisation — needs no vendor binary and ships first. `prompt()` is a stub that throws
-`no backend` until the two backends (Claude Agent SDK, Codex app-server), tool translation, bare
-mode and resume land.
+`prompt()` spawns the vendor's own CLI, so both must already be authenticated on the machine
+running it:
+
+- **Claude** — `claude` on `PATH`, logged in (`claude auth status` reports `loggedIn: true`).
+  Probed against `claude` 2.1.237.
+- **Codex** — `codex` on `PATH`, logged in (`codex login status`). Probed against `codex-cli`
+  0.153.4.
+
+Nothing in this package reads or writes a login directory's credentials; it only spawns the CLI
+and speaks its existing session. `tests/probes.integration.test.ts` (below) additionally asserts
+that bare mode (`tooling.builtin: false`) creates no new file under `~/.claude/projects` or
+`~/.codex/sessions` — presence/absence only, never file content.
+
+## Probes
+
+`tests/probes.integration.test.ts` carries the four integration probes phase-2-llm-backends.md
+specifies — bare-mode isolation, the tool-result size ceiling per vendor (default and raised),
+Codex `dynamicTools` vs. a real stdio MCP server, and whether a resumed conversation still calls
+a re-passed tool. They are gated by `LLM_PROBE=1` and never run otherwise — `test:unit` never sees
+them, and `test:integration` without the flag skips the whole file cleanly (`NoUnexpectedSkips`
+allowlists exactly that skip, so a future *un*gated skip in the same file still fails the run).
+
+Run once, both vendors logged in per Prerequisites above:
+
+```bash
+LLM_PROBE=1 pnpm test:integration
+```
+
+Each probe makes real, billed calls against `models('retrieval')` (the cheapest routed cell per
+vendor) and prints its findings to stdout; it never logs or asserts on anything from a login
+directory beyond file presence. The numbers a run produces feed
+`devkit/planning/20260828-wiki-context-retrieval/decisions.md` D5 in the `gco-wiki` corpus — this
+package's own tests never assert a specific vendor number, since a vendor cap is expected to move
+independently of a release here.
 
 ## Install
 
@@ -98,10 +128,14 @@ vendors, including `xhigh`, which the table above does not use today.
 
 `classifyError(e)` sorts a failed turn into `transient` (retry), `limit` (cool the account, with
 `until` when the vendor names a reset time) or `fatal` (no retry). It is stateless — the result
-depends only on `e`, so the same error always classifies the same way. No vendor error shapes are
-recognised yet — Phase 2 fills those in — so every error falls back to `transient`; it is the
-caller's own retry budget (up to two more attempts, RFC §20), not this function, that bounds how
-long a genuinely bad but unrecognisable error keeps retrying.
+depends only on `e`, so the same error always classifies the same way. It recognises Claude's own
+vendor error codes (`rate_limit`/`overloaded` → `limit`; `authentication_failed`/
+`oauth_org_not_allowed`/`invalid_request` → `fatal`), Codex's `CodexErrorInfo`
+(`rateLimitExceeded`/`usageLimitExceeded` → `limit`; `unauthorized`/`badRequest` → `fatal`) and raw
+Node/HTTP-shaped errors (status `429` → `limit`; `401`/`403` → `fatal`; `5xx`/`ECONNRESET` →
+`transient`); anything else — including a shape neither vendor sends today — falls back to
+`transient`, so the caller's own retry budget (up to two more attempts, RFC §20), not this
+function, bounds how long a genuinely bad but unrecognisable error keeps retrying.
 
 Usage from either vendor normalises into one shape — `{ input, cached, output, model, usd? }` —
 so every AI action in the portfolio reports the same fields. `input` means **uncached** input,
