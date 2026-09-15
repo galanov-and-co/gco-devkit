@@ -10,7 +10,7 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import type { FieldValueNode, ItemNode } from '../src/board.js';
+import type { FieldValueNode, IssueFieldValueNode, ItemNode } from '../src/board.js';
 import { poolOf, type Pool } from '../src/budgets.js';
 import { main } from '../src/cli.js';
 import type { ExitCode, GhResult, GhRunner } from '../src/gh.js';
@@ -69,15 +69,46 @@ export const PROJECT_FIELDS = [
   { __typename: 'ProjectV2Field', id: 'PVTF_groomed', name: 'Groomed', dataType: 'DATE' },
 ];
 
+/**
+ * The organization's issue fields, carrying the three the grooming verbs write since plan
+ * step 4.3 — and carrying them BESIDE the project's identically named fields above, which is
+ * the live shape of the migration window: only the list a resolution reads decides which
+ * surface a write lands on.
+ */
+export const ISSUE_FIELDS = [
+  { __typename: 'IssueFieldDate', id: 'IFD_start', name: 'Start date', dataType: 'DATE' },
+  { __typename: 'IssueFieldDate', id: 'IFD_target', name: 'Target date', dataType: 'DATE' },
+  {
+    __typename: 'IssueFieldSingleSelect',
+    id: 'IFSS_priority_org',
+    name: 'Priority',
+    dataType: 'SINGLE_SELECT',
+    options: [
+      { id: 'ifo_p0', name: 'P0' },
+      { id: 'ifo_p1', name: 'P1' },
+      { id: 'ifo_p2', name: 'P2' },
+      { id: 'ifo_p3', name: 'P3' },
+    ],
+  },
+  {
+    __typename: 'IssueFieldSingleSelect',
+    id: 'IFSS_effort_org',
+    name: 'Effort',
+    dataType: 'SINGLE_SELECT',
+    options: [
+      { id: 'ifo_xs', name: 'XS' },
+      { id: 'ifo_s', name: 'S' },
+      { id: 'ifo_m', name: 'M' },
+      { id: 'ifo_l', name: 'L' },
+    ],
+  },
+  { __typename: 'IssueFieldDate', id: 'IFD_groomed', name: 'Groomed', dataType: 'DATE' },
+];
+
 /** What the resolver selection returns under its alias. */
 export const RESOLVER_REPLY = {
   projectV2: { id: PROJECT_ID, fields: { nodes: PROJECT_FIELDS } },
-  issueFields: {
-    nodes: [
-      { __typename: 'IssueFieldDate', id: 'IFD_start', name: 'Start date', dataType: 'DATE' },
-      { __typename: 'IssueFieldDate', id: 'IFD_target', name: 'Target date', dataType: 'DATE' },
-    ],
-  },
+  issueFields: { nodes: ISSUE_FIELDS },
   issueTypes: {
     nodes: [
       { id: 'IT_task', name: 'Task' },
@@ -90,6 +121,13 @@ export const RESOLVER_REPLY = {
 const DATE_FIELDS = ['Groomed'];
 const TEXT_FIELDS = ['Title'];
 const CANONICAL_FIELDS = ['Status', 'Priority', 'Effort', 'Groomed', 'Title'];
+
+/**
+ * The fields that live on the ISSUE since plan step 4.3, and so arrive through the issue's
+ * own `issueFieldValues` rather than the board item's `fieldValues`. A node fixture still
+ * names them all in one `fields: {…}` map; this is where they are split onto the two surfaces.
+ */
+const ISSUE_FIELD_NAMES = ['Priority', 'Effort', 'Groomed'];
 
 type Fields = Record<string, string | undefined>;
 
@@ -135,9 +173,23 @@ export interface NodeOverrides {
   content?: Partial<NonNullable<ItemNode['content']>> | null;
 }
 
+/** The `issueFieldValues` connection for the fields that live on the organization. */
+export function issueFieldValueNodes(fields: Fields): { nodes: IssueFieldValueNode[] } {
+  return {
+    nodes: Object.entries(fields).flatMap(([name, value]): IssueFieldValueNode[] => {
+      if (value === undefined || !ISSUE_FIELD_NAMES.includes(name)) return [];
+      return DATE_FIELDS.includes(name)
+        ? [{ __typename: 'IssueFieldDateValue', value, field: { name } }]
+        : [{ __typename: 'IssueFieldSingleSelectValue', name: value, field: { name } }];
+    }),
+  };
+}
+
 /** One GraphQL `ProjectV2Item` node. Defaults to `gco-portfolio#3` at `Status=Inbox`. */
 export function makeNode(overrides: NodeOverrides = {}): ItemNode {
   const { fields = {}, content = {}, updatedAt = {} } = overrides;
+  const all = { Status: 'Inbox', ...canonicalFields(fields) };
+  const onProject = Object.fromEntries(Object.entries(all).filter(([name]) => !ISSUE_FIELD_NAMES.includes(name)));
   return {
     id: overrides.id ?? 'PVTI_item3',
     isArchived: overrides.isArchived ?? false,
@@ -152,8 +204,9 @@ export function makeNode(overrides: NodeOverrides = {}): ItemNode {
             url: 'https://github.com/galanov-and-co/gco-portfolio/issues/3',
             repository: { nameWithOwner: 'galanov-and-co/gco-portfolio' },
             ...content,
+            issueFieldValues: issueFieldValueNodes(all),
           },
-    fieldValues: { nodes: fieldValueNodes({ Status: 'Inbox', ...canonicalFields(fields) }, updatedAt) },
+    fieldValues: { nodes: fieldValueNodes(onProject, updatedAt) },
   };
 }
 
@@ -238,6 +291,8 @@ export interface Board {
   subIssue?: unknown;
   /** The dedupe search's candidates. */
   search?: Array<{ number: number; title: string; url: string }>;
+  /** The band print's occupants; defaults to the board's items carrying that band. */
+  band?: ItemNode[];
   /** The capture lookup's repository; `null` for one that does not resolve. */
   repository?: { id?: string; label?: { id: string } | null } | null;
   /** Whether a repository carries the `needs-triage` label. Default true. */
@@ -307,27 +362,42 @@ function matchingNodes({ query, nodes }: { query: string; nodes: readonly ItemNo
 
 export interface FieldWriteCall {
   alias: string | null;
+  /** The subject the write addressed: a project item id, or an ISSUE id on the issue surface. */
   itemId: string;
   fieldId: string;
   optionId: string | null;
   date: string | null;
+  /** Which store the write landed in — the discriminator plan step 4.4 turns on. */
+  surface: 'project' | 'issue';
 }
 
 const FIELD_WRITE_PATTERN =
   /(?:(o\d+): )?updateProjectV2ItemFieldValue\(input: \{ projectId: "[^"]*", itemId: "([^"]*)", fieldId: "([^"]*)", value: \{ (?:singleSelectOptionId: "([^"]*)"|date: "([^"]*)") \} \}\)/g;
 
-/** Every project field write one document carries, in order. */
+const ISSUE_FIELD_WRITE_PATTERN =
+  /(?:(o\d+): )?setIssueFieldValue\(input: \{ issueId: "([^"]*)", issueFields: \[\{ fieldId: "([^"]*)", (?:singleSelectOptionId: "([^"]*)"|dateValue: "([^"]*)") \}\] \}\)/g;
+
+/** Every field write one document carries, on either surface, in document order. */
 export function fieldWritesIn(query: string): FieldWriteCall[] {
-  return [...query.matchAll(FIELD_WRITE_PATTERN)].map(([, alias, itemId, fieldId, optionId, date]) => ({
-    alias: alias ?? null,
-    itemId: itemId ?? '',
-    fieldId: fieldId ?? '',
-    optionId: optionId ?? null,
-    date: date ?? null,
-  }));
+  const read = (pattern: RegExp, surface: 'project' | 'issue'): Array<FieldWriteCall & { at: number }> =>
+    [...query.matchAll(pattern)].map((match) => {
+      const [, alias, itemId, fieldId, optionId, date] = match;
+      return {
+        alias: alias ?? null,
+        itemId: itemId ?? '',
+        fieldId: fieldId ?? '',
+        optionId: optionId ?? null,
+        date: date ?? null,
+        surface,
+        at: match.index ?? 0,
+      };
+    });
+  return [...read(FIELD_WRITE_PATTERN, 'project'), ...read(ISSUE_FIELD_WRITE_PATTERN, 'issue')]
+    .sort((a, b) => a.at - b.at)
+    .map(({ at: _at, ...write }) => write);
 }
 
-/** Every project field write a run sent, in order. */
+/** Every field write a run sent, on either surface, in order. */
 export function fieldWrites(calls: readonly Call[]): FieldWriteCall[] {
   return calls.flatMap((call) => fieldWritesIn(call.query));
 }
@@ -343,6 +413,9 @@ export function mutations(calls: readonly Call[]): Call[] {
 }
 
 const RATIONALE_ALIAS_PATTERN = /(o\d+): repository\(owner: "[\w.-]+", name: "[\w.-]+"\) \{ issue\(number: (\d+)\)/g;
+/** What one search page holds, mirroring `SEARCH_PAGE_SIZE`; the cursor is the offset as text. */
+const SEARCH_PAGE = 100;
+
 const LINK_END_PATTERN = /(child|parent): repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ issue\(number: (\d+)\)/g;
 
 /** The double's answer to one decoded call. */
@@ -361,17 +434,18 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     if (refusedName !== undefined) {
       return refusedReply({ [refusedName]: null }, [{ path: refusedName, message: refusalMessage(refusedName) }]);
     }
-    if (query.includes('updateProjectV2ItemFieldValue(')) {
+    if (query.includes('updateProjectV2ItemFieldValue(') || query.includes('setIssueFieldValue(')) {
       const writes = fieldWritesIn(query);
       const data: Record<string, unknown> = {};
       const refused: Array<{ path: string; message: string }> = [];
       for (const write of writes) {
-        const key = write.alias ?? 'updateProjectV2ItemFieldValue';
+        const root = write.surface === 'issue' ? 'setIssueFieldValue' : 'updateProjectV2ItemFieldValue';
+        const key = write.alias ?? root;
         if (board.refuseWrite?.(write) === true) {
           data[key] = null;
           refused.push({ path: key, message: refusalMessage(write.itemId) });
         } else {
-          data[key] = { projectV2Item: { id: write.itemId } };
+          data[key] = write.surface === 'issue' ? { clientMutationId: null } : { projectV2Item: { id: write.itemId } };
         }
       }
       return refused.length > 0 ? refusedReply(data, refused) : reply(data);
@@ -397,6 +471,42 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     return { code: 1, stderr: `unstubbed mutation: ${query}` };
   }
 
+  // The ISSUE_ADVANCED read — `query()`'s search plan and `set --priority`'s band print. It
+  // is told apart from `capture`'s dedupe search by `issueCount`, which only this one selects.
+  if (query.includes('search(') && query.includes('issueCount')) {
+    const matched = /field\.([a-z0-9-]+):"([^"]*)"/.exec(call.variables['q'] ?? '');
+    const field = CANONICAL_FIELDS.find((name) => name.toLowerCase() === (matched?.[1] ?? '').replace('-', ' '));
+    const wanted = matched?.[2];
+    const selected =
+      board.band ??
+      (field === undefined || wanted === undefined
+        ? nodes
+        : nodes.filter((node) =>
+            (node.content?.issueFieldValues?.nodes ?? []).some(
+              (value) => value?.field?.name === field && (value.name ?? value.value) === wanted,
+            ),
+          ));
+    // A search answers 100 at a time, and the caller follows the cursor — so the double pages
+    // too: a band larger than one page costs more than one request, which is what the
+    // `searchPages` budget dimension is sized against.
+    const start = Number(call.variables['after'] ?? 0);
+    const page = selected.slice(start, start + SEARCH_PAGE);
+    const next = start + SEARCH_PAGE < selected.length ? String(start + SEARCH_PAGE) : null;
+    return queryReply({
+      search: {
+        issueCount: selected.length,
+        pageInfo: { hasNextPage: next !== null, endCursor: next },
+        nodes: page.map((node) => ({
+          __typename: 'Issue',
+          number: node.content?.number,
+          title: node.content?.title,
+          url: node.content?.url,
+          repository: node.content?.repository,
+          issueFieldValues: node.content?.issueFieldValues ?? { nodes: [] },
+        })),
+      },
+    });
+  }
   if (query.includes('search(')) {
     return queryReply({ search: { nodes: board.search ?? [] } });
   }
@@ -478,6 +588,40 @@ function answer(call: Call, board: Board): Partial<GhResult> {
   return { code: 1, stderr: `unstubbed: ${query}` };
 }
 
+/**
+ * Connections GitHub returns ONLY when the document selects them, and the text that selects
+ * each one. The fixtures build whole nodes, so without this the double answers with data the
+ * request never asked for — and a selection deleted from the production query keeps working
+ * against the double while failing against GitHub. That is not a hypothetical: dropping the
+ * `issueFieldValues` selection from the scan, the item query and `query()`'s search left the
+ * suite 506/506 green, hiding `ready --all` promoting nothing.
+ */
+const SELECTION_GATED = [['issueFieldValues', 'issueFieldValues(']] as const;
+
+/** Strip from a reply every gated connection the document did not select. */
+function honourSelection(query: string, stdout: string): string {
+  const drop = SELECTION_GATED.filter(([, selects]) => !query.includes(selects)).map(([key]) => key);
+  if (drop.length === 0 || stdout.length === 0) return stdout;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return stdout;
+  }
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    if (node === null || typeof node !== 'object') return;
+    const record = node as Record<string, unknown>;
+    for (const key of drop) delete record[key];
+    for (const value of Object.values(record)) walk(value);
+  };
+  walk(parsed);
+  return JSON.stringify(parsed);
+}
+
 /** A `gh` double over a board, recording every call it receives. */
 export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
   const calls: Call[] = [];
@@ -485,7 +629,8 @@ export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
     const call = decode(args);
     calls.push(call);
     const body = board.fail?.(call) ?? answer(call, board);
-    return { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
+    const result = { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
+    return { ...result, stdout: honourSelection(call.query, result.stdout) };
   };
   return { gh, calls };
 }

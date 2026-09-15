@@ -1,7 +1,7 @@
 import { parseIssueRef, type IssueRef } from '../args.js';
 import { failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
-import { requireItem, setField, stampGroomed } from '../items.js';
+import { requireItem, stampGroomed, writeField } from '../items.js';
 import { fieldName, statusPick } from '../schema/vocabulary.js';
 import { buildCloseNotPlannedMutation } from '../mutations.js';
 
@@ -73,10 +73,10 @@ export async function park(context: VerbContext): Promise<ExitCode> {
   });
   if (stamped !== EXIT_OK) return stamped;
 
-  const parked = await setField({
+  const parked = await writeField({
     context,
-    itemId: String(located.item.id),
-    field: fieldName(context.schema, 'status'),
+    target: { itemId: String(located.item.id), issueId: located.issueId },
+    key: 'status',
     value: statusPick(context.schema, { writtenBy: 'park' }).name,
   });
   if (!parked.ok) {

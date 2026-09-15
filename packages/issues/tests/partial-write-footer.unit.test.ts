@@ -62,7 +62,7 @@ describe('capture, after the issue exists', () => {
 
   it('names the Status too when only the incident Priority is refused', async () => {
     const { code, text } = await run([...capture, '--priority', 'P0', '--incident'], {
-      refuseWrite: refuseOption('opt_p0'),
+      refuseWrite: refuseOption('ifo_p0'),
     });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expectPartial(text, [
@@ -88,7 +88,7 @@ describe('set, park and reject, after a field or the label was written', () => {
 
   it('set: a refused second field names the first', async () => {
     const { code, text } = await run(['set', ...issue, '--effort', 'M', '--priority', 'P1', '--rationale', 'below #7'], {
-      refuseWrite: refuseOption('opt_p1'),
+      refuseWrite: refuseOption('ifo_p1'),
     });
     expect(code).toBe(EXIT_CANNOT_RUN);
     expectPartial(text, ['gco-portfolio#3: Effort = M']);

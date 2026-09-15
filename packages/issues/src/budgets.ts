@@ -38,24 +38,34 @@ export function poolOf(args: readonly string[]): Pool {
  * verb — so those two are declared PER PAGE and PER BATCH, and the test sizes the fixture:
  *
  * - `scanPages` — `true` when the verb pages the board (100 items a page). The measured
- *   board is 4 pages (322 items, 2026-09-13).
+ *   board is 7 pages (693 live items, 2026-09-16). This budget counts CALLS, so a page is one
+ *   whatever it costs; the 2 points a page now costs are the scan floor's business, not this
+ *   ceiling's.
  * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
- *   read, a promotion batch): ⌈N/50⌉ of them.
+ *   read, a promotion batch): ⌈N/50⌉ of them. `perBatchCalls` is how many requests each batch
+ *   costs — 1 unless the verb also reads something per batch, as the migration copy does.
+ * - `searchPages` — `true` when the verb PAGES a search (100 results a page), which draws on
+ *   the `search` pool rather than the GraphQL one. `set --priority`'s band print does: the
+ *   measured bands run to 212 items (P2, 2026-09-15), so a band is not one request.
  */
 export interface VerbBudget {
   fixed: Record<Pool, number>;
   scanPages: boolean;
   perBatch: boolean;
+  perBatchCalls: number;
+  searchPages: boolean;
 }
 
 function budget(
   fixed: Partial<Record<Pool, number>>,
-  shape: { scanPages?: boolean; perBatch?: boolean } = {},
+  shape: { scanPages?: boolean; perBatch?: boolean; perBatchCalls?: number; searchPages?: boolean } = {},
 ): VerbBudget {
   return {
     fixed: { graphql: fixed.graphql ?? 0, search: fixed.search ?? 0, cli: fixed.cli ?? 0 },
     scanPages: shape.scanPages ?? false,
     perBatch: shape.perBatch ?? false,
+    perBatchCalls: shape.perBatchCalls ?? 1,
+    searchPages: shape.searchPages ?? false,
   };
 }
 
@@ -67,7 +77,11 @@ function budget(
  *   plus the one dedupe `search`.
  * - `set` — the item + resolver read (or it and the pull-request probe on the refusal
  *   path), `Effort`, `Priority`, `Groomed`, the label removal and the rationale comment;
- *   plus the band's board scan and its batched rationale reads.
+ *   plus the batched rationale reads. **NO BOARD SCAN since plan step 4.5**: with the
+ *   ordering field on the issue the band is read by one `field.priority:"…"` Search, paged,
+ *   which is why `set` is the one interactive verb carrying a `search` figure besides
+ *   `capture` — ~1 point where the whole-board scan it replaced measured 14 (2026-09-16,
+ *   proposal §8 rule 4).
  * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
  *   `Watch` write or the close.
  * - `start` — the item read and the `Status` write.
@@ -79,13 +93,18 @@ function budget(
  *   an add and a seed for each end that is off the board; `addSubIssue`.
  * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
  *   (search answers at most 1 000 results, 100 a page), never both.
+ * - `migrate` — the one-off value copy (plan step 4.9). No fixed cost and no board read: it
+ *   is ⌈N/50⌉ batches, each one mutation plus the `rateLimit` read that paces it — so TWO
+ *   requests a batch, which is what `perBatchCalls` records. 1 319 writes is 27 batches, 54
+ *   requests. It is budgeted like every other path so that adding a per-write read here fails
+ *   CI rather than quietly doubling a run that has no undo.
  * - `install-scripts` — no `gh` call at all.
  * - `schema` — the organization read, the project read, the repositories read and the Renovate
  *   presets read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations.
  */
 export const BUDGETS = {
   capture: budget({ graphql: 5, search: 1 }),
-  set: budget({ graphql: 6 }, { scanPages: true, perBatch: true }),
+  set: budget({ graphql: 6 }, { perBatch: true, searchPages: true }),
   park: budget({ graphql: 5 }),
   reject: budget({ graphql: 5 }),
   start: budget({ graphql: 2 }),
@@ -94,39 +113,55 @@ export const BUDGETS = {
   add: budget({ graphql: 3 }),
   link: budget({ graphql: 6 }),
   list: budget({ search: 10 }, { scanPages: true }),
+  migrate: budget({}, { perBatch: true, perBatchCalls: 2 }),
   'install-scripts': budget({}),
   schema: budget({ graphql: 4 }, { perBatch: true }),
 } as const satisfies Record<string, VerbBudget>;
 
 export type BudgetedVerb = keyof typeof BUDGETS;
 
-/** The ceiling for one pool, given how large the board and the batch count are. */
+/** The ceiling for one pool, given how large the board, the batch and the search are. */
 export function allowance({
   verb,
   pool,
   boardPages = 0,
   batches = 0,
+  searchPages = 0,
 }: {
   verb: BudgetedVerb;
   pool: Pool;
   boardPages?: number;
   batches?: number;
+  /** Pages of 100 the verb's own search returns. */
+  searchPages?: number;
 }): number {
   const declared = BUDGETS[verb];
   const variable =
     pool === 'graphql'
-      ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches : 0)
-      : 0;
+      ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches * declared.perBatchCalls : 0)
+      : pool === 'search'
+        ? declared.searchPages
+          ? searchPages
+          : 0
+        : 0;
   return declared.fixed[pool] + variable;
 }
 
 /**
  * The GraphQL points a board scan must have in hand before it starts.
  *
- * A scan page costs one point, and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages, so a
- * scan that begins with fewer than 100 points left can drive the shared pool — the one
- * PAT-backed CI jobs draw on too — into a 403 halfway through. Below this floor the verb
- * refuses to START a scan rather than finish one badly.
+ * A scan page costs **2 points** since plan step 4.4 put `issueFieldValues` in the content
+ * selection — measured 2026-09-16 on the same page with that selection as the only variable,
+ * 1 point without and 2 with — and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages. So the
+ * worst case a scan can cost is 100 points, and THE FLOOR NO LONGER CARRIES HEADROOM: it is
+ * now exactly the worst case rather than twice it.
+ *
+ * 100 still holds, and deliberately. The cap is a runaway-cursor guard, not a board size: the
+ * live board is 7 pages, so a real scan costs 14 points and a floor of 100 leaves it 86 in
+ * hand. Raising the floor to 200 would refuse scans that cost 14 whenever the shared pool —
+ * the one PAT-backed CI jobs draw on too — dipped below 200, which trades a rare bad outcome
+ * for a frequent one. What changed is the margin, and it is recorded here so the next person
+ * to add a selection knows the headroom is already spent.
  */
 export const SCAN_FLOOR_POINTS = 100;
 

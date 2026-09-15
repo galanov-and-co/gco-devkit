@@ -9,23 +9,24 @@ import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 
 const spec = loadSchema();
 
+/** One declared field as the live store reports it, on whichever surface it lives. */
+function liveField(field: (typeof spec.fields)[number]) {
+  return {
+    name: field.name,
+    dataType: field.type.toUpperCase(),
+    ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ name: option.name })) }),
+  };
+}
+
 /** A live store matching the shipped schema on every surface. */
 function cleanLive(): Required<LiveStore> {
   return {
     projectFields: [
       { name: 'Title', dataType: 'TITLE' },
       { name: 'Labels', dataType: 'LABELS' },
-      ...spec.fields
-        .filter((field) => field.location === 'project_field')
-        .map((field) => ({
-          name: field.name,
-          dataType: field.type.toUpperCase(),
-          ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ name: option.name })) }),
-        })),
+      ...spec.fields.filter((field) => field.location === 'project_field').map(liveField),
     ],
-    issueFields: spec.fields
-      .filter((field) => field.location === 'issue_field')
-      .map((field) => ({ name: field.name, dataType: field.type.toUpperCase() })),
+    issueFields: spec.fields.filter((field) => field.location === 'issue_field').map(liveField),
     issueTypes: spec.issueTypes.map((type) => ({ name: type.name })),
     repositories: ['gco-wiki', 'sofuji'].map((name) => ({ name, labels: spec.labels.map((label) => label.name) })),
     botLabels: [{ repository: 'gco-wiki', source: '.github/release-please-config.json', label: 'bot' }],
@@ -39,11 +40,11 @@ describe('diffSchema', () => {
 
   it('unresolved — a declared field, issue type or project field that resolves to nothing', () => {
     const live = cleanLive();
-    live.projectFields = live.projectFields.filter((field) => field.name !== 'Groomed');
+    live.projectFields = live.projectFields.filter((field) => field.name !== 'Status');
     live.issueFields = live.issueFields.filter((field) => field.name !== 'Target date');
     live.issueTypes = live.issueTypes.filter((type) => type.name !== 'Bug');
     expect(diffSchema(spec, live)).toEqual([
-      { kind: 'unresolved', surface: 'project_field', key: 'groomed', name: 'Groomed' },
+      { kind: 'unresolved', surface: 'project_field', key: 'status', name: 'Status' },
       { kind: 'unresolved', surface: 'issue_field', key: 'target-date', name: 'Target date' },
       { kind: 'unresolved', surface: 'issue_type', key: 'bug', name: 'Bug' },
     ]);
@@ -60,7 +61,7 @@ describe('diffSchema', () => {
 
   it('option_extra — an exact field carrying an undeclared option', () => {
     const live = cleanLive();
-    live.projectFields.find((field) => field.name === 'Effort')!.options!.push({ name: 'XL' });
+    live.issueFields.find((field) => field.name === 'Effort')!.options!.push({ name: 'XL' });
     expect(diffSchema(spec, live)).toEqual([{ kind: 'option_extra', field: 'effort', fieldName: 'Effort', optionName: 'XL' }]);
   });
 
@@ -113,7 +114,8 @@ describe('diffSchema', () => {
   it('does not judge a surface the caller did not read — the hub passes fields only', () => {
     const { projectFields, issueFields } = cleanLive();
     expect(diffSchema(spec, { projectFields, issueFields })).toEqual([]);
-    expect(diffSchema(spec, { projectFields: [], issueFields })).toHaveLength(4);
+    // One declared project field is left since step 4.3 relocated the other three: `Status`.
+    expect(diffSchema(spec, { projectFields: [], issueFields })).toHaveLength(1);
   });
 
   it('does not judge a declared field whose own surface was not read', () => {
@@ -131,6 +133,15 @@ describe('diffSchema', () => {
 
 describe('pending mode (D17)', () => {
   const base = loadSchema();
+
+  // Since step 4.3 three fields pin to the issue types, and `pinned_to` must name a DECLARED
+  // type — so a fixture that drops a type has to unpin it too, or the schema will not load.
+  const removeIssueType = (raw: Parameters<Parameters<typeof mutatedSchema>[0]>[0], key: string): void => {
+    raw.issue_types = raw.issue_types.filter((type) => type['key'] !== key);
+    for (const field of raw.fields) {
+      if (Array.isArray(field['pinned_to'])) field['pinned_to'] = field['pinned_to'].filter((pin) => pin !== key);
+    }
+  };
 
   it('tolerates an added field, an added option and an added label when the branch adds them', () => {
     const branch = mutatedSchema((raw) => {
@@ -235,7 +246,7 @@ describe('pending mode (D17)', () => {
 
     it('a removed issue type still live is reported', () => {
       const branch = mutatedSchema((raw) => {
-        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+        removeIssueType(raw, 'bug');
       });
       const { drift } = diffPending({ base, branch, live: cleanLive() });
       expect(drift).toEqual([{ kind: 'removed', surface: 'issue_type', key: 'bug', name: 'Bug' }]);
@@ -243,7 +254,7 @@ describe('pending mode (D17)', () => {
 
     it('a removed issue type already gone from the organization is consistent', () => {
       const branch = mutatedSchema((raw) => {
-        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+        removeIssueType(raw, 'bug');
       });
       const live = cleanLive();
       live.issueTypes = live.issueTypes.filter((type) => type.name !== 'Bug');
@@ -274,7 +285,7 @@ describe('pending mode (D17)', () => {
     it('judges no removal on a surface the caller did not read', () => {
       const branch = mutatedSchema((raw) => {
         raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
-        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+        removeIssueType(raw, 'bug');
       });
       const { projectFields, issueFields } = cleanLive();
       expect(diffPending({ base, branch, live: { projectFields, issueFields } }).drift).toEqual([]);
@@ -295,23 +306,34 @@ describe('pending mode (D17)', () => {
   });
 
   describe('relocations — identity is the key, location is compared separately', () => {
-    /** Step 4.3's shape: Priority moves to an organization issue field, pinned to the three types. */
-    const relocate = (raw: Parameters<Parameters<typeof mutatedSchema>[0]>[0]): void => {
-      const priority = raw.fields.find((field) => field['key'] === 'priority')!;
-      priority['location'] = 'issue_field';
-      priority['pinned_to'] = ['task', 'bug', 'feature'];
+    // Step 4.3 IS the relocation, and it has landed: the shipped schema already carries
+    // `Priority` on the organization. So the base is the schema as it stood BEFORE the move
+    // and the branch is what shipped — the real pending window, read against a store that
+    // still carries the project field and not yet the issue one.
+    const unrelocate = (raw: Parameters<Parameters<typeof mutatedSchema>[0]>[0], key: string): void => {
+      const field = raw.fields.find((one) => one['key'] === key)!;
+      field['location'] = 'project_field';
+      delete field['pinned_to'];
     };
 
-    it('tolerates a pure relocation whose new object does not exist yet and whose old one still stands', () => {
-      const branch = mutatedSchema(relocate);
+    /** `cleanLive()` rewound: the named field still on the project, not yet on the organization. */
+    function liveBefore(name: string): Required<LiveStore> {
       const live = cleanLive();
-      const { drift, tolerated } = diffPending({ base, branch, live });
+      live.projectFields.push(live.issueFields.find((field) => field.name === name)!);
+      live.issueFields = live.issueFields.filter((field) => field.name !== name);
+      return live;
+    }
+
+    const priorityBase = mutatedSchema((raw) => unrelocate(raw, 'priority'));
+
+    it('tolerates a pure relocation whose new object does not exist yet and whose old one still stands', () => {
+      const { drift, tolerated } = diffPending({ base: priorityBase, branch: spec, live: liveBefore('Priority') });
       expect(drift).toEqual([]);
       expect(tolerated).toEqual([{ kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' }]);
     });
 
     it('reports the same relocation in strict mode', () => {
-      expect(diffSchema(mutatedSchema(relocate), cleanLive())).toEqual([
+      expect(diffSchema(spec, liveBefore('Priority'))).toEqual([
         { kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' },
       ]);
     });
@@ -330,21 +352,19 @@ describe('pending mode (D17)', () => {
 
     it('reports a relocation carrying an option change in pending mode', () => {
       const branch = mutatedSchema((raw) => {
-        relocate(raw);
         raw.fields.find((field) => field['key'] === 'priority')!.options!.push({ name: 'P4', key: 'p4', written_by: ['set --priority'] });
       });
-      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      const { drift, tolerated } = diffPending({ base: priorityBase, branch, live: liveBefore('Priority') });
       expect(tolerated).toEqual([]);
       expect(drift).toEqual([{ kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' }]);
     });
 
     it('reports a relocation carrying a type change in pending mode', () => {
+      const groomedBase = mutatedSchema((raw) => unrelocate(raw, 'groomed'));
       const branch = mutatedSchema((raw) => {
-        const groomed = raw.fields.find((field) => field['key'] === 'groomed')!;
-        groomed['location'] = 'issue_field';
-        groomed['type'] = 'text';
+        raw.fields.find((field) => field['key'] === 'groomed')!['type'] = 'text';
       });
-      expect(diffPending({ base, branch, live: cleanLive() }).drift).toEqual([
+      expect(diffPending({ base: groomedBase, branch, live: liveBefore('Groomed') }).drift).toEqual([
         { kind: 'unresolved', surface: 'issue_field', key: 'groomed', name: 'Groomed' },
       ]);
     });

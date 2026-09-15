@@ -24,15 +24,17 @@ function overBudget({
   calls,
   boardPages = 0,
   batches = 0,
+  searchPages = 0,
 }: {
   verb: BudgetedVerb;
   calls: readonly Call[];
   boardPages?: number;
   batches?: number;
+  searchPages?: number;
 }): string[] {
   return POOLS.flatMap((pool) => {
     const spent = calls.filter((call) => poolOf(call.args) === pool).length;
-    const ceiling = allowance({ verb, pool, boardPages, batches });
+    const ceiling = allowance({ verb, pool, boardPages, batches, searchPages });
     return spent > ceiling ? [`${verb}: ${spent} ${pool} call(s), budget ${ceiling}`] : [];
   });
 }
@@ -56,11 +58,11 @@ interface Case {
   board: Board;
   boardPages?: number;
   batches?: number;
+  /** Pages of 100 the verb's own search returns, which the `search` pool is sized against. */
+  searchPages?: number;
   /** The exact call count the worst path makes, so a cheaper regression is noticed too. */
   expected: Partial<Record<(typeof POOLS)[number], number>>;
 }
-
-const P0_BAND = groomed(60, { Priority: 'P0', Status: 'Ready' });
 
 const CASES: Case[] = [
   {
@@ -70,15 +72,17 @@ const CASES: Case[] = [
     expected: { search: 1, graphql: 5 },
   },
   {
+    // The worst path since plan step 4.5: two field writes, the Groomed stamp, the label
+    // removal and the rationale comment, over an item read and a batched rationale read —
+    // and the band read is a paged SEARCH, not a board scan. 212 is the measured P2 band
+    // (2026-09-15): three search requests, ⌈212/50⌉ batched rationale reads, and NOT ONE
+    // board page — which is the whole of what step 4.5 bought.
     verb: 'set',
     argv: ['set', '--issue', 'gco-portfolio#3', '--effort', 'M', '--priority', 'P0', '--rationale', 'below gco-wiki#1'],
-    board: {
-      item: [makeNode()],
-      scan: (call) => (call.query.includes('after:') ? scanPage(P0_BAND.slice(50)) : scanPage(P0_BAND.slice(0, 50), 'C1')),
-    },
-    boardPages: 2,
-    batches: 2,
-    expected: { graphql: 10 },
+    board: { item: [makeNode()], band: groomed(212, { Priority: 'P0', Status: 'Ready' }) },
+    batches: 5,
+    searchPages: 3,
+    expected: { graphql: 11, search: 3 },
   },
   {
     verb: 'park',
@@ -150,9 +154,14 @@ const CASES: Case[] = [
 ];
 
 describe('the call budget', () => {
-  it('declares a budget for every verb the CLI dispatches', async () => {
+  // Every dispatched verb, plus the named paths that spend the pool without being verbs. The
+  // extra list is explicit so a new verb still cannot slip past by looking like one of these.
+  const NON_VERB_PATHS = ['migrate'];
+
+  it('declares a budget for every verb the CLI dispatches, and for the non-verb paths', async () => {
     const { VERBS } = await import('../src/cli.js');
-    expect(Object.keys(BUDGETS).sort()).toEqual(Object.keys(VERBS).sort());
+    expect(Object.keys(BUDGETS).sort()).toEqual([...Object.keys(VERBS), ...NON_VERB_PATHS].sort());
+    expect(NON_VERB_PATHS.filter((path) => path in VERBS)).toEqual([]);
   });
 
   it.each(CASES.map((entry) => [entry.argv.slice(0, 2).join(' '), entry] as const))(
@@ -161,13 +170,38 @@ describe('the call budget', () => {
       const { code, calls } = await run(entry.argv, entry.board);
       expect(code).toBe(EXIT_OK);
       expect(
-        overBudget({ verb: entry.verb, calls, boardPages: entry.boardPages ?? 0, batches: entry.batches ?? 0 }),
+        overBudget({
+          verb: entry.verb,
+          calls,
+          boardPages: entry.boardPages ?? 0,
+          batches: entry.batches ?? 0,
+          searchPages: entry.searchPages ?? 0,
+        }),
       ).toEqual([]);
       for (const pool of POOLS) {
         expect(calls.filter((call) => call.pool === pool)).toHaveLength(entry.expected[pool] ?? 0);
       }
     },
   );
+
+  // Plan step 4.5 removed `set`'s board scan, and a budget that merely FITS would still fit
+  // if the scan came back on a smaller board. So the absence is asserted directly, and from
+  // the argument vectors the injected `gh` received — the bytes that would reach GitHub —
+  // rather than from any query text the verb happens to build.
+  it('set --priority reads the band by search and pages no board at all', async () => {
+    const { code, calls } = await run(
+      ['set', '--issue', 'gco-portfolio#3', '--priority', 'P0', '--rationale', 'below gco-wiki#1'],
+      { item: [makeNode()], band: groomed(212, { Priority: 'P0', Status: 'Ready' }) },
+    );
+    expect(code).toBe(EXIT_OK);
+    const documents = calls.map((call) => call.args.find((arg) => arg.startsWith('query=')) ?? '');
+    expect(documents.filter((document) => document.includes('items(first:'))).toEqual([]);
+    expect(documents.filter((document) => document.includes('search(type: ISSUE_ADVANCED'))).toHaveLength(3);
+    expect(calls.filter((call) => poolOf(call.args) === 'search')).toHaveLength(3);
+    // And the band the search asked for is the value band, not the whole board.
+    const [first] = calls.filter((call) => poolOf(call.args) === 'search');
+    expect(first?.variables['q']).toBe('project:galanov-and-co/6 field.priority:"P0"');
+  });
 
   it('install-scripts makes no gh call at all', async () => {
     writeFileSync(path.join(sandbox, 'package.json'), '{\n  "name": "x"\n}\n');

@@ -11,11 +11,26 @@
 // | `bot_label_missing` | reports it; a bot's labels are not the schema's to create |
 //
 // AN OPTION ADD IS REFUSED ON BOTH SURFACES. Neither has an additive mutation:
-// `updateIssueField` takes the whole option list with no option id, and
-// `updateProjectV2Field` replaces a single-select's list — the resubmission that wiped every
-// item's value in galanov-and-co/gco-portfolio#36. Whether an id-preserving resubmission keeps
-// values is unmeasured, and a gate does not mutate the shared board on an untested theory.
-// The add is made by hand until a measurement lifts the refusal.
+// `updateIssueField` takes the whole option list, and `updateProjectV2Field` replaces a
+// single-select's list — the resubmission that wiped every item's value in
+// galanov-and-co/gco-portfolio#36.
+//
+// THE REFUSAL IS NO LONGER "UNMEASURED", and it still stands. Measured on a throwaway project
+// 2026-09-15 (plan step 4.1(d)):
+//
+// | Resubmit | Item values | Option ids | Cost |
+// |---|---|---|---|
+// | carrying every live option's `id` | preserved | preserved | 1 point |
+// | without ids | WIPED | all reissued | 1 point |
+//
+// So the project surface COULD be made safe, by reading the field and resubmitting its live
+// options with their ids. It is not, for two reasons. The issue surface cannot be made safe at
+// all — `IssueFieldSingleSelectOptionInput` has no `id` member, so option identity cannot be
+// preserved by construction — and a rule that holds on one surface and not the other is a rule
+// nobody can state. And the two rows above differ by one omitted field: the safe path and the
+// board-wiping path are the same mutation, so the refusal is what keeps a gate from being one
+// edit away from #36. Nothing in the migration needs an option add; the add is made by hand.
+// Lifting it is tracked as galanov-and-co/gco-devkit#396.
 
 import { batchAlias } from '../board.js';
 import { runGraphql, type VerbContext } from '../context.js';

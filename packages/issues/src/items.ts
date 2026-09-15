@@ -10,9 +10,9 @@ import {
   findItem,
   itemLabel,
   normaliseProjectItem,
+  readItemField,
   RATIONALE_BATCH_SIZE,
   rationaleTargets,
-  readItemField,
   SCAN_PAGE_LIMIT,
   selectItem,
   type FlatItem,
@@ -21,7 +21,8 @@ import {
 } from './board.js';
 import { SCAN_FLOOR_POINTS } from './budgets.js';
 import { RATIONALE_MARKER } from './constants.js';
-import { fieldName, triageLabel } from './schema/vocabulary.js';
+import { codeField, fieldName, triageLabel } from './schema/vocabulary.js';
+import type { FieldKey } from './schema/types.js';
 import {
   ensureResolved,
   failLoud,
@@ -34,6 +35,7 @@ import {
   buildAddCommentMutation,
   buildRemoveLabelMutation,
   buildSetFieldMutation,
+  buildSetIssueFieldMutation,
   type FieldValue,
 } from './mutations.js';
 
@@ -227,8 +229,11 @@ interface ScanReply {
 /**
  * Every live item on the board, selecting only what the calling scan reads.
  *
- * The measured whole-board cost is **4 points** over four pages of 100, against the 405 a
- * `gh project item-list` paid for the same board. It refuses to START below the floor.
+ * The measured whole-board cost is **14 points** over seven pages of 100 (693 items,
+ * 2026-09-16), against the 405 a `gh project item-list` paid for the same board. A page is
+ * TWO points, not one, since plan step 4.4 added `issueFieldValues` to the content selection:
+ * measured on the same page with that one selection as the only variable, 1 point without and
+ * 2 with. It refuses to START below the floor.
  */
 export async function scanProjectItems({
   context,
@@ -353,6 +358,76 @@ export async function setField({
   return { ok: true };
 }
 
+/** Write one field value on one ISSUE — an organization issue field's option, or a date. */
+export async function setIssueField({
+  context,
+  issueId,
+  field,
+  value,
+  date,
+}: {
+  context: VerbContext;
+  issueId: string;
+  field: string;
+  value?: string;
+  date?: string;
+}): Promise<{ ok: true } | Failure> {
+  const resolved = await ensureResolved(context);
+  if (!resolved.ok) return resolved;
+  const picked = context.resolver.resolveIssueField({ field, ...(value === undefined ? {} : { value }) });
+  if (!picked.ok) return picked;
+
+  const written: FieldValue =
+    picked.optionId === null ? { date: date ?? '' } : { optionId: picked.optionId };
+  const answered = await runGraphql({
+    context,
+    query: buildSetIssueFieldMutation({ issueId, fieldId: picked.fieldId, value: written }),
+  });
+  const landed = answered.ok ? answered.data['setIssueFieldValue'] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: [`issues: could not set ${field} on ${issueId}.`, ...answered.cause],
+    };
+  }
+  return { ok: true };
+}
+
+/** Where one write lands: the board item, the issue, or both when the caller has both ids. */
+export interface WriteTarget {
+  itemId: string;
+  issueId: string;
+}
+
+/**
+ * Write one field the SCHEMA names, on whichever surface the schema says it lives.
+ *
+ * THE DISPATCH IS THE SCHEMA'S, not the caller's: `location` decides, so a field that moves
+ * between surfaces moves without a verb changing. `Status` is a project field and stays one —
+ * its transitions are the board's workflow and the built-in closure automation writes nothing
+ * else (proposal §5) — while `Priority`, `Effort` and `Groomed` are facts about the issue and
+ * are written on it (plan step 4.4).
+ */
+export async function writeField({
+  context,
+  target,
+  key,
+  value,
+  date,
+}: {
+  context: VerbContext;
+  target: WriteTarget;
+  key: FieldKey;
+  value?: string;
+  date?: string;
+}): Promise<{ ok: true } | Failure> {
+  const field = codeField(context.schema, key);
+  const written = { ...(value === undefined ? {} : { value }), ...(date === undefined ? {} : { date }) };
+  return field.location === 'issue_field'
+    ? setIssueField({ context, issueId: target.issueId, field: field.name, ...written })
+    : setField({ context, itemId: target.itemId, field: field.name, ...written });
+}
+
 /** Append a comment to an issue. */
 export async function postComment({
   context,
@@ -429,10 +504,10 @@ export async function stampGroomed({
   /** What the calling verb already wrote, for the fail-loud footer. Appended to as this writes. */
   written?: string[];
 }): Promise<ExitCode> {
-  const stamped = await setField({
+  const stamped = await writeField({
     context,
-    itemId: String(located.item.id),
-    field: fieldName(context.schema, 'groomed'),
+    target: { itemId: String(located.item.id), issueId: located.issueId },
+    key: 'groomed',
     date: context.today(),
   });
   if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText, written });
@@ -537,27 +612,64 @@ async function readRationales({
  *
  * The band is printed IN FULL at any size: there is no cap, by design. A large P0 population
  * is a legitimate state — it says severe items have gone unaddressed.
+ *
+ * `items` arrives from the band search (plan step 4.5), and THE SEARCH IS NOT TRUSTED TO HAVE
+ * FILTERED. Measured 2026-09-16: a value predicate GitHub cannot parse is dropped rather than
+ * refused — `project:galanov-and-co/6 field.start-date:"P1"` returns 693, the whole board.
+ * So a qualifier this package spells wrong, or one GitHub stops honouring, does not fail: it
+ * silently widens to everything, and a groomer would be shown the entire board as "the P1
+ * band" and asked to rank into it. `searchIssues` hoists `issueFieldValues` onto every item
+ * it returns, so re-asserting the band here reads what came back and costs nothing.
+ *
+ * A single item outside the band is enough to condemn the read — a band is a value equality,
+ * and a correct filter cannot return a near miss. So this REFUSES rather than printing a
+ * filtered subset: printing what survived would hide a broken qualifier behind a plausible
+ * list. The refusal names the query, because that is the thing that is wrong.
  */
 export async function printBand({
   context,
   items,
   band,
+  field,
   exclude,
+  searched,
 }: {
   context: VerbContext;
+  /** The band's occupants, as the band read returned them — NOT assumed to be filtered. */
   items: readonly FlatItem[];
   band: string;
+  /** The field the band is a value of, read back off each item to re-assert the selection. */
+  field: string;
+  /** The subject's own `repo#N`, which is never ranked against itself. */
   exclude: string | undefined;
-}): Promise<void> {
-  const occupants = items.filter(
-    (item) => readItemField(item, fieldName(context.schema, 'priority')) === band && item.id !== exclude,
-  );
+  /** The search text the occupants came from, printed when the band is empty or unsound. */
+  searched?: string;
+}): Promise<{ ok: true } | Failure> {
+  const candidates = items.filter((item) => itemLabel(item) !== exclude);
+  const strays = candidates.filter((item) => readItemField(item, field) !== band);
+  if (strays.length > 0) {
+    const named = strays.slice(0, 3).map((item) => `${itemLabel(item)} = ${String(readItemField(item, field) ?? 'unset')}`);
+    return {
+      ok: false,
+      message: [
+        `issues set: the ${band} band read back ${strays.length} of ${candidates.length} item(s) that are not in it, ` +
+          `so the band could not be shown and nothing was written.`,
+        `  not in the band: ${named.join(' · ')}${strays.length > named.length ? ` · +${strays.length - named.length} more` : ''}`,
+        ...(searched === undefined ? [] : [`  the band was read with: ${searched}`]),
+        '  A value qualifier GitHub cannot parse is DROPPED, not refused, so a broad match means the query is',
+        '  wrong rather than the band being large. Fix the query before ranking against what it returned.',
+      ],
+    };
+  }
+
+  const occupants = candidates;
   context.log('');
   context.log(`${band} — the band you are ranking into. No cap is enforced and none exists.`);
   if (occupants.length === 0) {
     context.log('  (no items are in this band yet)');
+    if (searched !== undefined) context.log(`  The band was read with: ${searched}`);
     context.log('');
-    return;
+    return { ok: true };
   }
 
   const rationales = await readRationales({ context, items: occupants });
@@ -567,4 +679,5 @@ export async function printBand({
     context.log(`        ${rationales.get(index) ?? '(rationale unavailable)'}`);
   }
   context.log('');
+  return { ok: true };
 }

@@ -187,6 +187,31 @@ function missAdvice({ field, reason }: { field: string; reason: string }): strin
   );
 }
 
+/** What to do about an issue-field resolution miss — a different store, so different advice. */
+function issueFieldMissAdvice({
+  field,
+  owner,
+  reason,
+}: {
+  field: string;
+  owner: string;
+  reason: string;
+}): string {
+  if (reason === 'ambiguous') {
+    return `  The organization defines two issue fields named \`${field}\`. Rename one.`;
+  }
+  if (reason === 'no-field') {
+    return (
+      `  The organization ${owner} carries no \`${field}\` issue field. Create it from the ` +
+      'schema with `issues schema apply --apply`, which is additive.'
+    );
+  }
+  return (
+    `  \`${field}\` has a closed vocabulary — the value above is not in it. If the option ` +
+    'genuinely should exist, it belongs in the issue schema, not in an ad-hoc write.'
+  );
+}
+
 export type Resolution<T> = ({ ok: true } & T) | { ok: false; message: string[] };
 
 /** The once-per-process holder of the snapshot. */
@@ -248,6 +273,35 @@ export class Resolver {
         `issues: ${subject} does not resolve in project ${this.owner}/${this.projectNumber} (${picked.reason}).`,
         `  Valid: ${picked.valid.join(', ') || '(none)'}`,
         missAdvice({ field, reason: picked.reason }),
+      ],
+    };
+  }
+
+  /**
+   * An organization ISSUE field, and for a single-select the option, by name.
+   *
+   * The same `selectField` the project half uses, over the other list — the name traps in the
+   * file header run in this direction too: the project may carry a field of the same name (it
+   * does, through the migration window), and only the list decides which surface is meant.
+   */
+  resolveIssueField({
+    field,
+    value,
+  }: {
+    field: string;
+    value?: string;
+  }): Resolution<{ fieldId: string; optionId: string | null }> {
+    if (this.snapshot === null) return { ok: false, message: this.unreadable() };
+    const picked = selectField({ fields: this.snapshot.issueFields, field, value });
+    if (picked.ok) return picked;
+
+    const subject = value === undefined ? `field \`${field}\`` : `\`${field}=${value}\``;
+    return {
+      ok: false,
+      message: [
+        `issues: ${subject} does not resolve as an organization issue field of ${this.owner} (${picked.reason}).`,
+        `  Valid: ${picked.valid.join(', ') || '(none)'}`,
+        issueFieldMissAdvice({ field, owner: this.owner, reason: picked.reason }),
       ],
     };
   }

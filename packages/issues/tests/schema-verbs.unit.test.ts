@@ -45,7 +45,7 @@ const DRIFT: Array<[string, (store: Store) => void, RegExp]> = [
   [
     'option_extra',
     (store) => {
-      store.projectFields.find((field) => field.name === 'Priority')!.options!.push({ id: 'opt_p4', name: 'P4' });
+      store.issueFields.find((field) => field.name === 'Priority')!.options!.push({ name: 'P4' });
     },
     /option_extra: `Priority` option `P4` — schema: not declared · live: present/,
   ],
@@ -115,7 +115,7 @@ describe('schema verify', () => {
   });
 
   it.each([
-    ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 2 of 51'],
+    ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 5 of 51'],
     ['organization issue types', { issueTypes: 26 }, 'organization issue types listed 3 of 26'],
     ['project fields', { projectFields: 51 }, 'project fields listed'],
     ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 5 of 101"],
@@ -290,7 +290,12 @@ describe('schema verify --pending <base-ref>', () => {
 
   it('exits 1 on a removed issue type still live', async () => {
     const file = schemaFile(schemaText((raw) => {
+      // Three fields pin to the issue types since step 4.3, and `pinned_to` must name a
+      // declared type — so the branch that drops `feature` has to unpin it as well.
       raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'feature');
+      for (const field of raw.fields) {
+        if (Array.isArray(field['pinned_to'])) field['pinned_to'] = field['pinned_to'].filter((pin) => pin !== 'feature');
+      }
     }));
     const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
       base: schemaText(),
@@ -299,18 +304,33 @@ describe('schema verify --pending <base-ref>', () => {
     expect(text).toContain('removed: issue type `Feature`');
   });
 
+  // Step 4.3's relocation of `Effort` HAS landed, so the branch under test is the shipped
+  // schema and the base is the schema as it stood before the move — read against the store
+  // as it stands mid-window: the project field is still there and the issue field is not.
   it('exits 0 on a pure relocation before the new field exists, and 1 on the same branch in strict mode', async () => {
-    const file = schemaFile(schemaText((raw) => {
+    const base = schemaText((raw) => {
       const effort = raw.fields.find((field) => field['key'] === 'effort')!;
-      effort['location'] = 'issue_field';
-      effort['pinned_to'] = ['task', 'bug', 'feature'];
-    }));
-    const pending = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
+      effort['location'] = 'project_field';
+      delete effort['pinned_to'];
     });
+    const file = schemaFile(schemaText());
+    const beforeTheMove = (): ReturnType<typeof cleanStore> => {
+      const store = cleanStore();
+      const effort = store.issueFields.find((field) => field.name === 'Effort')!;
+      store.issueFields = store.issueFields.filter((field) => field.name !== 'Effort');
+      store.projectFields.push({
+        __typename: 'ProjectV2SingleSelectField',
+        id: 'PVTF_effort',
+        name: effort.name,
+        dataType: effort.dataType,
+        options: (effort.options ?? []).map((option) => ({ id: `opt_${option.name.toLowerCase()}`, name: option.name })),
+      });
+      return store;
+    };
+    const pending = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], beforeTheMove(), { base });
     expect(pending.code).toBe(EXIT_OK);
     expect(pending.text).toContain('pending (this branch adds or moves it): unresolved: issue field `Effort`');
-    const strict = await runSchema(['schema', 'verify', '--schema', file], cleanStore());
+    const strict = await runSchema(['schema', 'verify', '--schema', file], beforeTheMove());
     expect(strict.code).toBe(EXIT_REFUSED);
   });
 

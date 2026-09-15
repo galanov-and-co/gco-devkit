@@ -15,16 +15,17 @@ export const SCAN_PAGE_SIZE = 100;
  * `ProjectV2ItemFieldValueConnection` TAKES NO FIELD-NAME ARGUMENT, so a scan cannot ask for
  * `Status` and `Groomed` by name — this page size is the only lever over how much of an
  * item's value set comes back. Project 6 carries four custom fields plus the built-in
- * `Title` and `Repository` projections — measured `fieldValues.totalCount` runs 4 to 7 — so
- * 20 covers every item with headroom; an item whose values were truncated would read
- * `undefined` for the fields past the cut.
+ * `Title` and `Repository` projections — measured `fieldValues.totalCount` runs 4 to 8
+ * (2026-09-16) — so 20 covers every item with headroom; an item whose values were truncated
+ * would read `undefined` for the fields past the cut. The maximum rose from 7 with the
+ * organization's issue fields: a projected issue field reports a project value too.
  */
 export const FIELD_VALUE_PAGE_SIZE = 20;
 
 /** Labels read per issue when a scan selects `labels` — `query()` on a label role. */
 export const LABEL_PAGE_SIZE = 50;
 
-/** A board of 322 items is four pages; this stops a broken cursor spinning forever. */
+/** A board of 693 items is seven pages (2026-09-16); this stops a broken cursor spinning forever. */
 export const SCAN_PAGE_LIMIT = 50;
 
 /**
@@ -75,8 +76,52 @@ export interface ItemNode {
     url?: string;
     repository?: { nameWithOwner?: string } | null;
     labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
+    issueFieldValues?: { nodes?: Array<IssueFieldValueNode | null> | null } | null;
   } | null;
   fieldValues?: { nodes?: Array<FieldValueNode | null> | null } | null;
+}
+
+/** One `IssueFieldValue` — an organization issue field's value, read off the ISSUE. */
+export interface IssueFieldValueNode {
+  __typename?: string;
+  /** `IssueFieldSingleSelectValue` carries the option under `name`; every other type uses `value`. */
+  name?: string;
+  value?: string | number;
+  field?: { name?: string } | null;
+}
+
+/**
+ * The organization issue field values on an `Issue`, hoisted by field name exactly as the
+ * board hoists project values. Validated against the live schema 2026-09-15.
+ *
+ * SELECTABLE ON `Issue` ONLY. `PullRequest` carries no such connection, so this never goes
+ * into a fragment body shared by both — see `contentSelection`.
+ */
+export const ISSUE_FIELD_VALUE_SELECTION =
+  'issueFieldValues(first: 20) { nodes { __typename ' +
+  '... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } ' +
+  '... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } ' +
+  '... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } } ' +
+  '... on IssueFieldNumberValue { value field { ... on IssueFieldNumber { name } } } } }';
+
+/** The value one `IssueFieldValue` carries, whatever its concrete type. */
+export function issueFieldValue(value: IssueFieldValueNode | null | undefined): string | number | undefined {
+  return value?.__typename === 'IssueFieldSingleSelectValue' ? value.name : value?.value;
+}
+
+/** Hoist an issue's own field values onto a flat item, keyed by the field's display name. */
+export function hoistIssueFieldValues({
+  into,
+  nodes,
+}: {
+  into: FlatItem;
+  nodes: ReadonlyArray<IssueFieldValueNode | null> | null | undefined;
+}): void {
+  for (const value of nodes ?? []) {
+    const name = value?.field?.name;
+    const read = issueFieldValue(value);
+    if (typeof name === 'string' && name.length > 0 && read !== undefined) into[name] = read;
+  }
 }
 
 export interface FieldValueNode {
@@ -151,6 +196,13 @@ export function normalizeFieldName(name: string): string {
  * `isArchived` is carried through so `fetchProjectItem` can refuse an archived item rather
  * than write to one. Each single-select's `updatedAt` is kept too: `ready --all` orders
  * its promotions by how long an item has sat at its status.
+ *
+ * THE ISSUE'S OWN FIELD VALUES ARE HOISTED LAST, and the order is load-bearing. Since
+ * `Priority`, `Effort` and `Groomed` moved to the organization (plan step 4.3) they are no
+ * longer in the item's `fieldValues` at all, so a board read that did not hoist them would
+ * report every item UNGROOMED — `ready --all` would silently promote nothing. Through the
+ * migration window both surfaces can carry a value; the ISSUE's wins, because that is where
+ * the schema now says the field lives.
  */
 export function normaliseProjectItem(node: ItemNode | null | undefined): FlatItem {
   const flat: FlatItem = { content: null };
@@ -165,6 +217,7 @@ export function normaliseProjectItem(node: ItemNode | null | undefined): FlatIte
   }
 
   const content = node?.content ?? null;
+  hoistIssueFieldValues({ into: flat, nodes: content?.issueFieldValues?.nodes });
   flat.id = node?.id;
   flat.isArchived = node?.isArchived === true;
   flat.title = content?.title;
@@ -221,9 +274,14 @@ export function selectItem({
  * `repository` is expanded to `repository { nameWithOwner }` — the object the normaliser
  * flattens back to a string. `PullRequest` carries the same fields and can sit on a
  * project, so it gets the identical fragment rather than crashing the query.
+ *
+ * ONE FIELD IS NOT SHARED. `issueFieldValues` exists on `Issue` and not on `PullRequest`, so
+ * it goes into the `Issue` fragment alone; put in the shared body it makes the whole request
+ * a validation error rather than a missing value.
  */
 function contentSelection(fields: readonly string[]): string {
-  const body = fields
+  const shared = fields
+    .filter((field) => field !== 'issueFieldValues')
     .map((field) =>
       field === 'repository'
         ? 'repository { nameWithOwner }'
@@ -232,7 +290,8 @@ function contentSelection(fields: readonly string[]): string {
           : field,
     )
     .join(' ');
-  return `content { __typename ... on Issue { ${body} } ... on PullRequest { ${body} } }`;
+  const issueOnly = fields.includes('issueFieldValues') ? ` ${ISSUE_FIELD_VALUE_SELECTION}` : '';
+  return `content { __typename ... on Issue { ${shared}${issueOnly} } ... on PullRequest { ${shared} } }`;
 }
 
 /** The `fieldValues { … }` selection — every value type this package knows how to read. */
@@ -250,13 +309,14 @@ function fieldValueSelection(): string {
 }
 
 /**
- * The `content` fields a per-issue resolution and the band print read, and NOTHING ELSE.
+ * The `content` fields a per-issue resolution reads, and NOTHING ELSE.
  *
- * `repository` and `number` build `itemLabel`, match `findItem` against the ref, and address
- * the batched rationale read; `title` is the line the band prints beside the label. `url` is
- * deliberately ABSENT: nothing reads `content.url`.
+ * `repository` and `number` build `itemLabel` and match `findItem` against the ref; `title`
+ * is what a verb prints beside the label. `url` is deliberately ABSENT: nothing reads
+ * `content.url`. `issueFieldValues` is here because `ready --issue` reads the `grooming-gate`
+ * off the located item, and since step 4.3 that value lives on the issue.
  */
-export const ITEM_CONTENT_FIELDS = ['number', 'title', 'repository'] as const;
+export const ITEM_CONTENT_FIELDS = ['number', 'title', 'repository', 'issueFieldValues'] as const;
 
 /** One issue's board membership, as a selection on `Issue`. */
 function projectItemsSelection(): string {

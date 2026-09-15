@@ -2,7 +2,7 @@ import { flagEnabled, parseIssueRef } from '../args.js';
 import { batchAlias, itemLabel, readItemField, type FlatItem } from '../board.js';
 import { ensureResolved, errorsFor, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from '../gh.js';
-import { requireItem, setField } from '../items.js';
+import { requireItem, writeField } from '../items.js';
 import { buildSetFieldBatch } from '../mutations.js';
 import { carriesRole, query } from '../query.js';
 import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
@@ -93,10 +93,10 @@ export async function ready(context: VerbContext): Promise<ExitCode> {
     return EXIT_OK;
   }
 
-  const written = await setField({
+  const written = await writeField({
     context,
-    itemId: String(located.item.id),
-    field: statusField,
+    target: { itemId: String(located.item.id), issueId: located.issueId },
+    key: 'status',
     value: target,
   });
   if (!written.ok) return failLoud({ log, message: written.message, item: itemText });

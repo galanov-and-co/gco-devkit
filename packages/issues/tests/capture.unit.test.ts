@@ -36,7 +36,7 @@ describe('issues capture', () => {
 
     expect(callsTo(calls, 'addProjectV2ItemById')).toHaveLength(1);
     expect(fieldWrites(calls)).toEqual([
-      { alias: null, itemId: 'PVTI_new', fieldId: 'PVTSSF_status', optionId: 'opt_inbox', date: null },
+      { alias: null, itemId: 'PVTI_new', fieldId: 'PVTSSF_status', optionId: 'opt_inbox', date: null, surface: 'project' },
     ]);
     expect(text).toContain('issues/42');
   });
@@ -147,9 +147,10 @@ describe('issues capture', () => {
     it('sets the band at capture when --incident states this is one', async () => {
       const { code, calls, text } = await run([...argv, '--priority', 'P0', '--incident']);
       expect(code).toBe(EXIT_OK);
-      expect(fieldWrites(calls).map((write) => [write.fieldId, write.optionId])).toEqual([
-        ['PVTSSF_status', 'opt_inbox'],
-        ['PVTSSF_priority', 'opt_p0'],
+      // The Status is the BOARD's; the incident band is the ISSUE's (plan step 4.4).
+      expect(fieldWrites(calls).map((write) => [write.surface, write.fieldId, write.optionId])).toEqual([
+        ['project', 'PVTSSF_status', 'opt_inbox'],
+        ['issue', 'IFSS_priority_org', 'ifo_p0'],
       ]);
       expect(callsTo(calls, 'createIssue')[0]?.variables['body']).toContain('Priority was set to P0 at capture');
       expect(text).toContain('Priority=P0 (incident)');
@@ -186,7 +187,7 @@ describe('issues capture', () => {
 
     it('fails loud, saying the item is at Inbox, when the band write fails', async () => {
       const { code, text } = await run([...argv, '--priority', 'P0', '--incident'], {
-        refuseWrite: (write) => write.fieldId === 'PVTSSF_priority',
+        refuseWrite: (write) => write.fieldId === 'IFSS_priority_org',
       });
       expect(code).toBe(EXIT_CANNOT_RUN);
       expect(text).toContain('is on the board at Inbox, but its incident Priority was not set');

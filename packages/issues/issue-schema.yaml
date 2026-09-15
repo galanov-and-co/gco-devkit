@@ -8,7 +8,10 @@
 #
 # THIS FILE DESCRIBES THE STORE AS IT IS, not as a later plan phase will leave it. A
 # declaration that disagrees with the store is drift whichever side is aspirational, so a
-# change to the store and the change to this file land together.
+# change to the store and the change to this file land together. The ONE window where they
+# do not is a pull request that adds or relocates an object: `schema verify --pending <base>`
+# tolerates exactly what the branch itself adds, because the apply always follows the merge
+# (D17). A removal is never tolerated while the store still carries the object.
 #
 # RESOLUTION IS BY NAME, NEVER BY STORED ID. `name` is GitHub's display string and is what
 # the live store is matched against; `key` is what code references. No field, option, node
@@ -63,9 +66,19 @@ fields:
         roles: [post-promotion, terminal]
         written_by: [github] # the project's built-in closure workflow — never a verb
 
+  # THE THREE GROOMING FIELDS ARE FACTS ABOUT THE ISSUE, not about its place on a board:
+  # impact, size, and *has been judged* are true of the item wherever it is viewed. They live
+  # on the organization, are searchable without paging the board, and carry the rubric's band
+  # tests as option descriptions next to where the value is set (proposal §5).
+  #
+  # `pinned_to` is DECLARED BUT UNAPPLIABLE. `IssueType.pinnedFields` is readable and no
+  # mutation writes it — `createIssueField` takes no issue type and `updateIssueType` takes no
+  # field list (measured 2026-09-15). Pinning is an operator action in the organization UI;
+  # `diffSchema` ignores `pinned_to` for exactly this reason.
   - name: Priority
     key: priority
-    location: project_field # moves to an organization issue field with its values
+    location: issue_field
+    pinned_to: [task, bug, feature]
     type: single_select
     roles: [grooming, ordering] # ordering: the first option is the highest band
     verify: exact
@@ -95,7 +108,8 @@ fields:
 
   - name: Effort
     key: effort
-    location: project_field
+    location: issue_field
+    pinned_to: [task, bug, feature]
     type: single_select
     roles: [grooming] # sizes the item; never feeds Priority
     verify: exact
@@ -119,14 +133,17 @@ fields:
 
   - name: Groomed
     key: groomed
-    location: project_field
+    location: issue_field
+    pinned_to: [task, bug, feature]
     type: date
     roles: [grooming-gate] # the only record of groomed-ness; `start` and `ready` refuse without it
     verify: exists
     written_by: [set --priority, park, reject] # every grooming outcome stamps it
 
   # GitHub's two default organization issue fields. Nothing reads or writes them; they are
-  # declared because they exist, and an undeclared organization issue field is drift.
+  # declared because they exist, and an undeclared organization issue field is drift. They are
+  # deleted in step 4.12 and these two entries go with them in 4.12a — dropping them here,
+  # while the store still carries them, is a removal, which pending verify reports (D17).
   - name: Start date
     key: start-date
     location: issue_field

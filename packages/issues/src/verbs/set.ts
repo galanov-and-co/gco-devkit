@@ -1,8 +1,8 @@
 import { citesIssue, parseIssueRef } from '../args.js';
-import { ITEM_CONTENT_FIELDS } from '../board.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
-import { printBand, requireItem, setField, stampGroomed } from '../items.js';
+import { printBand, requireItem, stampGroomed, writeField } from '../items.js';
+import { bandSearchText, orderingField, searchIssues } from '../query.js';
 import { bothForms, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick } from '../schema/vocabulary.js';
 import type { FieldKey } from '../schema/types.js';
 import { usage } from '../usage.js';
@@ -41,7 +41,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   }
 
   const { schema } = context;
-  const writes: Array<{ field: string; value: string }> = [];
+  const writes: Array<{ key: FieldKey; field: string; value: string }> = [];
   for (const [flag, key] of SETTABLE) {
     const value = flags[flag];
     if (value === undefined) continue;
@@ -57,7 +57,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
         lines: [`issues set: \`${value}\` is not a valid ${field}.`, `  Valid: ${bothForms(choices)}`],
       });
     }
-    writes.push({ field, value: chosen.name });
+    writes.push({ key, field, value: chosen.name });
   }
 
   // `set --priority` writes the bands `written_by` gives it — every band, today.
@@ -102,12 +102,25 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   // precisely the one about to be refused: the just-in-time groomer who has one item in
   // context and has never seen the queue.
   if (typeof priority === 'string') {
-    // What the band print reads, and therefore what its scan selects. Every entry is
-    // load-bearing: the ordering field filters the band, `repository` and `number` build the
-    // label and address the rationale read, `title` is printed beside it.
-    const scanned = await located.items({ fields: [priorityField], content: [...ITEM_CONTENT_FIELDS] });
-    if (!scanned.ok) return failLoud({ log, message: scanned.message, item: itemText });
-    await printBand({ context, items: scanned.items, band: priority, exclude: located.item.id });
+    // ONE SEARCH REQUEST, NO BOARD SCAN (plan step 4.5). With the ordering field on the issue
+    // the band is a search filter — `field.priority:"P1"` scoped to the board — where it used
+    // to be the whole board filtered client-side: 7 pages at 2 points each, 14 GraphQL points
+    // for one printed band (measured 2026-09-16). The reply is re-asserted below.
+    const searched = bandSearchText(schema, priority);
+    const occupants = await searchIssues({ context, q: searched });
+    if (!occupants.ok) return failLoud({ log, message: occupants.message, item: itemText });
+    // The search is re-asserted against what came back, and an unsound band stops the run
+    // BEFORE any write: a groomer ranking into a band that is really the whole board has
+    // been given a licence, and the write that follows would record that ranking.
+    const printed = await printBand({
+      context,
+      items: occupants.items,
+      band: priority,
+      field: orderingField(schema).name,
+      exclude: issue.label,
+      searched,
+    });
+    if (!printed.ok) return failLoud({ log, message: printed.message, item: itemText });
 
     if (rationale === undefined || rationale.trim().length === 0) {
       return refuse({
@@ -133,16 +146,12 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   }
 
   const written: string[] = [];
+  const target = { itemId: String(located.item.id), issueId: located.issueId };
   for (const write of [
     ...writes,
-    ...(typeof priority === 'string' ? [{ field: priorityField, value: priority }] : []),
+    ...(typeof priority === 'string' ? [{ key: 'priority' as const, field: priorityField, value: priority }] : []),
   ]) {
-    const landed = await setField({
-      context,
-      itemId: String(located.item.id),
-      field: write.field,
-      value: write.value,
-    });
+    const landed = await writeField({ context, target, key: write.key, value: write.value });
     if (!landed.ok) return failLoud({ log, message: landed.message, item: itemText, written });
     log(`${issue.label}: ${write.field} = ${write.value}`);
     written.push(`${issue.label}: ${write.field} = ${write.value}`);
