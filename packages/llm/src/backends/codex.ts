@@ -30,19 +30,23 @@
  * package change or a documented residual").
  *
  * Second issue, found while measuring decisions.md D5's ceilings (Phase 2's
- * probes, `LLM_PROBE=1`): `approvalPolicy: 'never'` does not, by itself,
- * make an *external* MCP server's tool call (`tooling.mcp`) succeed without
- * a human. The app-server gates it through the generic
- * `mcpServer/elicitation/request` RPC, tagged `_meta.codex_approval_kind:
- * 'mcp_tool_call'` — undocumented in the generated protocol types, found by
- * inspecting the app-server's raw JSON-RPC traffic directly. `run()`'s
- * handler for that method used to decline unconditionally (correct for a
- * genuine elicitation, where there is no human to ask), which auto-failed
- * every `tooling.mcp` tool call with "MCP tool call requires approval, but
- * approval policy is never" — invisible to a caller using only
- * `tooling.tools`' `dynamicTools` route, since that one is answered via
- * `item/tool/call` directly and never reaches this gate. Fixed by accepting
- * when that `_meta` tag is present; see the handler's own comment.
+ * probes, `LLM_PROBE=1`): a tool call to an *external* MCP server
+ * (`tooling.mcp`) is gated behind approval, and the runtime RFC's literal
+ * `approvalPolicy: 'never'` does not open that gate — it slams it. Measured
+ * on the raw JSON-RPC protocol against codex-cli 0.153.4: under `'never'`
+ * the app-server asks nobody and hands the model the tool result "MCP tool
+ * call requires approval, but approval policy is never", so every
+ * `tooling.mcp` call fails and no client handler can intervene. Under
+ * `'on-request'` the same call arrives as a generic
+ * `mcpServer/elicitation/request` tagged `_meta.codex_approval_kind:
+ * 'mcp_tool_call'` (undocumented in the generated protocol types, found by
+ * inspecting that traffic), which `run()` accepts on the spot — and the
+ * result comes back intact. Both changes are therefore one fix:
+ * `buildThreadParams` sends `'on-request'`, and `run()` answers every
+ * approval-shaped request itself — handed MCP tools accepted, exec and
+ * apply-patch declined — so nothing waits on a human and nothing escalates.
+ * `tooling.tools`' `dynamicTools` route was never affected either way: it
+ * arrives as `item/tool/call` and never passes through approval.
  */
 import { toCodex } from '../effort.js';
 import { classifyError } from '../errors.js';
@@ -123,16 +127,28 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
     model: args.model,
     config,
     dynamicTools: toDynamicTools(tooling.tools),
-    // Runtime RFC §20: "nothing may wait on an interactive approval ...
-    // approval policy `never` on Codex" — true for every session this
-    // package starts, not only bare mode: the package's tool handlers run
-    // in-process and answer on the spot (`item/tool/call`), so there is
-    // never a human to ask. `'never'` is a member of the generated
-    // `AskForApproval` union (codex-cli 0.153.4). The deny handlers
-    // registered in `run()` below are the backstop for any approval-shaped
-    // request this policy does not itself prevent (e.g. an MCP server's own
-    // elicitation, which `approvalPolicy` does not govern).
-    approvalPolicy: 'never',
+    // Runtime RFC §20 asks that "nothing may wait on an interactive
+    // approval", and names `approvalPolicy: 'never'` as the way to get it on
+    // Codex. That literal setting cannot be used here, measured against
+    // codex-cli 0.153.4: under `'never'` a tool call to a server handed
+    // through `tooling.mcp` is refused by the app-server itself, with the
+    // text "MCP tool call requires approval, but approval policy is never"
+    // returned to the model as the tool's result — and the client is never
+    // asked, so no handler can rescue it. Driving the raw JSON-RPC protocol
+    // both ways settles it: `'never'` produces zero client requests and that
+    // refusal; `'on-request'` produces one `mcpServer/elicitation/request`
+    // per call, which the handler in `run()` below accepts on the spot, and
+    // the tool result comes back intact. (`tooling.tools`' `dynamicTools`
+    // route is unaffected either way — it arrives as `item/tool/call` and
+    // never passes through approval at all.)
+    //
+    // So the RFC's *requirement* is met by the handlers, not by the policy:
+    // every approval-shaped request this package can receive is answered
+    // immediately and programmatically — handed MCP tools accepted, exec and
+    // apply-patch declined — and nothing ever waits on a human. Escalation
+    // beyond the sandbox is refused by those handlers rather than by the
+    // policy string.
+    approvalPolicy: 'on-request',
   };
 
   if (!builtin) {
@@ -261,14 +277,16 @@ export async function* run(
     queue.finish();
   }
 
-  // Runtime RFC §20: "nothing may wait on an interactive approval" — Codex's
-  // `approvalPolicy: 'never'` (set in `buildThreadParams`) is meant to
-  // prevent these from firing at all, but a request-shaped message this
-  // package does not answer would otherwise fall through the transport's own
-  // generic `-32601` (method not found), which is a protocol-level error the
-  // app-server is not guaranteed to treat as "carry on" rather than "abort
-  // the turn". Answer each with its own well-formed deny instead. None of
-  // these ever reach `queue` — a denial is not a turn event.
+  // Runtime RFC §20: "nothing may wait on an interactive approval". Under
+  // `approvalPolicy: 'on-request'` (see `buildThreadParams` for why the
+  // literal `'never'` is unusable) these are the requests that carry an
+  // escalation past the sandbox, and this package refuses every one of them
+  // on the spot — that refusal, not the policy string, is the fence. A
+  // request-shaped message left unanswered would fall through the
+  // transport's generic `-32601` (method not found), a protocol-level error
+  // the app-server is not guaranteed to treat as "carry on" rather than
+  // "abort the turn", so each gets its own well-formed deny. None of these
+  // ever reach `queue` — a denial is not a turn event.
   t.onRequest('item/commandExecution/requestApproval', (_params, id) => {
     t.respond(id, { decision: 'decline' });
   });
@@ -278,14 +296,14 @@ export async function* run(
   t.onRequest('applyPatchApproval', (_params, id) => {
     t.respond(id, {
       decision: {
-        denied: { rejection: 'auto-denied: no interactive approvals (approvalPolicy: never)' },
+        denied: { rejection: 'auto-denied: this session answers approvals programmatically and grants no escalation' },
       },
     });
   });
   t.onRequest('execCommandApproval', (_params, id) => {
     t.respond(id, {
       decision: {
-        denied: { rejection: 'auto-denied: no interactive approvals (approvalPolicy: never)' },
+        denied: { rejection: 'auto-denied: this session answers approvals programmatically and grants no escalation' },
       },
     });
   });
@@ -301,15 +319,14 @@ export async function* run(
     // behind approval (as opposed to a `dynamicTools` call, which arrives
     // as `item/tool/call` and is answered by this package directly, never
     // going through this gate at all). Found empirically by logging the
-    // app-server's raw JSON-RPC traffic against a real `mcp_servers` config
-    // under `approvalPolicy: 'never'`: the request carries `_meta:
-    // { codex_approval_kind: 'mcp_tool_call', ... }`, absent from the
-    // generated protocol types. `approvalPolicy: 'never'` does not close
-    // this gate — every external MCP tool call still asks here, and the
-    // previous unconditional decline auto-failed every one of them with
-    // "MCP tool call requires approval, but approval policy is never",
-    // which is why `tooling.mcp`'s MCP-server route never produced a usable
-    // result through this package before this fix (`tooling.tools`'
+    // app-server's raw JSON-RPC traffic against a real `mcp_servers` config:
+    // the request carries `_meta: { codex_approval_kind: 'mcp_tool_call',
+    // ... }`, absent from the generated protocol types. It arrives only
+    // under `approvalPolicy: 'on-request'` (see `buildThreadParams` for the
+    // measurement); under `'never'` the app-server refuses the call itself
+    // and this handler is never reached, so `tooling.mcp`'s MCP-server route
+    // produced no usable result through this package until the policy and
+    // this handler were fixed together (`tooling.tools`'
     // `dynamicTools` route was unaffected, since it never reaches this
     // handler). Accept it, the same way `item/tool/call`'s in-process
     // handler always answers immediately with no human involved (runtime

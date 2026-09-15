@@ -201,7 +201,7 @@ describe('run() against the app-server protocol', () => {
     expect(transport.requests[1]?.method).toBe('thread/start');
     expect(transport.requests[1]).toMatchObject({
       method: 'thread/start',
-      params: { approvalPolicy: 'never' },
+      params: { approvalPolicy: 'on-request' },
     });
     expect(transport.requests[2]).toMatchObject({
       method: 'turn/start',
@@ -702,7 +702,12 @@ describe('run() against the app-server protocol', () => {
     expect(events[events.length - 1]).toMatchObject({ kind: 'done' });
   });
 
-  it('sets approvalPolicy: never on thread/start, and denies every approval/elicitation/input request with a well-formed response rather than a generic protocol error', async () => {
+  // `on-request`, not `never`: under `never` the app-server refuses a
+  // `tooling.mcp` tool call outright ("MCP tool call requires approval, but
+  // approval policy is never") without ever asking the client, so no handler
+  // can rescue it. The fence is these handlers, which decline every
+  // escalation on the spot — never a human, never a wait.
+  it('sets approvalPolicy: on-request on thread/start, and denies every approval/elicitation/input request with a well-formed response rather than a generic protocol error', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
 
@@ -714,7 +719,7 @@ describe('run() against the app-server protocol', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(transport.requests.find((r) => r.method === 'thread/start')?.params).toMatchObject({
-      approvalPolicy: 'never',
+      approvalPolicy: 'on-request',
     });
 
     transport.emitRequest('item/commandExecution/requestApproval', {}, 10);
@@ -731,7 +736,7 @@ describe('run() against the app-server protocol', () => {
     const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
     expect(byId.get(10)).toMatchObject({ result: { decision: 'decline' } });
     expect(byId.get(11)).toMatchObject({ result: { decision: 'decline' } });
-    const deniedRejection = 'auto-denied: no interactive approvals (approvalPolicy: never)';
+    const deniedRejection = 'auto-denied: this session answers approvals programmatically and grants no escalation';
     expect(byId.get(12)).toMatchObject({
       result: { decision: { denied: { rejection: deniedRejection } } },
     });
@@ -749,9 +754,10 @@ describe('run() against the app-server protocol', () => {
     // genuine MCP elicitation (declined — no human to ask), and — tagged
     // via this `_meta` field, undocumented in the generated protocol types
     // and found by inspecting the app-server's raw JSON-RPC traffic — its
-    // own gate on an *external* MCP server's tool call. `approvalPolicy:
-    // 'never'` does not close that second gate; declining it (this
-    // handler's previous, blanket behaviour) auto-failed every
+    // own gate on an *external* MCP server's tool call. That second gate is
+    // only reachable under `approvalPolicy: 'on-request'` — under `'never'`
+    // the app-server refuses the call itself and never asks — and declining
+    // it (this handler's previous, blanket behaviour) auto-failed every
     // `tooling.mcp` tool call with "MCP tool call requires approval, but
     // approval policy is never", which never happened for `tooling.tools`'
     // `dynamicTools` route since that one is answered via `item/tool/call`
