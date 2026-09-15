@@ -52,6 +52,25 @@ describe('buildOptions', () => {
     expect(options['settings']).toBeUndefined();
   });
 
+  it('replaces the systemPrompt in bare mode instead of leaving it unset (which defaults to the whole claude_code preset)', () => {
+    const options = buildOptions(baseArgs({ tooling: { builtin: false } }));
+    expect(options['systemPrompt']).toBe('');
+  });
+
+  it('leaves systemPrompt unset when builtin defaults to true', () => {
+    expect(buildOptions(baseArgs())['systemPrompt']).toBeUndefined();
+  });
+
+  it('lets vendorOptions.claude.systemPrompt opt back into the preset even in bare mode', () => {
+    const options = buildOptions(
+      baseArgs({
+        tooling: { builtin: false },
+        vendorOptions: { claude: { systemPrompt: { type: 'preset', preset: 'claude_code' } } },
+      }),
+    );
+    expect(options['systemPrompt']).toEqual({ type: 'preset', preset: 'claude_code' });
+  });
+
   it('spreads process.env then vendorOptions.env, since the SDK replaces rather than merges', () => {
     const options = buildOptions(baseArgs({ vendorOptions: { env: { FOO: 'bar' } } }));
     const env = options['env'] as Record<string, string | undefined>;

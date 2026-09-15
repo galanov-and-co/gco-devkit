@@ -16,6 +16,12 @@ This is a **tooling library**, not a runtime library (`portfolio/rules/packages/
 depends on Node built-ins and never runs in a Cloudflare Worker or on Hermes.
 **Requires Node >= 22.**
 
+**Known residual:** `@anthropic-ai/claude-agent-sdk`'s own `package.json` declares `peerDependencies`
+this package does not (`zod: ^4.0.0`, `@anthropic-ai/sdk: >=0.93.0`); the workspace currently resolves
+`zod@3.25.76`, outside that range. Undeclared rather than fixed because `backends/claude.ts` never
+imports `zod` itself (see that file's module doc comment) and bumping the workspace's shared `zod`
+resolution is a cross-package change outside this phase's scope — see `src/backends/claude.ts`.
+
 ## Prerequisites
 
 `prompt()` spawns the vendor's own CLI, so both must already be authenticated on the machine

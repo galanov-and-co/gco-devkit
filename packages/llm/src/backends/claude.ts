@@ -42,6 +42,14 @@
  *     so it still applies with `settingSources: []`; without it, claude.ai
  *     connectors are auto-fetched by default regardless of `settingSources`,
  *     which is why the phase-2 probe saw them attached in bare mode.
+ *   - `options.systemPrompt = ''` — none of the above touches the system
+ *     prompt: left unset, the SDK still renders the entire `claude_code`
+ *     preset (`Options.systemPrompt`'s own doc comment documents that preset
+ *     as the default), which is instruction text `builtin: false` promises
+ *     not to inject. Replaced outright rather than trimmed with
+ *     `excludeDynamicSections` — that option only relocates the stripped
+ *     text into the first user message, per its own doc comment, so it
+ *     still reaches the model.
  * - `options.env` — spread `process.env` then the caller's `vendorOptions`,
  *   since the SDK replaces rather than merges (`Options.env` doc comment).
  * - `options.resume` ← `args.resumeId`.
@@ -62,6 +70,19 @@
  * and `CallToolRequest` are answered by hand, passing `inputSchema` straight
  * through — no cast, no conversion — exactly the shape the wire protocol
  * wants (`ToolSchema.inputSchema` in `@modelcontextprotocol/sdk@1.30.0`).
+ *
+ * Documented residual: the installed SDK's own `package.json` declares
+ * `peerDependencies` this package's `package.json` does not — `zod: ^4.0.0`
+ * and `@anthropic-ai/sdk: >=0.93.0` (`@modelcontextprotocol/sdk` is already
+ * covered, `^1.30.0` here against the SDK's `^1.29.0`). The workspace
+ * currently resolves `zod@3.25.76`, outside that peer's range. Not declared
+ * here rather than fixed, because the fix (bumping the workspace's `zod`
+ * resolution to satisfy `^4`) is a cross-package change this phase's scope
+ * does not cover and could affect other consumers of the same catalog
+ * entry; and because this file never imports `zod` itself — the module doc
+ * comment above is exactly why (bypassing `tool()`/`createSdkMcpServer`
+ * avoids every zod-shaped code path). If a future change starts calling
+ * into a zod-shaped SDK surface, resolve the peer range first.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -192,6 +213,19 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
     options['settingSources'] = [];
     options['strictMcpConfig'] = true;
     options['settings'] = { disableClaudeAiConnectors: true };
+    // `tools: []` only removes the *built-in* tools; it does nothing to
+    // `systemPrompt`, which the SDK defaults to the entire `claude_code`
+    // preset when the option is left unset (`Options.systemPrompt`'s own doc
+    // comment: `{ type: 'preset', preset: 'claude_code' }`). That preset is
+    // itself instruction text the adapter never passed — exactly what
+    // `builtin: false` promises not to inject (RFC §18, §20) and what the
+    // runtime RFC §32 Phase 0 check tests for. `excludeDynamicSections` does
+    // not fix this: its own doc comment says the stripped content is
+    // "re-injected as the first user message", so the text still reaches the
+    // model, just relocated — not a removal. Replace the preset outright; a
+    // caller that wants it back opts back in via `vendorOptions.claude.systemPrompt`
+    // (spread last, below), the same escape hatch as everything else here.
+    options['systemPrompt'] = '';
   }
   if (args.resumeId) {
     options['resume'] = args.resumeId;
