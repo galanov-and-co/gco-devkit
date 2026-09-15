@@ -28,6 +28,21 @@
  * caller (or a later probe-informed change) to supply; probe (a) is the
  * empirical check the runtime RFC §20 already calls for ("a gap is a
  * package change or a documented residual").
+ *
+ * Second issue, found while measuring decisions.md D5's ceilings (Phase 2's
+ * probes, `LLM_PROBE=1`): `approvalPolicy: 'never'` does not, by itself,
+ * make an *external* MCP server's tool call (`tooling.mcp`) succeed without
+ * a human. The app-server gates it through the generic
+ * `mcpServer/elicitation/request` RPC, tagged `_meta.codex_approval_kind:
+ * 'mcp_tool_call'` — undocumented in the generated protocol types, found by
+ * inspecting the app-server's raw JSON-RPC traffic directly. `run()`'s
+ * handler for that method used to decline unconditionally (correct for a
+ * genuine elicitation, where there is no human to ask), which auto-failed
+ * every `tooling.mcp` tool call with "MCP tool call requires approval, but
+ * approval policy is never" — invisible to a caller using only
+ * `tooling.tools`' `dynamicTools` route, since that one is answered via
+ * `item/tool/call` directly and never reaches this gate. Fixed by accepting
+ * when that `_meta` tag is present; see the handler's own comment.
  */
 import { toCodex } from '../effort.js';
 import { classifyError } from '../errors.js';
@@ -280,7 +295,32 @@ export async function* run(
     // 0.153.4's app-server protocol).
     t.respond(id, { answers: {} });
   });
-  t.onRequest('mcpServer/elicitation/request', (_params, id) => {
+  t.onRequest('mcpServer/elicitation/request', (rawParams, id) => {
+    // Codex overloads this generic MCP-elicitation RPC for a second,
+    // undocumented purpose: gating an *external* MCP server's tool call
+    // behind approval (as opposed to a `dynamicTools` call, which arrives
+    // as `item/tool/call` and is answered by this package directly, never
+    // going through this gate at all). Found empirically by logging the
+    // app-server's raw JSON-RPC traffic against a real `mcp_servers` config
+    // under `approvalPolicy: 'never'`: the request carries `_meta:
+    // { codex_approval_kind: 'mcp_tool_call', ... }`, absent from the
+    // generated protocol types. `approvalPolicy: 'never'` does not close
+    // this gate — every external MCP tool call still asks here, and the
+    // previous unconditional decline auto-failed every one of them with
+    // "MCP tool call requires approval, but approval policy is never",
+    // which is why `tooling.mcp`'s MCP-server route never produced a usable
+    // result through this package before this fix (`tooling.tools`'
+    // `dynamicTools` route was unaffected, since it never reaches this
+    // handler). Accept it, the same way `item/tool/call`'s in-process
+    // handler always answers immediately with no human involved (runtime
+    // RFC §20: "nothing may wait on an interactive approval").
+    const params = rawParams as { _meta?: { codex_approval_kind?: string } };
+    if (params._meta?.codex_approval_kind === 'mcp_tool_call') {
+      t.respond(id, { action: 'accept', content: null, _meta: null });
+      return;
+    }
+    // A genuine MCP elicitation (a tool asking the model/user a follow-up
+    // question mid-call) — no human to ask, decline as before.
     t.respond(id, { action: 'decline', content: null, _meta: null });
   });
 

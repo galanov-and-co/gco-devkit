@@ -744,6 +744,42 @@ describe('run() against the app-server protocol', () => {
     expect(events.some((e) => (e as { kind: string }).kind === 'tool_call')).toBe(false);
   });
 
+  it('accepts an mcpServer/elicitation/request tagged _meta.codex_approval_kind: mcp_tool_call, instead of declining it like a genuine elicitation', async () => {
+    // Codex overloads this one RPC method for two different purposes: a
+    // genuine MCP elicitation (declined — no human to ask), and — tagged
+    // via this `_meta` field, undocumented in the generated protocol types
+    // and found by inspecting the app-server's raw JSON-RPC traffic — its
+    // own gate on an *external* MCP server's tool call. `approvalPolicy:
+    // 'never'` does not close that second gate; declining it (this
+    // handler's previous, blanket behaviour) auto-failed every
+    // `tooling.mcp` tool call with "MCP tool call requires approval, but
+    // approval policy is never", which never happened for `tooling.tools`'
+    // `dynamicTools` route since that one is answered via `item/tool/call`
+    // and never reaches this handler at all.
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitRequest(
+      'mcpServer/elicitation/request',
+      { _meta: { codex_approval_kind: 'mcp_tool_call' } },
+      20,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
+    expect(byId.get(20)).toMatchObject({ result: { action: 'accept' } });
+  });
+
   it('ends with error, classified, when initialize itself rejects', async () => {
     const transport = new FakeTransport();
     transport.rejectMethod = 'initialize';
