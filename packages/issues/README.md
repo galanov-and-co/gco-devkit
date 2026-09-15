@@ -32,7 +32,7 @@ pnpm exec issues install-scripts
 
 | Verb | What it does |
 |---|---|
-| `capture --repo <name> --title <t> [--body <b>] [--type Task\|Bug\|Feature] [--force]` | Dedupes against open issues, creates the issue with `needs-triage`, and adds it to the board at `Status=Inbox`. It leaves Priority and Effort empty. |
+| `capture --repo <name> --title <t> [--body <b>] [--type <issue type>] [--force]` | Dedupes against open issues, creates the issue with `needs-triage`, and adds it to the board at `Status=Inbox`. It leaves Priority and Effort empty. |
 | `capture … --priority <P0..P3> --incident` | The incident exception: sets the band at capture. `--priority` without `--incident` is refused, and so is `--incident` on its own. |
 | `set --issue <ref> [--priority <band> --rationale <r>] [--effort <size>]` | Grooms an issue. `--priority` prints the target band first and needs a rationale citing a peer. It stamps `Groomed`, removes `needs-triage` and posts the rationale. |
 | `park --issue <ref> --rationale <r>` | Stamps `Groomed`, then moves the issue to `Status=Watch`. |
@@ -43,9 +43,15 @@ pnpm exec issues install-scripts
 | `log --issue <ref> --message <m>` | Posts a phase-boundary comment. It fails soft: a network failure warns and exits `0`. |
 | `add --issue <ref>` | Puts an existing issue on the board at `Inbox`, or seeds a missing status. |
 | `link --issue <ref> --parent <ref>` | Makes the issue a sub-issue of the parent. It never re-homes a child that already has a parent. |
+| `list --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]` | Lists the items carrying every named role and none of the `--not` roles, in canonical order (default limit 20), through `query()`. |
 | `install-scripts [--check]` | Writes the script block, as described in Install. |
 
 `<ref>` is `owner/repo#N`, `repo#N` or an issue URL.
+
+An option-valued flag (`--priority`, `--effort`, `--type`) takes the option's key or its display name,
+in any case: `--effort xs`, `--effort XS` and `--effort Xs` write the same option. A value that is
+neither is refused, and the refusal lists every valid option in both forms, e.g. `XS (xs), S (s), M
+(m), L (l)`. `set` refuses `--status`: only `start`, `ready` and `park` write `Status`.
 
 **Exit codes:**
 
@@ -81,12 +87,79 @@ variables. Every query selects `rateLimit { cost remaining }`. A mutation cannot
 
 - **Field and option IDs:** resolved once per process, in the same request as the verb's first read.
   There is no cache.
-- **Board scans:** used only by `set --priority` and `ready --all`. A scan refuses to start below 100
-  remaining points.
+- **Board scans:** used by `set --priority`, and by `query()` (so `ready --all` and `list`) when a
+  filter or the canonical sort touches a project field. A scan refuses to start below 100 remaining
+  points.
+- **Search:** `query()` answers from one Search request instead when every filter is an organization
+  issue field or a label.
 - **Batching:** `ready --all` sends its promotions as aliased mutations, 50 to a request.
 
 `BUDGETS` in `src/budgets.ts` declares each verb's call ceiling per pool (`graphql`, `search`, `cli`),
 and the test suite fails any verb that exceeds it.
+
+## The issue schema
+
+`issue-schema.yaml`, shipped in the package, declares the work store: the organization and project,
+every field and its options, the issue types and the labels. `issue-schema.schema.json` constrains
+it, and `loadSchema()` validates against that and against the package's own code:
+
+- Every entry carries a `key`, derived from `name` (lowercase, each run of other characters becomes
+  `-`, so `In Progress` is `in-progress` and `autorelease: pending` is `autorelease-pending`) unless
+  the file overrides it. Code, `roles` lookups and `query()` use keys; `name` is GitHub's display
+  string and what is matched against the live store.
+- `roles` say what an entry means to a consumer: `entry-state`, `startable`, `post-promotion`,
+  `terminal`, `ordering`, `grooming`, `grooming-gate`, `human-gated`, `pr-check-exempt`.
+- `written_by`, `applied_by` and `removed_by` name who writes an entry: a verb with its flags,
+  `hand` or `github`. The loader refuses a writer this package does not implement.
+- The loader also refuses a file that drops a key the code reads, or whose `Status` no longer
+  singles out the state each verb seeds, accepts or writes.
+
+No verb holds a display string: `ready` refuses to write over any option carrying
+`post-promotion`, `start` accepts the `startable` option, and each writes the option its
+`written_by` names.
+
+## Schema verbs
+
+`schema verify` and `schema apply` are maintenance and CI commands. Run them as
+`pnpm exec issues schema …`; they get no `issues:*` script. Both read the live store with one
+request per surface: the organization's issue fields and issue types, the project's fields and
+options, and the labels and bot configuration files (`.github/dependabot.yml`, `renovate.json`,
+`.github/renovate.json`, the release-please config) of every repository GitHub does not mark
+archived. Reading a bot configuration needs Contents read on every repository. A listing that comes
+back truncated is refused rather than diffed.
+
+- `--schema <path>` verifies or applies that file instead of the bundled one.
+- `schema verify --pending <base-ref>` reads the base's schema with `git show <base-ref>:./<file>`,
+  run in the directory of the file being verified, so pair it with a `--schema` path inside the
+  repository. It tolerates exactly the fields, options, issue types and labels the file adds relative
+  to the base, matched by key. A removal, a rename or any other change is still drift.
+
+`schema verify` reports these findings, each naming what the schema says and what the store has:
+
+| Finding | Meaning |
+|---|---|
+| `unresolved` | A declared field, issue type or project field does not exist |
+| `option_missing` / `option_extra` | A `verify: exact` field lacks a declared option, or carries an undeclared one |
+| `label_missing` | A declared label is absent from a repository in scope |
+| `undeclared_project_field` / `undeclared_issue_field` | A custom field nothing declares |
+| `bot_label_missing` | A label a bot configuration names does not exist in that repository |
+
+A label nothing declares is not a finding.
+
+`schema apply` is a dry run unless `--apply` is passed. It creates only a missing declared label and
+a missing organization issue field, with its options. It never renames, deletes or reorders
+anything. An undeclared object, an extra option, a missing project field or issue type, and a
+missing bot-named label are reported and left alone. **An option add is refused on both surfaces**,
+a missing option on an existing issue field or on `Status`. The only mutations replace the whole
+option list, and on the project that replacement cleared every item's value
+(galanov-and-co/gco-portfolio#36). The report names the field and the option; add it by hand.
+
+| Command | `0` | `1` | `2` |
+|---|---|---|---|
+| `schema verify` | the store matches | drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated |
+| `schema verify --pending <ref>` | nothing is absent except what the file adds | any other drift | as above |
+| `schema apply` | the plan was printed | — | as above |
+| `schema apply --apply` | every planned creation landed, or there was nothing to do | nothing was creatable and a refused option add remains | as above, or a creation failed (the report says what landed; a re-run skips what exists) |
 
 ## Library
 
@@ -106,3 +179,27 @@ const same = await main({ argv: ['start', '--issue', 'gco-wiki#12'], gh: myGhRun
 
 `parseArgs(argv).flags` gives a verb its flags from a command line. `runCli` is `main` that also sets
 `process.exitCode`. The test suite never spawns `gh`.
+
+`loadSchema()`, `diffSchema(spec, live)` and `query()` are the contract the agent hub imports.
+`diffSchema` is pure and judges only the surfaces it is given, so a caller that read project and
+issue fields and no labels gets no label findings.
+
+```ts
+import { createVerbContext, diffSchema, loadSchema, query } from '@galanov-and-co/issues';
+
+const context = createVerbContext({ gh: myGhRunner });
+const picked = await query({ context, role: 'startable', not: { role: 'human-gated' }, sort: 'canonical', limit: 5 });
+if (picked.ok) console.log(picked.read, picked.matched, picked.items);
+```
+
+`query()` takes roles, never display strings:
+
+- **What a role selects.** A role on an option selects items whose field holds that option. A role
+  on a field selects items where the field has any value. A role on a label selects issues carrying
+  it. A role on several entries matches any of them.
+- **Combining roles.** Every `role` must hold, and no `not` role may. A `not` role that no entry
+  carries excludes nothing; a `role` that no entry carries is refused.
+- **Order.** `sort: 'canonical'` orders by the `ordering` field's options, first option first. Next
+  comes the time at the current `Status` (board reads only), then the issue number.
+- **The read.** Filters and a sort that touch only issue fields and labels are one Search request,
+  scoped to the project. Anything on the project reads the board.
