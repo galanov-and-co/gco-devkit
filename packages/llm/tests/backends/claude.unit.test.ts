@@ -52,9 +52,19 @@ describe('buildOptions', () => {
     expect(options['settings']).toBeUndefined();
   });
 
-  it('replaces the systemPrompt in bare mode instead of leaving it unset (which defaults to the whole claude_code preset)', () => {
+  it('replaces the systemPrompt in bare mode with a non-empty custom prompt, instead of leaving it unset (which defaults to the whole claude_code preset)', () => {
     const options = buildOptions(baseArgs({ tooling: { builtin: false } }));
-    expect(options['systemPrompt']).toBe('');
+    // A plain '' is *not* a valid replacement here: the installed SDK's own
+    // option normalisation (sdk.mjs) treats systemPrompt === undefined and
+    // systemPrompt === '' identically (`s === void 0` and `typeof s ===
+    // 'string'` both land on `p = ''`), so an empty string is
+    // observationally a no-op against leaving the option unset entirely —
+    // only a non-empty `{ type: 'custom', prompt }` takes a different branch
+    // (`p = s.prompt`). This test pins the shape that actually replaces the
+    // preset, not merely a falsy value.
+    const systemPrompt = options['systemPrompt'] as { type: string; prompt: string };
+    expect(systemPrompt.type).toBe('custom');
+    expect(systemPrompt.prompt.length).toBeGreaterThan(0);
   });
 
   it('leaves systemPrompt unset when builtin defaults to true', () => {
@@ -205,6 +215,45 @@ describe('mapMessage (via run())', () => {
     const events = [];
     for await (const event of run(baseArgs(), sdk)) events.push(event);
     expect(events[0]).toEqual({ kind: 'init', vendorSessionId: 'abc' });
+  });
+
+  it('omits vendorInit entirely when the system/init message carries none of the SDKSystemMessage fields', async () => {
+    const sdk = fakeSdk([{ type: 'system', subtype: 'init', session_id: 'abc' }]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[0]).not.toHaveProperty('vendorInit');
+  });
+
+  it('carries the SDKSystemMessage fields (tools, mcp_servers, skills, plugins) onto the init event as vendorInit — the structural signal probe (a) asserts instead of asking the model', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'system',
+        subtype: 'init',
+        session_id: 'abc',
+        tools: ['mcp__gco__blob'],
+        mcp_servers: [{ name: 'gco', status: 'connected' }],
+        skills: [],
+        plugins: [],
+        agents: [],
+        cwd: '/repo',
+        permissionMode: 'default',
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[0]).toEqual({
+      kind: 'init',
+      vendorSessionId: 'abc',
+      vendorInit: {
+        tools: ['mcp__gco__blob'],
+        mcp_servers: [{ name: 'gco', status: 'connected' }],
+        skills: [],
+        plugins: [],
+        agents: [],
+        cwd: '/repo',
+        permissionMode: 'default',
+      },
+    });
   });
 
   it('yields text for an assistant text block', async () => {

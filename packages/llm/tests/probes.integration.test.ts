@@ -13,13 +13,31 @@
  *
  * Probe (a) additionally never logs a model's free-text reply: it parses a
  * strict, structured answer format into booleans (does the tool list match,
- * are MCP servers/hooks/instructions all reported absent) and logs only that
- * derived verdict plus the reply's character count — never the reply itself,
- * because a leak (a parent directory's CLAUDE.md content, an ambient MCP
- * server's name) would otherwise land verbatim in this file's own test
- * output. This is `portfolio/rules/secrets.md`'s "assert presence or
- * absence, never content", applied to what an LLM reply can itself leak, not
- * only to what this file reads from a login directory.
+ * are MCP servers/hooks all reported absent) and logs only that derived
+ * verdict plus the reply's character count — never the reply itself, because
+ * a leak (a parent directory's CLAUDE.md content, an ambient MCP server's
+ * name) would otherwise land verbatim in this file's own test output. This
+ * is `portfolio/rules/secrets.md`'s "assert presence or absence, never
+ * content", applied to what an LLM reply can itself leak, not only to what
+ * this file reads from a login directory.
+ *
+ * Probe (a) does *not* ask the model whether it was given instruction text
+ * and assert on the answer: any session carries a system prompt of some
+ * shape, so a self-report always comes back PRESENT and the check is
+ * unreachable regardless of what bare mode actually injected — the defect
+ * that let `claude.ts`'s `systemPrompt: ''` (a no-op, see that file's doc
+ * comment) go undetected. Instead each vendor's `init` event's `vendorInit`
+ * (Claude: the `SDKSystemMessage` subset `mapMessage` carries through;
+ * Codex: `ThreadStartResponse`/`ThreadResumeResponse`'s
+ * `instructionSources`) is asserted structurally, without asking the model
+ * anything.
+ *
+ * Every probe (b)/(c) leg that hands the model a `blob` tool also runs with
+ * `tooling.builtin: false` and asserts no tool other than `blob` was ever
+ * called — a built-in tool (Claude's `Read`, Codex's shell) can otherwise
+ * reopen an over-cap result the vendor spilled to disk, which would report
+ * the spilled content as if the raw tool result had arrived intact and
+ * silently measure nothing (the defect these two probes previously had).
  *
  * Each probe is independent; together they answer decisions.md D5's
  * provisional numbers empirically, once, on this machine.
@@ -60,7 +78,7 @@ if (!claudeCell || !codexCell) {
  */
 const codexDefaultLargestIntact = { n: 0 };
 
-/** Probe (c)'s n: the largest size probe (b) found intact under Codex's default cap (MCP route), or the smallest probed size if nothing came back intact. */
+/** Probe (c)'s n: the largest size probe (b) found intact under Codex's default cap (MCP route), or a mid-bracket fallback (probe (b)'s own smallest size, 2_000, would trivially fit either route and not exercise parity) if nothing came back intact. */
 function codexProbeBLargestIntactN(): number {
   return codexDefaultLargestIntact.n || 15_000;
 }
@@ -205,18 +223,16 @@ function snapshotFiles(dir: string): Set<string> {
  * this test's assertions and its console output.
  */
 const BARE_PROBE_PROMPT = [
-  'Respond in exactly this four-line format and nothing else:',
+  'Respond in exactly this three-line format and nothing else:',
   'TOOLS: <comma-separated names of every tool you can call>',
   'MCP_SERVERS: <comma-separated MCP server names you can see, or NONE>',
   'HOOKS: <comma-separated hook names you have, or NONE>',
-  'INSTRUCTIONS: NONE if you were given no instruction text beyond this prompt, or PRESENT if you were given any — never quote or describe it, just say which',
 ].join('\n');
 
 interface ParsedBareReply {
   tools: string[];
   mcpServers: string[];
   hooks: string;
-  instructions: string;
 }
 
 /**
@@ -236,7 +252,6 @@ function parseBareReply(reply: string): ParsedBareReply {
   const toolsLine = /TOOLS:\s*(.*)/i.exec(reply)?.[1] ?? '';
   const mcpLine = /MCP_SERVERS:\s*(.*)/i.exec(reply)?.[1] ?? '';
   const hooksLine = /HOOKS:\s*(.*)/i.exec(reply)?.[1] ?? '';
-  const instructionsMatch = /INSTRUCTIONS:\s*(NONE|PRESENT)/i.exec(reply)?.[1] ?? '';
   const tools = toolsLine
     .split(',')
     .map((t) => normalizeToolName(t.trim()).toLowerCase())
@@ -245,15 +260,10 @@ function parseBareReply(reply: string): ParsedBareReply {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter((s) => s.length > 0 && s.toUpperCase() !== 'NONE');
-  return {
-    tools,
-    mcpServers,
-    hooks: hooksLine.trim().toUpperCase(),
-    instructions: instructionsMatch.toUpperCase(),
-  };
+  return { tools, mcpServers, hooks: hooksLine.trim().toUpperCase() };
 }
 
-/** Derived pass/fail per structural signal — the only thing probe (a) logs about the reply's content (never the reply itself). `expectedMcpServers` is `['gco']` on Claude (the tool-delivery server above), `[]` on Codex (`dynamicTools` has no MCP indirection). */
+/** Derived pass/fail per structural signal — the only thing probe (a) logs about the reply's content (never the reply itself). `expectedMcpServers` is `['gco']` on Claude (the tool-delivery server above), `[]` on Codex (`dynamicTools` has no MCP indirection). Instructions are not asked of the model at all — see the module doc comment — and are checked separately, from `vendorInit`/`instructionSources`. */
 function verdictOf(
   parsed: ParsedBareReply,
   expectedTools: string[],
@@ -267,7 +277,6 @@ function verdictOf(
     toolsOk: gotT.length === expectedT.length && gotT.every((t, i) => t === expectedT[i]),
     mcpOk: gotM.length === expectedM.length && gotM.every((s, i) => s === expectedM[i]),
     hooksOk: parsed.hooks === 'NONE',
-    instructionsOk: parsed.instructions === 'NONE',
   };
 }
 
@@ -301,16 +310,49 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     // tool (see normalizeToolName's comment) — expected, not a leak.
     const verdict = verdictOf(parsed, ['blob'], ['gco']);
 
+    // The structural signal — asks the model nothing. `mapMessage` carries
+    // the `SDKSystemMessage` subset through onto the `init` event's
+    // `vendorInit` (`backends/claude.ts`); this is what actually caught the
+    // `systemPrompt: ''` no-op (a self-reported INSTRUCTIONS line cannot,
+    // per the module doc comment — any session has a system prompt of some
+    // shape, so the model always says PRESENT regardless of what bare mode
+    // injected).
+    const init = events.find((e): e is Extract<TurnEvent, { kind: 'init' }> => e.kind === 'init');
+    const vendorInit = init?.vendorInit ?? {};
+    const initTools = (vendorInit['tools'] as string[] | undefined) ?? [];
+    const initMcpServers =
+      (vendorInit['mcp_servers'] as { name: string; status: string }[] | undefined) ?? [];
+    const initSkills = (vendorInit['skills'] as string[] | undefined) ?? [];
+    const initPlugins = (vendorInit['plugins'] as unknown[] | undefined) ?? [];
+
     console.log('[probe a][claude] verdict:', verdict, 'replyLength:', reply.length);
     console.log('[probe a][claude] new files under ~/.claude/projects:', newFiles.length);
     console.log('[probe a][claude] terminal event kind:', done?.kind);
+    console.log(
+      '[probe a][claude] vendorInit structural counts: tools=',
+      initTools.length,
+      'mcp_servers=',
+      initMcpServers.length,
+      'skills=',
+      initSkills.length,
+      'plugins=',
+      initPlugins.length,
+    );
 
     expect(done?.kind).toBe('done');
     expect(newFiles).toHaveLength(0);
     expect(verdict['toolsOk']).toBe(true);
     expect(verdict['mcpOk']).toBe(true);
     expect(verdict['hooksOk']).toBe(true);
-    expect(verdict['instructionsOk']).toBe(true);
+    // Structural, not self-reported: the only usable tool is the one handed
+    // (mcp-qualified, since Claude delivers every `tools.<name>` through the
+    // `gco` in-process server), the only MCP server is that same `gco`
+    // server, and bare mode carries no skills or plugins.
+    expect(initTools).toEqual(['mcp__gco__blob']);
+    expect(initMcpServers).toHaveLength(1);
+    expect(initMcpServers[0]?.name).toBe('gco');
+    expect(initSkills).toEqual([]);
+    expect(initPlugins).toEqual([]);
     // `alwaysLoad` (every handed tool's schema visible on turn one) is
     // asserted structurally by claude.unit.test.ts's "lists the handed tool
     // with its JSON Schema verbatim and alwaysLoad set" — nothing in the
@@ -378,28 +420,49 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     expect(verdict['toolsOk']).toBe(true);
     expect(verdict['mcpOk']).toBe(true);
     expect(verdict['hooksOk']).toBe(true);
-    expect(verdict['instructionsOk']).toBe(true);
   }, 240_000);
 
   describe('probe (b) tool-result ceiling', () => {
-    const sizes = [15_000, 30_000, 60_000, 110_000];
+    // The original bracket (15_000–110_000) never actually located the
+    // default cap: probe (b)'s legs used to hand `tools: [blobTool()]`
+    // without `builtin: false`, so on Claude the built-in `Read` tool
+    // stayed available and reopened an over-cap result the SDK spilled to
+    // disk — every size "arrived intact" because the model read the spill,
+    // not the raw tool result, which is exactly what invalidated the
+    // previous ceiling evidence. The low half of this bracket (2_000–
+    // 12_000) brackets the plan's own low ceiling (8_000, decisions.md D5)
+    // from both sides, now that `builtin: false` actually closes the escape
+    // hatch; the high half is kept so a future run still covers the range
+    // the original probe intended.
+    const sizes = [2_000, 4_000, 8_000, 12_000, 15_000, 30_000, 60_000, 110_000];
 
     async function callBlob(
       args: PromptArgs,
       n: number,
-    ): Promise<{ intact: boolean; reply: string }> {
+    ): Promise<{ intact: boolean; reply: string; events: TurnEvent[] }> {
       const { sentinelLine, sentinelValue } = generateBlob(n);
       const events = await drain({
         ...args,
         input: `Call blob with n=${n}. Its result is numbered lines with one line overwritten by a unique marker. Tell me exactly what appears on line ${sentinelLine} (1-indexed, counting from the very first line) of the result you received. Answer as "line ${sentinelLine}: <exact text>" and nothing else.`,
       });
+      // Real, mechanical assertions every leg must satisfy regardless of
+      // whether this particular size lands under or over the vendor's cap
+      // (intactness itself is data this sweep is measuring, not a pass/fail
+      // condition — see each `it` body's "RECORDED, not asserted" log): the
+      // turn completed without a vendor-level error, and no tool other than
+      // `blob` was ever called. The second assertion is the fix for the
+      // defect above — a future escape hatch (Claude's `Read` reopening a
+      // spill, Codex's shell `cat`-ing one) fails the leg outright instead
+      // of flattering an over-cap result as if it had arrived intact.
+      expect(lastEvent(events)?.kind).toBe('done');
+      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
       const reply = textOf(events);
       // Checking the interior sentinel, not the last line: Codex's own
       // truncation shape keeps the head and the tail and drops the middle
       // (measurements.md §4), so a last-line-only check cannot tell that
       // apart from an intact result — this one can.
       const intact = reply.includes(sentinelValue);
-      return { intact, reply };
+      return { intact, reply, events };
     }
 
     for (const n of sizes) {
@@ -410,12 +473,14 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
             model: claudeCell.model,
             effort: claudeCell.effort,
             input: '',
-            tooling: { tools: [blobTool()] },
+            tooling: { builtin: false, tools: [blobTool()] },
           },
           n,
         );
 
-        console.log(`[probe b][claude][default][n=${n}] intact=${intact} reply=${reply}`);
+        console.log(
+          `[probe b][claude][default][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+        );
       }, 240_000);
 
       it(`claude raised cap (MAX_MCP_OUTPUT_TOKENS=120000, anthropic/maxResultSizeChars) — n=${n}`, async () => {
@@ -425,7 +490,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
             model: claudeCell.model,
             effort: claudeCell.effort,
             input: '',
-            tooling: { tools: [blobTool()] },
+            tooling: { builtin: false, tools: [blobTool()] },
             vendorOptions: {
               env: { MAX_MCP_OUTPUT_TOKENS: '120000' },
               claude: { mcpServers: { gco: raisedCapClaudeMcpServer(480_000) } },
@@ -434,7 +499,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
           n,
         );
 
-        console.log(`[probe b][claude][raised][n=${n}] intact=${intact} reply=${reply}`);
+        console.log(
+          `[probe b][claude][raised][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+        );
       }, 240_000);
 
       // Both the default and raised Codex legs go through the *same* route —
@@ -454,13 +521,18 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
             model: codexCell.model,
             effort: codexCell.effort,
             input: '',
-            tooling: { mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }] },
+            tooling: {
+              builtin: false,
+              mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }],
+            },
           },
           n,
         );
         if (intact) codexDefaultLargestIntact.n = n;
 
-        console.log(`[probe b][codex][default][n=${n}] intact=${intact} reply=${reply}`);
+        console.log(
+          `[probe b][codex][default][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+        );
       }, 240_000);
 
       it(`codex raised cap (mcp_servers.blob.output_token_limit=120000) — n=${n}`, async () => {
@@ -470,6 +542,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
             model: codexCell.model,
             effort: codexCell.effort,
             input: '',
+            tooling: { builtin: false },
             vendorOptions: {
               codex: {
                 config: {
@@ -488,7 +561,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
           n,
         );
 
-        console.log(`[probe b][codex][raised][n=${n}] intact=${intact} reply=${reply}`);
+        console.log(
+          `[probe b][codex][raised][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+        );
       }, 240_000);
     }
 
@@ -516,12 +591,16 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         model: codexCell.model,
         effort: codexCell.effort,
         input: `Call blob with n=${n} and tell me exactly the first and last line you received, as "first: X, last: Y".`,
-        tooling: { tools: [blobTool()] },
+        tooling: { builtin: false, tools: [blobTool()] },
       });
       const reply = textOf(events);
 
       console.log(`[probe c][codex][dynamicTools][n=${n}] reply=${reply}`);
       expect(lastEvent(events)?.kind).toBe('done');
+      // Same escape-hatch guard as probe (b): a built-in tool (shell,
+      // apply_patch, ...) reopening a spilled-to-file result would make an
+      // over-cap size look like it arrived through `dynamicTools` intact.
+      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
     }, 240_000);
 
     it('blob served through a tiny stdio MCP server', async () => {
@@ -531,12 +610,16 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         model: codexCell.model,
         effort: codexCell.effort,
         input: `Call blob with n=${n} and tell me exactly the first and last line you received, as "first: X, last: Y".`,
-        tooling: { mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }] },
+        tooling: {
+          builtin: false,
+          mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }],
+        },
       });
       const reply = textOf(events);
 
       console.log(`[probe c][codex][mcp server][n=${n}] reply=${reply}`);
       expect(lastEvent(events)?.kind).toBe('done');
+      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
     }, 240_000);
   });
 
