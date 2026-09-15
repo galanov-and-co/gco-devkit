@@ -18,10 +18,10 @@ depends on Node built-ins and never runs in a Cloudflare Worker or on Hermes.
 
 ## Status
 
-Phase 1 of the wiki context retrieval plan: the vendor-neutral surface only — types, the routing
-table, the effort map, error classification and usage normalisation. `prompt()` is a stub that
-throws `no backend`; Phase 2 adds the two backends (Claude Agent SDK, Codex app-server), tool
-translation, bare mode and resume, and publishes `0.1.0` for real.
+The vendor-neutral surface — types, the routing table, the effort map, error classification and
+usage normalisation — needs no vendor binary and ships first. `prompt()` is a stub that throws
+`no backend` until the two backends (Claude Agent SDK, Codex app-server), tool translation, bare
+mode and resume land.
 
 ## Install
 
@@ -62,7 +62,7 @@ for await (const event of prompt({
 ```ts
 prompt({ provider, model, effort, input, tooling?, resumeId?, vendorOptions? }) → AsyncGenerator<TurnEvent>
 classifyError(e) → { kind: 'transient' | 'limit' | 'fatal', until?: Date, cause }
-models(category) → Cell[]  // sorted by priority ascending, provider attached to each
+models(category) → RoutedCell[]  // sorted by priority ascending, provider attached to each
 ```
 
 ## The category table
@@ -97,13 +97,18 @@ vendors, including `xhigh`, which the table above does not use today.
 ## Errors and usage
 
 `classifyError(e)` sorts a failed turn into `transient` (retry), `limit` (cool the account, with
-`until` when the vendor names a reset time) or `fatal` (no retry). Phase 1 carries no vendor error
-shapes yet — Phase 2 fills those in — so every error falls back through one rule: unrecognised is
-`transient` once, `fatal` if the exact same error is classified again, so a genuinely bad unknown
-error cannot retry forever.
+`until` when the vendor names a reset time) or `fatal` (no retry). It is stateless — the result
+depends only on `e`, so the same error always classifies the same way. No vendor error shapes are
+recognised yet — Phase 2 fills those in — so every error falls back to `transient`; it is the
+caller's own retry budget (up to two more attempts, RFC §20), not this function, that bounds how
+long a genuinely bad but unrecognisable error keeps retrying.
 
 Usage from either vendor normalises into one shape — `{ input, cached, output, model, usd? }` —
-so every AI action in the portfolio reports the same fields. Claude's cache **writes**
-(`cache_creation_input_tokens`) count as input, not as a separate figure; only cache **reads**
-are `cached`. `usd` is left unset here — Codex's price table belongs to the runtime's own
-`policy.yaml`, not this package.
+so every AI action in the portfolio reports the same fields. `input` means **uncached** input,
+cache **writes** included; `cached` is cache **reads**, kept apart. On Claude that is
+`input_tokens + cache_creation_input_tokens` and `cache_read_input_tokens`. On Codex, whose
+`inputTokens` already includes the cached reads (the OpenAI convention, unlike Claude's), it is
+`inputTokens - cachedInputTokens + cacheWriteInputTokens` and `cachedInputTokens` — Phase 2's
+integration probes still need to confirm whether `inputTokens` already includes
+`cacheWriteInputTokens` too, against the real binary. `usd` is left unset here — Codex's price
+table belongs to the runtime's own `policy.yaml`, not this package.

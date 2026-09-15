@@ -74,10 +74,16 @@ export const TABLE = {
  * category is never silently dropped.
  */
 export function models(category: Category): RoutedCell[] {
-  const row = (TABLE as Record<string, Row | undefined>)[category];
-  if (!row) {
+  // `Object.hasOwn` (not `TABLE[category]` truthiness) so a key that only
+  // exists on `Object.prototype` — `'toString'`, `'constructor'`,
+  // `'hasOwnProperty'` — is refused like any other non-row instead of
+  // resolving to that prototype method and slipping past the check.
+  if (!Object.hasOwn(TABLE, category)) {
     throw new Error(`models(): "${String(category)}" is not a row of the routing table`);
   }
+  // Non-null: `noUncheckedIndexedAccess` cannot see that `Object.hasOwn` just
+  // proved this key present; the guard above is what makes it safe.
+  const row = (TABLE as Record<string, Row>)[category]!;
   const cells: RoutedCell[] = [
     { ...row.claude, provider: 'claude' },
     { ...row.codex, provider: 'codex' },

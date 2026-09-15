@@ -86,8 +86,22 @@ describe('routing', () => {
     });
   });
 
-  it('models("nope") is a runtime refusal for a caller that bypasses the type', () => {
-    expect(() => models('nope' as unknown as Category)).toThrow(
+  it('models("nope") is both a type error and a runtime refusal', () => {
+    expect(() => {
+      // @ts-expect-error — not a Category; proves the call site itself does
+      // not compile, not just that a cast-bypassed call throws at runtime.
+      models('nope');
+    }).toThrow(/is not a row of the routing table/);
+  });
+
+  it('refuses "toString" and other Object.prototype keys — they are not real rows', () => {
+    expect(() => models('toString' as unknown as Category)).toThrow(
+      /is not a row of the routing table/,
+    );
+    expect(() => models('constructor' as unknown as Category)).toThrow(
+      /is not a row of the routing table/,
+    );
+    expect(() => models('hasOwnProperty' as unknown as Category)).toThrow(
       /is not a row of the routing table/,
     );
   });

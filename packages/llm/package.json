@@ -31,7 +31,7 @@
     "build": "tsc --project tsconfig.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",

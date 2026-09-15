@@ -35,17 +35,20 @@ export type Category =
   | 'retrieval';
 
 /**
- * A JSON Schema object, structurally compatible with the MCP SDK's
- * `Tool.inputSchema` shape so a caller's zod-derived schema (e.g. the wiki
- * server's) passes straight through without a conversion step here.
+ * A JSON Schema object, hand-written to exactly match the MCP SDK's own
+ * `Tool.inputSchema` shape (`@modelcontextprotocol/sdk@1.30.0`) so a
+ * caller's zod-derived schema (e.g. the wiki server's) passes straight
+ * through, with no cast, in Phase 2's tool translation.
  */
 export interface JsonSchema {
-  type?: string;
+  type: 'object';
+  properties?: Record<string, object>;
+  required?: string[];
   [key: string]: unknown;
 }
 
 /** What a tool handler may return: plain text, or an MCP-style content block. */
-export type ToolResult = string | { content: unknown };
+export type ToolResult = string | { content: { type: string; [key: string]: unknown }[] };
 
 /**
  * A caller-supplied function handed to the model as a callable tool.
@@ -84,7 +87,11 @@ export interface Tooling {
   tools?: Tool[];
 }
 
-/** Vendor-neutral, normalised usage for one prompt. Claude's cache writes count as input (`usage.ts`). */
+/**
+ * Vendor-neutral, normalised usage for one prompt. `input` means **uncached**
+ * input tokens, cache **writes** included — cache **reads** are `cached`,
+ * kept apart, on both vendors (`usage.ts`).
+ */
 export interface Usage {
   input: number;
   cached: number;
