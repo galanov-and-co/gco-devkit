@@ -44,6 +44,14 @@ export const CODE_KEYS = {
   labels: {
     triage: 'needs-triage',
   },
+  issueTypes: {
+    /** What `capture` files when `--type` is not given. */
+    default: 'task',
+  },
+  statusOptions: {
+    /** `ready --issue` warns that promoting a blocked item did not clear its blocker. */
+    blocked: 'blocked',
+  },
 } as const;
 
 export type FieldKey = (typeof CODE_KEYS.fields)[keyof typeof CODE_KEYS.fields];

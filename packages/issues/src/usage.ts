@@ -4,7 +4,7 @@
  * The ITEM VERBS — the commands a person or an agent runs against work items, and exactly
  * the set a consumer repository carries as `issues:*` scripts (plan.md, The Command
  * Surface). `install-scripts` writes one script per entry; `create-gco-app` generates its
- * template block from this list. `list` joins it in Phase 2.
+ * template block from this list. `list` joined it in Phase 2, as the tenth.
  */
 export const ITEM_VERBS = [
   'capture',
@@ -16,6 +16,7 @@ export const ITEM_VERBS = [
   'log',
   'add',
   'link',
+  'list',
 ] as const;
 
 export type ItemVerb = (typeof ITEM_VERBS)[number];
@@ -39,6 +40,7 @@ export const VERB_FLAGS: Record<Verb, readonly string[]> = {
   log: ['issue', 'message'],
   add: ['issue'],
   link: ['issue', 'parent'],
+  list: ['role', 'not', 'limit'],
   'install-scripts': ['check'],
   schema: ['schema', 'pending', 'apply'],
 };
@@ -88,6 +90,7 @@ export const USAGE = [
   '  log              --issue <ref> --message <m>',
   '  add              --issue <ref>',
   '  link             --issue <ref> --parent <ref>',
+  '  list             --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]',
   '  install-scripts  [--check]',
   '  schema verify    [--schema <path>] [--pending <base-ref>]',
   '  schema apply     [--schema <path>] [--apply]',

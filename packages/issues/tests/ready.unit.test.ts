@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { ItemNode } from '../src/board.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
-import { canonicalOrder, PROMOTION_BATCH_SIZE, READY_ALL_DEFAULT_LIMIT } from '../src/verbs/ready.js';
+import { canonicalOrder } from '../src/query.js';
+import { loadSchema } from '../src/schema/load.js';
+import { PROMOTION_BATCH_SIZE, READY_ALL_DEFAULT_LIMIT } from '../src/verbs/ready.js';
 import { normaliseProjectItem } from '../src/board.js';
 import {
   fieldWrites,
@@ -222,7 +224,7 @@ describe('issues ready --all', () => {
     ];
 
     it('orders by band, then longest at status, then number, then repository', () => {
-      const ordered = canonicalOrder(board.map((node) => normaliseProjectItem(node)).filter((item) => item['Groomed']));
+      const ordered = canonicalOrder(loadSchema(), board.map((node) => normaliseProjectItem(node)).filter((item) => item['Groomed']));
       expect(ordered.map((item) => item.id)).toEqual(ORDER);
     });
 

@@ -32,7 +32,7 @@ describe('the canonical block', () => {
   it('is one `pnpm exec issues <verb>` script per item verb, generated from the verb list', () => {
     expect(Object.keys(BLOCK)).toEqual(ITEM_VERBS.map((verb) => `issues:${verb}`));
     expect(BLOCK['issues:capture']).toBe('pnpm exec issues capture');
-    expect(Object.keys(BLOCK)).toHaveLength(9);
+    expect(Object.keys(BLOCK)).toHaveLength(10);
     expect(Object.keys(BLOCK)).not.toContain('issues:install-scripts');
   });
 });
@@ -80,7 +80,7 @@ describe('issues install-scripts', () => {
     const { code, text } = await install();
     expect(code).toBe(EXIT_OK);
     expect(read()).toBe(original);
-    expect(text).toContain('is up to date (9 issues:* scripts)');
+    expect(text).toContain('is up to date (10 issues:* scripts)');
     // The planner's own contract too, which a caller other than this verb relies on.
     expect(planInstall(original)).toEqual({ changes: [], text: original });
   });
@@ -173,7 +173,7 @@ describe('issues install-scripts', () => {
 
   it('plans without touching the disk', () => {
     const planned = planInstall('{"scripts":{}}');
-    expect(planned.changes).toHaveLength(9);
+    expect(planned.changes).toHaveLength(10);
     expect(planned.text).toContain('"issues:link": "pnpm exec issues link"');
   });
 });

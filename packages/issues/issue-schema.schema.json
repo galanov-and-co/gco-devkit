@@ -59,7 +59,7 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^(hand|github|(capture|set|park|reject|ready|start|log|add|link)( --[a-z][a-z0-9-]*)*)$"
+        "pattern": "^(hand|github|(capture|set|park|reject|ready|start|log|add|link|list)( --[a-z][a-z0-9-]*)*)$"
       }
     },
     "verify": { "enum": ["exact", "exists"] },

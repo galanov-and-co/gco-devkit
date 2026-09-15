@@ -26,6 +26,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { VERB_FLAGS } from '../usage.js';
 import { keyOf } from './key.js';
+import { CODE_STATUS_PICKS, describePick, statusPickCandidates } from './vocabulary.js';
 import {
   CODE_KEYS,
   NON_VERB_WRITERS,
@@ -294,8 +295,24 @@ function referenceProblems(schema: IssueSchema): string[] {
     ...Object.values(CODE_KEYS.labels)
       .filter((key) => !labelKeys.has(key))
       .map((key) => `/labels declares no label keyed \`${key}\`, which this package's code reads`),
+    ...Object.values(CODE_KEYS.issueTypes)
+      .filter((key) => !types.has(key))
+      .map((key) => `/issue_types declares no issue type keyed \`${key}\`, which this package's code reads`),
   ];
-  return [...pins, ...code];
+  // The Status picks the verbs write by: each must name exactly one option, or a verb would
+  // seed, accept or write a state the schema does not single out.
+  const picks = fieldKeys.has(CODE_KEYS.fields.status)
+    ? CODE_STATUS_PICKS.flatMap((pick) => {
+        const count = statusPickCandidates(schema, pick).length;
+        return count === 1 ? [] : [`/fields Status: ${describePick(pick)} must pick exactly one option, and picks ${count}`];
+      })
+    : [];
+  const ordering = schema.fields.filter((field) => field.roles.includes('ordering'));
+  const orderingProblems =
+    ordering.length === 1 && ordering[0]?.options !== undefined
+      ? []
+      : [`/fields: the role \`ordering\` must sit on exactly one single-select field, and sits on ${ordering.length}`];
+  return [...pins, ...code, ...picks, ...orderingProblems];
 }
 
 /**

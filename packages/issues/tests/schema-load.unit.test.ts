@@ -181,6 +181,50 @@ describe('a schema that breaks the vocabulary is refused, naming the path', () =
     ).toContain("/labels declares no label keyed `needs-triage`, which this package's code reads");
   });
 
+  it('refuses a schema whose Status no longer singles out the state a verb seeds, accepts or writes', () => {
+    expect(
+      problems((raw) => {
+        rawStatus(raw).options[2]!['roles'] = ['startable'];
+      }),
+    ).toContain('/fields Status: the role `startable` must pick exactly one option, and picks 2');
+    expect(
+      problems((raw) => {
+        rawStatus(raw).options[4]!['written_by'] = ['hand'];
+      }),
+    ).toContain('/fields Status: written_by `park` must pick exactly one option, and picks 0');
+    expect(
+      problems((raw) => {
+        rawStatus(raw).options[0]!['roles'] = [];
+      }),
+    ).toContain('/fields Status: the role `entry-state` must pick exactly one option, and picks 0');
+    expect(
+      problems((raw) => {
+        rawStatus(raw).options[3]!['key'] = 'held';
+      }),
+    ).toContain('/fields Status: the key `blocked` must pick exactly one option, and picks 0');
+  });
+
+  it('refuses a schema with the ordering role on no field, or on a field without options', () => {
+    expect(
+      problems((raw) => {
+        raw.fields[1]!['roles'] = ['grooming'];
+      }),
+    ).toContain('/fields: the role `ordering` must sit on exactly one single-select field, and sits on 0');
+    expect(
+      problems((raw) => {
+        raw.fields[3]!['roles'] = ['grooming-gate', 'ordering'];
+      }),
+    ).toContain('/fields: the role `ordering` must sit on exactly one single-select field, and sits on 2');
+  });
+
+  it('refuses a schema dropping the default issue type capture files', () => {
+    expect(
+      problems((raw) => {
+        raw.issue_types[0]!['key'] = 'chore';
+      }),
+    ).toContain("/issue_types declares no issue type keyed `task`, which this package's code reads");
+  });
+
   it('refuses text that is not YAML, and a path that cannot be read', () => {
     expect(() => parseSchema({ text: 'fields: [', source: 'fixture' })).toThrow(/does not parse as YAML/);
     expect(() => loadSchema({ path: '/nonexistent/issue-schema.yaml' })).toThrow(/could not be read/);

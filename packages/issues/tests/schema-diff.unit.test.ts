@@ -166,14 +166,14 @@ describe('pending mode (D17)', () => {
   it('never tolerates a removal', () => {
     const branch = mutatedSchema((raw) => {
       const status = rawStatus(raw);
-      status.options = status.options.filter((option) => option['key'] !== 'watch');
+      status.options = status.options.filter((option) => option['key'] !== 'done');
       raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
     });
     const findings = diffSchema(branch, cleanLive());
     const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base, branch }) });
     expect(tolerated).toEqual([]);
     expect(drift).toEqual([
-      { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Watch' },
+      { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Done' },
       { kind: 'undeclared_issue_field', name: 'Target date', dataType: 'DATE' },
     ]);
   });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ItemNode } from '../src/board.js';
-import { FIELD_VALUES } from '../src/constants.js';
+import { createVerbContext } from '../src/context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
-import { BOARD_NODES, callsTo, fieldWrites, issueId, makeNode, mutations, run, scanIssueSelection, TRIAGE_LABEL_ID } from './helpers.js';
+import { set } from '../src/verbs/set.js';
+import { BOARD_NODES, callsTo, fieldWrites, issueId, makeGh, makeNode, mutations, run, scanIssueSelection, TRIAGE_LABEL_ID } from './helpers.js';
+import { mutatedSchema } from './schema-fixtures.js';
 
 const issue = ['--issue', 'gco-portfolio#3'];
 
@@ -20,8 +22,53 @@ describe('issues set', () => {
     const { code, text, calls } = await run(['set', ...issue, '--effort', 'XXL']);
     expect(code).toBe(EXIT_REFUSED);
     expect(text).toContain('XXL');
-    expect(text).toContain(FIELD_VALUES.Effort.join(', '));
+    expect(text).toContain('Valid: XS (xs), S (s), M (m), L (l)');
     expect(calls).toEqual([]);
+  });
+
+  it('resolves --effort by key or by display name, in any case, to the identical mutation', async () => {
+    const writes = await Promise.all(
+      ['xs', 'XS', 'Xs'].map(async (value) => {
+        const { code, calls } = await run(['set', ...issue, '--effort', value]);
+        expect(code, value).toBe(EXIT_OK);
+        return mutations(calls).map((call) => call.query);
+      }),
+    );
+    expect(writes[0]).toHaveLength(1);
+    expect(writes[0]?.[0]).toContain('"opt_xs"');
+    expect(writes[1]).toEqual(writes[0]);
+    expect(writes[2]).toEqual(writes[0]);
+  });
+
+  it('refuses --effort xsmall, printing the display form and the key of every option', async () => {
+    const { code, text, calls } = await run(['set', ...issue, '--effort', 'xsmall']);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('issues set: `xsmall` is not a valid Effort.');
+    const valid = /Valid: (.*)/.exec(text)?.[1] ?? '';
+    const pairs = valid.split(', ').map((entry) => /^(\S+) \((\S+)\)$/.exec(entry)?.slice(1));
+    expect(pairs).toEqual([['XS', 'xs'], ['S', 's'], ['M', 'm'], ['L', 'l']]);
+    expect(calls).toEqual([]);
+  });
+
+  it('matches the KEY, not only a lowercased name: an overridden key resolves to its display option', async () => {
+    const schema = mutatedSchema((raw) => {
+      const effort = raw.fields.find((field) => field['key'] === 'effort') as { options: Array<Record<string, unknown>> };
+      effort.options[0]!['key'] = 'extra-small';
+    });
+    const { gh, calls } = makeGh();
+    const lines: string[] = [];
+    const context = createVerbContext({ gh, schema, flags: { issue: 'gco-portfolio#3', effort: 'Extra-Small' }, log: (line = '') => lines.push(line) });
+    expect(await set(context)).toBe(EXIT_OK);
+    expect(lines).toContain('gco-portfolio#3: Effort = XS');
+    expect(mutations(calls)[0]?.query).toContain('"opt_xs"');
+  });
+
+  it('resolves --priority by key, writing the display option', async () => {
+    const upper = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below gco-devkit#7']);
+    const lower = await run(['set', ...issue, '--priority', 'p1', '--rationale', 'below gco-devkit#7']);
+    expect(lower.code).toBe(upper.code);
+    expect(mutations(lower.calls).map((call) => call.query)).toEqual(mutations(upper.calls).map((call) => call.query));
+    expect(lower.text).toContain('Priority = P1');
   });
 
   it('refuses --status outright — Status is not this verb to write', async () => {

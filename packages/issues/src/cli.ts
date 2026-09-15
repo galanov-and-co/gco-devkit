@@ -15,6 +15,7 @@ import { capture } from './verbs/capture.js';
 import { park, reject } from './verbs/groom.js';
 import { installScripts } from './verbs/install-scripts.js';
 import { link } from './verbs/link.js';
+import { list } from './verbs/list.js';
 import { log as logVerb } from './verbs/log.js';
 import { ready } from './verbs/ready.js';
 import { schema } from './verbs/schema.js';
@@ -31,6 +32,7 @@ export const VERBS: Record<Verb, (context: VerbContext) => Promise<ExitCode>> = 
   log: logVerb,
   add,
   link,
+  list,
   'install-scripts': installScripts,
   schema,
 };

@@ -209,13 +209,13 @@ describe('schema verify --pending <base-ref>', () => {
   it('exits 1 on a removal, which pending never tolerates', async () => {
     const file = schemaFile(schemaText((raw) => {
       const status = rawStatus(raw);
-      status.options = status.options.filter((option) => option['key'] !== 'blocked');
+      status.options = status.options.filter((option) => option['key'] !== 'done');
     }));
     const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
       base: schemaText(),
     });
     expect(code).toBe(EXIT_REFUSED);
-    expect(text).toContain('option_extra: `Status` option `Blocked`');
+    expect(text).toContain('option_extra: `Status` option `Done`');
   });
 
   it('exits 2 when the base ref cannot be read, before any gh call', async () => {
