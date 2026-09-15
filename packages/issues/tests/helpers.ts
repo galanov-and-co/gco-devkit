@@ -1,0 +1,497 @@
+// The shared fixtures and the `gh` double every verb test drives.
+//
+// `gh` is injected throughout — nothing here spawns a process or reaches the network, so the
+// suite runs with the wifi off and in CI without credentials. The double reads what the
+// verb actually sent: the GraphQL document out of `-f query=…` and every `-f name=value`
+// variable beside it, and answers by what the document asks for. A request shape it does not
+// recognise resolves non-zero with `unstubbed:` in stderr, so a verb that starts sending
+// something new fails loudly rather than silently taking a different path.
+
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+
+import type { FieldValueNode, ItemNode } from '../src/board.js';
+import { poolOf, type Pool } from '../src/budgets.js';
+import { main } from '../src/cli.js';
+import type { ExitCode, GhResult, GhRunner } from '../src/gh.js';
+
+export const OWNER = 'galanov-and-co';
+export const PROJECT_ID = 'PVT_project6';
+export const TRIAGE_LABEL_ID = 'LA_needs_triage';
+export const TODAY = '2026-08-14';
+
+/**
+ * The project's fields, carrying the trap the original gate hit: a second field ALSO named
+ * `Priority` — the organisation issue field's project-side projection, which reports
+ * `options: []`.
+ */
+export const PROJECT_FIELDS = [
+  {
+    __typename: 'ProjectV2SingleSelectField',
+    id: 'PVTSSF_status',
+    name: 'Status',
+    dataType: 'SINGLE_SELECT',
+    options: [
+      { id: 'opt_inbox', name: 'Inbox' },
+      { id: 'opt_ready', name: 'Ready' },
+      { id: 'opt_progress', name: 'In Progress' },
+      { id: 'opt_blocked', name: 'Blocked' },
+      { id: 'opt_watch', name: 'Watch' },
+      { id: 'opt_done', name: 'Done' },
+    ],
+  },
+  { __typename: 'ProjectV2SingleSelectField', id: 'IFSS_priority', name: 'Priority', dataType: 'SINGLE_SELECT', options: [] },
+  {
+    __typename: 'ProjectV2SingleSelectField',
+    id: 'PVTSSF_priority',
+    name: 'Priority',
+    dataType: 'SINGLE_SELECT',
+    options: [
+      { id: 'opt_p0', name: 'P0' },
+      { id: 'opt_p1', name: 'P1' },
+      { id: 'opt_p2', name: 'P2' },
+      { id: 'opt_p3', name: 'P3' },
+    ],
+  },
+  {
+    __typename: 'ProjectV2SingleSelectField',
+    id: 'PVTSSF_effort',
+    name: 'Effort',
+    dataType: 'SINGLE_SELECT',
+    options: [
+      { id: 'opt_xs', name: 'XS' },
+      { id: 'opt_s', name: 'S' },
+      { id: 'opt_m', name: 'M' },
+      { id: 'opt_l', name: 'L' },
+    ],
+  },
+  { __typename: 'ProjectV2Field', id: 'PVTF_groomed', name: 'Groomed', dataType: 'DATE' },
+];
+
+/** What the resolver selection returns under its alias. */
+export const RESOLVER_REPLY = {
+  projectV2: { id: PROJECT_ID, fields: { nodes: PROJECT_FIELDS } },
+  issueFields: {
+    nodes: [
+      { __typename: 'IssueFieldDate', id: 'IFD_start', name: 'Start date', dataType: 'DATE' },
+      { __typename: 'IssueFieldDate', id: 'IFD_target', name: 'Target date', dataType: 'DATE' },
+    ],
+  },
+  issueTypes: {
+    nodes: [
+      { id: 'IT_task', name: 'Task' },
+      { id: 'IT_bug', name: 'Bug' },
+      { id: 'IT_feature', name: 'Feature' },
+    ],
+  },
+};
+
+const DATE_FIELDS = ['Groomed'];
+const TEXT_FIELDS = ['Title'];
+const CANONICAL_FIELDS = ['Status', 'Priority', 'Effort', 'Groomed', 'Title'];
+
+type Fields = Record<string, string | undefined>;
+
+function canonicalFields(fields: Fields): Fields {
+  const canonical: Fields = {};
+  for (const [name, value] of Object.entries(fields)) {
+    canonical[CANONICAL_FIELDS.find((known) => known.toLowerCase() === name.toLowerCase()) ?? name] = value;
+  }
+  return canonical;
+}
+
+/**
+ * Field values as the `fieldValues` connection returns them: keyed on `field.name`, with an
+ * unset field ABSENT rather than empty.
+ */
+function fieldValueNodes(fields: Fields, updatedAt: Record<string, string>): NonNullable<ItemNode['fieldValues']>['nodes'] {
+  return Object.entries(fields).flatMap(([name, value]): FieldValueNode[] => {
+    if (value === undefined) return [];
+    if (DATE_FIELDS.includes(name)) {
+      return [{ __typename: 'ProjectV2ItemFieldDateValue', date: value, field: { name } }];
+    }
+    if (TEXT_FIELDS.includes(name)) {
+      return [{ __typename: 'ProjectV2ItemFieldTextValue', text: value, field: { name } }];
+    }
+    return [
+      {
+        __typename: 'ProjectV2ItemFieldSingleSelectValue',
+        name: value,
+        field: { name },
+        ...(updatedAt[name] === undefined ? {} : { updatedAt: updatedAt[name] }),
+      },
+    ];
+  });
+}
+
+export interface NodeOverrides {
+  id?: string;
+  isArchived?: boolean;
+  projectNumber?: number;
+  fields?: Fields;
+  /** Each single-select's `updatedAt`, by field name. */
+  updatedAt?: Record<string, string>;
+  content?: Partial<NonNullable<ItemNode['content']>> | null;
+}
+
+/** One GraphQL `ProjectV2Item` node. Defaults to `gco-portfolio#3` at `Status=Inbox`. */
+export function makeNode(overrides: NodeOverrides = {}): ItemNode {
+  const { fields = {}, content = {}, updatedAt = {} } = overrides;
+  return {
+    id: overrides.id ?? 'PVTI_item3',
+    isArchived: overrides.isArchived ?? false,
+    project: { number: overrides.projectNumber ?? 6 },
+    content:
+      content === null
+        ? null
+        : {
+            __typename: 'Issue',
+            number: 3,
+            title: 'The bootstrap never fetches',
+            url: 'https://github.com/galanov-and-co/gco-portfolio/issues/3',
+            repository: { nameWithOwner: 'galanov-and-co/gco-portfolio' },
+            ...content,
+          },
+    fieldValues: { nodes: fieldValueNodes({ Status: 'Inbox', ...canonicalFields(fields) }, updatedAt) },
+  };
+}
+
+/** `repo#N` on the portfolio repository, as a board node. */
+export function issueNode(
+  repo: string,
+  number: number,
+  overrides: Omit<NodeOverrides, 'content'> & { title?: string } = {},
+): ItemNode {
+  return makeNode({
+    id: `PVTI_${repo}_${number}`,
+    ...overrides,
+    content: {
+      number,
+      title: overrides.title ?? `${repo} issue ${number}`,
+      url: `https://github.com/${OWNER}/${repo}/issues/${number}`,
+      repository: { nameWithOwner: `${OWNER}/${repo}` },
+    },
+  });
+}
+
+/** The two-item board the verbs mostly run against: `gco-portfolio#3` and `gco-devkit#7`. */
+export const BOARD_NODES: ItemNode[] = [
+  makeNode(),
+  makeNode({
+    id: 'PVTI_item7',
+    fields: { Status: 'Ready', Priority: 'P1' },
+    content: {
+      number: 7,
+      title: 'Secrets scan passes while scanning nothing',
+      url: 'https://github.com/galanov-and-co/gco-devkit/issues/7',
+      repository: { nameWithOwner: 'galanov-and-co/gco-devkit' },
+    },
+  }),
+];
+
+/** The node id the double gives an issue. */
+export function issueId(repo: string, number: number): string {
+  return `I_${repo}_${number}`;
+}
+
+/** One recorded `gh` invocation, decoded. */
+export interface Call {
+  args: string[];
+  query: string;
+  variables: Record<string, string>;
+  pool: Pool;
+}
+
+export function decode(args: readonly string[]): Call {
+  const fields: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '-f') fields.push(args[index + 1] ?? '');
+  }
+  const variables: Record<string, string> = {};
+  let query = '';
+  for (const field of fields) {
+    const equals = field.indexOf('=');
+    const name = field.slice(0, equals);
+    const value = field.slice(equals + 1);
+    if (name === 'query') query = value;
+    else variables[name] = value;
+  }
+  return { args: [...args], query, variables, pool: poolOf(args) };
+}
+
+export interface Board {
+  /** The board's items; the item query and the scan answer from these. */
+  nodes?: ItemNode[];
+  /** The `projectItems` the item query returns, whatever issue it names; or a whole reply. */
+  item?: ItemNode[] | ((call: Call) => Partial<GhResult>);
+  /** The scan's items, one page; or a whole reply. */
+  scan?: ItemNode[] | ((call: Call) => Partial<GhResult>);
+  /** Rationale comment bodies by issue number; `null` is an alias the API could not resolve. */
+  comments?: Record<string, string[] | null>;
+  pullRequest?: { number: number } | null;
+  /** The child's current parent, in a `link` reply. */
+  childParent?: { number: number; repository: { nameWithOwner: string } } | null;
+  childIssue?: null;
+  parentIssue?: null;
+  /** What `addSubIssue` returns; `null` refuses it. */
+  subIssue?: unknown;
+  /** The dedupe search's candidates. */
+  search?: Array<{ number: number; title: string; url: string }>;
+  /** The capture lookup's repository; `null` for one that does not resolve. */
+  repository?: { id?: string; label?: { id: string } | null } | null;
+  /** Whether a repository carries the `needs-triage` label. Default true. */
+  triageLabel?: boolean;
+  /** The resolver's reply; `null` for a project this token cannot read. */
+  resolver?: unknown;
+  /** `rateLimit.remaining` on every query. */
+  remaining?: number;
+  /** `addProjectV2ItemById`'s item id; `null` for a reply with no item. */
+  addedItemId?: string | null;
+  /** Refuse the field write addressed to this item id. */
+  refuseWrite?: (write: FieldWriteCall) => boolean;
+  /** Answer any call before the double does; `undefined` falls through. */
+  fail?: (call: Call) => Partial<GhResult> | undefined;
+}
+
+function reply(data: unknown, code = 0): Partial<GhResult> {
+  return { code, stdout: JSON.stringify({ data }) };
+}
+
+const REPOSITORY_PATTERN = /repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ (?:label\(name: "[^"]*"\) \{ id \} )?issue\(number: (\d+)\)/;
+
+function matchingNodes({ query, nodes }: { query: string; nodes: readonly ItemNode[] }): ItemNode[] {
+  const matched = REPOSITORY_PATTERN.exec(query);
+  const nameWithOwner = `${matched?.[1]}/${matched?.[2]}`;
+  const number = Number(matched?.[3]);
+  return nodes.filter(
+    (node) => node.content?.number === number && node.content.repository?.nameWithOwner === nameWithOwner,
+  );
+}
+
+export interface FieldWriteCall {
+  alias: string | null;
+  itemId: string;
+  fieldId: string;
+  optionId: string | null;
+  date: string | null;
+}
+
+const FIELD_WRITE_PATTERN =
+  /(?:(o\d+): )?updateProjectV2ItemFieldValue\(input: \{ projectId: "[^"]*", itemId: "([^"]*)", fieldId: "([^"]*)", value: \{ (?:singleSelectOptionId: "([^"]*)"|date: "([^"]*)") \} \}\)/g;
+
+/** Every project field write one document carries, in order. */
+export function fieldWritesIn(query: string): FieldWriteCall[] {
+  return [...query.matchAll(FIELD_WRITE_PATTERN)].map(([, alias, itemId, fieldId, optionId, date]) => ({
+    alias: alias ?? null,
+    itemId: itemId ?? '',
+    fieldId: fieldId ?? '',
+    optionId: optionId ?? null,
+    date: date ?? null,
+  }));
+}
+
+/** Every project field write a run sent, in order. */
+export function fieldWrites(calls: readonly Call[]): FieldWriteCall[] {
+  return calls.flatMap((call) => fieldWritesIn(call.query));
+}
+
+/** The calls whose document invokes `name(`. */
+export function callsTo(calls: readonly Call[], name: string): Call[] {
+  return calls.filter((call) => call.query.includes(`${name}(`));
+}
+
+/** Every mutation a run sent. */
+export function mutations(calls: readonly Call[]): Call[] {
+  return calls.filter((call) => call.query.startsWith('mutation'));
+}
+
+const RATIONALE_ALIAS_PATTERN = /(o\d+): repository\(owner: "[\w.-]+", name: "[\w.-]+"\) \{ issue\(number: (\d+)\)/g;
+const LINK_END_PATTERN = /(child|parent): repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ issue\(number: (\d+)\)/g;
+
+/** The double's answer to one decoded call. */
+function answer(call: Call, board: Board): Partial<GhResult> {
+  const { query } = call;
+  const nodes = board.nodes ?? BOARD_NODES;
+  const rateLimit = { cost: 1, remaining: board.remaining ?? 4_000 };
+  const resolver = board.resolver === undefined ? RESOLVER_REPLY : board.resolver;
+  const withResolver = (data: Record<string, unknown>): Record<string, unknown> =>
+    query.includes('resolver: organization(') ? { ...data, resolver } : data;
+  const queryReply = (data: Record<string, unknown>, code = 0): Partial<GhResult> =>
+    reply({ ...withResolver(data), rateLimit }, code);
+
+  if (query.startsWith('mutation')) {
+    if (query.includes('updateProjectV2ItemFieldValue(')) {
+      const writes = fieldWritesIn(query);
+      const data: Record<string, unknown> = {};
+      let refused = false;
+      for (const write of writes) {
+        const ok = board.refuseWrite?.(write) !== true;
+        refused ||= !ok;
+        data[write.alias ?? 'updateProjectV2ItemFieldValue'] = ok ? { projectV2Item: { id: write.itemId } } : null;
+      }
+      return reply(data, refused ? 1 : 0);
+    }
+    if (query.includes('addProjectV2ItemById(')) {
+      const id = board.addedItemId === undefined ? 'PVTI_new' : board.addedItemId;
+      return reply({ addProjectV2ItemById: id === null ? { item: null } : { item: { id } } });
+    }
+    if (query.includes('createIssue(')) {
+      return reply({
+        createIssue: { issue: { id: 'I_created42', number: 42, url: 'https://github.com/galanov-and-co/gco-portfolio/issues/42' } },
+      });
+    }
+    if (query.includes('addComment(')) return reply({ addComment: { clientMutationId: null } });
+    if (query.includes('removeLabelsFromLabelable(')) return reply({ removeLabelsFromLabelable: { clientMutationId: null } });
+    if (query.includes('closeIssue(')) return reply({ closeIssue: { issue: { number: 3 } } });
+    if (query.includes('addSubIssue(')) {
+      const subIssue = board.subIssue === undefined ? { issue: { number: 81 } } : board.subIssue;
+      return reply({ addSubIssue: subIssue }, subIssue === null ? 1 : 0);
+    }
+    return { code: 1, stderr: `unstubbed mutation: ${query}` };
+  }
+
+  if (query.includes('search(')) {
+    return queryReply({ search: { nodes: board.search ?? [] } });
+  }
+  if (query.includes('child: repository(')) {
+    const ends: Record<string, unknown> = {};
+    for (const [, role = '', owner, repo, number] of query.matchAll(LINK_END_PATTERN)) {
+      const numeric = Number(number);
+      const projectItems = {
+        nodes: nodes.filter(
+          (node) => node.content?.number === numeric && node.content.repository?.nameWithOwner === `${owner}/${repo}`,
+        ),
+      };
+      const override = role === 'child' ? board.childIssue : board.parentIssue;
+      ends[role] = {
+        issue:
+          override === null
+            ? null
+            : {
+                id: issueId(String(repo), numeric),
+                number: numeric,
+                ...(role === 'child' ? { parent: board.childParent ?? null } : {}),
+                projectItems,
+              },
+      };
+    }
+    return queryReply(ends);
+  }
+  if (query.includes('projectItems(')) {
+    if (typeof board.item === 'function') return board.item(call);
+    const matched = REPOSITORY_PATTERN.exec(query);
+    const found = Array.isArray(board.item) ? board.item : matchingNodes({ query, nodes });
+    const label = query.includes('label(name:') ? { label: board.triageLabel === false ? null : { id: TRIAGE_LABEL_ID } } : {};
+    return queryReply({
+      repository: {
+        ...label,
+        issue: { id: issueId(String(matched?.[2]), Number(matched?.[3])), projectItems: { nodes: found } },
+      },
+    });
+  }
+  if (query.includes('pullRequest(')) {
+    const pullRequest = board.pullRequest ?? null;
+    return queryReply({ repository: { pullRequest } }, pullRequest === null ? 1 : 0);
+  }
+  if (query.includes('comments(last:')) {
+    const data: Record<string, unknown> = {};
+    let partial = false;
+    for (const [, alias = '', number = ''] of query.matchAll(RATIONALE_ALIAS_PATTERN)) {
+      const bodies = board.comments?.[number];
+      if (bodies === null) {
+        data[alias] = { issue: null };
+        partial = true;
+        continue;
+      }
+      data[alias] = { issue: { comments: { nodes: (bodies ?? []).map((body) => ({ body })) } } };
+    }
+    // A partial reply exits NON-ZERO while carrying usable data — verified against the live API.
+    return queryReply(data, partial ? 1 : 0);
+  }
+  if (query.includes('items(first:')) {
+    if (typeof board.scan === 'function') return board.scan(call);
+    return queryReply({
+      organization: {
+        projectV2: { items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: board.scan ?? nodes } },
+      },
+    });
+  }
+  if (query.includes('{ id label(name:')) {
+    const repository =
+      board.repository === undefined
+        ? { id: 'R_portfolio', label: board.triageLabel === false ? null : { id: TRIAGE_LABEL_ID } }
+        : board.repository;
+    return queryReply({ repository });
+  }
+  const idOnly = /repository\(owner: "[\w.-]+", name: "([\w.-]+)"\) \{ issue\(number: (\d+)\) \{ id \} \}/.exec(query);
+  if (idOnly !== null) {
+    return queryReply({ repository: { issue: { id: issueId(String(idOnly[1]), Number(idOnly[2])) } } });
+  }
+  if (query.includes('resolver: organization(')) return queryReply({});
+  return { code: 1, stderr: `unstubbed: ${query}` };
+}
+
+/** A `gh` double over a board, recording every call it receives. */
+export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
+  const calls: Call[] = [];
+  const gh: GhRunner = async ({ args }) => {
+    const call = decode(args);
+    calls.push(call);
+    const body = board.fail?.(call) ?? answer(call, board);
+    return { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
+  };
+  return { gh, calls };
+}
+
+export interface Run {
+  code: ExitCode;
+  lines: string[];
+  text: string;
+  calls: Call[];
+}
+
+/** Run one command line through `main` against a board. */
+export async function run(argv: readonly string[], board: Board = {}, options: { cwd?: string } = {}): Promise<Run> {
+  const { gh, calls } = makeGh(board);
+  const lines: string[] = [];
+  const code = await main({
+    argv,
+    gh,
+    log: (line = '') => lines.push(String(line)),
+    today: () => TODAY,
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+  });
+  return { code, lines, text: lines.join('\n'), calls };
+}
+
+/** An unauthenticated `gh`: every call exits 1 with nothing on stdout. */
+export const UNAUTHENTICATED: Board = {
+  fail: () => ({ code: 1, stdout: '', stderr: 'gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN' }),
+};
+
+/** A one-page scan reply. */
+export function scanPage(nodes: readonly ItemNode[], next: string | null = null): Partial<GhResult> {
+  return reply({
+    organization: {
+      projectV2: { items: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } },
+    },
+    rateLimit: { cost: 1, remaining: 4_000 },
+  });
+}
+
+/** Every file under `dir`, recursively. */
+export function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+/** The `content { ... on Issue { … } }` body the run's first scan asked for. */
+export function scanIssueSelection(calls: readonly Call[]): string {
+  const scan = calls.find((call) => call.query.includes('items(first:'));
+  return /\.\.\. on Issue \{ (.*?) \} \.\.\. on PullRequest/.exec(scan?.query ?? '')?.[1] ?? '';
+}

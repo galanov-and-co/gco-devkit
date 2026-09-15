@@ -1,0 +1,109 @@
+import { parseIssueRef, type IssueRef } from '../args.js';
+import { readItemField, type FlatItem } from '../board.js';
+import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
+import { EXIT_OK, type ExitCode } from '../gh.js';
+import { fetchProjectItem, setField } from '../items.js';
+import { buildAddItemMutation } from '../mutations.js';
+
+/**
+ * Put one issue on the board at `Inbox`, or seed `Inbox` on a board item carrying no status,
+ * or report the status it already has. What `add` does once the board has been read, and
+ * what `link` does for each end it finds off the board.
+ */
+export async function admit({
+  context,
+  issue,
+  issueId,
+  existing,
+  itemText,
+}: {
+  context: VerbContext;
+  issue: IssueRef;
+  issueId: string;
+  existing: FlatItem | null;
+  itemText: readonly string[];
+}): Promise<ExitCode> {
+  const { log } = context;
+
+  if (existing !== null) {
+    const priorStatus = String(readItemField(existing, 'Status') ?? '');
+    if (priorStatus.length > 0) {
+      log(`${issue.label} is already on the board at Status=${priorStatus}.`);
+      return EXIT_OK;
+    }
+    // On the board carrying no status at all — the state an auto-add workflow produces and no
+    // view can see. Seed it without adding it a second time.
+    const seeded = await setField({ context, itemId: String(existing.id), field: 'Status', value: 'Inbox' });
+    if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText });
+    log(`${issue.label} was on the board with no Status; seeded Inbox. It is ungroomed.`);
+    return EXIT_OK;
+  }
+
+  const resolved = await ensureResolved(context);
+  if (!resolved.ok) return failLoud({ log, message: resolved.message, item: itemText });
+  const projectId = context.resolver.projectId();
+  if (!projectId.ok) return failLoud({ log, message: projectId.message, item: itemText });
+
+  const added = await runGraphql({
+    context,
+    query: buildAddItemMutation({ projectId: projectId.projectId, contentId: issueId }),
+  });
+  if (!added.ok) {
+    return failLoud({
+      log,
+      message: [`issues add: ${issue.label} was not added to the project.`, ...added.message.slice(1)],
+      item: itemText,
+    });
+  }
+  const itemId = (added.data['addProjectV2ItemById'] as { item?: { id?: unknown } } | null)?.item?.id;
+  if (typeof itemId !== 'string' || itemId.length === 0) {
+    return failLoud({
+      log,
+      message: [
+        `issues add: ${issue.label} was sent to the project, but the API returned no item id,`,
+        '  so its Status could not be seeded. Set it by hand.',
+      ],
+      item: itemText,
+    });
+  }
+
+  const written = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
+  if (!written.ok) return failLoud({ log, message: written.message, item: itemText });
+
+  log(`${issue.label}: added at Status=Inbox. It is ungroomed until Groomed is stamped.`);
+  return EXIT_OK;
+}
+
+/**
+ * Add an existing issue to the project — the accepted gap for issues filed in the web UI.
+ *
+ * Seeds `Status=Inbox` only when the item has none, so re-running this on an issue that is
+ * already being worked cannot knock it back to Inbox.
+ *
+ * RESOLVE BEFORE ADDING, and the order is the whole point. The add is a WRITE, while every
+ * refusal is knowable only from a READ. Adding first put the refusal after the write it
+ * should have prevented: a ref naming a PULL REQUEST resolves, the add boards it, the verb
+ * refuses, and an item is left at an empty `Status` no view can see.
+ */
+export async function add(context: VerbContext): Promise<ExitCode> {
+  const { flags, log } = context;
+  const issue = parseIssueRef({ ref: flags['issue'], owner: context.owner });
+  if (!issue.ok) {
+    return refuse({ log, lines: ['issues add: --issue must be owner/repo#N, repo#N, or a URL.'] });
+  }
+  const itemText = [`issue: ${issue.owner}/${issue.label}`, 'intent: add to the project board'];
+
+  const found = await fetchProjectItem({ context, issue });
+  if (!found.ok && !('refusal' in found)) return failLoud({ log, message: found.message, item: itemText });
+  if (!found.ok && (found.reason !== 'not-on-board' || found.issueId === undefined)) {
+    return refuse({ log, lines: found.refusal });
+  }
+
+  return admit({
+    context,
+    issue,
+    issueId: found.ok ? found.issueId : String(found.issueId),
+    existing: found.ok ? found.item : null,
+    itemText,
+  });
+}

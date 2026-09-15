@@ -1,0 +1,435 @@
+// The GraphQL item shape, the flat shape the verbs read, the query builders, and the two
+// board reads — one issue's item, and the paginated scan.
+
+import { graphqlString } from './gh.js';
+
+/** Every query selects its own cost; `--verbose` and the scan floor read it (proposal §8 rule 6). */
+export const RATE_LIMIT_SELECTION = 'rateLimit { cost remaining }';
+
+/** `items(first:N)` on a project — GitHub caps a connection page at 100. */
+export const SCAN_PAGE_SIZE = 100;
+
+/**
+ * `fieldValues(first:N)` per scanned item.
+ *
+ * `ProjectV2ItemFieldValueConnection` TAKES NO FIELD-NAME ARGUMENT, so a scan cannot ask for
+ * `Status` and `Groomed` by name — this page size is the only lever over how much of an
+ * item's value set comes back. Project 6 carries four custom fields plus the built-in
+ * `Title` and `Repository` projections — measured `fieldValues.totalCount` runs 4 to 7 — so
+ * 20 covers every item with headroom; an item whose values were truncated would read
+ * `undefined` for the fields past the cut.
+ */
+export const FIELD_VALUE_PAGE_SIZE = 20;
+
+/** A board of 322 items is four pages; this stops a broken cursor spinning forever. */
+export const SCAN_PAGE_LIMIT = 50;
+
+/**
+ * `projectItems(first:N)` on one issue — how many projects one issue may sit on before this
+ * package stops looking for project 6 among them.
+ */
+const ITEM_PROJECT_PAGE_SIZE = 10;
+
+/** Aliased issues per batched rationale read. A query-size bound, never a cap on the band. */
+export const RATIONALE_BATCH_SIZE = 50;
+
+/**
+ * `comments(last:N)` per occupant. The newest matching comment is the current rationale,
+ * and re-ranking appends rather than edits, so the tail is where it is.
+ */
+const RATIONALE_COMMENT_PAGE = 20;
+
+/** The flat item every verb reads: field values hoisted to top-level keys. */
+export interface FlatItem {
+  id?: string;
+  isArchived?: boolean;
+  title?: string;
+  content: FlatContent | null;
+  /** When each single-select value was last written, keyed by field name. */
+  fieldUpdatedAt?: Record<string, string>;
+  [field: string]: unknown;
+}
+
+export interface FlatContent {
+  type?: string;
+  number?: number;
+  title?: string;
+  url?: string;
+  /** `owner/repo` — mapped DOWN from GraphQL's `repository { nameWithOwner }` object. */
+  repository?: string;
+}
+
+export interface ItemNode {
+  id?: string;
+  isArchived?: boolean;
+  project?: { number?: number } | null;
+  content?: {
+    __typename?: string;
+    number?: number;
+    title?: string;
+    url?: string;
+    repository?: { nameWithOwner?: string } | null;
+  } | null;
+  fieldValues?: { nodes?: Array<FieldValueNode | null> | null } | null;
+}
+
+export interface FieldValueNode {
+  __typename?: string;
+  name?: string;
+  date?: string;
+  text?: string;
+  number?: number;
+  title?: string;
+  updatedAt?: string;
+  field?: { name?: string } | null;
+}
+
+/** The value carried by one `ProjectV2ItemFieldValue`, whatever its concrete type. */
+function projectFieldValue(value: FieldValueNode | null | undefined): string | number | undefined {
+  switch (value?.__typename) {
+    case 'ProjectV2ItemFieldSingleSelectValue':
+      return value.name;
+    case 'ProjectV2ItemFieldDateValue':
+      return value.date;
+    case 'ProjectV2ItemFieldTextValue':
+      return value.text;
+    case 'ProjectV2ItemFieldNumberValue':
+      return value.number;
+    case 'ProjectV2ItemFieldIterationValue':
+      return value.title;
+    default:
+      return undefined;
+  }
+}
+
+/** Keys of a flat item that are never field values. */
+const NON_FIELD_KEYS = new Set(['content', 'fieldUpdatedAt']);
+
+/**
+ * Read a field value off a flat item.
+ *
+ * Matching on the name with punctuation and case removed covers every spelling a producer
+ * could use, which is why the normaliser can hoist values under the API's own spelling
+ * without agreeing on a casing.
+ */
+export function readItemField(item: unknown, name: string): unknown {
+  const wanted = normalizeFieldName(name);
+  for (const [key, value] of Object.entries((item ?? {}) as Record<string, unknown>)) {
+    if (NON_FIELD_KEYS.has(key)) continue;
+    if (normalizeFieldName(key) === wanted) return value;
+  }
+  return undefined;
+}
+
+/** A field name reduced to what identifies it: case and punctuation carry no meaning here. */
+export function normalizeFieldName(name: string): string {
+  return String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Flatten a GraphQL `ProjectV2Item` into the shape `readItemField` reads.
+ *
+ * TWO INDEPENDENT MAPPINGS, and the second is the one that bites.
+ *
+ * 1. FIELD VALUES are nested in a connection keyed by `field.name`, with unset fields ABSENT
+ *    rather than empty. They are hoisted to top-level keys.
+ * 2. `content.repository` CHANGES TYPE: GraphQL's `Issue.repository` is an object, and two
+ *    consumers split the `owner/repo` STRING — `itemLabel` on `/`, and `findItem` against
+ *    `` `${owner}/${repo}` ``. Left an object, `findItem` matches nothing and every verb
+ *    behind `requireItem` refuses "is not an item in project" on an item that is on the
+ *    board. It fails SILENTLY, so the mapping is as much this function's contract as the
+ *    field values are.
+ *
+ * `isArchived` is carried through so `fetchProjectItem` can refuse an archived item rather
+ * than write to one. Each single-select's `updatedAt` is kept too: `ready --all` orders
+ * its promotions by how long an item has sat at its status.
+ */
+export function normaliseProjectItem(node: ItemNode | null | undefined): FlatItem {
+  const flat: FlatItem = { content: null };
+  const updatedAt: Record<string, string> = {};
+  for (const value of node?.fieldValues?.nodes ?? []) {
+    const name = value?.field?.name;
+    if (typeof name !== 'string' || name.length === 0) continue;
+    const read = projectFieldValue(value);
+    if (read === undefined) continue;
+    flat[name] = read;
+    if (typeof value?.updatedAt === 'string') updatedAt[name] = value.updatedAt;
+  }
+
+  const content = node?.content ?? null;
+  flat.id = node?.id;
+  flat.isArchived = node?.isArchived === true;
+  flat.title = content?.title;
+  flat.fieldUpdatedAt = updatedAt;
+  flat.content =
+    content === null
+      ? null
+      : {
+          type: content.__typename,
+          number: content.number,
+          title: content.title,
+          url: content.url,
+          repository: content.repository?.nameWithOwner,
+        };
+  return flat;
+}
+
+export interface ScanSelection {
+  fields?: string[];
+  content: string[];
+}
+
+/**
+ * Narrow a normalised item to what one scan's consumers actually read.
+ *
+ * `select` is the CLIENT-SIDE half of a scan's selection; the `content` half is a real query
+ * lever and lives in `buildScanQuery`. Field values have no server-side lever at all (see
+ * `FIELD_VALUE_PAGE_SIZE`), so naming them here records, at each call site, which fields
+ * that scan depends on.
+ */
+export function selectItem({
+  item,
+  select,
+}: {
+  item: FlatItem;
+  select: { fields?: string[] };
+}): FlatItem {
+  const projected: FlatItem = {
+    id: item.id,
+    isArchived: item.isArchived,
+    content: item.content,
+    fieldUpdatedAt: item.fieldUpdatedAt,
+  };
+  for (const field of select.fields ?? []) projected[field] = readItemField(item, field);
+  return projected;
+}
+
+/**
+ * The `content { … }` selection, built from the field names a caller reads.
+ *
+ * `repository` is expanded to `repository { nameWithOwner }` — the object the normaliser
+ * flattens back to a string. `PullRequest` carries the same fields and can sit on a
+ * project, so it gets the identical fragment rather than crashing the query.
+ */
+function contentSelection(fields: readonly string[]): string {
+  const body = fields
+    .map((field) => (field === 'repository' ? 'repository { nameWithOwner }' : field))
+    .join(' ');
+  return `content { __typename ... on Issue { ${body} } ... on PullRequest { ${body} } }`;
+}
+
+/** The `fieldValues { … }` selection — every value type this package knows how to read. */
+function fieldValueSelection(): string {
+  const field = 'field { ... on ProjectV2FieldCommon { name } }';
+  return (
+    `fieldValues(first: ${FIELD_VALUE_PAGE_SIZE}) { nodes { __typename ` +
+    `... on ProjectV2ItemFieldSingleSelectValue { name updatedAt ${field} } ` +
+    `... on ProjectV2ItemFieldDateValue { date ${field} } ` +
+    `... on ProjectV2ItemFieldTextValue { text ${field} } ` +
+    `... on ProjectV2ItemFieldNumberValue { number ${field} } ` +
+    `... on ProjectV2ItemFieldIterationValue { title ${field} } ` +
+    '} }'
+  );
+}
+
+/**
+ * The `content` fields a per-issue resolution and the band print read, and NOTHING ELSE.
+ *
+ * `repository` and `number` build `itemLabel`, match `findItem` against the ref, and address
+ * the batched rationale read; `title` is the line the band prints beside the label. `url` is
+ * deliberately ABSENT: nothing reads `content.url`.
+ */
+export const ITEM_CONTENT_FIELDS = ['number', 'title', 'repository'] as const;
+
+/** One issue's board membership, as a selection on `Issue`. */
+function projectItemsSelection(): string {
+  return (
+    `projectItems(first: ${ITEM_PROJECT_PAGE_SIZE}, includeArchived: true) { nodes { ` +
+    `id isArchived project { number } ${contentSelection(ITEM_CONTENT_FIELDS)} ` +
+    `${fieldValueSelection()} } }`
+  );
+}
+
+/**
+ * One issue's project items, its node id, and — when a verb will remove it — the triage
+ * label's node id: the query that replaces a whole-board download.
+ *
+ * `projectItems` takes NO project argument, so project 6 is selected client-side on
+ * `project { number }`. `includeArchived` is on deliberately: an archived item must be
+ * refused by name, not reported as absent from the board.
+ *
+ * `extra` is a sibling selection riding the same request — the resolver's, the first time
+ * a process needs it, so resolution costs no request of its own.
+ */
+export function buildItemQuery({
+  owner,
+  repo,
+  number,
+  label,
+  extra = '',
+}: {
+  owner: string;
+  repo: string;
+  number: number;
+  label?: string;
+  extra?: string;
+}): string {
+  const labelSelection =
+    label === undefined ? '' : `label(name: ${graphqlString(label)}) { id } `;
+  return (
+    `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
+    labelSelection +
+    `issue(number: ${Number(number)}) { id ${projectItemsSelection()} } } ` +
+    `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
+  );
+}
+
+/**
+ * Both ends of a `link` in one call: each issue's node id, the child's CURRENT parent, and
+ * BOTH ends' board membership.
+ *
+ * Board membership used to be two further item reads, one per end, made by delegating to
+ * `add`. It is folded in here (plan step 1.8) because the query was already naming both
+ * issues: the admission check reads what this reply carries.
+ */
+export function buildLinkQuery({
+  child,
+  parent,
+  extra = '',
+}: {
+  child: { owner: string; repo: string; number: number };
+  parent: { owner: string; repo: string; number: number };
+  extra?: string;
+}): string {
+  return (
+    'query { ' +
+    `child: repository(owner: ${graphqlString(child.owner)}, name: ${graphqlString(child.repo)}) { ` +
+    `issue(number: ${Number(child.number)}) { ` +
+    `id number parent { number repository { nameWithOwner } } ${projectItemsSelection()} } } ` +
+    `parent: repository(owner: ${graphqlString(parent.owner)}, name: ${graphqlString(parent.repo)}) { ` +
+    `issue(number: ${Number(parent.number)}) { id number ${projectItemsSelection()} } } ` +
+    `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
+  );
+}
+
+/**
+ * Is this number a pull request in that repository?
+ *
+ * Asked ONLY after `repository.issue(number:)` came back null, because it cannot be folded
+ * into the happy path: `gh api graphql` exits non-zero whenever the response carries an
+ * `errors` array, and probing a pull-request number that is an issue produces exactly that.
+ */
+export function buildPullRequestProbe({
+  owner,
+  repo,
+  number,
+}: {
+  owner: string;
+  repo: string;
+  number: number;
+}): string {
+  return (
+    `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
+    `pullRequest(number: ${Number(number)}) { number } } ${RATE_LIMIT_SELECTION} }`
+  );
+}
+
+/** One page of the board, selecting only what the calling scan reads. */
+export function buildScanQuery({
+  owner,
+  projectNumber,
+  content,
+  cursor,
+}: {
+  owner: string;
+  projectNumber: number;
+  content: readonly string[];
+  cursor?: string | null;
+}): string {
+  const after = cursor === null || cursor === undefined ? '' : `, after: ${graphqlString(cursor)}`;
+  return (
+    `query { organization(login: ${graphqlString(owner)}) { ` +
+    `projectV2(number: ${Number(projectNumber)}) { ` +
+    `items(first: ${SCAN_PAGE_SIZE}${after}) { pageInfo { hasNextPage endCursor } nodes { ` +
+    `id isArchived ${contentSelection(content)} ${fieldValueSelection()} } } } } ` +
+    `${RATE_LIMIT_SELECTION} }`
+  );
+}
+
+/**
+ * The alias one entry of an aliased request is sent under.
+ *
+ * INDEX-DERIVED AND BARE, which is the whole constraint. A GraphQL alias is an unquoted name
+ * — a letter or underscore, then letters, digits or underscores — and `graphqlString`
+ * returns a QUOTED literal, so `"o0":` is a syntax error.
+ */
+export function batchAlias(index: number): string {
+  return `o${index}`;
+}
+
+export interface RationaleTarget {
+  alias: string;
+  owner: string;
+  repo: string;
+  number: number;
+  index: number;
+}
+
+/**
+ * The occupants whose rationales can be fetched, each with its alias.
+ *
+ * An occupant whose `content` carries no resolvable `owner/repo#N` is dropped rather than
+ * aliased: it has nothing to query, and the band print reports it as unavailable.
+ */
+export function rationaleTargets({ items }: { items: readonly FlatItem[] }): RationaleTarget[] {
+  return items
+    .map((item, index) => {
+      const [owner = '', repo = ''] = String(item.content?.repository ?? '').split('/');
+      return { alias: batchAlias(index), owner, repo, number: item.content?.number, index };
+    })
+    .filter(
+      (target): target is RationaleTarget =>
+        target.owner.length > 0 && target.repo.length > 0 && Number.isInteger(target.number),
+    );
+}
+
+/** One aliased query fetching every named occupant's recent comments. */
+export function buildRationaleQuery({
+  targets,
+}: {
+  targets: ReadonlyArray<Pick<RationaleTarget, 'alias' | 'owner' | 'repo' | 'number'>>;
+}): string {
+  const parts = targets.map(
+    (target) =>
+      `${target.alias}: repository(owner: ${graphqlString(target.owner)}, ` +
+      `name: ${graphqlString(target.repo)}) { issue(number: ${Number(target.number)}) ` +
+      `{ comments(last: ${RATIONALE_COMMENT_PAGE}) { nodes { body } } } }`,
+  );
+  return `query { ${parts.join(' ')} ${RATE_LIMIT_SELECTION} }`;
+}
+
+/** The board item backing an issue, if the issue is on the board at all. */
+export function findItem({
+  items,
+  issue,
+}: {
+  items: readonly FlatItem[];
+  issue: { owner: string; repo: string; number: number };
+}): FlatItem | undefined {
+  return items.find(
+    (item) =>
+      item.content?.number === issue.number &&
+      String(item.content?.repository ?? '').toLowerCase() ===
+        `${issue.owner}/${issue.repo}`.toLowerCase(),
+  );
+}
+
+/** `repo#N` for a board item, for printing. */
+export function itemLabel(item: FlatItem): string {
+  const repo = String(item.content?.repository ?? '')
+    .split('/')
+    .pop();
+  return `${repo}#${item.content?.number}`;
+}

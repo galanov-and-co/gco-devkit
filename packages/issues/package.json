@@ -1,0 +1,48 @@
+{
+  "name": "@galanov-and-co/issues",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The GCO work-tracking verbs — capture, groom, promote and start issues on the GCO Portfolio project — as a library with a CLI on top",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/issues"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "issues": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "issue-schema.yaml",
+    "issue-schema.schema.json",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test": "pnpm test:unit",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0"
+  }
+}

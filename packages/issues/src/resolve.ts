@@ -1,0 +1,268 @@
+// Name → ID resolution, once per process, with NO CACHE (plan step 1.6).
+//
+// Project field writes take a resolved field ID *and* a resolved option ID; an issue takes
+// a resolved issue-type ID. None is settable by name. `gco-portfolio/scripts/work.mjs` kept
+// the project's field snapshot in a gitignored file and re-resolved once on a miss; that
+// file was a performance cache for a read that costs ONE GraphQL point for every project
+// field, every organization issue field and every issue type together (measured
+// 2026-09-15). There is nothing worth caching, and a cache is how a stale option ID
+// reaches a write. So: resolve in one request, the first time a process needs it, and a
+// miss refuses with the valid set printed.
+//
+// THE RESOLUTION RIDES A REQUEST THE VERB IS ALREADY MAKING whenever it can: `selection()`
+// is an aliased sibling that `fetchProjectItem`, `link` and `capture` append to their own
+// query, and `absorb()` reads it back out. `ensure()` issues it on its own only when no such
+// request came first.
+//
+// TWO NAME TRAPS, both handled in `selectField` rather than in prose, and neither
+// hypothetical:
+//
+// - The organisation defines issue fields whose names can collide with the project's own
+//   (`Priority` and `Effort` did, until they were deleted).
+// - An issue field projected into a project reports `"options": []` there. Resolving a
+//   single-select by NAME ALONE would pick whichever came first and write nothing, or write
+//   into the wrong vocabulary — so it is resolved by the option it is asked for, and a name
+//   two fields could both serve is refused rather than guessed at.
+
+import { graphqlString } from './gh.js';
+
+export interface SnapshotField {
+  id: string;
+  name: string;
+  dataType?: string;
+  options?: Array<{ id: string; name: string }>;
+}
+
+export interface Snapshot {
+  projectId: string;
+  fields: SnapshotField[];
+  issueFields: SnapshotField[];
+  issueTypes: Array<{ id: string; name: string }>;
+}
+
+export type FieldPick =
+  | { ok: true; fieldId: string; optionId: string | null }
+  | { ok: false; reason: 'no-field' | 'ambiguous' | 'no-option'; valid: string[] };
+
+/** The alias the resolver's selection is sent under, beside a verb's own query. */
+export const RESOLVER_ALIAS = 'resolver';
+
+const ISSUE_FIELD_TYPES = [
+  'IssueFieldDate',
+  'IssueFieldText',
+  'IssueFieldNumber',
+  'IssueFieldSingleSelect',
+  'IssueFieldMultiSelect',
+];
+
+/** The resolver's selection: project fields, organization issue fields, issue types. */
+export function buildResolverSelection({
+  owner,
+  projectNumber,
+}: {
+  owner: string;
+  projectNumber: number;
+}): string {
+  const issueFieldFragments = ISSUE_FIELD_TYPES.map(
+    (type) =>
+      `... on ${type} { id name dataType${type === 'IssueFieldSingleSelect' ? ' options { id name }' : ''} }`,
+  ).join(' ');
+  return (
+    `${RESOLVER_ALIAS}: organization(login: ${graphqlString(owner)}) { ` +
+    `projectV2(number: ${Number(projectNumber)}) { id fields(first: 50) { nodes { __typename ` +
+    '... on ProjectV2FieldCommon { id name dataType } ' +
+    '... on ProjectV2SingleSelectField { options { id name } } } } } ' +
+    `issueFields(first: 50) { nodes { __typename ${issueFieldFragments} } } ` +
+    'issueTypes(first: 25) { nodes { id name } } }'
+  );
+}
+
+interface ResolverReply {
+  projectV2?: {
+    id?: string;
+    fields?: { nodes?: Array<Partial<SnapshotField> | null> | null } | null;
+  } | null;
+  issueFields?: { nodes?: Array<Partial<SnapshotField> | null> | null } | null;
+  issueTypes?: { nodes?: Array<{ id?: string; name?: string } | null> | null } | null;
+}
+
+function fieldsOf(nodes: Array<Partial<SnapshotField> | null> | null | undefined): SnapshotField[] {
+  return (nodes ?? []).flatMap((node) =>
+    typeof node?.id === 'string' && typeof node.name === 'string'
+      ? [
+          {
+            id: node.id,
+            name: node.name,
+            ...(node.dataType === undefined ? {} : { dataType: node.dataType }),
+            ...(node.options === undefined ? {} : { options: node.options }),
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * The snapshot a reply carries under the resolver alias, or null when it carries none a
+ * write could use — no project id, which is what an unauthenticated token or one without
+ * the `project` scope produces.
+ */
+export function snapshotFrom(data: unknown): Snapshot | null {
+  const reply = (data as Record<string, ResolverReply | null | undefined> | null)?.[RESOLVER_ALIAS];
+  const projectId = reply?.projectV2?.id;
+  if (typeof projectId !== 'string' || projectId.length === 0) return null;
+  return {
+    projectId,
+    fields: fieldsOf(reply?.projectV2?.fields?.nodes),
+    issueFields: fieldsOf(reply?.issueFields?.nodes),
+    issueTypes: (reply?.issueTypes?.nodes ?? []).flatMap((node) =>
+      typeof node?.id === 'string' && typeof node.name === 'string'
+        ? [{ id: node.id, name: node.name }]
+        : [],
+    ),
+  };
+}
+
+/**
+ * Pick a field — and, for a single-select, an option — out of a list of fields.
+ *
+ * NAME ALONE IS NOT ENOUGH, which is the whole point of this function. See the file header.
+ */
+export function selectField({
+  fields,
+  field,
+  value,
+}: {
+  fields: readonly SnapshotField[];
+  field: string;
+  value?: string;
+}): FieldPick {
+  const named = fields.filter((candidate) => candidate.name === field);
+  if (named.length === 0) {
+    return { ok: false, reason: 'no-field', valid: [...new Set(fields.map((f) => f.name))] };
+  }
+
+  if (value === undefined) {
+    if (named.length > 1) return { ok: false, reason: 'ambiguous', valid: named.map((f) => f.id) };
+    return { ok: true, fieldId: named[0]?.id ?? '', optionId: null };
+  }
+
+  const matching = named.filter((candidate) =>
+    (candidate.options ?? []).some((option) => option.name === value),
+  );
+  const [picked, second] = matching;
+  if (picked !== undefined && second === undefined) {
+    return {
+      ok: true,
+      fieldId: picked.id,
+      optionId: picked.options?.find((option) => option.name === value)?.id ?? null,
+    };
+  }
+  if (matching.length > 1) {
+    return { ok: false, reason: 'ambiguous', valid: matching.map((f) => f.id) };
+  }
+  return {
+    ok: false,
+    reason: 'no-option',
+    valid: [...new Set(named.flatMap((f) => (f.options ?? []).map((option) => option.name)))],
+  };
+}
+
+/** What to do about a resolution miss, which is not the same advice in every case. */
+function missAdvice({ field, reason }: { field: string; reason: string }): string {
+  if (reason === 'ambiguous') {
+    return (
+      '  Two fields of that name could serve this write — one is most likely the ' +
+      'organisation issue field projected into the project. Rename one.'
+    );
+  }
+  if (reason === 'no-field') {
+    return (
+      `  The project carries no \`${field}\` field. Either the project schema has not been ` +
+      'created yet, or the field was renamed.'
+    );
+  }
+  return (
+    `  \`${field}\` has a closed vocabulary — the value above is not in it. If the option ` +
+    'genuinely should exist, it belongs in the project schema, not in an ad-hoc write.'
+  );
+}
+
+export type Resolution<T> = ({ ok: true } & T) | { ok: false; message: string[] };
+
+/** The once-per-process holder of the snapshot. */
+export class Resolver {
+  private snapshot: Snapshot | null = null;
+
+  constructor(
+    readonly owner: string,
+    readonly projectNumber: number,
+  ) {}
+
+  get loaded(): boolean {
+    return this.snapshot !== null;
+  }
+
+  /** The aliased selection to append to a request, or `''` once resolved. */
+  selection(): string {
+    return this.loaded
+      ? ''
+      : buildResolverSelection({ owner: this.owner, projectNumber: this.projectNumber });
+  }
+
+  /** Take the snapshot out of a reply, if the reply carries one. */
+  absorb(data: unknown): void {
+    if (this.loaded) return;
+    this.snapshot = snapshotFrom(data);
+  }
+
+  /** The message for a resolution request that returned no usable snapshot. */
+  unreadable(): string[] {
+    return [
+      `issues: could not read project ${this.owner}/${this.projectNumber} — ` +
+        '`gh` is most likely unauthenticated or lacks the `project` scope.',
+      '  Run `gh auth refresh -s project` and try again.',
+    ];
+  }
+
+  projectId(): Resolution<{ projectId: string }> {
+    if (this.snapshot === null) return { ok: false, message: this.unreadable() };
+    return { ok: true, projectId: this.snapshot.projectId };
+  }
+
+  /** A project field, and for a single-select the option, by name. */
+  resolve({
+    field,
+    value,
+  }: {
+    field: string;
+    value?: string;
+  }): Resolution<{ fieldId: string; optionId: string | null; projectId: string }> {
+    if (this.snapshot === null) return { ok: false, message: this.unreadable() };
+    const picked = selectField({ fields: this.snapshot.fields, field, value });
+    if (picked.ok) return { ...picked, projectId: this.snapshot.projectId };
+
+    const subject = value === undefined ? `field \`${field}\`` : `\`${field}=${value}\``;
+    return {
+      ok: false,
+      message: [
+        `issues: ${subject} does not resolve in project ${this.owner}/${this.projectNumber} (${picked.reason}).`,
+        `  Valid: ${picked.valid.join(', ') || '(none)'}`,
+        missAdvice({ field, reason: picked.reason }),
+      ],
+    };
+  }
+
+  /** An organization issue type, by name. */
+  issueType(name: string): Resolution<{ issueTypeId: string }> {
+    if (this.snapshot === null) return { ok: false, message: this.unreadable() };
+    const found = this.snapshot.issueTypes.find((type) => type.name === name);
+    if (found !== undefined) return { ok: true, issueTypeId: found.id };
+    return {
+      ok: false,
+      message: [
+        `issues: the issue type \`${name}\` does not resolve in ${this.owner}.`,
+        `  Valid: ${this.snapshot.issueTypes.map((type) => type.name).join(', ') || '(none)'}`,
+      ],
+    };
+  }
+}

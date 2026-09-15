@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ItemNode } from '../src/board.js';
+import { FIELD_VALUES } from '../src/constants.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
+import { BOARD_NODES, callsTo, fieldWrites, issueId, makeNode, mutations, run, scanIssueSelection, TRIAGE_LABEL_ID } from './helpers.js';
+
+const issue = ['--issue', 'gco-portfolio#3'];
+
+describe('issues set', () => {
+  it('sets a non-priority field by name', async () => {
+    const { code, calls } = await run(['set', ...issue, '--effort', 'M']);
+    expect(code).toBe(EXIT_OK);
+    expect(fieldWrites(calls)).toEqual([
+      { alias: null, itemId: 'PVTI_item3', fieldId: 'PVTSSF_effort', optionId: 'opt_m', date: null },
+    ]);
+  });
+
+  it('rejects a value outside the enum without calling gh at all', async () => {
+    const { code, text, calls } = await run(['set', ...issue, '--effort', 'XXL']);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('XXL');
+    expect(text).toContain(FIELD_VALUES.Effort.join(', '));
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses --status outright — Status is not this verb to write', async () => {
+    const { code, text, calls } = await run(['set', ...issue, '--status', 'In Progress']);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(/issues:start|issues:park/);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses when no field was named', async () => {
+    const { code, text } = await run(['set', ...issue]);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(/no field/i);
+  });
+
+  it('refuses an unparseable --issue', async () => {
+    const { code } = await run(['set', '--issue', 'nonsense', '--effort', 'M']);
+    expect(code).toBe(EXIT_REFUSED);
+  });
+
+  it('refuses when the issue is not a project item', async () => {
+    const { code, text } = await run(['set', '--issue', 'gco-wiki#999', '--effort', 'M']);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(/issues:add/);
+  });
+
+  it('never scans the board for a write that prints no band', async () => {
+    const { calls } = await run(['set', ...issue, '--effort', 'M']);
+    expect(calls.some((call) => call.query.includes('items(first:'))).toBe(false);
+  });
+
+  describe('--priority', () => {
+    const rationale = ['--rationale', 'less severe than #7 — no data loss'];
+
+    it('prints the target band before writing, and writes Priority and Groomed', async () => {
+      const { code, text, calls } = await run(['set', ...issue, '--priority', 'P1', ...rationale]);
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('P1');
+      expect(text).toContain('gco-devkit#7');
+      expect(fieldWrites(calls).map((write) => [write.fieldId, write.optionId ?? write.date])).toEqual([
+        ['PVTSSF_priority', 'opt_p1'],
+        ['PVTF_groomed', '2026-08-14'],
+      ]);
+    });
+
+    it('removes needs-triage and posts the rationale as a comment', async () => {
+      const { calls } = await run(['set', ...issue, '--priority', 'P1', ...rationale]);
+      const [removal] = callsTo(calls, 'removeLabelsFromLabelable');
+      expect(removal?.query).toContain(`labelableId: "${issueId('gco-portfolio', 3)}"`);
+      expect(removal?.query).toContain(`labelIds: ["${TRIAGE_LABEL_ID}"]`);
+      const [comment] = callsTo(calls, 'addComment');
+      expect(comment?.variables['body']).toContain('less severe than #7');
+      expect(comment?.variables['body']).toMatch(/^\*\*Grooming rationale\*\*/);
+    });
+
+    it('skips the label removal when the repository has no needs-triage label', async () => {
+      const { code, calls } = await run(['set', ...issue, '--priority', 'P1', ...rationale], { triageLabel: false });
+      expect(code).toBe(EXIT_OK);
+      expect(callsTo(calls, 'removeLabelsFromLabelable')).toEqual([]);
+      expect(callsTo(calls, 'addComment')).toHaveLength(1);
+    });
+
+    it('refuses without --rationale — and prints the band first, not after', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1']);
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toContain('--rationale');
+      expect(text).toContain('gco-devkit#7');
+      expect(text.indexOf('gco-devkit#7')).toBeLessThan(text.indexOf('--priority requires --rationale'));
+    });
+
+    it('refuses a rationale that cites no issue, having printed the band first', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'it feels urgent']);
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toMatch(/cite/i);
+      // Guard the ordering: indexOf returns -1 when the band is absent.
+      expect(text).toContain('gco-devkit#7');
+      expect(text.indexOf('gco-devkit#7')).toBeLessThan(text.indexOf('must cite'));
+    });
+
+    it('refuses a rationale whose only citation is the item being groomed', async () => {
+      const { code, text, calls } = await run([
+        'set',
+        ...issue,
+        '--priority',
+        'P1',
+        '--rationale',
+        'gco-portfolio#3 is worse than it looks',
+      ]);
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toMatch(/itself is not a comparison/);
+      expect(mutations(calls)).toEqual([]);
+    });
+
+    it('accepts a rationale that cites the item alongside a peer', async () => {
+      const { code, calls } = await run([
+        'set',
+        ...issue,
+        '--priority',
+        'P1',
+        '--rationale',
+        'gco-portfolio#3 sits just below #7 — smaller blast radius',
+      ]);
+      expect(code).toBe(EXIT_OK);
+      expect(fieldWrites(calls).some((write) => write.optionId === 'opt_p1')).toBe(true);
+    });
+
+    it('writes nothing on either refusal', async () => {
+      for (const extra of [[], ['--rationale', 'it feels urgent']]) {
+        const { calls } = await run(['set', ...issue, '--priority', 'P1', ...extra]);
+        expect(mutations(calls)).toEqual([]);
+      }
+    });
+
+    /** 40 P0 occupants plus the item being groomed. */
+    function bigBand(): ItemNode[] {
+      return Array.from({ length: 40 }, (_, index) =>
+        makeNode({
+          id: `PVTI_${index}`,
+          fields: { Status: 'Ready', Priority: 'P0' },
+          content: {
+            number: 100 + index,
+            title: `Occupant ${index}`,
+            url: `https://github.com/galanov-and-co/gco-wiki/issues/${100 + index}`,
+            repository: { nameWithOwner: 'galanov-and-co/gco-wiki' },
+          },
+        }),
+      ).concat(makeNode());
+    }
+
+    it('prints a large band in full — no cap is enforced and none exists', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand() });
+      expect(code).toBe(EXIT_OK);
+      for (const index of [0, 20, 39]) expect(text).toContain(`Occupant ${index}`);
+      expect(text).not.toMatch(/band is full|capped at|too many|at capacity/i);
+    });
+
+    it('fetches every occupant of a large band', async () => {
+      const comments = Object.fromEntries(
+        Array.from({ length: 40 }, (_, index) => [
+          String(100 + index),
+          [`**Grooming rationale**\n\nranked against #7 — occupant ${index}`],
+        ]),
+      );
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand(), comments });
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('ranked against #7 — occupant 39');
+      expect(text).not.toContain('rationale not fetched');
+    });
+
+    it('batches the whole band into one call rather than one per occupant', async () => {
+      const { calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand() });
+      const batches = calls.filter((call) => call.query.includes('comments(last:'));
+      expect(batches).toHaveLength(1);
+      expect(batches[0]?.query).toContain('o0: repository(');
+      expect(batches[0]?.query).toContain('o39: repository(');
+    });
+
+    it('splits a band past 50 occupants into one aliased read per 50', async () => {
+      const band = Array.from({ length: 120 }, (_, index) =>
+        makeNode({
+          id: `PVTI_${index}`,
+          fields: { Priority: 'P0' },
+          content: { number: 1000 + index, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } },
+        }),
+      );
+      const { code, calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: band });
+      expect(code).toBe(EXIT_OK);
+      expect(calls.filter((call) => call.query.includes('comments(last:'))).toHaveLength(3);
+    });
+
+    it('degrades ONE line when a single occupant is inaccessible, never the band', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], {
+        scan: bigBand(),
+        comments: { 100: null, 101: ['**Grooming rationale**\n\nsurvives the partial failure'] },
+      });
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('(rationale unavailable)');
+      expect(text).toContain('survives the partial failure');
+    });
+
+    it('says so plainly when the band is empty', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P3', ...rationale]);
+      expect(code).toBe(EXIT_OK);
+      expect(text).toMatch(/no items/i);
+    });
+
+    it('fails loud and echoes the intended write when the field edit fails', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1', ...rationale], { refuseWrite: () => true });
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(text).toContain('gco-portfolio#3');
+      expect(text).toContain('less severe than #7');
+    });
+
+    it('a band print carries each occupant title and rationale, and excludes the subject', async () => {
+      const { code, text, calls } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below #7'], {
+        comments: { 7: ['**Grooming rationale**\n\nthe vacuity class, one repo'] },
+      });
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('gco-devkit#7  Secrets scan passes while scanning nothing');
+      expect(text).toContain('the vacuity class, one repo');
+      // Bind the selection to the call site, not to the fixture: the double returns whole
+      // nodes whatever the query asked for.
+      const selected = scanIssueSelection(calls);
+      expect(selected).toContain('title');
+      expect(selected).toContain('number');
+      expect(selected).toContain('repository { nameWithOwner }');
+      expect(selected).not.toContain('url');
+      const band = text.split('P1 — the band you are ranking into')[1]?.split('\n\n')[0] ?? '';
+      expect(band).not.toContain('gco-portfolio#3');
+    });
+
+    it('excludes the subject from its own band when it is being re-ranked within it', async () => {
+      // The fixture above leaves the subject's band empty, so it cannot tell an excluded
+      // subject from an absent one. Here #3 already sits at P1 beside #7.
+      const nodes = [makeNode({ fields: { Priority: 'P1' } }), BOARD_NODES[1] ?? makeNode()];
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below #7'], { nodes });
+      expect(code).toBe(EXIT_OK);
+      const band = text.split('P1 — the band you are ranking into')[1]?.split('\n\n')[0] ?? '';
+      expect(band).toContain('gco-devkit#7');
+      expect(band).toContain('1 item(s):');
+      expect(band).not.toContain('gco-portfolio#3');
+    });
+
+    it('lists the band when a rationale batch cannot run, marking those lines unavailable', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below #7'], {
+        fail: (call) => (call.query.includes('comments(last:') ? { code: 1, stderr: 'HTTP 502' } : undefined),
+      });
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('gco-devkit#7');
+      expect(text).toContain('(rationale unavailable)');
+    });
+
+    it('fails loud when the band scan itself cannot run', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below #7'], {
+        scan: () => ({ code: 1, stderr: 'HTTP 502' }),
+      });
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(text).toContain('Nothing was written');
+    });
+  });
+});

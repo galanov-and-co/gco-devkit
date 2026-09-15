@@ -1,0 +1,194 @@
+// The per-verb, per-pool call budget, and the ledger that records what a run spent.
+//
+// THREE POOLS, and they are not interchangeable (proposal §8):
+//
+// - `graphql` — 5 000 points an hour, shared by every PAT-backed caller of the token.
+// - `search`  — 30 requests a minute, separate. A GraphQL `search()` draws on it exactly as
+//   `gh search issues` does, so `capture`'s dedupe keeps its pool accounting (D6).
+// - `cli`     — any `gh` invocation that is not `gh api graphql`: `gh project …`, `gh issue …`,
+//   `gh search …`. Its cost is invisible to `rateLimit`, so every verb's budget for it is
+//   ZERO unless a measurement recorded beside the call shows that subcommand is the cheaper
+//   path for that verb (D6, proposal §13 row 8). None survives the port: see MEASUREMENTS.
+//
+// THE BUDGET IS THE ARBITER, not the tool's name. `tests/budgets.unit.test.ts` counts what
+// the injected `gh` receives, per pool, on every verb's most expensive path, and fails the
+// verb that exceeds what is declared here. A future board read therefore fails CI instead
+// of surfacing as a rate-limit incident.
+
+export const POOLS = ['graphql', 'search', 'cli'] as const;
+export type Pool = (typeof POOLS)[number];
+
+/**
+ * Which pool one `gh` argument vector draws on.
+ *
+ * `search(` is matched on the request's own query document, never on a variable: the
+ * dedupe search's text is user-supplied and could contain anything.
+ */
+export function poolOf(args: readonly string[]): Pool {
+  if (args[0] !== 'api' || args[1] !== 'graphql') return 'cli';
+  const query = args.find((arg) => arg.startsWith('query=')) ?? '';
+  return /\bsearch\(/.test(query) ? 'search' : 'graphql';
+}
+
+/**
+ * A verb's declared ceiling.
+ *
+ * `fixed` covers every call the verb makes regardless of board size, on its most expensive
+ * path. Two verbs also read the board, and a board read is sized by the board, not the
+ * verb — so those two are declared PER PAGE and PER BATCH, and the test sizes the fixture:
+ *
+ * - `scanPages` — `true` when the verb pages the board (100 items a page). The measured
+ *   board is 4 pages (322 items, 2026-09-13).
+ * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
+ *   read, a promotion batch): ⌈N/50⌉ of them.
+ */
+export interface VerbBudget {
+  fixed: Record<Pool, number>;
+  scanPages: boolean;
+  perBatch: boolean;
+}
+
+function budget(
+  fixed: Partial<Record<Pool, number>>,
+  shape: { scanPages?: boolean; perBatch?: boolean } = {},
+): VerbBudget {
+  return {
+    fixed: { graphql: fixed.graphql ?? 0, search: fixed.search ?? 0, cli: fixed.cli ?? 0 },
+    scanPages: shape.scanPages ?? false,
+    perBatch: shape.perBatch ?? false,
+  };
+}
+
+/**
+ * The declared budgets. Each `graphql` figure is the worst path, counted call by call:
+ *
+ * - `capture` — repository + resolver lookup, `createIssue`, `addProjectV2ItemById`, the
+ *   `Status` write, and the `Priority` write that only `--priority … --incident` makes;
+ *   plus the one dedupe `search`.
+ * - `set` — the item + resolver read (or it and the pull-request probe on the refusal
+ *   path), `Effort`, `Priority`, `Groomed`, the label removal and the rationale comment;
+ *   plus the band's board scan and its batched rationale reads.
+ * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
+ *   `Watch` write or the close.
+ * - `start` — the item read and the `Status` write.
+ * - `ready` — `--issue`: the item read and the write. `--all`: the resolver read that
+ *   also answers the scan floor, the board pages, and ⌈N/50⌉ aliased promotions.
+ * - `log` — the issue-id read and the comment.
+ * - `add` — the item read (or it and the pull-request probe), the add, and the `Status` seed.
+ * - `link` — the one query that reads both ends, their board membership and the resolver;
+ *   an add and a seed for each end that is off the board; `addSubIssue`.
+ * - `install-scripts` — no `gh` call at all.
+ */
+export const BUDGETS = {
+  capture: budget({ graphql: 5, search: 1 }),
+  set: budget({ graphql: 6 }, { scanPages: true, perBatch: true }),
+  park: budget({ graphql: 5 }),
+  reject: budget({ graphql: 5 }),
+  start: budget({ graphql: 2 }),
+  ready: budget({ graphql: 2 }, { scanPages: true, perBatch: true }),
+  log: budget({ graphql: 2 }),
+  add: budget({ graphql: 3 }),
+  link: budget({ graphql: 6 }),
+  'install-scripts': budget({}),
+} as const satisfies Record<string, VerbBudget>;
+
+export type BudgetedVerb = keyof typeof BUDGETS;
+
+/** The ceiling for one pool, given how large the board and the batch count are. */
+export function allowance({
+  verb,
+  pool,
+  boardPages = 0,
+  batches = 0,
+}: {
+  verb: BudgetedVerb;
+  pool: Pool;
+  boardPages?: number;
+  batches?: number;
+}): number {
+  const declared = BUDGETS[verb];
+  const variable =
+    pool === 'graphql'
+      ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches : 0)
+      : 0;
+  return declared.fixed[pool] + variable;
+}
+
+/**
+ * The GraphQL points a board scan must have in hand before it starts.
+ *
+ * A scan page costs one point, and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages, so a
+ * scan that begins with fewer than 100 points left can drive the shared pool — the one
+ * PAT-backed CI jobs draw on too — into a 403 halfway through. Below this floor the verb
+ * refuses to START a scan rather than finish one badly.
+ */
+export const SCAN_FLOOR_POINTS = 100;
+
+/**
+ * Why no `gh project` subcommand survives, measured 2026-09-15 by bracketing each call with
+ * `rateLimit { remaining }` reads (a bare `rateLimit` read measured a delta of 0):
+ *
+ * | Call | Points |
+ * |---|---|
+ * | `gh project view 6 --format json` | 2 |
+ * | `gh project field-list 6 --format json --limit 100` | 102 |
+ * | `gh api graphql` resolver: project fields + organization issue fields + issue types, one request | 1 |
+ *
+ * `gh project item-add` and `gh project item-edit` are writes and were not measured — a
+ * measurement that mutates the board is not one this port may take — so they carry no
+ * measurement and therefore no exemption: both are `gh api graphql` mutations.
+ */
+export const MEASUREMENTS = [
+  { call: 'gh project view', points: 2, date: '2026-09-15' },
+  { call: 'gh project field-list --limit 100', points: 102, date: '2026-09-15' },
+  { call: 'gh api graphql (resolver)', points: 1, date: '2026-09-15' },
+] as const;
+
+/** What one GraphQL request reported about its own cost. */
+export interface CostEntry {
+  pool: Pool;
+  /** `null` for a mutation: `rateLimit` is a `Query` field, so a mutation cannot select it. */
+  cost: number | null;
+  remaining: number | null;
+}
+
+/**
+ * The run's spend, request by request.
+ *
+ * `remaining` is the most recent reading any query returned; it is what the scan floor is
+ * checked against. A MUTATION REPORTS NOTHING: `rateLimit` lives on the `Query` type (the
+ * `Mutation` type carries no such field — confirmed by introspection 2026-09-15), so a
+ * mutation's cost is counted as a call in the budget and shown as unreported by `--verbose`.
+ */
+export class CostLedger {
+  readonly entries: CostEntry[] = [];
+
+  record(entry: CostEntry): void {
+    this.entries.push(entry);
+  }
+
+  get remaining(): number | null {
+    for (let index = this.entries.length - 1; index >= 0; index -= 1) {
+      const reading = this.entries[index]?.remaining;
+      if (reading !== null && reading !== undefined) return reading;
+    }
+    return null;
+  }
+
+  /** The `--verbose` summary lines. */
+  summary(): string[] {
+    const reported = this.entries.filter((entry) => entry.cost !== null);
+    const points = reported.reduce((sum, entry) => sum + (entry.cost ?? 0), 0);
+    const unreported = this.entries.length - reported.length;
+    const perPool = POOLS.map(
+      (pool) => `${pool}: ${this.entries.filter((entry) => entry.pool === pool).length}`,
+    ).join(', ');
+    return [
+      `cost: ${points} GraphQL point(s) reported over ${this.entries.length} request(s) (${perPool})` +
+        (unreported > 0
+          ? `; ${unreported} mutation(s) not reported — a mutation cannot select rateLimit`
+          : ''),
+      `remaining: ${this.remaining ?? 'unknown'} GraphQL point(s) this hour`,
+    ];
+  }
+}
