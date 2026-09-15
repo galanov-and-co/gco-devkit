@@ -1,0 +1,131 @@
+/**
+ * Public types for @galanov-and-co/llm.
+ *
+ * Contract: runtime RFC §20 (portfolio/planning/20260823-agent-runtime/rfc.md),
+ * refined by phase-1-llm-foundation.md — module layout, field names and the
+ * `{ kind: 'transient' | 'limit' | 'fatal' }` shape for `ClassifiedError`
+ * (the RFC's own §20 prose still says `rate_limited(until?) | auth | other`;
+ * this package and decisions.md D5/D6 correct it, and the RFC catches up in
+ * a later revision — see plan.md Phase 2 step 2.6).
+ */
+
+/** The two vendors this package speaks to. A third vendor is one new value here (principle 8, RFC §1). */
+export type Provider = 'claude' | 'codex';
+
+/**
+ * The one reasoning-effort scale both vendors accept, five names.
+ * `effort.ts` maps each name onto every vendor's own option; the routing
+ * table (`routing.ts`) does not use `xhigh` today, but every name still maps.
+ */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+/**
+ * The runtime RFC §16 category table's rows, verbatim. A category with no
+ * row is refused by `models()` — the table is total, never open-ended.
+ */
+export type Category =
+  | 'orchestration'
+  | 'planning'
+  | 'implementation'
+  | 'review'
+  | 'max-intelligence'
+  | 'high-intelligence'
+  | 'medium-intelligence'
+  | 'basic-intelligence'
+  | 'retrieval';
+
+/**
+ * A JSON Schema object, structurally compatible with the MCP SDK's
+ * `Tool.inputSchema` shape so a caller's zod-derived schema (e.g. the wiki
+ * server's) passes straight through without a conversion step here.
+ */
+export interface JsonSchema {
+  type?: string;
+  [key: string]: unknown;
+}
+
+/** What a tool handler may return: plain text, or an MCP-style content block. */
+export type ToolResult = string | { content: unknown };
+
+/**
+ * A caller-supplied function handed to the model as a callable tool.
+ * `prompt.ts` (Phase 2) translates one `Tool` into both vendors' native
+ * shapes — an in-process MCP server on Claude, `dynamicTools` on Codex.
+ */
+export interface Tool {
+  name: string;
+  description: string;
+  inputSchema: JsonSchema;
+  handler: (args: Record<string, unknown>) => ToolResult | Promise<ToolResult>;
+}
+
+/**
+ * An external MCP server the session should also see, beside `tools`.
+ * Stdio-shaped because both vendors' own MCP configuration is stdio-based
+ * (Claude's `mcpServers`, Codex's per-thread MCP server config).
+ */
+export interface McpServerSpec {
+  name: string;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+/**
+ * What a session may use beyond the model itself.
+ * `builtin` defaults to `true` (the vendor's own agent loop and toolset);
+ * `builtin: false` is bare mode (RFC §19, §20) — no built-in tools, hooks,
+ * project settings, MCP servers or session file beyond what `tools`/`mcp`
+ * name, and `resumeId` is rejected alongside it.
+ */
+export interface Tooling {
+  builtin?: boolean;
+  mcp?: McpServerSpec[];
+  tools?: Tool[];
+}
+
+/** Vendor-neutral, normalised usage for one prompt. Claude's cache writes count as input (`usage.ts`). */
+export interface Usage {
+  input: number;
+  cached: number;
+  output: number;
+  model: string;
+  usd?: number;
+}
+
+/** The arguments to `prompt()` (RFC §20). No caller ever names a vendor flag beyond `provider`/`vendorOptions`. */
+export interface PromptArgs {
+  provider: Provider;
+  model: string;
+  effort: Effort;
+  input: string;
+  tooling?: Tooling;
+  resumeId?: string;
+  vendorOptions?: Record<string, unknown>;
+}
+
+/**
+ * One event in a `prompt()` stream. `init` carries the vendor's own session
+ * id (stored as `vendor_session_id`, RFC §20); the stream always ends in
+ * `done` (with usage) or `error` (with the classification below).
+ */
+export type TurnEvent =
+  | { kind: 'init'; vendorSessionId: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'tool_call'; name: string; args: Record<string, unknown> }
+  | { kind: 'tool_result'; name: string; result: string }
+  | { kind: 'question'; text: string }
+  | { kind: 'compacted' }
+  | { kind: 'done'; usage: Usage }
+  | { kind: 'error'; classified: ClassifiedError };
+
+/**
+ * `classifyError`'s result. `transient` is retried by the caller (up to two
+ * more times, RFC §20); `limit` cools the account, with `until` when the
+ * vendor states a reset time; `fatal` is written at once — no retry.
+ */
+export interface ClassifiedError {
+  kind: 'transient' | 'limit' | 'fatal';
+  until?: Date;
+  cause: unknown;
+}

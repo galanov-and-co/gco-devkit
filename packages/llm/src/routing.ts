@@ -1,0 +1,86 @@
+import type { Category, Effort, Provider } from './types.js';
+
+/** One vendor's cell in a routing row: which model, at what effort, and its priority (lower runs first). */
+export interface Cell {
+  model: string;
+  effort: Effort;
+  priority: number;
+}
+
+/** A `Cell` with the vendor it belongs to attached, as `models()` returns it. */
+export interface RoutedCell extends Cell {
+  provider: Provider;
+}
+
+interface Row {
+  claude: Cell;
+  codex: Cell;
+}
+
+/**
+ * The runtime RFC §16 category table, verbatim. `satisfies Record<Category, Row>`
+ * makes it total at compile time: a `Category` with no row here is a type error,
+ * not a runtime gap.
+ */
+export const TABLE = {
+  orchestration: {
+    claude: { model: 'fable', effort: 'high', priority: 0 },
+    codex: { model: 'astra', effort: 'high', priority: 0 },
+  },
+  planning: {
+    claude: { model: 'fable', effort: 'high', priority: 0 },
+    codex: { model: 'astra', effort: 'high', priority: 0 },
+  },
+  implementation: {
+    claude: { model: 'opus', effort: 'medium', priority: 1 },
+    codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+  },
+  review: {
+    claude: { model: 'opus', effort: 'high', priority: 0 },
+    codex: { model: 'gpt-5.6-sol', effort: 'high', priority: 0 },
+  },
+  'max-intelligence': {
+    claude: { model: 'fable', effort: 'high', priority: 0 },
+    codex: { model: 'astra', effort: 'high', priority: 0 },
+  },
+  'high-intelligence': {
+    claude: { model: 'opus', effort: 'high', priority: 0 },
+    codex: { model: 'gpt-5.6-sol', effort: 'high', priority: 0 },
+  },
+  'medium-intelligence': {
+    claude: { model: 'opus', effort: 'medium', priority: 0 },
+    codex: { model: 'gpt-5.6-sol', effort: 'medium', priority: 0 },
+  },
+  'basic-intelligence': {
+    claude: { model: 'opus', effort: 'low', priority: 1 },
+    codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+  },
+  retrieval: {
+    claude: { model: 'opus', effort: 'low', priority: 1 },
+    codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+  },
+} satisfies Record<Category, Row>;
+
+/**
+ * The cells of `category`'s row, sorted by priority ascending (lowest runs
+ * first). Ties are returned in table order — claude's cell before codex's —
+ * because `Array#sort` is stable and the array is built claude-then-codex;
+ * which tied cell actually runs is the runtime's random pick, never this
+ * package's.
+ *
+ * `models('nope')` is a type error at the call site (`Category` is a closed
+ * union) and, for a caller that bypasses the type — a `string` read from
+ * config, a bad cast — a runtime refusal: the table is total, so an unknown
+ * category is never silently dropped.
+ */
+export function models(category: Category): RoutedCell[] {
+  const row = (TABLE as Record<string, Row | undefined>)[category];
+  if (!row) {
+    throw new Error(`models(): "${String(category)}" is not a row of the routing table`);
+  }
+  const cells: RoutedCell[] = [
+    { ...row.claude, provider: 'claude' },
+    { ...row.codex, provider: 'codex' },
+  ];
+  return cells.sort((a, b) => a.priority - b.priority);
+}
