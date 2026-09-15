@@ -21,7 +21,7 @@ export const ITEM_VERBS = [
 export type ItemVerb = (typeof ITEM_VERBS)[number];
 
 /** Maintenance verbs: invoked as `pnpm exec issues …`, never given a script. */
-export const MAINTENANCE_VERBS = ['install-scripts'] as const;
+export const MAINTENANCE_VERBS = ['install-scripts', 'schema'] as const;
 
 export type Verb = ItemVerb | (typeof MAINTENANCE_VERBS)[number];
 
@@ -40,6 +40,7 @@ export const VERB_FLAGS: Record<Verb, readonly string[]> = {
   add: ['issue'],
   link: ['issue', 'parent'],
   'install-scripts': ['check'],
+  schema: ['schema', 'pending', 'apply'],
 };
 
 /**
@@ -88,6 +89,8 @@ export const USAGE = [
   '  add              --issue <ref>',
   '  link             --issue <ref> --parent <ref>',
   '  install-scripts  [--check]',
+  '  schema verify    [--schema <path>] [--pending <base-ref>]',
+  '  schema apply     [--schema <path>] [--apply]',
   '',
   '  <ref> is owner/repo#N, repo#N, or an issue URL.',
   '  --verbose prints the GraphQL points the run spent and what is left this hour.',

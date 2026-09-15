@@ -13,6 +13,7 @@ import type { ItemNode } from '../src/board.js';
 import { allowance, BUDGETS, CostLedger, MEASUREMENTS, poolOf, POOLS, type BudgetedVerb } from '../src/budgets.js';
 import { EXIT_OK } from '../src/gh.js';
 import { decode, issueNode, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
+import { cleanStore, runSchema } from './schema-double.js';
 
 /** Every pool a run exceeded its declared ceiling in, as readable lines. */
 function overBudget({
@@ -160,6 +161,21 @@ describe('the call budget', () => {
     expect(overBudget({ verb: 'install-scripts', calls })).toEqual([]);
     expect(calls).toEqual([]);
     expect(readFileSync(path.join(sandbox, 'package.json'), 'utf8')).toContain('issues:capture');
+  });
+
+  it('schema apply --apply stays inside its budget: four reads and ⌈N/50⌉ creations', async () => {
+    const store = cleanStore();
+    store.repositories = Array.from({ length: 24 }, (_, index) => ({
+      name: `repo-${index}`,
+      labels: [],
+      files: { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"] }' },
+    }));
+    store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["bot"] }';
+    const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_OK);
+    expect(overBudget({ verb: 'schema', calls, batches: 3 })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(7);
+    expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 
   it('fails on excess — one call over the ceiling is named', async () => {

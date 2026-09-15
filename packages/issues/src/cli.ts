@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { flagEnabled, parseArgs } from './args.js';
 import { createVerbContext, refuse, type VerbContext, type VerbContextOptions } from './context.js';
-import { EXIT_OK, type ExitCode } from './gh.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from './gh.js';
+import { SchemaError } from './schema/load.js';
 import { GLOBAL_FLAGS, removedFlagAdvice, USAGE, VERB_FLAGS, type Verb } from './usage.js';
 import { add } from './verbs/add.js';
 import { capture } from './verbs/capture.js';
@@ -16,6 +17,7 @@ import { installScripts } from './verbs/install-scripts.js';
 import { link } from './verbs/link.js';
 import { log as logVerb } from './verbs/log.js';
 import { ready } from './verbs/ready.js';
+import { schema } from './verbs/schema.js';
 import { set } from './verbs/set.js';
 import { start } from './verbs/start.js';
 
@@ -30,6 +32,7 @@ export const VERBS: Record<Verb, (context: VerbContext) => Promise<ExitCode>> = 
   add,
   link,
   'install-scripts': installScripts,
+  schema,
 };
 
 /** `main`'s options: a command line, plus anything `createVerbContext` accepts except flags. */
@@ -66,9 +69,11 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
     });
   }
 
+  // `schema` alone takes positional words — its subcommand — and refuses strays itself.
+  const positionals = verb === 'schema' ? unknown : [];
   const allowed: readonly string[] = [...VERB_FLAGS[verb], ...GLOBAL_FLAGS];
   const strays = [
-    ...unknown,
+    ...(verb === 'schema' ? [] : unknown),
     ...Object.keys(flags)
       .filter((flag) => !allowed.includes(flag))
       .map((flag) => `--${flag}`),
@@ -80,7 +85,15 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
     });
   }
 
-  const context = createVerbContext({ ...rest, log, flags });
+  let context: VerbContext;
+  try {
+    context = createVerbContext({ ...rest, log, flags, positionals });
+  } catch (error) {
+    // The bundled schema did not load: no verb can act on a vocabulary it cannot read.
+    if (!(error instanceof SchemaError)) throw error;
+    log(error.message);
+    return EXIT_CANNOT_RUN;
+  }
   const code = await VERBS[verb](context);
   if (flags['verbose'] !== undefined && flagEnabled(flags['verbose'])) {
     for (const line of context.ledger.summary()) log(line);

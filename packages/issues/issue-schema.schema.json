@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/galanov-and-co/gco-devkit/packages/issues/issue-schema.schema.json",
+  "title": "GCO issue schema",
+  "description": "The work store's declaration: fields, options, issue types and labels, each with a kebab-case key, its roles and its writers. `uniqueKeys` is a keyword the package's loader registers: every item of the array carries a distinct `key`, counting derived keys the loader re-checks after derivation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "organization", "project", "fields", "issue_types", "labels"],
+  "properties": {
+    "version": { "const": 1 },
+    "organization": { "type": "string", "minLength": 1 },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "name"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "uniqueKeys": true,
+      "items": { "$ref": "#/definitions/field" }
+    },
+    "issue_types": {
+      "type": "array",
+      "uniqueKeys": true,
+      "items": { "$ref": "#/definitions/issueType" }
+    },
+    "labels": {
+      "type": "array",
+      "uniqueKeys": true,
+      "items": { "$ref": "#/definitions/label" }
+    }
+  },
+  "definitions": {
+    "name": { "type": "string", "minLength": 1 },
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "roles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "entry-state",
+          "startable",
+          "post-promotion",
+          "terminal",
+          "ordering",
+          "grooming",
+          "grooming-gate",
+          "human-gated",
+          "pr-check-exempt"
+        ]
+      }
+    },
+    "writers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(hand|github|(capture|set|park|reject|ready|start|log|add|link)( --[a-z][a-z0-9-]*)*)$"
+      }
+    },
+    "verify": { "enum": ["exact", "exists"] },
+    "optionColor": { "enum": ["GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE"] },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "key": { "$ref": "#/definitions/key" },
+        "description": { "type": "string" },
+        "color": { "$ref": "#/definitions/optionColor" },
+        "roles": { "$ref": "#/definitions/roles" },
+        "written_by": { "$ref": "#/definitions/writers" }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "location", "type", "verify"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "key": { "$ref": "#/definitions/key" },
+        "description": { "type": "string" },
+        "location": { "enum": ["project_field", "issue_field"] },
+        "type": { "enum": ["single_select", "date", "text", "number"] },
+        "roles": { "$ref": "#/definitions/roles" },
+        "pinned_to": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/key" }
+        },
+        "verify": { "$ref": "#/definitions/verify" },
+        "written_by": { "$ref": "#/definitions/writers" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueKeys": true,
+          "items": { "$ref": "#/definitions/option" }
+        }
+      },
+      "if": { "properties": { "type": { "const": "single_select" } } },
+      "then": { "required": ["options"] },
+      "else": {
+        "properties": { "verify": { "const": "exists" } },
+        "not": { "required": ["options"] }
+      }
+    },
+    "issueType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "verify"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "key": { "$ref": "#/definitions/key" },
+        "location": { "const": "issue_type" },
+        "description": { "type": "string" },
+        "verify": { "const": "exists" },
+        "written_by": { "$ref": "#/definitions/writers" }
+      }
+    },
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scope", "color", "verify"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "key": { "$ref": "#/definitions/key" },
+        "location": { "const": "label" },
+        "scope": { "const": "all" },
+        "exclude": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "roles": { "$ref": "#/definitions/roles" },
+        "means": { "type": "string" },
+        "color": { "type": "string", "pattern": "^[0-9A-F]{6}$" },
+        "description": { "type": "string" },
+        "applied_by": { "$ref": "#/definitions/writers" },
+        "removed_by": { "$ref": "#/definitions/writers" },
+        "verify": { "const": "exists" }
+      }
+    }
+  }
+}

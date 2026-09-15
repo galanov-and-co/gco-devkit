@@ -1,0 +1,186 @@
+// `schema apply`: close the drift `diffSchema` found, ADDITIVELY, and only where creating is
+// the whole of the change (plan step 2.10).
+//
+// | Finding | What apply does |
+// |---|---|
+// | `label_missing` | creates the label in that repository, with the schema's colour and description |
+// | `unresolved` issue field | creates the organization issue field, with its options |
+// | `option_missing` | REFUSES — see below — and reports it |
+// | `unresolved` project field or issue type | reports it; apply creates neither |
+// | `option_extra`, `undeclared_*` | reports it; apply never removes, renames or reorders |
+// | `bot_label_missing` | reports it; a bot's labels are not the schema's to create |
+//
+// AN OPTION ADD IS REFUSED ON BOTH SURFACES. Neither has an additive mutation:
+// `updateIssueField` takes the whole option list with no option id, and
+// `updateProjectV2Field` replaces a single-select's list — the resubmission that wiped every
+// item's value in galanov-and-co/gco-portfolio#36. Whether an id-preserving resubmission keeps
+// values is unmeasured, and a gate does not mutate the shared board on an untested theory.
+// The add is made by hand until a measurement lifts the refusal.
+
+import { batchAlias } from '../board.js';
+import { runGraphql, type VerbContext } from '../context.js';
+import { graphqlString } from '../gh.js';
+import type { Finding } from './diff.js';
+import type { LiveSnapshot } from './read-live.js';
+import type { IssueSchema, SchemaField, SchemaLabel } from './types.js';
+
+export type ApplyAction =
+  | { kind: 'create_label'; repository: string; repositoryId: string; label: SchemaLabel }
+  | { kind: 'create_issue_field'; organizationId: string; field: SchemaField };
+
+export interface ApplyPlan {
+  actions: ApplyAction[];
+  /** Drift apply could close in principle but will not: an option add. One line each. */
+  refused: string[];
+  /** Drift apply never touches: undeclared objects, extra options, uncreatable surfaces. */
+  reported: string[];
+}
+
+/** Mutations per aliased request. */
+export const APPLY_BATCH_SIZE = 50;
+
+/** `schema apply`'s one-line description of an action, for the dry run and the result. */
+export function describeAction(action: ApplyAction): string {
+  return action.kind === 'create_label'
+    ? `create label \`${action.label.name}\` in ${action.repository}`
+    : `create organization issue field \`${action.field.name}\` (${action.field.type}` +
+        `${action.field.options === undefined ? '' : `, options: ${action.field.options.map((option) => option.name).join(', ')}`})`;
+}
+
+/** Decide what apply would do about each finding. Pure. */
+export function planApply({
+  spec,
+  live,
+  findings,
+}: {
+  spec: IssueSchema;
+  live: Pick<LiveSnapshot, 'organizationId' | 'repositoryIds'>;
+  findings: readonly Finding[];
+}): ApplyPlan {
+  const plan: ApplyPlan = { actions: [], refused: [], reported: [] };
+  for (const finding of findings) {
+    switch (finding.kind) {
+      case 'label_missing': {
+        const label = spec.labels.find((entry) => entry.key === finding.label);
+        const repositoryId = live.repositoryIds.get(finding.repository);
+        if (label === undefined || repositoryId === undefined) {
+          plan.reported.push(`${finding.repository}: label \`${finding.labelName}\` is missing and could not be addressed`);
+          break;
+        }
+        plan.actions.push({ kind: 'create_label', repository: finding.repository, repositoryId, label });
+        break;
+      }
+      case 'unresolved': {
+        const field = spec.fields.find((entry) => entry.key === finding.key);
+        if (finding.surface === 'issue_field' && field !== undefined) {
+          plan.actions.push({ kind: 'create_issue_field', organizationId: live.organizationId, field });
+          break;
+        }
+        plan.reported.push(
+          `${finding.surface === 'issue_type' ? 'issue type' : 'project field'} \`${finding.name}\` does not exist; ` +
+            'apply creates neither — create it by hand',
+        );
+        break;
+      }
+      case 'option_missing':
+        plan.refused.push(
+          `option \`${finding.optionName}\` on \`${finding.fieldName}\` is missing: NOT added — the only mutation replaces ` +
+            'the whole option list (galanov-and-co/gco-portfolio#36). Add it by hand, or lift this refusal with a measurement',
+        );
+        break;
+      case 'option_extra':
+        plan.reported.push(`option \`${finding.optionName}\` on \`${finding.fieldName}\` is undeclared; apply never removes it`);
+        break;
+      case 'undeclared_project_field':
+        plan.reported.push(`project field \`${finding.name}\` is undeclared; apply never removes it`);
+        break;
+      case 'undeclared_issue_field':
+        plan.reported.push(`organization issue field \`${finding.name}\` is undeclared; apply never removes it`);
+        break;
+      case 'bot_label_missing':
+        plan.reported.push(
+          `${finding.repository}: \`${finding.labelName}\`, named by ${finding.source}, does not exist; ` +
+            'apply creates only declared labels',
+        );
+        break;
+    }
+  }
+  return plan;
+}
+
+const ISSUE_FIELD_DATA_TYPES: Record<SchemaField['type'], string> = {
+  single_select: 'SINGLE_SELECT',
+  date: 'DATE',
+  text: 'TEXT',
+  number: 'NUMBER',
+};
+
+/** One action as a root mutation field. Every value here is schema data or a node id. */
+export function actionCall(action: ApplyAction): string {
+  if (action.kind === 'create_label') {
+    const description = action.label.description === undefined ? '' : `, description: ${graphqlString(action.label.description)}`;
+    return (
+      `createLabel(input: { repositoryId: ${graphqlString(action.repositoryId)}, ` +
+      `name: ${graphqlString(action.label.name)}, color: ${graphqlString(action.label.color)}${description} }) ` +
+      '{ clientMutationId }'
+    );
+  }
+  const { field } = action;
+  const options =
+    field.options === undefined
+      ? ''
+      : `, options: [${field.options
+          .map(
+            (option, index) =>
+              `{ name: ${graphqlString(option.name)}, color: ${option.color ?? 'GRAY'}, priority: ${index + 1}` +
+              `${option.description === undefined ? '' : `, description: ${graphqlString(option.description)}`} }`,
+          )
+          .join(', ')}]`;
+  const description = field.description === undefined ? '' : `, description: ${graphqlString(field.description)}`;
+  return (
+    `createIssueField(input: { ownerId: ${graphqlString(action.organizationId)}, name: ${graphqlString(field.name)}, ` +
+    `dataType: ${ISSUE_FIELD_DATA_TYPES[field.type]}${description}${options} }) { clientMutationId }`
+  );
+}
+
+export function buildApplyBatch(actions: readonly ApplyAction[]): string {
+  return `mutation { ${actions.map((action, index) => `${batchAlias(index)}: ${actionCall(action)}`).join(' ')} }`;
+}
+
+export interface ApplyResult {
+  landed: ApplyAction[];
+  failed: Array<{ action: ApplyAction; reason: string }>;
+}
+
+/**
+ * Execute the plan, 50 actions per aliased request. A batch with any failure stops the run:
+ * nothing after it is sent, and every action of that batch is accounted for.
+ */
+export async function executeApply({
+  context,
+  actions,
+}: {
+  context: VerbContext;
+  actions: readonly ApplyAction[];
+}): Promise<ApplyResult> {
+  const result: ApplyResult = { landed: [], failed: [] };
+  for (let start = 0; start < actions.length; start += APPLY_BATCH_SIZE) {
+    const batch = actions.slice(start, start + APPLY_BATCH_SIZE);
+    const answered = await runGraphql({ context, query: buildApplyBatch(batch) });
+    const data = answered.ok ? answered.data : {};
+    for (const [index, action] of batch.entries()) {
+      const alias = batchAlias(index);
+      if (data[alias] !== null && data[alias] !== undefined) {
+        result.landed.push(action);
+        continue;
+      }
+      const messages = answered.errors.filter((error) => error.field === alias).map((error) => error.message);
+      result.failed.push({
+        action,
+        reason: messages.length > 0 ? messages.join('; ') : answered.ok ? 'GitHub gave no reason' : (answered.message[0] ?? 'the request failed'),
+      });
+    }
+    if (result.failed.length > 0) return result;
+  }
+  return result;
+}

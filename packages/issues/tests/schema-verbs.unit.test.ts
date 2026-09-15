@@ -1,0 +1,347 @@
+// `issues schema verify` and `issues schema apply` through `main`, against the schema double:
+// exit codes asserted, not only messages.
+
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
+import { mutations } from './helpers.js';
+import { cleanStore, runSchema, type Store } from './schema-double.js';
+import { rawStatus, schemaText } from './schema-fixtures.js';
+
+let sandbox: string;
+beforeEach(() => {
+  sandbox = mkdtempSync(path.join(tmpdir(), 'gco-issues-schema-'));
+});
+afterEach(() => rmSync(sandbox, { recursive: true, force: true }));
+
+/** Write a schema text into the sandbox and return its path. */
+function schemaFile(text: string): string {
+  const file = path.join(sandbox, 'issue-schema.yaml');
+  writeFileSync(file, text);
+  return file;
+}
+
+const DRIFT: Array<[string, (store: Store) => void, RegExp]> = [
+  [
+    'unresolved',
+    (store) => {
+      store.issueTypes = store.issueTypes.filter((name) => name !== 'Feature');
+    },
+    /unresolved: issue type `Feature` — schema: declared · live: absent/,
+  ],
+  [
+    'option_missing',
+    (store) => {
+      const status = store.projectFields.find((field) => field.name === 'Status');
+      status!.options = status!.options!.filter((option) => option.name !== 'Blocked');
+    },
+    /option_missing: `Status` option `Blocked` — schema: declared · live: absent/,
+  ],
+  [
+    'option_extra',
+    (store) => {
+      store.projectFields.find((field) => field.name === 'Priority')!.options!.push({ id: 'opt_p4', name: 'P4' });
+    },
+    /option_extra: `Priority` option `P4` — schema: not declared · live: present/,
+  ],
+  [
+    'label_missing',
+    (store) => {
+      store.repositories[2]!.labels = store.repositories[2]!.labels.filter((label) => label !== 'bot');
+    },
+    /label_missing: gco-devkit label `bot` — schema: declared \(scope: all\) · live: absent/,
+  ],
+  [
+    'undeclared_project_field',
+    (store) => {
+      store.projectFields.push({ __typename: 'ProjectV2Field', id: 'PVTF_size', name: 'Size', dataType: 'NUMBER' });
+    },
+    /undeclared_project_field: `Size` \(NUMBER\) — schema: not declared · live: present/,
+  ],
+  [
+    'undeclared_issue_field',
+    (store) => {
+      store.issueFields.push({ __typename: 'IssueFieldText', id: 'IF_x', name: 'Customer', dataType: 'TEXT' });
+    },
+    /undeclared_issue_field: `Customer` \(TEXT\) — schema: not declared · live: present/,
+  ],
+  [
+    'bot_label_missing',
+    (store) => {
+      store.repositories[0]!.files = { dependabot: 'version: 2\nupdates:\n  - package-ecosystem: npm\n    labels: ["dependencies", "ci"]\n' };
+    },
+    /bot_label_missing: gco-portfolio label `ci` — named by: .github\/dependabot.yml · live: absent/,
+  ],
+];
+
+describe('schema verify', () => {
+  it('exits 0 on a store that matches, reading one request per surface', async () => {
+    const { code, text, calls } = await runSchema(['schema', 'verify'], cleanStore());
+    expect(code).toBe(EXIT_OK);
+    expect(text).toContain('match — the store is what the schema declares.');
+    expect(calls).toHaveLength(3);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it.each(DRIFT)('exits 1 on %s, naming both sides', async (_kind, breakStore, line) => {
+    const store = cleanStore();
+    breakStore(store);
+    const { code, text, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toMatch(line);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it('exits 2 when gh fails', async () => {
+    const store = cleanStore();
+    store.fail = () => ({ code: 1, stdout: '', stderr: 'gh: HTTP 401: Bad credentials' });
+    const { code, text } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('could not read organization galanov-and-co');
+    expect(text).toContain('gh: HTTP 401: Bad credentials');
+  });
+
+  it('exits 2 on a truncated listing rather than calling what sat past the page missing', async () => {
+    const store = cleanStore();
+    store.totals = { repositories: 101 };
+    const { code, text } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('repositories listed 3 of 101');
+  });
+
+  it('exits 2 when --schema names a file that is not a valid schema', async () => {
+    const file = schemaFile(schemaText((raw) => {
+      raw.labels[0]!['applied_by'] = ['hub'];
+    }));
+    const { code, text } = await runSchema(['schema', 'verify', '--schema', file], cleanStore());
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toMatch(/\/labels\/0\/applied_by\/0 must match pattern/);
+  });
+
+  it('verifies the file --schema names, not the bundled one', async () => {
+    const file = schemaFile(schemaText((raw) => {
+      raw.issue_types.push({ name: 'Epic', key: 'epic', verify: 'exists' });
+    }));
+    const { code, text } = await runSchema(['schema', 'verify', '--schema', file], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('unresolved: issue type `Epic`');
+  });
+
+  it('checks the labels a Renovate local> preset names, reading the preset once', async () => {
+    const store = cleanStore();
+    const extending = '{ "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"] }';
+    store.repositories[0]!.files = { renovate: extending };
+    store.repositories[1]!.files = { renovate: extending };
+    store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["dependencies", "bot", "renovate"] }';
+    const { code, text, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(calls).toHaveLength(4);
+    expect(text).toContain(
+      'bot_label_missing: gco-portfolio label `renovate` — named by: renovate.json → local>galanov-and-co/gco-devkit//configs/renovate/default · live: absent',
+    );
+    expect(text).toContain('bot_label_missing: gco-wiki label `renovate`');
+  });
+
+  it('reads release-please labels, and notes a bot config that does not parse without failing', async () => {
+    const store = cleanStore();
+    store.repositories[0]!.files = { releasePlease: '{ "extra-label": "bot, release" }', renovate: '{ not json' };
+    const { code, text } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('bot_label_missing: gco-portfolio label `release` — named by: .github/release-please-config.json');
+    expect(text).not.toContain('label `bot` — named by');
+    expect(text).toMatch(/note: gco-portfolio: renovate.json does not parse/);
+  });
+
+  it('refuses a missing or unknown subcommand, and a stray word', async () => {
+    for (const argv of [['schema'], ['schema', 'check'], ['schema', 'verify', 'now']]) {
+      const { code, calls } = await runSchema(argv, cleanStore());
+      expect(code, argv.join(' ')).toBe(EXIT_REFUSED);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('refuses --apply on verify: verify never writes', async () => {
+    const { code, calls } = await runSchema(['schema', 'verify', '--apply'], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('schema verify --pending <base-ref>', () => {
+  /** A branch that adds a label, an option and a field, verified against the store. */
+  function addingBranch(): string {
+    return schemaText((raw) => {
+      raw.fields.push({ name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' });
+      rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
+      raw.labels.push({ name: 'needs-human', key: 'needs-human', scope: 'all', color: 'D93F0B', verify: 'exists' });
+    });
+  }
+
+  it('exits 0 when every absence is an addition the branch makes, and lists them as pending', async () => {
+    const file = schemaFile(addingBranch());
+    const { code, text, gitCalls } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
+      base: schemaText(),
+    });
+    expect(code).toBe(EXIT_OK);
+    expect(gitCalls).toEqual([{ args: ['show', 'origin/main:./issue-schema.yaml'], cwd: sandbox }]);
+    expect(text.match(/pending \(this branch adds it\)/g)).toHaveLength(5); // field, option, label × 3 repos
+  });
+
+  it('exits 1 on the same branch without --pending — strict mode tolerates nothing', async () => {
+    const file = schemaFile(addingBranch());
+    const { code } = await runSchema(['schema', 'verify', '--schema', file], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+  });
+
+  it('exits 1 when the base already declared what is absent — nothing the branch added', async () => {
+    const file = schemaFile(addingBranch());
+    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
+      base: addingBranch(),
+    });
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).not.toContain('pending (this branch adds it)');
+  });
+
+  it('exits 1 on a removal, which pending never tolerates', async () => {
+    const file = schemaFile(schemaText((raw) => {
+      const status = rawStatus(raw);
+      status.options = status.options.filter((option) => option['key'] !== 'blocked');
+    }));
+    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
+      base: schemaText(),
+    });
+    expect(code).toBe(EXIT_REFUSED);
+    expect(text).toContain('option_extra: `Status` option `Blocked`');
+  });
+
+  it('exits 2 when the base ref cannot be read, before any gh call', async () => {
+    const file = schemaFile(addingBranch());
+    const { code, text, calls } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/nope'], cleanStore(), {
+      base: null,
+    });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain("fatal: invalid object name 'origin/nope'.");
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses --pending with no ref', async () => {
+    const { code } = await runSchema(['schema', 'verify', '--pending'], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+  });
+});
+
+describe('schema apply', () => {
+  /** A store missing two labels, carrying one undeclared field, and missing one Status option. */
+  function driftingStore(): Store {
+    const store = cleanStore();
+    store.repositories[1]!.labels = store.repositories[1]!.labels.filter((label) => label !== 'autorelease: pending');
+    store.repositories[2]!.labels = store.repositories[2]!.labels.filter((label) => label !== 'needs-triage');
+    store.projectFields.push({ __typename: 'ProjectV2Field', id: 'PVTF_size', name: 'Size', dataType: 'NUMBER' });
+    const status = store.projectFields.find((field) => field.name === 'Status');
+    status!.options = status!.options!.filter((option) => option.name !== 'Watch');
+    return store;
+  }
+
+  it('dry run: prints the plan, issues no mutation, exits 0', async () => {
+    const { code, text, calls } = await runSchema(['schema', 'apply'], driftingStore());
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)).toEqual([]);
+    expect(text).toContain('dry run — nothing is written; pass --apply to act');
+    expect(text).toContain('create label `autorelease: pending` in gco-wiki');
+    expect(text).toContain('create label `needs-triage` in gco-devkit');
+    expect(text).toContain('project field `Size` is undeclared; apply never removes it');
+    expect(text).toMatch(/option `Watch` on `Status` is missing: NOT added/);
+  });
+
+  it('--apply issues exactly the creations the diff named, in one aliased request, and exits 0', async () => {
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply'], driftingStore());
+    expect(code).toBe(EXIT_OK);
+    const sent = mutations(calls);
+    expect(sent).toHaveLength(1);
+    const created = [...(sent[0]?.query ?? '').matchAll(/createLabel\(input: \{ repositoryId: "([^"]+)", name: "([^"]+)"/g)].map(
+      ([, repository, name]) => `${repository} ${name}`,
+    );
+    expect(created).toEqual(['R_gco-devkit needs-triage', 'R_gco-wiki autorelease: pending']); // schema order
+    expect(text).toContain('done: create label `needs-triage` in gco-devkit');
+  });
+
+  it('never attempts a rename, delete, reorder or option replacement', async () => {
+    const { calls } = await runSchema(['schema', 'apply', '--apply'], driftingStore());
+    const sent = mutations(calls).map((call) => call.query).join('\n');
+    for (const name of ['delete', 'update', 'remove', 'clear']) expect(sent.toLowerCase()).not.toContain(name);
+  });
+
+  it('--apply with nothing creatable and a refused option add exits 1 and issues no mutation', async () => {
+    const store = cleanStore();
+    const status = store.projectFields.find((field) => field.name === 'Status');
+    status!.options = status!.options!.filter((option) => option.name !== 'Watch');
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(mutations(calls)).toEqual([]);
+    expect(text).toContain('option `Watch` on `Status` is missing: NOT added');
+  });
+
+  it('refuses an option add on an issue field too, issuing no mutation', async () => {
+    const file = schemaFile(schemaText((raw) => {
+      raw.fields.push({
+        name: 'Severity',
+        key: 'severity',
+        location: 'issue_field',
+        type: 'single_select',
+        verify: 'exact',
+        options: [{ name: 'High', key: 'high' }, { name: 'Low', key: 'low' }],
+      });
+    }));
+    const store = cleanStore();
+    store.issueFields.push({ __typename: 'IssueFieldSingleSelect', id: 'IF_sev', name: 'Severity', dataType: 'SINGLE_SELECT', options: [{ name: 'High' }] });
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply', '--schema', file], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(mutations(calls)).toEqual([]);
+    expect(text).toContain('option `Low` on `Severity` is missing: NOT added');
+  });
+
+  it('creates a missing organization issue field with its options', async () => {
+    const store = cleanStore();
+    store.issueFields = store.issueFields.filter((field) => field.name !== 'Start date');
+    const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)[0]?.query).toContain('o0: createIssueField(input: { ownerId: "O_org", name: "Start date", dataType: DATE })');
+  });
+
+  it('an undeclared object alone produces a report line and no mutation', async () => {
+    const store = cleanStore();
+    store.issueFields.push({ __typename: 'IssueFieldText', id: 'IF_x', name: 'Customer', dataType: 'TEXT' });
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)).toEqual([]);
+    expect(text).toContain('organization issue field `Customer` is undeclared; apply never removes it');
+  });
+
+  it('exits 2 when GitHub refuses a creation, naming what landed and what did not', async () => {
+    const store = driftingStore();
+    store.refuseCreate = (segment) => segment.includes('needs-triage');
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('done: create label `autorelease: pending` in gco-wiki');
+    expect(text).toContain('FAILED: create label `needs-triage` in gco-devkit — Name has already been taken (o0)');
+    expect(text).toContain('1 of 2 landed; 0 not sent.');
+  });
+
+  it('batches 120 creations into three requests', async () => {
+    const store = cleanStore();
+    store.repositories = Array.from({ length: 24 }, (_, index) => ({ name: `repo-${index}`, labels: [] }));
+    const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)).toHaveLength(3);
+  });
+
+  it('refuses --pending: apply closes strict drift only', async () => {
+    const { code, calls } = await runSchema(['schema', 'apply', '--pending', 'origin/main'], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+    expect(calls).toEqual([]);
+  });
+});

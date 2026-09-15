@@ -1,0 +1,198 @@
+// A `gh` double for the schema readers and `schema apply`: a live store built to match the
+// shipped schema exactly, which a test then breaks by one object.
+
+import type { GhResult, GhRunner } from '../src/gh.js';
+import type { GitRunner } from '../src/git.js';
+import { loadSchema } from '../src/schema/load.js';
+import { main } from '../src/cli.js';
+import type { ExitCode } from '../src/gh.js';
+import { decode, refusedReply, type Call } from './helpers.js';
+
+export interface StoreRepository {
+  name: string;
+  labels: string[];
+  /** Bot configuration file text by alias: `dependabot`, `renovate`, `releasePlease`, … */
+  files?: Record<string, string>;
+}
+
+export interface Store {
+  projectFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ id: string; name: string }> }>;
+  issueFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ name: string }> }>;
+  issueTypes: string[];
+  repositories: StoreRepository[];
+  /** Preset files by `owner/repo/path`. */
+  presets: Record<string, string>;
+  /** Override a totalCount to simulate a truncated listing. */
+  totals?: { repositories?: number; issueFields?: number; projectFields?: number };
+  /** Aliases of creation mutations GitHub refuses. */
+  refuseCreate?: (call: string) => boolean;
+  /** Answer any call first; `undefined` falls through. */
+  fail?: (call: Call) => Partial<GhResult> | undefined;
+}
+
+const SYSTEM_FIELDS = [
+  ['Title', 'TITLE'],
+  ['Assignees', 'ASSIGNEES'],
+  ['Labels', 'LABELS'],
+  ['Repository', 'REPOSITORY'],
+  ['Parent issue', 'PARENT_ISSUE'],
+] as const;
+
+export const PORTFOLIO = ['gco-portfolio', 'gco-wiki', 'gco-devkit'];
+
+/** A store that matches the shipped schema on every surface. */
+export function cleanStore(): Store {
+  const schema = loadSchema();
+  const typename = (type: string): string =>
+    ({ single_select: 'SingleSelect', date: 'Date', text: 'Text', number: 'Number' })[type] ?? 'Date';
+  return {
+    projectFields: [
+      ...SYSTEM_FIELDS.map(([name, dataType]) => ({ __typename: 'ProjectV2Field', id: `PVTF_${name}`, name, dataType })),
+      ...schema.fields
+        .filter((field) => field.location === 'project_field')
+        .map((field) => ({
+          __typename: field.type === 'single_select' ? 'ProjectV2SingleSelectField' : 'ProjectV2Field',
+          id: `PVTF_${field.key}`,
+          name: field.name,
+          dataType: field.type.toUpperCase(),
+          ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ id: `opt_${option.key}`, name: option.name })) }),
+        })),
+    ],
+    issueFields: schema.fields
+      .filter((field) => field.location === 'issue_field')
+      .map((field) => ({
+        __typename: `IssueField${typename(field.type)}`,
+        id: `IF_${field.key}`,
+        name: field.name,
+        dataType: field.type.toUpperCase(),
+        ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ name: option.name })) }),
+      })),
+    issueTypes: schema.issueTypes.map((type) => type.name),
+    repositories: PORTFOLIO.map((name) => ({ name, labels: schema.labels.map((label) => label.name) })),
+    presets: {},
+  };
+}
+
+function reply(data: unknown, code = 0): Partial<GhResult> {
+  return { code, stdout: JSON.stringify({ data: { ...(data as object), rateLimit: { cost: 1, remaining: 4_000 } } }) };
+}
+
+const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
+
+function answer(call: Call, store: Store): Partial<GhResult> {
+  const { query } = call;
+  if (query.startsWith('mutation')) {
+    const data: Record<string, unknown> = {};
+    const refused: Array<{ path: string; message: string }> = [];
+    for (const [, alias = '', name = ''] of query.matchAll(ALIAS_CALL)) {
+      const segment = query.slice(query.indexOf(`${alias}: ${name}(`)).split(/ o\d+: /)[0] ?? '';
+      if (store.refuseCreate?.(segment) === true) {
+        data[alias] = null;
+        refused.push({ path: alias, message: `Name has already been taken (${alias})` });
+      } else {
+        data[alias] = { clientMutationId: null };
+      }
+    }
+    if (Object.keys(data).length === 0) return { code: 1, stderr: `unstubbed mutation: ${query}` };
+    return refused.length > 0 ? refusedReply(data, refused) : { code: 0, stdout: JSON.stringify({ data }) };
+  }
+  if (query.includes('issueTypes(first:')) {
+    return reply({
+      organization: {
+        id: 'O_org',
+        issueFields: { totalCount: store.totals?.issueFields ?? store.issueFields.length, nodes: store.issueFields },
+        issueTypes: { totalCount: store.issueTypes.length, nodes: store.issueTypes.map((name) => ({ name })) },
+      },
+    });
+  }
+  if (query.includes('projectV2(number:')) {
+    return reply({
+      organization: {
+        projectV2: {
+          id: 'PVT_project',
+          fields: { totalCount: store.totals?.projectFields ?? store.projectFields.length, nodes: store.projectFields },
+        },
+      },
+    });
+  }
+  if (query.includes('repositories(first:')) {
+    return reply({
+      organization: {
+        repositories: {
+          totalCount: store.totals?.repositories ?? store.repositories.length,
+          nodes: store.repositories.map((repository) => ({
+            id: `R_${repository.name}`,
+            name: repository.name,
+            labels: { totalCount: repository.labels.length, nodes: repository.labels.map((name) => ({ name })) },
+            ...Object.fromEntries(
+              ['dependabot', 'renovate', 'renovateGithub', 'releasePlease', 'releasePleaseRoot'].map((alias) => [
+                alias,
+                repository.files?.[alias] === undefined ? null : { text: repository.files[alias] },
+              ]),
+            ),
+          })),
+        },
+      },
+    });
+  }
+  if (/p0: repository\(/.test(query)) {
+    const data: Record<string, unknown> = {};
+    for (const [, alias = '', owner, repo, file] of query.matchAll(
+      /(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ object\(expression: "HEAD:([^"]+)"\)/g,
+    )) {
+      const text = store.presets[`${owner}/${repo}/${file}`];
+      data[alias] = { object: text === undefined ? null : { text } };
+    }
+    return reply(data);
+  }
+  return { code: 1, stderr: `unstubbed: ${query}` };
+}
+
+export function makeSchemaGh(store: Store): { gh: GhRunner; calls: Call[] } {
+  const calls: Call[] = [];
+  const gh: GhRunner = async ({ args }) => {
+    const call = decode(args);
+    calls.push(call);
+    return { code: 0, stdout: '', stderr: '', spawnError: null, ...(store.fail?.(call) ?? answer(call, store)) };
+  };
+  return { gh, calls };
+}
+
+/** A `git` double answering `git show <ref>:./issue-schema.yaml` with `base`, or failing. */
+export function makeGit(base: string | null): { git: GitRunner; calls: Array<{ args: string[]; cwd: string }> } {
+  const calls: Array<{ args: string[]; cwd: string }> = [];
+  const git: GitRunner = async ({ args, cwd }) => {
+    calls.push({ args, cwd });
+    return base === null
+      ? { code: 128, stdout: '', stderr: "fatal: invalid object name 'origin/nope'.", spawnError: null }
+      : { code: 0, stdout: base, stderr: '', spawnError: null };
+  };
+  return { git, calls };
+}
+
+export interface SchemaRun {
+  code: ExitCode;
+  text: string;
+  lines: string[];
+  calls: Call[];
+  gitCalls: Array<{ args: string[]; cwd: string }>;
+}
+
+/** Run `issues schema …` against a store. */
+export async function runSchema(
+  argv: readonly string[],
+  store: Store,
+  options: { base?: string | null; cwd?: string } = {},
+): Promise<SchemaRun> {
+  const { gh, calls } = makeSchemaGh(store);
+  const { git, calls: gitCalls } = makeGit(options.base ?? null);
+  const lines: string[] = [];
+  const code = await main({
+    argv,
+    gh,
+    git,
+    log: (line = '') => lines.push(String(line)),
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+  });
+  return { code, text: lines.join('\n'), lines, calls, gitCalls };
+}
