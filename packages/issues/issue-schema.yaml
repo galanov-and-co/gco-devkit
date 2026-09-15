@@ -112,10 +112,6 @@ fields:
         key: m
         color: GRAY
         written_by: [set --effort]
-      - name: L
-        key: l
-        color: GRAY
-        written_by: [set --effort]
 
   - name: Groomed
     key: groomed

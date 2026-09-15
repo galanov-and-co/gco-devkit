@@ -1,0 +1,28 @@
+# SCRATCH — plan steps 3.8a and the pending-vs-strict Definition of Done item. Lives only on
+# a `scratch/p3-*` branch, which is deleted when the evidence is captured; it never merges.
+#
+# The real caller restricts its `push` trigger to `main`, deliberately: an unrestricted push
+# trigger would run STRICT on every pull-request branch and go red on exactly the additions
+# the `pull_request` run exists to tolerate. That is also why the strict half of this
+# experiment needs its own trigger — and why it is scratch.
+name: P3 Strict Probe
+
+on:
+  push:
+    branches: ["scratch/p3-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devkit-p3-strict-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  strict:
+    uses: ./.github/workflows/gco-issues-schema-verify.yml
+    with:
+      mode: strict
+      apply: false
+      version: "1.1.0"
+    secrets: inherit
