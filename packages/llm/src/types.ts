@@ -165,7 +165,19 @@ export type TurnEvent =
   | { kind: 'text'; text: string }
   | { kind: 'tool_call'; name: string; args: Record<string, unknown> }
   | { kind: 'tool_result'; name: string; result: string }
+  /**
+   * A mid-turn question from the session. **Codex only today**: the app-server's
+   * `item/tool/requestUserInput`, which this package then answers with an
+   * empty map — nothing ever waits on a human (RFC §20). Claude's equivalent
+   * is a *control request* (`subtype: 'elicitation'`), answered through a
+   * callback rather than appearing in the message stream `query()` yields,
+   * and this package wires up no such callback; the kind is kept in the union
+   * because the runtime's driver maps it to `needs_human` (RFC §24) and one
+   * vendor already produces it, so removing it would make adding it back a
+   * breaking change (README's event-stream table records this).
+   */
   | { kind: 'question'; text: string }
+  /** The session compacted its own context: Claude's `compact_boundary` message, Codex's `contextCompaction` item. No payload — the token counts are already in the turn's usage. */
   | { kind: 'compacted' }
   | {
       kind: 'done';

@@ -53,8 +53,12 @@ LLM_PROBE=1 pnpm test:integration
 ```
 
 Each probe makes real, billed calls against `models('retrieval')` (the cheapest routed cell per
-vendor) and prints its findings to stdout; it never logs or asserts on anything from a login
-directory beyond file presence. The numbers a run produces feed
+vendor) and prints its findings to stdout. Two rules hold for every probe, not just some of them:
+nothing from a login directory is logged or asserted on beyond file presence, and **no model reply
+is printed verbatim** — each leg logs a derived boolean, a reply length and at most a short excerpt
+with paths and `$HOME` redacted. The second rule matters because an over-cap Claude result is
+spilled to a file whose path the model can relay, and that path names the account. The numbers a
+run produces feed
 `devkit/planning/20260828-wiki-context-retrieval/decisions.md` D5 in the `gco-wiki` corpus — this
 package's own tests never assert a specific vendor number, since a vendor cap is expected to move
 independently of a release here.
@@ -114,12 +118,33 @@ prompt({ ...args, tooling: { builtin: false, tools: [read], maxResultTokens: 120
 ```
 
 Left unset, each vendor's default applies. Setting it is not free — the result still has to fit the
-model's context — so size it from what the tool can actually produce.
+model's context — so size it from what the tool can actually produce. **Claude bounds it at
+125,000**: its documented per-tool ceiling is 500,000 characters and this value is spent in
+characters there (`anthropic/maxResultSizeChars`), so a higher one is refused with an error naming
+the limit rather than silently exceeding it. Codex takes any value — no ceiling is documented and
+the probes found no truncation at any size they tried.
+
+## The event stream
+
+`prompt()` yields `init`, `text`, `tool_call`, `tool_result`, `question`, `compacted`, and then
+exactly one of `done` (with usage) or `error` (with the classification). What each vendor actually
+produces:
+
+| Event | claude | codex |
+| ---- | ---- | ---- |
+| `tool_call` / `tool_result` | every tool the model calls | tools handed through `tooling.tools`; a built-in or `tooling.mcp` call yields `tool_call` only (the result is not on the wire as one) |
+| `question` | not emitted — the SDK's question channel is a control request (`subtype: 'elicitation'`), answered by a callback rather than appearing in the message stream `query()` yields, and this package wires up no such callback | `item/tool/requestUserInput`, which this package then answers empty (nothing ever waits on a human) |
+| `compacted` | `compact_boundary`, manual or automatic | a `contextCompaction` item |
+
+`question` on Claude is the one declared kind no backend emits. It is kept in the union because the
+runtime's driver maps it to `needs_human` (RFC §24) and a second vendor already produces it;
+removing it would make adding it back a breaking change.
 
 The `init` event's `vendorInit` (each vendor's raw session-start payload — Codex's
-`ThreadStartResponse`/`ThreadResumeResponse`, Claude's `SDKSystemMessage` subset) is diagnostic
-only, not part of this package's stable contract: its shape and presence track each vendor's own
-session-start response and may change under this package without a semver-major.
+`ThreadStartResponse`/`ThreadResumeResponse`, Claude's `SDKSystemMessage` subset) and the `done`
+event's `vendorUsage` (the vendor's own un-normalised usage block) are diagnostic only, not part of
+this package's stable contract: their shape and presence track each vendor's own payloads and may
+change under this package without a semver-major.
 
 ## The category table
 
@@ -168,7 +193,8 @@ so every AI action in the portfolio reports the same fields. `input` means **unc
 cache **writes** included; `cached` is cache **reads**, kept apart. On Claude that is
 `input_tokens + cache_creation_input_tokens` and `cache_read_input_tokens`. On Codex, whose
 `inputTokens` already includes the cached reads (the OpenAI convention, unlike Claude's), it is
-`inputTokens - cachedInputTokens + cacheWriteInputTokens` and `cachedInputTokens` — Phase 2's
-integration probes still need to confirm whether `inputTokens` already includes
-`cacheWriteInputTokens` too, against the real binary. `usd` is left unset here — Codex's price
+`inputTokens - cachedInputTokens + cacheWriteInputTokens` and `cachedInputTokens`. That last term is
+measured dead: across eight probe turns against codex-cli 0.153.4 on a subscription,
+`cacheWriteInputTokens` was `0` every time, including on a turn that plainly wrote cache — see
+`src/usage.ts` for what that does and does not settle. `usd` is left unset here — Codex's price
 table belongs to the runtime's own `policy.yaml`, not this package.

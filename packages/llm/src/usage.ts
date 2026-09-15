@@ -17,10 +17,28 @@ export interface ClaudeUsage {
  * protocol, not this package's `snake_case` convention for Claude.
  * `inputTokens` follows the OpenAI convention: it already **includes**
  * `cachedInputTokens` (unlike Claude's `input_tokens`, which excludes cache
- * reads). Whether it also already includes `cacheWriteInputTokens` is not
- * established — see the note on `normalise()` below and Issues Encountered
- * in the Phase 1 completion report; Phase 2's integration probes confirm it
- * against the real binary.
+ * reads).
+ *
+ * Whether it also includes `cacheWriteInputTokens` was Phase 2 probe (a)'s
+ * open question. **Measured, 2026-09-16**, eight real turns (probe (b)'s
+ * Codex family at n = 2,000 / 8,000 / 15,000 / 110,000, default and raised,
+ * codex-cli 0.153.4 on a ChatGPT subscription): `cacheWriteInputTokens` came
+ * back **0 on every one of them**, including a turn that read only 9,984
+ * cached tokens out of 23,503 input and must therefore have written cache.
+ * So the field is not populated on this path at all, the question has no
+ * observable answer, and — more to the point — `normalise()`'s
+ * `+ cacheWriteInputTokens` term is provably a no-op here either way.
+ *
+ * One structural fact did come out of the same run:
+ * `totalTokens === inputTokens + outputTokens` held **exactly** on all eight
+ * turns. `inputTokens` is therefore the turn's complete input count, so a
+ * non-zero `cacheWriteInputTokens` would have to sit *inside* it — and
+ * `normalise()` would then double-count it. Left as it is rather than
+ * corrected on that inference, because the correction would be unobservable
+ * today and the phase's own trigger ("record the raw breakdown of a
+ * cache-write turn") never fired. A future probe run that sees
+ * `cacheWriteInputTokens > 0` settles it in one reading: if the identity
+ * above still holds on that turn, drop the term.
  */
 export interface CodexUsage {
   provider: 'codex';
@@ -46,8 +64,9 @@ function assertNever(value: never): never {
  * Claude it is `input_tokens + cache_creation_input_tokens`, and on Codex it
  * is `inputTokens - cachedInputTokens + cacheWriteInputTokens` (Codex's
  * `inputTokens` already contains the cached reads, so they are subtracted
- * back out before the cache writes are added in — see the assumption noted
- * on `CodexUsage` above). Only cache **reads** are `usage.cached`.
+ * back out before the cache writes are added in — see what was measured
+ * about that last term on `CodexUsage` above). Only cache **reads** are
+ * `usage.cached`.
  * `usd` is left unset here: Codex's price table belongs to the runtime's
  * `policy.yaml`, not this package (phase-1-llm-foundation.md step 6).
  */
