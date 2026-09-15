@@ -1,0 +1,30 @@
+# SCRATCH — plan step 3.8 / review cycle 1 evidence. DELETED BEFORE THE PHASE CLOSES.
+#
+# The real caller filters on `packages/issues/**` and the review-cycle change touches only
+# workflow files, so nothing on this branch would trigger it. This probe is the real caller
+# with the path filter removed and the schedule dropped, so the SAME reusable runs on both a
+# push and a pull request and the checkout's resolved `fetch-depth` is in the log for each.
+# `apply` is false in every case: nothing here writes to the store.
+name: P3 Probe (scratch)
+
+on:
+  push:
+    branches: ["ci/p3-probe-rc1"]
+  pull_request:
+    branches: ["ci/issues-package-p3"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devkit-p3-probe-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    uses: ./.github/workflows/gco-issues-schema-verify.yml
+    with:
+      mode: ${{ github.event_name == 'pull_request' && 'pending' || 'strict' }}
+      apply: false
+      version: "1.1.0"
+    secrets: inherit
