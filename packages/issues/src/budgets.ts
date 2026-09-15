@@ -38,7 +38,9 @@ export function poolOf(args: readonly string[]): Pool {
  * verb — so those two are declared PER PAGE and PER BATCH, and the test sizes the fixture:
  *
  * - `scanPages` — `true` when the verb pages the board (100 items a page). The measured
- *   board is 7 pages (693 live items, 2026-09-15).
+ *   board is 7 pages (693 live items, 2026-09-16). This budget counts CALLS, so a page is one
+ *   whatever it costs; the 2 points a page now costs are the scan floor's business, not this
+ *   ceiling's.
  * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
  *   read, a promotion batch): ⌈N/50⌉ of them.
  * - `searchPages` — `true` when the verb PAGES a search (100 results a page), which draws on
@@ -75,7 +77,8 @@ function budget(
  *   plus the batched rationale reads. **NO BOARD SCAN since plan step 4.5**: with the
  *   ordering field on the issue the band is read by one `field.priority:"…"` Search, paged,
  *   which is why `set` is the one interactive verb carrying a `search` figure besides
- *   `capture` — ~1 point where the scan measured ~10 (proposal §8 rule 4).
+ *   `capture` — ~1 point where the whole-board scan it replaced measured 14 (2026-09-16,
+ *   proposal §8 rule 4).
  * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
  *   `Watch` write or the close.
  * - `start` — the item read and the `Status` write.
@@ -138,10 +141,18 @@ export function allowance({
 /**
  * The GraphQL points a board scan must have in hand before it starts.
  *
- * A scan page costs one point, and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages, so a
- * scan that begins with fewer than 100 points left can drive the shared pool — the one
- * PAT-backed CI jobs draw on too — into a 403 halfway through. Below this floor the verb
- * refuses to START a scan rather than finish one badly.
+ * A scan page costs **2 points** since plan step 4.4 put `issueFieldValues` in the content
+ * selection — measured 2026-09-16 on the same page with that selection as the only variable,
+ * 1 point without and 2 with — and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages. So the
+ * worst case a scan can cost is 100 points, and THE FLOOR NO LONGER CARRIES HEADROOM: it is
+ * now exactly the worst case rather than twice it.
+ *
+ * 100 still holds, and deliberately. The cap is a runaway-cursor guard, not a board size: the
+ * live board is 7 pages, so a real scan costs 14 points and a floor of 100 leaves it 86 in
+ * hand. Raising the floor to 200 would refuse scans that cost 14 whenever the shared pool —
+ * the one PAT-backed CI jobs draw on too — dipped below 200, which trades a rare bad outcome
+ * for a frequent one. What changed is the margin, and it is recorded here so the next person
+ * to add a selection knows the headroom is already spent.
  */
 export const SCAN_FLOOR_POINTS = 100;
 

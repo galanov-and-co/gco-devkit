@@ -68,6 +68,17 @@ function setIssueFieldCall(write: IssueFieldWrite): string {
 }
 
 /**
+ * Many issue-field writes in one request, each under a bare index-derived alias.
+ *
+ * Used ONLY by the one-off migration copy (plan step 4.9), never by a verb: a verb's writes
+ * stay one per request so the fail-loud footer can attribute a partial write, while the copy
+ * has thousands to make and reads its own reply alias by alias to the same end.
+ */
+export function buildSetIssueFieldBatch(writes: readonly IssueFieldWrite[]): string {
+  return `mutation { ${writes.map((write, index) => `${batchAlias(index)}: ${setIssueFieldCall(write)}`).join(' ')} }`;
+}
+
+/**
  * One organization issue field's value on one ISSUE (plan step 4.4).
  *
  * `setIssueFieldValue` takes a LIST of field writes, so several fields could ride one request.

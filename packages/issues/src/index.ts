@@ -21,6 +21,21 @@ export { createVerbContext, runGraphql } from './context.js';
 export type { GraphqlError, GraphqlReply, Logger, VerbContext, VerbContextOptions } from './context.js';
 export { canonicalOrder, carriersOf, carriesRole, planQuery, query, querySearchText } from './query.js';
 export type { Carrier, QueryFilter, QueryPlan, QueryRead, QueryResult } from './query.js';
+// Plan steps 4.9 and 4.10: one-off migration machinery, exported so the operator's run is the
+// tested code rather than a script written on the day.
+export {
+  compareToDump,
+  COPY_BATCH_SIZE,
+  copyValues,
+  normaliseDate,
+  readBackReport,
+  rowFromItem,
+  type CopyReport,
+  type CopyWrite,
+  type Discrepancy,
+  type DumpRow,
+} from './migrate.js';
+
 export { Resolver } from './resolve.js';
 export { deriveKey, KEY_PATTERN } from './schema/key.js';
 export { diffPending, diffSchema, FINDING_KINDS, partitionPending, pendingAdditions, pendingRemovals } from './schema/diff.js';
