@@ -1,10 +1,11 @@
 import { flagEnabled, parseIssueRef } from '../args.js';
 import { batchAlias, itemLabel, readItemField, type FlatItem } from '../board.js';
-import { FIELD_VALUES, PAST_READY } from '../constants.js';
 import { ensureResolved, errorsFor, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from '../gh.js';
-import { requireItem, scanProjectItems, setField } from '../items.js';
+import { requireItem, setField } from '../items.js';
 import { buildSetFieldBatch } from '../mutations.js';
+import { carriesRole, query } from '../query.js';
+import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
 
 /** `ready --all`'s default `--limit` — the groom sweep's own per-run count (proposal §8). */
 export const READY_ALL_DEFAULT_LIMIT = 20;
@@ -12,61 +13,27 @@ export const READY_ALL_DEFAULT_LIMIT = 20;
 /** Promotions per aliased mutation request. */
 export const PROMOTION_BATCH_SIZE = 50;
 
-/**
- * What `ready --all` reads: the promotion filter (`Status`, `Groomed`), the canonical order
- * (`Priority`, and each value's `updatedAt`), and the label it prints on every promotion
- * and on the stopped-at line.
- */
-const PROMOTION_SELECTION = {
-  fields: ['Status', 'Groomed', 'Priority'],
-  content: ['number', 'repository'],
-};
-
 /** Why an item may not be promoted, or null when it may. */
-function readyRefusal({ item, label }: { item: FlatItem; label: string }): string[] | null {
-  const groomed = readItemField(item, 'Groomed');
-  if (groomed === undefined || String(groomed).trim().length === 0) {
+function readyRefusal({ context, item, label }: { context: VerbContext; item: FlatItem; label: string }): string[] | null {
+  const { schema } = context;
+  if (!carriesRole(schema, item, 'grooming-gate')) {
+    const groomed = fieldName(schema, 'groomed');
     return [
-      `issues ready: ${label} has not been groomed — no Groomed date is stamped.`,
-      '  Groom it first: `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`,',
+      `issues ready: ${label} has not been groomed — no ${groomed} date is stamped.`,
+      `  Groom it first: \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`,`,
       '  or `pnpm issues:park` / `pnpm issues:reject` if it should not be worked at all.',
     ];
   }
-  const status = readItemField(item, 'Status');
-  if ((PAST_READY as readonly string[]).includes(String(status))) {
+  // Every option carrying `post-promotion` — resolved from the schema, never a literal list.
+  if (carriesRole(schema, item, 'post-promotion')) {
+    const status = String(readItemField(item, fieldName(schema, 'status')));
+    const startable = statusPick(schema, { role: 'startable' }).name;
     return [
-      `issues ready: ${label} is \`${String(status)}\`, which is already past Ready.`,
+      `issues ready: ${label} is \`${status}\`, which is already past ${startable}.`,
       '  Promotion moves an item forward, never back.',
     ];
   }
   return null;
-}
-
-/**
- * The canonical promotion order: priority band (P0 first, an unbanded item last), then the
- * item that has sat at its status longest, then the issue number, then the repository.
- *
- * "Longest at status" is the `Status` value's own `updatedAt`. An item whose timestamp is
- * unreadable sorts after every item whose timestamp is known — it cannot be shown to have
- * waited longer.
- */
-export function canonicalOrder(items: readonly FlatItem[]): FlatItem[] {
-  const bands: readonly string[] = FIELD_VALUES.Priority;
-  const band = (item: FlatItem): number => {
-    const index = bands.indexOf(String(readItemField(item, 'Priority') ?? ''));
-    return index === -1 ? bands.length : index;
-  };
-  const since = (item: FlatItem): number => {
-    const stamp = Date.parse(item.fieldUpdatedAt?.['Status'] ?? '');
-    return Number.isNaN(stamp) ? Number.POSITIVE_INFINITY : stamp;
-  };
-  return [...items].sort(
-    (a, b) =>
-      band(a) - band(b) ||
-      (since(a) === since(b) ? 0 : since(a) < since(b) ? -1 : 1) ||
-      (a.content?.number ?? 0) - (b.content?.number ?? 0) ||
-      String(a.content?.repository ?? '').localeCompare(String(b.content?.repository ?? '')),
-  );
 }
 
 /** `--limit`: a positive integer, or the default when absent; null when malformed. */
@@ -93,7 +60,7 @@ export async function ready(context: VerbContext): Promise<ExitCode> {
       log,
       lines: [
         'issues ready: pass exactly one of --issue <ref> or --all.',
-        '  --all promotes groomed items still at Inbox, up to --limit; it skips ungroomed ones.',
+        `  --all promotes groomed items still at ${optionsWithRole(context.schema, { field: 'status', role: 'entry-state' }).map((option) => option.name).join(' or ')}, up to --limit; it skips ungroomed ones.`,
       ],
     });
   }
@@ -108,32 +75,36 @@ export async function ready(context: VerbContext): Promise<ExitCode> {
   if (!issue.ok) {
     return refuse({ log, lines: ['issues ready: --issue must be owner/repo#N, repo#N, or a URL.'] });
   }
-  const itemText = [`issue: ${issue.owner}/${issue.label}`, 'intent: Status = Ready'];
+  const { schema } = context;
+  const statusField = fieldName(schema, 'status');
+  const target = statusPick(schema, { role: 'startable' }).name;
+  const blocked = statusPick(schema, { key: 'blocked' }).name;
+  const itemText = [`issue: ${issue.owner}/${issue.label}`, `intent: ${statusField} = ${target}`];
 
   const located = await requireItem({ context, issue, item: itemText });
   if (!located.ok) return located.code;
 
-  const refusal = readyRefusal({ item: located.item, label: issue.label });
+  const refusal = readyRefusal({ context, item: located.item, label: issue.label });
   if (refusal !== null) return refuse({ log, lines: refusal });
 
-  const priorStatus = String(readItemField(located.item, 'Status') ?? '');
-  if (priorStatus === 'Ready') {
-    log(`${issue.label} is already Ready — nothing to do.`);
+  const priorStatus = String(readItemField(located.item, statusField) ?? '');
+  if (carriesRole(schema, located.item, 'startable')) {
+    log(`${issue.label} is already ${priorStatus} — nothing to do.`);
     return EXIT_OK;
   }
 
   const written = await setField({
     context,
     itemId: String(located.item.id),
-    field: 'Status',
-    value: 'Ready',
+    field: statusField,
+    value: target,
   });
   if (!written.ok) return failLoud({ log, message: written.message, item: itemText });
 
-  log(`${issue.label}: Status = Ready`);
-  if (priorStatus === 'Blocked') {
+  log(`${issue.label}: ${statusField} = ${target}`);
+  if (priorStatus === blocked) {
     log(
-      `  NOTE: ${issue.label} was \`Blocked\`. Promotion cleared the status; it did NOT clear the` +
+      `  NOTE: ${issue.label} was \`${blocked}\`. Promotion cleared the status; it did NOT clear the` +
         ' blocker. Whatever the block was recorded against still stands — confirm it is gone, or' +
         ' move the item back.',
     );
@@ -163,28 +134,30 @@ async function readyAll(context: VerbContext): Promise<ExitCode> {
       lines: [`issues ready: --limit must be a positive whole number, not \`${String(flags['limit'])}\`.`],
     });
   }
-  const itemText = [`intent: Status = Ready for up to ${limit} groomed item(s) at Inbox`];
+  const { schema } = context;
+  const statusField = fieldName(schema, 'status');
+  const targetName = statusPick(schema, { role: 'startable' }).name;
+  const entry = optionsWithRole(schema, { field: 'status', role: 'entry-state' }).map((option) => option.name).join(' or ');
+  const itemText = [`intent: ${statusField} = ${targetName} for up to ${limit} groomed item(s) at ${entry}`];
 
   const resolved = await ensureResolved(context);
   if (!resolved.ok) return failLoud({ log, message: resolved.message, item: itemText });
-  const target = context.resolver.resolve({ field: 'Status', value: 'Ready' });
+  const target = context.resolver.resolve({ field: statusField, value: targetName });
   if (!target.ok) return failLoud({ log, message: target.message, item: itemText });
 
-  const scanned = await scanProjectItems({ context, select: PROMOTION_SELECTION });
-  if (!scanned.ok) return failLoud({ log, message: scanned.message, item: itemText });
+  // The selection is `query()`'s: every item at an `entry-state` option, in canonical order.
+  // The `grooming-gate` split is applied to the same read, so the skipped count costs nothing.
+  const selected = await query({ context, role: 'entry-state', sort: 'canonical' });
+  if (!selected.ok) return failLoud({ log, message: selected.message, item: itemText });
 
-  const atInbox = scanned.items.filter((item) => readItemField(item, 'Status') === 'Inbox');
-  const promotable = atInbox.filter(
-    (item) => String(readItemField(item, 'Groomed') ?? '').trim().length > 0,
-  );
-  const skipped = atInbox.length - promotable.length;
+  const ordered = selected.items.filter((item) => carriesRole(schema, item, 'grooming-gate'));
+  const skipped = selected.items.length - ordered.length;
 
-  if (promotable.length === 0) {
-    log(`issues ready: no groomed item is sitting at Inbox (${skipped} ungroomed item(s) skipped).`);
+  if (ordered.length === 0) {
+    log(`issues ready: no groomed item is sitting at ${entry} (${skipped} ungroomed item(s) skipped).`);
     return EXIT_OK;
   }
 
-  const ordered = canonicalOrder(promotable);
   const chosen = ordered.slice(0, limit);
   const left = ordered.slice(limit);
 
@@ -214,7 +187,7 @@ async function readyAll(context: VerbContext): Promise<ExitCode> {
     for (const [index, item] of batch.entries()) {
       if (landed[index] !== true) continue;
       promoted += 1;
-      log(`${itemLabel(item)}: Status = Ready`);
+      log(`${itemLabel(item)}: ${statusField} = ${targetName}`);
     }
 
     // EVERY refused alias is named, each with GitHub's own reason for it: a batch can refuse
@@ -245,14 +218,14 @@ async function readyAll(context: VerbContext): Promise<ExitCode> {
       `Stopped at ${stopped.join(', ')}, which ${stopped.length === 1 ? 'is' : 'are'} unchanged; no later batch was sent.`,
     );
     log('The promoted items are written. Re-run `pnpm issues:ready --all` to resume — it');
-    log('skips what is already past Inbox.');
+    log(`skips what is already past ${entry}.`);
     return EXIT_CANNOT_RUN;
   }
 
-  log(`Promoted ${promoted} item(s); left ${skipped} ungroomed item(s) at Inbox.`);
+  log(`Promoted ${promoted} item(s); left ${skipped} ungroomed item(s) at ${entry}.`);
   if (left.length > 0) {
     log(
-      `Left ${left.length} groomed item(s) at Inbox beyond --limit ${limit}; next up is ` +
+      `Left ${left.length} groomed item(s) at ${entry} beyond --limit ${limit}; next up is ` +
         `${itemLabel(left[0] ?? { content: null })}. Re-run to promote the next batch.`,
     );
   }

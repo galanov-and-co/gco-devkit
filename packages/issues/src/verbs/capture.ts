@@ -1,11 +1,20 @@
 import { dedupeMatches, flagEnabled, renderCaptureBody, type DedupeCandidate } from '../args.js';
 import { RATE_LIMIT_SELECTION } from '../board.js';
-import { FIELD_VALUES, ISSUE_TYPES, TRIAGE_LABEL } from '../constants.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, graphqlString, type ExitCode } from '../gh.js';
 import { setField } from '../items.js';
 import { buildAddItemMutation, buildCreateIssueMutation } from '../mutations.js';
-import { USAGE } from '../usage.js';
+import {
+  bothForms,
+  defaultIssueType,
+  fieldName,
+  optionsWrittenBy,
+  priorityPlaceholder,
+  resolveChoice,
+  statusPick,
+  triageLabel,
+} from '../schema/vocabulary.js';
+import { usage } from '../usage.js';
 
 /** How many open issues the dedupe search compares the title against. */
 const DEDUPE_CANDIDATES = 10;
@@ -42,48 +51,60 @@ export function dedupeSearchText({ title, owner }: { title: string; owner: strin
 export function buildCaptureLookupQuery({
   owner,
   repo,
+  label,
   extra = '',
 }: {
   owner: string;
   repo: string;
+  /** The triage label's display name, from the schema. */
+  label: string;
   extra?: string;
 }): string {
   return (
     `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
-    `id label(name: ${graphqlString(TRIAGE_LABEL)}) { id } } ` +
+    `id label(name: ${graphqlString(label)}) { id } } ` +
     `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
   );
 }
 
-/** The incident exception's refusal, or null when the flag pair is well-formed. */
-function incidentRefusal(context: VerbContext): string[] | null {
-  const { flags } = context;
+/**
+ * The incident exception: the band `--priority` names (by key or name) when the flag pair is
+ * well-formed, no band when neither flag is given, or the refusal.
+ */
+function incidentBand(context: VerbContext): { refusal: string[] } | { band: string | undefined } {
+  const { flags, schema } = context;
   const priority = flags['priority'];
   const incident = flags['incident'] !== undefined && flagEnabled(flags['incident']);
 
   if (priority === undefined) {
     return flags['incident'] === undefined
-      ? null
-      : [
-          'issues capture: --incident qualifies --priority and does nothing on its own.',
-          '  An incident capture names its band: --priority <P0..P3> --incident.',
-        ];
+      ? { band: undefined }
+      : {
+          refusal: [
+            'issues capture: --incident qualifies --priority and does nothing on its own.',
+            `  An incident capture names its band: --priority ${priorityPlaceholder(schema)} --incident.`,
+          ],
+        };
   }
-  if (typeof priority !== 'string' || !(FIELD_VALUES.Priority as readonly string[]).includes(priority)) {
-    return [
-      `issues capture: \`${String(priority)}\` is not a valid Priority.`,
-      `  Valid: ${FIELD_VALUES.Priority.join(', ')}`,
-    ];
+  const bands = optionsWrittenBy(schema, { field: 'priority', verb: 'capture' });
+  const chosen = typeof priority === 'string' ? resolveChoice(bands, priority) : null;
+  if (chosen === null) {
+    return {
+      refusal: [
+        `issues capture: \`${String(priority)}\` is not a valid ${fieldName(schema, 'priority')}.`,
+        `  Valid: ${bothForms(bands)}`,
+      ],
+    };
   }
   if (!incident) {
-    return [
-      'issues capture: capture never sets a Priority — grooming ranks an item against the queue.',
+    return { refusal: [
+      `issues capture: capture never sets a ${fieldName(schema, 'priority')} — grooming ranks an item against the queue.`,
       '  The one exception is an incident capture (the red-main sweep): pass --incident with',
       '  --priority to state that this is one. Otherwise capture it, then groom it with',
-      '  `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`.',
-    ];
+      `  \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`.`,
+    ] };
   }
-  return null;
+  return { band: chosen.name };
 }
 
 interface CaptureLookup {
@@ -102,23 +123,30 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   const { flags, log } = context;
   const title = typeof flags['title'] === 'string' ? flags['title'].trim() : '';
   const repo = typeof flags['repo'] === 'string' ? flags['repo'].trim() : '';
-  const type = typeof flags['type'] === 'string' ? flags['type'] : 'Task';
+  const { schema } = context;
+  const requestedType = typeof flags['type'] === 'string' ? flags['type'] : defaultIssueType(schema);
 
   if (title.length === 0 || repo.length === 0) {
-    return refuse({ log, lines: ['issues capture: --title and --repo are both required.', USAGE] });
+    return refuse({ log, lines: ['issues capture: --title and --repo are both required.', usage(schema)] });
   }
-  if (!(ISSUE_TYPES as readonly string[]).includes(type)) {
+  const chosenType = resolveChoice(schema.issueTypes, requestedType);
+  if (chosenType === null) {
     return refuse({
       log,
       lines: [
-        `issues capture: \`${type}\` is not an organisation issue type.`,
-        `  Valid: ${ISSUE_TYPES.join(', ')}`,
+        `issues capture: \`${requestedType}\` is not an organisation issue type.`,
+        `  Valid: ${bothForms(schema.issueTypes)}`,
       ],
     });
   }
-  const refusal = incidentRefusal(context);
-  if (refusal !== null) return refuse({ log, lines: refusal });
-  const incidentPriority = typeof flags['priority'] === 'string' ? flags['priority'] : undefined;
+  const type = chosenType.name;
+  const incident = incidentBand(context);
+  if ('refusal' in incident) return refuse({ log, lines: incident.refusal });
+  const incidentPriority = incident.band;
+  const triage = triageLabel(schema);
+  const statusField = fieldName(schema, 'status');
+  const entry = statusPick(schema, { role: 'entry-state' }).name;
+  const priorityField = fieldName(schema, 'priority');
 
   const [repoOwner, repoName] = repo.includes('/')
     ? (repo.split('/', 2) as [string, string])
@@ -180,6 +208,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
     query: buildCaptureLookupQuery({
       owner: repoOwner,
       repo: repoName,
+      label: triage,
       extra: context.resolver.selection(),
     }),
   });
@@ -208,7 +237,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
     return failLoud({
       log,
       message: [
-        `issues capture: ${nameWithOwner} carries no \`${TRIAGE_LABEL}\` label, so a captured`,
+        `issues capture: ${nameWithOwner} carries no \`${triage}\` label, so a captured`,
         '  item could not be marked as ungroomed. Nothing was created.',
       ],
       item: itemText,
@@ -239,7 +268,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
   const url = String(issue.url ?? '');
   // From here the issue EXISTS: every failure below names it, so nobody files it a second time.
-  const written = [`${url} was created, labelled \`${TRIAGE_LABEL}\``];
+  const written = [`${url} was created, labelled \`${triage}\``];
 
   const added = await runGraphql({
     context,
@@ -263,7 +292,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
       log,
       message: [
         `issues capture: ${url} was sent to the project, but the API returned no item id, so`,
-        '  its Status could not be set. Run `pnpm issues:add --issue <ref>` to seed it.',
+        `  its ${statusField} could not be set. Run \`pnpm issues:add --issue <ref>\` to seed it.`,
         ...added.cause,
       ],
       item: itemText,
@@ -272,36 +301,36 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
   written.push(`${url} was added to the project board`);
 
-  const status = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
+  const status = await setField({ context, itemId, field: statusField, value: entry });
   if (!status.ok) {
     return failLoud({
       log,
-      message: [`issues capture: ${url} is on the board but has no Status.`, ...status.message],
+      message: [`issues capture: ${url} is on the board but has no ${statusField}.`, ...status.message],
       item: itemText,
       written,
     });
   }
-  written.push(`${url}: Status = Inbox`);
+  written.push(`${url}: ${statusField} = ${entry}`);
 
   if (incidentPriority !== undefined) {
-    const banded = await setField({ context, itemId, field: 'Priority', value: incidentPriority });
+    const banded = await setField({ context, itemId, field: priorityField, value: incidentPriority });
     if (!banded.ok) {
       return failLoud({
         log,
         message: [
-          `issues capture: ${url} is on the board at Inbox, but its incident Priority was not set.`,
+          `issues capture: ${url} is on the board at ${entry}, but its incident ${priorityField} was not set.`,
           ...banded.message,
         ],
         item: itemText,
         written,
       });
     }
-    log(`Captured ${url} — Status=Inbox, ${TRIAGE_LABEL}, Priority=${incidentPriority} (incident), Effort empty.`);
+    log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${priorityField}=${incidentPriority} (incident), ${fieldName(schema, 'effort')} empty.`);
     log('It is still ungroomed: rank it with `pnpm issues:set --issue <ref> --priority … --rationale "…"`.');
     return EXIT_OK;
   }
 
-  log(`Captured ${url} — Status=Inbox, ${TRIAGE_LABEL}, Priority and Effort empty.`);
-  log('Groom it with `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`.');
+  log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${priorityField} and ${fieldName(schema, 'effort')} empty.`);
+  log(`Groom it with \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`.`);
   return EXIT_OK;
 }

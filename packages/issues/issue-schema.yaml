@@ -1,0 +1,210 @@
+# The GCO work store, declared.
+#
+# Every object the store is made of: each field, its type, its options, where it lives,
+# what reads it (`roles`) and what writes it (`written_by` / `applied_by` / `removed_by`).
+# `issue-schema.schema.json` constrains the vocabulary; `loadSchema()` validates this file
+# against it, derives every absent `key`, and checks every writer is something this package
+# implements.
+#
+# THIS FILE DESCRIBES THE STORE AS IT IS, not as a later plan phase will leave it. A
+# declaration that disagrees with the store is drift whichever side is aspirational, so a
+# change to the store and the change to this file land together.
+#
+# RESOLUTION IS BY NAME, NEVER BY STORED ID. `name` is GitHub's display string and is what
+# the live store is matched against; `key` is what code references. No field, option, node
+# or label ID appears here — GitHub mints them at creation.
+#
+# Writers are a verb this package exports (with its flags, e.g. `set --priority`), `hand`
+# (the project or issue UI) or `github` (automation outside this package — the project's
+# closure workflow, and the bots whose configuration applies a label). `[]` is "no writer".
+# A write no verb provides is a new verb, never a new writer value.
+
+version: 1
+
+organization: galanov-and-co
+
+project:
+  number: 6
+  name: GCO Portfolio
+
+fields:
+  - name: Status
+    key: status
+    location: project_field # the one fact that is about this board, not the issue
+    type: single_select
+    verify: exact # the live option set must match this list, and carry nothing else
+    options:
+      - name: Inbox
+        key: inbox
+        color: GRAY
+        roles: [entry-state]
+        written_by: [capture, add, link] # `add` and `link` only when the item carries no status
+      - name: Ready
+        key: ready
+        color: BLUE
+        roles: [startable] # the state `start` accepts, whoever calls it
+        written_by: [ready, hand] # `start` refuses anything else and says to move it on the board
+      - name: In Progress
+        key: in-progress
+        color: YELLOW
+        roles: [post-promotion] # `ready` refuses to write over it
+        written_by: [start]
+      - name: Blocked
+        key: blocked
+        color: RED
+        written_by: [hand] # project UI only — no verb reaches it
+      - name: Watch
+        key: watch
+        color: PURPLE
+        written_by: [park] # parked AFTER judgement; an unjudged item stays at Inbox
+      - name: Done
+        key: done
+        color: GREEN
+        roles: [post-promotion, terminal]
+        written_by: [github] # the project's built-in closure workflow — never a verb
+
+  - name: Priority
+    key: priority
+    location: project_field # moves to an organization issue field with its values
+    type: single_select
+    roles: [grooming, ordering] # ordering: the first option is the highest band
+    verify: exact
+    options:
+      # The descriptions ARE the band tests. `P0` and `P1` also admit the operator's explicit
+      # call, because a band is sometimes simply the owner's decision (D14).
+      - name: P0
+        key: p0
+        color: GRAY
+        description: Live exposure or portfolio-wide stoppage, now — or the operator's explicit call
+        written_by: [set --priority, capture --priority --incident]
+      - name: P1
+        key: p1
+        color: GRAY
+        description: Severe but latent, or a control that does not exist where the portfolio believes it does — or the operator's explicit call
+        written_by: [set --priority, capture --priority --incident]
+      - name: P2
+        key: p2
+        color: GRAY
+        description: Real friction or single-repo correctness
+        written_by: [set --priority, capture --priority --incident]
+      - name: P3
+        key: p3
+        color: GRAY
+        description: Correct to record; acting now buys little
+        written_by: [set --priority, capture --priority --incident]
+
+  - name: Effort
+    key: effort
+    location: project_field
+    type: single_select
+    roles: [grooming] # sizes the item; never feeds Priority
+    verify: exact
+    options:
+      - name: XS
+        key: xs
+        color: GRAY
+        written_by: [set --effort]
+      - name: S
+        key: s
+        color: GRAY
+        written_by: [set --effort]
+      - name: M
+        key: m
+        color: GRAY
+        written_by: [set --effort]
+      - name: L
+        key: l
+        color: GRAY
+        written_by: [set --effort]
+
+  - name: Groomed
+    key: groomed
+    location: project_field
+    type: date
+    roles: [grooming-gate] # the only record of groomed-ness; `start` and `ready` refuse without it
+    verify: exists
+    written_by: [set --priority, park, reject] # every grooming outcome stamps it
+
+  # GitHub's two default organization issue fields. Nothing reads or writes them; they are
+  # declared because they exist, and an undeclared organization issue field is drift.
+  - name: Start date
+    key: start-date
+    location: issue_field
+    type: date
+    verify: exists
+    written_by: []
+
+  - name: Target date
+    key: target-date
+    location: issue_field
+    type: date
+    verify: exists
+    written_by: []
+
+issue_types:
+  - name: Task
+    key: task
+    verify: exists
+    written_by: [capture] # the default type of `capture --type`
+  - name: Bug
+    key: bug
+    verify: exists
+    written_by: [capture]
+  - name: Feature
+    key: feature
+    verify: exists
+    written_by: [capture]
+
+# Labels are objects of one repository; GitHub has no organization label. `scope: all` is
+# every repository GitHub does not mark archived, so a repository created tomorrow is in
+# scope the day it exists. Colour and description are what `schema apply` creates a missing
+# label with.
+labels:
+  - name: needs-triage
+    key: needs-triage
+    scope: all
+    means: captured, not yet groomed
+    color: 'FBCA04'
+    description: Captured, not yet groomed
+    applied_by: [capture]
+    removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
+    verify: exists # `capture` refuses to create an issue in a repository without it
+
+  - name: bot
+    key: bot
+    scope: all
+    roles: [pr-check-exempt] # a machine-opened pull request needs no issue reference
+    means: a pull request opened by an automated dependency, release or maintenance job
+    color: '5319E7'
+    description: 'Machine-authored: exempt from the Closes #N PR check'
+    applied_by: [github, hand] # the bot's own configuration; by hand only for a PR predating it
+    removed_by: []
+    verify: exists
+
+  - name: dependencies
+    key: dependencies
+    scope: all
+    means: a pull request that updates a dependency
+    color: '0366D6'
+    description: Dependency updates (Renovate, Dependabot)
+    applied_by: [github] # the shared Renovate preset and dependabot.yml
+    removed_by: []
+    verify: exists
+
+  - name: 'autorelease: pending'
+    key: autorelease-pending
+    scope: all
+    means: a release pull request not yet released
+    color: 'EDEDED'
+    applied_by: [github] # release-please
+    removed_by: [github]
+    verify: exists
+
+  - name: 'autorelease: tagged'
+    key: autorelease-tagged
+    scope: all
+    means: a release pull request whose release is tagged
+    color: 'EDEDED'
+    applied_by: [github] # release-please
+    removed_by: []
+    verify: exists

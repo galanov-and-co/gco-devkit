@@ -1,20 +1,14 @@
 import { citesIssue, parseIssueRef } from '../args.js';
 import { ITEM_CONTENT_FIELDS } from '../board.js';
-import { FIELD_VALUES } from '../constants.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { printBand, requireItem, setField, stampGroomed } from '../items.js';
-import { USAGE } from '../usage.js';
+import { bothForms, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick } from '../schema/vocabulary.js';
+import type { FieldKey } from '../schema/types.js';
+import { usage } from '../usage.js';
 
-/** The fields `set` may write besides `Priority`, and the flag each is spelled with. */
-const SETTABLE = [['effort', 'Effort']] as const;
-
-/**
- * What the band print reads, and therefore what its scan selects. Every entry is
- * load-bearing: `Priority` filters the band, `repository` and `number` build the label and
- * address the rationale read, `title` is printed beside it.
- */
-const BAND_SELECTION = { fields: ['Priority'], content: [...ITEM_CONTENT_FIELDS] };
+/** The fields `set` may write besides `Priority`: the flag each is spelled with, and its key. */
+const SETTABLE: ReadonlyArray<readonly [flag: string, field: FieldKey]> = [['effort', 'effort']];
 
 /**
  * Set grooming fields by name.
@@ -26,12 +20,17 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   const { flags, log } = context;
 
   if (flags['status'] !== undefined) {
+    const { schema } = context;
+    const status = fieldName(schema, 'status');
+    const terminal = optionsWithRole(schema, { field: 'status', role: 'terminal' })
+      .map((option) => option.name)
+      .join(', ');
     return refuse({
       log,
       lines: [
-        'issues set: Status is not this verb to write.',
-        '  `issues:start` moves an issue to In Progress (and checks it was groomed first),',
-        '  `issues:park` moves it to Watch, and the built-in workflows write Done.',
+        `issues set: ${status} is not this verb to write.`,
+        `  \`issues:start\` moves an issue to ${statusPick(schema, { writtenBy: 'start' }).name} (and checks it was groomed first),`,
+        `  \`issues:park\` moves it to ${statusPick(schema, { writtenBy: 'park' }).name}, and the built-in workflows write ${terminal}.`,
       ],
     });
   }
@@ -41,39 +40,44 @@ export async function set(context: VerbContext): Promise<ExitCode> {
     return refuse({ log, lines: ['issues set: --issue must be owner/repo#N, repo#N, or a URL.'] });
   }
 
+  const { schema } = context;
   const writes: Array<{ field: string; value: string }> = [];
-  for (const [flag, field] of SETTABLE) {
+  for (const [flag, key] of SETTABLE) {
     const value = flags[flag];
     if (value === undefined) continue;
     if (typeof value !== 'string') {
       return refuse({ log, lines: [`issues set: --${flag} needs a value.`] });
     }
-    const vocabulary: readonly string[] = FIELD_VALUES[field];
-    if (!vocabulary.includes(value)) {
+    const field = fieldName(schema, key);
+    const choices = optionsWrittenBy(schema, { field: key, verb: 'set' });
+    const chosen = resolveChoice(choices, value);
+    if (chosen === null) {
       return refuse({
         log,
-        lines: [`issues set: \`${value}\` is not a valid ${field}.`, `  Valid: ${vocabulary.join(', ')}`],
+        lines: [`issues set: \`${value}\` is not a valid ${field}.`, `  Valid: ${bothForms(choices)}`],
       });
     }
-    writes.push({ field, value });
+    writes.push({ field, value: chosen.name });
   }
 
-  const priority = flags['priority'];
-  if (
-    priority !== undefined &&
-    (typeof priority !== 'string' || !(FIELD_VALUES.Priority as readonly string[]).includes(priority))
-  ) {
+  // `set --priority` writes the bands `written_by` gives it — every band, today.
+  const priorityField = fieldName(schema, 'priority');
+  const bands = optionsWrittenBy(schema, { field: 'priority', verb: 'set' });
+  const priorityFlag = flags['priority'];
+  const chosenBand = typeof priorityFlag === 'string' ? resolveChoice(bands, priorityFlag) : null;
+  if (priorityFlag !== undefined && chosenBand === null) {
     return refuse({
       log,
       lines: [
-        `issues set: \`${String(priority)}\` is not a valid Priority.`,
-        `  Valid: ${FIELD_VALUES.Priority.join(', ')}`,
+        `issues set: \`${String(priorityFlag)}\` is not a valid ${priorityField}.`,
+        `  Valid: ${bothForms(bands)}`,
       ],
     });
   }
+  const priority = chosenBand?.name;
 
   if (writes.length === 0 && priority === undefined) {
-    return refuse({ log, lines: ['issues set: no field was named — nothing to set.', USAGE] });
+    return refuse({ log, lines: ['issues set: no field was named — nothing to set.', usage(context.schema)] });
   }
 
   const rationale = typeof flags['rationale'] === 'string' ? flags['rationale'] : undefined;
@@ -98,7 +102,10 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   // precisely the one about to be refused: the just-in-time groomer who has one item in
   // context and has never seen the queue.
   if (typeof priority === 'string') {
-    const scanned = await located.items(BAND_SELECTION);
+    // What the band print reads, and therefore what its scan selects. Every entry is
+    // load-bearing: the ordering field filters the band, `repository` and `number` build the
+    // label and address the rationale read, `title` is printed beside it.
+    const scanned = await located.items({ fields: [priorityField], content: [...ITEM_CONTENT_FIELDS] });
     if (!scanned.ok) return failLoud({ log, message: scanned.message, item: itemText });
     await printBand({ context, items: scanned.items, band: priority, exclude: located.item.id });
 
@@ -128,7 +135,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   const written: string[] = [];
   for (const write of [
     ...writes,
-    ...(typeof priority === 'string' ? [{ field: 'Priority', value: priority }] : []),
+    ...(typeof priority === 'string' ? [{ field: priorityField, value: priority }] : []),
   ]) {
     const landed = await setField({
       context,

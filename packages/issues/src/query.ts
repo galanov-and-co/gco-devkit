@@ -1,0 +1,334 @@
+// `query()`: the one selection function `issues list`, `ready --all` and the agent hub share
+// (plan step 2.7; proposal §7; RFC §13). Filters are ROLES — never display strings — and the
+// function, not its caller, decides what the read costs.
+//
+//   query({ context, role: 'startable', not: { role: 'human-gated' }, sort: 'canonical' })
+//
+// WHAT A ROLE SELECTS. A role sits on a schema entry, and the entry decides what "carries it"
+// means for an item:
+//
+// | The role sits on | An item carries it when |
+// |---|---|
+// | a single-select OPTION | that field's value is the option |
+// | a FIELD | the field has any value |
+// | a LABEL | the issue carries the label |
+//
+// A role on several entries is carried when ANY holds (`post-promotion` is `In Progress` or
+// `Done`). `role` given as a list must ALL be carried; `not` excludes an item carrying ANY of
+// its roles. A `not` role no entry carries excludes nothing — today's schema declares no
+// `human-gated` entry, so the canonical call selects every `startable` item — while a `role`
+// no entry carries is refused, because it can only be a caller's mistake.
+//
+// THE CHEAPEST READ, decided once, here:
+//
+// | Every carrier the call touches is | Read |
+// |---|---|
+// | an organization issue field or a label | ONE Search request (paged only past 100 matches), in the `search` pool |
+// | anything on the project (e.g. `Status`) | the board scan, 100 items a page, in the `graphql` pool |
+//
+// `sort: 'canonical'` touches the `ordering` field, so while `Priority` is a project field a
+// canonical sort reads the board. Both reads select the same population — the board's items
+// that are issues or pull requests: the search is scoped to `project:<organization>/<number>`,
+// measured 2026-09-15 at 687 results against the board's `items.totalCount` of 687.
+//
+// THE SEARCH QUALIFIERS (`ISSUE_ADVANCED`): `field.<name as kebab-case>:"<option>"`,
+// `has:`/`no:field.<name>`, `label:"<name>"`, each negated with `-` (or `no:` for `has:`).
+// Measured 2026-09-15: `no:field.start-date` matched 711 organization issues and
+// `no:field.bogus-field` matched 0, so the kebab-cased field name is what search recognises.
+// No issue field carried a value that day, so the option-value form is not yet measured.
+
+import { itemLabel, readItemField, type FlatItem, type ItemNode } from './board.js';
+import { runGraphql, type VerbContext } from './context.js';
+import type { Failure } from './items.js';
+import { scanProjectItems } from './items.js';
+import { deriveKey } from './schema/key.js';
+import { fieldName } from './schema/vocabulary.js';
+import { ROLES, type IssueSchema, type Role, type SchemaField, type SchemaLabel, type SchemaOption } from './schema/types.js';
+
+export type QueryRead = 'board' | 'search';
+
+export interface QueryFilter {
+  /** Roles every selected item carries. */
+  role?: Role | readonly Role[];
+  /** Roles no selected item carries. */
+  not?: { role: Role | readonly Role[] };
+  /** `canonical`: ordering band, then longest at its `Status` (board reads only), then issue number, then repository. */
+  sort?: 'canonical';
+  /** At most this many items, after sorting. */
+  limit?: number;
+}
+
+export type QueryResult =
+  | {
+      ok: true;
+      /** The selected items, sorted and limited. Board reads carry each item's id; search reads carry none. */
+      items: FlatItem[];
+      /** How many matched before `limit`. */
+      matched: number;
+      read: QueryRead;
+    }
+  | Failure;
+
+/** One schema entry that carries a role, and so one test an item passes or fails. */
+export type Carrier =
+  | { kind: 'option'; field: SchemaField; option: SchemaOption }
+  | { kind: 'field'; field: SchemaField }
+  | { kind: 'label'; label: SchemaLabel };
+
+/** Every schema entry carrying a role. */
+export function carriersOf(schema: IssueSchema, role: Role): Carrier[] {
+  return [
+    ...schema.fields.flatMap((field): Carrier[] => [
+      ...(field.roles.includes(role) ? [{ kind: 'field' as const, field }] : []),
+      ...(field.options ?? []).filter((option) => option.roles.includes(role)).map((option) => ({ kind: 'option' as const, field, option })),
+    ]),
+    ...schema.labels.filter((label) => label.roles.includes(role)).map((label) => ({ kind: 'label' as const, label })),
+  ];
+}
+
+const asList = (roles: Role | readonly Role[] | undefined): readonly Role[] =>
+  roles === undefined ? [] : typeof roles === 'string' ? [roles as Role] : (roles as readonly Role[]);
+
+function onProject(carrier: Carrier): boolean {
+  return carrier.kind !== 'label' && carrier.field.location === 'project_field';
+}
+
+/** The single `ordering` field — the loader guarantees exactly one. */
+function orderingField(schema: IssueSchema): SchemaField {
+  const field = schema.fields.find((entry) => entry.roles.includes('ordering'));
+  if (field === undefined) throw new Error('issue schema: no ordering field — the loader should have refused it');
+  return field;
+}
+
+export interface QueryPlan {
+  read: QueryRead;
+  /** One carrier list per required role; an item must satisfy each list. */
+  required: Carrier[][];
+  /** Carriers an item must satisfy none of. */
+  excluded: Carrier[];
+}
+
+/** Decide what `query()` will read, without reading. Pure — the cost decision, testable alone. */
+export function planQuery(schema: IssueSchema, filter: QueryFilter): { ok: true; plan: QueryPlan } | Failure {
+  const unknown = [...asList(filter.role), ...asList(filter.not?.role)].filter((role) => !(ROLES as readonly string[]).includes(role));
+  if (unknown.length > 0) {
+    return { ok: false, message: [`issues query: \`${unknown.join('`, `')}\` is not a role. Roles: ${ROLES.join(', ')}.`] };
+  }
+  const required = asList(filter.role).map((role) => ({ role, carriers: carriersOf(schema, role) }));
+  const uncarried = required.filter((entry) => entry.carriers.length === 0).map((entry) => entry.role);
+  if (uncarried.length > 0) {
+    return {
+      ok: false,
+      message: [`issues query: no schema entry carries the role \`${uncarried.join('`, `')}\`, so nothing could be selected by it.`],
+    };
+  }
+  if (filter.limit !== undefined && (!Number.isInteger(filter.limit) || filter.limit < 1)) {
+    return { ok: false, message: [`issues query: limit must be a positive whole number, not ${String(filter.limit)}.`] };
+  }
+  const excluded = asList(filter.not?.role).flatMap((role) => carriersOf(schema, role));
+  const touched = [...required.flatMap((entry) => entry.carriers), ...excluded];
+  const sortOnProject = filter.sort === 'canonical' && orderingField(schema).location === 'project_field';
+  return {
+    ok: true,
+    plan: {
+      read: sortOnProject || touched.some(onProject) ? 'board' : 'search',
+      required: required.map((entry) => entry.carriers),
+      excluded,
+    },
+  };
+}
+
+/** Whether an item passes one carrier's test. */
+function carries(item: FlatItem, carrier: Carrier): boolean {
+  if (carrier.kind === 'label') return (item.content?.labels ?? []).includes(carrier.label.name);
+  const value = readItemField(item, carrier.field.name);
+  if (carrier.kind === 'option') return value === carrier.option.name;
+  return value !== undefined && value !== null && String(value).trim().length > 0;
+}
+
+/** Whether an item carries a role — the test `query()` applies, for a caller holding items already read. */
+export function carriesRole(schema: IssueSchema, item: FlatItem, role: Role): boolean {
+  return carriersOf(schema, role).some((carrier) => carries(item, carrier));
+}
+
+function matches(item: FlatItem, plan: QueryPlan): boolean {
+  return plan.required.every((carriers) => carriers.some((carrier) => carries(item, carrier))) && !plan.excluded.some((carrier) => carries(item, carrier));
+}
+
+/**
+ * The canonical order: the `ordering` field's band (its first option first, an unbanded item
+ * last), then the item that has sat at its `Status` longest, then the issue number, then the
+ * repository.
+ *
+ * "Longest at status" is the `Status` value's own `updatedAt`, which only the board carries;
+ * an item whose timestamp is unreadable sorts after every item whose timestamp is known — it
+ * cannot be shown to have waited longer.
+ */
+export function canonicalOrder(schema: IssueSchema, items: readonly FlatItem[]): FlatItem[] {
+  const ordering = orderingField(schema);
+  const bands = (ordering.options ?? []).map((option) => option.name);
+  const status = fieldName(schema, 'status');
+  const band = (item: FlatItem): number => {
+    const index = bands.indexOf(String(readItemField(item, ordering.name) ?? ''));
+    return index === -1 ? bands.length : index;
+  };
+  const since = (item: FlatItem): number => {
+    const stamp = Date.parse(item.fieldUpdatedAt?.[status] ?? '');
+    return Number.isNaN(stamp) ? Number.POSITIVE_INFINITY : stamp;
+  };
+  return [...items].sort(
+    (a, b) =>
+      band(a) - band(b) ||
+      (since(a) === since(b) ? 0 : since(a) < since(b) ? -1 : 1) ||
+      (a.content?.number ?? 0) - (b.content?.number ?? 0) ||
+      String(a.content?.repository ?? '').localeCompare(String(b.content?.repository ?? '')),
+  );
+}
+
+/** Search returns at most 1 000 results for any query; past that a listing cannot be complete. */
+export const SEARCH_RESULT_CAP = 1_000;
+export const SEARCH_PAGE_SIZE = 100;
+
+const quote = (value: string): string => JSON.stringify(value);
+
+/** One carrier as a search qualifier, or its negation. */
+function qualifier(carrier: Carrier, negated: boolean): string {
+  if (carrier.kind === 'label') return `${negated ? '-' : ''}label:${quote(carrier.label.name)}`;
+  const slug = deriveKey(carrier.field.name);
+  if (carrier.kind === 'option') return `${negated ? '-' : ''}field.${slug}:${quote(carrier.option.name)}`;
+  return `${negated ? 'no' : 'has'}:field.${slug}`;
+}
+
+/** The search text for a search-read plan. */
+export function querySearchText(schema: IssueSchema, plan: QueryPlan): string {
+  const required = plan.required.map((carriers) => {
+    const parts = carriers.map((carrier) => qualifier(carrier, false));
+    return parts.length === 1 ? (parts[0] ?? '') : `(${parts.join(' OR ')})`;
+  });
+  return [
+    `project:${schema.organization}/${schema.project.number}`,
+    ...required,
+    ...plan.excluded.map((carrier) => qualifier(carrier, true)),
+  ].join(' ');
+}
+
+/**
+ * The organization issue field values on each issue, hoisted by field name the way the board
+ * scan hoists project values. Validated against the live schema 2026-09-15.
+ */
+export const ISSUE_FIELD_VALUE_SELECTION =
+  'issueFieldValues(first: 20) { nodes { __typename ' +
+  '... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } ' +
+  '... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } ' +
+  '... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } } ' +
+  '... on IssueFieldNumberValue { value field { ... on IssueFieldNumber { name } } } } }';
+
+/** The search request: `$q` and `$after` are variables, so no filter text is ever interpolated. */
+export function buildQuerySearch(): string {
+  return (
+    `query($q: String!, $after: String) { search(type: ISSUE_ADVANCED, query: $q, first: ${SEARCH_PAGE_SIZE}, after: $after) { ` +
+    'issueCount pageInfo { hasNextPage endCursor } nodes { __typename ... on Issue { number title url repository { nameWithOwner } ' +
+    `${ISSUE_FIELD_VALUE_SELECTION} } ... on PullRequest { number title url repository { nameWithOwner } } } } rateLimit { cost remaining } }`
+  );
+}
+
+interface IssueFieldValueNode {
+  __typename?: string;
+  name?: string;
+  value?: string | number;
+  field?: { name?: string } | null;
+}
+
+interface SearchReply {
+  search?: {
+    issueCount?: number;
+    pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
+    nodes?: Array<(NonNullable<ItemNode['content']> & { issueFieldValues?: { nodes?: Array<IssueFieldValueNode | null> | null } | null }) | null> | null;
+  } | null;
+}
+
+async function searchRead(context: VerbContext, plan: QueryPlan): Promise<{ ok: true; items: FlatItem[] } | Failure> {
+  const q = querySearchText(context.schema, plan);
+  const items: FlatItem[] = [];
+  let after: string | null = null;
+  for (let page = 0; page * SEARCH_PAGE_SIZE < SEARCH_RESULT_CAP; page += 1) {
+    const answered = await runGraphql({
+      context,
+      query: buildQuerySearch(),
+      variables: after === null ? { q } : { q, after },
+    });
+    if (!answered.ok) return { ok: false, message: [`issues query: the search \`${q}\` failed.`, ...answered.message.slice(1)] };
+    const search = (answered.data as SearchReply).search;
+    const total = search?.issueCount ?? 0;
+    if (total > SEARCH_RESULT_CAP) {
+      return {
+        ok: false,
+        message: [`issues query: \`${q}\` matches ${total} issues; search returns at most ${SEARCH_RESULT_CAP}, so the listing could not be complete.`],
+      };
+    }
+    for (const node of search?.nodes ?? []) {
+      if (node === null || node === undefined || typeof node.number !== 'number') continue;
+      const item: FlatItem = {
+        title: node.title,
+        content: { type: node.__typename, number: node.number, title: node.title, url: node.url, repository: node.repository?.nameWithOwner },
+      };
+      for (const value of node.issueFieldValues?.nodes ?? []) {
+        const name = value?.field?.name;
+        const read = value?.__typename === 'IssueFieldSingleSelectValue' ? value.name : value?.value;
+        if (typeof name === 'string' && read !== undefined) item[name] = read;
+      }
+      items.push(item);
+    }
+    if (search?.pageInfo?.hasNextPage !== true) return { ok: true, items };
+    after = search.pageInfo.endCursor ?? null;
+  }
+  return { ok: true, items };
+}
+
+/**
+ * Select items by role, reading the cheapest surface that can answer. See the file header.
+ *
+ * A search read's filter is applied by GitHub; a board read's is applied here, over the scan.
+ */
+export async function query({ context, ...filter }: QueryFilter & { context: VerbContext }): Promise<QueryResult> {
+  const planned = planQuery(context.schema, filter);
+  if (!planned.ok) return planned;
+  const { plan } = planned;
+
+  let selected: FlatItem[];
+  if (plan.read === 'search') {
+    const read = await searchRead(context, plan);
+    if (!read.ok) return read;
+    selected = read.items;
+  } else {
+    const touched = [...plan.required.flat(), ...plan.excluded];
+    // Every declared field is kept on each item: the projection is client-side and free, and a
+    // caller applies its own role tests to what `query()` returned (`ready --all`'s grooming gate).
+    const scanned = await scanProjectItems({
+      context,
+      select: {
+        fields: context.schema.fields.map((field) => field.name),
+        content: ['number', 'title', 'repository', ...(touched.some((carrier) => carrier.kind === 'label') ? ['labels'] : [])],
+      },
+    });
+    if (!scanned.ok) return scanned;
+    // A draft issue has no content, and so no repository or number to select it by.
+    selected = scanned.items.filter((item) => item.content !== null && matches(item, plan));
+  }
+
+  const ordered = filter.sort === 'canonical' ? canonicalOrder(context.schema, selected) : selected;
+  return {
+    ok: true,
+    items: filter.limit === undefined ? ordered : ordered.slice(0, filter.limit),
+    matched: ordered.length,
+    read: plan.read,
+  };
+}
+
+/** One selected item as a line: `repo#N  <status>  <band>  title`. */
+export function describeQueryItem(schema: IssueSchema, item: FlatItem): string {
+  const status = readItemField(item, fieldName(schema, 'status'));
+  const band = readItemField(item, orderingField(schema).name);
+  const cells = [itemLabel(item), ...(status === undefined ? [] : [String(status)]), ...(band === undefined ? [] : [String(band)])];
+  return `${cells.join('  ')}  ${item.content?.title ?? ''}`;
+}

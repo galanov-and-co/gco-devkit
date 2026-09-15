@@ -43,10 +43,17 @@ describe('release-please registration of packages/issues', () => {
     });
   });
 
+  /**
+   * The two must agree, or release-please bumps from a version the package does not declare.
+   * Neither is asserted against a literal: a release moves both, and a literal would make every
+   * release pull request red (it made `issues-v1.1.0` red on 2026-09-15). `0.0.0` is excluded
+   * because that is the unseeded value the `release-as` pin existed to avoid.
+   */
   it('seeds the manifest at the version package.json declares', () => {
     const manifest = readJson(MANIFEST);
     const declared = readJson(PACKAGE_JSON)['version'];
-    expect(manifest[PACKAGE_PATH]).toBe('1.0.0');
+    expect(declared).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(declared).not.toBe('0.0.0');
     expect(manifest[PACKAGE_PATH]).toBe(declared);
   });
 

@@ -180,7 +180,7 @@ describe('issues capture', () => {
     it('refuses a band outside the vocabulary', async () => {
       const { code, text, calls } = await run([...argv, '--priority', 'P9', '--incident']);
       expect(code).toBe(EXIT_REFUSED);
-      expect(text).toContain('Valid: P0, P1, P2, P3');
+      expect(text).toContain('Valid: P0 (p0), P1 (p1), P2 (p2), P3 (p3)');
       expect(calls).toEqual([]);
     });
 

@@ -21,6 +21,9 @@ export const SCAN_PAGE_SIZE = 100;
  */
 export const FIELD_VALUE_PAGE_SIZE = 20;
 
+/** Labels read per issue when a scan selects `labels` — `query()` on a label role. */
+export const LABEL_PAGE_SIZE = 50;
+
 /** A board of 322 items is four pages; this stops a broken cursor spinning forever. */
 export const SCAN_PAGE_LIMIT = 50;
 
@@ -57,6 +60,8 @@ export interface FlatContent {
   url?: string;
   /** `owner/repo` — mapped DOWN from GraphQL's `repository { nameWithOwner }` object. */
   repository?: string;
+  /** Label names — mapped down from `labels { nodes { name } }`, present only when selected. */
+  labels?: string[];
 }
 
 export interface ItemNode {
@@ -69,6 +74,7 @@ export interface ItemNode {
     title?: string;
     url?: string;
     repository?: { nameWithOwner?: string } | null;
+    labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
   } | null;
   fieldValues?: { nodes?: Array<FieldValueNode | null> | null } | null;
 }
@@ -172,6 +178,9 @@ export function normaliseProjectItem(node: ItemNode | null | undefined): FlatIte
           title: content.title,
           url: content.url,
           repository: content.repository?.nameWithOwner,
+          ...(content.labels === undefined || content.labels === null
+            ? {}
+            : { labels: (content.labels.nodes ?? []).flatMap((label) => (typeof label?.name === 'string' ? [label.name] : [])) }),
         };
   return flat;
 }
@@ -215,7 +224,13 @@ export function selectItem({
  */
 function contentSelection(fields: readonly string[]): string {
   const body = fields
-    .map((field) => (field === 'repository' ? 'repository { nameWithOwner }' : field))
+    .map((field) =>
+      field === 'repository'
+        ? 'repository { nameWithOwner }'
+        : field === 'labels'
+          ? `labels(first: ${LABEL_PAGE_SIZE}) { nodes { name } }`
+          : field,
+    )
     .join(' ');
   return `content { __typename ... on Issue { ${body} } ... on PullRequest { ${body} } }`;
 }

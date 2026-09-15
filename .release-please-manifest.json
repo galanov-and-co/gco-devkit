@@ -7,7 +7,7 @@
   "packages/eslint-rules": "2.2.0",
   "packages/i18n": "2.0.1",
   "packages/openapi-toolkit": "2.1.0",
-  "packages/issues": "1.0.0",
+  "packages/issues": "1.1.0",
   "packages/llm": "0.1.0",
   "tools/start-stack": "2.1.0",
   "tools/check-stale-overrides": "3.0.0",
