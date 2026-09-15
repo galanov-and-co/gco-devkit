@@ -96,9 +96,20 @@ export interface Tooling {
    *
    * Claude: sets `MAX_MCP_OUTPUT_TOKENS` on the spawned session and
    * `anthropic/maxResultSizeChars` (four characters per token) on every
-   * handed tool. Codex: sets `output_token_limit` on every tool of every
-   * server handed through `mcp`. It does not reach Codex's `dynamicTools`
-   * route, which exposes no such key — and needs none at the sizes probed.
+   * handed tool. **Bounded at 125,000** — Claude's documented per-tool
+   * ceiling is 500,000 characters, and this value is spent in characters on
+   * the tool, so anything above a quarter of that would set a size the vendor
+   * does not honour while the token-denominated half of the raise went on
+   * agreeing. A higher value is refused with an error naming the ceiling
+   * rather than silently exceeded (`backends/claude.ts`).
+   *
+   * Codex: sets the thread config's top-level `tool_output_token_limit`, the
+   * one spelling of that limit the installed binary's own config field list
+   * confirms this package can write (`backends/codex.ts`'s module doc
+   * comment). No bound: no Codex ceiling is documented, and probe (b) found
+   * no truncation at any size it tried. It does not reach Codex's
+   * `dynamicTools` route, which exposes no such key — and needs none at the
+   * sizes probed.
    */
   maxResultTokens?: number;
 }

@@ -121,6 +121,21 @@ const BARE_SYSTEM_PROMPT =
   'You are a tool-calling assistant. Use only the tools you were given and answer the user directly.';
 
 /**
+ * Claude's documented per-tool result ceiling, in characters
+ * (`anthropic/maxResultSizeChars`; measurements.md §4 of the wiki retrieval
+ * plan, "raisable per tool up to 500,000 characters"). `Tooling.maxResultTokens`
+ * is spent in two units on this vendor — `maxResultSizeChars = tokens × 4` on
+ * the tool, `MAX_MCP_OUTPUT_TOKENS = tokens` on the session — so a caller
+ * asking for more than a quarter of this would silently exceed the ceiling in
+ * the character-denominated half while the token-denominated half kept
+ * agreeing. Refused by name instead: an unreachable cap that looks set is
+ * worse than an error at the call that set it.
+ */
+const CLAUDE_MAX_RESULT_SIZE_CHARS = 500_000;
+const CHARS_PER_TOKEN = 4;
+export const CLAUDE_MAX_RESULT_TOKENS = CLAUDE_MAX_RESULT_SIZE_CHARS / CHARS_PER_TOKEN;
+
+/**
  * The narrow slice of an `SDKMessage` this backend reads, named so field
  * access does not trip `noPropertyAccessFromIndexSignature` the way a bare
  * `Record<string, unknown>` would. Every field is optional because the real
@@ -200,7 +215,7 @@ function buildToolServer(
   // to be declared in BOTH places — on the tool's listing entry and on each
   // result — because the SDK reads it from whichever it has to hand.
   const maxResultSizeChars =
-    maxResultTokens === undefined ? undefined : Math.ceil(maxResultTokens * 4);
+    maxResultTokens === undefined ? undefined : Math.ceil(maxResultTokens * CHARS_PER_TOKEN);
   const sizeMeta =
     maxResultSizeChars === undefined ? {} : { 'anthropic/maxResultSizeChars': maxResultSizeChars };
 
@@ -253,6 +268,11 @@ function buildMcpServers(
 export function buildOptions(args: PromptArgs): Record<string, unknown> {
   const tooling = args.tooling ?? {};
   const builtin = tooling.builtin ?? true;
+  if (tooling.maxResultTokens !== undefined && tooling.maxResultTokens > CLAUDE_MAX_RESULT_TOKENS) {
+    throw new Error(
+      `prompt(): tooling.maxResultTokens ${tooling.maxResultTokens} exceeds Claude's documented per-tool ceiling of ${CLAUDE_MAX_RESULT_SIZE_CHARS} characters (${CLAUDE_MAX_RESULT_TOKENS} tokens at ${CHARS_PER_TOKEN} characters per token); a higher value sets anthropic/maxResultSizeChars past a limit the vendor does not honour`,
+    );
+  }
   const mcpServers = buildMcpServers(tooling.mcp, tooling.tools, tooling.maxResultTokens);
   const vendorOptions =
     (args.vendorOptions?.['claude'] as Record<string, unknown> | undefined) ?? {};
@@ -353,6 +373,18 @@ export interface ClaudeMapState {
  */
 export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Generator<TurnEvent> {
   const type = message.type;
+
+  if (type === 'system' && message.subtype === 'compact_boundary') {
+    // `SDKCompactBoundaryMessage` (`@anthropic-ai/claude-agent-sdk`'s
+    // `sdk.d.ts`, `subtype: 'compact_boundary'`) — the `compacted` event
+    // `types.ts` declares. Unmapped, a consumer read an auto-compaction as
+    // nothing at all: the transcript simply got shorter. The message's
+    // `compact_metadata` (trigger, pre/post token counts) is deliberately not
+    // carried through — `compacted` has no payload in this package's contract,
+    // and the counts are already in the turn's usage.
+    yield { kind: 'compacted' };
+    return;
+  }
 
   if (type === 'system' && message.subtype === 'init' && message.session_id) {
     const vendorInit = buildVendorInit(message);

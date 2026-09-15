@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildThreadParams, run } from '../../src/backends/codex.js';
+import { SERVER_REQUEST_METHODS, buildThreadParams, run } from '../../src/backends/codex.js';
 import type { CodexTransportLike, JsonRpcErrorShape } from '../../src/backends/transport.js';
 import type { PromptArgs, Tool } from '../../src/types.js';
 
@@ -78,21 +78,41 @@ describe('buildThreadParams', () => {
     expect(mcpServers['wiki']).toEqual({ command: 'node', args: ['server.js'], env: {} });
   });
 
-  it('adds output_token_limit to each handed server only when tooling.maxResultTokens is set', () => {
+  it('sets the top-level tool_output_token_limit only when tooling.maxResultTokens is set, and never a server-level key', () => {
     const mcp = [{ name: 'wiki', command: 'node', args: ['server.js'] }];
     const withoutLimit = buildThreadParams(baseArgs({ tooling: { mcp } }));
-    const bare = (withoutLimit['config'] as Record<string, unknown>)['mcp_servers'] as Record<
-      string,
-      Record<string, unknown>
-    >;
-    expect(bare['wiki']).not.toHaveProperty('output_token_limit');
+    const bareConfig = withoutLimit['config'] as Record<string, unknown>;
+    expect(bareConfig).not.toHaveProperty('tool_output_token_limit');
+    expect(
+      (bareConfig['mcp_servers'] as Record<string, Record<string, unknown>>)['wiki'],
+    ).not.toHaveProperty('output_token_limit');
 
     const withLimit = buildThreadParams(baseArgs({ tooling: { mcp, maxResultTokens: 100_000 } }));
-    const raised = (withLimit['config'] as Record<string, unknown>)['mcp_servers'] as Record<
-      string,
-      Record<string, unknown>
-    >;
-    expect(raised['wiki']?.['output_token_limit']).toBe(100_000);
+    const raisedConfig = withLimit['config'] as Record<string, unknown>;
+    expect(raisedConfig['tool_output_token_limit']).toBe(100_000);
+    // The server-level spelling the previous version wrote is not a field of
+    // codex-cli 0.153.4's own MCP-server config struct (see the module doc
+    // comment); it must not come back.
+    expect(
+      (raisedConfig['mcp_servers'] as Record<string, Record<string, unknown>>)['wiki'],
+    ).not.toHaveProperty('output_token_limit');
+  });
+
+  it('sets project_doc_max_bytes to 0 so the working directory AGENTS.md is never read', () => {
+    const config = buildThreadParams(baseArgs())['config'] as Record<string, unknown>;
+    expect(config['project_doc_max_bytes']).toBe(0);
+  });
+
+  it('rejects vendorOptions.codex.approvalPolicy: never, the one value that removes the package fence', () => {
+    expect(() =>
+      buildThreadParams(baseArgs({ vendorOptions: { codex: { approvalPolicy: 'never' } } })),
+    ).toThrow(/approvalPolicy: 'never'/);
+    // Any other value still passes through — the escape hatch stays open.
+    expect(
+      buildThreadParams(baseArgs({ vendorOptions: { codex: { approvalPolicy: 'on-failure' } } }))[
+        'approvalPolicy'
+      ],
+    ).toBe('on-failure');
   });
 
   it('maps tooling.tools into dynamicTools, each visible on turn one (deferLoading: false)', () => {
@@ -128,12 +148,17 @@ describe('buildThreadParams', () => {
     const params = buildThreadParams(
       baseArgs({
         vendorOptions: {
-          codex: { config: { project_doc_max_bytes: 0 }, serviceTier: 'priority' },
+          codex: {
+            config: { model_auto_compact_token_limit: 200_000, project_doc_max_bytes: 4_096 },
+            serviceTier: 'priority',
+          },
         },
       }),
     );
     const config = params['config'] as Record<string, unknown>;
-    expect(config['project_doc_max_bytes']).toBe(0);
+    expect(config['model_auto_compact_token_limit']).toBe(200_000);
+    // The caller's own value wins over the package's default of 0.
+    expect(config['project_doc_max_bytes']).toBe(4_096);
     expect(config['model_reasoning_effort']).toBe('high'); // still set, not clobbered
     expect(params['serviceTier']).toBe('priority');
   });
@@ -180,6 +205,10 @@ class FakeTransport implements CodexTransportLike {
     this.closed = true;
   }
 
+  /** Test helper: every request method `run()` registered a handler for. */
+  registeredRequestMethods(): string[] {
+    return [...this.requestHandlers.keys()];
+  }
   /** Test helper: fire a notification as if the app-server sent it. */
   emitNotification(method: string, params: unknown): void {
     this.notificationHandlers.get(method)?.(params);
@@ -724,7 +753,28 @@ describe('run() against the app-server protocol', () => {
   // approval policy is never") without ever asking the client, so no handler
   // can rescue it. The fence is these handlers, which decline every
   // escalation on the spot — never a human, never a wait.
-  it('sets approvalPolicy: on-request on thread/start, and denies every approval/elicitation/input request with a well-formed response rather than a generic protocol error', async () => {
+  it('registers a handler for every ServerRequest method the protocol declares, so an unanswered one can never fall through to the transport -32601', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) void event;
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const registered = [...transport.registeredRequestMethods()].sort();
+    // Both directions: nothing in the protocol's union is unhandled, and
+    // nothing is registered that the union does not declare. A new member in
+    // a future codex-cli therefore fails here (once SERVER_REQUEST_METHODS is
+    // regenerated) instead of aborting a live turn.
+    expect(registered).toEqual([...SERVER_REQUEST_METHODS].sort());
+
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+  });
+
+  it('answers every approval/elicitation/input request with a well-formed response rather than a generic protocol error', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
 
@@ -743,8 +793,16 @@ describe('run() against the app-server protocol', () => {
     transport.emitRequest('item/fileChange/requestApproval', {}, 11);
     transport.emitRequest('applyPatchApproval', {}, 12);
     transport.emitRequest('execCommandApproval', {}, 13);
-    transport.emitRequest('item/tool/requestUserInput', {}, 14);
+    transport.emitRequest(
+      'item/tool/requestUserInput',
+      { questions: [{ id: 'q1', header: 'h', question: 'which branch?' }] },
+      14,
+    );
     transport.emitRequest('mcpServer/elicitation/request', {}, 15);
+    transport.emitRequest('item/permissions/requestApproval', {}, 16);
+    transport.emitRequest('currentTime/read', { threadId: 'thread-1' }, 17);
+    transport.emitRequest('account/chatgptAuthTokens/refresh', { reason: 'unauthorized' }, 18);
+    transport.emitRequest('attestation/generate', {}, 19);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
@@ -763,23 +821,116 @@ describe('run() against the app-server protocol', () => {
     });
     expect(byId.get(14)).toMatchObject({ result: { answers: {} } });
     expect(byId.get(15)).toMatchObject({ result: { action: 'decline' } });
-    // None of the denials became a turn event.
+    // The modern permission family, the broadest escalation the protocol can
+    // ask for (network egress and filesystem access, grantable for a whole
+    // session): answered with an empty grant at the narrowest scope, never
+    // left to the transport's -32601.
+    expect(byId.get(16)).toMatchObject({
+      result: {
+        permissions: { network: { enabled: false }, fileSystem: { read: [], write: [] } },
+        scope: 'turn',
+      },
+    });
+    const now = Math.floor(Date.now() / 1000);
+    const time = (byId.get(17)?.result as { currentTimeAt: number }).currentTimeAt;
+    expect(time).toBeGreaterThanOrEqual(now - 5);
+    expect(time).toBeLessThanOrEqual(now + 5);
+    // Neither of these can be answered truthfully by a client that manages no
+    // credentials — but a *specific* JSON-RPC error names the reason, where
+    // the transport's generic "no handler for <method>" does not.
+    expect(byId.get(18)?.error?.code).toBe(-32003);
+    expect(byId.get(19)?.error?.code).toBe(-32003);
+    // None of the denials became a turn event, except the user-input question
+    // (see its own test below).
     expect(events.some((e) => (e as { kind: string }).kind === 'tool_call')).toBe(false);
   });
 
-  it('accepts an mcpServer/elicitation/request tagged _meta.codex_approval_kind: mcp_tool_call, instead of declining it like a genuine elicitation', async () => {
+  it('accepts an mcpServer/elicitation/request tagged mcp_tool_call only when serverName is one this call handed over', async () => {
     // Codex overloads this one RPC method for two different purposes: a
     // genuine MCP elicitation (declined — no human to ask), and — tagged
     // via this `_meta` field, undocumented in the generated protocol types
     // and found by inspecting the app-server's raw JSON-RPC traffic — its
-    // own gate on an *external* MCP server's tool call. That second gate is
-    // only reachable under `approvalPolicy: 'on-request'` — under `'never'`
-    // the app-server refuses the call itself and never asks — and declining
-    // it (this handler's previous, blanket behaviour) auto-failed every
-    // `tooling.mcp` tool call with "MCP tool call requires approval, but
-    // approval policy is never", which never happened for `tooling.tools`'
-    // `dynamicTools` route since that one is answered via `item/tool/call`
-    // and never reaches this handler at all.
+    // own gate on an *external* MCP server's tool call. `_meta` is
+    // `JsonValue | null` and mirrors the MCP server's own `_meta` in several
+    // elicitation modes, so any server reachable by the session can set that
+    // tag — including the account-level app connectors probe (a) recorded as
+    // a Codex bare-mode residual. `serverName` is a first-class protocol
+    // field the server fills in, so acceptance is gated on that instead.
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(
+      baseArgs({ tooling: { mcp: [{ name: 'wiki', command: 'node', args: ['server.js'] }] } }),
+      transport,
+    );
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitRequest(
+      'mcpServer/elicitation/request',
+      { serverName: 'wiki', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } },
+      20,
+    );
+    // Same forgeable tag, a server this call never handed over.
+    transport.emitRequest(
+      'mcpServer/elicitation/request',
+      { serverName: 'codex_apps', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } },
+      21,
+    );
+    // A handed server, but a genuine elicitation rather than the approval
+    // gate — still declined, there is no human to ask.
+    transport.emitRequest('mcpServer/elicitation/request', { serverName: 'wiki' }, 22);
+    // The tag alone, with no serverName at all.
+    transport.emitRequest(
+      'mcpServer/elicitation/request',
+      { _meta: { codex_approval_kind: 'mcp_tool_call' } },
+      23,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
+    expect(byId.get(20)).toMatchObject({ result: { action: 'accept' } });
+    expect(byId.get(21)).toMatchObject({ result: { action: 'decline' } });
+    expect(byId.get(22)).toMatchObject({ result: { action: 'decline' } });
+    expect(byId.get(23)).toMatchObject({ result: { action: 'decline' } });
+  });
+
+  it('counts a server handed only through vendorOptions.codex.config.mcp_servers as handed too', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const gen = run(
+      baseArgs({
+        vendorOptions: { codex: { config: { mcp_servers: { blob: { command: 'node' } } } } },
+      }),
+      transport,
+    );
+    const collector = (async () => {
+      for await (const event of gen) void event;
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitRequest(
+      'mcpServer/elicitation/request',
+      { serverName: 'blob', _meta: { codex_approval_kind: 'mcp_tool_call' } },
+      30,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    expect(transport.respondedWith.find((r) => r.id === 30)).toMatchObject({
+      result: { action: 'accept' },
+    });
+  });
+
+  it('yields a question event for item/tool/requestUserInput before answering it empty', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
 
@@ -791,17 +942,60 @@ describe('run() against the app-server protocol', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     transport.emitRequest(
-      'mcpServer/elicitation/request',
-      { _meta: { codex_approval_kind: 'mcp_tool_call' } },
-      20,
+      'item/tool/requestUserInput',
+      {
+        questions: [
+          { id: 'q1', header: 'Branch', question: 'which branch?' },
+          { id: 'q2', header: 'Scope', question: 'how far back?' },
+        ],
+      },
+      40,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-
     transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
     await collector;
 
-    const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
-    expect(byId.get(20)).toMatchObject({ result: { action: 'accept' } });
+    expect(events).toContainEqual({ kind: 'question', text: 'which branch?\nhow far back?' });
+    expect(transport.respondedWith.find((r) => r.id === 40)).toMatchObject({
+      result: { answers: {} },
+    });
+  });
+
+  it('maps a built-in tool item on item/completed to a tool_call event, and contextCompaction to compacted', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('item/completed', {
+      item: { type: 'commandExecution', id: 'i1', command: 'cat /tmp/spill' },
+    });
+    transport.emitNotification('item/completed', {
+      item: { type: 'mcpToolCall', id: 'i2', server: 'blob', tool: 'blob', arguments: { n: 3 } },
+    });
+    transport.emitNotification('item/completed', {
+      item: { type: 'functionCallOutput', id: 'i3', name: 'apply_patch' },
+    });
+    transport.emitNotification('item/completed', { item: { type: 'contextCompaction', id: 'i4' } });
+    // Already reported by the item/tool/call request handler — not doubled.
+    transport.emitNotification('item/completed', {
+      item: { type: 'dynamicToolCall', id: 'i5', tool: 'echo' },
+    });
+    // Carries no tool call and no compaction.
+    transport.emitNotification('item/completed', { item: { type: 'reasoning', id: 'i6' } });
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    expect(events).toContainEqual({ kind: 'tool_call', name: 'commandExecution', args: {} });
+    expect(events).toContainEqual({ kind: 'tool_call', name: 'blob', args: { n: 3 } });
+    expect(events).toContainEqual({ kind: 'tool_call', name: 'apply_patch', args: {} });
+    expect(events).toContainEqual({ kind: 'compacted' });
+    expect(events.filter((e) => (e as { kind: string }).kind === 'tool_call')).toHaveLength(3);
   });
 
   it('ends with error, classified, when initialize itself rejects', async () => {

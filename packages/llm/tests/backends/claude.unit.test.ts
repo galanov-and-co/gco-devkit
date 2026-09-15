@@ -220,6 +220,17 @@ describe('the in-process gco tool server', () => {
     expect((options['env'] as Record<string, string>)['MAX_MCP_OUTPUT_TOKENS']).toBe('7');
   });
 
+  it("refuses a maxResultTokens past Claude's documented 500,000-character per-tool ceiling", () => {
+    // 125,000 tokens × 4 characters = exactly the ceiling: the last value
+    // that can be honoured.
+    expect(() =>
+      buildOptions(baseArgs({ tooling: { tools: [echoTool], maxResultTokens: 125_000 } })),
+    ).not.toThrow();
+    expect(() =>
+      buildOptions(baseArgs({ tooling: { tools: [echoTool], maxResultTokens: 125_001 } })),
+    ).toThrow(/exceeds Claude's documented per-tool ceiling of 500000 characters/);
+  });
+
   it('throws for an unknown tool name', async () => {
     const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
     const client = await connectClient(gcoServer(options));
@@ -246,6 +257,21 @@ describe('mapMessage (via run())', () => {
       }),
     };
   }
+
+  it('yields compacted for a system/compact_boundary message', async () => {
+    // `SDKCompactBoundaryMessage` (sdk.d.ts). Unmapped, an auto-compaction
+    // reached the consumer as nothing at all.
+    const sdk = fakeSdk([
+      {
+        type: 'system',
+        subtype: 'compact_boundary',
+        session_id: 'abc',
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([{ kind: 'compacted' }]);
+  });
 
   it('yields init with the vendor session id from the system/init message', async () => {
     const sdk = fakeSdk([{ type: 'system', subtype: 'init', session_id: 'abc' }]);
