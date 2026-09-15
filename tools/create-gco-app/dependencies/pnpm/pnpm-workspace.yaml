@@ -226,19 +226,19 @@ catalogs:
     # blessed closure the gate cannot resolve. >= 7 days was measured
     # insufficient in 10 of 11 releases; the driver is publish skew inside one
     # release wave, reproduced at 57.98 min.
-    expo: '57.0.12'
-    expo-constants: '~57.0.10'
-    expo-linking: '~57.0.5'
+    expo: '57.0.20'
+    expo-constants: '~57.0.17'
+    expo-linking: '~57.0.9'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
     # 57.x minors above bundledNativeModules, which is exactly what turns
     # expo-doctor red.
     expo-localization: '~57.0.1'
-    expo-router: '~57.0.12'
-    expo-splash-screen: '~57.0.6'
+    expo-router: '~57.0.19'
+    expo-splash-screen: '~57.0.8'
     expo-status-bar: '~57.0.1'
-    expo-system-ui: '~57.0.2'
-    expo-updates: '~57.0.13'
+    expo-system-ui: '~57.0.3'
+    expo-updates: '~57.0.21'
     # Pure-JS, but its MAJOR tracks the SDK (55.x in SDK 55, 57.0.0 in SDK 57),
     # which is what makes it Expo-owned — rule R5, namespace plus matching
     # major. It is in NEITHER `bundledNativeModules.json` NOR expo's own
@@ -247,7 +247,7 @@ catalogs:
     '@expo/html-elements': '57.0.0'
     react: '19.2.3'
     react-dom: '19.2.3'
-    react-native: '0.86.2'
+    react-native: '0.86.3'
     react-native-reanimated: '4.5.1'
     react-native-safe-area-context: '~5.7.0'
     react-native-screens: '~4.26.0'
@@ -259,9 +259,9 @@ catalogs:
     # `bundled-natives.test.ts` does not judge it. Assertion [1] of the
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
     # never the resolved version — `~57.0.6` legitimately resolves to 57.0.7.
-    babel-preset-expo: '~57.0.6'
-    eslint-config-expo: '~57.0.1'
-    jest-expo: '~57.0.4'
+    babel-preset-expo: '~57.0.10'
+    eslint-config-expo: '~57.0.2'
+    jest-expo: '~57.0.5'
     # Pinned EXACTLY by `jest-expo@57.0.4`'s own dependencies (rule R4), which is
     # why it cannot move to the default catalog: a floor there resolves to
     # 19.2.8, whose `react ^19.2.8` peer Expo's `react@19.2.3` cannot satisfy,
@@ -296,21 +296,32 @@ catalogs:
     jest: '^29.7.0'
     '@types/jest': '^29.5.0'
     '@testing-library/react-native': '^13.3.3'
-    # NOT Expo-owned, and the check is not close: `react-native@0.86.2`'s exact
-    # `0.86.2` peer is declared OPTIONAL, so it does not bind; `jest-expo`'s
-    # non-optional peer is the CARET `^0.86.2`; it is absent from
-    # `bundledNativeModules.json` and from expo's own dependencies; and
-    # `@react-native/*` is React Native's namespace, not Expo's. Admitting it to
-    # catalog:expo would break assertion [2] for exactly one row and reopen the
-    # membership-list problem this design exists to close.
+    # NOT Expo-owned: `jest-expo`'s non-optional peer is the CARET `^0.86.3`; it
+    # is absent from `bundledNativeModules.json` and from expo's own
+    # dependencies; and `@react-native/*` is React Native's namespace, not
+    # Expo's. Admitting it to catalog:expo would break assertion [2] for exactly
+    # one row and reopen the membership-list problem this design exists to close
+    # (the derivation's R4 skips optional peers, which is right for MEMBERSHIP).
     #
-    # TILDE, not exact — an exact rewrite has been proposed twice and is wrong
-    # both times. `~0.86.2` is `>=0.86.2 <0.87.0`, so the "breaks at 0.86.1"
-    # claim describes a resolution the range forbids. The live risk runs the
-    # other way: `jest-expo`'s peer floor moves INSIDE the 57.0.x series (57.0.0
-    # wanted ^0.85.0, 57.0.1/57.0.2 ^0.86.0, 57.0.3/57.0.4 ^0.86.2), so an exact
-    # pin goes peer-unsatisfied on the next jest-expo patch — under
-    # `strictPeerDependencies`, a hard install failure. When `jest-expo` moves,
-    # re-read its `@react-native/jest-preset` peer range and move this in the
-    # same change (portfolio/how-to/mobile/sdk-upgrade.md).
-    '@react-native/jest-preset': '~0.86.2'
+    # EXACT, AND EQUAL TO `react-native` ABOVE. `react-native` peers this package
+    # at exactly its own version and marks the peer optional. Optional only means
+    # "may be absent": this template always installs the preset (jest-expo
+    # requires it), and pnpm checks an installed optional peer's version, so the
+    # exact peer BINDS. `mobile.integration.test.ts` asserts the two stay equal.
+    #
+    # MEASURED 2026-09-15 (gco-devkit#377), both directions of the same coupling,
+    # on SDK 57.0.12 (react-native 0.86.2, jest-expo ~57.0.4):
+    #   - `~0.86.2` here resolved to 0.86.3 (published 2026-08-24) → `unmet peer
+    #     @react-native/jest-preset, Installed: 0.86.3, Wanted: 0.86.2 by
+    #     react-native@0.86.2`;
+    #   - an exact `0.86.2` then failed the other way, because the SDK's own
+    #     `jest-expo ~57.0.4` floated to 57.0.5, whose peer is `^0.86.3`.
+    # No value here satisfied both: SDK 57.0.12's blessed set had become
+    # inconsistent. Expo's fix was upstream (57.0.20 blesses react-native 0.86.3
+    # with jest-expo ~57.0.5), so the remedy is an SDK patch bump, with this entry
+    # moved to the new react-native version in the same change. When `expo`,
+    # `react-native` or `jest-expo` moves, re-read both peer ranges and move this
+    # with them (portfolio/how-to/mobile/sdk-upgrade.md). The expo-doctor canary
+    # in `devkit-ci.yml` is the only check that installs a scaffold, so it is the
+    # only one that sees a tilde float.
+    '@react-native/jest-preset': '0.86.3'

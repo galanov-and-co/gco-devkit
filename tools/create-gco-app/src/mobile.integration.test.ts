@@ -453,11 +453,16 @@ describe('createProject — mobile component', () => {
       catalog?: Record<string, string>;
       catalogs?: Record<string, Record<string, string>>;
     };
-    // TILDE, not exact: jest-expo floats on `~57.0.0` and its peer floor moves
-    // inside that series (57.0.0 → ^0.85.0, 57.0.1 → ^0.86.0, 57.0.3 → ^0.86.2),
-    // so an exact pin goes peer-unsatisfied on the next jest-expo patch. It rides
-    // the SDK-frozen catalog because it moves in lockstep with React Native.
-    expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toMatch(/^~0\./);
+    // EXACTLY react-native's version. `react-native` peers the preset at its own
+    // exact version; the peer is optional, but this package always installs the
+    // preset, and pnpm checks an installed optional peer's version. A tilde
+    // resolved to 0.86.3 against react-native 0.86.2 and broke every scaffold's
+    // install under `strictPeerDependencies`. It moves in lockstep with React
+    // Native, so a react-native bump without this entry fails here, not in a
+    // consumer's install.
+    const reactNative = ws.catalogs?.['expo']?.['react-native'];
+    expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
   });
 
