@@ -697,7 +697,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
           'You must call the blob tool again (do not compute the answer yourself) with n=4, then tell me exactly what it returned.',
         resumeId: init?.vendorSessionId,
       });
-      const toolCalled = turn2.some((e) => e.kind === 'tool_call' && e.name === 'blob');
+      const toolCalled = turn2.some((e) => e.kind === 'tool_call' && normalizeToolName(e.name) === 'blob');
 
       console.log('[probe d][claude] turn2 called blob again:', toolCalled);
       console.log('[probe d][claude] turn2 reply:', textOf(turn2));
@@ -723,7 +723,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
           'You must call the blob tool again (do not compute the answer yourself) with n=4, then tell me exactly what it returned.',
         resumeId: init?.vendorSessionId,
       });
-      const toolCalled = turn2.some((e) => e.kind === 'tool_call' && e.name === 'blob');
+      const toolCalled = turn2.some((e) => e.kind === 'tool_call' && normalizeToolName(e.name) === 'blob');
 
       console.log('[probe d][codex] turn2 called blob again:', toolCalled);
       console.log('[probe d][codex] turn2 reply:', textOf(turn2));
