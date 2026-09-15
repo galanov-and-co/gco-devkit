@@ -224,9 +224,28 @@ describe('the process exit code', () => {
     ).toBe(0);
   });
 
-  it('is 1 when the verb refused', async () => {
-    expect(await exitCodeOf(['start', '--issue', 'gco-portfolio#3'])).toBe(1);
-    expect(await exitCodeOf(['no-such-verb'])).toBe(1);
+  describe('is 1 when the verb refused', () => {
+    it('an option value outside its vocabulary', async () => {
+      expect(await exitCodeOf(['set', '--issue', 'gco-portfolio#3', '--effort', 'XXL'])).toBe(1);
+      expect(await exitCodeOf(['capture', '--repo', 'gco-wiki', '--title', 'x', '--type', 'Chore'])).toBe(1);
+    });
+
+    it('an ungroomed start', async () => {
+      expect(await exitCodeOf(['start', '--issue', 'gco-portfolio#3'], { item: [makeNode({ fields: { Status: 'Ready' } })] })).toBe(1);
+    });
+
+    it.each([['In Progress'], ['Done']])('a ready over an item already past Ready (%s)', async (status) => {
+      expect(
+        await exitCodeOf(['ready', '--issue', 'gco-portfolio#3'], {
+          item: [makeNode({ fields: { Status: status, Groomed: '2026-08-14' } })],
+        }),
+      ).toBe(1);
+    });
+
+    it('an unknown verb or option', async () => {
+      expect(await exitCodeOf(['no-such-verb'])).toBe(1);
+      expect(await exitCodeOf(['start', '--issue', 'gco-portfolio#3', '--urgency', 'high'])).toBe(1);
+    });
   });
 
   it('is 2 when the verb could not run', async () => {
