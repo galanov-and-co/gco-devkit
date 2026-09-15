@@ -17,6 +17,36 @@ function expectCause(text: string, subject: string): void {
   expect(text).toContain('`gh` exited 1.');
 }
 
+/** A read that could not run at all: `gh` exits 1 with a transport error and no reply. */
+const BAD_GATEWAY = { code: 1, stdout: '', stderr: 'HTTP 502: Bad Gateway' };
+
+/** `gh`'s exit status and its stderr, both present in the output. */
+function expectGhCause(text: string): void {
+  expect(text).toContain('`gh` exited 1.');
+  expect(text).toContain('HTTP 502: Bad Gateway');
+}
+
+describe('a read a write depends on prints its cause too', () => {
+  it("log: the issue-id lookup, which fails soft", async () => {
+    const { code, text } = await run(['log', '--issue', 'gco-portfolio#3', '--message', 'x'], {
+      fail: (call) => (/issue\(number: 3\) \{ id \} \}/.test(call.query) ? BAD_GATEWAY : undefined),
+    });
+    expect(code).toBe(EXIT_OK);
+    expect(text).toContain('WARNING');
+    expectGhCause(text);
+  });
+
+  it('capture: the dedupe search, which blocks the create', async () => {
+    const { code, text, calls } = await run(['capture', '--repo', 'gco-portfolio', '--title', 'A finding'], {
+      fail: (call) => (call.query.includes('search(') ? BAD_GATEWAY : undefined),
+    });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('the duplicate search failed');
+    expectGhCause(text);
+    expect(calls.some((call) => call.query.startsWith('mutation'))).toBe(false);
+  });
+});
+
 describe('every refused write prints its cause', () => {
   it('a field write (setField) — start', async () => {
     const { code, text } = await run(['start', '--issue', 'gco-portfolio#3'], {
@@ -121,6 +151,7 @@ describe('every refused write prints its cause', () => {
     expect(text).toContain(`gco-wiki#2 was not promoted: ${refusalMessage('PVTI_2')}`);
     expect(text).toContain(`gco-wiki#4 was not promoted: ${refusalMessage('PVTI_4')}`);
     expect(text).toContain('Promoted 2 of 4 item(s) before this failure.');
+    expect(text).toContain('Stopped at gco-wiki#2, gco-wiki#4, which are unchanged; no later batch was sent.');
     expect(text).toContain('`gh` exited 1.');
   });
 
