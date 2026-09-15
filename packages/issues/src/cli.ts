@@ -6,11 +6,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { flagEnabled, parseArgs } from './args.js';
-import { CostLedger } from './budgets.js';
-import { OWNER, PROJECT_NUMBER } from './constants.js';
-import { refuse, type Logger, type VerbContext } from './context.js';
-import { EXIT_OK, runGh, type ExitCode, type GhRunner } from './gh.js';
-import { Resolver } from './resolve.js';
+import { createVerbContext, refuse, type VerbContext, type VerbContextOptions } from './context.js';
+import { EXIT_OK, type ExitCode } from './gh.js';
 import { GLOBAL_FLAGS, removedFlagAdvice, USAGE, VERB_FLAGS, type Verb } from './usage.js';
 import { add } from './verbs/add.js';
 import { capture } from './verbs/capture.js';
@@ -35,14 +32,9 @@ export const VERBS: Record<Verb, (context: VerbContext) => Promise<ExitCode>> = 
   'install-scripts': installScripts,
 };
 
-export interface MainOptions {
+/** `main`'s options: a command line, plus anything `createVerbContext` accepts except flags. */
+export interface MainOptions extends Omit<VerbContextOptions, 'flags'> {
   argv?: readonly string[];
-  gh?: GhRunner;
-  log?: Logger;
-  owner?: string;
-  projectNumber?: number;
-  today?: () => string;
-  cwd?: string;
 }
 
 function isVerb(name: string): name is Verb {
@@ -57,15 +49,8 @@ function isVerb(name: string): name is Verb {
  * only ever selected by a caller that asked for one.
  */
 export async function main(options: MainOptions = {}): Promise<ExitCode> {
-  const {
-    argv = [],
-    gh = runGh,
-    log = (line = '') => console.log(line),
-    owner = OWNER,
-    projectNumber = PROJECT_NUMBER,
-    today = () => new Date().toISOString().slice(0, 10),
-    cwd = process.cwd(),
-  } = options;
+  const { argv = [], ...rest } = options;
+  const log = rest.log ?? ((line = '') => console.log(line));
 
   const { verb, flags, unknown } = parseArgs(argv);
 
@@ -95,17 +80,7 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
     });
   }
 
-  const context: VerbContext = {
-    flags,
-    gh,
-    log,
-    owner,
-    projectNumber,
-    today,
-    resolver: new Resolver(owner, projectNumber),
-    ledger: new CostLedger(),
-    cwd,
-  };
+  const context = createVerbContext({ ...rest, log, flags });
   const code = await VERBS[verb](context);
   if (flags['verbose'] !== undefined && flagEnabled(flags['verbose'])) {
     for (const line of context.ledger.summary()) log(line);

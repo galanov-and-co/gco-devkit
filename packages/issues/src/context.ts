@@ -7,6 +7,7 @@ import {
   EXIT_CANNOT_RUN,
   EXIT_REFUSED,
   ghSaid,
+  runGh,
   graphqlArgs,
   parseJson,
   type ExitCode,
@@ -14,6 +15,7 @@ import {
   type GhRunner,
 } from './gh.js';
 import { RATE_LIMIT_SELECTION } from './board.js';
+import { OWNER, PROJECT_NUMBER } from './constants.js';
 import { Resolver } from './resolve.js';
 
 export type Logger = (line?: string) => void;
@@ -30,6 +32,42 @@ export interface VerbContext {
   ledger: CostLedger;
   /** The directory whose `package.json` `install-scripts` reads and writes. */
   cwd: string;
+}
+
+/** What a caller may supply to build a `VerbContext`; everything has a working default. */
+export interface VerbContextOptions {
+  /** The verb's flags — `parseArgs(argv).flags`, or built directly. */
+  flags?: Flags;
+  /** The `gh` runner. Defaults to spawning the real `gh`. */
+  gh?: GhRunner;
+  log?: Logger;
+  owner?: string;
+  projectNumber?: number;
+  today?: () => string;
+  cwd?: string;
+}
+
+/**
+ * Build the context a verb function takes — the way a library consumer calls a verb.
+ *
+ * Every verb is `(context) => Promise<ExitCode>`. The resolver and the cost ledger are
+ * created fresh here, one per context: resolution is once per context, and the ledger is the
+ * spend of the calls made through it, readable afterwards (`context.ledger`).
+ */
+export function createVerbContext(options: VerbContextOptions = {}): VerbContext {
+  const owner = options.owner ?? OWNER;
+  const projectNumber = options.projectNumber ?? PROJECT_NUMBER;
+  return {
+    flags: options.flags ?? {},
+    gh: options.gh ?? runGh,
+    log: options.log ?? ((line = '') => console.log(line)),
+    owner,
+    projectNumber,
+    today: options.today ?? (() => new Date().toISOString().slice(0, 10)),
+    resolver: new Resolver(owner, projectNumber),
+    ledger: new CostLedger(),
+    cwd: options.cwd ?? process.cwd(),
+  };
 }
 
 /** One entry of a GraphQL reply's `errors` array, reduced to what a report reads. */
