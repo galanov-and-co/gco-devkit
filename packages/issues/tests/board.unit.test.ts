@@ -15,6 +15,7 @@ import {
 } from '../src/board.js';
 import { extractRationales, latestRationale } from '../src/items.js';
 import { buildAddSubIssueMutation, buildCreateIssueMutation, buildSetFieldBatch } from '../src/mutations.js';
+import { ITEM_CONTENT_FIELDS } from '../src/board.js';
 import { BOARD_NODES, makeNode } from './helpers.js';
 
 /** A flat item as a caller might hand one over, spelling keys however it likes. */
@@ -266,5 +267,25 @@ describe('the batched rationale read', () => {
     expect(mutation).toContain('o0: updateProjectV2ItemFieldValue(');
     expect(mutation).toContain('o1: updateProjectV2ItemFieldValue(');
     expect(mutation).not.toContain('"o0"');
+  });
+});
+
+describe('the content selection', () => {
+  // `ready --issue` reads the grooming gate off the located item, and since plan step 4.3
+  // that value is on the ISSUE. Dropping it from this list left the whole suite green while
+  // the verb read every item as ungroomed — so the list itself is asserted, not just what a
+  // verb does with the reply a fixture happened to build.
+  it('asks the per-issue item query for the organization values too', () => {
+    expect([...ITEM_CONTENT_FIELDS]).toContain('issueFieldValues');
+    const query = buildItemQuery({ owner: 'galanov-and-co', repo: 'gco-wiki', number: 7 });
+    expect(query).toContain('issueFieldValues(first:');
+    expect(query).toContain('... on IssueFieldDateValue');
+  });
+
+  it('puts the organization values on the Issue side only — PullRequest has no such field', () => {
+    const query = buildItemQuery({ owner: 'galanov-and-co', repo: 'gco-wiki', number: 7 });
+    const pullRequestSide = /\.\.\. on PullRequest \{ (.*?) \}/.exec(query)?.[1] ?? '';
+    expect(pullRequestSide).not.toBe('');
+    expect(pullRequestSide).not.toContain('issueFieldValues');
   });
 });

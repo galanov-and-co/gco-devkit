@@ -2,7 +2,7 @@ import { dedupeMatches, flagEnabled, renderCaptureBody, type DedupeCandidate } f
 import { RATE_LIMIT_SELECTION } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, graphqlString, type ExitCode } from '../gh.js';
-import { setField, writeField } from '../items.js';
+import { writeField } from '../items.js';
 import { buildAddItemMutation, buildCreateIssueMutation } from '../mutations.js';
 import {
   bothForms,
@@ -301,7 +301,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
   written.push(`${url} was added to the project board`);
 
-  const status = await setField({ context, itemId, field: statusField, value: entry });
+  const status = await writeField({ context, target: { itemId, issueId: issue.id }, key: 'status', value: entry });
   if (!status.ok) {
     return failLoud({
       log,

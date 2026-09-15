@@ -15,16 +15,17 @@ export const SCAN_PAGE_SIZE = 100;
  * `ProjectV2ItemFieldValueConnection` TAKES NO FIELD-NAME ARGUMENT, so a scan cannot ask for
  * `Status` and `Groomed` by name — this page size is the only lever over how much of an
  * item's value set comes back. Project 6 carries four custom fields plus the built-in
- * `Title` and `Repository` projections — measured `fieldValues.totalCount` runs 4 to 7 — so
- * 20 covers every item with headroom; an item whose values were truncated would read
- * `undefined` for the fields past the cut.
+ * `Title` and `Repository` projections — measured `fieldValues.totalCount` runs 4 to 8
+ * (2026-09-16) — so 20 covers every item with headroom; an item whose values were truncated
+ * would read `undefined` for the fields past the cut. The maximum rose from 7 with the
+ * organization's issue fields: a projected issue field reports a project value too.
  */
 export const FIELD_VALUE_PAGE_SIZE = 20;
 
 /** Labels read per issue when a scan selects `labels` — `query()` on a label role. */
 export const LABEL_PAGE_SIZE = 50;
 
-/** A board of 322 items is four pages; this stops a broken cursor spinning forever. */
+/** A board of 693 items is seven pages (2026-09-16); this stops a broken cursor spinning forever. */
 export const SCAN_PAGE_LIMIT = 50;
 
 /**

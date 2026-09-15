@@ -10,6 +10,7 @@ import {
   findItem,
   itemLabel,
   normaliseProjectItem,
+  readItemField,
   RATIONALE_BATCH_SIZE,
   rationaleTargets,
   SCAN_PAGE_LIMIT,
@@ -228,8 +229,11 @@ interface ScanReply {
 /**
  * Every live item on the board, selecting only what the calling scan reads.
  *
- * The measured whole-board cost is **4 points** over four pages of 100, against the 405 a
- * `gh project item-list` paid for the same board. It refuses to START below the floor.
+ * The measured whole-board cost is **14 points** over seven pages of 100 (693 items,
+ * 2026-09-16), against the 405 a `gh project item-list` paid for the same board. A page is
+ * TWO points, not one, since plan step 4.4 added `issueFieldValues` to the content selection:
+ * measured on the same page with that one selection as the only variable, 1 point without and
+ * 2 with. It refuses to START below the floor.
  */
 export async function scanProjectItems({
   context,
@@ -609,35 +613,63 @@ async function readRationales({
  * The band is printed IN FULL at any size: there is no cap, by design. A large P0 population
  * is a legitimate state — it says severe items have gone unaddressed.
  *
- * `items` ARRIVES ALREADY SELECTED, by the band search rather than by a board scan (plan step
- * 4.5). The empty case therefore names the search it ran: an empty band and a query that
- * matched nothing read identically at a terminal, and a groomer told "no items are in this
- * band" by a broken filter has been given a licence rather than an input.
+ * `items` arrives from the band search (plan step 4.5), and THE SEARCH IS NOT TRUSTED TO HAVE
+ * FILTERED. Measured 2026-09-16: a value predicate GitHub cannot parse is dropped rather than
+ * refused — `project:galanov-and-co/6 field.start-date:"P1"` returns 693, the whole board.
+ * So a qualifier this package spells wrong, or one GitHub stops honouring, does not fail: it
+ * silently widens to everything, and a groomer would be shown the entire board as "the P1
+ * band" and asked to rank into it. `searchIssues` hoists `issueFieldValues` onto every item
+ * it returns, so re-asserting the band here reads what came back and costs nothing.
+ *
+ * A single item outside the band is enough to condemn the read — a band is a value equality,
+ * and a correct filter cannot return a near miss. So this REFUSES rather than printing a
+ * filtered subset: printing what survived would hide a broken qualifier behind a plausible
+ * list. The refusal names the query, because that is the thing that is wrong.
  */
 export async function printBand({
   context,
   items,
   band,
+  field,
   exclude,
   searched,
 }: {
   context: VerbContext;
-  /** The band's occupants, as the band read returned them. */
+  /** The band's occupants, as the band read returned them — NOT assumed to be filtered. */
   items: readonly FlatItem[];
   band: string;
+  /** The field the band is a value of, read back off each item to re-assert the selection. */
+  field: string;
   /** The subject's own `repo#N`, which is never ranked against itself. */
   exclude: string | undefined;
-  /** The search text the occupants came from, printed when there are none. */
+  /** The search text the occupants came from, printed when the band is empty or unsound. */
   searched?: string;
-}): Promise<void> {
-  const occupants = items.filter((item) => itemLabel(item) !== exclude);
+}): Promise<{ ok: true } | Failure> {
+  const candidates = items.filter((item) => itemLabel(item) !== exclude);
+  const strays = candidates.filter((item) => readItemField(item, field) !== band);
+  if (strays.length > 0) {
+    const named = strays.slice(0, 3).map((item) => `${itemLabel(item) ?? '(unnamed)'} = ${String(readItemField(item, field) ?? 'unset')}`);
+    return {
+      ok: false,
+      message: [
+        `issues set: the ${band} band read back ${strays.length} of ${candidates.length} item(s) that are not in it, ` +
+          `so the band could not be shown and nothing was written.`,
+        `  not in the band: ${named.join(' · ')}${strays.length > named.length ? ` · +${strays.length - named.length} more` : ''}`,
+        ...(searched === undefined ? [] : [`  the band was read with: ${searched}`]),
+        '  A value qualifier GitHub cannot parse is DROPPED, not refused, so a broad match means the query is',
+        '  wrong rather than the band being large. Fix the query before ranking against what it returned.',
+      ],
+    };
+  }
+
+  const occupants = candidates;
   context.log('');
   context.log(`${band} — the band you are ranking into. No cap is enforced and none exists.`);
   if (occupants.length === 0) {
     context.log('  (no items are in this band yet)');
     if (searched !== undefined) context.log(`  The band was read with: ${searched}`);
     context.log('');
-    return;
+    return { ok: true };
   }
 
   const rationales = await readRationales({ context, items: occupants });
@@ -647,4 +679,5 @@ export async function printBand({
     context.log(`        ${rationales.get(index) ?? '(rationale unavailable)'}`);
   }
   context.log('');
+  return { ok: true };
 }

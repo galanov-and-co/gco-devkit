@@ -2,7 +2,7 @@ import { parseIssueRef, type IssueRef } from '../args.js';
 import { readItemField, type FlatItem } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
-import { fetchProjectItem, setField } from '../items.js';
+import { fetchProjectItem, writeField } from '../items.js';
 import { buildAddItemMutation } from '../mutations.js';
 import { fieldName, statusPick } from '../schema/vocabulary.js';
 
@@ -42,7 +42,7 @@ export async function admit({
     }
     // On the board carrying no status at all — the state an auto-add workflow produces and no
     // view can see. Seed it without adding it a second time.
-    const seeded = await setField({ context, itemId: String(existing.id), field: statusField, value: entry });
+    const seeded = await writeField({ context, target: { itemId: String(existing.id), issueId }, key: 'status', value: entry });
     if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
     log(`${issue.label} was on the board with no ${statusField}; seeded ${entry}. It is ungroomed.`);
     written.push(`${issue.label}: ${statusField} = ${entry}`);
@@ -81,7 +81,7 @@ export async function admit({
     });
   }
 
-  const seeded = await setField({ context, itemId, field: statusField, value: entry });
+  const seeded = await writeField({ context, target: { itemId, issueId }, key: 'status', value: entry });
   if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
   written.push(`${issue.label}: ${statusField} = ${entry}`);
 

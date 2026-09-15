@@ -2,7 +2,7 @@ import { parseIssueRef } from '../args.js';
 import { readItemField } from '../board.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
-import { requireItem, setField } from '../items.js';
+import { requireItem, writeField } from '../items.js';
 import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
 
 /**
@@ -51,10 +51,10 @@ export async function start(context: VerbContext): Promise<ExitCode> {
     });
   }
 
-  const written = await setField({
+  const written = await writeField({
     context,
-    itemId: String(located.item.id),
-    field: statusField,
+    target: { itemId: String(located.item.id), issueId: located.issueId },
+    key: 'status',
     value: target,
   });
   if (!written.ok) return failLoud({ log, message: written.message, item: itemText });

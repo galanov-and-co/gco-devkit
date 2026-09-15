@@ -2,7 +2,7 @@ import { citesIssue, parseIssueRef } from '../args.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { printBand, requireItem, stampGroomed, writeField } from '../items.js';
-import { bandSearchText, searchIssues } from '../query.js';
+import { bandSearchText, orderingField, searchIssues } from '../query.js';
 import { bothForms, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick } from '../schema/vocabulary.js';
 import type { FieldKey } from '../schema/types.js';
 import { usage } from '../usage.js';
@@ -104,11 +104,23 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   if (typeof priority === 'string') {
     // ONE SEARCH REQUEST, NO BOARD SCAN (plan step 4.5). With the ordering field on the issue
     // the band is a search filter — `field.priority:"P1"` scoped to the board — where it used
-    // to be four pages of items filtered client-side, ~10 GraphQL points for one printed band.
+    // to be the whole board filtered client-side: 7 pages at 2 points each, 14 GraphQL points
+    // for one printed band (measured 2026-09-16). The reply is re-asserted below.
     const searched = bandSearchText(schema, priority);
     const occupants = await searchIssues({ context, q: searched });
     if (!occupants.ok) return failLoud({ log, message: occupants.message, item: itemText });
-    await printBand({ context, items: occupants.items, band: priority, exclude: issue.label, searched });
+    // The search is re-asserted against what came back, and an unsound band stops the run
+    // BEFORE any write: a groomer ranking into a band that is really the whole board has
+    // been given a licence, and the write that follows would record that ranking.
+    const printed = await printBand({
+      context,
+      items: occupants.items,
+      band: priority,
+      field: orderingField(schema).name,
+      exclude: issue.label,
+      searched,
+    });
+    if (!printed.ok) return failLoud({ log, message: printed.message, item: itemText });
 
     if (rationale === undefined || rationale.trim().length === 0) {
       return refuse({

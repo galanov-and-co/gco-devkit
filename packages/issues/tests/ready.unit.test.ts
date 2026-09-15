@@ -241,6 +241,18 @@ describe('issues ready --all', () => {
     const selected = scanIssueSelection(calls);
     expect(selected).toContain('number');
     expect(selected).toContain('repository { nameWithOwner }');
+    // The grooming gate reads `Groomed`, which has lived on the ISSUE since plan step 4.3 —
+    // so the scan must ask the issue for it IN THE SAME REQUEST. Asserted on the selection
+    // itself and not only on the outcome: without it every item reads as ungroomed and
+    // `ready --all` promotes nothing, quietly, which is a pass on any count-based assertion.
+    expect(selected).toContain('issueFieldValues(first:');
+    expect(selected).toContain('... on IssueFieldSingleSelectValue');
+    expect(selected).toContain('... on IssueFieldDateValue');
+    // And it is asked for on the Issue ALONE: `PullRequest` carries no such connection, so a
+    // shared selection would make every scan a GraphQL validation error.
+    const scan = calls.find((call) => call.query.includes('items(first:'));
+    const pullRequestSide = /\.\.\. on PullRequest \{ (.*?) \}/.exec(scan?.query ?? '')?.[1] ?? '';
+    expect(pullRequestSide).not.toContain('issueFieldValues');
   });
 
   describe('--limit and the canonical order', () => {

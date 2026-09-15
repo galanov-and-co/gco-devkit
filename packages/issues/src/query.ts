@@ -47,11 +47,17 @@
 // | `field.start-date:2026-01-01` | 0 | a parseable value predicate is really evaluated |
 // | `field.start-date:"not-a-date"` | 717 | an UNPARSEABLE value is dropped, leaving every issue |
 // | `field.start-date:*` | 717 | `*` is NOT a has-filter; it matches everything |
+// | `has:field.start-date` | 0 | the has-filter, understood: it and `no:` partition the 717 |
+// | `project:galanov-and-co/6 field.start-date:"P1"` | 693 | THE WHOLE BOARD — a dropped predicate |
 //
-// Two consequences. `field.<name>:*` must never be used as "has a value" — it is the vacuous
-// form. And a value predicate is proven to be evaluated, though no issue in the organization
-// carried an issue-field value on that date, so the positive side of `has:` and of the
-// option-value form is first provable after the values are copied (plan step 4.13).
+// Three consequences. `field.<name>:*` must never be used as "has a value" — it is the vacuous
+// form. A value predicate is proven to be evaluated, though no issue in the organization
+// carried an issue-field value on that date, so the positive side of the option-value form is
+// first provable after the values are copied (plan step 4.13). And — the one that shapes the
+// code — A BROKEN VALUE QUALIFIER RETURNS EVERYTHING, not nothing: the last row is a board
+// scope with a value predicate the field cannot parse, and it matched all 693 items. So a
+// caller may NOT treat a search reply as filtered. `set --priority` re-asserts the band on
+// what came back and refuses a broad match; see `printBand`.
 
 import {
   hoistIssueFieldValues,
@@ -118,7 +124,7 @@ function onProject(carrier: Carrier): boolean {
 }
 
 /** The single `ordering` field — the loader guarantees exactly one. */
-function orderingField(schema: IssueSchema): SchemaField {
+export function orderingField(schema: IssueSchema): SchemaField {
   const field = schema.fields.find((entry) => entry.roles.includes('ordering'));
   if (field === undefined) throw new Error('issue schema: no ordering field — the loader should have refused it');
   return field;
@@ -296,7 +302,18 @@ export async function searchIssues({
     if (search?.pageInfo?.hasNextPage !== true) return { ok: true, items };
     after = search.pageInfo.endCursor ?? null;
   }
-  return { ok: true, items };
+  // The loop ran out of pages with the cursor still pointing at more. The docstring above says
+  // an incomplete search FAILS, and returning what was collected would contradict it: the
+  // caller cannot tell a prefix from a whole listing, and the band print would rank against
+  // one. `issueCount > SEARCH_RESULT_CAP` catches this first in practice; this is the exit
+  // that survives a vendor whose `issueCount` disagrees with its own pagination.
+  return {
+    ok: false,
+    message: [
+      `issues query: the search \`${q}\` was still paging after ${SEARCH_RESULT_CAP} result(s), so the listing could not be complete.`,
+      `  ${items.length} item(s) were read and discarded: a prefix cannot show an item is absent.`,
+    ],
+  };
 }
 
 /**

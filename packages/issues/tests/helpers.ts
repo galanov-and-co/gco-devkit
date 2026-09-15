@@ -588,6 +588,40 @@ function answer(call: Call, board: Board): Partial<GhResult> {
   return { code: 1, stderr: `unstubbed: ${query}` };
 }
 
+/**
+ * Connections GitHub returns ONLY when the document selects them, and the text that selects
+ * each one. The fixtures build whole nodes, so without this the double answers with data the
+ * request never asked for — and a selection deleted from the production query keeps working
+ * against the double while failing against GitHub. That is not a hypothetical: dropping the
+ * `issueFieldValues` selection from the scan, the item query and `query()`'s search left the
+ * suite 506/506 green, hiding `ready --all` promoting nothing.
+ */
+const SELECTION_GATED = [['issueFieldValues', 'issueFieldValues(']] as const;
+
+/** Strip from a reply every gated connection the document did not select. */
+function honourSelection(query: string, stdout: string): string {
+  const drop = SELECTION_GATED.filter(([, selects]) => !query.includes(selects)).map(([key]) => key);
+  if (drop.length === 0 || stdout.length === 0) return stdout;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return stdout;
+  }
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    if (node === null || typeof node !== 'object') return;
+    const record = node as Record<string, unknown>;
+    for (const key of drop) delete record[key];
+    for (const value of Object.values(record)) walk(value);
+  };
+  walk(parsed);
+  return JSON.stringify(parsed);
+}
+
 /** A `gh` double over a board, recording every call it receives. */
 export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
   const calls: Call[] = [];
@@ -595,7 +629,8 @@ export function makeGh(board: Board = {}): { gh: GhRunner; calls: Call[] } {
     const call = decode(args);
     calls.push(call);
     const body = board.fail?.(call) ?? answer(call, board);
-    return { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
+    const result = { code: 0, stdout: '', stderr: '', spawnError: null, ...body };
+    return { ...result, stdout: honourSelection(call.query, result.stdout) };
   };
   return { gh, calls };
 }

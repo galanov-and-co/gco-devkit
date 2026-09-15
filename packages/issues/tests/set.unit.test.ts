@@ -262,6 +262,47 @@ describe('issues set', () => {
       expect(text).toContain('survives the partial failure');
     });
 
+    // Measured 2026-09-16 against the live API: a value predicate GitHub cannot parse is
+    // DROPPED, not refused — `project:galanov-and-co/6 field.start-date:"P1"` returned 693,
+    // the whole board. So the band read can come back broad rather than empty, and the empty
+    // branch that names the query never runs. These fixtures are that reply: the double is
+    // told to return the band regardless of the qualifier, exactly as GitHub did.
+    it('refuses rather than printing when the band read comes back broad', async () => {
+      const wholeBoard = [
+        makeNode({ id: 'PVTI_x', fields: { Priority: 'P0' }, content: { number: 100, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } } }),
+        makeNode({ id: 'PVTI_y', fields: { Priority: 'P2' }, content: { number: 101, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } } }),
+        makeNode({ id: 'PVTI_z', fields: {}, content: { number: 102, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } } }),
+      ];
+      const { code, text, calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: wholeBoard });
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(text).toContain('read back 2 of 3 item(s) that are not in it');
+      expect(text).toContain('gco-wiki#101 = P2');
+      expect(text).toContain('gco-wiki#102 = unset');
+      // The query is named on THIS branch, which is the one a broken qualifier reaches.
+      expect(text).toContain('project:galanov-and-co/6 field.priority:"P0"');
+      // And nothing was written: a groomer never saw a band to rank into.
+      expect(mutations(calls)).toEqual([]);
+    });
+
+    it('does not read rationales for a band it is about to refuse', async () => {
+      const wholeBoard = Array.from({ length: 60 }, (_, index) =>
+        makeNode({
+          id: `PVTI_${index}`,
+          fields: { Priority: index === 0 ? 'P0' : 'P3' },
+          content: { number: 200 + index, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } },
+        }),
+      );
+      const { code, calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: wholeBoard });
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(calls.filter((call) => call.query.includes('comments(last:'))).toEqual([]);
+    });
+
+    it('prints a band whose every occupant really carries the value', async () => {
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: bigBand() });
+      expect(code).toBe(EXIT_OK);
+      expect(text).not.toContain('not in the band');
+    });
+
     it('says so plainly when the band is empty', async () => {
       const { code, text } = await run(['set', ...issue, '--priority', 'P3', ...rationale]);
       expect(code).toBe(EXIT_OK);
