@@ -260,6 +260,72 @@ license.override = ["MIT"]
 reason = "MIT per its bundled LICENCE (the standard MIT permission notice, Copyright (c) 2012 Raynos), declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN. Reached only as @pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual, from .github/actions/resolve-locked-tool/package-lock.json."
 effectiveUntil = 2027-02-28T00:00:00Z
 
+# @anthropic-ai/claude-agent-sdk (and its 8 per-platform optional-dependency
+# binaries, @anthropic-ai/claude-agent-sdk-<platform>), reached from
+# packages/llm/package.json — a direct, required dependency added in Phase 2
+# of devkit/planning/20260828-wiki-context-retrieval (@galanov-and-co/llm's
+# Claude backend calls its `query()`).
+#
+# `license.ignore = true`, not `license.override`: the package's own
+# package.json declares `"license": "SEE LICENSE IN README.md"`, and the
+# bundled LICENSE.md is not an SPDX-listed permissive text — it reads "©
+# Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements
+# outlined here: https://code.claude.com/docs/en/legal-and-compliance." This
+# is a genuinely non-standard, vendor-ToS-bound license (the SDK's own
+# deliberate choice, tying its use to Anthropic's terms), not a permissive
+# license mis-declared in package metadata — so, unlike `individual` above,
+# there is no SPDX identifier to override to.
+#
+# No `effectiveUntil`: this is not a metadata gap upstream is likely to fill
+# (Anthropic ties the SDK's use to its own service terms by design, not by
+# omission), so a review date would be the periodic-review-prompt shape
+# Section 5 forbids. Re-derive if a future major version changes the license
+# field.
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk"
+license.ignore = true
+reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" license (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound license, not a metadata gap. Required to call the Claude Agent SDK's query() from packages/llm's Claude backend (Phase 2, devkit/planning/20260828-wiki-context-retrieval)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-darwin-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-darwin-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-arm64-musl"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-x64-musl"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-win32-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-win32-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
 # uuid@7.0.3, reached only as
 # `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.
 #
