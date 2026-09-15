@@ -23,6 +23,8 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/config-playwright`      | `configs/playwright/`            | Shared Playwright configuration for E2E and VRT suites     |
 | `@galanov-and-co/eslint-rules`           | `packages/eslint-rules/`         | Custom ESLint plugin for project-specific rules            |
 | `@galanov-and-co/i18n`                   | `packages/i18n/`                 | Locale-aware Intl wrappers, BCP 47 tags, capability probe  |
+| `@galanov-and-co/issues`                 | `packages/issues/`               | GCO work-tracking verbs (capture, groom, start) as a library with a CLI |
+| `@galanov-and-co/llm`                    | `packages/llm/`                  | Vendor-neutral `prompt()` over the Claude Agent SDK and the Codex app-server |
 | `@galanov-and-co/openapi-toolkit`        | `packages/openapi-toolkit/`      | OpenAPI codegen and client helpers                         |
 | `@galanov-and-co/workers-logging`        | `packages/workers-logging/`      | Structured logging helper for Cloudflare Workers           |
 | `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |

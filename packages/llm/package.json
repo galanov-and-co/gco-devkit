@@ -1,0 +1,62 @@
+{
+  "name": "@galanov-and-co/llm",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Vendor-neutral prompt() over the Claude Agent SDK and the Codex app-server: the category routing table, the effort scale, error classification and usage normalisation",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/llm"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint": "eslint . --max-warnings 0",
+    "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:all": "pnpm test:unit && pnpm test:integration",
+    "test": "pnpm test:all",
+    "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check && pnpm build && pnpm test:all"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.272",
+    "@modelcontextprotocol/sdk": "^1.30.0"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "^4.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
