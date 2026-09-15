@@ -1,0 +1,304 @@
+/**
+ * The Claude backend: `query()` from `@anthropic-ai/claude-agent-sdk`.
+ *
+ * Contract: phase-2-llm-backends.md's design table and the runtime RFC §20
+ * verified-premises table (Claude row). Option mapping, one line per design
+ * bullet:
+ *
+ * - `options.model`, `options.effort` ← `args.model`, `args.effort` (the SDK's
+ *   `effort` accepts the same five names this package uses, verified against
+ *   `@anthropic-ai/claude-agent-sdk@0.3.272`'s `Options.effort: EffortLevel`).
+ * - `options.mcpServers` ← `tooling.mcp` (stdio specs) plus an in-process
+ *   `gco` server built from `tooling.tools` when any are handed.
+ * - `options.allowedTools` ← `mcp__gco__<name>` for every handed tool, so the
+ *   SDK pre-allows them without a permission prompt.
+ * - `builtin: false` → `options.tools = []` (removes every built-in tool).
+ * - `options.settingSources` is always left `undefined` — the SDK's default
+ *   already loads project/user settings and `.mcp.json` only when
+ *   `settingSources` names them (see the `Options.settingSources` doc
+ *   comment), so leaving it unset is what keeps repo adapter files unread on
+ *   both `builtin: true` and `builtin: false` calls, matching runtime RFC
+ *   §20's "nothing is read from a directory at run time".
+ * - `options.persistSession = false` in bare mode.
+ * - `options.env` — spread `process.env` then the caller's `vendorOptions`,
+ *   since the SDK replaces rather than merges (`Options.env` doc comment).
+ * - `options.resume` ← `args.resumeId`.
+ *
+ * Issue encountered (recorded per the phase brief): the installed SDK's
+ * `tool()` / `createSdkMcpServer({ tools })` helpers require each tool's
+ * `inputSchema` to be a Zod raw shape (`AnyZodRawShape`), not the JSON
+ * Schema this package's `Tool.inputSchema` already is (Phase 1's design:
+ * "hand-written to exactly match the MCP SDK's own `Tool.inputSchema`
+ * shape"). Passing a plain JSON Schema object where the SDK expects a Zod
+ * shape would either fail at runtime (`zodToJsonSchema` is called on it,
+ * confirmed by `grep zodToJsonSchema sdk.mjs`) or silently produce the wrong
+ * wire shape. Bypassing `tool()`/`createSdkMcpServer` and building the
+ * in-process server directly on `@modelcontextprotocol/sdk`'s low-level
+ * `Server` (reached via `McpServer.server`, documented as "the underlying
+ * Server instance, useful for advanced operations like ... setting custom
+ * request handlers") avoids the Zod requirement entirely: `ListToolsRequest`
+ * and `CallToolRequest` are answered by hand, passing `inputSchema` straight
+ * through — no cast, no conversion — exactly the shape the wire protocol
+ * wants (`ToolSchema.inputSchema` in `@modelcontextprotocol/sdk@1.30.0`).
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+
+import { toClaude } from '../effort.js';
+import { classifyError } from '../errors.js';
+import type {
+  ClassifiedError,
+  McpServerSpec,
+  PromptArgs,
+  Tool,
+  ToolResult,
+  TurnEvent,
+} from '../types.js';
+import { normalise } from '../usage.js';
+
+/**
+ * The narrow slice of an `SDKMessage` this backend reads, named so field
+ * access does not trip `noPropertyAccessFromIndexSignature` the way a bare
+ * `Record<string, unknown>` would. Every field is optional because the real
+ * union's members do not all carry all of them; unrecognised message shapes
+ * fall through `mapMessage` without yielding an event, same as an
+ * `SDKMessage` kind this package does not know about yet.
+ */
+export interface RawSdkMessage {
+  type?: string;
+  subtype?: string;
+  session_id?: string;
+  error?: string;
+  message?: { content?: unknown };
+  model?: string;
+  usage?: Record<string, number>;
+}
+
+/** The subset of `@anthropic-ai/claude-agent-sdk` this backend calls — narrowed so it is easy to mock in tests. */
+export interface ClaudeSdk {
+  query(params: { prompt: string; options: Record<string, unknown> }): AsyncIterable<RawSdkMessage>;
+}
+
+/** Text content block, mirroring the MCP `CallToolResult.content` entry shape this package's `ToolResult` already matches. */
+function toCallToolResult(result: ToolResult): {
+  content: { type: string; [key: string]: unknown }[];
+} {
+  return typeof result === 'string' ? { content: [{ type: 'text', text: result }] } : result;
+}
+
+/**
+ * Build the in-process `gco` MCP server from the caller's tools, using the
+ * low-level `Server` (see the module doc comment) so `inputSchema` passes
+ * through as JSON Schema with no Zod conversion.
+ */
+function buildToolServer(tools: Tool[]): { type: 'sdk'; name: string; instance: McpServer } {
+  const server = new McpServer({ name: 'gco', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      // `alwaysLoad: true` on every handed tool (phase-2-llm-backends.md
+      // step 2.1): the SDK defers a tool's schema behind tool search unless
+      // `_meta['anthropic/alwaysLoad']` says otherwise (createSdkMcpServer's
+      // own doc comment), and ask's fixed order needs every tool's schema
+      // visible on turn one.
+      _meta: { 'anthropic/alwaysLoad': true },
+    })),
+  }));
+
+  server.server.setRequestHandler(
+    CallToolRequestSchema,
+    async (request: { params: { name: string; arguments?: Record<string, unknown> } }) => {
+      const tool = byName.get(request.params.name);
+      if (!tool) {
+        throw new Error(`gco tool server: unknown tool "${request.params.name}"`);
+      }
+      const result = await tool.handler(request.params.arguments ?? {});
+      return toCallToolResult(result);
+    },
+  );
+
+  return { type: 'sdk', name: 'gco', instance: server };
+}
+
+function buildMcpServers(
+  mcp: McpServerSpec[] | undefined,
+  tools: Tool[] | undefined,
+): Record<string, unknown> {
+  const servers: Record<string, unknown> = {};
+  for (const spec of mcp ?? []) {
+    servers[spec.name] = { command: spec.command, args: spec.args, env: spec.env };
+  }
+  if (tools && tools.length > 0) {
+    servers['gco'] = buildToolServer(tools);
+  }
+  return servers;
+}
+
+/** Build the SDK `Options` object for one `prompt()` call. Exported for unit tests to assert the option mapping directly. */
+export function buildOptions(args: PromptArgs): Record<string, unknown> {
+  const tooling = args.tooling ?? {};
+  const builtin = tooling.builtin ?? true;
+  const mcpServers = buildMcpServers(tooling.mcp, tooling.tools);
+  const vendorOptions =
+    (args.vendorOptions?.['claude'] as Record<string, unknown> | undefined) ?? {};
+  const vendorEnv = (args.vendorOptions?.['env'] as Record<string, string> | undefined) ?? {};
+
+  const options: Record<string, unknown> = {
+    model: args.model,
+    effort: toClaude(args.effort),
+    // The SDK replaces the subprocess environment wholesale rather than
+    // merging (Options.env's own doc comment), so PATH/HOME/credentials are
+    // spread from process.env before the caller's own additions.
+    env: { ...process.env, ...vendorEnv },
+    // Always unset: the SDK reads no CLAUDE.md, hooks or .mcp.json from the
+    // worktree or the home directory unless settingSources names them.
+    settingSources: undefined,
+  };
+
+  if (Object.keys(mcpServers).length > 0) {
+    options['mcpServers'] = mcpServers;
+  }
+  if (tooling.tools && tooling.tools.length > 0) {
+    options['allowedTools'] = tooling.tools.map((tool) => `mcp__gco__${tool.name}`);
+  }
+  if (!builtin) {
+    options['tools'] = [];
+    options['persistSession'] = false;
+  }
+  if (args.resumeId) {
+    options['resume'] = args.resumeId;
+  }
+
+  return { ...options, ...vendorOptions };
+}
+
+interface ContentBlock {
+  type: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+  tool_use_id?: string;
+  content?: unknown;
+}
+
+function blockText(content: unknown): string | undefined {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    const parts = content
+      .filter(
+        (block): block is ContentBlock =>
+          typeof block === 'object' && block !== null && 'type' in block,
+      )
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text ?? '');
+    return parts.length > 0 ? parts.join('') : undefined;
+  }
+  return undefined;
+}
+
+/** Per-`run()` mutable state `mapMessage` threads across messages of the same turn sequence. */
+export interface ClaudeMapState {
+  toolNames: Map<string, string>;
+  /** The last granular vendor error code seen on an assistant message (`SDKAssistantMessageError`), used when the terminal `result` message reports the turn failed. */
+  lastErrorCode?: string;
+}
+
+/**
+ * Map one SDK `SDKMessage` onto zero or more `TurnEvent`s. `state` carries
+ * the `tool_use_id → name` map (so a later `tool_result` block can name the
+ * tool it answers, since the SDK's own content block carries only the id)
+ * and the last granular error code seen, both mutated in place.
+ */
+export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Generator<TurnEvent> {
+  const type = message.type;
+
+  if (type === 'system' && message.subtype === 'init' && message.session_id) {
+    yield { kind: 'init', vendorSessionId: message.session_id };
+    return;
+  }
+
+  if (type === 'assistant') {
+    if (typeof message.error === 'string') {
+      state.lastErrorCode = message.error;
+    }
+    const content = message.message?.content;
+    const blocks = Array.isArray(content) ? (content as ContentBlock[]) : [];
+    for (const block of blocks) {
+      if (block.type === 'text' && block.text) {
+        yield { kind: 'text', text: block.text };
+      } else if (block.type === 'tool_use' && block.id && block.name) {
+        state.toolNames.set(block.id, block.name);
+        yield { kind: 'tool_call', name: block.name, args: block.input ?? {} };
+      }
+    }
+    return;
+  }
+
+  if (type === 'user') {
+    const content = message.message?.content;
+    const blocks = Array.isArray(content) ? (content as ContentBlock[]) : [];
+    for (const block of blocks) {
+      if (block.type === 'tool_result' && block.tool_use_id) {
+        const name = state.toolNames.get(block.tool_use_id) ?? block.tool_use_id;
+        const text = blockText(block.content) ?? '';
+        yield { kind: 'tool_result', name, result: text };
+      }
+    }
+    return;
+  }
+
+  if (type === 'result') {
+    if (message.subtype === 'success') {
+      const usage = message.usage ?? {};
+      yield {
+        kind: 'done',
+        usage: normalise({
+          provider: 'claude',
+          model: message.model ?? '',
+          input_tokens: usage['input_tokens'] ?? 0,
+          cache_creation_input_tokens: usage['cache_creation_input_tokens'] ?? 0,
+          cache_read_input_tokens: usage['cache_read_input_tokens'] ?? 0,
+          output_tokens: usage['output_tokens'] ?? 0,
+        }),
+      };
+      return;
+    }
+    yield { kind: 'error', classified: classifyResultError(message, state.lastErrorCode) };
+    return;
+  }
+}
+
+function classifyResultError(
+  message: RawSdkMessage,
+  lastErrorCode: string | undefined,
+): ClassifiedError {
+  // The granular vendor code (rate_limit, overloaded, authentication_failed,
+  // ...) lives on the mid-stream assistant message (SDKAssistantMessageError)
+  // — the terminal `result` message only carries a coarse subtype
+  // (error_during_execution, error_max_turns, ...). Prefer the granular code
+  // when the turn saw one.
+  const code = lastErrorCode ?? message.subtype ?? 'unknown';
+  return classifyError({ provider: 'claude', code, cause: message });
+}
+
+/** The default SDK binding, lazily imported so unit tests never need the real CLI on `PATH`. */
+async function loadSdk(): Promise<ClaudeSdk> {
+  const sdk = await import('@anthropic-ai/claude-agent-sdk');
+  return sdk as unknown as ClaudeSdk;
+}
+
+/** Run one `prompt()` call against the Claude backend. `sdk` is injectable for unit tests. */
+export async function* run(args: PromptArgs, sdk?: ClaudeSdk): AsyncGenerator<TurnEvent> {
+  const client = sdk ?? (await loadSdk());
+  const options = buildOptions(args);
+  const state: ClaudeMapState = { toolNames: new Map() };
+
+  for await (const message of client.query({ prompt: args.input, options })) {
+    yield* mapMessage(message, state);
+  }
+}

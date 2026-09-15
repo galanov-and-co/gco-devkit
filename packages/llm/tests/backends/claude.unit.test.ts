@@ -1,0 +1,324 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  buildOptions,
+  type ClaudeSdk,
+  type RawSdkMessage,
+  run,
+} from '../../src/backends/claude.js';
+import type { PromptArgs, Tool } from '../../src/types.js';
+
+function baseArgs(overrides: Partial<PromptArgs> = {}): PromptArgs {
+  return {
+    provider: 'claude',
+    model: 'opus',
+    effort: 'high',
+    input: 'hello',
+    ...overrides,
+  };
+}
+
+const echoTool: Tool = {
+  name: 'echo',
+  description: 'echoes its input',
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  handler: (args) => `echo:${String(args['text'])}`,
+};
+
+describe('buildOptions', () => {
+  it('maps model and effort onto the SDK option names', () => {
+    const options = buildOptions(baseArgs({ model: 'fable', effort: 'xhigh' }));
+    expect(options['model']).toBe('fable');
+    expect(options['effort']).toBe('xhigh');
+  });
+
+  it('leaves settingSources unset so no repo adapter file is read, with or without builtin tools', () => {
+    expect(buildOptions(baseArgs())['settingSources']).toBeUndefined();
+    expect(
+      buildOptions(baseArgs({ tooling: { builtin: false } }))['settingSources'],
+    ).toBeUndefined();
+  });
+
+  it('spreads process.env then vendorOptions.env, since the SDK replaces rather than merges', () => {
+    const options = buildOptions(baseArgs({ vendorOptions: { env: { FOO: 'bar' } } }));
+    const env = options['env'] as Record<string, string | undefined>;
+    expect(env['FOO']).toBe('bar');
+    // process.env is still spread in underneath the caller's own additions.
+    expect(env['PATH']).toBe(process.env['PATH']);
+  });
+
+  it('maps tooling.mcp stdio specs into mcpServers, keyed by name', () => {
+    const options = buildOptions(
+      baseArgs({ tooling: { mcp: [{ name: 'wiki', command: 'node', args: ['server.js'] }] } }),
+    );
+    const mcpServers = options['mcpServers'] as Record<string, { command: string; args: string[] }>;
+    expect(mcpServers['wiki']).toEqual({ command: 'node', args: ['server.js'], env: undefined });
+  });
+
+  it('builds an in-process gco server from tooling.tools and pre-allows each as mcp__gco__<name>', () => {
+    const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
+    expect(options['allowedTools']).toEqual(['mcp__gco__echo']);
+    const mcpServers = options['mcpServers'] as Record<string, { type: string; name: string }>;
+    expect(mcpServers['gco']).toMatchObject({ type: 'sdk', name: 'gco' });
+  });
+
+  it('omits mcpServers and allowedTools when no tool or mcp server is handed', () => {
+    const options = buildOptions(baseArgs());
+    expect(options['mcpServers']).toBeUndefined();
+    expect(options['allowedTools']).toBeUndefined();
+  });
+
+  it('maps builtin: false onto tools: [] and persistSession: false', () => {
+    const options = buildOptions(baseArgs({ tooling: { builtin: false } }));
+    expect(options['tools']).toEqual([]);
+    expect(options['persistSession']).toBe(false);
+  });
+
+  it('leaves tools and persistSession unset when builtin defaults to true', () => {
+    const options = buildOptions(baseArgs());
+    expect(options['tools']).toBeUndefined();
+    expect(options['persistSession']).toBeUndefined();
+  });
+
+  it('maps resumeId onto the resume option', () => {
+    expect(buildOptions(baseArgs({ resumeId: 'sess-123' }))['resume']).toBe('sess-123');
+  });
+
+  it('omits resume when no resumeId is given', () => {
+    expect(buildOptions(baseArgs())['resume']).toBeUndefined();
+  });
+
+  it('lets vendorOptions.claude override anything this function set, passed through verbatim', () => {
+    const options = buildOptions(
+      baseArgs({ vendorOptions: { claude: { model: 'sonnet', maxTurns: 5 } } }),
+    );
+    expect(options['model']).toBe('sonnet');
+    expect(options['maxTurns']).toBe(5);
+  });
+});
+
+/**
+ * Drive the in-process `gco` server with a real MCP `Client` over
+ * `InMemoryTransport.createLinkedPair()` — the SDK's own supported way to
+ * test a server end to end, so these tests exercise the exact wire protocol
+ * (`tools/list`, `tools/call`) rather than reaching into private fields.
+ */
+async function connectClient(server: McpServer): Promise<Client> {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test-client', version: '0.0.0' });
+  await Promise.all([client.connect(clientTransport), server.server.connect(serverTransport)]);
+  return client;
+}
+
+/** Reach the `gco` server instance `buildOptions` built, or fail loudly with a clear message rather than a bare "possibly undefined". */
+function gcoServer(options: Record<string, unknown>): McpServer {
+  const servers = options['mcpServers'] as Record<string, { instance: McpServer }> | undefined;
+  const entry = servers?.['gco'];
+  if (!entry) throw new Error('buildOptions did not build a gco server for these tooling.tools');
+  return entry.instance;
+}
+
+describe('the in-process gco tool server', () => {
+  it('lists the handed tool with its JSON Schema verbatim and alwaysLoad set', async () => {
+    const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
+    const client = await connectClient(gcoServer(options));
+
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(1);
+    expect(tools[0]).toMatchObject({
+      name: 'echo',
+      description: 'echoes its input',
+      inputSchema: echoTool.inputSchema,
+      _meta: { 'anthropic/alwaysLoad': true },
+    });
+  });
+
+  it('dispatches a call to the matching tool handler and wraps a string result as text content', async () => {
+    const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
+    const client = await connectClient(gcoServer(options));
+
+    const result = await client.callTool({ name: 'echo', arguments: { text: 'hi' } });
+    expect(result.content).toEqual([{ type: 'text', text: 'echo:hi' }]);
+  });
+
+  it('throws for an unknown tool name', async () => {
+    const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
+    const client = await connectClient(gcoServer(options));
+
+    await expect(client.callTool({ name: 'nope', arguments: {} })).rejects.toThrow(/unknown tool/);
+  });
+});
+
+describe('mapMessage (via run())', () => {
+  function fakeSdk(messages: RawSdkMessage[]): ClaudeSdk {
+    let i = 0;
+    return {
+      query: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: (): Promise<IteratorResult<RawSdkMessage>> => {
+            if (i >= messages.length) return Promise.resolve({ value: undefined, done: true });
+            const value = messages[i];
+            i += 1;
+            return Promise.resolve(
+              value === undefined ? { value: undefined, done: true } : { value, done: false },
+            );
+          },
+        }),
+      }),
+    };
+  }
+
+  it('yields init with the vendor session id from the system/init message', async () => {
+    const sdk = fakeSdk([{ type: 'system', subtype: 'init', session_id: 'abc' }]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[0]).toEqual({ kind: 'init', vendorSessionId: 'abc' });
+  });
+
+  it('yields text for an assistant text block', async () => {
+    const sdk = fakeSdk([
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'hi there' }] } },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([{ kind: 'text', text: 'hi there' }]);
+  });
+
+  it('yields tool_call for an assistant tool_use block, then tool_result naming it by id', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'assistant',
+        message: {
+          content: [{ type: 'tool_use', id: 'tu_1', name: 'echo', input: { text: 'hi' } }],
+        },
+      },
+      {
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'echo:hi' }] },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([
+      { kind: 'tool_call', name: 'echo', args: { text: 'hi' } },
+      { kind: 'tool_result', name: 'echo', result: 'echo:hi' },
+    ]);
+  });
+
+  it('joins a tool_result whose content is an array of text blocks', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'tu_1', name: 'echo', input: {} }] },
+      },
+      {
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'tu_1',
+              content: [
+                { type: 'text', text: 'part one ' },
+                { type: 'text', text: 'part two' },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[1]).toEqual({ kind: 'tool_result', name: 'echo', result: 'part one part two' });
+  });
+
+  it('falls back to an empty result string when tool_result content is neither a string nor an array', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 42 }] },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([{ kind: 'tool_result', name: 'tu_1', result: '' }]);
+  });
+
+  it('names a tool_result by its tool_use_id when no matching tool_use was seen in this stream', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'unseen', content: 'x' }] },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([{ kind: 'tool_result', name: 'unseen', result: 'x' }]);
+  });
+
+  it('ends with done carrying normalised usage, cache writes counted as input', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'result',
+        subtype: 'success',
+        model: 'claude-opus-4-8',
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 5,
+          cache_read_input_tokens: 3,
+          output_tokens: 20,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toEqual([
+      { kind: 'done', usage: { input: 15, cached: 3, output: 20, model: 'claude-opus-4-8' } },
+    ]);
+  });
+
+  it('ends with error, classified, on a non-success result', async () => {
+    const sdk = fakeSdk([{ type: 'result', subtype: 'error_max_turns' }]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: 'error', classified: { kind: 'transient' } });
+  });
+
+  it('prefers the granular assistant error code over the result subtype when classifying', async () => {
+    const sdk = fakeSdk([
+      { type: 'assistant', error: 'authentication_failed', message: { content: [] } },
+      { type: 'result', subtype: 'error_during_execution' },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[events.length - 1]).toMatchObject({
+      kind: 'error',
+      classified: { kind: 'fatal' },
+    });
+  });
+});
+
+describe('run() with no injected sdk', () => {
+  it('lazily imports @anthropic-ai/claude-agent-sdk and calls its query()', async () => {
+    const queryMock = vi.fn(() => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () => Promise.resolve({ value: undefined, done: true } as const),
+      }),
+    }));
+    vi.doMock('@anthropic-ai/claude-agent-sdk', () => ({ query: queryMock }));
+    vi.resetModules();
+    const { run: freshRun } = await import('../../src/backends/claude.js');
+
+    const events = [];
+    for await (const event of freshRun(baseArgs())) events.push(event);
+
+    expect(events).toEqual([]);
+    expect(queryMock).toHaveBeenCalledOnce();
+    vi.doUnmock('@anthropic-ai/claude-agent-sdk');
+    vi.resetModules();
+  });
+});
