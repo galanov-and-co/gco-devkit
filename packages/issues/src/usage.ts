@@ -1,0 +1,95 @@
+// The verb surface: which verbs exist, which flags each accepts, and the usage text.
+
+/**
+ * The ITEM VERBS — the commands a person or an agent runs against work items, and exactly
+ * the set a consumer repository carries as `issues:*` scripts (plan.md, The Command
+ * Surface). `install-scripts` writes one script per entry; `create-gco-app` generates its
+ * template block from this list. `list` joins it in Phase 2.
+ */
+export const ITEM_VERBS = [
+  'capture',
+  'set',
+  'park',
+  'reject',
+  'ready',
+  'start',
+  'log',
+  'add',
+  'link',
+] as const;
+
+export type ItemVerb = (typeof ITEM_VERBS)[number];
+
+/** Maintenance verbs: invoked as `pnpm exec issues …`, never given a script. */
+export const MAINTENANCE_VERBS = ['install-scripts'] as const;
+
+export type Verb = ItemVerb | (typeof MAINTENANCE_VERBS)[number];
+
+/** Flags every verb accepts. */
+export const GLOBAL_FLAGS = ['verbose', 'help'] as const;
+
+/** Which flags each verb accepts. An unknown one is refused, never ignored. */
+export const VERB_FLAGS: Record<Verb, readonly string[]> = {
+  capture: ['repo', 'title', 'body', 'type', 'force', 'priority', 'incident'],
+  set: ['issue', 'priority', 'effort', 'rationale', 'status'],
+  park: ['issue', 'rationale'],
+  reject: ['issue', 'rationale'],
+  start: ['issue'],
+  ready: ['issue', 'all', 'limit'],
+  log: ['issue', 'message'],
+  add: ['issue'],
+  link: ['issue', 'parent'],
+  'install-scripts': ['check'],
+};
+
+/**
+ * Flags this package does not accept, each with ITS OWN destination.
+ *
+ * The generic `unrecognised argument(s)` line reads as a typo, which is the wrong story for
+ * a flag that worked against a project field that has since been deleted:
+ *
+ * - `--initiative` moves to `issues:link`, which hangs the issue under its parent.
+ * - `--facet` moves to the `Facets Affected:` plan header, which the field never fed.
+ * - `--kind` moves NOWHERE. The `Engineering`/`Product` split was closed deliberately.
+ */
+export const REMOVED_FLAGS: Record<string, string> = {
+  initiative: '`pnpm issues:link --issue <ref> --parent <ref>` hangs it under its parent.',
+  facet: 'the `Facets Affected:` header of the plan — filled in by hand, never from a field.',
+  kind: 'nowhere. Product work that needs its own cut gets its own project, not a field.',
+};
+
+/** The removed-flag half of the stray-flag refusal, or nothing when no stray names one. */
+export function removedFlagAdvice(strays: readonly string[]): string[] {
+  const named = strays
+    .map((stray) => stray.replace(/^--/, ''))
+    .filter((flag) => Object.hasOwn(REMOVED_FLAGS, flag));
+  if (named.length === 0) return [];
+  const width = Math.max(...named.map((flag) => flag.length + 2));
+  return [
+    '  Removed with the project field it wrote. Where that goes now:',
+    '',
+    `  ${'FLAG'.padEnd(width)}  GOES TO`,
+    ...named.map((flag) => `  ${`--${flag}`.padEnd(width)}  ${REMOVED_FLAGS[flag]}`),
+    '',
+  ];
+}
+
+export const USAGE = [
+  'Usage: issues <verb> [options] [--verbose]',
+  '',
+  '  capture          --repo <name> --title <t> [--body <b>] [--type Task|Bug|Feature] [--force]',
+  '                   [--priority P0..P3 --incident]',
+  '  set              --issue <ref> [--priority P0..P3 --rationale <r>] [--effort XS|S|M|L]',
+  '  park             --issue <ref> --rationale <r>',
+  '  reject           --issue <ref> --rationale <r>',
+  '  ready            --issue <ref> | --all [--limit N]',
+  '  start            --issue <ref>',
+  '  log              --issue <ref> --message <m>',
+  '  add              --issue <ref>',
+  '  link             --issue <ref> --parent <ref>',
+  '  install-scripts  [--check]',
+  '',
+  '  <ref> is owner/repo#N, repo#N, or an issue URL.',
+  '  --verbose prints the GraphQL points the run spent and what is left this hour.',
+  '  Exit codes: 0 did it · 1 refused · 2 could not run.',
+].join('\n');

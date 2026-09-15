@@ -1,0 +1,133 @@
+// Every write this package makes, as a GraphQL document.
+//
+// Each replaces a `gh` subcommand `gco-portfolio/scripts/work.mjs` shelled out to, for the
+// reason D6 records: a `gh project` / `gh issue` call cannot select `rateLimit`, so its cost
+// is invisible to the budget. Free text travels as a VARIABLE (`$title`, `$body`), never
+// inlined — a raw newline is not legal inside a GraphQL string literal.
+
+import { batchAlias } from './board.js';
+import { graphqlString } from './gh.js';
+
+/** A project field write: a single-select option, or a date. */
+export type FieldValue = { optionId: string } | { date: string };
+
+function fieldValueInput(value: FieldValue): string {
+  return 'optionId' in value
+    ? `{ singleSelectOptionId: ${graphqlString(value.optionId)} }`
+    : `{ date: ${graphqlString(value.date)} }`;
+}
+
+export interface FieldWrite {
+  projectId: string;
+  itemId: string;
+  fieldId: string;
+  value: FieldValue;
+}
+
+function setFieldCall(write: FieldWrite): string {
+  return (
+    'updateProjectV2ItemFieldValue(input: { ' +
+    `projectId: ${graphqlString(write.projectId)}, itemId: ${graphqlString(write.itemId)}, ` +
+    `fieldId: ${graphqlString(write.fieldId)}, value: ${fieldValueInput(write.value)} }) ` +
+    '{ projectV2Item { id } }'
+  );
+}
+
+/** One field value on one project item — replaces `gh project item-edit`. */
+export function buildSetFieldMutation(write: FieldWrite): string {
+  return `mutation { ${setFieldCall(write)} }`;
+}
+
+/**
+ * Many field writes in one request, each under a bare index-derived alias (`o0`, `o1`, …).
+ *
+ * Root mutation fields execute serially, and one that fails nulls only its own alias — so
+ * the reply says, alias by alias, which writes landed.
+ */
+export function buildSetFieldBatch(writes: readonly FieldWrite[]): string {
+  return `mutation { ${writes.map((write, index) => `${batchAlias(index)}: ${setFieldCall(write)}`).join(' ')} }`;
+}
+
+/** Put an issue on the project — replaces `gh project item-add`. Idempotent on GitHub's side. */
+export function buildAddItemMutation({
+  projectId,
+  contentId,
+}: {
+  projectId: string;
+  contentId: string;
+}): string {
+  return (
+    'mutation { addProjectV2ItemById(input: { ' +
+    `projectId: ${graphqlString(projectId)}, contentId: ${graphqlString(contentId)} }) ` +
+    '{ item { id } } }'
+  );
+}
+
+/** Create an issue — replaces `gh issue create`. `$title` and `$body` are variables. */
+export function buildCreateIssueMutation({
+  repositoryId,
+  labelId,
+  issueTypeId,
+}: {
+  repositoryId: string;
+  labelId: string;
+  issueTypeId: string;
+}): string {
+  return (
+    'mutation($title: String!, $body: String!) { createIssue(input: { ' +
+    `repositoryId: ${graphqlString(repositoryId)}, title: $title, body: $body, ` +
+    `labelIds: [${graphqlString(labelId)}], issueTypeId: ${graphqlString(issueTypeId)} }) ` +
+    '{ issue { id number url } } }'
+  );
+}
+
+/** Append a comment — replaces `gh issue comment`. `$body` is a variable. */
+export function buildAddCommentMutation({ subjectId }: { subjectId: string }): string {
+  return (
+    'mutation($body: String!) { addComment(input: { ' +
+    `subjectId: ${graphqlString(subjectId)}, body: $body }) { clientMutationId } }`
+  );
+}
+
+/** Drop labels — replaces `gh issue edit --remove-label`. */
+export function buildRemoveLabelMutation({
+  labelableId,
+  labelId,
+}: {
+  labelableId: string;
+  labelId: string;
+}): string {
+  return (
+    'mutation { removeLabelsFromLabelable(input: { ' +
+    `labelableId: ${graphqlString(labelableId)}, labelIds: [${graphqlString(labelId)}] }) ` +
+    '{ clientMutationId } }'
+  );
+}
+
+/** Close as not planned — replaces `gh issue close --reason "not planned"`. */
+export function buildCloseNotPlannedMutation({ issueId }: { issueId: string }): string {
+  return (
+    'mutation { closeIssue(input: { ' +
+    `issueId: ${graphqlString(issueId)}, stateReason: NOT_PLANNED }) { issue { number } } }`
+  );
+}
+
+/**
+ * Hang the child under the parent.
+ *
+ * `replaceParent` is DELIBERATELY NOT PASSED. It would re-home a child that already hangs
+ * elsewhere, which is a destructive edit to a hierarchy this invocation never named; `link`
+ * refuses that case instead, and an operator who wants it says so in the issue UI.
+ */
+export function buildAddSubIssueMutation({
+  parentId,
+  childUrl,
+}: {
+  parentId: string;
+  childUrl: string;
+}): string {
+  return (
+    `mutation { addSubIssue(input: { issueId: ${graphqlString(parentId)}, ` +
+    `subIssueUrl: ${graphqlString(childUrl)} }) { issue { number } } }`
+  );
+}

@@ -44,6 +44,12 @@
       "component": "openapi-toolkit",
       "changelog-path": "CHANGELOG.md"
     },
+    "packages/issues": {
+      "release-type": "node",
+      "component": "issues",
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "1.0.0"
+    },
     "tools/start-stack": {
       "release-type": "node",
       "component": "start-stack",

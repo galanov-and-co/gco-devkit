@@ -1,0 +1,231 @@
+// The per-verb, per-pool call budget (plan step 1.9, D6). Each verb runs its MOST EXPENSIVE
+// path against the double, and every argument vector the injected `gh` received is counted
+// by pool. The test asserts the budget, not the absence of a tool name: a `gh project` call
+// lands in the `cli` pool, whose budget is zero for every verb.
+
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { ItemNode } from '../src/board.js';
+import { allowance, BUDGETS, CostLedger, MEASUREMENTS, poolOf, POOLS, type BudgetedVerb } from '../src/budgets.js';
+import { EXIT_OK } from '../src/gh.js';
+import { decode, issueNode, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
+
+/** Every pool a run exceeded its declared ceiling in, as readable lines. */
+function overBudget({
+  verb,
+  calls,
+  boardPages = 0,
+  batches = 0,
+}: {
+  verb: BudgetedVerb;
+  calls: readonly Call[];
+  boardPages?: number;
+  batches?: number;
+}): string[] {
+  return POOLS.flatMap((pool) => {
+    const spent = calls.filter((call) => poolOf(call.args) === pool).length;
+    const ceiling = allowance({ verb, pool, boardPages, batches });
+    return spent > ceiling ? [`${verb}: ${spent} ${pool} call(s), budget ${ceiling}`] : [];
+  });
+}
+
+let sandbox: string;
+
+beforeEach(() => {
+  sandbox = mkdtempSync(path.join(tmpdir(), 'gco-issues-budget-'));
+});
+
+afterEach(() => rmSync(sandbox, { recursive: true, force: true }));
+
+const groomed = (count: number, fields: Record<string, string> = {}): ItemNode[] =>
+  Array.from({ length: count }, (_, index) =>
+    issueNode('gco-wiki', index + 1, { id: `PVTI_${index}`, fields: { Groomed: '2026-08-01', ...fields } }),
+  );
+
+interface Case {
+  verb: BudgetedVerb;
+  argv: string[];
+  board: Board;
+  boardPages?: number;
+  batches?: number;
+  /** The exact call count the worst path makes, so a cheaper regression is noticed too. */
+  expected: Partial<Record<(typeof POOLS)[number], number>>;
+}
+
+const P0_BAND = groomed(60, { Priority: 'P0', Status: 'Ready' });
+
+const CASES: Case[] = [
+  {
+    verb: 'capture',
+    argv: ['capture', '--repo', 'gco-wiki', '--title', 'A finding', '--priority', 'P0', '--incident'],
+    board: {},
+    expected: { search: 1, graphql: 5 },
+  },
+  {
+    verb: 'set',
+    argv: ['set', '--issue', 'gco-portfolio#3', '--effort', 'M', '--priority', 'P0', '--rationale', 'below gco-wiki#1'],
+    board: {
+      item: [makeNode()],
+      scan: (call) => (call.query.includes('after:') ? scanPage(P0_BAND.slice(50)) : scanPage(P0_BAND.slice(0, 50), 'C1')),
+    },
+    boardPages: 2,
+    batches: 2,
+    expected: { graphql: 10 },
+  },
+  {
+    verb: 'park',
+    argv: ['park', '--issue', 'gco-portfolio#3', '--rationale', 'later'],
+    board: {},
+    expected: { graphql: 5 },
+  },
+  {
+    verb: 'reject',
+    argv: ['reject', '--issue', 'gco-portfolio#3', '--rationale', 'dead'],
+    board: {},
+    expected: { graphql: 5 },
+  },
+  {
+    verb: 'start',
+    argv: ['start', '--issue', 'gco-portfolio#3'],
+    board: { item: [makeNode({ fields: { Status: 'Ready', Groomed: '2026-08-14' } })] },
+    expected: { graphql: 2 },
+  },
+  {
+    verb: 'ready',
+    argv: ['ready', '--issue', 'gco-portfolio#3'],
+    board: { item: [makeNode({ fields: { Groomed: '2026-08-14' } })] },
+    expected: { graphql: 2 },
+  },
+  {
+    verb: 'ready',
+    argv: ['ready', '--all', '--limit', '120'],
+    board: {
+      scan: (call) => {
+        const nodes = groomed(120);
+        return call.query.includes('after:') ? scanPage(nodes.slice(100)) : scanPage(nodes.slice(0, 100), 'C1');
+      },
+    },
+    boardPages: 2,
+    batches: 3,
+    expected: { graphql: 6 },
+  },
+  {
+    verb: 'log',
+    argv: ['log', '--issue', 'gco-portfolio#3', '--message', 'Phase 1/2'],
+    board: {},
+    expected: { graphql: 2 },
+  },
+  {
+    verb: 'add',
+    argv: ['add', '--issue', 'gco-wiki#99'],
+    board: {},
+    expected: { graphql: 3 },
+  },
+  {
+    verb: 'link',
+    argv: ['link', '--issue', 'gco-wiki#1', '--parent', 'gco-wiki#2'],
+    board: { nodes: [] },
+    expected: { graphql: 6 },
+  },
+];
+
+describe('the call budget', () => {
+  it('declares a budget for every verb the CLI dispatches', async () => {
+    const { VERBS } = await import('../src/cli.js');
+    expect(Object.keys(BUDGETS).sort()).toEqual(Object.keys(VERBS).sort());
+  });
+
+  it.each(CASES.map((entry) => [entry.argv.slice(0, 2).join(' '), entry] as const))(
+    '%s stays inside its declared budget on its most expensive path',
+    async (_name, entry) => {
+      const { code, calls } = await run(entry.argv, entry.board);
+      expect(code).toBe(EXIT_OK);
+      expect(
+        overBudget({ verb: entry.verb, calls, boardPages: entry.boardPages ?? 0, batches: entry.batches ?? 0 }),
+      ).toEqual([]);
+      for (const pool of POOLS) {
+        expect(calls.filter((call) => call.pool === pool)).toHaveLength(entry.expected[pool] ?? 0);
+      }
+    },
+  );
+
+  it('install-scripts makes no gh call at all', async () => {
+    writeFileSync(path.join(sandbox, 'package.json'), '{\n  "name": "x"\n}\n');
+    const { code, calls } = await run(['install-scripts'], {}, { cwd: sandbox });
+    expect(code).toBe(EXIT_OK);
+    expect(overBudget({ verb: 'install-scripts', calls })).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(readFileSync(path.join(sandbox, 'package.json'), 'utf8')).toContain('issues:capture');
+  });
+
+  it('fails on excess — one call over the ceiling is named', async () => {
+    const { calls } = await run(['start', '--issue', 'gco-portfolio#3'], {
+      item: [makeNode({ fields: { Status: 'Ready', Groomed: '2026-08-14' } })],
+    });
+    const extra = decode(['api', 'graphql', '-f', 'query=query { viewer { login } }']);
+    expect(overBudget({ verb: 'start', calls: [...calls, extra] })).toEqual(['start: 3 graphql call(s), budget 2']);
+  });
+
+  it('fails on a gh project subcommand, whose pool no verb budgets for', () => {
+    const projectCall = decode(['project', 'item-list', '6', '--owner', 'galanov-and-co', '--format', 'json']);
+    expect(projectCall.pool).toBe('cli');
+    expect(overBudget({ verb: 'set', calls: [projectCall] })).toEqual(['set: 1 cli call(s), budget 0']);
+  });
+
+  it('carries a recorded measurement for every gh project call it would allow', () => {
+    // No verb budgets the cli pool, so no `gh project` subcommand needs an exemption; the
+    // measurements that justified that are recorded beside the budgets.
+    for (const verb of Object.keys(BUDGETS) as BudgetedVerb[]) expect(BUDGETS[verb].fixed.cli).toBe(0);
+    expect(MEASUREMENTS.map((measurement) => measurement.call)).toEqual([
+      'gh project view',
+      'gh project field-list --limit 100',
+      'gh api graphql (resolver)',
+    ]);
+  });
+
+  it('counts a GraphQL search in the search pool, matched on the document and never on a variable', () => {
+    expect(poolOf(['api', 'graphql', '-f', 'query=query($q: String!) { search(type: ISSUE, query: $q) { nodes { id } } }'])).toBe('search');
+    expect(poolOf(['api', 'graphql', '-f', 'query=query { viewer { login } }', '-f', 'q=search(everything)'])).toBe('graphql');
+  });
+});
+
+describe('the cost ledger and --verbose', () => {
+  it('prints the points spent and what is left, and says mutations report nothing', async () => {
+    const { code, lines } = await run(['start', '--issue', 'gco-portfolio#3', '--verbose'], {
+      item: [makeNode({ fields: { Status: 'Ready', Groomed: '2026-08-14' } })],
+      remaining: 4_321,
+    });
+    expect(code).toBe(EXIT_OK);
+    expect(lines.at(-2)).toBe(
+      'cost: 1 GraphQL point(s) reported over 2 request(s) (graphql: 2, search: 0, cli: 0); ' +
+        '1 mutation(s) not reported — a mutation cannot select rateLimit',
+    );
+    expect(lines.at(-1)).toBe('remaining: 4321 GraphQL point(s) this hour');
+  });
+
+  it('prints nothing about cost without --verbose', async () => {
+    const { text } = await run(['start', '--issue', 'gco-portfolio#3'], {
+      item: [makeNode({ fields: { Status: 'Ready', Groomed: '2026-08-14' } })],
+    });
+    expect(text).not.toContain('GraphQL point(s)');
+  });
+
+  it('prints the ledger after a refusal too', async () => {
+    const { code, text } = await run(['start', '--issue', 'gco-portfolio#3', '--verbose']);
+    expect(code).toBe(1);
+    expect(text).toContain('remaining: 4000 GraphQL point(s) this hour');
+  });
+
+  it('keeps the most recent reading, skipping requests that reported none', () => {
+    const ledger = new CostLedger();
+    expect(ledger.remaining).toBeNull();
+    ledger.record({ pool: 'graphql', cost: 1, remaining: 900 });
+    ledger.record({ pool: 'graphql', cost: null, remaining: null });
+    expect(ledger.remaining).toBe(900);
+    expect(ledger.summary()[1]).toBe('remaining: 900 GraphQL point(s) this hour');
+  });
+});

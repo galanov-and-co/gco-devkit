@@ -1,0 +1,567 @@
+// The item-level operations the verbs compose: resolve one issue's board item, scan the
+// board, write a field, stamp a grooming outcome, print a band.
+
+import type { IssueRef } from './args.js';
+import {
+  buildItemQuery,
+  buildPullRequestProbe,
+  buildRationaleQuery,
+  buildScanQuery,
+  findItem,
+  itemLabel,
+  normaliseProjectItem,
+  RATIONALE_BATCH_SIZE,
+  rationaleTargets,
+  readItemField,
+  SCAN_PAGE_LIMIT,
+  selectItem,
+  type FlatItem,
+  type ItemNode,
+  type ScanSelection,
+} from './board.js';
+import { SCAN_FLOOR_POINTS } from './budgets.js';
+import { RATIONALE_MARKER, TRIAGE_LABEL } from './constants.js';
+import {
+  ensureResolved,
+  failLoud,
+  refuse,
+  runGraphql,
+  type VerbContext,
+} from './context.js';
+import { EXIT_OK, type ExitCode } from './gh.js';
+import {
+  buildAddCommentMutation,
+  buildRemoveLabelMutation,
+  buildSetFieldMutation,
+  type FieldValue,
+} from './mutations.js';
+
+export type Failure = { ok: false; message: string[] };
+export type Refusal = {
+  ok: false;
+  reason: ItemRefusalReason;
+  refusal: string[];
+  /** The issue's node id, when the issue exists — what `add` puts on the board. */
+  issueId?: string;
+};
+export type ItemRefusalReason =
+  | 'no-repository'
+  | 'is-pull-request'
+  | 'no-issue'
+  | 'archived'
+  | 'not-on-board';
+
+export interface ItemFound {
+  ok: true;
+  item: FlatItem;
+  /** The issue's node id — what a comment, a close or a label removal addresses. */
+  issueId: string;
+  /** The triage label's node id in that repository; `null` when the repository has none. */
+  triageLabelId: string | null;
+}
+
+interface ItemReply {
+  repository?: {
+    label?: { id?: string } | null;
+    issue?: { id?: string; projectItems?: { nodes?: Array<ItemNode | null> | null } | null } | null;
+  } | null;
+}
+
+/**
+ * Pick project `projectNumber`'s live item out of one issue's `projectItems`, or name why
+ * there is none. Shared by `fetchProjectItem` and `link`, which reads both ends at once.
+ */
+export function boardMembership({
+  nodes,
+  issue,
+  projectNumber,
+  owner,
+}: {
+  nodes: ReadonlyArray<ItemNode | null> | null | undefined;
+  issue: IssueRef;
+  projectNumber: number;
+  owner: string;
+}): { ok: true; item: FlatItem } | Refusal {
+  const candidates = (nodes ?? [])
+    .filter((candidate) => candidate?.project?.number === projectNumber)
+    .map((candidate) => normaliseProjectItem(candidate));
+
+  const live = findItem({ items: candidates.filter((item) => item.isArchived !== true), issue });
+  if (live !== undefined) return { ok: true, item: live };
+
+  if (findItem({ items: candidates, issue }) !== undefined) {
+    return {
+      ok: false,
+      reason: 'archived',
+      refusal: [
+        `issues: ${issue.label} is ARCHIVED on project ${owner}/${projectNumber}.`,
+        '  An archived item is off every view, so a write to it lands where nobody is looking.',
+        '  Unarchive it in the project UI first, then re-run this.',
+      ],
+    };
+  }
+
+  return {
+    ok: false,
+    reason: 'not-on-board',
+    refusal: [
+      `issues: ${issue.label} is not an item in project ${owner}/${projectNumber}.`,
+      '  Add it with `pnpm issues:add --issue <ref>` first.',
+    ],
+  };
+}
+
+/**
+ * The board item backing one issue — a TARGETED read where a whole-board download used to be.
+ *
+ * `gh project item-list 6 --limit 1000` measured 405 GraphQL points against a 5,000/hour
+ * budget. This query measures 1, and the first time a process needs field IDs it carries
+ * the resolver's selection too, so resolution costs no request of its own.
+ *
+ * Four refusals live here, each a state a whole-board listing could not produce:
+ * `no-repository`, `is-pull-request`, `no-issue`, and `archived` — the item is on the board
+ * but archived, so a write would land somewhere nobody is looking.
+ */
+export async function fetchProjectItem({
+  context,
+  issue,
+  withTriageLabel = false,
+}: {
+  context: VerbContext;
+  issue: IssueRef;
+  withTriageLabel?: boolean;
+}): Promise<ItemFound | Refusal | Failure> {
+  const answered = await runGraphql({
+    context,
+    query: buildItemQuery({
+      owner: issue.owner,
+      repo: issue.repo,
+      number: issue.number,
+      ...(withTriageLabel ? { label: TRIAGE_LABEL } : {}),
+      extra: context.resolver.selection(),
+    }),
+  });
+  if (!answered.ok) return answered;
+  context.resolver.absorb(answered.data);
+
+  const repository = (answered.data as ItemReply).repository;
+  if (repository === null || repository === undefined) {
+    return {
+      ok: false,
+      reason: 'no-repository',
+      refusal: [
+        `issues: ${issue.owner}/${issue.repo} does not exist, or is not visible to this token.`,
+        '  Check the reference, then `gh auth status` — a private repository needs `repo` scope.',
+      ],
+    };
+  }
+
+  const node = repository.issue;
+  if (node === null || node === undefined) {
+    const probe = await runGraphql({
+      context,
+      query: buildPullRequestProbe({ owner: issue.owner, repo: issue.repo, number: issue.number }),
+    });
+    const probed = probe.ok
+      ? (probe.data as { repository?: { pullRequest?: unknown } | null }).repository?.pullRequest
+      : null;
+    const isPullRequest = probed !== null && probed !== undefined;
+    return {
+      ok: false,
+      reason: isPullRequest ? 'is-pull-request' : 'no-issue',
+      refusal: isPullRequest
+        ? [
+            `issues: ${issue.label} is a pull request, not an issue.`,
+            '  Every tracked item is an issue; a pull request is traceable to one through its',
+            '  body reference instead. Name the issue the pull request closes.',
+          ]
+        : [
+            `issues: ${issue.owner}/${issue.repo} has no issue #${issue.number}.`,
+            '  Check the number — a reference to an issue that does not exist is not a refusal',
+            '  the board can fix.',
+          ],
+    };
+  }
+
+  const membership = boardMembership({
+    nodes: node.projectItems?.nodes,
+    issue,
+    projectNumber: context.projectNumber,
+    owner: context.owner,
+  });
+  if (!membership.ok) {
+    return typeof node.id === 'string' ? { ...membership, issueId: node.id } : membership;
+  }
+  return {
+    ok: true,
+    item: membership.item,
+    issueId: String(node.id ?? ''),
+    triageLabelId: typeof repository.label?.id === 'string' ? repository.label.id : null,
+  };
+}
+
+/** Refuse to start a board scan when the shared pool is below the floor. */
+function scanFloorRefusal(context: VerbContext): string[] | null {
+  const remaining = context.ledger.remaining;
+  if (remaining === null || remaining >= SCAN_FLOOR_POINTS) return null;
+  return [
+    `issues: the GraphQL pool has ${remaining} point(s) left this hour, below the ` +
+      `${SCAN_FLOOR_POINTS}-point floor a board scan needs.`,
+    '  A scan started now could push the shared pool — the one CI jobs on this token draw',
+    '  on too — into a 403 halfway through. Nothing was scanned; re-run after the hourly reset.',
+  ];
+}
+
+interface ScanReply {
+  organization?: {
+    projectV2?: {
+      items?: {
+        pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
+        nodes?: Array<ItemNode | null> | null;
+      } | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * Every live item on the board, selecting only what the calling scan reads.
+ *
+ * The measured whole-board cost is **4 points** over four pages of 100, against the 405 a
+ * `gh project item-list` paid for the same board. It refuses to START below the floor.
+ */
+export async function scanProjectItems({
+  context,
+  select,
+}: {
+  context: VerbContext;
+  select: ScanSelection;
+}): Promise<{ ok: true; items: FlatItem[] } | Failure> {
+  const floor = scanFloorRefusal(context);
+  if (floor !== null) return { ok: false, message: floor };
+
+  const items: FlatItem[] = [];
+  let cursor: string | null = null;
+
+  for (let page = 0; page < SCAN_PAGE_LIMIT; page += 1) {
+    const answered = await runGraphql({
+      context,
+      query: buildScanQuery({
+        owner: context.owner,
+        projectNumber: context.projectNumber,
+        content: select.content,
+        cursor,
+      }),
+    });
+    if (!answered.ok) return answered;
+
+    const connection = (answered.data as ScanReply).organization?.projectV2?.items;
+    if (!Array.isArray(connection?.nodes)) {
+      return {
+        ok: false,
+        message: [`issues: project ${context.owner}/${context.projectNumber} returned no item list.`],
+      };
+    }
+
+    for (const node of connection.nodes) {
+      if (node?.isArchived === true) continue;
+      items.push(selectItem({ item: normaliseProjectItem(node), select }));
+    }
+
+    if (connection.pageInfo?.hasNextPage !== true) return { ok: true, items };
+    cursor = connection.pageInfo.endCursor ?? null;
+  }
+
+  return {
+    ok: false,
+    message: [`issues: the board scan did not finish within ${SCAN_PAGE_LIMIT} pages.`],
+  };
+}
+
+export type Located = ItemFound & {
+  /** The board scan, LAZY — see `requireItem`. */
+  items: (select: ScanSelection) => Promise<{ ok: true; items: FlatItem[] } | Failure>;
+};
+
+/**
+ * Locate an issue's board item, refusing when it is not on the board.
+ *
+ * `items` IS LAZY, and that is the point of it: it is consumed at exactly one site — `set`,
+ * inside `--priority` — so `set --effort`, `park`, `reject`, `start` and `ready --issue`
+ * never pay for a scan.
+ */
+export async function requireItem({
+  context,
+  issue,
+  item,
+  withTriageLabel = false,
+}: {
+  context: VerbContext;
+  issue: IssueRef;
+  item: readonly string[];
+  withTriageLabel?: boolean;
+}): Promise<Located | { ok: false; code: ExitCode }> {
+  const found = await fetchProjectItem({ context, issue, withTriageLabel });
+  if (!found.ok) {
+    return 'refusal' in found
+      ? { ok: false, code: refuse({ log: context.log, lines: found.refusal }) }
+      : { ok: false, code: failLoud({ log: context.log, message: found.message, item }) };
+  }
+  return { ...found, items: (select) => scanProjectItems({ context, select }) };
+}
+
+/** Write one field value on one project item — a single-select option by name, or a date. */
+export async function setField({
+  context,
+  itemId,
+  field,
+  value,
+  date,
+}: {
+  context: VerbContext;
+  itemId: string;
+  field: string;
+  value?: string;
+  date?: string;
+}): Promise<{ ok: true } | Failure> {
+  const resolved = await ensureResolved(context);
+  if (!resolved.ok) return resolved;
+  const picked = context.resolver.resolve({ field, ...(value === undefined ? {} : { value }) });
+  if (!picked.ok) return picked;
+
+  const written: FieldValue =
+    picked.optionId === null ? { date: date ?? '' } : { optionId: picked.optionId };
+  const answered = await runGraphql({
+    context,
+    query: buildSetFieldMutation({
+      projectId: picked.projectId,
+      itemId,
+      fieldId: picked.fieldId,
+      value: written,
+    }),
+  });
+  const landed = answered.ok ? answered.data['updateProjectV2ItemFieldValue'] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: [
+        `issues: could not set ${field} on ${itemId}.`,
+        ...answered.cause,
+      ],
+    };
+  }
+  return { ok: true };
+}
+
+/** Append a comment to an issue. */
+export async function postComment({
+  context,
+  subjectId,
+  body,
+}: {
+  context: VerbContext;
+  subjectId: string;
+  body: string;
+}): Promise<{ ok: true } | Failure> {
+  const answered = await runGraphql({
+    context,
+    query: buildAddCommentMutation({ subjectId }),
+    variables: { body },
+  });
+  const landed = answered.ok ? answered.data['addComment'] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: ['issues: could not post the comment.', ...answered.cause],
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Drop `needs-triage` — it stops being true the moment `Groomed` is stamped.
+ *
+ * A repository that carries no such label cannot have it on an issue, so there is nothing
+ * to remove and no request is made.
+ */
+async function removeTriageLabel({
+  context,
+  located,
+}: {
+  context: VerbContext;
+  located: ItemFound;
+}): Promise<{ ok: true } | Failure> {
+  if (located.triageLabelId === null) return { ok: true };
+  const answered = await runGraphql({
+    context,
+    query: buildRemoveLabelMutation({ labelableId: located.issueId, labelId: located.triageLabelId }),
+  });
+  const landed = answered.ok ? answered.data['removeLabelsFromLabelable'] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: [
+        `issues: could not remove the \`${TRIAGE_LABEL}\` label.`,
+        ...answered.cause,
+      ],
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * The grooming outcome common to prioritise, park and reject: stamp `Groomed`, drop
+ * `needs-triage`, record the rationale — in that order, each stopping the next on failure.
+ */
+export async function stampGroomed({
+  context,
+  issue,
+  located,
+  itemText,
+  rationale,
+  written = [],
+}: {
+  context: VerbContext;
+  issue: IssueRef;
+  located: ItemFound;
+  itemText: readonly string[];
+  rationale: string;
+  /** What the calling verb already wrote, for the fail-loud footer. Appended to as this writes. */
+  written?: string[];
+}): Promise<ExitCode> {
+  const stamped = await setField({
+    context,
+    itemId: String(located.item.id),
+    field: 'Groomed',
+    date: context.today(),
+  });
+  if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText, written });
+  context.log(`${issue.label}: Groomed = ${context.today()}`);
+  written.push(`${issue.label}: Groomed = ${context.today()}`);
+
+  const unlabelled = await removeTriageLabel({ context, located });
+  if (!unlabelled.ok) {
+    return failLoud({ log: context.log, message: unlabelled.message, item: itemText, written });
+  }
+  if (located.triageLabelId !== null) written.push(`${issue.label}: \`${TRIAGE_LABEL}\` removed`);
+
+  const posted = await postComment({
+    context,
+    subjectId: located.issueId,
+    body: `${RATIONALE_MARKER}\n\n${rationale}`,
+  });
+  if (!posted.ok) return failLoud({ log: context.log, message: posted.message, item: itemText, written });
+  written.push(`${issue.label}: grooming rationale posted`);
+
+  context.log(
+    located.triageLabelId === null
+      ? `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${TRIAGE_LABEL}\` label, so there was none to remove.`
+      : `${issue.label}: rationale recorded, \`${TRIAGE_LABEL}\` removed.`,
+  );
+  return EXIT_OK;
+}
+
+/** The newest grooming rationale in a comment list, or why there is none. */
+export function latestRationale(comments: unknown): string {
+  const rationales = (Array.isArray(comments) ? (comments as unknown[]) : [])
+    .map((comment) => String((comment as { body?: unknown } | null)?.body ?? ''))
+    .filter((body) => body.startsWith(RATIONALE_MARKER));
+  const newest = rationales[rationales.length - 1];
+  if (newest === undefined) return '(no rationale recorded)';
+  return (newest.slice(RATIONALE_MARKER.length).trim().split('\n')[0] ?? '').trim();
+}
+
+/**
+ * Pull each alias's rationale out of a batched reply, ONE LINE AT A TIME.
+ *
+ * PARTIAL DATA MUST DEGRADE ONE LINE, NOT THE BAND. `gh api graphql` exits non-zero when the
+ * response carries an `errors` array even alongside a populated `data`, so one occupant that
+ * has been transferred would otherwise cost the groomer every rationale in the band — the
+ * input the ranked-comparison requirement obliges them to rank against.
+ */
+export function extractRationales({
+  data,
+  targets,
+}: {
+  data: Record<string, unknown> | null | undefined;
+  targets: ReadonlyArray<{ alias: string; index: number }>;
+}): Map<number, string> {
+  const found = new Map<number, string>();
+  for (const target of targets) {
+    const issue = (data?.[target.alias] as { issue?: { comments?: { nodes?: unknown } } | null } | undefined)
+      ?.issue;
+    found.set(
+      target.index,
+      issue === null || issue === undefined
+        ? '(rationale unavailable)'
+        : latestRationale(issue.comments?.nodes),
+    );
+  }
+  return found;
+}
+
+/**
+ * Every occupant's newest grooming rationale, one aliased request per 50 occupants.
+ *
+ * Failure degrades PER LINE: a batch that could not run marks only its own occupants
+ * unavailable, and `extractRationales` does the same for a single null alias.
+ */
+async function readRationales({
+  context,
+  items,
+}: {
+  context: VerbContext;
+  items: readonly FlatItem[];
+}): Promise<Map<number, string>> {
+  const rationales = new Map<number, string>();
+  const targets = rationaleTargets({ items });
+
+  for (let start = 0; start < targets.length; start += RATIONALE_BATCH_SIZE) {
+    const batch = targets.slice(start, start + RATIONALE_BATCH_SIZE);
+    const answered = await runGraphql({ context, query: buildRationaleQuery({ targets: batch }) });
+    if (!answered.ok) {
+      for (const target of batch) rationales.set(target.index, '(rationale unavailable)');
+      continue;
+    }
+    for (const [index, text] of extractRationales({ data: answered.data, targets: batch })) {
+      rationales.set(index, text);
+    }
+  }
+  return rationales;
+}
+
+/**
+ * Print the target band's current occupants, with their rationales.
+ *
+ * The band is printed IN FULL at any size: there is no cap, by design. A large P0 population
+ * is a legitimate state — it says severe items have gone unaddressed.
+ */
+export async function printBand({
+  context,
+  items,
+  band,
+  exclude,
+}: {
+  context: VerbContext;
+  items: readonly FlatItem[];
+  band: string;
+  exclude: string | undefined;
+}): Promise<void> {
+  const occupants = items.filter(
+    (item) => readItemField(item, 'Priority') === band && item.id !== exclude,
+  );
+  context.log('');
+  context.log(`${band} — the band you are ranking into. No cap is enforced and none exists.`);
+  if (occupants.length === 0) {
+    context.log('  (no items are in this band yet)');
+    context.log('');
+    return;
+  }
+
+  const rationales = await readRationales({ context, items: occupants });
+  context.log(`  ${occupants.length} item(s):`);
+  for (const [index, item] of occupants.entries()) {
+    context.log(`    ${itemLabel(item)}  ${item.content?.title ?? item.title}`);
+    context.log(`        ${rationales.get(index) ?? '(rationale unavailable)'}`);
+  }
+  context.log('');
+}
