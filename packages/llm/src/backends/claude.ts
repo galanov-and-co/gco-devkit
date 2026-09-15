@@ -13,13 +13,35 @@
  * - `options.allowedTools` ← `mcp__gco__<name>` for every handed tool, so the
  *   SDK pre-allows them without a permission prompt.
  * - `builtin: false` → `options.tools = []` (removes every built-in tool).
- * - `options.settingSources` is always left `undefined` — the SDK's default
- *   already loads project/user settings and `.mcp.json` only when
- *   `settingSources` names them (see the `Options.settingSources` doc
- *   comment), so leaving it unset is what keeps repo adapter files unread on
- *   both `builtin: true` and `builtin: false` calls, matching runtime RFC
- *   §20's "nothing is read from a directory at run time".
  * - `options.persistSession = false` in bare mode.
+ * - Bare mode (`builtin: false`) additionally sets:
+ *   - `options.settingSources = []` — contrary to this file's earlier
+ *     assumption, the SDK's own doc comment for `Options.settingSources`
+ *     says "When omitted, all sources are loaded (matches CLI defaults)";
+ *     leaving it `undefined` was therefore loading user (`~/.claude/settings.json`),
+ *     project (`.claude/settings.json`) and local settings, and the CLAUDE.md
+ *     chain those sources enable ("Must include 'project' to load CLAUDE.md
+ *     files"). `[]` is documented as "SDK isolation mode". Confirmed by the
+ *     phase-2 probe: a bare-mode session quoted a CLAUDE.md from a directory
+ *     above the probe's `cwd`.
+ *   - `options.strictMcpConfig = true` — its doc comment: "Only use MCP
+ *     servers passed via the `mcpServers` option ..., ignoring all other MCP
+ *     configurations: project `.mcp.json`, user settings, plugins, and
+ *     on-disk agent frontmatter". `settingSources` does not gate this path
+ *     (it is called out as a *separate* set of sources in that same doc
+ *     comment), which is why the phase-2 probe still saw ambient MCP
+ *     servers (`gco-wiki-mcp`, `cloudflare-documentation`,
+ *     `plugin:context7:context7`, `idea`, …) neither named in `tooling.mcp`
+ *     nor built from `tooling.tools`.
+ *   - `options.settings = { disableClaudeAiConnectors: true }` — the
+ *     `Settings.disableClaudeAiConnectors` doc comment: "claude.ai MCP cloud
+ *     connectors are not auto-fetched or connected" once this is true "in
+ *     any settings source". `Options.settings` is documented as its own
+ *     "flag settings" layer, "the highest priority among user-controlled
+ *     settings" and independent of `settingSources` (`--settings` semantics),
+ *     so it still applies with `settingSources: []`; without it, claude.ai
+ *     connectors are auto-fetched by default regardless of `settingSources`,
+ *     which is why the phase-2 probe saw them attached in bare mode.
  * - `options.env` — spread `process.env` then the caller's `vendorOptions`,
  *   since the SDK replaces rather than merges (`Options.env` doc comment).
  * - `options.resume` ← `args.resumeId`.
@@ -154,9 +176,6 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
     // merging (Options.env's own doc comment), so PATH/HOME/credentials are
     // spread from process.env before the caller's own additions.
     env: { ...process.env, ...vendorEnv },
-    // Always unset: the SDK reads no CLAUDE.md, hooks or .mcp.json from the
-    // worktree or the home directory unless settingSources names them.
-    settingSources: undefined,
   };
 
   if (Object.keys(mcpServers).length > 0) {
@@ -168,6 +187,11 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
   if (!builtin) {
     options['tools'] = [];
     options['persistSession'] = false;
+    // See the module doc comment: these three close the ambient-config leak
+    // that `tools: []` alone does not (it only removes built-in tools).
+    options['settingSources'] = [];
+    options['strictMcpConfig'] = true;
+    options['settings'] = { disableClaudeAiConnectors: true };
   }
   if (args.resumeId) {
     options['resume'] = args.resumeId;

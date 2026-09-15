@@ -35,11 +35,21 @@ describe('buildOptions', () => {
     expect(options['effort']).toBe('xhigh');
   });
 
-  it('leaves settingSources unset so no repo adapter file is read, with or without builtin tools', () => {
+  it('leaves settingSources unset when builtin defaults to true, matching today’s (leaky) CLI-default behaviour', () => {
     expect(buildOptions(baseArgs())['settingSources']).toBeUndefined();
-    expect(
-      buildOptions(baseArgs({ tooling: { builtin: false } }))['settingSources'],
-    ).toBeUndefined();
+  });
+
+  it('locks bare mode down to genuinely no ambient config: settingSources, strictMcpConfig, disableClaudeAiConnectors', () => {
+    const options = buildOptions(baseArgs({ tooling: { builtin: false } }));
+    expect(options['settingSources']).toEqual([]);
+    expect(options['strictMcpConfig']).toBe(true);
+    expect(options['settings']).toEqual({ disableClaudeAiConnectors: true });
+  });
+
+  it('does not lock down settingSources/strictMcpConfig/settings when builtin defaults to true', () => {
+    const options = buildOptions(baseArgs());
+    expect(options['strictMcpConfig']).toBeUndefined();
+    expect(options['settings']).toBeUndefined();
   });
 
   it('spreads process.env then vendorOptions.env, since the SDK replaces rather than merges', () => {
