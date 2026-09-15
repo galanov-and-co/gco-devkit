@@ -53,8 +53,23 @@ pnpm exec issues install-scripts
 - `1`: the verb refused.
 - `2`: the verb could not run.
 
-On `2`, nothing was written. The verb prints the item text so you can file it by hand, and never
-saves a local copy.
+On `2`, nothing is ever saved locally, and the verb prints the item text so you can file it by hand.
+Exit `2` does **not** mean nothing was written. A verb that makes several writes cannot make them
+atomic, so it can fail after some have landed:
+
+- `capture` creates the issue, then adds it to the board, then sets `Status` (and `Priority` for an
+  incident). If a later step fails, the issue exists; the output names its URL and says what is
+  missing.
+- `set --priority`, `park` and `reject` write fields, remove the label, post the rationale and then
+  move or close the issue, in that order, and stop at the first failure.
+- `add` and `link` add an issue to the board before seeding its `Status`; `link` also adds either
+  end before hanging the child under the parent.
+- `ready --all` sends promotions in batches. A failure reports how many items were promoted before
+  it, names every item that was refused and why, and sends no later batch.
+
+Every failed write prints GitHub's own reason and `gh`'s exit status. Before re-running, check what
+landed: a re-run of `capture` finds the issue it created as a duplicate, and a re-run of `set`,
+`park` or `reject` posts its rationale comment again.
 
 ## API cost
 
@@ -73,12 +88,19 @@ and the test suite fails any verb that exceeds it.
 
 ## Library
 
-```ts
-import { main, runCli, capture, BUDGETS, ITEM_VERBS, scriptBlock } from '@galanov-and-co/issues';
+Every verb is a function from a context to an exit code. Build the context with `createVerbContext`;
+every option has a working default, and `gh` defaults to spawning the real binary.
 
-const code = await main({ argv: ['start', '--issue', 'gco-wiki#12'], gh: myGhRunner });
+```ts
+import { createVerbContext, parseArgs, start, main } from '@galanov-and-co/issues';
+
+const context = createVerbContext({ flags: { issue: 'gco-wiki#12' }, gh: myGhRunner, log: myLogger });
+const code = await start(context);
+context.ledger.summary(); // what the calls cost
+
+// Or from a command line, exactly as the binary runs it:
+const same = await main({ argv: ['start', '--issue', 'gco-wiki#12'], gh: myGhRunner });
 ```
 
-`main` returns the exit code, and `runCli` also sets `process.exitCode`. Every dependency (`gh`, the
-logger, today's date, the owner and the project number) is injectable. The test suite never spawns
-`gh`.
+`parseArgs(argv).flags` gives a verb its flags from a command line. `runCli` is `main` that also sets
+`process.exitCode`. The test suite never spawns `gh`.
