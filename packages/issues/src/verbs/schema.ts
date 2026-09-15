@@ -45,6 +45,11 @@ export function describeFinding(finding: Finding): string {
         `removed: ${finding.surface.replace('_', ' ')} \`${finding.name}\` — base: declared · branch: not declared · live: present` +
         (finding.repositories === undefined ? '' : ` in ${finding.repositories.join(', ')}`)
       );
+    case 'key_changed':
+      return (
+        `key_changed: ${finding.surface.replace('_', ' ')} \`${finding.name}\` — key changed from \`${finding.fromKey}\` ` +
+        `to \`${finding.toKey}\` — base: declared · branch: declared, different key · live: present`
+      );
   }
 }
 
@@ -197,6 +202,7 @@ async function apply(context: VerbContext): Promise<ExitCode> {
       ],
       item: plan.actions.filter((action) => !result.landed.includes(action)).map(describeAction),
       written,
+      subject: 'creation',
     });
   }
   for (const line of written) log(`  done: ${line}`);

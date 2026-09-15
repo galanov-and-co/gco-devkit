@@ -204,36 +204,64 @@ export async function ensureResolved(
 }
 
 /**
+ * The two footers `failLoud` can print, keyed by what `item` holds. `item` names the caller's
+ * work in full so the human can finish it by hand — an issue's text, or an apply plan's
+ * creations — and the wording must fit which one it is.
+ */
+const FAIL_LOUD_FOOTERS = {
+  item: {
+    none: ['Nothing was written, and nothing was saved locally. The item text follows so you', 'can file it by hand:'],
+    partialIntro: 'Some of this WAS written, and nothing was saved locally:',
+    partialOutro: [
+      'Do not file or capture this item again — that duplicates what landed above. Finish',
+      'only what is missing. The item text follows for reference:',
+    ],
+  },
+  creation: {
+    none: ['Nothing was created, and nothing was saved locally. The creations below did not land —', 'make them by hand:'],
+    partialIntro: 'Some of this WAS written, and nothing was saved locally:',
+    partialOutro: [
+      'Do not repeat what already landed above — that duplicates it. Finish only what is',
+      'missing. The creations below follow for reference:',
+    ],
+  },
+} as const;
+
+/**
  * The fail-loud contract: say what could not be done, then echo the item text in full so
- * the human can file it by hand. NOTHING is written to disk on this path — a local fallback
+ * the human can finish it by hand. NOTHING is written to disk on this path — a local fallback
  * is how a second backlog gets recreated.
  *
  * `written` names the writes that LANDED before the failure, one line each. A site that has
  * written anything must pass them: "nothing was written, file it by hand" after `capture` has
  * created the issue is an instruction to file it twice. With `written` empty the footer is the
  * original one, because there it is true.
+ *
+ * `subject` picks the footer's wording: `'item'` (default) for an issue's text, `'creation'`
+ * for `schema apply`'s labels and fields, which are made by hand, not filed or captured.
  */
 export function failLoud({
   log,
   message,
   item,
   written = [],
+  subject = 'item',
 }: {
   log: Logger;
   message: readonly string[];
   item: readonly string[];
   written?: readonly string[];
+  subject?: keyof typeof FAIL_LOUD_FOOTERS;
 }): ExitCode {
   for (const line of message) log(line);
   log('');
+  const footer = FAIL_LOUD_FOOTERS[subject];
   if (written.length === 0) {
-    log('Nothing was written, and nothing was saved locally. The item text follows so you');
-    log('can file it by hand:');
+    for (const line of footer.none) log(line);
   } else {
-    log('Some of this WAS written, and nothing was saved locally:');
+    log(footer.partialIntro);
     for (const line of written) log(`  - ${line}`);
-    log('Do not file or capture this item again — that duplicates what landed above. Finish');
-    log('only what is missing. The item text follows for reference:');
+    for (const line of footer.partialOutro) log(line);
   }
   log('');
   for (const line of item) log(`  ${line}`);

@@ -222,6 +222,17 @@ describe('pending mode (D17)', () => {
       ]);
     });
 
+    it('a removed option already deleted from the store is consistent, not a finding', () => {
+      const branch = mutatedSchema((raw) => {
+        const status = rawStatus(raw);
+        status.options = status.options.filter((option) => option['key'] !== 'done');
+      });
+      const live = cleanLive();
+      const status = live.projectFields.find((field) => field.name === 'Status');
+      status!.options = status!.options!.filter((option) => option.name !== 'Done');
+      expect(diffPending({ base, branch, live })).toEqual({ drift: [], tolerated: [] });
+    });
+
     it('a removed issue type still live is reported', () => {
       const branch = mutatedSchema((raw) => {
         raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
@@ -267,6 +278,19 @@ describe('pending mode (D17)', () => {
       });
       const { projectFields, issueFields } = cleanLive();
       expect(diffPending({ base, branch, live: { projectFields, issueFields } }).drift).toEqual([]);
+    });
+  });
+
+  describe('key-only renames — reported as a key change, not a removal (D17)', () => {
+    it('a base field whose key changed while its name and location stayed the same is a key_changed finding', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.fields.find((field) => field['key'] === 'target-date')!['key'] = 'due-date';
+      });
+      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      expect(tolerated).toEqual([]);
+      expect(drift).toEqual([
+        { kind: 'key_changed', surface: 'issue_field', fromKey: 'target-date', toKey: 'due-date', name: 'Target date' },
+      ]);
     });
   });
 

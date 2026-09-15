@@ -314,7 +314,7 @@ describe('schema verify --pending <base-ref>', () => {
     expect(strict.code).toBe(EXIT_REFUSED);
   });
 
-  it('loads a base the branch code would refuse: the base is checked against the JSON Schema only', async () => {
+  it('loads a base the branch code would refuse: the base is checked against the JSON Schema and key rules, not writers', async () => {
     // The base names a writer flag this branch's `set` does not accept — as if the branch had
     // removed it. The JSON Schema admits the shape, so the base loads and verify runs.
     const base = schemaText((raw) => {
@@ -452,6 +452,17 @@ describe('schema apply', () => {
     // failLoud's partial-write footer: what landed, then what did not.
     expect(text).toContain('Some of this WAS written, and nothing was saved locally:\n  - create label `autorelease: pending` in gco-wiki');
     expect(text).toMatch(/for reference:\n\n {2}create label `needs-triage` in gco-devkit$/);
+  });
+
+  it('exits 2 with a footer for creations, not issue text, when every creation fails', async () => {
+    const store = driftingStore();
+    store.refuseCreate = () => true;
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('Nothing was created, and nothing was saved locally. The creations below did not land —');
+    expect(text).toContain('make them by hand:');
+    expect(text).not.toContain('file it by hand');
+    expect(text).not.toContain('item text');
   });
 
   it('batches 120 creations into three requests', async () => {

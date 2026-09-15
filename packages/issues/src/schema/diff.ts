@@ -7,10 +7,11 @@
 // the organization's issue fields and no labels (RFC §13), so it passes those two and gets
 // no label findings, rather than a false "every label is missing".
 //
-// `diffSchema` raises SEVEN FINDING CLASSES and no eighth; pending mode adds `removed`, which
-// needs the base schema and so never comes out of `diffSchema`. There is NO undeclared-label
-// finding: a label nothing declares is not drift (D18), so a repository's own labels are its
-// business — which is why a removed label is judged against the base, in pending mode.
+// `diffSchema` raises SEVEN FINDING CLASSES and no eighth; pending mode adds `removed` and
+// `key_changed`, which need the base schema and so never come out of `diffSchema`. There is NO
+// undeclared-label finding: a label nothing declares is not drift (D18), so a repository's own
+// labels are its business — which is why a removed label is judged against the base, in
+// pending mode.
 
 import type { IssueSchema, SchemaField } from './types.js';
 
@@ -68,7 +69,13 @@ export type Finding =
       key: string;
       name: string;
       repositories?: string[];
-    };
+    }
+  /**
+   * Pending mode only: a base field's `key` is gone from the branch, but a branch field on
+   * the same surface carries the base field's `name` under a different key — a key-only
+   * rename, not a removal, and the store still carries the object under that name either way.
+   */
+  | { kind: 'key_changed'; surface: SchemaField['location']; fromKey: string; toKey: string; name: string };
 
 export type FindingKind = Finding['kind'];
 
@@ -82,6 +89,7 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'undeclared_issue_field',
   'bot_label_missing',
   'removed',
+  'key_changed',
 ];
 
 /**
@@ -215,6 +223,7 @@ export function diffSchema(spec: IssueSchema, live: LiveStore): Finding[] {
 // | moves a field to the other `location` and changes nothing else | its absence at the new location, and the old object still standing, are tolerated |
 // | removes a declaration the store still carries | a `removed` finding |
 // | removes a declaration the store no longer carries | consistent: no finding |
+// | changes a field's `key` while its `name` and `location` stay the same | a `key_changed` finding naming both keys |
 // | renames, retypes, or changes an option set | never tolerated |
 //
 // A relocation IGNORES `pinned_to`, which only an issue field carries: plan step 4.3 moves
@@ -294,8 +303,8 @@ export function isPendingAddition(finding: Finding, additions: PendingAdditions)
     case 'undeclared_issue_field':
       return isRelocationLeftover(additions, { from: 'issue_field', name: finding.name });
     default:
-      // An extra option, a missing bot label, a removal: never an addition. None is
-      // tolerated in either mode.
+      // An extra option, a missing bot label, a removal, a key change: never an addition.
+      // None is tolerated in either mode.
       return false;
   }
 }
@@ -326,6 +335,12 @@ function removedFieldFindings({ base, branch, live }: { base: IssueSchema; branc
     if (after === undefined) {
       const surface = surfaceOf(live, before.location);
       if (surface === undefined || resolveField(before, surface) === undefined) return [];
+      const renamedTo = branch.fields.find(
+        (field) => field.location === before.location && field.name === before.name && field.key !== before.key,
+      );
+      if (renamedTo !== undefined) {
+        return [{ kind: 'key_changed', surface: before.location, fromKey: before.key, toKey: renamedTo.key, name: before.name }];
+      }
       return [{ kind: 'removed', surface: before.location, key: before.key, name: before.name }];
     }
     const surface = surfaceOf(live, after.location);

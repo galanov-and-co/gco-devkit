@@ -101,6 +101,10 @@ export function planApply({
         // Pending mode only; apply closes strict drift, where no removal can be seen.
         plan.reported.push(`${finding.surface.replace('_', ' ')} \`${finding.name}\` is no longer declared; apply never removes it`);
         break;
+      case 'key_changed':
+        // Pending mode only; apply closes strict drift, where no key change can be seen.
+        plan.reported.push(`${finding.surface.replace('_', ' ')} \`${finding.name}\` changed key; apply never renames it`);
+        break;
       case 'bot_label_missing':
         plan.reported.push(
           `${finding.repository}: \`${finding.labelName}\`, named by ${finding.source}, does not exist; ` +

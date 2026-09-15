@@ -134,15 +134,18 @@ back truncated, or without a `totalCount`, is refused rather than diffed.
 - `--schema <path>` verifies or applies that file instead of the bundled one.
 - `schema verify --pending <base-ref>` reads the base's schema with `git show <base-ref>:./<file>`,
   run in the directory of the file being verified, so pair it with a `--schema` path inside the
-  repository. Identity is the key, and the base is checked against the JSON Schema only, so a base
-  written for older code still loads. Relative to the base:
+  repository. Identity is the key, and the base is checked against the JSON Schema and the key
+  rules only — never this package's writer or reference checks — so a base written for older code
+  still loads. Relative to the base:
   - A field, option, issue type or label the file adds may be absent from the store.
   - A field whose only change is its `location` (and `pinned_to`) may be absent at its new location
     while its old object still stands.
   - A declaration the file removes is a `removed` finding while the store still carries the object,
     and no finding once the object is gone.
-  - A rename, a type change, an option-set change, and any change riding along with a relocation are
-    drift.
+  - A field whose `key` changes while its `name` and `location` stay the same is a `key_changed`
+    finding naming both keys, not a removal.
+  - A name rename, a type change, an option-set change, and any change riding along with a
+    relocation are drift.
 
 `schema verify` reports these findings, each naming what the schema says and what the store has:
 
@@ -154,6 +157,7 @@ back truncated, or without a `totalCount`, is refused rather than diffed.
 | `undeclared_project_field` / `undeclared_issue_field` | A custom field nothing declares |
 | `bot_label_missing` | A label a bot configuration names does not exist in that repository |
 | `removed` | `--pending` only: the file drops a declaration the base has, and the store still carries it |
+| `key_changed` | `--pending` only: a base field's `key` changed while its `name` and `location` did not |
 
 A label nothing declares is not a finding.
 
