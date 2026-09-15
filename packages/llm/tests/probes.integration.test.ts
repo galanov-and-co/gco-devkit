@@ -248,6 +248,19 @@ function normalizeToolName(name: string): string {
   return name.replace(/^mcp__gco__/i, '');
 }
 
+/**
+ * True when no `tool_call` event names anything but `blob` — Claude's
+ * `tool_call` events carry the qualified `mcp__gco__blob` (the same
+ * delivery-mechanism prefix `normalizeToolName` strips above), while
+ * Codex's `dynamicTools`/MCP routes both pass `blob` straight through, so
+ * both vendors' events must be normalised the same way before comparing.
+ * Probes (b) and (c) use this to catch a built-in tool (Claude's `Read`,
+ * Codex's shell) reopening an over-cap result the vendor spilled to disk.
+ */
+function onlyBlobCalled(events: TurnEvent[]): boolean {
+  return events.every((e) => e.kind !== 'tool_call' || normalizeToolName(e.name) === 'blob');
+}
+
 function parseBareReply(reply: string): ParsedBareReply {
   const toolsLine = /TOOLS:\s*(.*)/i.exec(reply)?.[1] ?? '';
   const mcpLine = /MCP_SERVERS:\s*(.*)/i.exec(reply)?.[1] ?? '';
@@ -497,7 +510,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // spill, Codex's shell `cat`-ing one) fails the leg outright instead
       // of flattering an over-cap result as if it had arrived intact.
       expect(lastEvent(events)?.kind).toBe('done');
-      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
+      expect(onlyBlobCalled(events)).toBe(true);
       const reply = textOf(events);
       // Checking the interior sentinel, not the last line: Codex's own
       // truncation shape keeps the head and the tail and drops the middle
@@ -642,7 +655,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // Same escape-hatch guard as probe (b): a built-in tool (shell,
       // apply_patch, ...) reopening a spilled-to-file result would make an
       // over-cap size look like it arrived through `dynamicTools` intact.
-      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
+      expect(onlyBlobCalled(events)).toBe(true);
     }, 240_000);
 
     it('blob served through a tiny stdio MCP server', async () => {
@@ -661,7 +674,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
 
       console.log(`[probe c][codex][mcp server][n=${n}] reply=${reply}`);
       expect(lastEvent(events)?.kind).toBe('done');
-      expect(events.every((e) => e.kind !== 'tool_call' || e.name === 'blob')).toBe(true);
+      expect(onlyBlobCalled(events)).toBe(true);
     }, 240_000);
   });
 
