@@ -251,6 +251,24 @@ describe('the read-back gate (plan step 4.10)', () => {
     expect(readBackReport([], dump.length)[0]).toContain('read-back clean — 3 dumped row(s)');
   });
 
+  // The dump this gate exists to check writes an empty cell as `""`, not as an absent key —
+  // that is what the step 4.2 scan produced for all 693 rows, and what `dumpValueCount` and
+  // `buildCopyWrites` already read as "no value to copy". The store reports an unset issue
+  // field by returning no value node at all. Compared literally the two disagree on every
+  // empty cell, and the gate fails on rows that were never migrated because there was nothing
+  // to migrate: 760 such findings on 2026-09-16 against 1 319 values that had all landed.
+  it('reads the dump’s blank cell and the store’s unset field as the same nothing', () => {
+    const blanks: DumpRow[] = [{ ref: 'gco-wiki#3', priority: '', effort: '', groomed: '' }];
+    expect(compareToDump({ dump: blanks, live: [{ ref: 'gco-wiki#3' }] })).toEqual([]);
+    expect(compareToDump({ dump: blanks, live: [{ ref: 'gco-wiki#3', priority: '', effort: '', groomed: '' }] })).toEqual([]);
+  });
+
+  it('still reports a value the store carries where the dump recorded none', () => {
+    expect(compareToDump({ dump: [{ ref: 'gco-wiki#3', priority: '' }], live: [{ ref: 'gco-wiki#3', priority: 'P1' }] })).toEqual([
+      { kind: 'mismatch', ref: 'gco-wiki#3', field: 'priority', expected: undefined, found: 'P1' },
+    ]);
+  });
+
   it('catches a one-item mismatch and names both sides', () => {
     const live = dump.map((row) => (row.ref === 'gco-wiki#2' ? { ...row, effort: 'L' } : row));
     const found = compareToDump({ dump, live });
