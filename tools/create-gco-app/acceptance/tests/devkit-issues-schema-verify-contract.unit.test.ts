@@ -1,0 +1,291 @@
+/**
+ * UNIT — the `issues-schema` pair's own contract (plan step 3.6).
+ *
+ * `gco-issues-schema-verify.yml` is an INTERNAL reusable: the scaffolder emits no caller
+ * for it, so none of the scaffold-facing guards reach it. `t1-reusable-workflow-contract`
+ * validates emitted callers; `devkit-reusable-workflow-contract` derives its set from the
+ * workflow TEMPLATES. Neither would notice if this caller grew a `run:` step, dropped its
+ * path filter, or started passing `pending` on `push`. The runner-class inventory covers
+ * the route and nothing else. So the pair's own properties are asserted here.
+ *
+ * The three that are load-bearing, in the order the plan's Definition of Done states them:
+ *
+ *   1. The caller INLINES NO LOGIC and PASSES NO RUNNER (`devkit/rules/reusable-workflows.md`
+ *      §5, §10). A thin caller that grows a step is the migration §5 exists to avoid.
+ *   2. Only `pull_request` passes `mode: pending` — `schedule`, `push` and
+ *      `workflow_dispatch` all pass `strict`. D17's tolerance is a property of the review
+ *      window, and this is what stops it leaking onto `main`.
+ *   3. The path filter is `packages/issues/**`, not the schema file alone. The verifier's
+ *      own code decides what drift means, so a filter narrower than the check is how the
+ *      two drift apart.
+ *
+ * WHY A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or reads a
+ * scaffold; every assertion reads `DEVKIT_ROOT`. `devkit/how-to/update-acceptance-suite.md`:
+ * a test that never reads a generated scaffold is not a T1 acceptance test, and belongs
+ * where the default `pnpm test` gates it on every pull request.
+ *
+ * Leaf imports only (`harness/devkit-root.js`, `harness/reusable-contract.js`,
+ * `harness/runner-class.js`), never `harness/index.js`: the barrel installs SIGINT/SIGTERM
+ * handlers at import time.
+ */
+
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { parse as parseYaml } from 'yaml';
+import { describe, expect, it } from 'vitest';
+
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import {
+  asRecord,
+  extractInterface,
+  validateInterface,
+  type ReusableCall,
+} from '../harness/reusable-contract.js';
+import {
+  callerRunnerArgumentProblems,
+  reusableRunnerInputProblems,
+  routeForRunsOn,
+} from '../harness/runner-class.js';
+
+const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
+const REUSABLE = 'gco-issues-schema-verify.yml';
+const CALLER = 'devkit-issues-schema-verify.yml';
+/** The reusable's file name as the caller must spell it — the internal `./` form (§3). */
+const LOCAL_REF = `./.github/workflows/${REUSABLE}`;
+
+async function doc(file: string): Promise<unknown> {
+  return parseYaml(await readFile(path.join(WORKFLOWS, file), 'utf8')) as unknown;
+}
+
+async function text(file: string): Promise<string> {
+  return readFile(path.join(WORKFLOWS, file), 'utf8');
+}
+
+/** `on:` survives YAML 1.1's boolean coercion as `true` under some readers; accept both. */
+function triggers(root: Record<string, unknown> | undefined): Record<string, unknown> {
+  return asRecord(root?.['on']) ?? asRecord(root?.[true as unknown as string]) ?? {};
+}
+
+describe('gco-issues-schema-verify — the reusable', () => {
+  it('declares the three inputs and the two secrets, and no runner-selection input', async () => {
+    const parsed = await doc(REUSABLE);
+    const iface = extractInterface(parsed);
+
+    expect([...iface.inputs.keys()].sort()).toEqual(['apply', 'mode', 'version']);
+    // `version` is required and has no default ON PURPOSE. A default would let a caller
+    // silently float, and the pinned version is the whole reason the gate verifies what
+    // consumers run rather than whatever the registry served that morning.
+    expect(iface.inputs.get('version')).toEqual({ required: true, hasDefault: false });
+    expect(iface.inputs.get('mode')?.hasDefault).toBe(true);
+    expect(iface.inputs.get('apply')?.hasDefault).toBe(true);
+
+    // Two credentials, declared separately because neither can do the other's job: the npm
+    // registry accepts only a classic PAT, and the built-in token reaches no organization
+    // Projects v2 or issue field at any permission setting.
+    expect(iface.secrets && [...iface.secrets.keys()].sort()).toEqual([
+      'GCO_APP_PRIVATE_KEY',
+      'PACKAGES_READ_TOKEN',
+    ]);
+    // `required: false` keeps the missing-credential case ANNOUNCED by the auth step's
+    // warning instead of arriving as an opaque registry 401.
+    expect(iface.secrets?.get('PACKAGES_READ_TOKEN')?.required).toBe(false);
+    expect(iface.secrets?.get('GCO_APP_PRIVATE_KEY')?.required).toBe(true);
+
+    // §10 — a reusable may not let a caller choose the runner.
+    expect(reusableRunnerInputProblems(REUSABLE, parsed)).toEqual([]);
+  });
+
+  it('carries its own concurrency block, keyed past the caller ref (§8)', async () => {
+    const root = asRecord(await doc(REUSABLE));
+    const group = asRecord(root?.['concurrency'])?.['group'];
+    expect(typeof group).toBe('string');
+    // `${{ github.ref }}` ALONE is insufficient: inside a called workflow it resolves to the
+    // CALLER's ref, which is identical for a scheduled run and a dispatched apply on `main`,
+    // so the second would cancel the first. The group must also carry what distinguishes the
+    // invocations.
+    expect(group as string).toContain('github.ref');
+    expect(group as string).toContain('inputs.mode');
+    expect(group as string).toContain('inputs.apply');
+  });
+
+  it('owns exactly one runner route, and it is the hosted one (§10)', async () => {
+    const jobs = asRecord(asRecord(await doc(REUSABLE))?.['jobs']) ?? {};
+    const routes = Object.entries(jobs).map(([key, raw]) => {
+      const runsOn = asRecord(raw)?.['runs-on'];
+      return [key, typeof runsOn === 'string' ? routeForRunsOn(runsOn) : undefined] as const;
+    });
+    expect(routes).toEqual([['verify', 'HOSTED']]);
+
+    // The exclusion must be NAMED, and §10 requires a credential-bearing one to say which
+    // kind of credential pins it. `GCO_APP_PRIVATE_KEY` is a write-capable organization
+    // secret: the installation it authenticates carries write on contents, issues, pull
+    // requests, checks, issue fields, issue types and organization projects across every
+    // repository. The narrowing this workflow does bounds what the job ASKS for, never what
+    // the runner is handed.
+    const body = await text(REUSABLE);
+    expect(body).toMatch(/runner-class: credential-bearing/);
+    expect(body).toMatch(/GCO_APP_PRIVATE_KEY/);
+  });
+
+  it('runs the PUBLISHED CLI and builds nothing from the checkout', async () => {
+    const body = await text(REUSABLE);
+    // The version is the caller's pin, threaded through — never a literal here, and never a
+    // range.
+    expect(body).toContain('pnpm dlx "@galanov-and-co/issues@${VERSION}"');
+    // A build of the local package would make the gate pass on code no one has installed.
+    expect(body).not.toMatch(/pnpm\s+(-C\s+\S+\s+)?(--filter\s+\S+\s+)?run\s+build/);
+    expect(body).not.toMatch(/pnpm\s+install/);
+    // The SCHEMA is the checkout's, even though the CODE is the registry's: a push that
+    // changes `issue-schema.yaml` must not be verified against the previously published copy.
+    expect(body).toContain('--schema packages/issues/issue-schema.yaml');
+  });
+});
+
+describe('devkit-issues-schema-verify — the thin caller', () => {
+  it('is one `uses:` job with no inlined logic and no runner (§5, §10)', async () => {
+    const parsed = await doc(CALLER);
+    const jobs = asRecord(asRecord(parsed)?.['jobs']) ?? {};
+    expect(Object.keys(jobs)).toEqual(['issues-schema-verify']);
+
+    const job = asRecord(jobs['issues-schema-verify']);
+    expect(job?.['uses']).toBe(LOCAL_REF);
+    // A thin caller that inlines logic fails the contract — these are the three keys that
+    // would carry it.
+    for (const forbidden of ['steps', 'runs-on', 'container']) {
+      expect(job, `the caller declares '${forbidden}' — it is no longer thin`).not.toHaveProperty(
+        forbidden,
+      );
+    }
+    expect(callerRunnerArgumentProblems(CALLER, parsed).problems).toEqual([]);
+  });
+
+  it('satisfies the callee interface it compiles against', async () => {
+    const parsed = await doc(CALLER);
+    const job = asRecord(asRecord(asRecord(parsed)?.['jobs'])?.['issues-schema-verify']);
+    const call: ReusableCall = {
+      callerFile: CALLER,
+      jobKey: 'issues-schema-verify',
+      ref: LOCAL_REF,
+      withKeys: new Set(Object.keys(asRecord(job?.['with']) ?? {})),
+      secrets: job?.['secrets'] === 'inherit' ? 'inherit' : new Set(),
+    };
+    // GitHub rejects an undeclared input at compile and a missing required one at run; both
+    // are invisible until something triggers the workflow, which for a `schedule` caller is
+    // the next morning.
+    expect(validateInterface(call, extractInterface(await doc(REUSABLE)))).toEqual([]);
+    expect(call.withKeys).toEqual(new Set(['mode', 'apply', 'version']));
+  });
+
+  it('pins a concrete published version, never a range or an expression', async () => {
+    const job = asRecord(
+      asRecord(asRecord(await doc(CALLER))?.['jobs'])?.['issues-schema-verify'],
+    );
+    const version = asRecord(job?.['with'])?.['version'];
+    expect(typeof version).toBe('string');
+    expect(version as string).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('passes `pending` on pull_request ALONE — strict everywhere else (D17)', async () => {
+    const parsed = await doc(CALLER);
+    const on = triggers(asRecord(parsed));
+    // All four triggers present, or the claim below is about a workflow that does not run.
+    expect(Object.keys(on).sort()).toEqual([
+      'pull_request',
+      'push',
+      'schedule',
+      'workflow_dispatch',
+    ]);
+
+    const job = asRecord(asRecord(asRecord(parsed)?.['jobs'])?.['issues-schema-verify']);
+    const mode = String(asRecord(job?.['with'])?.['mode'] ?? '');
+
+    // The expression must key on `github.event_name` and name `pull_request` as the only
+    // branch reaching `pending`. Asserted structurally rather than by substring: the ternary
+    // has to be the right way round, and `'pending'` must sit on the pull-request side.
+    const ternary =
+      /^\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*'pending'\s*\|\|\s*'strict'\s*\}\}$/;
+    expect(
+      mode,
+      'mode must be `pending` only when github.event_name == pull_request; the inverse ' +
+        'ordering tolerates additions on main, which is exactly what D17 forbids',
+    ).toMatch(ternary);
+
+    // Apply is dispatch-only, and by the same construction: on any other event the
+    // expression is false whatever `inputs` holds, so a scheduled run cannot mutate the store.
+    const apply = String(asRecord(job?.['with'])?.['apply'] ?? '');
+    expect(apply).toMatch(
+      /^\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.apply\s*\|\|\s*false\s*\}\}$/,
+    );
+
+    // The callee's own second guard, independent of the caller: it refuses `pending` on a
+    // non-pull-request event. A caller is one file; this is the one that cannot be edited
+    // around by a future second caller.
+    const body = await text(REUSABLE);
+    expect(body).toMatch(/mode 'pending' was passed on a/);
+  });
+
+  it('filters on `packages/issues/**`, not the schema file alone', async () => {
+    const on = triggers(asRecord(await doc(CALLER)));
+    const FILTER = ['packages/issues/**'];
+    expect(asRecord(on['pull_request'])?.['paths']).toEqual(FILTER);
+    expect(asRecord(on['push'])?.['paths']).toEqual(FILTER);
+    // `push` is restricted to `main`: an unrestricted push trigger would run STRICT on every
+    // pull-request branch and go red on exactly the additions the `pull_request` run exists
+    // to tolerate.
+    expect(asRecord(on['push'])?.['branches']).toEqual(['main']);
+    // The daily run is the gate Phases 4 and 5 depend on; without it drift surfaces whenever
+    // a human next reads a board.
+    expect(on['schedule']).toBeTruthy();
+  });
+
+  it('carries its own concurrency block, and never cancels a run that may be applying', async () => {
+    const concurrency = asRecord(asRecord(await doc(CALLER))?.['concurrency']);
+    expect(typeof concurrency?.['group']).toBe('string');
+    expect(concurrency?.['cancel-in-progress']).toBe(false);
+  });
+});
+
+describe('negative — the thin-caller rules reject what they claim to', () => {
+  const iface = extractInterface({
+    on: {
+      workflow_call: {
+        inputs: { version: { type: 'string', required: true }, mode: { type: 'string', default: 'strict' } },
+        secrets: { GCO_APP_PRIVATE_KEY: { required: true } },
+      },
+    },
+  });
+
+  it('flags a caller that omits the required version and mistypes an input', () => {
+    const problems = validateInterface(
+      {
+        callerFile: 'x.yml',
+        jobKey: 'verify',
+        ref: LOCAL_REF,
+        withKeys: new Set(['moed']),
+        secrets: new Set(),
+      },
+      iface,
+    );
+    expect(problems).toContain("undeclared input 'moed'");
+    expect(problems).toContain("missing required input 'version'");
+    expect(problems).toContain("missing required secret 'GCO_APP_PRIVATE_KEY'");
+  });
+
+  it('flags a caller that selects a runner', () => {
+    const { problems, callsSeen } = callerRunnerArgumentProblems('x.yml', {
+      jobs: { verify: { uses: LOCAL_REF, with: { version: '1.1.0', 'runs-on': 'ubuntu-latest' } } },
+    });
+    // Non-vacuity: the audit must have SEEN the call, or an empty problem list means nothing.
+    expect(callsSeen).toBe(1);
+    expect(problems).toEqual(["x.yml#verify: passes forbidden runner-selection argument 'runs-on'"]);
+  });
+
+  it('flags a reusable that offers a runner-selection input', () => {
+    expect(
+      reusableRunnerInputProblems('y.yml', {
+        on: { workflow_call: { inputs: { 'runner-label': { type: 'string' } } } },
+      }),
+    ).toEqual(["y.yml: workflow_call declares forbidden runner-selection input 'runner-label'"]);
+  });
+});

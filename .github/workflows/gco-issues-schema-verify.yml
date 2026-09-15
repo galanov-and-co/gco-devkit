@@ -208,7 +208,20 @@ jobs:
       # spelling of the API's snake_case names; `metadata` is auto-granted and has no input.
       # `owner` with no `repositories` scopes the token to the whole organization installation,
       # which is what a check covering every repository needs — a token scoped to fewer
-      # repositories would go green over a partial listing.
+      # repositories would go green over a PARTIAL LISTING, and an absence from a partial
+      # listing is not an absence.
+      #
+      # THE RUNNER WILL WARN: "Unexpected input(s) 'permission-issue-fields',
+      # 'permission-issue-types'". DO NOT DELETE THOSE TWO LINES. `issue_fields` and
+      # `issue_types` are permissions GitHub split out recently and this action's `action.yml`
+      # does not declare yet, so the RUNNER flags them — but it still exports them as
+      # `INPUT_PERMISSION_*`, and the action builds its permissions body from the
+      # environment, so both are sent. Measured, with a control: without `issue_fields` the
+      # CLI exits 2 naming it ("organization … returned no issue fields or issue types"), and
+      # this job exits 0 — which it could not do unless the permission arrived
+      # (run 35002782122, step 3.2's ablation run 35002183923 for the control). If the action
+      # ever starts filtering unknown inputs the job goes RED with that same message, never
+      # silently green.
       - name: Mint the GCO App installation token
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -216,11 +229,17 @@ jobs:
           app-id: ${{ vars.GCO_APP_ID }}
           private-key: ${{ secrets.GCO_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # `contents` stays READ in both modes: apply never writes a file, and this is only
+          # here so `bot_label_missing` can read the bot configurations at all.
           permission-contents: read
-          permission-issues: read
-          permission-issue-fields: read
-          permission-issue-types: read
+          # The three that escalate for `apply`, each for one creation `schema apply` makes:
+          # a missing repository label (`issues`), an organization issue field or an option on
+          # one (`issue_fields`), an option on the project's single-select
+          # (`organization_projects`). `issue_types` is read in both modes — nothing creates one.
+          permission-issues: ${{ inputs.apply && 'write' || 'read' }}
+          permission-issue-fields: ${{ inputs.apply && 'write' || 'read' }}
           permission-organization-projects: ${{ inputs.apply && 'write' || 'read' }}
+          permission-issue-types: read
 
       # `--schema` points at the CHECKOUT's file, never the one bundled inside the published
       # package. The CODE comes from the registry — that is what consumers run — but the
