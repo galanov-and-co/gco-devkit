@@ -47,8 +47,7 @@
     "packages/issues": {
       "release-type": "node",
       "component": "issues",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "1.0.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "tools/start-stack": {
       "release-type": "node",
