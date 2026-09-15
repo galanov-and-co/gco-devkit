@@ -1,0 +1,13 @@
+# Changelog
+
+## [0.1.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.0...llm-v0.1.0) (2026-09-15)
+
+
+### Features
+
+* **llm:** add @galanov-and-co/llm with both vendor backends and the ceiling probes ([#395](https://github.com/galanov-and-co/gco-devkit/issues/395)) ([c032b49](https://github.com/galanov-and-co/gco-devkit/commit/c032b49432fd758e9d598ee03c2372d4c29c5d30))
+
+
+### Bug Fixes
+
+* **create-gco-app:** republish with resolvable dependency specifiers ([#69](https://github.com/galanov-and-co/gco-devkit/issues/69)) ([becd898](https://github.com/galanov-and-co/gco-devkit/commit/becd898102e0e9bb2257ac4b28acd2a57213c9bd))
