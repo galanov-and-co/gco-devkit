@@ -84,6 +84,17 @@ describe('issues set', () => {
       expect(callsTo(calls, 'addComment')).toHaveLength(1);
     });
 
+    it('says the label was removed only when it was, and says why when it was not', async () => {
+      const removed = await run(['set', ...issue, '--priority', 'P1', ...rationale]);
+      expect(removed.text).toContain('gco-portfolio#3: rationale recorded, `needs-triage` removed.');
+
+      const skipped = await run(['set', ...issue, '--priority', 'P1', ...rationale], { triageLabel: false });
+      expect(skipped.text).not.toContain('`needs-triage` removed');
+      expect(skipped.text).toContain(
+        'gco-portfolio#3: rationale recorded; galanov-and-co/gco-portfolio has no `needs-triage` label, so there was none to remove.',
+      );
+    });
+
     it('refuses without --rationale — and prints the band first, not after', async () => {
       const { code, text } = await run(['set', ...issue, '--priority', 'P1']);
       expect(code).toBe(EXIT_REFUSED);

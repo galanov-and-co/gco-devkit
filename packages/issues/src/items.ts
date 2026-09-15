@@ -446,7 +446,11 @@ export async function stampGroomed({
   });
   if (!posted.ok) return failLoud({ log: context.log, message: posted.message, item: itemText });
 
-  context.log(`${issue.label}: rationale recorded, \`${TRIAGE_LABEL}\` removed.`);
+  context.log(
+    located.triageLabelId === null
+      ? `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${TRIAGE_LABEL}\` label, so there was none to remove.`
+      : `${issue.label}: rationale recorded, \`${TRIAGE_LABEL}\` removed.`,
+  );
   return EXIT_OK;
 }
 
