@@ -11,6 +11,12 @@ import type { PromptArgs, TurnEvent } from './types.js';
  * rejected before any process spawns (RFC §20: "`resumeId` with it is
  * rejected" — bare mode has no session file to resume). Every other
  * combination dispatches straight through.
+ *
+ * Because this is a generator function, none of its body — including that
+ * rejection — runs until the caller pulls the first item (`.next()` or the
+ * first iteration of a `for await`); calling `prompt(args)` itself only
+ * constructs the generator object and returns immediately, spawning
+ * nothing yet.
  */
 export async function* prompt(args: PromptArgs): AsyncGenerator<TurnEvent> {
   if (args.resumeId && args.tooling?.builtin === false) {
