@@ -1,0 +1,96 @@
+# SCRATCH — plan step 3.2, the permission spike. DELETED BEFORE PHASE 3 IS REPORTED.
+#
+# Mints a GCO App installation token with an EXPLICIT permissions body (the raw
+# `POST /app/installations/<id>/access_tokens` API, not `actions/create-github-app-token`)
+# so the narrowing table records the API's own snake_case permission names, and so an
+# invalid name comes back as a 422 naming it rather than as a silently wider token.
+# The real reusable uses the action; this file exists only to answer "which permissions".
+
+name: P3 Permission Spike
+
+on:
+  workflow_dispatch:
+    inputs:
+      perms:
+        description: 'JSON permissions body, e.g. {"contents":"read","issues":"read"}. Empty = the installation default (every permission it carries).'
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devkit-p3-permission-spike-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  spike:
+    name: Permission spike
+    # runner-class: credential-bearing — consumes GCO_APP_PRIVATE_KEY, a write-capable
+    # organization secret. Scratch file; see the reusable for the durable statement.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.5.0
+
+      - name: Mint a narrowed installation token
+        id: mint
+        env:
+          APP_ID: ${{ vars.GCO_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.GCO_APP_PRIVATE_KEY }}
+          PERMS: ${{ inputs.perms }}
+        run: |
+          node --input-type=module -e '
+          import crypto from "node:crypto";
+          import fs from "node:fs";
+          const appId = process.env.APP_ID;
+          const pem = (process.env.APP_PRIVATE_KEY ?? "").replace(/\\n/g, "\n");
+          if (!appId || !pem) { console.log("MINT: app id or key missing"); process.exit(2); }
+          const now = Math.floor(Date.now() / 1000);
+          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+          const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iat: now - 60, exp: now + 540, iss: appId })}`;
+          const jwt = `${unsigned}.${crypto.createSign("RSA-SHA256").update(unsigned).sign(pem).toString("base64url")}`;
+          const H = (t) => ({ Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" });
+          const inst = await fetch("https://api.github.com/orgs/galanov-and-co/installation", { headers: H(jwt) }).then((r) => r.json());
+          console.log(`MINT: installation ${inst.id}, repository_selection ${inst.repository_selection}`);
+          const raw = (process.env.PERMS ?? "").trim();
+          const body = raw === "" ? {} : { permissions: JSON.parse(raw) };
+          console.log(`MINT: requested ${raw === "" ? "(installation default)" : raw}`);
+          const res = await fetch(`https://api.github.com/app/installations/${inst.id}/access_tokens`, {
+            method: "POST", headers: { ...H(jwt), "Content-Type": "application/json" }, body: JSON.stringify(body),
+          });
+          const out = await res.json();
+          if (!res.ok) { console.log(`MINT: HTTP ${res.status} — ${JSON.stringify(out)}`); process.exit(2); }
+          console.log(`MINT: granted ${JSON.stringify(out.permissions)}`);
+          console.log(`MINT: repository_selection ${out.repository_selection}`);
+          console.log("::add-mask::" + out.token);
+          fs.appendFileSync(process.env.GITHUB_ENV, `GH_TOKEN=${out.token}\n`);
+          '
+
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          touch "$NPMRC_PATH"; chmod 0600 "$NPMRC_PATH"
+          printf '\n@galanov-and-co:registry=https://npm.pkg.github.com\n' >> "$NPMRC_PATH"
+          printf '//npm.pkg.github.com/:_authToken=%s\n' "$GH_PACKAGES_TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: schema verify
+        id: verify
+        run: |
+          set +e
+          pnpm dlx @galanov-and-co/issues@1.1.0 schema verify --schema packages/issues/issue-schema.yaml
+          code=$?
+          set -e
+          echo "VERIFY EXIT: ${code}"
+          echo "exit-code=${code}" >> "$GITHUB_OUTPUT"
+          exit "$code"
