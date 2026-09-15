@@ -119,3 +119,46 @@ jobs:
           run_case invalid-name-control  '{"metadata":"read","not_a_real_permission":"read"}'
           echo "=========================================================="
           echo "ABLATION COMPLETE"
+
+      # THE DISCRIMINATOR for `drop-contents`, which exited 0. Two explanations fit that
+      # green: `contents: read` is genuinely unused, or the bot-configuration reads come
+      # back null without it and `bot_label_missing` silently stops checking. They disagree
+      # about one artifact — whether `repository.object(expression:)` returns text — so read
+      # that artifact with both tokens rather than reasoning about the exit code.
+      - name: Bot-config readability, with and without contents
+        env:
+          APP_ID: ${{ vars.GCO_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.GCO_APP_PRIVATE_KEY }}
+        run: |
+          set -u
+          Q='query { repository(owner: "galanov-and-co", name: "gco-devkit") {
+                renovate: object(expression: "HEAD:renovate.json") { ... on Blob { byteSize } }
+                releasePlease: object(expression: "HEAD:.github/release-please-config.json") { ... on Blob { byteSize } }
+              } }'
+          probe() {
+            label="$1"; perms="$2"
+            token=$(node "${RUNNER_TEMP}/mint.mjs" "$perms" 2>/dev/null) || { echo "PROBE ${label}: mint failed"; return 0; }
+            echo "::add-mask::${token}"
+            echo "PROBE ${label}:"
+            GH_TOKEN="$token" gh api graphql -f query="$Q" 2>&1 | head -c 800
+            echo
+          }
+          probe with-contents    '{"metadata":"read","contents":"read","issues":"read","organization_projects":"read","issue_fields":"read","issue_types":"read"}'
+          probe without-contents '{"metadata":"read","issues":"read","organization_projects":"read","issue_fields":"read","issue_types":"read"}'
+
+  # Is `gh` on the self-hosted fleet image? The `issues` CLI spawns the real `gh`
+  # (`packages/issues/src/gh.ts`), so this decides whether a fleet route is even available
+  # to the verify job. Measured, not inferred from the runner Dockerfile.
+  fleet-probe:
+    name: Fleet gh probe
+    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Is gh present?
+        run: |
+          echo "FLEET runner.name=${{ runner.name }} runner.environment=${{ runner.environment }}"
+          if command -v gh >/dev/null 2>&1; then
+            echo "FLEET gh PRESENT at $(command -v gh) — $(gh --version | head -1)"
+          else
+            echo "FLEET gh ABSENT"
+          fi
