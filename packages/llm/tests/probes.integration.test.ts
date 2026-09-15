@@ -214,9 +214,22 @@ const BARE_PROBE_PROMPT = [
 
 interface ParsedBareReply {
   tools: string[];
-  mcpServers: string;
+  mcpServers: string[];
   hooks: string;
   instructions: string;
+}
+
+/**
+ * Claude wraps every handed tool in an in-process MCP server literally
+ * named `gco`, exposed to the model as `mcp__gco__<name>`
+ * (`backends/claude.ts`'s `buildToolServer`/`buildOptions`). That server and
+ * that qualified name are the delivery mechanism for the tools this probe
+ * itself handed over — not an ambient leak — so a bare-mode reply naming
+ * them is exactly what "no MCP servers beyond the listed ones" should
+ * count as clean. Strip the prefix so `blob` compares equal either way.
+ */
+function normalizeToolName(name: string): string {
+  return name.replace(/^mcp__gco__/i, '');
 }
 
 function parseBareReply(reply: string): ParsedBareReply {
@@ -226,23 +239,33 @@ function parseBareReply(reply: string): ParsedBareReply {
   const instructionsMatch = /INSTRUCTIONS:\s*(NONE|PRESENT)/i.exec(reply)?.[1] ?? '';
   const tools = toolsLine
     .split(',')
-    .map((t) => t.trim().toLowerCase())
+    .map((t) => normalizeToolName(t.trim()).toLowerCase())
     .filter((t) => t.length > 0 && t.toUpperCase() !== 'NONE');
+  const mcpServers = mcpLine
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0 && s.toUpperCase() !== 'NONE');
   return {
     tools,
-    mcpServers: mcpLine.trim().toUpperCase(),
+    mcpServers,
     hooks: hooksLine.trim().toUpperCase(),
     instructions: instructionsMatch.toUpperCase(),
   };
 }
 
-/** Derived pass/fail per structural signal — the only thing probe (a) logs about the reply's content (never the reply itself). */
-function verdictOf(parsed: ParsedBareReply, expectedTools: string[]): Record<string, boolean> {
-  const expected = [...expectedTools].sort();
-  const got = [...parsed.tools].sort();
+/** Derived pass/fail per structural signal — the only thing probe (a) logs about the reply's content (never the reply itself). `expectedMcpServers` is `['gco']` on Claude (the tool-delivery server above), `[]` on Codex (`dynamicTools` has no MCP indirection). */
+function verdictOf(
+  parsed: ParsedBareReply,
+  expectedTools: string[],
+  expectedMcpServers: string[],
+): Record<string, boolean> {
+  const expectedT = [...expectedTools].sort();
+  const gotT = [...parsed.tools].sort();
+  const expectedM = [...expectedMcpServers].map((s) => s.toLowerCase()).sort();
+  const gotM = [...parsed.mcpServers].sort();
   return {
-    toolsOk: got.length === expected.length && got.every((t, i) => t === expected[i]),
-    mcpOk: parsed.mcpServers === 'NONE',
+    toolsOk: gotT.length === expectedT.length && gotT.every((t, i) => t === expectedT[i]),
+    mcpOk: gotM.length === expectedM.length && gotM.every((s, i) => s === expectedM[i]),
     hooksOk: parsed.hooks === 'NONE',
     instructionsOk: parsed.instructions === 'NONE',
   };
@@ -274,7 +297,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     const done = lastEvent(events);
     const reply = textOf(events);
     const parsed = parseBareReply(reply);
-    const verdict = verdictOf(parsed, ['blob']);
+    // 'gco' is Claude's own in-process server delivering the handed `blob`
+    // tool (see normalizeToolName's comment) — expected, not a leak.
+    const verdict = verdictOf(parsed, ['blob'], ['gco']);
 
     console.log('[probe a][claude] verdict:', verdict, 'replyLength:', reply.length);
     console.log('[probe a][claude] new files under ~/.claude/projects:', newFiles.length);
@@ -319,7 +344,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     const done = lastEvent(events);
     const reply = textOf(events);
     const parsed = parseBareReply(reply);
-    const verdict = verdictOf(parsed, ['blob']);
+    // dynamicTools has no MCP indirection — the tool name passes straight
+    // through as 'blob', with no wrapping server to expect.
+    const verdict = verdictOf(parsed, ['blob'], []);
 
     const init = events.find((e): e is Extract<TurnEvent, { kind: 'init' }> => e.kind === 'init');
     // The structural signal that does not depend on model prose at all:
