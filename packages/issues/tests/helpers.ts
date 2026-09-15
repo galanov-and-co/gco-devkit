@@ -14,6 +14,7 @@ import type { FieldValueNode, ItemNode } from '../src/board.js';
 import { poolOf, type Pool } from '../src/budgets.js';
 import { main } from '../src/cli.js';
 import type { ExitCode, GhResult, GhRunner } from '../src/gh.js';
+import type { IssueSchema } from '../src/schema/types.js';
 
 export const OWNER = 'galanov-and-co';
 export const PROJECT_ID = 'PVT_project6';
@@ -497,7 +498,11 @@ export interface Run {
 }
 
 /** Run one command line through `main` against a board. */
-export async function run(argv: readonly string[], board: Board = {}, options: { cwd?: string } = {}): Promise<Run> {
+export async function run(
+  argv: readonly string[],
+  board: Board = {},
+  options: { cwd?: string; schema?: IssueSchema } = {},
+): Promise<Run> {
   const { gh, calls } = makeGh(board);
   const lines: string[] = [];
   const code = await main({
@@ -506,6 +511,7 @@ export async function run(argv: readonly string[], board: Board = {}, options: {
     log: (line = '') => lines.push(String(line)),
     today: () => TODAY,
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.schema === undefined ? {} : { schema: options.schema }),
   });
   return { code, lines, text: lines.join('\n'), calls };
 }

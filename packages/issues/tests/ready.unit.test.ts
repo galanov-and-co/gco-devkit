@@ -4,6 +4,7 @@ import type { ItemNode } from '../src/board.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { canonicalOrder } from '../src/query.js';
 import { loadSchema } from '../src/schema/load.js';
+import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 import { PROMOTION_BATCH_SIZE, READY_ALL_DEFAULT_LIMIT } from '../src/verbs/ready.js';
 import { normaliseProjectItem } from '../src/board.js';
 import {
@@ -65,6 +66,42 @@ describe('issues ready --issue', () => {
     expect(code).toBe(EXIT_REFUSED);
     expect(text).toContain('past Ready');
     expect(mutations(calls)).toEqual([]);
+  });
+
+  describe('reads post-promotion from the schema, never from a list of names', () => {
+    // The role moves off `In Progress` and `Done` onto `Blocked`, and the two former carriers
+    // are renamed. A verb holding the names — or the old carriers — decides every case below
+    // the other way.
+    const moved = mutatedSchema((raw) => {
+      for (const option of rawStatus(raw).options) {
+        const roles = ((option['roles'] as string[] | undefined) ?? []).filter((role) => role !== 'post-promotion');
+        if (option['key'] === 'blocked') roles.push('post-promotion');
+        option['roles'] = roles;
+        if (option['key'] === 'in-progress') option['name'] = 'Doing';
+        if (option['key'] === 'done') option['name'] = 'Shipped';
+      }
+    });
+
+    it('refuses an item at the option that now carries the role', async () => {
+      const { code, text, calls } = await run(
+        ['ready', '--issue', 'gco-portfolio#3'],
+        withItems([makeNode({ fields: { status: 'Blocked', groomed: '2026-08-14' } })]),
+        { schema: moved },
+      );
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toContain('is `Blocked`, which is already past Ready');
+      expect(mutations(calls)).toEqual([]);
+    });
+
+    it.each([['Doing'], ['Shipped']])('promotes an item at %s, a renamed option that no longer carries it', async (status) => {
+      const { code, calls } = await run(
+        ['ready', '--issue', 'gco-portfolio#3'],
+        withItems([makeNode({ fields: { status, groomed: '2026-08-14' } })]),
+        { schema: moved },
+      );
+      expect(code).toBe(EXIT_OK);
+      expect(promoted(calls)).toEqual(['PVTI_item3']);
+    });
   });
 
   it('is a no-op on an item that is already Ready', async () => {
