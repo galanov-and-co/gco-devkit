@@ -63,6 +63,16 @@ async function text(file: string): Promise<string> {
 }
 
 /**
+ * A value read from parsed YAML or JSON, narrowed to a string before it is used. `String(x)`
+ * on an `unknown` stringifies a mapping to `[object Object]`, which then satisfies a
+ * `toContain` or a regex that never actually matched the value — the narrowing has to come
+ * first, and a structurally wrong value must fall to the fallback rather than to a lookalike.
+ */
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+/**
  * One `with:` value, asserted to be a string before it is read. A bare `String(x ?? '')`
  * would stringify a mapping to `[object Object]` and let a structurally wrong value satisfy
  * a regex that never matched it — the assertion has to come first.
@@ -118,6 +128,16 @@ describe('gco-issues-schema-verify — the reusable', () => {
     expect(group as string).toContain('github.ref');
     expect(group as string).toContain('inputs.mode');
     expect(group as string).toContain('inputs.apply');
+    // AND the event. On `main` a `schedule` run, a `push` run and a dispatched `apply: false`
+    // run all carry the same ref, the same mode and the same apply, so without this they
+    // share one group — and with `cancel-in-progress` live on the non-apply side, one
+    // cancels another. A cancelled daily run is a gate that silently stopped reporting.
+    // The caller keys on it too; the callee needs its own because a second caller could not
+    // be made to.
+    expect(
+      group as string,
+      'the callee concurrency group must key on github.event_name, or a push cancels the daily run on main',
+    ).toContain('github.event_name');
   });
 
   it('owns exactly one runner route, and it is the hosted one (§10)', async () => {
@@ -150,6 +170,81 @@ describe('gco-issues-schema-verify — the reusable', () => {
     // The SCHEMA is the checkout's, even though the CODE is the registry's: a push that
     // changes `issue-schema.yaml` must not be verified against the previously published copy.
     expect(body).toContain('--schema packages/issues/issue-schema.yaml');
+  });
+
+  it('pins the permission set step 3.2 measured, and gates every write on `apply`', async () => {
+    const jobs = asRecord(asRecord(await doc(REUSABLE))?.['jobs']) ?? {};
+    const steps = asRecord(jobs['verify'])?.['steps'];
+    expect(Array.isArray(steps)).toBe(true);
+    const mint = (steps as unknown[])
+      .map((step) => asRecord(step))
+      .find((step) => typeof step?.['uses'] === 'string' && String(step['uses']).includes('create-github-app-token'));
+    expect(mint, 'no create-github-app-token step — nothing mints the store credential').toBeDefined();
+
+    const granted = Object.fromEntries(
+      Object.entries(asRecord(mint?.['with']) ?? {})
+        .filter(([key]) => key.startsWith('permission-'))
+        .map(([key, value]) => [key, String(value)]),
+    );
+
+    // THE EXACT SET, not a superset. Step 3.2's whole product is this list — each name was
+    // dropped in turn against the live store and the CLI's failure recorded — so a
+    // permission added here without repeating that measurement is an unmeasured grant, and
+    // one deleted is either dead weight or an exit-2 waiting for the next run.
+    // `permission-metadata` is deliberately absent: it is auto-granted and has no input.
+    expect(Object.keys(granted).sort()).toEqual([
+      'permission-contents',
+      'permission-issue-fields',
+      'permission-issue-types',
+      'permission-issues',
+      'permission-organization-projects',
+    ]);
+
+    // `contents` and `issue_types` stay READ in BOTH modes. `contents` is only ever used to
+    // read bot configuration files — and it must stay present, because without it those reads
+    // return null, `bot_label_missing` silently stops checking, and verify reports a match it
+    // did not establish. Nothing creates an issue type.
+    expect(granted['permission-contents']).toBe('read');
+    expect(granted['permission-issue-types']).toBe('read');
+
+    // The three write-capable ones are each gated on `inputs.apply`, so a scheduled or
+    // pull-request run cannot hold a token that could write even if something later called
+    // the CLI differently. An unconditional `write` here would be invisible in every green
+    // run — which is exactly why it is asserted rather than reviewed.
+    for (const key of ['permission-issues', 'permission-issue-fields', 'permission-organization-projects']) {
+      expect(granted[key], `${key} must be gated on inputs.apply, got '${granted[key]}'`).toMatch(
+        /^\$\{\{\s*inputs\.apply\s*&&\s*'write'\s*\|\|\s*'read'\s*\}\}$/,
+      );
+    }
+  });
+
+  it('propagates the CLI exit code, and nothing swallows a red', async () => {
+    const jobs = asRecord(asRecord(await doc(REUSABLE))?.['jobs']) ?? {};
+    const job = asRecord(jobs['verify']);
+    const steps = (job?.['steps'] as unknown[]).map((step) => asRecord(step));
+
+    // Every step that runs the CLI must END by re-raising its status. `::error::` annotates a
+    // log and fails nothing at all, so a `case` without the `exit` reads exactly like a
+    // working gate while the job goes green over drift.
+    const cliSteps = steps
+      .filter((step): step is Record<string, unknown> => step !== undefined)
+      .filter((step) => asString(step['run']).includes('pnpm dlx'));
+    expect(cliSteps.length, 'no step runs the CLI — the rest of this assertion is vacuous').toBeGreaterThan(0);
+    for (const step of cliSteps) {
+      const run = asString(step['run']);
+      const name = asString(step['name'], '(unnamed)');
+      expect(run, `${name}: does not re-raise the CLI exit code`).toMatch(/\bexit "\$code"\s*$/);
+      // A `case` that annotates but never exits is the shape this guards against.
+      expect(run, `${name}: annotates without exiting`).toContain('code=$?');
+    }
+
+    // `continue-on-error` anywhere on this job turns every red above into a green job.
+    expect(job).not.toHaveProperty('continue-on-error');
+    for (const step of steps) {
+      expect(step, `step '${asString(step?.['name'], '?')}' sets continue-on-error`).not.toHaveProperty(
+        'continue-on-error',
+      );
+    }
   });
 });
 
@@ -195,6 +290,53 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     const version = asRecord(job?.['with'])?.['version'];
     expect(typeof version).toBe('string');
     expect(version as string).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('keeps that pin VISIBLE to Renovate (`portfolio/rules/devops/cicd.md` §5)', async () => {
+    // A pinned literal nothing tracks is a pin that rots. Renovate's built-in
+    // `github-actions` manager reads `uses:` refs and NOT a reusable workflow's `with:`
+    // inputs, so this pin needs the custom manager in `configs/renovate/default.json` — and
+    // the manager is a regex against a path and a spelling, either of which an innocuous
+    // edit on either side can break silently. This test is what tells you it broke.
+    const renovate = JSON.parse(
+      await readFile(path.join(DEVKIT_ROOT, 'configs', 'renovate', 'default.json'), 'utf8'),
+    ) as { customManagers?: unknown };
+    const managers = Array.isArray(renovate.customManagers) ? renovate.customManagers : [];
+    const manager = managers
+      .map((entry) => asRecord(entry))
+      .find((entry) => asString(entry?.['depNameTemplate']) === '@galanov-and-co/issues');
+    expect(manager, 'no Renovate custom manager claims `@galanov-and-co/issues`').toBeDefined();
+
+    // The package lives on GitHub Packages; npm's public registry has no such name, and a
+    // manager pointed at the default registry reports nothing rather than failing loudly.
+    expect(manager?.['datasourceTemplate']).toBe('npm');
+    expect(manager?.['registryUrlTemplate']).toBe('https://npm.pkg.github.com');
+
+    // The manager's own `fileMatch` must still select the caller. Renovate anchors these on
+    // the repository-relative path, so this is evaluated the same way Renovate evaluates it.
+    const callerPath = `.github/workflows/${CALLER}`;
+    const fileMatch = (manager?.['fileMatch'] as string[] | undefined) ?? [];
+    expect(
+      fileMatch.some((pattern) => new RegExp(pattern).test(callerPath)),
+      `no fileMatch pattern selects ${callerPath}; Renovate would never open the file`,
+    ).toBe(true);
+
+    // And the `matchStrings` must still CAPTURE the version the caller actually carries. This
+    // is the half that a comment cannot keep true: reword the caller's `version: "1.1.0"`
+    // line and the regex matches nothing while every other test stays green.
+    const job = asRecord(
+      asRecord(asRecord(await doc(CALLER))?.['jobs'])?.['issues-schema-verify'],
+    );
+    const version = asString(asRecord(job?.['with'])?.['version']);
+    const body = await text(CALLER);
+    const matchStrings = (manager?.['matchStrings'] as string[] | undefined) ?? [];
+    const captured = matchStrings.flatMap((pattern) =>
+      [...body.matchAll(new RegExp(pattern, 'g'))].map((m) => m.groups?.['currentValue']),
+    );
+    expect(
+      captured,
+      `Renovate captures ${JSON.stringify(captured)} from the caller, but the pin is ${version}`,
+    ).toContain(version);
   });
 
   it('passes `pending` on pull_request ALONE — strict everywhere else (D17)', async () => {

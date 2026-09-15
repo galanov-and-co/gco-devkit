@@ -100,15 +100,29 @@ on:
 permissions:
   contents: read
 
-# `devkit/rules/reusable-workflows.md` §8. Keyed on the caller's ref AND on both inputs:
-# one caller can invoke this workflow more than once in a run (a scheduled strict run and a
-# dispatched apply run share `github.ref` when both are on `main`), and inside a called
-# workflow `github.ref` resolves to the CALLER's ref, identical across such invocations.
+# `portfolio/rules/secrets.md` §4 — the registry credential is mapped ONCE, at workflow level,
+# as `GH_PACKAGES_TOKEN`, and the auth step below writes the credential from that environment
+# variable. Workflow-level `env:` is the one block that can read the `secrets` context and
+# still be in scope for every step (and for a composite action, which cannot read `secrets` at
+# all), which is why §4 puts the mapping here rather than on the step that happens to need it
+# today. The OTHER credential — the App private key — is deliberately NOT mapped here: it is
+# consumed by the token-minting action's own `private-key:` input and must not be exported
+# into the environment of every `run:` block in the job.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+
+# `devkit/rules/reusable-workflows.md` §8. Keyed on the caller's ref, on the EVENT, and on
+# both inputs. Inside a called workflow `github.ref` resolves to the CALLER's ref, so on
+# `main` a scheduled run, a push run and a dispatched `apply: false` run are all
+# `refs/heads/main` with the same mode and the same apply — one group, and with
+# `cancel-in-progress` live on the non-apply side, one cancels another. A cancelled daily run
+# is a gate that stopped reporting without going red, so the event is part of the key.
 # `cancel-in-progress` is FALSE when applying — `schema apply --apply` creates real objects
 # on the store, so a cancelled run would leave durable half-finished state, exactly the
 # reason `gco-publish-npm.yml` refuses to cancel.
 concurrency:
-  group: gco-issues-schema-verify-${{ github.ref }}-${{ inputs.mode }}-${{ inputs.apply }}
+  group: >-
+    gco-issues-schema-verify-${{ github.ref }}-${{ github.event_name }}-${{ inputs.mode }}-${{ inputs.apply }}
   cancel-in-progress: ${{ !inputs.apply }}
 
 jobs:
@@ -169,10 +183,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # `pending` reads the BASE ref's schema with `git show`, so the base commit has to
-          # be in the clone. A `pull_request` checkout is the merge ref at depth 1 and carries
-          # no `origin/<base>` at all.
-          fetch-depth: ${{ (inputs.mode == 'pending' && 0) || 1 }}
+          # A SHALLOW CHECKOUT IS ENOUGH, AND `pending` DOES NOT NEED A DEEPER ONE. The base
+          # commit is supplied by the explicit `git fetch` in the verify step below, which
+          # creates `refs/remotes/origin/<base>` for `git show <ref>:./issue-schema.yaml` to
+          # read; nothing here walks history, so there is no depth to buy.
+          #
+          # This used to be an expression of the form `(inputs.mode == 'pending' && 0) || 1`,
+          # which is DEAD: in a GitHub expression `0` is FALSY, so `true && 0` yields `0`,
+          # and `0 || 1` then falls
+          # through to `1`. It resolved to `1` in every mode — `pending` runs logged
+          # `fetch-depth: 1` (runs 35003499814 and 35003402306) — and the conditional only
+          # looked like it was doing something. Same falsy trap as
+          # `devkit/rules/reusable-workflows.md` §11's cache expression.
+          fetch-depth: 1
 
       - uses: pnpm/action-setup@v6
 
@@ -190,8 +213,8 @@ jobs:
       # process below it resolve it regardless of `$HOME`
       # (`devkit/how-to/read-github-packages-in-ci.md`).
       - name: Authenticate to GitHub Packages (npm)
-        env:
-          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        # No step-level `env:` — `GH_PACKAGES_TOKEN` is mapped once at workflow level per
+        # `portfolio/rules/secrets.md` §4, and is in scope here.
         run: |
           if [ -z "${GH_PACKAGES_TOKEN:-}" ]; then
             echo "::warning::PACKAGES_READ_TOKEN is empty — @galanov-and-co/issues cannot be installed. Expect a 401 from npm.pkg.github.com on the next step."
@@ -294,4 +317,40 @@ jobs:
           code=$?
           set -e
           echo "schema apply exit=${code}"
+          # The same three-way contract the verify step reads, and for the same reason: an
+          # apply that ran but left findings it cannot close is a DIFFERENT outcome from an
+          # apply that never reached the store, and an operator who dispatched this needs to
+          # know which one they got before they decide what to do next.
+          case "$code" in
+            0) echo "::notice::Apply finished; every additive finding is closed." ;;
+            1) echo "::error::Apply ran but left findings it does not close — a rename, a deletion or a reorder is never applied automatically. Reconcile those by hand." ;;
+            2) echo "::error::schema apply could not run, or a creation failed. Nothing here says the store is correct." ;;
+            *) echo "::error::schema apply exited ${code}, which is outside its documented contract." ;;
+          esac
+          exit "$code"
+
+      # READ BACK WHAT APPLY WROTE. Without this a dispatched apply reports on its own
+      # creations and nothing re-establishes the invariant the gate exists for: the verify
+      # step above is skipped on an apply run, so the last word on the store would be the
+      # word of the process that just mutated it. `success()` keeps it from running after a
+      # failed apply, where the interesting evidence is the apply's own error.
+      - name: schema verify (read back what apply wrote)
+        if: ${{ inputs.apply && success() }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -u
+          echo "Re-verifying after apply: issues schema verify  (@galanov-and-co/issues@${VERSION})"
+          set +e
+          pnpm dlx "@galanov-and-co/issues@${VERSION}" schema verify --schema packages/issues/issue-schema.yaml
+          code=$?
+          set -e
+          echo "schema verify (post-apply) exit=${code}"
+          case "$code" in
+            0) echo "::notice::The store is what the schema declares, read back after the apply." ;;
+            1) echo "::error::Drift REMAINS after apply — see the findings above; each names both sides. These are the non-additive ones apply never closes." ;;
+            2) echo "::error::The post-apply schema verify could not run. This is NOT a drift result, and the apply's effect is unverified." ;;
+            *) echo "::error::schema verify exited ${code}, which is outside its documented contract." ;;
+          esac
           exit "$code"
