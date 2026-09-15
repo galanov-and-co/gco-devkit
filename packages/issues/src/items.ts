@@ -20,7 +20,8 @@ import {
   type ScanSelection,
 } from './board.js';
 import { SCAN_FLOOR_POINTS } from './budgets.js';
-import { RATIONALE_MARKER, TRIAGE_LABEL } from './constants.js';
+import { RATIONALE_MARKER } from './constants.js';
+import { fieldName, triageLabel } from './schema/vocabulary.js';
 import {
   ensureResolved,
   failLoud,
@@ -137,7 +138,7 @@ export async function fetchProjectItem({
       owner: issue.owner,
       repo: issue.repo,
       number: issue.number,
-      ...(withTriageLabel ? { label: TRIAGE_LABEL } : {}),
+      ...(withTriageLabel ? { label: triageLabel(context.schema) } : {}),
       extra: context.resolver.selection(),
     }),
   });
@@ -400,7 +401,7 @@ async function removeTriageLabel({
     return {
       ok: false,
       message: [
-        `issues: could not remove the \`${TRIAGE_LABEL}\` label.`,
+        `issues: could not remove the \`${triageLabel(context.schema)}\` label.`,
         ...answered.cause,
       ],
     };
@@ -431,18 +432,20 @@ export async function stampGroomed({
   const stamped = await setField({
     context,
     itemId: String(located.item.id),
-    field: 'Groomed',
+    field: fieldName(context.schema, 'groomed'),
     date: context.today(),
   });
   if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText, written });
-  context.log(`${issue.label}: Groomed = ${context.today()}`);
-  written.push(`${issue.label}: Groomed = ${context.today()}`);
+  const groomed = fieldName(context.schema, 'groomed');
+  const triage = triageLabel(context.schema);
+  context.log(`${issue.label}: ${groomed} = ${context.today()}`);
+  written.push(`${issue.label}: ${groomed} = ${context.today()}`);
 
   const unlabelled = await removeTriageLabel({ context, located });
   if (!unlabelled.ok) {
     return failLoud({ log: context.log, message: unlabelled.message, item: itemText, written });
   }
-  if (located.triageLabelId !== null) written.push(`${issue.label}: \`${TRIAGE_LABEL}\` removed`);
+  if (located.triageLabelId !== null) written.push(`${issue.label}: \`${triage}\` removed`);
 
   const posted = await postComment({
     context,
@@ -454,8 +457,8 @@ export async function stampGroomed({
 
   context.log(
     located.triageLabelId === null
-      ? `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${TRIAGE_LABEL}\` label, so there was none to remove.`
-      : `${issue.label}: rationale recorded, \`${TRIAGE_LABEL}\` removed.`,
+      ? `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${triage}\` label, so there was none to remove.`
+      : `${issue.label}: rationale recorded, \`${triage}\` removed.`,
   );
   return EXIT_OK;
 }
@@ -547,7 +550,7 @@ export async function printBand({
   exclude: string | undefined;
 }): Promise<void> {
   const occupants = items.filter(
-    (item) => readItemField(item, 'Priority') === band && item.id !== exclude,
+    (item) => readItemField(item, fieldName(context.schema, 'priority')) === band && item.id !== exclude,
   );
   context.log('');
   context.log(`${band} — the band you are ranking into. No cap is enforced and none exists.`);

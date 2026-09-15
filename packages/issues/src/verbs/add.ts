@@ -4,6 +4,7 @@ import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { fetchProjectItem, setField } from '../items.js';
 import { buildAddItemMutation } from '../mutations.js';
+import { fieldName, statusPick } from '../schema/vocabulary.js';
 
 /**
  * Put one issue on the board at `Inbox`, or seed `Inbox` on a board item carrying no status,
@@ -29,20 +30,22 @@ export async function admit({
    */
   written?: string[];
 }): Promise<ExitCode> {
-  const { log } = context;
+  const { log, schema } = context;
+  const statusField = fieldName(schema, 'status');
+  const entry = statusPick(schema, { role: 'entry-state' }).name;
 
   if (existing !== null) {
-    const priorStatus = String(readItemField(existing, 'Status') ?? '');
+    const priorStatus = String(readItemField(existing, statusField) ?? '');
     if (priorStatus.length > 0) {
-      log(`${issue.label} is already on the board at Status=${priorStatus}.`);
+      log(`${issue.label} is already on the board at ${statusField}=${priorStatus}.`);
       return EXIT_OK;
     }
     // On the board carrying no status at all — the state an auto-add workflow produces and no
     // view can see. Seed it without adding it a second time.
-    const seeded = await setField({ context, itemId: String(existing.id), field: 'Status', value: 'Inbox' });
+    const seeded = await setField({ context, itemId: String(existing.id), field: statusField, value: entry });
     if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
-    log(`${issue.label} was on the board with no Status; seeded Inbox. It is ungroomed.`);
-    written.push(`${issue.label}: Status = Inbox`);
+    log(`${issue.label} was on the board with no ${statusField}; seeded ${entry}. It is ungroomed.`);
+    written.push(`${issue.label}: ${statusField} = ${entry}`);
     return EXIT_OK;
   }
 
@@ -70,7 +73,7 @@ export async function admit({
       log,
       message: [
         `issues add: ${issue.label} was sent to the project, but the API returned no item id,`,
-        '  so its Status could not be seeded. Set it by hand.',
+        `  so its ${statusField} could not be seeded. Set it by hand.`,
         ...added.cause,
       ],
       item: itemText,
@@ -78,11 +81,11 @@ export async function admit({
     });
   }
 
-  const seeded = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
+  const seeded = await setField({ context, itemId, field: statusField, value: entry });
   if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
-  written.push(`${issue.label}: Status = Inbox`);
+  written.push(`${issue.label}: ${statusField} = ${entry}`);
 
-  log(`${issue.label}: added at Status=Inbox. It is ungroomed until Groomed is stamped.`);
+  log(`${issue.label}: added at ${statusField}=${entry}. It is ungroomed until ${fieldName(schema, 'groomed')} is stamped.`);
   return EXIT_OK;
 }
 

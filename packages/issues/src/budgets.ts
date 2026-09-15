@@ -77,7 +77,11 @@ function budget(
  * - `add` — the item read (or it and the pull-request probe), the add, and the `Status` seed.
  * - `link` — the one query that reads both ends, their board membership and the resolver;
  *   an add and a seed for each end that is off the board; `addSubIssue`.
+ * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
+ *   (search answers at most 1 000 results, 100 a page), never both.
  * - `install-scripts` — no `gh` call at all.
+ * - `schema` — the organization read, the project read, the repositories read and the Renovate
+ *   presets read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations.
  */
 export const BUDGETS = {
   capture: budget({ graphql: 5, search: 1 }),
@@ -89,7 +93,9 @@ export const BUDGETS = {
   log: budget({ graphql: 2 }),
   add: budget({ graphql: 3 }),
   link: budget({ graphql: 6 }),
+  list: budget({ search: 10 }, { scanPages: true }),
   'install-scripts': budget({}),
+  schema: budget({ graphql: 4 }, { perBatch: true }),
 } as const satisfies Record<string, VerbBudget>;
 
 export type BudgetedVerb = keyof typeof BUDGETS;

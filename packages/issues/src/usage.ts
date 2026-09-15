@@ -1,10 +1,13 @@
 // The verb surface: which verbs exist, which flags each accepts, and the usage text.
 
+import { choiceList, fieldOptions } from './schema/vocabulary.js';
+import type { IssueSchema } from './schema/types.js';
+
 /**
  * The ITEM VERBS — the commands a person or an agent runs against work items, and exactly
  * the set a consumer repository carries as `issues:*` scripts (plan.md, The Command
  * Surface). `install-scripts` writes one script per entry; `create-gco-app` generates its
- * template block from this list. `list` joins it in Phase 2.
+ * template block from this list. `list` joined it in Phase 2, as the tenth.
  */
 export const ITEM_VERBS = [
   'capture',
@@ -16,12 +19,20 @@ export const ITEM_VERBS = [
   'log',
   'add',
   'link',
+  'list',
 ] as const;
 
 export type ItemVerb = (typeof ITEM_VERBS)[number];
 
+/**
+ * The verbs that WRITE to the store — what a schema's `written_by`, `applied_by` and
+ * `removed_by` may name. `list` only reads, and the maintenance verbs write the schema's
+ * objects or a `package.json`, never an issue's value, so none of them is a writer.
+ */
+export const WRITER_VERBS = ['capture', 'set', 'park', 'reject', 'ready', 'start', 'log', 'add', 'link'] as const satisfies readonly ItemVerb[];
+
 /** Maintenance verbs: invoked as `pnpm exec issues …`, never given a script. */
-export const MAINTENANCE_VERBS = ['install-scripts'] as const;
+export const MAINTENANCE_VERBS = ['install-scripts', 'schema'] as const;
 
 export type Verb = ItemVerb | (typeof MAINTENANCE_VERBS)[number];
 
@@ -39,7 +50,9 @@ export const VERB_FLAGS: Record<Verb, readonly string[]> = {
   log: ['issue', 'message'],
   add: ['issue'],
   link: ['issue', 'parent'],
+  list: ['role', 'not', 'limit'],
   'install-scripts': ['check'],
+  schema: ['schema', 'pending', 'apply'],
 };
 
 /**
@@ -74,22 +87,34 @@ export function removedFlagAdvice(strays: readonly string[]): string[] {
   ];
 }
 
-export const USAGE = [
-  'Usage: issues <verb> [options] [--verbose]',
-  '',
-  '  capture          --repo <name> --title <t> [--body <b>] [--type Task|Bug|Feature] [--force]',
-  '                   [--priority P0..P3 --incident]',
-  '  set              --issue <ref> [--priority P0..P3 --rationale <r>] [--effort XS|S|M|L]',
-  '  park             --issue <ref> --rationale <r>',
-  '  reject           --issue <ref> --rationale <r>',
-  '  ready            --issue <ref> | --all [--limit N]',
-  '  start            --issue <ref>',
-  '  log              --issue <ref> --message <m>',
-  '  add              --issue <ref>',
-  '  link             --issue <ref> --parent <ref>',
-  '  install-scripts  [--check]',
-  '',
-  '  <ref> is owner/repo#N, repo#N, or an issue URL.',
-  '  --verbose prints the GraphQL points the run spent and what is left this hour.',
-  '  Exit codes: 0 did it · 1 refused · 2 could not run.',
-].join('\n');
+/**
+ * The usage text, with every value list rendered from the loaded schema — a display rename is
+ * a schema edit, never a change here (D14).
+ */
+export function usage(schema: IssueSchema): string {
+  const types = choiceList(schema.issueTypes);
+  const priority = choiceList(fieldOptions(schema, 'priority'));
+  const effort = choiceList(fieldOptions(schema, 'effort'));
+  return [
+    'Usage: issues <verb> [options] [--verbose]',
+    '',
+    `  capture          --repo <name> --title <t> [--body <b>] [--type ${types}] [--force]`,
+    `                   [--priority ${priority} --incident]`,
+    `  set              --issue <ref> [--priority ${priority} --rationale <r>] [--effort ${effort}]`,
+    '  park             --issue <ref> --rationale <r>',
+    '  reject           --issue <ref> --rationale <r>',
+    '  ready            --issue <ref> | --all [--limit N]',
+    '  start            --issue <ref>',
+    '  log              --issue <ref> --message <m>',
+    '  add              --issue <ref>',
+    '  link             --issue <ref> --parent <ref>',
+    '  list             --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]',
+    '  install-scripts  [--check]',
+    '  schema verify    [--schema <path>] [--pending <base-ref>]',
+    '  schema apply     [--schema <path>] [--apply]',
+    '',
+    '  <ref> is owner/repo#N, repo#N, or an issue URL.',
+    '  --verbose prints the GraphQL points the run spent and what is left this hour.',
+    '  Exit codes: 0 did it · 1 refused · 2 could not run.',
+  ].join('\n');
+}

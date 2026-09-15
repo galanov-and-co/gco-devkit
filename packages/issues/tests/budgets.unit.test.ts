@@ -11,8 +11,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ItemNode } from '../src/board.js';
 import { allowance, BUDGETS, CostLedger, MEASUREMENTS, poolOf, POOLS, type BudgetedVerb } from '../src/budgets.js';
-import { EXIT_OK } from '../src/gh.js';
-import { decode, issueNode, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
+import { createVerbContext } from '../src/context.js';
+import { EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
+import { query } from '../src/query.js';
+import { decode, issueNode, makeGh, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
+import { cleanStore, runSchema } from './schema-double.js';
+import { mutatedSchema } from './schema-fixtures.js';
 
 /** Every pool a run exceeded its declared ceiling in, as readable lines. */
 function overBudget({
@@ -114,6 +118,18 @@ const CASES: Case[] = [
     expected: { graphql: 6 },
   },
   {
+    verb: 'list',
+    argv: ['list', '--role', 'startable', '--not', 'human-gated', '--limit', '500'],
+    board: {
+      scan: (call) => {
+        const nodes = groomed(150, { Status: 'Ready' });
+        return call.query.includes('after:') ? scanPage(nodes.slice(100)) : scanPage(nodes.slice(0, 100), 'C1');
+      },
+    },
+    boardPages: 2,
+    expected: { graphql: 2 },
+  },
+  {
     verb: 'log',
     argv: ['log', '--issue', 'gco-portfolio#3', '--message', 'Phase 1/2'],
     board: {},
@@ -160,6 +176,46 @@ describe('the call budget', () => {
     expect(overBudget({ verb: 'install-scripts', calls })).toEqual([]);
     expect(calls).toEqual([]);
     expect(readFileSync(path.join(sandbox, 'package.json'), 'utf8')).toContain('issues:capture');
+  });
+
+  it('schema apply --apply stays inside its budget: four reads and ⌈N/50⌉ creations', async () => {
+    const store = cleanStore();
+    store.repositories = Array.from({ length: 24 }, (_, index) => ({
+      name: `repo-${index}`,
+      labels: [],
+      files: { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"] }' },
+    }));
+    store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["bot"] }';
+    const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
+    // Every creation landed; the preset's `bot` label was reported from the pre-apply read, and
+    // a reported finding is never a clean exit.
+    expect(code).toBe(EXIT_REFUSED);
+    expect(overBudget({ verb: 'schema', calls, batches: 3 })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(7);
+    expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
+  });
+
+  it('list on the search read stays inside its search budget and spends no graphql call', async () => {
+    const schema = mutatedSchema((raw) => {
+      raw.fields.find((field) => field['key'] === 'start-date')!['roles'] = ['human-gated'];
+    });
+    const pages = Array.from({ length: 10 }, (_, page) => page);
+    const { gh, calls } = makeGh({
+      fail: (call) => {
+        if (!call.query.includes('search(')) return undefined;
+        const page = call.variables['after'] === undefined ? 0 : Number(call.variables['after']);
+        const nodes = Array.from({ length: 100 }, (_, index) => ({ __typename: 'Issue', number: page * 100 + index + 1, title: 't', url: 'u', repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } }));
+        const next = page + 1 < pages.length ? String(page + 1) : null;
+        return { code: 0, stdout: JSON.stringify({ data: { search: { issueCount: 1_000, pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes }, rateLimit: { cost: 1, remaining: 4_000 } } }) };
+      },
+    });
+    const context = createVerbContext({ gh, schema, log: () => undefined });
+    // An unsorted query: `list` sorts canonically, which reads the board, so the search path is `query()` itself.
+    const selected = await query({ context, role: 'human-gated' });
+    expect(selected.ok && selected.read).toBe('search');
+    expect(overBudget({ verb: 'list', calls })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'search')).toHaveLength(10);
+    expect(calls.filter((call) => call.pool !== 'search')).toEqual([]);
   });
 
   it('fails on excess — one call over the ceiling is named', async () => {

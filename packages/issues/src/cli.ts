@@ -7,15 +7,19 @@ import { fileURLToPath } from 'node:url';
 
 import { flagEnabled, parseArgs } from './args.js';
 import { createVerbContext, refuse, type VerbContext, type VerbContextOptions } from './context.js';
-import { EXIT_OK, type ExitCode } from './gh.js';
-import { GLOBAL_FLAGS, removedFlagAdvice, USAGE, VERB_FLAGS, type Verb } from './usage.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from './gh.js';
+import { loadSchema, SchemaError } from './schema/load.js';
+import type { IssueSchema } from './schema/types.js';
+import { GLOBAL_FLAGS, removedFlagAdvice, usage, VERB_FLAGS, type Verb } from './usage.js';
 import { add } from './verbs/add.js';
 import { capture } from './verbs/capture.js';
 import { park, reject } from './verbs/groom.js';
 import { installScripts } from './verbs/install-scripts.js';
 import { link } from './verbs/link.js';
+import { list } from './verbs/list.js';
 import { log as logVerb } from './verbs/log.js';
 import { ready } from './verbs/ready.js';
+import { schema } from './verbs/schema.js';
 import { set } from './verbs/set.js';
 import { start } from './verbs/start.js';
 
@@ -29,7 +33,9 @@ export const VERBS: Record<Verb, (context: VerbContext) => Promise<ExitCode>> = 
   log: logVerb,
   add,
   link,
+  list,
   'install-scripts': installScripts,
+  schema,
 };
 
 /** `main`'s options: a command line, plus anything `createVerbContext` accepts except flags. */
@@ -54,21 +60,35 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
 
   const { verb, flags, unknown } = parseArgs(argv);
 
+  // The schema first: the usage text renders its value lists from it, and no verb can act on
+  // a vocabulary it cannot read.
+  let schema: IssueSchema;
+  try {
+    schema = rest.schema ?? loadSchema();
+  } catch (error) {
+    if (!(error instanceof SchemaError)) throw error;
+    log(error.message);
+    return EXIT_CANNOT_RUN;
+  }
+  const usageText = usage(schema);
+
   if (flags['help'] !== undefined && flagEnabled(flags['help']) && (verb.length === 0 || isVerb(verb))) {
-    log(USAGE);
+    log(usageText);
     return EXIT_OK;
   }
 
   if (!isVerb(verb)) {
     return refuse({
       log,
-      lines: [verb.length === 0 ? 'issues: no verb given.' : `issues: unknown verb \`${verb}\`.`, USAGE],
+      lines: [verb.length === 0 ? 'issues: no verb given.' : `issues: unknown verb \`${verb}\`.`, usageText],
     });
   }
 
+  // `schema` alone takes positional words — its subcommand — and refuses strays itself.
+  const positionals = verb === 'schema' ? unknown : [];
   const allowed: readonly string[] = [...VERB_FLAGS[verb], ...GLOBAL_FLAGS];
   const strays = [
-    ...unknown,
+    ...(verb === 'schema' ? [] : unknown),
     ...Object.keys(flags)
       .filter((flag) => !allowed.includes(flag))
       .map((flag) => `--${flag}`),
@@ -76,11 +96,11 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
   if (strays.length > 0) {
     return refuse({
       log,
-      lines: [`issues ${verb}: unrecognised argument(s): ${strays.join(' ')}`, ...removedFlagAdvice(strays), USAGE],
+      lines: [`issues ${verb}: unrecognised argument(s): ${strays.join(' ')}`, ...removedFlagAdvice(strays), usageText],
     });
   }
 
-  const context = createVerbContext({ ...rest, log, flags });
+  const context = createVerbContext({ ...rest, schema, log, flags, positionals });
   const code = await VERBS[verb](context);
   if (flags['verbose'] !== undefined && flagEnabled(flags['verbose'])) {
     for (const line of context.ledger.summary()) log(line);

@@ -2,6 +2,7 @@ import { parseIssueRef, type IssueRef } from '../args.js';
 import { failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, setField, stampGroomed } from '../items.js';
+import { fieldName, statusPick } from '../schema/vocabulary.js';
 import { buildCloseNotPlannedMutation } from '../mutations.js';
 
 type Prepared =
@@ -75,14 +76,14 @@ export async function park(context: VerbContext): Promise<ExitCode> {
   const parked = await setField({
     context,
     itemId: String(located.item.id),
-    field: 'Status',
-    value: 'Watch',
+    field: fieldName(context.schema, 'status'),
+    value: statusPick(context.schema, { writtenBy: 'park' }).name,
   });
   if (!parked.ok) {
     return failLoud({ log: context.log, message: parked.message, item: prepared.itemText, written });
   }
 
-  context.log(`${prepared.issue.label}: Status = Watch`);
+  context.log(`${prepared.issue.label}: ${fieldName(context.schema, 'status')} = ${statusPick(context.schema, { writtenBy: 'park' }).name}`);
   return EXIT_OK;
 }
 

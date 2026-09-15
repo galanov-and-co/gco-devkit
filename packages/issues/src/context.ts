@@ -15,14 +15,22 @@ import {
   type GhRunner,
 } from './gh.js';
 import { RATE_LIMIT_SELECTION } from './board.js';
-import { OWNER, PROJECT_NUMBER } from './constants.js';
+import { runGit, type GitRunner } from './git.js';
 import { Resolver } from './resolve.js';
+import { loadSchema } from './schema/load.js';
+import type { IssueSchema } from './schema/types.js';
 
 export type Logger = (line?: string) => void;
 
 export interface VerbContext {
   flags: Flags;
+  /** Positional words after the verb — `schema`'s subcommand. Every other verb refuses them. */
+  positionals: string[];
+  /** The issue schema every vocabulary is read from; the organization and project come from it. */
+  schema: IssueSchema;
   gh: GhRunner;
+  /** The `git` runner `schema verify --pending` reads the base ref's schema with. */
+  git: GitRunner;
   log: Logger;
   owner: string;
   projectNumber: number;
@@ -38,11 +46,13 @@ export interface VerbContext {
 export interface VerbContextOptions {
   /** The verb's flags — `parseArgs(argv).flags`, or built directly. */
   flags?: Flags;
+  positionals?: string[];
+  /** The schema. Defaults to `loadSchema()` — the bundled `issue-schema.yaml`. */
+  schema?: IssueSchema;
   /** The `gh` runner. Defaults to spawning the real `gh`. */
   gh?: GhRunner;
+  git?: GitRunner;
   log?: Logger;
-  owner?: string;
-  projectNumber?: number;
   today?: () => string;
   cwd?: string;
 }
@@ -53,13 +63,21 @@ export interface VerbContextOptions {
  * Every verb is `(context) => Promise<ExitCode>`. The resolver and the cost ledger are
  * created fresh here, one per context: resolution is once per context, and the ledger is the
  * spend of the calls made through it, readable afterwards (`context.ledger`).
+ *
+ * The organization and the project number are the SCHEMA's, not constants. Loading the
+ * bundled schema throws `SchemaError` when it is invalid — a context built on a vocabulary
+ * that did not load would act on nothing.
  */
 export function createVerbContext(options: VerbContextOptions = {}): VerbContext {
-  const owner = options.owner ?? OWNER;
-  const projectNumber = options.projectNumber ?? PROJECT_NUMBER;
+  const schema = options.schema ?? loadSchema();
+  const owner = schema.organization;
+  const projectNumber = schema.project.number;
   return {
     flags: options.flags ?? {},
+    positionals: options.positionals ?? [],
+    schema,
     gh: options.gh ?? runGh,
+    git: options.git ?? runGit,
     log: options.log ?? ((line = '') => console.log(line)),
     owner,
     projectNumber,
@@ -186,36 +204,64 @@ export async function ensureResolved(
 }
 
 /**
+ * The two footers `failLoud` can print, keyed by what `item` holds. `item` names the caller's
+ * work in full so the human can finish it by hand — an issue's text, or an apply plan's
+ * creations — and the wording must fit which one it is.
+ */
+const FAIL_LOUD_FOOTERS = {
+  item: {
+    none: ['Nothing was written, and nothing was saved locally. The item text follows so you', 'can file it by hand:'],
+    partialIntro: 'Some of this WAS written, and nothing was saved locally:',
+    partialOutro: [
+      'Do not file or capture this item again — that duplicates what landed above. Finish',
+      'only what is missing. The item text follows for reference:',
+    ],
+  },
+  creation: {
+    none: ['Nothing was created, and nothing was saved locally. The creations below did not land —', 'make them by hand:'],
+    partialIntro: 'Some of this WAS written, and nothing was saved locally:',
+    partialOutro: [
+      'Do not repeat what already landed above — that duplicates it. Finish only what is',
+      'missing. The creations below follow for reference:',
+    ],
+  },
+} as const;
+
+/**
  * The fail-loud contract: say what could not be done, then echo the item text in full so
- * the human can file it by hand. NOTHING is written to disk on this path — a local fallback
+ * the human can finish it by hand. NOTHING is written to disk on this path — a local fallback
  * is how a second backlog gets recreated.
  *
  * `written` names the writes that LANDED before the failure, one line each. A site that has
  * written anything must pass them: "nothing was written, file it by hand" after `capture` has
  * created the issue is an instruction to file it twice. With `written` empty the footer is the
  * original one, because there it is true.
+ *
+ * `subject` picks the footer's wording: `'item'` (default) for an issue's text, `'creation'`
+ * for `schema apply`'s labels and fields, which are made by hand, not filed or captured.
  */
 export function failLoud({
   log,
   message,
   item,
   written = [],
+  subject = 'item',
 }: {
   log: Logger;
   message: readonly string[];
   item: readonly string[];
   written?: readonly string[];
+  subject?: keyof typeof FAIL_LOUD_FOOTERS;
 }): ExitCode {
   for (const line of message) log(line);
   log('');
+  const footer = FAIL_LOUD_FOOTERS[subject];
   if (written.length === 0) {
-    log('Nothing was written, and nothing was saved locally. The item text follows so you');
-    log('can file it by hand:');
+    for (const line of footer.none) log(line);
   } else {
-    log('Some of this WAS written, and nothing was saved locally:');
+    log(footer.partialIntro);
     for (const line of written) log(`  - ${line}`);
-    log('Do not file or capture this item again — that duplicates what landed above. Finish');
-    log('only what is missing. The item text follows for reference:');
+    for (const line of footer.partialOutro) log(line);
   }
   log('');
   for (const line of item) log(`  ${line}`);

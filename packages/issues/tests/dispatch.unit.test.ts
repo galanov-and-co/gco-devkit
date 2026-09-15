@@ -6,8 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { runCli } from '../src/cli.js';
-import { ITEM_VERBS, USAGE } from '../src/usage.js';
+import { loadSchema } from '../src/schema/load.js';
+import { ITEM_VERBS, usage } from '../src/usage.js';
+
+const USAGE = usage(loadSchema());
 import { makeGh, makeNode, run, UNAUTHENTICATED, walk } from './helpers.js';
+import { mutatedSchema } from './schema-fixtures.js';
 
 let sandbox: string;
 
@@ -39,6 +43,42 @@ describe('dispatch', () => {
     expect(code).toBe(EXIT_OK);
     expect(text).toBe(USAGE);
     expect(calls).toEqual([]);
+  });
+
+  describe('renders every value list from the schema, so a display rename needs no code diff (D14)', () => {
+    const renamed = mutatedSchema((raw) => {
+      const option = (field: string, key: string): Record<string, unknown> =>
+        raw.fields.find((entry) => entry['key'] === field)!.options!.find((entry) => entry['key'] === key)!;
+      option('priority', 'p0')['name'] = 'Critical';
+      option('effort', 'xs')['name'] = 'Tiny';
+      raw.issue_types.find((type) => type['key'] === 'task')!['name'] = 'Chore';
+    });
+
+    it('in the usage text', async () => {
+      const { code, text } = await run(['--help'], {}, { schema: renamed });
+      expect(code).toBe(EXIT_OK);
+      expect(text).toContain('[--type Chore|Bug|Feature]');
+      expect(text).toContain('[--priority Critical|P1|P2|P3 --incident]');
+      expect(text).toContain('[--priority Critical|P1|P2|P3 --rationale <r>] [--effort Tiny|S|M|L]');
+      expect(text).not.toMatch(/\bP0\b|\bXS\b|\bTask\b/);
+    });
+
+    it('in the shipped schema, unchanged', () => {
+      expect(USAGE).toContain('[--type Task|Bug|Feature]');
+      expect(USAGE).toContain('[--priority P0|P1|P2|P3 --rationale <r>] [--effort XS|S|M|L]');
+    });
+
+    it.each([
+      ['start', ['start', '--issue', 'gco-portfolio#3'], { item: [makeNode({ fields: { status: 'Ready' } })] }],
+      ['ready', ['ready', '--issue', 'gco-portfolio#3'], { item: [makeNode({ fields: { status: 'Inbox' } })] }],
+      ['capture', ['capture', '--repo', 'gco-wiki', '--title', 'x', '--incident'], {}],
+      ['capture', ['capture', '--repo', 'gco-wiki', '--title', 'x', '--priority', 'critical'], {}],
+    ])('in %s refusals', async (_verb, argv, board) => {
+      const { code, text } = await run(argv, board, { schema: renamed });
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toContain('--priority <Critical|P1|P2|P3>');
+      expect(text).not.toContain('P0');
+    });
   });
 
   it('names every item verb in the usage text', () => {
