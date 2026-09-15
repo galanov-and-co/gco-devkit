@@ -103,6 +103,16 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // carrying a `/` out before the on-disk comparison — so this row is a forward
   // declaration made in the same change that publishes the reusable it calls.
   "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
+  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET rather than by the
+  // built-in token: `GCO_APP_PRIVATE_KEY`. The installation that key authenticates carries
+  // write on contents, issues, pull requests, checks, issue fields, issue types and
+  // organization projects across EVERY repository in the organisation, so anything able to
+  // read the key can mint all of it. The job's own `permission-*` narrowing bounds what it
+  // ASKS for, never what the runner is handed, so the narrowing cannot make the route fleet-
+  // eligible. Independently, a fleet route is unavailable at all: the `issues` CLI spawns
+  // the real `gh` and `gh` is not in the `gco-runner` image — measured on the fleet
+  // (`FLEET gh ABSENT`, run 35002465480), not inferred from the Dockerfile.
+  "gco-issues-schema-verify.yml#verify",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-wiki/.github/workflows/ci.yml#validate",
@@ -243,7 +253,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   });
 
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(57);
+    // 57 -> 58: `gco-issues-schema-verify.yml#verify` joined, hosted for the two independent
+    // reasons recorded beside its entry above.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -269,9 +281,12 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(lighthouse?.route).toBe("HOSTED");
   });
 
-  it("all 28 reusables expose no runner-selection input", async () => {
+  // 28 -> 29: `gco-issues-schema-verify.yml` joined the reusable surface. The count is a
+  // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
+  // rather than slipping past every assertion below it.
+  it("all 29 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(28);
+    expect(files).toHaveLength(29);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

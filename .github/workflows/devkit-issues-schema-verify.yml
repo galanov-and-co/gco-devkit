@@ -1,0 +1,98 @@
+# Thin caller of `gco-issues-schema-verify.yml` — gco-devkit running the organization's
+# daily work-tracking drift check. One `uses:` job, no inlined logic, no runner selection
+# (`devkit/rules/reusable-workflows.md` §5 and §10).
+#
+# `devkit-`, NOT `gco-`. §4 reserves the `gco-` prefix for `workflow_call` reusables, and
+# the prefix is load-bearing beyond naming: `devkit-tag-actions.yml`'s `on.push.paths`
+# matches `.github/workflows/gco-*.yml`, so naming this caller `gco-*` would force-move the
+# moving `v1` tag on every edit to a file that is not part of the published surface (§7).
+#
+# THE LOCAL `./` FORM, NOT `@v1`. §5's cross-repo `@v1` requirement governs SCAFFOLDED
+# projects consuming published reusables; §3 blesses the internal `./` form for a reusable
+# devkit calls itself, and `devkit-osv-scan.yml`, `devkit-release.yml` and
+# `devkit-publish-manual.yml` all take it. Two reasons it is right here specifically. The
+# pull request that introduces both files could not run at all under `@v1` — that tag has no
+# such workflow until this merges. And this caller verifies devkit's OWN
+# `packages/issues/issue-schema.yaml`: under `@v1` a pull request changing the schema would
+# be checked by yesterday's reusable, which is precisely the drift between the check and
+# what it checks that the `paths:` filter below exists to prevent.
+#
+# THE PATH FILTER IS `packages/issues/**`, NOT THE SCHEMA FILE. The verifier's own code
+# decides what drift means, so a filter narrower than the check is exactly how the two drift
+# apart.
+#
+# THE TWO CREDENTIALS THE CALLEE CONSUMES, and neither substitutes for the other:
+#   `PACKAGES_READ_TOKEN` → the registry (classic PAT; npm.pkg.github.com accepts nothing else)
+#   `GCO_APP_PRIVATE_KEY` → the store (the built-in token cannot reach organization
+#                            Projects v2 or issue fields at any permission setting)
+# Delivered by `secrets: inherit`: every job in the callee runs on a GitHub-hosted runner
+# and the callee consumes secrets, which is the one case
+# `portfolio/rules/secrets.md` §4 reserves inherit for — and, in that case, forbids an
+# explicit map. `devkit-release.yml` delivers to `gco-publish-npm.yml` the same way.
+
+name: Issues Schema Verify
+
+on:
+  # Daily. This is the gate Phases 4 and 5 lean on: a migration that half-lands surfaces the
+  # next morning, red, with a diff, instead of whenever a human next reads a board.
+  # 02:00 UTC clears devkit's weekly scanners (secret-scan 03:00, semgrep 04:00,
+  # osv-scan 05:00 on Tuesdays), so a Tuesday never contends.
+  schedule:
+    - cron: "0 2 * * *" # Daily 09:00 Bangkok
+
+  # Pre-merge, in `pending` mode — the branch's own additions are tolerated, everything else
+  # still fails (D17). No `branches:` filter: a schema change is worth checking whatever it
+  # targets.
+  pull_request:
+    paths: ["packages/issues/**"]
+
+  # Post-merge, in `strict` mode. Restricted to `main` so a push to a pull-request branch
+  # does not also run strict and go red on exactly the additions the `pull_request` run is
+  # designed to tolerate — the tolerance is a property of the review window, not of the
+  # schema.
+  push:
+    branches: ["main"]
+    paths: ["packages/issues/**"]
+
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Close the additive half of the drift (creations only — never a rename, a deletion or a reorder). Leave false to report."
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+# Its own block per §8, keyed on the ref and the event: a scheduled run and a dispatched
+# apply both carry `refs/heads/main`, and they must not cancel each other.
+concurrency:
+  group: devkit-issues-schema-verify-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  issues-schema-verify:
+    uses: ./.github/workflows/gco-issues-schema-verify.yml
+    with:
+      # `pending` on `pull_request` and nowhere else. `schedule`, `push` and
+      # `workflow_dispatch` all pass `strict`, so the tolerance cannot leak onto `main`; the
+      # callee refuses `pending` on any non-pull-request event as a second, independent guard.
+      mode: ${{ github.event_name == 'pull_request' && 'pending' || 'strict' }}
+      # Apply is dispatch-only. On every other event this expression is false whatever the
+      # `inputs` context holds, so a scheduled run can never mutate the store.
+      apply: ${{ github.event_name == 'workflow_dispatch' && inputs.apply || false }}
+      # A PINNED published version, bumped deliberately like any other pin. The daily gate
+      # must verify what consumers actually run, so the CLI comes from the registry and
+      # nothing here builds it from the checkout — a checkout build can pass on code nobody
+      # has installed. Confirmed on npm.pkg.github.com, and it is the version that carries
+      # `--pending`.
+      #
+      # RENOVATE TRACKS THIS LITERAL through the `@galanov-and-co/issues` custom manager in
+      # `configs/renovate/default.json`. It needs one: the built-in `github-actions` manager
+      # reads `uses:` refs and not a reusable workflow's `with:` inputs, so this line would
+      # otherwise be a pin nothing tracks (`portfolio/rules/devops/cicd.md` §5). Keep the
+      # `version: "<x.y.z>"` spelling — the manager's `matchStrings` is anchored on it, and
+      # `devkit-issues-schema-verify-contract.unit.test.ts` fails if the two stop agreeing.
+      version: "1.1.0"
+    secrets: inherit
