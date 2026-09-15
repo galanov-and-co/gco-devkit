@@ -1,16 +1,102 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { prompt } from '../src/prompt.js';
-import type { PromptArgs } from '../src/types.js';
+import type { PromptArgs, TurnEvent } from '../src/types.js';
 
-describe('prompt (Phase 1 stub)', () => {
-  it('refuses at once with "no backend" — Phase 2 replaces this', () => {
-    const args: PromptArgs = {
-      provider: 'claude',
-      model: 'opus',
-      effort: 'low',
-      input: 'hello',
-    };
-    expect(() => prompt(args)).toThrow(/no backend/);
+const claudeRun = vi.fn();
+const codexRun = vi.fn();
+
+vi.mock('../src/backends/index.js', () => ({
+  claude: {
+    run: (...args: unknown[]): AsyncGenerator<TurnEvent> =>
+      claudeRun(...args) as AsyncGenerator<TurnEvent>,
+  },
+  codex: {
+    run: (...args: unknown[]): AsyncGenerator<TurnEvent> =>
+      codexRun(...args) as AsyncGenerator<TurnEvent>,
+  },
+}));
+
+function* eventsOf(...events: TurnEvent[]): Generator<TurnEvent> {
+  for (const event of events) yield event;
+}
+
+function baseArgs(overrides: Partial<PromptArgs> = {}): PromptArgs {
+  return {
+    provider: 'claude',
+    model: 'opus',
+    effort: 'low',
+    input: 'hello',
+    ...overrides,
+  };
+}
+
+describe('prompt()', () => {
+  it('dispatches to the claude backend for provider: claude', async () => {
+    claudeRun.mockReturnValue(eventsOf({ kind: 'text', text: 'hi' }));
+    const { prompt } = await import('../src/prompt.js');
+
+    const events: TurnEvent[] = [];
+    for await (const event of prompt(baseArgs({ provider: 'claude' }))) events.push(event);
+
+    expect(events).toEqual([{ kind: 'text', text: 'hi' }]);
+    expect(claudeRun).toHaveBeenCalledOnce();
+    expect(codexRun).not.toHaveBeenCalled();
+  });
+
+  it('dispatches to the codex backend for provider: codex', async () => {
+    claudeRun.mockClear();
+    codexRun.mockClear();
+    codexRun.mockReturnValue(eventsOf({ kind: 'text', text: 'yo' }));
+    const { prompt } = await import('../src/prompt.js');
+
+    const events: TurnEvent[] = [];
+    for await (const event of prompt(baseArgs({ provider: 'codex' }))) events.push(event);
+
+    expect(events).toEqual([{ kind: 'text', text: 'yo' }]);
+    expect(codexRun).toHaveBeenCalledOnce();
+    expect(claudeRun).not.toHaveBeenCalled();
+  });
+
+  it('rejects resumeId together with tooling.builtin: false before any backend runs', async () => {
+    claudeRun.mockClear();
+    codexRun.mockClear();
+    const { prompt } = await import('../src/prompt.js');
+
+    const stream = prompt(baseArgs({ resumeId: 'sess-1', tooling: { builtin: false } }));
+    await expect(stream.next()).rejects.toThrow(
+      /resumeId is rejected together with tooling.builtin: false/,
+    );
+    expect(claudeRun).not.toHaveBeenCalled();
+    expect(codexRun).not.toHaveBeenCalled();
+  });
+
+  it('allows resumeId when tooling.builtin is true (the default)', async () => {
+    claudeRun.mockClear();
+    codexRun.mockClear();
+    claudeRun.mockReturnValue(eventsOf({ kind: 'init', vendorSessionId: 'x' }));
+    const { prompt } = await import('../src/prompt.js');
+
+    const events: TurnEvent[] = [];
+    for await (const event of prompt(baseArgs({ resumeId: 'sess-1' }))) events.push(event);
+
+    expect(events).toEqual([{ kind: 'init', vendorSessionId: 'x' }]);
+  });
+
+  it('allows resumeId when tooling is entirely absent', async () => {
+    claudeRun.mockClear();
+    codexRun.mockClear();
+    claudeRun.mockReturnValue(eventsOf({ kind: 'init', vendorSessionId: 'x' }));
+    const { prompt } = await import('../src/prompt.js');
+
+    const events: TurnEvent[] = [];
+    for await (const event of prompt(baseArgs({ resumeId: 'sess-1' }))) events.push(event);
+
+    expect(events).toEqual([{ kind: 'init', vendorSessionId: 'x' }]);
+  });
+
+  it('refuses an unknown provider', async () => {
+    const { prompt } = await import('../src/prompt.js');
+    const stream = prompt({ ...baseArgs(), provider: 'nope' as unknown as 'claude' });
+    await expect(stream.next()).rejects.toThrow(/unknown provider/);
   });
 });

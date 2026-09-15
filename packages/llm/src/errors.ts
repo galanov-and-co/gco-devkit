@@ -1,21 +1,130 @@
 import type { ClassifiedError } from './types.js';
 
 /**
+ * The wire shape `backends/claude.ts` builds from an SDK message it cannot
+ * complete a turn from: the granular vendor code when the turn saw one
+ * (`SDKAssistantMessageError`, e.g. `'rate_limit'`, `'overloaded'`,
+ * `'authentication_failed'`), else the terminal result's coarse `subtype`
+ * (e.g. `'error_during_execution'`), verified against
+ * `@anthropic-ai/claude-agent-sdk@0.3.272`'s `sdk.d.ts`.
+ */
+export interface ClaudeVendorError {
+  provider: 'claude';
+  code: string;
+  /** Milliseconds until the vendor says the account cools, when known. The Agent SDK's message stream carries no structured retry-after today (`SDKAssistantMessageError` is a bare string enum) — see phase-2-llm-backends.md Issues Encountered — so this is populated only when a caller's own `vendorOptions` handling supplies it. */
+  retryAfterMs?: number;
+  cause: unknown;
+}
+
+/**
+ * The wire shape `backends/codex.ts` builds from a turn's `TurnError`:
+ * `codexErrorInfo`'s tag (`CodexErrorInfo`, e.g. `'rateLimitExceeded'`,
+ * `'unauthorized'`), verified against the app-server protocol generated from
+ * codex-cli 0.153.4 (`codex app-server generate-ts --experimental`).
+ */
+export interface CodexVendorError {
+  provider: 'codex';
+  info: string | null;
+  cause: unknown;
+}
+
+/** A raw Node system error or an HTTP-status-bearing error object, the shape a transport failure (ECONNRESET, a 5xx) arrives in when no vendor wrapped it first. */
+interface SystemLikeError {
+  code?: string;
+  status?: number;
+  cause?: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isClaudeVendorError(value: unknown): value is ClaudeVendorError {
+  return isRecord(value) && value['provider'] === 'claude' && typeof value['code'] === 'string';
+}
+
+function isCodexVendorError(value: unknown): value is CodexVendorError {
+  return isRecord(value) && value['provider'] === 'codex' && 'info' in value;
+}
+
+const CLAUDE_LIMIT_CODES = new Set(['rate_limit', 'overloaded']);
+const CLAUDE_FATAL_CODES = new Set([
+  'authentication_failed',
+  'oauth_org_not_allowed',
+  'invalid_request',
+]);
+
+function classifyClaude(error: ClaudeVendorError): ClassifiedError {
+  const until =
+    error.retryAfterMs !== undefined ? new Date(Date.now() + error.retryAfterMs) : undefined;
+  if (CLAUDE_LIMIT_CODES.has(error.code)) {
+    return { kind: 'limit', until, cause: error.cause };
+  }
+  if (CLAUDE_FATAL_CODES.has(error.code)) {
+    return { kind: 'fatal', cause: error.cause };
+  }
+  // Every other code (server_error, unknown, account_on_hold,
+  // verification_required, billing_error, model_not_found, max_output_tokens,
+  // cloud_credential_error, a coarse result subtype, ...) falls to the
+  // stateless default: transient, bounded by the caller's own retry budget
+  // (RFC §20), never this function's.
+  return { kind: 'transient', cause: error.cause };
+}
+
+const CODEX_LIMIT_INFO = new Set(['rateLimitExceeded', 'usageLimitExceeded']);
+const CODEX_FATAL_INFO = new Set(['unauthorized', 'badRequest']);
+
+function classifyCodex(error: CodexVendorError): ClassifiedError {
+  if (error.info !== null && CODEX_LIMIT_INFO.has(error.info)) {
+    return { kind: 'limit', cause: error.cause };
+  }
+  if (error.info !== null && CODEX_FATAL_INFO.has(error.info)) {
+    return { kind: 'fatal', cause: error.cause };
+  }
+  // serverOverloaded, internalServerError, httpConnectionFailed,
+  // responseStreamConnectionFailed, responseStreamDisconnected,
+  // responseTooManyFailedAttempts, contextWindowExceeded,
+  // sessionBudgetExceeded, cyberPolicy, misalignmentPolicyViolation,
+  // threadRollbackFailed, sandboxError, activeTurnNotSteerable, 'other', and
+  // null (no structured info) all fall to the stateless default: transient.
+  return { kind: 'transient', cause: error.cause };
+}
+
+function classifySystemLike(error: SystemLikeError, cause: unknown): ClassifiedError {
+  if (error.status === 429) return { kind: 'limit', cause };
+  if (error.status === 401 || error.status === 403) return { kind: 'fatal', cause };
+  if (error.status !== undefined && error.status >= 500) return { kind: 'transient', cause };
+  if (error.code === 'ECONNRESET') return { kind: 'transient', cause };
+  return { kind: 'transient', cause };
+}
+
+/**
  * Classify a failed turn as `transient` (retry), `limit` (cool the account,
  * with `until` when the vendor names a reset time) or `fatal` (write `error`
  * at once) — the runtime RFC §20 contract, corrected to the three-way split
- * decisions.md D5/D6 and Phase 2 step 2.6 record (the RFC's own §20 prose
- * still reads `rate_limited(until?) | auth | other`).
+ * decisions.md D5/D6 and phase-2-llm-backends.md record (the RFC's own §20
+ * prose still reads `rate_limited(until?) | auth | other`).
  *
  * Stateless (RFC §20 principle): the result depends only on `e`, never on
- * anything classified before it, so classifying the same error twice always
- * returns the same kind. Phase 1 carries no vendor error shapes yet — those
- * are Phase 2's (`backends/claude.ts`, `backends/codex.ts`) — so every error
- * here falls back to `transient`: most opaque failures are a blip, and it is
- * the caller's own retry budget (up to two more attempts, RFC §20), not this
- * function, that bounds how long a genuinely bad but unrecognisable error
- * keeps retrying before the caller gives up.
+ * anything classified before it. Recognises the two vendor wire shapes the
+ * backends build (`ClaudeVendorError`, `CodexVendorError`) plus a raw
+ * Node/HTTP-shaped error (`{ code }` / `{ status }`, e.g. `ECONNRESET` or a
+ * 5xx surfaced before a backend could wrap it); every other shape —
+ * including a bare `Error`, a string, `null`, or an object this function
+ * does not recognise — falls back to `transient`: most opaque failures are a
+ * blip, and it is the caller's own retry budget (up to two more attempts,
+ * RFC §20), not this function, that bounds how long a genuinely bad but
+ * unrecognisable error keeps retrying before the caller gives up.
  */
 export function classifyError(e: unknown): ClassifiedError {
+  if (isClaudeVendorError(e)) {
+    return classifyClaude(e);
+  }
+  if (isCodexVendorError(e)) {
+    return classifyCodex(e);
+  }
+  if (isRecord(e) && (typeof e['code'] === 'string' || typeof e['status'] === 'number')) {
+    return classifySystemLike(e, e);
+  }
   return { kind: 'transient', cause: e };
 }
