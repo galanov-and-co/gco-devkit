@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v1.1.0...issues-v2.0.0) (2026-09-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **issues:** `Priority`, `Effort` and `Groomed` are read and written as organization issue fields. A consumer on the published package must not upgrade until the three fields exist on the organization and their values have been copied across (plan steps 4.8-4.10).
+
+### Features
+
+* **issues:** Priority, Effort and Groomed move to organization issue fields ([#398](https://github.com/galanov-and-co/gco-devkit/issues/398)) ([4bd5a39](https://github.com/galanov-and-co/gco-devkit/commit/4bd5a397969e3819f1c5b02f1fe4991e55e54e45))
+
+
+### Bug Fixes
+
+* **issues:** the read-back gate reads a blank dump cell as unset ([#402](https://github.com/galanov-and-co/gco-devkit/issues/402)) ([aa61d37](https://github.com/galanov-and-co/gco-devkit/commit/aa61d37a5b42a561696f85a223e05e0e7bc1c69e))
+
 ## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v1.0.0...issues-v1.1.0) (2026-09-15)
 
 
