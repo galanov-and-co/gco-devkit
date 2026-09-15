@@ -1,0 +1,278 @@
+# Verify the live work-tracking store against `issue-schema.yaml` — and, on
+# `workflow_dispatch` with `apply: true`, close the additive half of the drift.
+#
+# ONE CHECK FOR THE WHOLE ORGANIZATION. The job lives once, here, and reads every
+# repository from the outside on the GCO App's installation token. No member repo carries
+# a workflow for it, and a repository created tomorrow is covered the next morning with no
+# file in it. The surfaces it reads are the organization's issue fields and issue types,
+# project 6's fields and their options, and every non-archived repository's labels.
+#
+# ─── Two credentials, and they are not interchangeable ────────────────────────────────
+#
+# `PACKAGES_READ_TOKEN`  → the REGISTRY. A classic PAT scoped `read:packages`; it installs
+#                          `@galanov-and-co/issues` from npm.pkg.github.com. The registry
+#                          accepts ONLY classic PATs, so an App installation token cannot
+#                          stand in for it — see `devkit/how-to/read-github-packages-in-ci.md`.
+# `GCO_APP_PRIVATE_KEY`  → the STORE. `GITHUB_TOKEN` has no reach into organization-level
+#   + `vars.GCO_APP_ID`    Projects v2 or issue fields at any permission setting, so the
+#                          store read cannot run on the built-in token at all. The App's
+#                          installation token is minted per run and narrowed to five
+#                          read permissions (below).
+#
+# `GCO_APP_ID` is an organization VARIABLE, not a secret: it is public config
+# (`portfolio/rules/secrets.md` §2), so it is read as `vars.*` and never as `secrets.*`.
+#
+# ─── The permission set is measured, not guessed (plan step 3.2) ──────────────────────
+#
+# Minted with an explicit permissions body and ablated one permission at a time against the
+# live store on 2026-09-15 (run 35002183923). The API's own snake_case names, and what each
+# one buys:
+#
+#   issue_fields: read          the organization's issue fields. Dropping it → exit 2,
+#                               "organization … returned no issue fields or issue types"
+#   issue_types: read           the organization's issue types. Same failure when dropped —
+#                               the two ride one GraphQL selection, so neither is optional
+#   organization_projects: read project 6's fields and each single-select's options.
+#                               Dropping it → "Could not resolve to a ProjectV2 with the
+#                               number 6"
+#   issues: read                every repository's labels. Dropping it → the labels
+#                               connection comes back without a `totalCount`, and a listing
+#                               that cannot be shown complete is refused rather than compared
+#   contents: read              the bot configuration files `bot_label_missing` reads
+#                               (Dependabot, Renovate, release-please). SEE THE WARNING BELOW
+#   metadata: read              auto-granted; a body that omits it is still granted it
+#
+# `contents: read` IS LOAD-BEARING EVEN THOUGH DROPPING IT EXITS 0. That green is vacuous:
+# without it `repository.object(expression:)` returns null for every bot configuration, the
+# CLI cannot distinguish that from "the file does not exist", and `bot_label_missing` stops
+# checking while still reporting a match. The exit code is the same; the coverage is not.
+# Never narrow this away on the evidence of a passing run.
+#
+# An invalid or un-installed permission name is a 422 at mint time —
+# "The permissions requested are not granted to this installation." — never a wider token.
+
+name: Issues Schema Verify
+
+on:
+  workflow_call:
+    inputs:
+      apply:
+        description: >-
+          Close the additive half of the drift instead of only reporting it. Creations only —
+          `schema apply` never renames, deletes or reorders. Callers pass true on
+          `workflow_dispatch` alone; every scheduled and pull-request run leaves it false.
+        type: boolean
+        required: false
+        default: false
+      mode:
+        description: >-
+          `strict` (the default) tolerates nothing. `pending` diffs the branch's
+          `issue-schema.yaml` against the base ref's and treats exactly the objects THIS
+          pull request adds as expected-absent. A removal, a changed option or an undeclared
+          live object still fails in both modes. Only a `pull_request` caller may pass
+          `pending`, so the tolerance cannot leak onto `main` (D17).
+        type: string
+        required: false
+        default: strict
+      version:
+        description: >-
+          The published `@galanov-and-co/issues` version to run, e.g. `1.1.0`. Pinned by the
+          caller and bumped deliberately: the daily gate must verify what consumers actually
+          run, and a floating version would silently change what the gate means.
+        type: string
+        required: true
+    secrets:
+      GCO_APP_PRIVATE_KEY:
+        description: >-
+          Organization secret — the GCO App's private key. The installation token minted
+          from it is the only credential that reaches organization Projects v2 and issue
+          fields.
+        required: true
+      PACKAGES_READ_TOKEN:
+        description: >-
+          Organization secret (classic PAT, `read:packages`) for installing
+          `@galanov-and-co/issues`. Optional so the missing-credential case is ANNOUNCED by
+          the auth step's warning rather than arriving as an opaque registry 401.
+        required: false
+
+# The built-in token does nothing here but check out the repository for the schema file and
+# the base ref. Everything that reads the store runs on the App token.
+permissions:
+  contents: read
+
+# `devkit/rules/reusable-workflows.md` §8. Keyed on the caller's ref AND on both inputs:
+# one caller can invoke this workflow more than once in a run (a scheduled strict run and a
+# dispatched apply run share `github.ref` when both are on `main`), and inside a called
+# workflow `github.ref` resolves to the CALLER's ref, identical across such invocations.
+# `cancel-in-progress` is FALSE when applying — `schema apply --apply` creates real objects
+# on the store, so a cancelled run would leave durable half-finished state, exactly the
+# reason `gco-publish-npm.yml` refuses to cancel.
+concurrency:
+  group: gco-issues-schema-verify-${{ github.ref }}-${{ inputs.mode }}-${{ inputs.apply }}
+  cancel-in-progress: ${{ !inputs.apply }}
+
+jobs:
+  verify:
+    name: Issues Schema Verify
+    # runner-class: credential-bearing — pinned by a WRITE-CAPABLE ORGANIZATION SECRET,
+    # `GCO_APP_PRIVATE_KEY` (`devkit/rules/reusable-workflows.md` §10,
+    # `portfolio/rules/devops/cicd.md` §7).
+    #
+    # The narrowing this workflow performs does not make the job read-only. The SECRET is
+    # the App's private key, and the installation it authenticates carries `contents: write`,
+    # `issues: write`, `pull_requests: write`, `checks: write`, `issue_fields: write`,
+    # `issue_types: write` and `organization_projects: write` across EVERY repository in the
+    # organization. Anything that can read that key can mint a token with all of it; the
+    # `permission-*` inputs below bound what THIS job asks for, not what the runner is
+    # handed. So the key never goes near the self-hosted fleet.
+    #
+    # Independently, a fleet route is not even available: the `issues` CLI spawns the real
+    # `gh` (`packages/issues/src/gh.ts`), and `gh` is not in the `gco-runner` image —
+    # measured on the fleet, not inferred from the Dockerfile (plan step 3.2, run
+    # 35002465480). Either reason alone pins this job hosted.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Refuse an illegal mode, and refuse `pending` outside a pull request
+        env:
+          MODE: ${{ inputs.mode }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$MODE" in
+            strict) ;;
+            pending)
+              if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "pull_request_target" ]; then
+                echo "::error::mode 'pending' was passed on a '${EVENT}' event. Only a pull_request caller may tolerate its own additions (D17); on main nothing is tolerated."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::mode must be 'strict' or 'pending'; got '${MODE}'."
+              exit 1
+              ;;
+          esac
+          echo "mode=${MODE} on event=${EVENT}"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # `pending` reads the BASE ref's schema with `git show`, so the base commit has to
+          # be in the clone. A `pull_request` checkout is the merge ref at depth 1 and carries
+          # no `origin/<base>` at all.
+          fetch-depth: ${{ (inputs.mode == 'pending' && 0) || 1 }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.5.0
+          # `devkit/rules/reusable-workflows.md` §11 — the ordering is load-bearing; the
+          # inverse resolves to caching-on everywhere. This job is hosted, so the cache is
+          # always on in practice; the expression stays correct if the route ever moves.
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # A composite action cannot read the `secrets` context, and this job runs no install of
+      # its own — `pnpm dlx` fetches the CLI into a store outside the checkout. So the
+      # credential is written here, to a JOB-OWNED file, and exported so `pnpm dlx` and every
+      # process below it resolve it regardless of `$HOME`
+      # (`devkit/how-to/read-github-packages-in-ci.md`).
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: |
+          if [ -z "${GH_PACKAGES_TOKEN:-}" ]; then
+            echo "::warning::PACKAGES_READ_TOKEN is empty — @galanov-and-co/issues cannot be installed. Expect a 401 from npm.pkg.github.com on the next step."
+          else
+            echo "Authenticating to npm.pkg.github.com with PACKAGES_READ_TOKEN."
+          fi
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          touch "$NPMRC_PATH"; chmod 0600 "$NPMRC_PATH"
+          printf '\n@galanov-and-co:registry=https://npm.pkg.github.com\n' >> "$NPMRC_PATH"
+          printf '//npm.pkg.github.com/:_authToken=%s\n' "$GH_PACKAGES_TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action's kebab-case
+      # spelling of the API's snake_case names; `metadata` is auto-granted and has no input.
+      # `owner` with no `repositories` scopes the token to the whole organization installation,
+      # which is what a check covering every repository needs — a token scoped to fewer
+      # repositories would go green over a partial listing.
+      - name: Mint the GCO App installation token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.GCO_APP_ID }}
+          private-key: ${{ secrets.GCO_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-issues: read
+          permission-issue-fields: read
+          permission-issue-types: read
+          permission-organization-projects: ${{ inputs.apply && 'write' || 'read' }}
+
+      # `--schema` points at the CHECKOUT's file, never the one bundled inside the published
+      # package. The CODE comes from the registry — that is what consumers run — but the
+      # SCHEMA must be this commit's, or a push that changes `issue-schema.yaml` would verify
+      # the previously published copy and be blind to exactly the change that triggered it.
+      # `--pending` also resolves its base ref with `git show` beside the verified file, which
+      # only works inside the checkout.
+      - name: schema verify
+        if: ${{ !inputs.apply }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+          MODE: ${{ inputs.mode }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -u
+          ARGS=(schema verify --schema packages/issues/issue-schema.yaml)
+          if [ "$MODE" = "pending" ]; then
+            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            ARGS+=(--pending "origin/${BASE_REF}")
+          fi
+          echo "Running: issues ${ARGS[*]}  (@galanov-and-co/issues@${VERSION})"
+          set +e
+          pnpm dlx "@galanov-and-co/issues@${VERSION}" "${ARGS[@]}"
+          code=$?
+          set -e
+          echo "schema verify exit=${code}"
+          # 0 match · 1 drift, both sides printed · 2 could not run. The three are distinct on
+          # purpose — "the store disagrees" must never read as "the query failed" — so they
+          # are reported distinctly here too, and both are still a red job.
+          case "$code" in
+            0) echo "::notice::The store is what the schema declares." ;;
+            1) echo "::error::Schema drift — see the findings above; each names both sides." ;;
+            2) echo "::error::schema verify could not run. This is NOT a drift result." ;;
+            *) echo "::error::schema verify exited ${code}, which is outside its documented contract." ;;
+          esac
+          exit "$code"
+
+      # Dispatch-only, and additive by construction: `schema apply --apply` creates a missing
+      # label, organization issue field or single-select option and never renames, deletes or
+      # reorders. Mutation stays a deliberate act with a name on it.
+      - name: schema apply
+        if: ${{ inputs.apply }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -u
+          echo "Running: issues schema apply --apply  (@galanov-and-co/issues@${VERSION})"
+          set +e
+          pnpm dlx "@galanov-and-co/issues@${VERSION}" schema apply --schema packages/issues/issue-schema.yaml --apply
+          code=$?
+          set -e
+          echo "schema apply exit=${code}"
+          exit "$code"

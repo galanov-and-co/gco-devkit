@@ -146,6 +146,19 @@ jobs:
           probe with-contents    '{"metadata":"read","contents":"read","issues":"read","organization_projects":"read","issue_fields":"read","issue_types":"read"}'
           probe without-contents '{"metadata":"read","issues":"read","organization_projects":"read","issue_fields":"read","issue_types":"read"}'
 
+  # STEP 3.8's evidence, taken pre-merge. `workflow_dispatch` is unavailable on a branch —
+  # GitHub only dispatches a workflow that exists on the DEFAULT branch — so the real
+  # caller's dispatch route cannot be exercised until M4. This job calls the REAL reusable
+  # with what a dispatch would pass (`mode: strict`, `apply: false`, the pinned version) and
+  # so proves the whole path, `actions/create-github-app-token` included.
+  verify-proof:
+    uses: ./.github/workflows/gco-issues-schema-verify.yml
+    with:
+      mode: strict
+      apply: false
+      version: "1.1.0"
+    secrets: inherit
+
   # Is `gh` on the self-hosted fleet image? The `issues` CLI spawns the real `gh`
   # (`packages/issues/src/gh.ts`), so this decides whether a fleet route is even available
   # to the verify job. Measured, not inferred from the runner Dockerfile.
