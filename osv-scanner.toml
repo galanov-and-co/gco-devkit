@@ -267,11 +267,13 @@ effectiveUntil = 2027-02-28T00:00:00Z
 # Claude backend calls its `query()`).
 #
 # `license.ignore = true`, not `license.override`: the package's own
-# package.json declares `"license": "SEE LICENSE IN README.md"`, and the
-# bundled LICENSE.md is not an SPDX-listed permissive text — it reads "©
-# Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements
-# outlined here: https://code.claude.com/docs/en/legal-and-compliance." This
-# is a genuinely non-standard, vendor-ToS-bound license (the SDK's own
+# package.json declares `"license": "SEE LICENSE IN README.md"`, but that
+# points at the wrong file — the published README.md carries no license
+# section at all. The actual text lives in the package's bundled
+# LICENSE.md instead, and is not an SPDX-listed permissive text: it reads
+# "© Anthropic PBC. All rights reserved. Use is subject to the Legal
+# Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance."
+# This is a genuinely non-standard, vendor-ToS-bound license (the SDK's own
 # deliberate choice, tying its use to Anthropic's terms), not a permissive
 # license mis-declared in package metadata — so, unlike `individual` above,
 # there is no SPDX identifier to override to.
