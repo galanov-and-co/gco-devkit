@@ -78,6 +78,23 @@ describe('buildThreadParams', () => {
     expect(mcpServers['wiki']).toEqual({ command: 'node', args: ['server.js'], env: {} });
   });
 
+  it('adds output_token_limit to each handed server only when tooling.maxResultTokens is set', () => {
+    const mcp = [{ name: 'wiki', command: 'node', args: ['server.js'] }];
+    const withoutLimit = buildThreadParams(baseArgs({ tooling: { mcp } }));
+    const bare = (withoutLimit['config'] as Record<string, unknown>)['mcp_servers'] as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(bare['wiki']).not.toHaveProperty('output_token_limit');
+
+    const withLimit = buildThreadParams(baseArgs({ tooling: { mcp, maxResultTokens: 100_000 } }));
+    const raised = (withLimit['config'] as Record<string, unknown>)['mcp_servers'] as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(raised['wiki']?.['output_token_limit']).toBe(100_000);
+  });
+
   it('maps tooling.tools into dynamicTools, each visible on turn one (deferLoading: false)', () => {
     const params = buildThreadParams(baseArgs({ tooling: { tools: [echoTool] } }));
     expect(params['dynamicTools']).toEqual([

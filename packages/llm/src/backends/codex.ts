@@ -88,11 +88,29 @@ function toDynamicTools(tools: Tool[] | undefined): DynamicToolFunctionSpec[] | 
   }));
 }
 
-function toMcpServersConfig(mcp: McpServerSpec[] | undefined): Record<string, unknown> | undefined {
+function toMcpServersConfig(
+  mcp: McpServerSpec[] | undefined,
+  maxResultTokens: number | undefined,
+): Record<string, unknown> | undefined {
   if (!mcp || mcp.length === 0) return undefined;
   const servers: Record<string, unknown> = {};
   for (const spec of mcp) {
-    servers[spec.name] = { command: spec.command, args: spec.args ?? [], env: spec.env ?? {} };
+    const server: Record<string, unknown> = {
+      command: spec.command,
+      args: spec.args ?? [],
+      env: spec.env ?? {},
+    };
+    // `mcp_servers.<id>.output_token_limit`, the server-level form probe (b)'s
+    // raised leg actually exercised (the config reference also documents a
+    // per-tool `tools.<tool>.output_token_limit`, which this package does not
+    // use: a server's tool names are not known until it starts). Codex
+    // truncated nothing at any size probe (b) tried, so this raise has never
+    // been observed to change an outcome — it is set for symmetry with
+    // Claude, where the equivalent decides whether the result arrives at all.
+    if (maxResultTokens !== undefined) {
+      server['output_token_limit'] = maxResultTokens;
+    }
+    servers[spec.name] = server;
   }
   return servers;
 }
@@ -116,10 +134,11 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
   const builtin = tooling.builtin ?? true;
   const vendor = (args.vendorOptions?.['codex'] as Record<string, unknown> | undefined) ?? {};
   const vendorConfig = (vendor['config'] as Record<string, unknown> | undefined) ?? {};
+  const mcpServers = toMcpServersConfig(tooling.mcp, tooling.maxResultTokens);
 
   const config: Record<string, unknown> = {
     model_reasoning_effort: toCodex(args.effort),
-    ...(toMcpServersConfig(tooling.mcp) ? { mcp_servers: toMcpServersConfig(tooling.mcp) } : {}),
+    ...(mcpServers ? { mcp_servers: mcpServers } : {}),
     ...vendorConfig,
   };
 

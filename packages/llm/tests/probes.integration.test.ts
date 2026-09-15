@@ -559,6 +559,29 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         );
       }, 240_000);
 
+      // The leg above raises the cap the way the *probe* can — by handing a
+      // bespoke MCP server through `vendorOptions`. This one raises it the way
+      // a caller does, through `tooling.maxResultTokens`, and is therefore the
+      // one that says whether Phase 7's in-process `read` can actually deliver
+      // a document at the high ceiling. It asserts rather than records: the
+      // package's own raise either works or the high ceiling is not reachable
+      // through the package at all.
+      it(`claude raised through the package's own tooling.maxResultTokens — n=${n}`, async () => {
+        const { intact, reply } = await callBlob(
+          {
+            provider: 'claude',
+            model: claudeCell.model,
+            effort: claudeCell.effort,
+            input: '',
+            tooling: { builtin: false, tools: [blobTool()], maxResultTokens: 120_000 },
+          },
+          n,
+        );
+
+        console.log(`[probe b][claude][package-raise][n=${n}] intact=${intact} reply=${reply}`);
+        expect(intact).toBe(true);
+      }, 240_000);
+
       // Both the default and raised Codex legs go through the *same* route —
       // a stdio MCP server — rather than the default leg using `dynamicTools`
       // and the raised leg an MCP server (the previous version of this

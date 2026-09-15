@@ -183,6 +183,43 @@ describe('the in-process gco tool server', () => {
     expect(result.content).toEqual([{ type: 'text', text: 'echo:hi' }]);
   });
 
+  it('leaves the result-size cap alone when tooling.maxResultTokens is unset, so the vendor default applies', async () => {
+    const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
+    const client = await connectClient(gcoServer(options));
+
+    const { tools } = await client.listTools();
+    expect(tools[0]?._meta).not.toHaveProperty('anthropic/maxResultSizeChars');
+    const result = await client.callTool({ name: 'echo', arguments: { text: 'hi' } });
+    expect(result._meta).toBeUndefined();
+    expect((options['env'] as Record<string, string>)['MAX_MCP_OUTPUT_TOKENS']).toBeUndefined();
+  });
+
+  it('raises the cap on the listing, on every result, and in the session env when tooling.maxResultTokens is set', async () => {
+    // Probe (b) measured the default cap between 12,000 and 15,000 estimated
+    // tokens and this raise carrying 110,000 intact; four characters per
+    // token is the corpus's own estimate.
+    const options = buildOptions(
+      baseArgs({ tooling: { tools: [echoTool], maxResultTokens: 100_000 } }),
+    );
+    const client = await connectClient(gcoServer(options));
+
+    const { tools } = await client.listTools();
+    expect(tools[0]?._meta).toMatchObject({ 'anthropic/maxResultSizeChars': 400_000 });
+    const result = await client.callTool({ name: 'echo', arguments: { text: 'hi' } });
+    expect(result._meta).toEqual({ 'anthropic/maxResultSizeChars': 400_000 });
+    expect((options['env'] as Record<string, string>)['MAX_MCP_OUTPUT_TOKENS']).toBe('100000');
+  });
+
+  it('lets an explicit MAX_MCP_OUTPUT_TOKENS in vendorOptions.env win over the one maxResultTokens derives', () => {
+    const options = buildOptions(
+      baseArgs({
+        tooling: { tools: [echoTool], maxResultTokens: 100_000 },
+        vendorOptions: { env: { MAX_MCP_OUTPUT_TOKENS: '7' } },
+      }),
+    );
+    expect((options['env'] as Record<string, string>)['MAX_MCP_OUTPUT_TOKENS']).toBe('7');
+  });
+
   it('throws for an unknown tool name', async () => {
     const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
     const client = await connectClient(gcoServer(options));

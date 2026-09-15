@@ -101,6 +101,21 @@ classifyError(e) → { kind: 'transient' | 'limit' | 'fatal', until?: Date, caus
 models(category) → RoutedCell[]  // sorted by priority ascending, provider attached to each
 ```
 
+### Big tool results
+
+Each vendor caps what one tool result may return. Measured with these CLIs: a Claude in-process tool
+is cut somewhere between 12,000 and 15,000 estimated tokens and the overflow is spilled to a file the
+model never opens in bare mode, while Codex returned everything up to the largest size probed. A
+caller whose tool can legitimately return more — a whole-document read, say — sets the ceiling it
+needs and the package raises both vendors' knobs for that call:
+
+```ts
+prompt({ ...args, tooling: { builtin: false, tools: [read], maxResultTokens: 120_000 } });
+```
+
+Left unset, each vendor's default applies. Setting it is not free — the result still has to fit the
+model's context — so size it from what the tool can actually produce.
+
 The `init` event's `vendorInit` (each vendor's raw session-start payload — Codex's
 `ThreadStartResponse`/`ThreadResumeResponse`, Claude's `SDKSystemMessage` subset) is diagnostic
 only, not part of this package's stable contract: its shape and presence track each vendor's own

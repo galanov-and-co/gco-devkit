@@ -188,9 +188,21 @@ function toCallToolResult(result: ToolResult): {
  * low-level `Server` (see the module doc comment) so `inputSchema` passes
  * through as JSON Schema with no Zod conversion.
  */
-function buildToolServer(tools: Tool[]): { type: 'sdk'; name: string; instance: McpServer } {
+function buildToolServer(
+  tools: Tool[],
+  maxResultTokens: number | undefined,
+): { type: 'sdk'; name: string; instance: McpServer } {
   const server = new McpServer({ name: 'gco', version: '0.1.0' }, { capabilities: { tools: {} } });
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  // Four characters per token, the same conversion the corpus's own estimate
+  // uses. Probe (b) measured this raise working in bare mode up to 110,000
+  // estimated tokens, against a default cap between 12,000 and 15,000; it has
+  // to be declared in BOTH places — on the tool's listing entry and on each
+  // result — because the SDK reads it from whichever it has to hand.
+  const maxResultSizeChars =
+    maxResultTokens === undefined ? undefined : Math.ceil(maxResultTokens * 4);
+  const sizeMeta =
+    maxResultSizeChars === undefined ? {} : { 'anthropic/maxResultSizeChars': maxResultSizeChars };
 
   server.server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.map((tool) => ({
@@ -202,7 +214,7 @@ function buildToolServer(tools: Tool[]): { type: 'sdk'; name: string; instance: 
       // `_meta['anthropic/alwaysLoad']` says otherwise (createSdkMcpServer's
       // own doc comment), and ask's fixed order needs every tool's schema
       // visible on turn one.
-      _meta: { 'anthropic/alwaysLoad': true },
+      _meta: { 'anthropic/alwaysLoad': true, ...sizeMeta },
     })),
   }));
 
@@ -214,7 +226,8 @@ function buildToolServer(tools: Tool[]): { type: 'sdk'; name: string; instance: 
         throw new Error(`gco tool server: unknown tool "${request.params.name}"`);
       }
       const result = await tool.handler(request.params.arguments ?? {});
-      return toCallToolResult(result);
+      const callResult = toCallToolResult(result);
+      return maxResultSizeChars === undefined ? callResult : { ...callResult, _meta: sizeMeta };
     },
   );
 
@@ -224,13 +237,14 @@ function buildToolServer(tools: Tool[]): { type: 'sdk'; name: string; instance: 
 function buildMcpServers(
   mcp: McpServerSpec[] | undefined,
   tools: Tool[] | undefined,
+  maxResultTokens: number | undefined,
 ): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
   for (const spec of mcp ?? []) {
     servers[spec.name] = { command: spec.command, args: spec.args, env: spec.env };
   }
   if (tools && tools.length > 0) {
-    servers['gco'] = buildToolServer(tools);
+    servers['gco'] = buildToolServer(tools, maxResultTokens);
   }
   return servers;
 }
@@ -239,10 +253,18 @@ function buildMcpServers(
 export function buildOptions(args: PromptArgs): Record<string, unknown> {
   const tooling = args.tooling ?? {};
   const builtin = tooling.builtin ?? true;
-  const mcpServers = buildMcpServers(tooling.mcp, tooling.tools);
+  const mcpServers = buildMcpServers(tooling.mcp, tooling.tools, tooling.maxResultTokens);
   const vendorOptions =
     (args.vendorOptions?.['claude'] as Record<string, unknown> | undefined) ?? {};
   const vendorEnv = (args.vendorOptions?.['env'] as Record<string, string> | undefined) ?? {};
+  // The per-tool `anthropic/maxResultSizeChars` set in `buildToolServer` is
+  // one half of the raise; the session-wide variable is the other, and probe
+  // (b) raised both together. It goes in before the caller's own `env` so an
+  // explicit `MAX_MCP_OUTPUT_TOKENS` in `vendorOptions` still wins.
+  const capEnv =
+    tooling.maxResultTokens === undefined
+      ? {}
+      : { MAX_MCP_OUTPUT_TOKENS: String(tooling.maxResultTokens) };
 
   const options: Record<string, unknown> = {
     model: args.model,
@@ -250,7 +272,7 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
     // The SDK replaces the subprocess environment wholesale rather than
     // merging (Options.env's own doc comment), so PATH/HOME/credentials are
     // spread from process.env before the caller's own additions.
-    env: { ...process.env, ...vendorEnv },
+    env: { ...process.env, ...capEnv, ...vendorEnv },
   };
 
   if (Object.keys(mcpServers).length > 0) {

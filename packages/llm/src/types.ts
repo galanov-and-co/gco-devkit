@@ -85,6 +85,22 @@ export interface Tooling {
   builtin?: boolean;
   mcp?: McpServerSpec[];
   tools?: Tool[];
+  /**
+   * Raise the vendor's per-result cap for this call, in tokens. Left unset,
+   * each vendor's default applies — measured at roughly 12,000–15,000
+   * estimated tokens for a Claude in-process tool, and no observed limit on
+   * Codex (decisions.md D5 of the wiki retrieval plan). A caller that hands a
+   * tool which can legitimately return more than that — a whole-document
+   * `read`, say — must set this, or the result is silently spilled to a file
+   * on Claude and the model never sees it.
+   *
+   * Claude: sets `MAX_MCP_OUTPUT_TOKENS` on the spawned session and
+   * `anthropic/maxResultSizeChars` (four characters per token) on every
+   * handed tool. Codex: sets `output_token_limit` on every tool of every
+   * server handed through `mcp`. It does not reach Codex's `dynamicTools`
+   * route, which exposes no such key — and needs none at the sizes probed.
+   */
+  maxResultTokens?: number;
 }
 
 /**
