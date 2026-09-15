@@ -97,6 +97,10 @@ export function planApply({
       case 'undeclared_issue_field':
         plan.reported.push(`organization issue field \`${finding.name}\` is undeclared; apply never removes it`);
         break;
+      case 'removed':
+        // Pending mode only; apply closes strict drift, where no removal can be seen.
+        plan.reported.push(`${finding.surface.replace('_', ' ')} \`${finding.name}\` is no longer declared; apply never removes it`);
+        break;
       case 'bot_label_missing':
         plan.reported.push(
           `${finding.repository}: \`${finding.labelName}\`, named by ${finding.source}, does not exist; ` +

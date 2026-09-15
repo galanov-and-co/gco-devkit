@@ -5,7 +5,7 @@ import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, setField } from '../items.js';
 import { buildSetFieldBatch } from '../mutations.js';
 import { carriesRole, query } from '../query.js';
-import { fieldName, optionsWithRole, statusPick } from '../schema/vocabulary.js';
+import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
 
 /** `ready --all`'s default `--limit` — the groom sweep's own per-run count (proposal §8). */
 export const READY_ALL_DEFAULT_LIMIT = 20;
@@ -20,7 +20,7 @@ function readyRefusal({ context, item, label }: { context: VerbContext; item: Fl
     const groomed = fieldName(schema, 'groomed');
     return [
       `issues ready: ${label} has not been groomed — no ${groomed} date is stamped.`,
-      '  Groom it first: `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`,',
+      `  Groom it first: \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`,`,
       '  or `pnpm issues:park` / `pnpm issues:reject` if it should not be worked at all.',
     ];
   }

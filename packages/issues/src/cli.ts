@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { flagEnabled, parseArgs } from './args.js';
 import { createVerbContext, refuse, type VerbContext, type VerbContextOptions } from './context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from './gh.js';
-import { SchemaError } from './schema/load.js';
-import { GLOBAL_FLAGS, removedFlagAdvice, USAGE, VERB_FLAGS, type Verb } from './usage.js';
+import { loadSchema, SchemaError } from './schema/load.js';
+import type { IssueSchema } from './schema/types.js';
+import { GLOBAL_FLAGS, removedFlagAdvice, usage, VERB_FLAGS, type Verb } from './usage.js';
 import { add } from './verbs/add.js';
 import { capture } from './verbs/capture.js';
 import { park, reject } from './verbs/groom.js';
@@ -59,15 +60,27 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
 
   const { verb, flags, unknown } = parseArgs(argv);
 
+  // The schema first: the usage text renders its value lists from it, and no verb can act on
+  // a vocabulary it cannot read.
+  let schema: IssueSchema;
+  try {
+    schema = rest.schema ?? loadSchema();
+  } catch (error) {
+    if (!(error instanceof SchemaError)) throw error;
+    log(error.message);
+    return EXIT_CANNOT_RUN;
+  }
+  const usageText = usage(schema);
+
   if (flags['help'] !== undefined && flagEnabled(flags['help']) && (verb.length === 0 || isVerb(verb))) {
-    log(USAGE);
+    log(usageText);
     return EXIT_OK;
   }
 
   if (!isVerb(verb)) {
     return refuse({
       log,
-      lines: [verb.length === 0 ? 'issues: no verb given.' : `issues: unknown verb \`${verb}\`.`, USAGE],
+      lines: [verb.length === 0 ? 'issues: no verb given.' : `issues: unknown verb \`${verb}\`.`, usageText],
     });
   }
 
@@ -83,19 +96,11 @@ export async function main(options: MainOptions = {}): Promise<ExitCode> {
   if (strays.length > 0) {
     return refuse({
       log,
-      lines: [`issues ${verb}: unrecognised argument(s): ${strays.join(' ')}`, ...removedFlagAdvice(strays), USAGE],
+      lines: [`issues ${verb}: unrecognised argument(s): ${strays.join(' ')}`, ...removedFlagAdvice(strays), usageText],
     });
   }
 
-  let context: VerbContext;
-  try {
-    context = createVerbContext({ ...rest, log, flags, positionals });
-  } catch (error) {
-    // The bundled schema did not load: no verb can act on a vocabulary it cannot read.
-    if (!(error instanceof SchemaError)) throw error;
-    log(error.message);
-    return EXIT_CANNOT_RUN;
-  }
+  const context = createVerbContext({ ...rest, schema, log, flags, positionals });
   const code = await VERBS[verb](context);
   if (flags['verbose'] !== undefined && flagEnabled(flags['verbose'])) {
     for (const line of context.ledger.summary()) log(line);

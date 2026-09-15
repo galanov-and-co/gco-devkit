@@ -16,6 +16,7 @@
 // is returned as a note the CLI prints, because a config nobody can read names labels nobody
 // checks.
 
+import JSON5 from 'json5';
 import { parse as parseYaml } from 'yaml';
 
 import { RATE_LIMIT_SELECTION } from '../board.js';
@@ -49,13 +50,30 @@ const PAGE = 100;
  */
 export const BOT_CONFIG_FILES = {
   dependabot: '.github/dependabot.yml',
+  dependabotYaml: '.github/dependabot.yaml',
   renovate: 'renovate.json',
   renovateGithub: '.github/renovate.json',
+  renovateJson5: 'renovate.json5',
+  renovaterc: '.renovaterc',
+  renovatercJson: '.renovaterc.json',
   releasePlease: '.github/release-please-config.json',
   releasePleaseRoot: 'release-please-config.json',
 } as const;
 
 type BotAlias = keyof typeof BOT_CONFIG_FILES;
+
+/** How each file parses and which labels it names. */
+const BOT_CONFIG_KIND: Record<BotAlias, 'dependabot' | 'renovate' | 'release-please'> = {
+  dependabot: 'dependabot',
+  dependabotYaml: 'dependabot',
+  renovate: 'renovate',
+  renovateGithub: 'renovate',
+  renovateJson5: 'renovate',
+  renovaterc: 'renovate',
+  renovatercJson: 'renovate',
+  releasePlease: 'release-please',
+  releasePleaseRoot: 'release-please',
+};
 
 const ISSUE_FIELD_FRAGMENTS = ['IssueFieldDate', 'IssueFieldText', 'IssueFieldNumber', 'IssueFieldSingleSelect']
   .map((type) => `... on ${type} { id name dataType${type === 'IssueFieldSingleSelect' ? ' options { name }' : ''} }`)
@@ -168,8 +186,18 @@ type RepositoryNode = {
   labels?: { totalCount?: number; nodes?: Array<{ name?: string } | null> | null } | null;
 } & Partial<Record<BotAlias, Blob | null>>;
 
+/**
+ * Why a listing cannot be read as complete, or null when it can. FAILS CLOSED: a connection
+ * that reports no `totalCount` has not shown it is whole either.
+ */
 function truncated(what: string, total: number | undefined, got: number): string[] | null {
-  if (typeof total !== 'number' || total <= got) return null;
+  if (typeof total !== 'number') {
+    return [
+      `issues schema: ${what} came back without a totalCount, so it cannot be shown to be complete.`,
+      '  A partial listing cannot show an object is absent, so nothing was compared.',
+    ];
+  }
+  if (total <= got) return null;
   return [
     `issues schema: ${what} listed ${got} of ${total}. A partial listing cannot show an object is absent,`,
     '  so nothing was compared. The reader needs to page this connection.',
@@ -205,19 +233,17 @@ function botConfig({
 }): { labels: string[]; extends: string[] } | { note: string } {
   const file = BOT_CONFIG_FILES[alias];
   try {
-    if (alias === 'dependabot') return { labels: dependabotLabels(parseYaml(text)), extends: [] };
-    const parsed = JSON.parse(text) as unknown;
-    if (alias === 'renovate' || alias === 'renovateGithub') return renovateLabels(parsed);
-    return { labels: releasePleaseLabels(parsed), extends: [] };
+    const kind = BOT_CONFIG_KIND[alias];
+    if (kind === 'dependabot') return { labels: dependabotLabels(parseYaml(text)), extends: [] };
+    // Renovate reads every one of its config files as JSON5, of which JSON is a subset.
+    if (kind === 'renovate') return renovateLabels(JSON5.parse(text));
+    return { labels: releasePleaseLabels(JSON.parse(text) as unknown), extends: [] };
   } catch (error) {
     return { note: `${repository}: ${file} does not parse (${(error as Error).message}); the labels it names were not checked.` };
   }
 }
 
-/**
- * Read every surface the schema declares. `repositories: false` skips the labels surface — a
- * caller that only needs the fields (the hub's shape) pays for nothing it does not judge.
- */
+/** Read every surface the schema declares. */
 export async function readLiveStore({
   context,
   schema,

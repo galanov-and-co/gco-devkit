@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ItemNode } from '../src/board.js';
 import { allowance, BUDGETS, CostLedger, MEASUREMENTS, poolOf, POOLS, type BudgetedVerb } from '../src/budgets.js';
 import { createVerbContext } from '../src/context.js';
-import { EXIT_OK } from '../src/gh.js';
+import { EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { query } from '../src/query.js';
 import { decode, issueNode, makeGh, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
 import { cleanStore, runSchema } from './schema-double.js';
@@ -187,7 +187,9 @@ describe('the call budget', () => {
     }));
     store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["bot"] }';
     const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
-    expect(code).toBe(EXIT_OK);
+    // Every creation landed; the preset's `bot` label was reported from the pre-apply read, and
+    // a reported finding is never a clean exit.
+    expect(code).toBe(EXIT_REFUSED);
     expect(overBudget({ verb: 'schema', calls, batches: 3 })).toEqual([]);
     expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(7);
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);

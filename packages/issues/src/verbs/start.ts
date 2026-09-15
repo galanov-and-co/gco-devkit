@@ -3,7 +3,7 @@ import { readItemField } from '../board.js';
 import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, setField } from '../items.js';
-import { fieldName, optionsWithRole, statusPick } from '../schema/vocabulary.js';
+import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
 
 /**
  * Start work: refuses unless `Groomed` is stamped and `Status=Ready`.
@@ -33,7 +33,7 @@ export async function start(context: VerbContext): Promise<ExitCode> {
       log,
       lines: [
         `issues start: ${issue.label} has not been groomed — no ${groomedField} date is stamped.`,
-        '  Groom it first: `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`,',
+        `  Groom it first: \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`,`,
         '  or `pnpm issues:park` / `pnpm issues:reject` if it should not be worked at all.',
       ],
     });

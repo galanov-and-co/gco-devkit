@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { diffSchema, partitionPending, pendingAdditions, type LiveStore } from '../src/schema/diff.js';
+import { diffPending, diffSchema, partitionPending, pendingAdditions, type LiveStore } from '../src/schema/diff.js';
 import { loadSchema } from '../src/schema/load.js';
 import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 
@@ -186,5 +186,143 @@ describe('pending mode (D17)', () => {
     const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base, branch }) });
     expect(tolerated).toEqual([]);
     expect(drift.map((finding) => finding.kind)).toEqual(['option_missing', 'option_extra']);
+  });
+
+  describe('removals — reported while the store still carries the object (D17)', () => {
+    it('a removed field still live is reported', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
+      });
+      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      expect(tolerated).toEqual([]);
+      expect(drift).toEqual([
+        { kind: 'undeclared_issue_field', name: 'Target date', dataType: 'DATE' },
+        { kind: 'removed', surface: 'issue_field', key: 'target-date', name: 'Target date' },
+      ]);
+    });
+
+    it('a removed field already deleted from the store is consistent, not a finding', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
+      });
+      const live = cleanLive();
+      live.issueFields = live.issueFields.filter((field) => field.name !== 'Target date');
+      expect(diffPending({ base, branch, live })).toEqual({ drift: [], tolerated: [] });
+    });
+
+    it('a removed option still live is reported', () => {
+      const branch = mutatedSchema((raw) => {
+        const status = rawStatus(raw);
+        status.options = status.options.filter((option) => option['key'] !== 'done');
+      });
+      const { drift } = diffPending({ base, branch, live: cleanLive() });
+      expect(drift).toEqual([
+        { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Done' },
+        { kind: 'removed', surface: 'option', key: 'status/done', name: 'Status: Done' },
+      ]);
+    });
+
+    it('a removed issue type still live is reported', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+      });
+      const { drift } = diffPending({ base, branch, live: cleanLive() });
+      expect(drift).toEqual([{ kind: 'removed', surface: 'issue_type', key: 'bug', name: 'Bug' }]);
+    });
+
+    it('a removed issue type already gone from the organization is consistent', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+      });
+      const live = cleanLive();
+      live.issueTypes = live.issueTypes.filter((type) => type.name !== 'Bug');
+      expect(diffPending({ base, branch, live }).drift).toEqual([]);
+    });
+
+    it('a removed label still live in any repository is reported, naming where', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
+      });
+      const live = cleanLive();
+      live.repositories[0]!.labels = live.repositories[0]!.labels.filter((label) => label !== 'dependencies');
+      const { drift } = diffPending({ base, branch, live });
+      expect(drift).toEqual([
+        { kind: 'removed', surface: 'label', key: 'dependencies', name: 'dependencies', repositories: ['sofuji'] },
+      ]);
+    });
+
+    it('a removed label absent from every repository is tolerated', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
+      });
+      const live = cleanLive();
+      for (const repository of live.repositories) repository.labels = repository.labels.filter((label) => label !== 'dependencies');
+      expect(diffPending({ base, branch, live })).toEqual({ drift: [], tolerated: [] });
+    });
+
+    it('judges no removal on a surface the caller did not read', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
+        raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'bug');
+      });
+      const { projectFields, issueFields } = cleanLive();
+      expect(diffPending({ base, branch, live: { projectFields, issueFields } }).drift).toEqual([]);
+    });
+  });
+
+  describe('relocations — identity is the key, location is compared separately', () => {
+    /** Step 4.3's shape: Priority moves to an organization issue field, pinned to the three types. */
+    const relocate = (raw: Parameters<Parameters<typeof mutatedSchema>[0]>[0]): void => {
+      const priority = raw.fields.find((field) => field['key'] === 'priority')!;
+      priority['location'] = 'issue_field';
+      priority['pinned_to'] = ['task', 'bug', 'feature'];
+    };
+
+    it('tolerates a pure relocation whose new object does not exist yet and whose old one still stands', () => {
+      const branch = mutatedSchema(relocate);
+      const live = cleanLive();
+      const { drift, tolerated } = diffPending({ base, branch, live });
+      expect(drift).toEqual([]);
+      expect(tolerated).toEqual([{ kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' }]);
+    });
+
+    it('reports the same relocation in strict mode', () => {
+      expect(diffSchema(mutatedSchema(relocate), cleanLive())).toEqual([
+        { kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' },
+      ]);
+    });
+
+    it('tolerates the old object on the other surface, relocating an issue field to the project', () => {
+      const branch = mutatedSchema((raw) => {
+        raw.fields.find((field) => field['key'] === 'start-date')!['location'] = 'project_field';
+      });
+      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      expect(drift).toEqual([]);
+      expect(tolerated).toEqual([
+        { kind: 'unresolved', surface: 'project_field', key: 'start-date', name: 'Start date' },
+        { kind: 'undeclared_issue_field', name: 'Start date', dataType: 'DATE' },
+      ]);
+    });
+
+    it('reports a relocation carrying an option change in pending mode', () => {
+      const branch = mutatedSchema((raw) => {
+        relocate(raw);
+        raw.fields.find((field) => field['key'] === 'priority')!.options!.push({ name: 'P4', key: 'p4', written_by: ['set --priority'] });
+      });
+      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      expect(tolerated).toEqual([]);
+      expect(drift).toEqual([{ kind: 'unresolved', surface: 'issue_field', key: 'priority', name: 'Priority' }]);
+    });
+
+    it('reports a relocation carrying a type change in pending mode', () => {
+      const branch = mutatedSchema((raw) => {
+        const groomed = raw.fields.find((field) => field['key'] === 'groomed')!;
+        groomed['location'] = 'issue_field';
+        groomed['type'] = 'text';
+      });
+      expect(diffPending({ base, branch, live: cleanLive() }).drift).toEqual([
+        { kind: 'unresolved', surface: 'issue_field', key: 'groomed', name: 'Groomed' },
+      ]);
+    });
   });
 });

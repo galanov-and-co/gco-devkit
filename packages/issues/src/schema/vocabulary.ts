@@ -109,6 +109,16 @@ export function resolveChoice(choices: readonly Choice[], input: string): Choice
   return choices.find((choice) => choice.key.toLowerCase() === wanted || choice.name.toLowerCase() === wanted) ?? null;
 }
 
+/** The display names of a list of choices, as a usage placeholder: `P0|P1|P2|P3`. */
+export function choiceList(choices: readonly Choice[]): string {
+  return choices.map((choice) => choice.name).join('|');
+}
+
+/** The `--priority` placeholder a refusal prints, from the schema: `<P0|P1|P2|P3>`. */
+export function priorityPlaceholder(schema: IssueSchema): string {
+  return `<${choiceList(fieldOptions(schema, CODE_KEYS.fields.priority))}>`;
+}
+
 /** Every choice in both forms, for a refusal: `XS (xs), S (s), …`. */
 export function bothForms(choices: readonly Choice[]): string {
   return choices.map((choice) => `${choice.name} (${choice.key})`).join(', ');

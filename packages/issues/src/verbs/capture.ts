@@ -4,8 +4,17 @@ import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '
 import { EXIT_OK, graphqlString, type ExitCode } from '../gh.js';
 import { setField } from '../items.js';
 import { buildAddItemMutation, buildCreateIssueMutation } from '../mutations.js';
-import { bothForms, defaultIssueType, fieldName, optionsWrittenBy, resolveChoice, statusPick, triageLabel } from '../schema/vocabulary.js';
-import { USAGE } from '../usage.js';
+import {
+  bothForms,
+  defaultIssueType,
+  fieldName,
+  optionsWrittenBy,
+  priorityPlaceholder,
+  resolveChoice,
+  statusPick,
+  triageLabel,
+} from '../schema/vocabulary.js';
+import { usage } from '../usage.js';
 
 /** How many open issues the dedupe search compares the title against. */
 const DEDUPE_CANDIDATES = 10;
@@ -73,7 +82,7 @@ function incidentBand(context: VerbContext): { refusal: string[] } | { band: str
       : {
           refusal: [
             'issues capture: --incident qualifies --priority and does nothing on its own.',
-            '  An incident capture names its band: --priority <P0..P3> --incident.',
+            `  An incident capture names its band: --priority ${priorityPlaceholder(schema)} --incident.`,
           ],
         };
   }
@@ -89,10 +98,10 @@ function incidentBand(context: VerbContext): { refusal: string[] } | { band: str
   }
   if (!incident) {
     return { refusal: [
-      'issues capture: capture never sets a Priority — grooming ranks an item against the queue.',
+      `issues capture: capture never sets a ${fieldName(schema, 'priority')} — grooming ranks an item against the queue.`,
       '  The one exception is an incident capture (the red-main sweep): pass --incident with',
       '  --priority to state that this is one. Otherwise capture it, then groom it with',
-      '  `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`.',
+      `  \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`.`,
     ] };
   }
   return { band: chosen.name };
@@ -118,7 +127,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   const requestedType = typeof flags['type'] === 'string' ? flags['type'] : defaultIssueType(schema);
 
   if (title.length === 0 || repo.length === 0) {
-    return refuse({ log, lines: ['issues capture: --title and --repo are both required.', USAGE] });
+    return refuse({ log, lines: ['issues capture: --title and --repo are both required.', usage(schema)] });
   }
   const chosenType = resolveChoice(schema.issueTypes, requestedType);
   if (chosenType === null) {
@@ -322,6 +331,6 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   }
 
   log(`Captured ${url} — ${statusField}=${entry}, ${triage}, ${priorityField} and ${fieldName(schema, 'effort')} empty.`);
-  log('Groom it with `pnpm issues:set --issue <ref> --priority <P0..P3> --rationale "…"`.');
+  log(`Groom it with \`pnpm issues:set --issue <ref> --priority ${priorityPlaceholder(schema)} --rationale "…"\`.`);
   return EXIT_OK;
 }

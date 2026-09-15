@@ -4,6 +4,7 @@
 import type { GhResult, GhRunner } from '../src/gh.js';
 import type { GitRunner } from '../src/git.js';
 import { loadSchema } from '../src/schema/load.js';
+import { BOT_CONFIG_FILES } from '../src/schema/read-live.js';
 import { main } from '../src/cli.js';
 import type { ExitCode } from '../src/gh.js';
 import { decode, refusedReply, type Call } from './helpers.js';
@@ -22,8 +23,17 @@ export interface Store {
   repositories: StoreRepository[];
   /** Preset files by `owner/repo/path`. */
   presets: Record<string, string>;
-  /** Override a totalCount to simulate a truncated listing. */
-  totals?: { repositories?: number; issueFields?: number; projectFields?: number };
+  /**
+   * Override a totalCount to simulate a truncated listing; `null` omits the totalCount. `labels`
+   * is by repository name.
+   */
+  totals?: {
+    repositories?: number | null;
+    issueFields?: number | null;
+    issueTypes?: number | null;
+    projectFields?: number | null;
+    labels?: Record<string, number | null>;
+  };
   /** Aliases of creation mutations GitHub refuses. */
   refuseCreate?: (call: string) => boolean;
   /** Answer any call first; `undefined` falls through. */
@@ -77,6 +87,12 @@ function reply(data: unknown, code = 0): Partial<GhResult> {
   return { code, stdout: JSON.stringify({ data: { ...(data as object), rateLimit: { cost: 1, remaining: 4_000 } } }) };
 }
 
+/** A connection's `totalCount`: the override when one is given, omitted when it is `null`. */
+function totalCount(override: number | null | undefined, length: number): { totalCount?: number } {
+  if (override === null) return {};
+  return { totalCount: override ?? length };
+}
+
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
 
 function answer(call: Call, store: Store): Partial<GhResult> {
@@ -100,8 +116,8 @@ function answer(call: Call, store: Store): Partial<GhResult> {
     return reply({
       organization: {
         id: 'O_org',
-        issueFields: { totalCount: store.totals?.issueFields ?? store.issueFields.length, nodes: store.issueFields },
-        issueTypes: { totalCount: store.issueTypes.length, nodes: store.issueTypes.map((name) => ({ name })) },
+        issueFields: { ...totalCount(store.totals?.issueFields, store.issueFields.length), nodes: store.issueFields },
+        issueTypes: { ...totalCount(store.totals?.issueTypes, store.issueTypes.length), nodes: store.issueTypes.map((name) => ({ name })) },
       },
     });
   }
@@ -110,7 +126,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
       organization: {
         projectV2: {
           id: 'PVT_project',
-          fields: { totalCount: store.totals?.projectFields ?? store.projectFields.length, nodes: store.projectFields },
+          fields: { ...totalCount(store.totals?.projectFields, store.projectFields.length), nodes: store.projectFields },
         },
       },
     });
@@ -119,13 +135,16 @@ function answer(call: Call, store: Store): Partial<GhResult> {
     return reply({
       organization: {
         repositories: {
-          totalCount: store.totals?.repositories ?? store.repositories.length,
+          ...totalCount(store.totals?.repositories, store.repositories.length),
           nodes: store.repositories.map((repository) => ({
             id: `R_${repository.name}`,
             name: repository.name,
-            labels: { totalCount: repository.labels.length, nodes: repository.labels.map((name) => ({ name })) },
+            labels: {
+              ...totalCount(store.totals?.labels?.[repository.name], repository.labels.length),
+              nodes: repository.labels.map((name) => ({ name })),
+            },
             ...Object.fromEntries(
-              ['dependabot', 'renovate', 'renovateGithub', 'releasePlease', 'releasePleaseRoot'].map((alias) => [
+              Object.keys(BOT_CONFIG_FILES).map((alias) => [
                 alias,
                 repository.files?.[alias] === undefined ? null : { text: repository.files[alias] },
               ]),

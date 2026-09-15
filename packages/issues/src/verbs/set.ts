@@ -5,7 +5,7 @@ import { EXIT_OK, type ExitCode } from '../gh.js';
 import { printBand, requireItem, setField, stampGroomed } from '../items.js';
 import { bothForms, fieldName, optionsWithRole, optionsWrittenBy, resolveChoice, statusPick } from '../schema/vocabulary.js';
 import type { FieldKey } from '../schema/types.js';
-import { USAGE } from '../usage.js';
+import { usage } from '../usage.js';
 
 /** The fields `set` may write besides `Priority`: the flag each is spelled with, and its key. */
 const SETTABLE: ReadonlyArray<readonly [flag: string, field: FieldKey]> = [['effort', 'effort']];
@@ -77,7 +77,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   const priority = chosenBand?.name;
 
   if (writes.length === 0 && priority === undefined) {
-    return refuse({ log, lines: ['issues set: no field was named — nothing to set.', USAGE] });
+    return refuse({ log, lines: ['issues set: no field was named — nothing to set.', usage(context.schema)] });
   }
 
   const rationale = typeof flags['rationale'] === 'string' ? flags['rationale'] : undefined;

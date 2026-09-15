@@ -6,17 +6,17 @@
 // | Command | 0 | 1 | 2 |
 // |---|---|---|---|
 // | `verify` | the store matches | drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed |
-// | `verify --pending <ref>` | nothing but the branch's own additions is absent | any other drift | as above |
-// | `apply` (dry run) | the plan was printed | — | as above |
-// | `apply --apply` | every planned creation landed | nothing was creatable and a refused option add remains | as above, or a creation failed |
+// | `verify --pending <ref>` | nothing but the branch's own additions and relocations is absent, and no removal is still live | any other drift | as above |
+// | `apply` (dry run) | the plan was printed, and it closes every finding | the plan leaves a refused or reported finding | as above |
+// | `apply --apply` | every planned creation landed, and nothing was refused or reported | every planned creation landed, but a refused or reported finding remains | as above, or a creation failed |
 
 import path from 'node:path';
 
 import { flagEnabled } from '../args.js';
-import { refuse, type VerbContext } from '../context.js';
+import { failLoud, refuse, type VerbContext } from '../context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, ghSaid, type ExitCode } from '../gh.js';
 import { describeAction, executeApply, planApply } from '../schema/apply.js';
-import { diffSchema, partitionPending, pendingAdditions, type Finding } from '../schema/diff.js';
+import { diffPending, diffSchema, type Finding } from '../schema/diff.js';
 import { loadSchema, parseSchema, SCHEMA_PATH, SchemaError } from '../schema/load.js';
 import { readLiveStore } from '../schema/read-live.js';
 import type { IssueSchema } from '../schema/types.js';
@@ -40,6 +40,11 @@ export function describeFinding(finding: Finding): string {
       return `undeclared_issue_field: \`${finding.name}\` (${finding.dataType}) — schema: not declared · live: present`;
     case 'bot_label_missing':
       return `bot_label_missing: ${finding.repository} label \`${finding.labelName}\` — named by: ${finding.source} · live: absent`;
+    case 'removed':
+      return (
+        `removed: ${finding.surface.replace('_', ' ')} \`${finding.name}\` — base: declared · branch: not declared · live: present` +
+        (finding.repositories === undefined ? '' : ` in ${finding.repositories.join(', ')}`)
+      );
   }
 }
 
@@ -77,7 +82,10 @@ async function baseSchema({
     return { ok: false };
   }
   try {
-    return { ok: true, base: parseSchema({ text: shown.stdout, source: spec }) };
+    // The base is checked against the JSON Schema and the key rules only. The branch's code-level checks —
+    // writer completeness, the keys and picks its verbs read — describe the BRANCH's code, and
+    // a base written for the code it shipped with must still load when the branch changes it.
+    return { ok: true, base: parseSchema({ text: shown.stdout, source: spec, checks: 'data' }) };
   } catch (error) {
     if (!(error instanceof SchemaError)) throw error;
     context.log(error.message);
@@ -99,11 +107,11 @@ async function verify(context: VerbContext): Promise<ExitCode> {
   if (!loaded.ok) return loaded.code;
   const { spec } = loaded;
 
-  let additions: ReturnType<typeof pendingAdditions> | null = null;
+  let base: IssueSchema | null = null;
   if (typeof pending === 'string') {
-    const base = await baseSchema({ context, ref: pending, file: loaded.path });
-    if (!base.ok) return EXIT_CANNOT_RUN;
-    additions = pendingAdditions({ base: base.base, branch: spec });
+    const read = await baseSchema({ context, ref: pending, file: loaded.path });
+    if (!read.ok) return EXIT_CANNOT_RUN;
+    base = read.base;
   }
 
   const read = await readLiveStore({ context, schema: spec });
@@ -111,17 +119,18 @@ async function verify(context: VerbContext): Promise<ExitCode> {
     for (const line of read.message) log(line);
     return EXIT_CANNOT_RUN;
   }
-  const findings = diffSchema(spec, read.live);
   const { drift, tolerated } =
-    additions === null ? { drift: findings, tolerated: [] as Finding[] } : partitionPending({ findings, additions });
+    base === null
+      ? { drift: diffSchema(spec, read.live), tolerated: [] as Finding[] }
+      : diffPending({ base, branch: spec, live: read.live });
 
   log(
     `issues schema verify: ${spec.organization}, project ${spec.project.number}, ` +
       `${read.live.repositories.length} repositories (isArchived: false)` +
-      (additions === null ? '' : ` — pending against ${String(pending)}`),
+      (base === null ? '' : ` — pending against ${String(pending)}`),
   );
   for (const note of read.live.notes) log(`  note: ${note}`);
-  for (const finding of tolerated) log(`  pending (this branch adds it): ${describeFinding(finding)}`);
+  for (const finding of tolerated) log(`  pending (this branch adds or moves it): ${describeFinding(finding)}`);
   if (drift.length === 0) {
     log('  match — the store is what the schema declares.');
     return EXIT_OK;
@@ -162,19 +171,36 @@ async function apply(context: VerbContext): Promise<ExitCode> {
     for (const line of plan.reported) log(`    ${line}`);
   }
 
-  if (!acting) return EXIT_OK;
+  // Anything apply did not change is still drift, so it is never a clean exit — in the dry run
+  // or after creations ran.
+  const unchanged = plan.refused.length + plan.reported.length;
+  const outcome = (): ExitCode => {
+    if (unchanged === 0) return EXIT_OK;
+    log(`  ${unchanged} finding(s) apply did not change remain — exit 1; see the refused and reported lines above.`);
+    return EXIT_REFUSED;
+  };
+  if (!acting) return outcome();
   if (plan.actions.length === 0) {
-    log(plan.refused.length > 0 ? '  Nothing apply may create; the refused additions remain.' : '  Nothing to create.');
-    return plan.refused.length > 0 ? EXIT_REFUSED : EXIT_OK;
+    log('  Nothing to create.');
+    return outcome();
   }
 
   const result = await executeApply({ context, actions: plan.actions });
-  for (const action of result.landed) log(`  done: ${describeAction(action)}`);
-  if (result.failed.length === 0) return EXIT_OK;
-  for (const { action, reason } of result.failed) log(`  FAILED: ${describeAction(action)} — ${reason}`);
-  const unsent = plan.actions.length - result.landed.length - result.failed.length;
-  log(`  ${result.landed.length} of ${plan.actions.length} landed; ${unsent} not sent. Re-run — apply skips what exists.`);
-  return EXIT_CANNOT_RUN;
+  const written = result.landed.map(describeAction);
+  if (result.failed.length > 0) {
+    const unsent = plan.actions.length - result.landed.length - result.failed.length;
+    return failLoud({
+      log,
+      message: [
+        ...result.failed.map(({ action, reason }) => `  FAILED: ${describeAction(action)} — ${reason}`),
+        `  ${result.landed.length} of ${plan.actions.length} landed; ${unsent} not sent. Re-run — apply skips what exists.`,
+      ],
+      item: plan.actions.filter((action) => !result.landed.includes(action)).map(describeAction),
+      written,
+    });
+  }
+  for (const line of written) log(`  done: ${line}`);
+  return outcome();
 }
 
 /** `issues schema <verify|apply>`. */

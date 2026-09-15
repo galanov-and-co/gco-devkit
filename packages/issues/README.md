@@ -103,14 +103,17 @@ and the test suite fails any verb that exceeds it.
 every field and its options, the issue types and the labels. `issue-schema.schema.json` constrains
 it, and `loadSchema()` validates against that and against the package's own code:
 
-- Every entry carries a `key`, derived from `name` (lowercase, each run of other characters becomes
-  `-`, so `In Progress` is `in-progress` and `autorelease: pending` is `autorelease-pending`) unless
-  the file overrides it. Code, `roles` lookups and `query()` use keys; `name` is GitHub's display
-  string and what is matched against the live store.
+- Every entry carries a `key`, derived from `name` (lowercase, each run of characters that are not
+  a letter or digit becomes `-`, so `In Progress` is `in-progress` and `autorelease: pending` is
+  `autorelease-pending`) unless the file overrides it. A derived key must match
+  `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` like an explicit one: `2FA`, `Größe` and `🚀` each need an explicit
+  `key:`. Code, `roles` lookups and `query()` use keys; `name` is GitHub's display string and what is
+  matched against the live store.
 - `roles` say what an entry means to a consumer: `entry-state`, `startable`, `post-promotion`,
   `terminal`, `ordering`, `grooming`, `grooming-gate`, `human-gated`, `pr-check-exempt`.
-- `written_by`, `applied_by` and `removed_by` name who writes an entry: a verb with its flags,
-  `hand` or `github`. The loader refuses a writer this package does not implement.
+- `written_by`, `applied_by` and `removed_by` name who writes an entry: a verb that writes to the
+  store, with its flags, `hand` or `github`. The loader refuses a writer this package does not
+  implement, and `list`, `schema` and `install-scripts`, which write nothing to the store.
 - The loader also refuses a file that drops a key the code reads, or whose `Status` no longer
   singles out the state each verb seeds, accepts or writes.
 
@@ -123,16 +126,23 @@ No verb holds a display string: `ready` refuses to write over any option carryin
 `schema verify` and `schema apply` are maintenance and CI commands. Run them as
 `pnpm exec issues schema …`; they get no `issues:*` script. Both read the live store with one
 request per surface: the organization's issue fields and issue types, the project's fields and
-options, and the labels and bot configuration files (`.github/dependabot.yml`, `renovate.json`,
-`.github/renovate.json`, the release-please config) of every repository GitHub does not mark
-archived. Reading a bot configuration needs Contents read on every repository. A listing that comes
-back truncated is refused rather than diffed.
+options, and the labels and bot configuration files (`.github/dependabot.yml` or `.yaml`,
+`renovate.json`, `renovate.json5`, `.github/renovate.json`, `.renovaterc`, `.renovaterc.json`, the
+release-please config) of every repository GitHub does not mark archived. Reading a bot configuration needs Contents read on every repository. A listing that comes
+back truncated, or without a `totalCount`, is refused rather than diffed.
 
 - `--schema <path>` verifies or applies that file instead of the bundled one.
 - `schema verify --pending <base-ref>` reads the base's schema with `git show <base-ref>:./<file>`,
   run in the directory of the file being verified, so pair it with a `--schema` path inside the
-  repository. It tolerates exactly the fields, options, issue types and labels the file adds relative
-  to the base, matched by key. A removal, a rename or any other change is still drift.
+  repository. Identity is the key, and the base is checked against the JSON Schema only, so a base
+  written for older code still loads. Relative to the base:
+  - A field, option, issue type or label the file adds may be absent from the store.
+  - A field whose only change is its `location` (and `pinned_to`) may be absent at its new location
+    while its old object still stands.
+  - A declaration the file removes is a `removed` finding while the store still carries the object,
+    and no finding once the object is gone.
+  - A rename, a type change, an option-set change, and any change riding along with a relocation are
+    drift.
 
 `schema verify` reports these findings, each naming what the schema says and what the store has:
 
@@ -143,6 +153,7 @@ back truncated is refused rather than diffed.
 | `label_missing` | A declared label is absent from a repository in scope |
 | `undeclared_project_field` / `undeclared_issue_field` | A custom field nothing declares |
 | `bot_label_missing` | A label a bot configuration names does not exist in that repository |
+| `removed` | `--pending` only: the file drops a declaration the base has, and the store still carries it |
 
 A label nothing declares is not a finding.
 
@@ -153,13 +164,15 @@ missing bot-named label are reported and left alone. **An option add is refused 
 a missing option on an existing issue field or on `Status`. The only mutations replace the whole
 option list, and on the project that replacement cleared every item's value
 (galanov-and-co/gco-portfolio#36). The report names the field and the option; add it by hand.
+A finding apply refuses or reports is still drift, so it exits `1` whenever one remains, in a dry run
+and after creations have landed.
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
 | `schema verify` | the store matches | drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated |
-| `schema verify --pending <ref>` | nothing is absent except what the file adds | any other drift | as above |
-| `schema apply` | the plan was printed | — | as above |
-| `schema apply --apply` | every planned creation landed, or there was nothing to do | nothing was creatable and a refused option add remains | as above, or a creation failed (the report says what landed; a re-run skips what exists) |
+| `schema verify --pending <ref>` | nothing is absent except what the file adds or relocates, and nothing it removes is still live | any other drift | as above |
+| `schema apply` | the plan closes every finding | the plan leaves a refused or reported finding | as above |
+| `schema apply --apply` | every planned creation landed, and nothing was refused or reported | a refused or reported finding remains, whether or not creations landed | as above, or a creation failed (the report says what landed; a re-run skips what exists) |
 
 ## Library
 

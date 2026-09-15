@@ -23,6 +23,11 @@ describe('deriveKey', () => {
     expect(deriveKey('  --Linked  pull   requests!! ')).toBe('linked-pull-requests');
   });
 
+  it('keeps a letter or digit of any script, so a non-ASCII name is not silently mangled', () => {
+    expect(deriveKey('Größe')).toBe('größe');
+    expect(deriveKey('🚀')).toBe('');
+  });
+
   it('lets an explicit key override the derivation', () => {
     expect(keyOf({ name: 'In Progress', key: 'doing' })).toBe('doing');
     expect(keyOf({ name: 'In Progress' })).toBe('in-progress');
@@ -56,5 +61,40 @@ describe('keys in a loaded schema', () => {
       });
     expect(load).toThrow(SchemaError);
     expect(load).toThrow(/\/fields\/0\/options has two entries sharing the key `in-progress`: `In Progress` and `Blocked`/);
+  });
+
+  // `2FA` FAILS: its derived key `2fa` starts with a digit, and the pattern is `^[a-z]`. A key
+  // is an identifier code names, and D14 fixes its shape; the name keeps its display form.
+  it.each([
+    ['2FA', '2fa'],
+    ['Größe', 'größe'],
+    ['🚀', ''],
+  ])('refuses a label named %s, whose derived key %s breaks the key pattern, naming both', (name, derived) => {
+    const load = (): unknown =>
+      mutatedSchema((raw) => {
+        raw.labels.push({ name, scope: 'all', color: 'EDEDED', verify: 'exists' });
+      });
+    expect(load).toThrow(SchemaError);
+    expect(load).toThrow(`/labels/5 \`${name}\` derives the key \`${derived}\`, which does not match ^[a-z][a-z0-9]*(-[a-z0-9]+)*$`);
+  });
+
+  it('checks a derived key on every surface: field, option and issue type', () => {
+    const load = (): unknown =>
+      mutatedSchema((raw) => {
+        raw.fields.push({ name: '2FA', location: 'issue_field', type: 'date', verify: 'exists' });
+        delete rawStatus(raw).options[0]!['key'];
+        rawStatus(raw).options[0]!['name'] = '1st';
+        raw.issue_types.push({ name: '🚀', verify: 'exists' });
+      });
+    expect(load).toThrow('/fields/6 `2FA` derives the key `2fa`');
+    expect(load).toThrow('/fields/0/options/0 `1st` derives the key `1st`');
+    expect(load).toThrow('/issue_types/3 `🚀` derives the key ``');
+  });
+
+  it('accepts the same names with an explicit key', () => {
+    const schema = mutatedSchema((raw) => {
+      raw.labels.push({ name: '2FA', key: 'two-factor', scope: 'all', color: 'EDEDED', verify: 'exists' });
+    });
+    expect(schema.labels.at(-1)).toMatchObject({ name: '2FA', key: 'two-factor' });
   });
 });

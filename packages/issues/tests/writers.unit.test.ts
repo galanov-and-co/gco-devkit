@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { VERBS } from '../src/cli.js';
 import { JSON_SCHEMA_PATH, loadSchema, SchemaError, writerProblem } from '../src/schema/load.js';
-import { ITEM_VERBS, VERB_FLAGS } from '../src/usage.js';
+import { ITEM_VERBS, VERB_FLAGS, WRITER_VERBS } from '../src/usage.js';
 import { mutatedSchema, rawStatus } from './schema-fixtures.js';
 
 /** Every writer entry in the loaded schema. */
@@ -36,13 +36,33 @@ describe('writer completeness', () => {
     expect(Object.keys(VERB_FLAGS).sort()).toEqual(Object.keys(VERBS).sort());
   });
 
-  it('names every item verb in the JSON Schema writer pattern, and nothing else a writer could be', () => {
+  it('names every writer verb in the JSON Schema writer pattern, and nothing else a writer could be', () => {
     const json = JSON.parse(readFileSync(JSON_SCHEMA_PATH, 'utf8')) as {
       definitions: { writers: { items: { pattern: string } } };
     };
     const pattern = json.definitions.writers.items.pattern;
     const verbs = /\|\(([^)]*)\)/.exec(pattern)?.[1]?.split('|') ?? [];
-    expect(verbs.sort()).toEqual([...ITEM_VERBS].sort());
+    expect(verbs.sort()).toEqual([...WRITER_VERBS].sort());
+  });
+
+  it('takes every item verb but list as a writer', () => {
+    expect(ITEM_VERBS.filter((verb) => !(WRITER_VERBS as readonly string[]).includes(verb))).toEqual(['list']);
+  });
+
+  it.each([['list'], ['list --role'], ['schema'], ['schema --apply'], ['install-scripts']])(
+    'refuses `%s` as a writer: it writes nothing to the store',
+    (writer) => {
+      const verb = writer.split(' ')[0];
+      expect(writerProblem(writer)).toBe(`names \`${verb}\`, which writes nothing to the store`);
+    },
+  );
+
+  it('refuses a schema naming list as a writer, at the JSON Schema', () => {
+    expect(() =>
+      mutatedSchema((raw) => {
+        raw.labels[0]!['applied_by'] = ['list'];
+      }),
+    ).toThrow(/\/labels\/0\/applied_by\/0 must match pattern/);
   });
 
   it('refuses a schema naming a verb flag nobody implements', () => {

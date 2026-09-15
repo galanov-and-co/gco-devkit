@@ -9,8 +9,9 @@
 //
 // 1. The JSON Schema — the vocabulary: locations, types, the nine roles, the writer shape,
 //    `verify`, the key pattern, and explicit keys unique within each list.
-// 2. Key uniqueness AFTER DERIVATION, so an explicit `key` colliding with a derived one fails
-//    here rather than at the first lookup that picked the wrong entry.
+// 2. Keys AFTER DERIVATION: a derived key must match the key pattern too (`2FA` derives `2fa`,
+//    `🚀` derives nothing), and must be unique, so an explicit `key` colliding with a derived
+//    one fails here rather than at the first lookup that picked the wrong entry.
 // 3. Writer completeness (plan step 2.5a, D16): every `written_by` / `applied_by` /
 //    `removed_by` entry is `hand`, `github`, or a verb this package dispatches, with flags that
 //    verb accepts. A writer nobody implements is a schema error.
@@ -24,8 +25,8 @@ import { Ajv, type ErrorObject } from 'ajv';
 import addFormatsModule from 'ajv-formats';
 import { parse as parseYaml } from 'yaml';
 
-import { VERB_FLAGS } from '../usage.js';
-import { keyOf } from './key.js';
+import { VERB_FLAGS, WRITER_VERBS } from '../usage.js';
+import { KEY_PATTERN, keyOf } from './key.js';
 import { CODE_STATUS_PICKS, describePick, statusPickCandidates } from './vocabulary.js';
 import {
   CODE_KEYS,
@@ -241,12 +242,13 @@ function duplicateKeys(schema: IssueSchema): string[] {
  * Why one writer entry is not implementable, or null when it is.
  *
  * A writer is `hand`, `github`, or `<verb> [--flag …]` where the verb is one the CLI
- * dispatches and every flag is one that verb accepts.
+ * dispatches and WRITES (`WRITER_VERBS`), and every flag is one that verb accepts.
  */
 export function writerProblem(writer: string): string | null {
   if ((NON_VERB_WRITERS as readonly string[]).includes(writer)) return null;
   const [verb = '', ...flags] = writer.split(' ');
   if (!Object.hasOwn(VERB_FLAGS, verb)) return `names \`${verb}\`, which is not a verb this package exports`;
+  if (!(WRITER_VERBS as readonly string[]).includes(verb)) return `names \`${verb}\`, which writes nothing to the store`;
   const accepted: readonly string[] = VERB_FLAGS[verb as keyof typeof VERB_FLAGS];
   const unknown = flags.filter((flag) => !accepted.includes(flag.replace(/^--/, '')));
   return unknown.length === 0 ? null : `names ${unknown.join(' ')}, which \`${verb}\` does not accept`;
@@ -316,12 +318,46 @@ function referenceProblems(schema: IssueSchema): string[] {
 }
 
 /**
+ * Every derived key that does not match `KEY_PATTERN`, naming the entry and what it derived.
+ * An explicit key is the JSON Schema's to check; a derived one only exists after `normalise`.
+ */
+function derivedKeyProblems(schema: IssueSchema): string[] {
+  const entries: Array<[string, { key: string; name: string }]> = [
+    ...schema.fields.flatMap((field, index): Array<[string, { key: string; name: string }]> => [
+      [`/fields/${index}`, field],
+      ...(field.options ?? []).map((option, optionIndex): [string, { key: string; name: string }] => [
+        `/fields/${index}/options/${optionIndex}`,
+        option,
+      ]),
+    ]),
+    ...schema.issueTypes.map((type, index): [string, { key: string; name: string }] => [`/issue_types/${index}`, type]),
+    ...schema.labels.map((label, index): [string, { key: string; name: string }] => [`/labels/${index}`, label]),
+  ];
+  return entries
+    .filter(([, entry]) => !KEY_PATTERN.test(entry.key))
+    .map(
+      ([where, entry]) =>
+        `${where} \`${entry.name}\` derives the key \`${entry.key}\`, which does not match ${KEY_PATTERN.source} — state an explicit \`key:\``,
+    );
+}
+
+/**
+ * How much `parseSchema` checks.
+ *
+ * - `full` — every check in the file header. What a schema this package's code acts on needs.
+ * - `data` — the JSON Schema and the key checks (the derived pattern and uniqueness), and none
+ *   of the checks against THIS package's code: writers, code keys, `Status` picks. For a
+ *   schema written against other code — the base ref's copy `schema verify --pending` reads.
+ */
+export type SchemaChecks = 'full' | 'data';
+
+/**
  * Parse and validate schema text. Throws `SchemaError` naming every problem.
  *
  * `source` names the text in the error — a path, or `<base-ref>:issue-schema.yaml` for the
  * copy `schema verify --pending` reads out of git.
  */
-export function parseSchema({ text, source }: { text: string; source: string }): IssueSchema {
+export function parseSchema({ text, source, checks = 'full' }: { text: string; source: string; checks?: SchemaChecks }): IssueSchema {
   let raw: unknown;
   try {
     raw = parseYaml(text) as unknown;
@@ -333,7 +369,8 @@ export function parseSchema({ text, source }: { text: string; source: string }):
     throw new SchemaError({ source, problems: (validate.errors ?? []).map(describeError) });
   }
   const schema = normalise(raw as RawSchema);
-  const problems = [...duplicateKeys(schema), ...writerProblems(schema), ...referenceProblems(schema)];
+  const keyProblems = [...derivedKeyProblems(schema), ...duplicateKeys(schema)];
+  const problems = checks === 'data' ? keyProblems : [...keyProblems, ...writerProblems(schema), ...referenceProblems(schema)];
   if (problems.length > 0) throw new SchemaError({ source, problems });
   return schema;
 }

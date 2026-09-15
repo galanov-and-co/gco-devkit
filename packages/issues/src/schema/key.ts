@@ -9,11 +9,16 @@
 /** What every key must look like — the JSON Schema enforces the same pattern. */
 export const KEY_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-/** The key a display name derives to. May not match `KEY_PATTERN` (a name like `2FA`). */
+/**
+ * The key a display name derives to. A letter or digit is ANY letter or digit, so `Größe`
+ * derives `größe` rather than silently losing two letters to `gr-e`. The result may not match
+ * `KEY_PATTERN` — `2FA` derives `2fa`, `Größe` derives `größe`, `🚀` derives the empty string —
+ * and the loader refuses such an entry unless it states an explicit `key`.
+ */
 export function deriveKey(name: string): string {
   return name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
 }
 
