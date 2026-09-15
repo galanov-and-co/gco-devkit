@@ -662,6 +662,12 @@ export async function* run(
     };
     settle({
       kind: 'done',
+      // The raw breakdown beside the normalised one (`types.ts`): `normalise`
+      // folds cache writes into `input` and subtracts cache reads, so the
+      // vendor's own fields are not recoverable from its result — and probe
+      // (a)'s question ("does `inputTokens` already include
+      // `cacheWriteInputTokens`?") is a question about exactly those fields.
+      ...(latestUsage ? { vendorUsage: { ...latestUsage } } : {}),
       usage: normalise({
         provider: 'codex',
         model: args.model,

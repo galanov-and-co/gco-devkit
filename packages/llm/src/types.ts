@@ -167,7 +167,24 @@ export type TurnEvent =
   | { kind: 'tool_result'; name: string; result: string }
   | { kind: 'question'; text: string }
   | { kind: 'compacted' }
-  | { kind: 'done'; usage: Usage }
+  | {
+      kind: 'done';
+      usage: Usage;
+      /**
+       * The vendor's own, un-normalised usage payload for this turn — Codex's
+       * `TokenUsageBreakdown` off `thread/tokenUsage/updated`, Claude's
+       * `usage` block off the terminal `result` message. Diagnostic only, on
+       * the same footing as `init`'s `vendorInit`: not part of this package's
+       * stable contract, and its shape tracks each vendor's own payload.
+       *
+       * It exists because `normalise()` is lossy by design — `input` folds
+       * cache writes in and subtracts cache reads — so a question about what
+       * a vendor's raw fields mean (whether Codex's `inputTokens` already
+       * includes `cacheWriteInputTokens`, say) cannot be answered from
+       * `usage` alone. A probe needs the numbers the vendor actually sent.
+       */
+      vendorUsage?: Record<string, unknown>;
+    }
   | { kind: 'error'; classified: ClassifiedError };
 
 /**

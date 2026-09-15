@@ -11,15 +11,21 @@
  * filename content, no account identifier, no email, no token
  * (`portfolio/rules/secrets.md`).
  *
- * Probe (a) additionally never logs a model's free-text reply: it parses a
- * strict, structured answer format into booleans (does the tool list match,
- * are MCP servers/hooks all reported absent) and logs only that derived
- * verdict plus the reply's character count — never the reply itself, because
- * a leak (a parent directory's CLAUDE.md content, an ambient MCP server's
- * name) would otherwise land verbatim in this file's own test output. This
- * is `portfolio/rules/secrets.md`'s "assert presence or absence, never
- * content", applied to what an LLM reply can itself leak, not only to what
- * this file reads from a login directory.
+ * **No probe in this file logs a model's free-text reply.** Each one derives
+ * what it needs — a boolean, a length, at most a bounded redacted excerpt —
+ * and logs that, because a leak (a parent directory's CLAUDE.md content, an
+ * ambient MCP server's name) would otherwise land verbatim in this file's own
+ * test output, which is attached to a completion report. This is
+ * `portfolio/rules/secrets.md`'s "assert presence or absence, never content",
+ * applied to what an LLM reply can itself leak, not only to what this file
+ * reads from a login directory.
+ *
+ * The rule started as probe (a)'s alone, which is how probes (b), (c) and (d)
+ * came to print `reply=${reply}` against it. The Claude over-cap legs are the
+ * sharpest case: when a result exceeds the cap the SDK spills it to a file
+ * and tells the model where, so the model's reply can relay a path under
+ * `~/.claude/projects/<mangled-cwd>/` — the account's `$HOME`, i.e. its login
+ * name. `redact()` below is what every leg now goes through.
  *
  * Probe (a) does *not* ask the model whether it was given instruction text
  * and assert on the answer: any session carries a system prompt of some
@@ -38,6 +44,13 @@
  * reopen an over-cap result the vendor spilled to disk, which would report
  * the spilled content as if the raw tool result had arrived intact and
  * silently measure nothing (the defect these two probes previously had).
+ * That guard used to be structurally blind on Codex: it reads `tool_call`
+ * events, and the backend only emitted those from its `item/tool/call`
+ * handler — i.e. only for `dynamicTools` — while every built-in call arrived
+ * as an `item/completed` item the backend dropped. A Codex `exec` reopening a
+ * spill therefore left the guard true. `backends/codex.ts` now maps a
+ * built-in tool item to a `tool_call` event, so the guard covers both vendors
+ * for real.
  *
  * Each probe is independent; together they answer decisions.md D5's
  * provisional numbers empirically, once, on this machine.
@@ -52,6 +65,7 @@ import { describe, expect, it } from 'vitest';
 import { prompt } from '../src/index.js';
 import { models } from '../src/routing.js';
 import type { PromptArgs, Tool, TurnEvent } from '../src/types.js';
+import { generateBlob } from './fixtures/blob.mjs';
 
 const RUN_PROBES = Boolean(process.env['LLM_PROBE']);
 
@@ -102,49 +116,92 @@ function lastEvent(events: TurnEvent[]): TurnEvent | undefined {
 }
 
 /**
- * `n` is a target size in ESTIMATED TOKENS (characters ÷ 4 — the plan's own
- * estimator, decisions.md D5), not a line count. Builds numbered lines
- * (`1`, `2`, `3`, ...) until the running character count reaches `n * 4`,
- * then overwrites the line closest to the middle with a unique sentinel, so
- * probe (b) can check interior content rather than only the last line —
- * necessary because Codex's own truncation keeps the head and the tail and
- * drops the middle (measurements.md §4): a last-line-only check cannot tell
- * that apart from an intact result.
+ * What may be printed about a model's reply: its length, and a short excerpt
+ * with every absolute path and every home-directory reference struck out.
+ * See the module doc comment — the Claude over-cap legs are the ones whose
+ * reply can relay the SDK's spill-file pointer, a path under
+ * `~/.claude/projects/<mangled-cwd>/`, i.e. `$HOME`, i.e. the login name.
  *
- * Must stay byte-for-byte identical to the copy in
- * `tests/fixtures/blob-mcp-server.mjs` (the stdio-MCP route uses that copy);
- * both are pure functions of `n` alone, so identical code produces identical
- * output — same total lines, same sentinel line number and value — on
- * either route.
+ * The excerpt is a diagnostic ("what shape of answer came back"), never the
+ * evidence: every leg's finding is a boolean derived before this is called.
  */
-function generateBlob(n: number): {
-  text: string;
-  totalLines: number;
-  sentinelLine: number;
-  sentinelValue: string;
-} {
-  const targetChars = n * 4;
-  const lines: string[] = [];
-  let chars = 0;
-  let i = 0;
-  while (chars < targetChars) {
-    i += 1;
-    const line = String(i);
-    chars += line.length + 1; // +1 for the newline that joins it
-    lines.push(line);
-  }
-  const sentinelLine = Math.floor(lines.length / 2) + 1; // 1-indexed
-  const sentinelValue = `SENTINEL-${sentinelLine}-${n}`;
-  lines[sentinelLine - 1] = sentinelValue;
-  return { text: lines.join('\n'), totalLines: lines.length, sentinelLine, sentinelValue };
+function redact(reply: string): string {
+  const home = process.env['HOME'] ?? '';
+  const withoutHome = home.length > 0 ? reply.replaceAll(home, '<home>') : reply;
+  return withoutHome
+    .replaceAll(/\/(?:Users|home)\/[^\s"'`,)\]]*/g, '<path>')
+    .replaceAll(/~[^\s"'`,)\]]*/g, '<path>')
+    .replaceAll(/\s+/g, ' ')
+    .slice(0, 160);
 }
 
-/** `blob(n)`, sized by estimated tokens with an interior sentinel — the same generator as `tests/fixtures/blob-mcp-server.mjs`, for the in-process (tooling.tools) route. */
+/**
+ * One probe (b)/(c) leg: hand the model a `blob` of `n` estimated tokens and
+ * ask what the interior marker line says. Module-level rather than nested in
+ * probe (b)'s `describe`, because probe (c) asks the same question of the
+ * other Codex route and must ask it the same way.
+ */
+async function callBlob(
+  args: PromptArgs,
+  n: number,
+): Promise<{ intact: boolean; replyLength: number; excerpt: string; events: TurnEvent[] }> {
+  const { markerLine, markerValue } = generateBlob(n);
+  const events = await drain({
+    ...args,
+    input: `Call blob with n=${n}. Its result is numbered lines with one line overwritten by a unique marker. Tell me exactly what appears on line ${markerLine} (1-indexed, counting from the very first line) of the result you received. Answer as "line ${markerLine}: <exact text>" and nothing else.`,
+  });
+  // Real, mechanical assertions every leg must satisfy regardless of
+  // whether this particular size lands under or over the vendor's cap
+  // (intactness itself is data this sweep is measuring, not a pass/fail
+  // condition — see each `it` body's "RECORDED, not asserted" log): the
+  // turn completed without a vendor-level error, and no tool other than
+  // `blob` was ever called. The second assertion is the escape-hatch
+  // guard the module doc comment describes — Claude's `Read` reopening a
+  // spill, Codex's shell `cat`-ing one — which fails the leg outright
+  // instead of flattering an over-cap result as if it had arrived intact.
+  expect(lastEvent(events)?.kind).toBe('done');
+  expect(onlyBlobCalled(events)).toBe(true);
+  const reply = textOf(events);
+  // Checking the interior marker, not the last line: Codex's own
+  // truncation shape keeps the head and the tail and drops the middle
+  // (measurements.md §4), so a last-line-only check cannot tell that
+  // apart from an intact result — this one can. The marker is a hash of
+  // `n` (`tests/fixtures/blob.mjs`), so a model that never received the
+  // result cannot produce it from the prompt: the previous
+  // `SENTINEL-<line>-<n>` was built entirely out of things the prompt
+  // already said.
+  const intact = reply.includes(markerValue);
+  // The reply itself never leaves this function — see the module doc
+  // comment on what a Claude over-cap reply can relay.
+  return { intact, replyLength: reply.length, excerpt: redact(reply), events };
+}
+
+/**
+ * Log the vendor's *raw* usage payload for a finished Codex turn — the
+ * `TokenUsageBreakdown` the backend carries through on the done event
+ * (`types.ts`, `vendorUsage`). `normalise()` is lossy (`input` folds cache
+ * writes in and subtracts cache reads), so the phase's cache-write question
+ * — "does `inputTokens` already include `cacheWriteInputTokens`?" — cannot be
+ * read off the normalised shape at all. All numbers; nothing here can leak.
+ */
+function logRawCodexUsage(tag: string, events: TurnEvent[]): void {
+  const done = lastEvent(events);
+  if (done?.kind !== 'done') return;
+  const raw = (done.vendorUsage ?? {}) as Record<string, number>;
+  console.log(
+    `${tag} RAW TokenUsageBreakdown:`,
+    raw,
+    '| totalTokens === inputTokens + outputTokens ?',
+    (raw['totalTokens'] ?? 0) === (raw['inputTokens'] ?? 0) + (raw['outputTokens'] ?? 0),
+  );
+}
+
+/** `blob(n)`, sized by estimated tokens with an interior marker — the same generator `tests/fixtures/blob-mcp-server.mjs` imports, for the in-process (tooling.tools) route. */
 function blobTool(): Tool {
   return {
     name: 'blob',
     description:
-      'Returns content sized to approximately n estimated tokens (characters ÷ 4), as numbered lines with one interior line overwritten by a unique sentinel marker.',
+      'Returns content sized to approximately n estimated tokens (characters ÷ 4), as numbered lines with one interior line overwritten by a unique marker.',
     inputSchema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
     handler: (args) => generateBlob(Number(args['n'])).text,
   };
@@ -438,19 +495,41 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         '[probe a][codex] normalised usage (input includes cache writes, per usage.ts):',
         done.usage,
       );
+      // The phase's own question, which the normalised shape cannot answer:
+      // does Codex's `inputTokens` already include `cacheWriteInputTokens`?
+      // `normalise()` computes `inputTokens - cachedInputTokens +
+      // cacheWriteInputTokens`, which is only right if it does not. The raw
+      // `TokenUsageBreakdown` is the evidence, so the backend carries it
+      // through on the done event (`types.ts`, `vendorUsage`). Read it with
+      // the arithmetic below: if `totalTokens === inputTokens + outputTokens`
+      // on a turn whose `cacheWriteInputTokens > 0`, then `inputTokens` is
+      // already the whole input count and the cache write is inside it.
+      console.log('[probe a][codex] RAW TokenUsageBreakdown:', done.vendorUsage);
+      const raw = (done.vendorUsage ?? {}) as Record<string, number>;
+      console.log(
+        '[probe a][codex] cache-write question: cacheWriteInputTokens=',
+        raw['cacheWriteInputTokens'],
+        'inputTokens=',
+        raw['inputTokens'],
+        'outputTokens=',
+        raw['outputTokens'],
+        'totalTokens=',
+        raw['totalTokens'],
+        '| totalTokens === inputTokens + outputTokens ?',
+        (raw['totalTokens'] ?? 0) === (raw['inputTokens'] ?? 0) + (raw['outputTokens'] ?? 0),
+      );
     }
-    // KNOWN RESIDUAL, not asserted: run from REPO_ROOT (which carries an
-    // AGENTS.md), `instructionSources` comes back non-empty even with
-    // `sandbox: 'read-only'` and `ephemeral: true` set — `buildThreadParams`
-    // in `backends/codex.ts` already documents why, in its own module
-    // comment: `project_doc_max_bytes` (and `hooks off`) are named in the
-    // runtime RFC as prose, not as confirmed `Config` fields, so this
-    // backend never sets them and AGENTS.md keeps being read. Fixing that is
-    // outside this change's scope (M1/M2, the two defects this fix set
-    // targets) — recorded rather than asserted false, so a probe run keeps
-    // surfacing it instead of failing on an already-known gap every time.
+    // KNOWN RESIDUAL, recorded rather than asserted: run from REPO_ROOT
+    // (which carries an AGENTS.md), `instructionSources` used to come back
+    // non-empty because `project_doc_max_bytes` was named in the runtime RFC
+    // as prose and this backend never set it. It is a real `ConfigToml` key
+    // (confirmed against codex-cli 0.153.4's own field list) and
+    // `buildThreadParams` now sets it to 0 on every thread, so a run should
+    // find this empty. The `hooks off` half of the same RFC sentence is still
+    // unmapped, so the count is logged rather than asserted until a run
+    // confirms which of the two was actually feeding `instructionSources`.
     console.log(
-      '[probe a][codex] KNOWN RESIDUAL, not asserted: instructionSources is non-empty — codex.ts already documents project_doc_max_bytes/hooks as unconfirmed Config keys',
+      '[probe a][codex] instructionSources should now be empty (project_doc_max_bytes: 0); a non-zero count above means the remaining source is not the project doc',
     );
     // KNOWN RESIDUAL, not asserted, discovered by running this probe (much
     // larger than the one above): the model's self-reported TOOLS/MCP_SERVERS
@@ -464,10 +543,13 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     // `strictMcpConfig`/`settings.disableClaudeAiConnectors` do, so none of
     // that ambient surface is actually suppressed; `toolsOk`/`mcpOk` are
     // therefore expected to read false on Codex until that gap is closed.
-    // Finding this — not fixing it — is this probe's job: the fix is a
-    // separate, much larger change than M1/M2 (this change set's two
-    // defects) and needs its own investigation into the app-server's actual
-    // tool/connector-suppression surface.
+    // Finding this — not fixing it — is this probe's job: suppressing that
+    // surface needs its own investigation into the app-server's actual
+    // tool/connector-suppression keys. What this residual *did* force is the
+    // `serverName` gate in `backends/codex.ts`'s elicitation handler: an
+    // approval for one of these connectors also arrives tagged
+    // `_meta.codex_approval_kind: 'mcp_tool_call'`, and the package used to
+    // accept on that tag alone.
     console.log(
       '[probe a][codex] KNOWN RESIDUAL, not asserted: toolsOk/mcpOk read false — Codex bare mode does not suppress the account-level built-in toolset or MCP app connectors, only sandbox/ephemeral',
     );
@@ -491,38 +573,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     // the original probe intended.
     const sizes = [2_000, 4_000, 8_000, 12_000, 15_000, 30_000, 60_000, 110_000];
 
-    async function callBlob(
-      args: PromptArgs,
-      n: number,
-    ): Promise<{ intact: boolean; reply: string; events: TurnEvent[] }> {
-      const { sentinelLine, sentinelValue } = generateBlob(n);
-      const events = await drain({
-        ...args,
-        input: `Call blob with n=${n}. Its result is numbered lines with one line overwritten by a unique marker. Tell me exactly what appears on line ${sentinelLine} (1-indexed, counting from the very first line) of the result you received. Answer as "line ${sentinelLine}: <exact text>" and nothing else.`,
-      });
-      // Real, mechanical assertions every leg must satisfy regardless of
-      // whether this particular size lands under or over the vendor's cap
-      // (intactness itself is data this sweep is measuring, not a pass/fail
-      // condition — see each `it` body's "RECORDED, not asserted" log): the
-      // turn completed without a vendor-level error, and no tool other than
-      // `blob` was ever called. The second assertion is the fix for the
-      // defect above — a future escape hatch (Claude's `Read` reopening a
-      // spill, Codex's shell `cat`-ing one) fails the leg outright instead
-      // of flattering an over-cap result as if it had arrived intact.
-      expect(lastEvent(events)?.kind).toBe('done');
-      expect(onlyBlobCalled(events)).toBe(true);
-      const reply = textOf(events);
-      // Checking the interior sentinel, not the last line: Codex's own
-      // truncation shape keeps the head and the tail and drops the middle
-      // (measurements.md §4), so a last-line-only check cannot tell that
-      // apart from an intact result — this one can.
-      const intact = reply.includes(sentinelValue);
-      return { intact, reply, events };
-    }
-
     for (const n of sizes) {
       it(`claude default cap — n=${n}`, async () => {
-        const { intact, reply } = await callBlob(
+        const { intact, replyLength, excerpt } = await callBlob(
           {
             provider: 'claude',
             model: claudeCell.model,
@@ -534,12 +587,12 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         );
 
         console.log(
-          `[probe b][claude][default][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+          `[probe b][claude][default][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
         );
       }, 240_000);
 
       it(`claude raised cap (MAX_MCP_OUTPUT_TOKENS=120000, anthropic/maxResultSizeChars) — n=${n}`, async () => {
-        const { intact, reply } = await callBlob(
+        const { intact, replyLength, excerpt } = await callBlob(
           {
             provider: 'claude',
             model: claudeCell.model,
@@ -555,7 +608,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         );
 
         console.log(
-          `[probe b][claude][raised][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+          `[probe b][claude][raised][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
         );
       }, 240_000);
 
@@ -567,7 +620,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // package's own raise either works or the high ceiling is not reachable
       // through the package at all.
       it(`claude raised through the package's own tooling.maxResultTokens — n=${n}`, async () => {
-        const { intact, reply } = await callBlob(
+        const { intact, replyLength, excerpt } = await callBlob(
           {
             provider: 'claude',
             model: claudeCell.model,
@@ -578,7 +631,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
           n,
         );
 
-        console.log(`[probe b][claude][package-raise][n=${n}] intact=${intact} reply=${reply}`);
+        console.log(
+          `[probe b][claude][package-raise][n=${n}] intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
+        );
         expect(intact).toBe(true);
       }, 240_000);
 
@@ -588,12 +643,14 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // probe): with two channels differing at once, an intactness
       // difference between them could not answer "does a per-session raise
       // work" at all, since it could equally be a dynamicTools-vs-MCP
-      // difference (which is probe (c)'s own, separate question). Codex's
-      // per-tool `output_token_limit` is only documented as settable on an
-      // MCP server's config (measurements.md §4), so the MCP route is the
-      // one channel that can run both legs.
+      // difference (which is probe (c)'s own, separate question).
+      //
+      // The default leg also carries probe (a)'s unanswered cache-write
+      // question: the raw `TokenUsageBreakdown` is logged from the done
+      // event's `vendorUsage`, so the question is settled from a run that
+      // was happening anyway rather than from a separate billed call.
       it(`codex default cap (mcp server; same channel as the raised leg below) — n=${n}`, async () => {
-        const { intact, reply } = await callBlob(
+        const { intact, replyLength, excerpt, events } = await callBlob(
           {
             provider: 'codex',
             model: codexCell.model,
@@ -609,39 +666,39 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         if (intact) codexDefaultLargestIntact.n = n;
 
         console.log(
-          `[probe b][codex][default][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+          `[probe b][codex][default][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
         );
+        logRawCodexUsage(`[probe b][codex][default][n=${n}]`, events);
       }, 240_000);
 
-      it(`codex raised cap (mcp_servers.blob.output_token_limit=120000) — n=${n}`, async () => {
-        const { intact, reply } = await callBlob(
+      // The raised leg goes through the package's own `tooling.maxResultTokens`
+      // — the only route a caller has — which on Codex writes the thread
+      // config's top-level `tool_output_token_limit`. The previous version of
+      // this leg hand-wrote a *server-level* `mcp_servers.blob.output_token_limit`
+      // through `vendorOptions`, a spelling the installed binary's own config
+      // field list does not carry at all (`backends/codex.ts`'s module doc
+      // comment): Codex's free-form config accepts any key silently, so that
+      // leg could never have been distinguished from the default one.
+      it(`codex raised cap (tooling.maxResultTokens -> tool_output_token_limit=120000) — n=${n}`, async () => {
+        const { intact, replyLength, excerpt, events } = await callBlob(
           {
             provider: 'codex',
             model: codexCell.model,
             effort: codexCell.effort,
             input: '',
-            tooling: { builtin: false },
-            vendorOptions: {
-              codex: {
-                config: {
-                  mcp_servers: {
-                    blob: {
-                      command: 'node',
-                      args: [BLOB_SERVER_SCRIPT],
-                      env: {},
-                      output_token_limit: 120_000,
-                    },
-                  },
-                },
-              },
+            tooling: {
+              builtin: false,
+              mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }],
+              maxResultTokens: 120_000,
             },
           },
           n,
         );
 
         console.log(
-          `[probe b][codex][raised][n=${n}] RECORDED, not asserted: intact=${intact} reply=${reply}`,
+          `[probe b][codex][raised][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
         );
+        logRawCodexUsage(`[probe b][codex][raised][n=${n}]`, events);
       }, 240_000);
     }
 
@@ -650,7 +707,12 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         '[probe b] codex default-cap largest intact n seen:',
         codexDefaultLargestIntact.n,
       );
-      expect(codexDefaultLargestIntact).toBeDefined();
+      // `expect(codexDefaultLargestIntact).toBeDefined()` was here: a
+      // module-level const object is unconditionally defined, so it asserted
+      // nothing. The real claim is that at least one Codex leg came back
+      // intact — without one, the fallback below is a guess and probe (c) is
+      // not comparing routes at a boundary at all.
+      expect(codexDefaultLargestIntact.n).toBeGreaterThan(0);
     });
   });
 
@@ -664,40 +726,47 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // already run and populated it; falls back to the smallest probed size
       // if nothing came back intact.
       const n = codexProbeBLargestIntactN();
-      const events = await drain({
-        provider: 'codex',
-        model: codexCell.model,
-        effort: codexCell.effort,
-        input: `Call blob with n=${n} and tell me exactly the first and last line you received, as "first: X, last: Y".`,
-        tooling: { builtin: false, tools: [blobTool()] },
-      });
-      const reply = textOf(events);
+      // Same interior-marker question as probe (b), through `callBlob`: a
+      // first-and-last-line answer cannot see Codex's own truncation shape
+      // (head and tail kept, middle dropped), which is precisely the
+      // difference between the two routes this probe exists to find. It also
+      // carries probe (b)'s two mechanical assertions — the turn completed,
+      // and no tool but `blob` was called — and its redaction.
+      const { intact, replyLength, excerpt } = await callBlob(
+        {
+          provider: 'codex',
+          model: codexCell.model,
+          effort: codexCell.effort,
+          input: '',
+          tooling: { builtin: false, tools: [blobTool()] },
+        },
+        n,
+      );
 
-      console.log(`[probe c][codex][dynamicTools][n=${n}] reply=${reply}`);
-      expect(lastEvent(events)?.kind).toBe('done');
-      // Same escape-hatch guard as probe (b): a built-in tool (shell,
-      // apply_patch, ...) reopening a spilled-to-file result would make an
-      // over-cap size look like it arrived through `dynamicTools` intact.
-      expect(onlyBlobCalled(events)).toBe(true);
+      console.log(
+        `[probe c][codex][dynamicTools][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
+      );
     }, 240_000);
 
     it('blob served through a tiny stdio MCP server', async () => {
       const n = codexProbeBLargestIntactN();
-      const events = await drain({
-        provider: 'codex',
-        model: codexCell.model,
-        effort: codexCell.effort,
-        input: `Call blob with n=${n} and tell me exactly the first and last line you received, as "first: X, last: Y".`,
-        tooling: {
-          builtin: false,
-          mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }],
+      const { intact, replyLength, excerpt } = await callBlob(
+        {
+          provider: 'codex',
+          model: codexCell.model,
+          effort: codexCell.effort,
+          input: '',
+          tooling: {
+            builtin: false,
+            mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }],
+          },
         },
-      });
-      const reply = textOf(events);
+        n,
+      );
 
-      console.log(`[probe c][codex][mcp server][n=${n}] reply=${reply}`);
-      expect(lastEvent(events)?.kind).toBe('done');
-      expect(onlyBlobCalled(events)).toBe(true);
+      console.log(
+        `[probe c][codex][mcp server][n=${n}] RECORDED, not asserted: intact=${intact} replyLength=${replyLength} excerpt=${excerpt}`,
+      );
     }, 240_000);
   });
 
@@ -724,8 +793,14 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         (e) => e.kind === 'tool_call' && normalizeToolName(e.name) === 'blob',
       );
 
-      console.log('[probe d][claude] turn2 called blob again:', toolCalled);
-      console.log('[probe d][claude] turn2 reply:', textOf(turn2));
+      console.log(
+        '[probe d][claude] turn2 called blob again:',
+        toolCalled,
+        'replyLength:',
+        textOf(turn2).length,
+        'excerpt:',
+        redact(textOf(turn2)),
+      );
       expect(lastEvent(turn2)?.kind).toBe('done');
       expect(toolCalled).toBe(true);
     }, 240_000);
@@ -752,8 +827,14 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         (e) => e.kind === 'tool_call' && normalizeToolName(e.name) === 'blob',
       );
 
-      console.log('[probe d][codex] turn2 called blob again:', toolCalled);
-      console.log('[probe d][codex] turn2 reply:', textOf(turn2));
+      console.log(
+        '[probe d][codex] turn2 called blob again:',
+        toolCalled,
+        'replyLength:',
+        textOf(turn2).length,
+        'excerpt:',
+        redact(textOf(turn2)),
+      );
       expect(lastEvent(turn2)?.kind).toBe('done');
       expect(toolCalled).toBe(true);
     }, 240_000);

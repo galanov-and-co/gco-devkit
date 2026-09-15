@@ -397,11 +397,26 @@ describe('run() against the app-server protocol', () => {
     transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
     await collector;
 
-    const done = events[events.length - 1] as { kind: string; usage: Record<string, unknown> };
+    const done = events[events.length - 1] as {
+      kind: string;
+      usage: Record<string, unknown>;
+      vendorUsage?: Record<string, unknown>;
+    };
     expect(done.kind).toBe('done');
     // inputTokens (20) already includes cachedInputTokens (5); normalise
     // subtracts it back out then adds the cache write (2): 20 - 5 + 2 = 17.
     expect(done.usage).toEqual({ input: 17, cached: 5, output: 10, model: 'gpt-5.6-sol' });
+    // The raw breakdown carried through unchanged: `normalise` above is lossy,
+    // so probe (a)'s "does inputTokens already include cacheWriteInputTokens?"
+    // is only answerable from these numbers.
+    expect(done.vendorUsage).toEqual({
+      totalTokens: 30,
+      inputTokens: 20,
+      cachedInputTokens: 5,
+      cacheWriteInputTokens: 2,
+      outputTokens: 10,
+      reasoningOutputTokens: 0,
+    });
   });
 
   it('ends with error, classified from codexErrorInfo, when the turn fails', async () => {

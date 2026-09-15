@@ -431,6 +431,10 @@ export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Gene
       const usage = message.usage ?? {};
       yield {
         kind: 'done',
+        // The vendor's own numbers beside the normalised ones (`types.ts`) —
+        // `normalise` is lossy by design, so a question about what a raw
+        // field means cannot be answered from its result.
+        ...(message.usage ? { vendorUsage: { ...message.usage } } : {}),
         usage: normalise({
           provider: 'claude',
           model: message.model ?? '',

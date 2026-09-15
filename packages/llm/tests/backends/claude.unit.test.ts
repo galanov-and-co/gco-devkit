@@ -417,8 +417,27 @@ describe('mapMessage (via run())', () => {
     const events = [];
     for await (const event of run(baseArgs(), sdk)) events.push(event);
     expect(events).toEqual([
-      { kind: 'done', usage: { input: 15, cached: 3, output: 20, model: 'claude-opus-4-8' } },
+      {
+        kind: 'done',
+        usage: { input: 15, cached: 3, output: 20, model: 'claude-opus-4-8' },
+        // The vendor's own block beside the normalised one — `normalise` is
+        // lossy (input folds the cache write in and drops the cache read), so
+        // a question about a raw field is unanswerable without it.
+        vendorUsage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 5,
+          cache_read_input_tokens: 3,
+          output_tokens: 20,
+        },
+      },
     ]);
+  });
+
+  it('omits vendorUsage when the result message carried no usage block at all', async () => {
+    const sdk = fakeSdk([{ type: 'result', subtype: 'success', model: 'claude-opus-4-8' }]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    expect(events[0]).not.toHaveProperty('vendorUsage');
   });
 
   it('ends with error, classified, on a non-success result', async () => {
