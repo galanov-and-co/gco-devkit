@@ -12,7 +12,7 @@ describe('issues add', () => {
     expect(added?.query).toContain(`contentId: "${issueId('gco-wiki', 99)}"`);
     expect(added?.query).toContain('projectId: "PVT_project6"');
     expect(fieldWrites(calls)).toEqual([
-      { alias: null, itemId: 'PVTI_new', fieldId: 'PVTSSF_status', optionId: 'opt_inbox', date: null },
+      { alias: null, itemId: 'PVTI_new', fieldId: 'PVTSSF_status', optionId: 'opt_inbox', date: null, surface: 'project' },
     ]);
     expect(text).toContain('gco-wiki#99: added at Status=Inbox');
   });

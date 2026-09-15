@@ -12,7 +12,6 @@ import {
   normaliseProjectItem,
   RATIONALE_BATCH_SIZE,
   rationaleTargets,
-  readItemField,
   SCAN_PAGE_LIMIT,
   selectItem,
   type FlatItem,
@@ -21,7 +20,8 @@ import {
 } from './board.js';
 import { SCAN_FLOOR_POINTS } from './budgets.js';
 import { RATIONALE_MARKER } from './constants.js';
-import { fieldName, triageLabel } from './schema/vocabulary.js';
+import { codeField, fieldName, triageLabel } from './schema/vocabulary.js';
+import type { FieldKey } from './schema/types.js';
 import {
   ensureResolved,
   failLoud,
@@ -34,6 +34,7 @@ import {
   buildAddCommentMutation,
   buildRemoveLabelMutation,
   buildSetFieldMutation,
+  buildSetIssueFieldMutation,
   type FieldValue,
 } from './mutations.js';
 
@@ -353,6 +354,76 @@ export async function setField({
   return { ok: true };
 }
 
+/** Write one field value on one ISSUE — an organization issue field's option, or a date. */
+export async function setIssueField({
+  context,
+  issueId,
+  field,
+  value,
+  date,
+}: {
+  context: VerbContext;
+  issueId: string;
+  field: string;
+  value?: string;
+  date?: string;
+}): Promise<{ ok: true } | Failure> {
+  const resolved = await ensureResolved(context);
+  if (!resolved.ok) return resolved;
+  const picked = context.resolver.resolveIssueField({ field, ...(value === undefined ? {} : { value }) });
+  if (!picked.ok) return picked;
+
+  const written: FieldValue =
+    picked.optionId === null ? { date: date ?? '' } : { optionId: picked.optionId };
+  const answered = await runGraphql({
+    context,
+    query: buildSetIssueFieldMutation({ issueId, fieldId: picked.fieldId, value: written }),
+  });
+  const landed = answered.ok ? answered.data['setIssueFieldValue'] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: [`issues: could not set ${field} on ${issueId}.`, ...answered.cause],
+    };
+  }
+  return { ok: true };
+}
+
+/** Where one write lands: the board item, the issue, or both when the caller has both ids. */
+export interface WriteTarget {
+  itemId: string;
+  issueId: string;
+}
+
+/**
+ * Write one field the SCHEMA names, on whichever surface the schema says it lives.
+ *
+ * THE DISPATCH IS THE SCHEMA'S, not the caller's: `location` decides, so a field that moves
+ * between surfaces moves without a verb changing. `Status` is a project field and stays one —
+ * its transitions are the board's workflow and the built-in closure automation writes nothing
+ * else (proposal §5) — while `Priority`, `Effort` and `Groomed` are facts about the issue and
+ * are written on it (plan step 4.4).
+ */
+export async function writeField({
+  context,
+  target,
+  key,
+  value,
+  date,
+}: {
+  context: VerbContext;
+  target: WriteTarget;
+  key: FieldKey;
+  value?: string;
+  date?: string;
+}): Promise<{ ok: true } | Failure> {
+  const field = codeField(context.schema, key);
+  const written = { ...(value === undefined ? {} : { value }), ...(date === undefined ? {} : { date }) };
+  return field.location === 'issue_field'
+    ? setIssueField({ context, issueId: target.issueId, field: field.name, ...written })
+    : setField({ context, itemId: target.itemId, field: field.name, ...written });
+}
+
 /** Append a comment to an issue. */
 export async function postComment({
   context,
@@ -429,10 +500,10 @@ export async function stampGroomed({
   /** What the calling verb already wrote, for the fail-loud footer. Appended to as this writes. */
   written?: string[];
 }): Promise<ExitCode> {
-  const stamped = await setField({
+  const stamped = await writeField({
     context,
-    itemId: String(located.item.id),
-    field: fieldName(context.schema, 'groomed'),
+    target: { itemId: String(located.item.id), issueId: located.issueId },
+    key: 'groomed',
     date: context.today(),
   });
   if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText, written });
@@ -537,25 +608,34 @@ async function readRationales({
  *
  * The band is printed IN FULL at any size: there is no cap, by design. A large P0 population
  * is a legitimate state — it says severe items have gone unaddressed.
+ *
+ * `items` ARRIVES ALREADY SELECTED, by the band search rather than by a board scan (plan step
+ * 4.5). The empty case therefore names the search it ran: an empty band and a query that
+ * matched nothing read identically at a terminal, and a groomer told "no items are in this
+ * band" by a broken filter has been given a licence rather than an input.
  */
 export async function printBand({
   context,
   items,
   band,
   exclude,
+  searched,
 }: {
   context: VerbContext;
+  /** The band's occupants, as the band read returned them. */
   items: readonly FlatItem[];
   band: string;
+  /** The subject's own `repo#N`, which is never ranked against itself. */
   exclude: string | undefined;
+  /** The search text the occupants came from, printed when there are none. */
+  searched?: string;
 }): Promise<void> {
-  const occupants = items.filter(
-    (item) => readItemField(item, fieldName(context.schema, 'priority')) === band && item.id !== exclude,
-  );
+  const occupants = items.filter((item) => itemLabel(item) !== exclude);
   context.log('');
   context.log(`${band} — the band you are ranking into. No cap is enforced and none exists.`);
   if (occupants.length === 0) {
     context.log('  (no items are in this band yet)');
+    if (searched !== undefined) context.log(`  The band was read with: ${searched}`);
     context.log('');
     return;
   }

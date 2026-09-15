@@ -38,24 +38,29 @@ export function poolOf(args: readonly string[]): Pool {
  * verb — so those two are declared PER PAGE and PER BATCH, and the test sizes the fixture:
  *
  * - `scanPages` — `true` when the verb pages the board (100 items a page). The measured
- *   board is 4 pages (322 items, 2026-09-13).
+ *   board is 7 pages (693 live items, 2026-09-15).
  * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
  *   read, a promotion batch): ⌈N/50⌉ of them.
+ * - `searchPages` — `true` when the verb PAGES a search (100 results a page), which draws on
+ *   the `search` pool rather than the GraphQL one. `set --priority`'s band print does: the
+ *   measured bands run to 212 items (P2, 2026-09-15), so a band is not one request.
  */
 export interface VerbBudget {
   fixed: Record<Pool, number>;
   scanPages: boolean;
   perBatch: boolean;
+  searchPages: boolean;
 }
 
 function budget(
   fixed: Partial<Record<Pool, number>>,
-  shape: { scanPages?: boolean; perBatch?: boolean } = {},
+  shape: { scanPages?: boolean; perBatch?: boolean; searchPages?: boolean } = {},
 ): VerbBudget {
   return {
     fixed: { graphql: fixed.graphql ?? 0, search: fixed.search ?? 0, cli: fixed.cli ?? 0 },
     scanPages: shape.scanPages ?? false,
     perBatch: shape.perBatch ?? false,
+    searchPages: shape.searchPages ?? false,
   };
 }
 
@@ -67,7 +72,10 @@ function budget(
  *   plus the one dedupe `search`.
  * - `set` — the item + resolver read (or it and the pull-request probe on the refusal
  *   path), `Effort`, `Priority`, `Groomed`, the label removal and the rationale comment;
- *   plus the band's board scan and its batched rationale reads.
+ *   plus the batched rationale reads. **NO BOARD SCAN since plan step 4.5**: with the
+ *   ordering field on the issue the band is read by one `field.priority:"…"` Search, paged,
+ *   which is why `set` is the one interactive verb carrying a `search` figure besides
+ *   `capture` — ~1 point where the scan measured ~10 (proposal §8 rule 4).
  * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
  *   `Watch` write or the close.
  * - `start` — the item read and the `Status` write.
@@ -85,7 +93,7 @@ function budget(
  */
 export const BUDGETS = {
   capture: budget({ graphql: 5, search: 1 }),
-  set: budget({ graphql: 6 }, { scanPages: true, perBatch: true }),
+  set: budget({ graphql: 6 }, { perBatch: true, searchPages: true }),
   park: budget({ graphql: 5 }),
   reject: budget({ graphql: 5 }),
   start: budget({ graphql: 2 }),
@@ -100,23 +108,30 @@ export const BUDGETS = {
 
 export type BudgetedVerb = keyof typeof BUDGETS;
 
-/** The ceiling for one pool, given how large the board and the batch count are. */
+/** The ceiling for one pool, given how large the board, the batch and the search are. */
 export function allowance({
   verb,
   pool,
   boardPages = 0,
   batches = 0,
+  searchPages = 0,
 }: {
   verb: BudgetedVerb;
   pool: Pool;
   boardPages?: number;
   batches?: number;
+  /** Pages of 100 the verb's own search returns. */
+  searchPages?: number;
 }): number {
   const declared = BUDGETS[verb];
   const variable =
     pool === 'graphql'
       ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches : 0)
-      : 0;
+      : pool === 'search'
+        ? declared.searchPages
+          ? searchPages
+          : 0
+        : 0;
   return declared.fixed[pool] + variable;
 }
 

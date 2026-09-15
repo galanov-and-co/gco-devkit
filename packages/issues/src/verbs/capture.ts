@@ -2,7 +2,7 @@ import { dedupeMatches, flagEnabled, renderCaptureBody, type DedupeCandidate } f
 import { RATE_LIMIT_SELECTION } from '../board.js';
 import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, graphqlString, type ExitCode } from '../gh.js';
-import { setField } from '../items.js';
+import { setField, writeField } from '../items.js';
 import { buildAddItemMutation, buildCreateIssueMutation } from '../mutations.js';
 import {
   bothForms,
@@ -313,7 +313,12 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   written.push(`${url}: ${statusField} = ${entry}`);
 
   if (incidentPriority !== undefined) {
-    const banded = await setField({ context, itemId, field: priorityField, value: incidentPriority });
+    const banded = await writeField({
+      context,
+      target: { itemId: String(itemId), issueId: issue.id },
+      key: 'priority',
+      value: incidentPriority,
+    });
     if (!banded.ok) {
       return failLoud({
         log,

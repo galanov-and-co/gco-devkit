@@ -4,7 +4,7 @@ import type { ItemNode } from '../src/board.js';
 import { createVerbContext } from '../src/context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { set } from '../src/verbs/set.js';
-import { BOARD_NODES, callsTo, fieldWrites, issueId, makeGh, makeNode, mutations, run, scanIssueSelection, TRIAGE_LABEL_ID } from './helpers.js';
+import { BOARD_NODES, callsTo, fieldWrites, issueId, makeGh, makeNode, mutations, run, TRIAGE_LABEL_ID } from './helpers.js';
 import { mutatedSchema } from './schema-fixtures.js';
 
 const issue = ['--issue', 'gco-portfolio#3'];
@@ -13,8 +13,10 @@ describe('issues set', () => {
   it('sets a non-priority field by name', async () => {
     const { code, calls } = await run(['set', ...issue, '--effort', 'M']);
     expect(code).toBe(EXIT_OK);
+    // `Effort` is the ISSUE's since plan step 4.3: the write is a `setIssueFieldValue` on
+    // the issue id, resolved against the ORGANIZATION's field list, not the project's.
     expect(fieldWrites(calls)).toEqual([
-      { alias: null, itemId: 'PVTI_item3', fieldId: 'PVTSSF_effort', optionId: 'opt_m', date: null },
+      { alias: null, itemId: issueId('gco-portfolio', 3), fieldId: 'IFSS_effort_org', optionId: 'ifo_m', date: null, surface: 'issue' },
     ]);
   });
 
@@ -35,7 +37,7 @@ describe('issues set', () => {
       }),
     );
     expect(writes[0]).toHaveLength(1);
-    expect(writes[0]?.[0]).toContain('"opt_xs"');
+    expect(writes[0]?.[0]).toContain('"ifo_xs"');
     expect(writes[1]).toEqual(writes[0]);
     expect(writes[2]).toEqual(writes[0]);
   });
@@ -60,7 +62,7 @@ describe('issues set', () => {
     const context = createVerbContext({ gh, schema, flags: { issue: 'gco-portfolio#3', effort: 'Extra-Small' }, log: (line = '') => lines.push(line) });
     expect(await set(context)).toBe(EXIT_OK);
     expect(lines).toContain('gco-portfolio#3: Effort = XS');
-    expect(mutations(calls)[0]?.query).toContain('"opt_xs"');
+    expect(mutations(calls)[0]?.query).toContain('"ifo_xs"');
   });
 
   it('resolves --priority by key, writing the display option', async () => {
@@ -108,9 +110,9 @@ describe('issues set', () => {
       expect(code).toBe(EXIT_OK);
       expect(text).toContain('P1');
       expect(text).toContain('gco-devkit#7');
-      expect(fieldWrites(calls).map((write) => [write.fieldId, write.optionId ?? write.date])).toEqual([
-        ['PVTSSF_priority', 'opt_p1'],
-        ['PVTF_groomed', '2026-08-14'],
+      expect(fieldWrites(calls).map((write) => [write.surface, write.fieldId, write.optionId ?? write.date])).toEqual([
+        ['issue', 'IFSS_priority_org', 'ifo_p1'],
+        ['issue', 'IFD_groomed', '2026-08-14'],
       ]);
     });
 
@@ -183,7 +185,7 @@ describe('issues set', () => {
         'gco-portfolio#3 sits just below #7 — smaller blast radius',
       ]);
       expect(code).toBe(EXIT_OK);
-      expect(fieldWrites(calls).some((write) => write.optionId === 'opt_p1')).toBe(true);
+      expect(fieldWrites(calls).some((write) => write.optionId === 'ifo_p1')).toBe(true);
     });
 
     it('writes nothing on either refusal', async () => {
@@ -210,7 +212,7 @@ describe('issues set', () => {
     }
 
     it('prints a large band in full — no cap is enforced and none exists', async () => {
-      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand() });
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: bigBand() });
       expect(code).toBe(EXIT_OK);
       for (const index of [0, 20, 39]) expect(text).toContain(`Occupant ${index}`);
       expect(text).not.toMatch(/band is full|capped at|too many|at capacity/i);
@@ -223,14 +225,14 @@ describe('issues set', () => {
           [`**Grooming rationale**\n\nranked against #7 — occupant ${index}`],
         ]),
       );
-      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand(), comments });
+      const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: bigBand(), comments });
       expect(code).toBe(EXIT_OK);
       expect(text).toContain('ranked against #7 — occupant 39');
       expect(text).not.toContain('rationale not fetched');
     });
 
     it('batches the whole band into one call rather than one per occupant', async () => {
-      const { calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: bigBand() });
+      const { calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band: bigBand() });
       const batches = calls.filter((call) => call.query.includes('comments(last:'));
       expect(batches).toHaveLength(1);
       expect(batches[0]?.query).toContain('o0: repository(');
@@ -245,14 +247,14 @@ describe('issues set', () => {
           content: { number: 1000 + index, repository: { nameWithOwner: 'galanov-and-co/gco-wiki' } },
         }),
       );
-      const { code, calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { scan: band });
+      const { code, calls } = await run(['set', ...issue, '--priority', 'P0', ...rationale], { band });
       expect(code).toBe(EXIT_OK);
       expect(calls.filter((call) => call.query.includes('comments(last:'))).toHaveLength(3);
     });
 
     it('degrades ONE line when a single occupant is inaccessible, never the band', async () => {
       const { code, text } = await run(['set', ...issue, '--priority', 'P0', ...rationale], {
-        scan: bigBand(),
+        band: bigBand(),
         comments: { 100: null, 101: ['**Grooming rationale**\n\nsurvives the partial failure'] },
       });
       expect(code).toBe(EXIT_OK);
@@ -280,13 +282,15 @@ describe('issues set', () => {
       expect(code).toBe(EXIT_OK);
       expect(text).toContain('gco-devkit#7  Secrets scan passes while scanning nothing');
       expect(text).toContain('the vacuity class, one repo');
-      // Bind the selection to the call site, not to the fixture: the double returns whole
-      // nodes whatever the query asked for.
-      const selected = scanIssueSelection(calls);
-      expect(selected).toContain('title');
-      expect(selected).toContain('number');
-      expect(selected).toContain('repository { nameWithOwner }');
-      expect(selected).not.toContain('url');
+      // Bind the read to the call site, not to the fixture: the double returns whole nodes
+      // whatever the query asked for. Since plan step 4.5 the band is ONE SEARCH — no board
+      // page is fetched at all — and the search carries the band as a value qualifier.
+      const [search] = calls.filter((call) => call.query.includes('issueCount'));
+      expect(search?.pool).toBe('search');
+      expect(search?.variables['q']).toBe('project:galanov-and-co/6 field.priority:"P1"');
+      expect(search?.query).toContain('repository { nameWithOwner }');
+      expect(search?.query).toContain('title');
+      expect(calls.some((call) => call.query.includes('items(first:'))).toBe(false);
       const band = text.split('P1 — the band you are ranking into')[1]?.split('\n\n')[0] ?? '';
       expect(band).not.toContain('gco-portfolio#3');
     });
@@ -312,9 +316,9 @@ describe('issues set', () => {
       expect(text).toContain('(rationale unavailable)');
     });
 
-    it('fails loud when the band scan itself cannot run', async () => {
+    it('fails loud when the band READ itself cannot run', async () => {
       const { code, text } = await run(['set', ...issue, '--priority', 'P1', '--rationale', 'below #7'], {
-        scan: () => ({ code: 1, stderr: 'HTTP 502' }),
+        fail: (call) => (call.query.includes('issueCount') ? { code: 1, stderr: 'HTTP 502' } : undefined),
       });
       expect(code).toBe(EXIT_CANNOT_RUN);
       expect(text).toContain('Nothing was written');

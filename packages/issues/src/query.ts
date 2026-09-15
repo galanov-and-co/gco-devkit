@@ -26,18 +26,42 @@
 // | an organization issue field or a label | ONE Search request (paged only past 100 matches), in the `search` pool |
 // | anything on the project (e.g. `Status`) | the board scan, 100 items a page, in the `graphql` pool |
 //
-// `sort: 'canonical'` touches the `ordering` field, so while `Priority` is a project field a
-// canonical sort reads the board. Both reads select the same population — the board's items
-// that are issues or pull requests: the search is scoped to `project:<organization>/<number>`,
-// measured 2026-09-15 at 687 results against the board's `items.totalCount` of 687.
+// `sort: 'canonical'` touches the `ordering` field; since step 4.3 moved `Priority` to the
+// organization a canonical sort no longer forces a board read by itself. Both reads select the
+// same population — the board's items that are issues or pull requests: the search is scoped to
+// `project:<organization>/<number>`, measured 2026-09-15 at 687 results against the board's
+// `items.totalCount` of 687.
+//
+// A BOARD READ STILL CARRIES ISSUE-FIELD VALUES, and it must: the board's `fieldValues` hold
+// project fields only, so `ready --all`'s grooming gate would read every item as ungroomed.
+// The scan asks the ISSUE for them, in the same request — see `hoistIssueFieldValues`.
 //
 // THE SEARCH QUALIFIERS (`ISSUE_ADVANCED`): `field.<name as kebab-case>:"<option>"`,
 // `has:`/`no:field.<name>`, `label:"<name>"`, each negated with `-` (or `no:` for `has:`).
-// Measured 2026-09-15: `no:field.start-date` matched 711 organization issues and
-// `no:field.bogus-field` matched 0, so the kebab-cased field name is what search recognises.
-// No issue field carried a value that day, so the option-value form is not yet measured.
+// Measured 2026-09-15, `org:galanov-and-co`, against 717 issues and 1 110 pull requests:
+//
+// | Query | Matches | What it shows |
+// |---|---|---|
+// | `no:field.start-date` | 1 827 | the kebab-cased field name resolves — every issue and PR |
+// | `no:field.bogus-xyz-field` | 0 | an unknown field name makes the WHOLE query empty |
+// | `field.start-date:2026-01-01` | 0 | a parseable value predicate is really evaluated |
+// | `field.start-date:"not-a-date"` | 717 | an UNPARSEABLE value is dropped, leaving every issue |
+// | `field.start-date:*` | 717 | `*` is NOT a has-filter; it matches everything |
+//
+// Two consequences. `field.<name>:*` must never be used as "has a value" — it is the vacuous
+// form. And a value predicate is proven to be evaluated, though no issue in the organization
+// carried an issue-field value on that date, so the positive side of `has:` and of the
+// option-value form is first provable after the values are copied (plan step 4.13).
 
-import { itemLabel, readItemField, type FlatItem, type ItemNode } from './board.js';
+import {
+  hoistIssueFieldValues,
+  ISSUE_FIELD_VALUE_SELECTION,
+  itemLabel,
+  readItemField,
+  type FlatItem,
+  type IssueFieldValueNode,
+  type ItemNode,
+} from './board.js';
 import { runGraphql, type VerbContext } from './context.js';
 import type { Failure } from './items.js';
 import { scanProjectItems } from './items.js';
@@ -212,17 +236,6 @@ export function querySearchText(schema: IssueSchema, plan: QueryPlan): string {
   ].join(' ');
 }
 
-/**
- * The organization issue field values on each issue, hoisted by field name the way the board
- * scan hoists project values. Validated against the live schema 2026-09-15.
- */
-export const ISSUE_FIELD_VALUE_SELECTION =
-  'issueFieldValues(first: 20) { nodes { __typename ' +
-  '... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } ' +
-  '... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } ' +
-  '... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } } ' +
-  '... on IssueFieldNumberValue { value field { ... on IssueFieldNumber { name } } } } }';
-
 /** The search request: `$q` and `$after` are variables, so no filter text is ever interpolated. */
 export function buildQuerySearch(): string {
   return (
@@ -230,13 +243,6 @@ export function buildQuerySearch(): string {
     'issueCount pageInfo { hasNextPage endCursor } nodes { __typename ... on Issue { number title url repository { nameWithOwner } ' +
     `${ISSUE_FIELD_VALUE_SELECTION} } ... on PullRequest { number title url repository { nameWithOwner } } } } rateLimit { cost remaining } }`
   );
-}
-
-interface IssueFieldValueNode {
-  __typename?: string;
-  name?: string;
-  value?: string | number;
-  field?: { name?: string } | null;
 }
 
 interface SearchReply {
@@ -247,8 +253,20 @@ interface SearchReply {
   } | null;
 }
 
-async function searchRead(context: VerbContext, plan: QueryPlan): Promise<{ ok: true; items: FlatItem[] } | Failure> {
-  const q = querySearchText(context.schema, plan);
+/**
+ * Every issue one search text matches, as flat items — the Search-pool read, paged.
+ *
+ * Shared by `query()`'s search plan and by `set --priority`'s band print (plan step 4.5),
+ * which asks for one band by value rather than by role. A search that could not be complete
+ * FAILS rather than returning a prefix: a partial listing cannot show an item is absent.
+ */
+export async function searchIssues({
+  context,
+  q,
+}: {
+  context: VerbContext;
+  q: string;
+}): Promise<{ ok: true; items: FlatItem[] } | Failure> {
   const items: FlatItem[] = [];
   let after: string | null = null;
   for (let page = 0; page * SEARCH_PAGE_SIZE < SEARCH_RESULT_CAP; page += 1) {
@@ -272,17 +290,25 @@ async function searchRead(context: VerbContext, plan: QueryPlan): Promise<{ ok: 
         title: node.title,
         content: { type: node.__typename, number: node.number, title: node.title, url: node.url, repository: node.repository?.nameWithOwner },
       };
-      for (const value of node.issueFieldValues?.nodes ?? []) {
-        const name = value?.field?.name;
-        const read = value?.__typename === 'IssueFieldSingleSelectValue' ? value.name : value?.value;
-        if (typeof name === 'string' && read !== undefined) item[name] = read;
-      }
+      hoistIssueFieldValues({ into: item, nodes: node.issueFieldValues?.nodes });
       items.push(item);
     }
     if (search?.pageInfo?.hasNextPage !== true) return { ok: true, items };
     after = search.pageInfo.endCursor ?? null;
   }
   return { ok: true, items };
+}
+
+/**
+ * The search that selects one band of the `ordering` field — the band `set --priority` prints.
+ *
+ * It is a VALUE filter, which is why it is not a `query()` role filter: a band is one option
+ * of one field, and `query()` selects by role. Scoped to the board so the population is the
+ * same one the old scan enumerated.
+ */
+export function bandSearchText(schema: IssueSchema, band: string): string {
+  const field = orderingField(schema);
+  return `project:${schema.organization}/${schema.project.number} field.${deriveKey(field.name)}:${quote(band)}`;
 }
 
 /**
@@ -297,7 +323,7 @@ export async function query({ context, ...filter }: QueryFilter & { context: Ver
 
   let selected: FlatItem[];
   if (plan.read === 'search') {
-    const read = await searchRead(context, plan);
+    const read = await searchIssues({ context, q: querySearchText(context.schema, plan) });
     if (!read.ok) return read;
     selected = read.items;
   } else {
@@ -308,7 +334,15 @@ export async function query({ context, ...filter }: QueryFilter & { context: Ver
       context,
       select: {
         fields: context.schema.fields.map((field) => field.name),
-        content: ['number', 'title', 'repository', ...(touched.some((carrier) => carrier.kind === 'label') ? ['labels'] : [])],
+        content: [
+          'number',
+          'title',
+          'repository',
+          // The board carries no value for a field that lives on the ORGANIZATION, so a scan
+          // that did not ask the issue for them would read every one as unset.
+          ...(context.schema.fields.some((field) => field.location === 'issue_field') ? ['issueFieldValues'] : []),
+          ...(touched.some((carrier) => carrier.kind === 'label') ? ['labels'] : []),
+        ],
       },
     });
     if (!scanned.ok) return scanned;

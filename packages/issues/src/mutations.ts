@@ -48,6 +48,37 @@ export function buildSetFieldBatch(writes: readonly FieldWrite[]): string {
   return `mutation { ${writes.map((write, index) => `${batchAlias(index)}: ${setFieldCall(write)}`).join(' ')} }`;
 }
 
+export interface IssueFieldWrite {
+  issueId: string;
+  fieldId: string;
+  value: FieldValue;
+}
+
+function setIssueFieldCall(write: IssueFieldWrite): string {
+  const value =
+    'optionId' in write.value
+      ? `singleSelectOptionId: ${graphqlString(write.value.optionId)}`
+      : `dateValue: ${graphqlString(write.value.date)}`;
+  return (
+    'setIssueFieldValue(input: { ' +
+    `issueId: ${graphqlString(write.issueId)}, ` +
+    `issueFields: [{ fieldId: ${graphqlString(write.fieldId)}, ${value} }] }) ` +
+    '{ clientMutationId }'
+  );
+}
+
+/**
+ * One organization issue field's value on one ISSUE (plan step 4.4).
+ *
+ * `setIssueFieldValue` takes a LIST of field writes, so several fields could ride one request.
+ * They deliberately do not: each write is reported and accounted for on its own, and the
+ * fail-loud footer names exactly what landed before a failure. Batching them would make a
+ * partial write unattributable, which is the one thing that footer exists to prevent.
+ */
+export function buildSetIssueFieldMutation(write: IssueFieldWrite): string {
+  return `mutation { ${setIssueFieldCall(write)} }`;
+}
+
 /** Put an issue on the project — replaces `gh project item-add`. Idempotent on GitHub's side. */
 export function buildAddItemMutation({
   projectId,

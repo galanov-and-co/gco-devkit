@@ -34,7 +34,7 @@ describe('issues start', () => {
     // so this run would refuse "has not been groomed" with no crash — the silent failure.
     expect(text).not.toMatch(/has not been groomed/);
     expect(fieldWrites(calls)).toEqual([
-      { alias: null, itemId: 'PVTI_item3', fieldId: 'PVTSSF_status', optionId: 'opt_progress', date: null },
+      { alias: null, itemId: 'PVTI_item3', fieldId: 'PVTSSF_status', optionId: 'opt_progress', date: null, surface: 'project' },
     ]);
   });
 
@@ -44,7 +44,9 @@ describe('issues start', () => {
     });
     expect(code).toBe(EXIT_OK);
     expect(text).not.toMatch(/not an item in project/);
-    expect(fieldWrites(calls)[0]?.itemId).toBe('PVTI_item7');
+    // `set --effort` writes the ISSUE since plan step 4.3, so the write is addressed to the
+    // issue id the same board item resolved.
+    expect(fieldWrites(calls)[0]?.itemId).toBe(issueId('gco-devkit', 7));
   });
 
   it('refuses an item whose repository does not match the ref, however it is numbered', async () => {

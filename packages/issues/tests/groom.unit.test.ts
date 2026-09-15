@@ -15,7 +15,7 @@ describe('issues park and issues reject', () => {
     expect(code).toBe(EXIT_OK);
     const writes = fieldWrites(calls);
     expect(writes.some((write) => write.optionId === 'opt_watch')).toBe(true);
-    expect(writes.find((write) => write.fieldId === 'PVTF_groomed')?.date).toBe('2026-08-14');
+    expect(writes.find((write) => write.fieldId === 'IFD_groomed')?.date).toBe('2026-08-14');
     expect(callsTo(calls, 'addComment')[0]?.variables['body']).toContain('revisit after the i18n retrofit lands');
   });
 
@@ -24,7 +24,7 @@ describe('issues park and issues reject', () => {
     // never parked-with-an-empty-Groomed — the state `start` would later refuse.
     const { calls } = await run(['park', '--issue', 'gco-portfolio#3', '--rationale', 'revisit later']);
     const order = fieldWrites(calls);
-    expect(order.findIndex((write) => write.fieldId === 'PVTF_groomed')).toBeLessThan(
+    expect(order.findIndex((write) => write.fieldId === 'IFD_groomed')).toBeLessThan(
       order.findIndex((write) => write.optionId === 'opt_watch'),
     );
   });
@@ -50,7 +50,7 @@ describe('issues park and issues reject', () => {
     const [close] = callsTo(calls, 'closeIssue');
     expect(close?.query).toContain(`issueId: "${issueId('gco-portfolio', 3)}"`);
     expect(close?.query).toContain('stateReason: NOT_PLANNED');
-    expect(fieldWrites(calls).some((write) => write.fieldId === 'PVTF_groomed')).toBe(true);
+    expect(fieldWrites(calls).some((write) => write.fieldId === 'IFD_groomed')).toBe(true);
     // Closed last: the stamp and the rationale are recorded first.
     expect(mutations(calls).at(-1)?.query).toContain('closeIssue(');
   });

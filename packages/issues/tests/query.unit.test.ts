@@ -22,6 +22,17 @@ function issueSideSchema(): IssueSchema {
   });
 }
 
+/** `issueSideSchema()` with the ordering field put back on the project, as it stood before step 4.3. */
+function orderingOnProject(): IssueSchema {
+  return mutatedSchema((raw) => {
+    raw.fields.find((field) => field['key'] === 'start-date')!['roles'] = ['human-gated'];
+    raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
+    const priority = raw.fields.find((field) => field['key'] === 'priority')!;
+    priority['location'] = 'project_field';
+    delete priority['pinned_to'];
+  });
+}
+
 /** A search reply of issues, one page. */
 function searchReply(numbers: readonly number[], { total = numbers.length, next = null as string | null } = {}): Partial<GhResult> {
   return {
@@ -69,9 +80,14 @@ describe('planQuery — the cost decision', () => {
     expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" no:field.start-date');
   });
 
-  it('reads the board for a canonical sort while the ordering field is on the project', () => {
-    const planned = planQuery(issueSideSchema(), { role: 'pr-check-exempt', sort: 'canonical' });
-    expect(planned.ok && planned.plan.read).toBe('board');
+  // The sort is what used to force the board here, and since plan step 4.3 moved `Priority`
+  // to the organization it no longer does — so the two halves are asserted against schemas
+  // that differ ONLY in the ordering field's location.
+  it('reads the board for a canonical sort only while the ordering field is on the project', () => {
+    const onIssue = planQuery(issueSideSchema(), { role: 'pr-check-exempt', sort: 'canonical' });
+    expect(onIssue.ok && onIssue.plan.read).toBe('search');
+    const onProject = planQuery(orderingOnProject(), { role: 'pr-check-exempt', sort: 'canonical' });
+    expect(onProject.ok && onProject.plan.read).toBe('board');
   });
 
   it('ORs a role carried by several options, and negates each carrier of a `not` role', () => {
