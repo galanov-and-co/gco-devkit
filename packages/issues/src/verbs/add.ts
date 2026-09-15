@@ -48,10 +48,10 @@ export async function admit({
     context,
     query: buildAddItemMutation({ projectId: projectId.projectId, contentId: issueId }),
   });
-  if (!added.ok) {
+  if (!added.ok || added.data['addProjectV2ItemById'] === null) {
     return failLoud({
       log,
-      message: [`issues add: ${issue.label} was not added to the project.`, ...added.message.slice(1)],
+      message: [`issues add: ${issue.label} was not added to the project.`, ...added.cause],
       item: itemText,
     });
   }
@@ -62,6 +62,7 @@ export async function admit({
       message: [
         `issues add: ${issue.label} was sent to the project, but the API returned no item id,`,
         '  so its Status could not be seeded. Set it by hand.',
+        ...added.cause,
       ],
       item: itemText,
     });

@@ -10,6 +10,7 @@ import {
   graphqlArgs,
   parseJson,
   type ExitCode,
+  type GhResult,
   type GhRunner,
 } from './gh.js';
 import { RATE_LIMIT_SELECTION } from './board.js';
@@ -31,11 +32,58 @@ export interface VerbContext {
   cwd: string;
 }
 
-export type GraphqlReply = { ok: true; data: Record<string, unknown> } | { ok: false; message: string[] };
+/** One entry of a GraphQL reply's `errors` array, reduced to what a report reads. */
+export interface GraphqlError {
+  message: string;
+  /** The first `path` element: the root field or alias the error belongs to. */
+  field: string | null;
+}
+
+/**
+ * One GraphQL request's outcome.
+ *
+ * `cause` is present on BOTH arms, and that is the point of it. GitHub refuses a mutation with
+ * exit 1 and a reply that still parses — `data` with the refused field nulled, beside an
+ * `errors` array — so a write that failed usually arrives as `ok: true`. `cause` carries
+ * GitHub's messages and `gh`'s exit status whatever the arm, and is empty for a clean reply.
+ */
+export type GraphqlReply =
+  | { ok: true; data: Record<string, unknown>; errors: GraphqlError[]; cause: string[] }
+  | { ok: false; message: string[]; errors: GraphqlError[]; cause: string[] };
 
 interface RateLimitReading {
   cost?: unknown;
   remaining?: unknown;
+}
+
+function readErrors(parsed: unknown): GraphqlError[] {
+  const errors = (parsed as { errors?: unknown } | null)?.errors;
+  if (!Array.isArray(errors)) return [];
+  return errors.flatMap((entry: unknown) => {
+    const message = (entry as { message?: unknown } | null)?.message;
+    if (typeof message !== 'string') return [];
+    const path = (entry as { path?: unknown }).path;
+    const first = Array.isArray(path) ? (path as unknown[])[0] : undefined;
+    return [{ message, field: typeof first === 'string' ? first : null }];
+  });
+}
+
+/**
+ * Why a request did not do what it was sent to: GitHub's own messages, then `gh`'s exit status
+ * and whatever of its stderr does not merely repeat them. Empty when the request succeeded.
+ */
+function causeOf(result: GhResult, errors: readonly GraphqlError[]): string[] {
+  const reported = errors.map((error) => `  GitHub: ${error.message}`);
+  if (result.code === 0 && result.spawnError === null) return reported;
+  const said = ghSaid(result).filter(
+    (line, index) => index === 0 || !errors.some((error) => line.includes(error.message)),
+  );
+  return [...reported, ...said];
+}
+
+/** GitHub's messages for one root field or alias of a reply. */
+export function errorsFor(reply: GraphqlReply, field: string): string[] {
+  return reply.errors.filter((error) => error.field === field).map((error) => error.message);
 }
 
 /**
@@ -69,13 +117,17 @@ export async function runGraphql({
     cost: typeof reading?.cost === 'number' ? reading.cost : null,
     remaining: typeof reading?.remaining === 'number' ? reading.remaining : null,
   });
+  const errors = readErrors(parsed);
+  const cause = causeOf(result, errors);
   if (data === null || data === undefined || typeof data !== 'object') {
     return {
       ok: false,
-      message: ['issues: the GitHub GraphQL API returned no data.', ...ghSaid(result)],
+      message: ['issues: the GitHub GraphQL API returned no data.', ...cause],
+      errors,
+      cause,
     };
   }
-  return { ok: true, data: data as Record<string, unknown> };
+  return { ok: true, data: data as Record<string, unknown>, errors, cause };
 }
 
 /**
@@ -90,7 +142,7 @@ export async function ensureResolved(
     context,
     query: `query { ${context.resolver.selection()} ${RATE_LIMIT_SELECTION} }`,
   });
-  if (!answered.ok) return { ok: false, message: [...context.resolver.unreadable(), ...answered.message.slice(1)] };
+  if (!answered.ok) return { ok: false, message: [...context.resolver.unreadable(), ...answered.cause] };
   context.resolver.absorb(answered.data);
   return context.resolver.loaded ? { ok: true } : { ok: false, message: context.resolver.unreadable() };
 }

@@ -345,7 +345,7 @@ export async function setField({
       ok: false,
       message: [
         `issues: could not set ${field} on ${itemId}.`,
-        ...(answered.ok ? [] : answered.message.slice(1)),
+        ...answered.cause,
       ],
     };
   }
@@ -371,7 +371,7 @@ export async function postComment({
   if (!answered.ok || landed === null || landed === undefined) {
     return {
       ok: false,
-      message: ['issues: could not post the comment.', ...(answered.ok ? [] : answered.message.slice(1))],
+      message: ['issues: could not post the comment.', ...answered.cause],
     };
   }
   return { ok: true };
@@ -401,7 +401,7 @@ async function removeTriageLabel({
       ok: false,
       message: [
         `issues: could not remove the \`${TRIAGE_LABEL}\` label.`,
-        ...(answered.ok ? [] : answered.message.slice(1)),
+        ...answered.cause,
       ],
     };
   }

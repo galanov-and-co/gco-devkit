@@ -136,7 +136,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
       message: [
         'issues capture: the duplicate search failed, so nothing was created — an unchecked',
         '  capture is how the same finding gets filed twice.',
-        ...search.message.slice(1),
+        ...search.cause,
       ],
       item: itemText,
     });
@@ -172,7 +172,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   if (!lookup.ok) {
     return failLoud({
       log,
-      message: ['issues capture: could not read the repository.', ...lookup.message.slice(1)],
+      message: ['issues capture: could not read the repository.', ...lookup.cause],
       item: itemText,
     });
   }
@@ -219,7 +219,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
   if (!created.ok || typeof issue?.id !== 'string') {
     return failLoud({
       log,
-      message: ['issues capture: the issue was not created.', ...(created.ok ? [] : created.message.slice(1))],
+      message: ['issues capture: the issue was not created.', ...created.cause],
       item: itemText,
     });
   }
@@ -229,13 +229,13 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
     context,
     query: buildAddItemMutation({ projectId: projectId.projectId, contentId: issue.id }),
   });
-  if (!added.ok) {
+  if (!added.ok || added.data['addProjectV2ItemById'] === null) {
     return failLoud({
       log,
       message: [
         `issues capture: ${url} was created but could NOT be added to the project — it is`,
         '  invisible to the board until you run `pnpm issues:add --issue <ref>`.',
-        ...added.message.slice(1),
+        ...added.cause,
       ],
       item: itemText,
     });
@@ -247,6 +247,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
       message: [
         `issues capture: ${url} was sent to the project, but the API returned no item id, so`,
         '  its Status could not be set. Run `pnpm issues:add --issue <ref>` to seed it.',
+        ...added.cause,
       ],
       item: itemText,
     });

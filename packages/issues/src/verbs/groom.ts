@@ -116,7 +116,7 @@ export async function reject(context: VerbContext): Promise<ExitCode> {
       log: context.log,
       message: [
         'issues reject: the issue was groomed but not closed.',
-        ...(closed.ok ? [] : closed.message.slice(1)),
+        ...closed.cause,
       ],
       item: prepared.itemText,
     });

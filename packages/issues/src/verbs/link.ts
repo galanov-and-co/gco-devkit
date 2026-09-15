@@ -141,7 +141,7 @@ export async function link(context: VerbContext): Promise<ExitCode> {
       log,
       message: [
         `issues link: ${child.label} was NOT hung under ${parent.label}.`,
-        ...(written.ok ? [] : written.message.slice(1)),
+        ...written.cause,
       ],
       item: itemText,
     });

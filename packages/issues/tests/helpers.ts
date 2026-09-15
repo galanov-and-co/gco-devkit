@@ -247,14 +247,50 @@ export interface Board {
   remaining?: number;
   /** `addProjectV2ItemById`'s item id; `null` for a reply with no item. */
   addedItemId?: string | null;
-  /** Refuse the field write addressed to this item id. */
+  /**
+   * Refuse a field write. The reply is GitHub's real shape for a refused mutation: exit 1,
+   * the refused alias nulled inside `data`, an `errors` entry naming it, and `gh`'s own
+   * stderr line — see `refusedReply`.
+   */
   refuseWrite?: (write: FieldWriteCall) => boolean;
+  /** Refuse every call to these mutations, in the same realistic shape. */
+  refuseMutation?: readonly string[];
   /** Answer any call before the double does; `undefined` falls through. */
   fail?: (call: Call) => Partial<GhResult> | undefined;
 }
 
 function reply(data: unknown, code = 0): Partial<GhResult> {
   return { code, stdout: JSON.stringify({ data }) };
+}
+
+/** The message the double's GitHub gives for a refused write, naming what it refused. */
+export function refusalMessage(subject: string): string {
+  return `Resource not accessible by personal access token (${subject})`;
+}
+
+/**
+ * A refused mutation as `gh api graphql` really returns it (captured live, 2026-09-15): exit
+ * 1, stdout carrying `data` with the refused field NULL beside an `errors` array whose `path`
+ * names it, and `gh: <message>` on stderr. A write that fails this way still parses as data,
+ * which is exactly why a verb must read `errors` rather than trust that data came back.
+ */
+export function refusedReply(
+  data: Record<string, unknown>,
+  refused: ReadonlyArray<{ path: string; message: string }>,
+): Partial<GhResult> {
+  return {
+    code: 1,
+    stdout: JSON.stringify({
+      data,
+      errors: refused.map(({ path: field, message }) => ({
+        type: 'FORBIDDEN',
+        path: [field],
+        locations: [{ line: 1, column: 12 }],
+        message,
+      })),
+    }),
+    stderr: refused.map(({ message }) => `gh: ${message}`).join('\n'),
+  };
 }
 
 const REPOSITORY_PATTERN = /repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ (?:label\(name: "[^"]*"\) \{ id \} )?issue\(number: (\d+)\)/;
@@ -320,16 +356,24 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     reply({ ...withResolver(data), rateLimit }, code);
 
   if (query.startsWith('mutation')) {
+    const refusedName = board.refuseMutation?.find((name) => query.includes(`${name}(`));
+    if (refusedName !== undefined) {
+      return refusedReply({ [refusedName]: null }, [{ path: refusedName, message: refusalMessage(refusedName) }]);
+    }
     if (query.includes('updateProjectV2ItemFieldValue(')) {
       const writes = fieldWritesIn(query);
       const data: Record<string, unknown> = {};
-      let refused = false;
+      const refused: Array<{ path: string; message: string }> = [];
       for (const write of writes) {
-        const ok = board.refuseWrite?.(write) !== true;
-        refused ||= !ok;
-        data[write.alias ?? 'updateProjectV2ItemFieldValue'] = ok ? { projectV2Item: { id: write.itemId } } : null;
+        const key = write.alias ?? 'updateProjectV2ItemFieldValue';
+        if (board.refuseWrite?.(write) === true) {
+          data[key] = null;
+          refused.push({ path: key, message: refusalMessage(write.itemId) });
+        } else {
+          data[key] = { projectV2Item: { id: write.itemId } };
+        }
       }
-      return reply(data, refused ? 1 : 0);
+      return refused.length > 0 ? refusedReply(data, refused) : reply(data);
     }
     if (query.includes('addProjectV2ItemById(')) {
       const id = board.addedItemId === undefined ? 'PVTI_new' : board.addedItemId;
@@ -345,7 +389,9 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     if (query.includes('closeIssue(')) return reply({ closeIssue: { issue: { number: 3 } } });
     if (query.includes('addSubIssue(')) {
       const subIssue = board.subIssue === undefined ? { issue: { number: 81 } } : board.subIssue;
-      return reply({ addSubIssue: subIssue }, subIssue === null ? 1 : 0);
+      return subIssue === null
+        ? refusedReply({ addSubIssue: null }, [{ path: 'addSubIssue', message: refusalMessage('addSubIssue') }])
+        : reply({ addSubIssue: subIssue });
     }
     return { code: 1, stderr: `unstubbed mutation: ${query}` };
   }

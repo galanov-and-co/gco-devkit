@@ -1,7 +1,7 @@
 import { flagEnabled, parseIssueRef } from '../args.js';
 import { batchAlias, itemLabel, readItemField, type FlatItem } from '../board.js';
 import { FIELD_VALUES, PAST_READY } from '../constants.js';
-import { ensureResolved, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
+import { ensureResolved, errorsFor, failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, scanProjectItems, setField } from '../items.js';
 import { buildSetFieldBatch } from '../mutations.js';
@@ -216,15 +216,32 @@ async function readyAll(context: VerbContext): Promise<ExitCode> {
       log(`${itemLabel(item)}: Status = Ready`);
     }
 
-    const failedAt = landed.indexOf(false);
-    if (failedAt === -1) continue;
-    const reason = answered.ok ? ['issues ready: GitHub refused part of the promotion request.'] : answered.message;
+    // EVERY refused alias is named, each with GitHub's own reason for it: a batch can refuse
+    // several items for different reasons, and naming only the first hides the rest.
+    const failed = batch.flatMap((item, index) =>
+      landed[index] === true ? [] : [{ item, alias: batchAlias(index) }],
+    );
+    if (failed.length === 0) continue;
+    const attributed = new Set(failed.map(({ alias }) => alias));
+    const reason = [
+      answered.ok ? 'issues ready: GitHub refused part of the promotion request.' : (answered.message[0] ?? ''),
+      ...failed.map(({ item, alias }) => {
+        const messages = errorsFor(answered, alias);
+        return `  ${itemLabel(item)} was not promoted: ${messages.length > 0 ? messages.join('; ') : 'GitHub gave no reason.'}`;
+      }),
+      // Whatever the reply said that no refused alias accounts for, and `gh`'s exit status.
+      ...answered.errors
+        .filter((error) => error.field === null || !attributed.has(error.field))
+        .map((error) => `  GitHub: ${error.message}`),
+      ...answered.cause.filter((line) => !line.startsWith('  GitHub: ')),
+    ];
     if (promoted === 0) return failLoud({ log, message: reason, item: itemText });
     for (const line of reason) log(line);
     log('');
     log(`Promoted ${promoted} of ${chosen.length} item(s) before this failure.`);
+    const stopped = failed.map(({ item }) => itemLabel(item));
     log(
-      `Stopped at ${itemLabel(batch[failedAt] ?? { content: null })}, which is unchanged; no later batch was sent.`,
+      `Stopped at ${stopped.join(', ')}, which ${stopped.length === 1 ? 'is' : 'are'} unchanged; no later batch was sent.`,
     );
     log('The promoted items are written. Re-run `pnpm issues:ready --all` to resume — it');
     log('skips what is already past Inbox.');

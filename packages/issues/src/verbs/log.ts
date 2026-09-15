@@ -48,7 +48,7 @@ export async function log(context: VerbContext): Promise<ExitCode> {
   };
 
   const answered = await runGraphql({ context, query: buildIssueIdQuery(issue) });
-  if (!answered.ok) return warn(answered.message.slice(1));
+  if (!answered.ok) return warn(answered.cause);
   const issueId = (answered.data as { repository?: { issue?: { id?: unknown } | null } | null }).repository
     ?.issue?.id;
   if (typeof issueId !== 'string') {
