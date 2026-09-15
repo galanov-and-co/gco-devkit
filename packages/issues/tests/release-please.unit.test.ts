@@ -22,13 +22,25 @@ function readJson(file: string): Record<string, unknown> {
 }
 
 describe('release-please registration of packages/issues', () => {
-  it('registers the package in release-please-config.json as a node release named issues', () => {
+  /**
+   * `release-as` pins the FIRST release to `1.0.0`, and nothing else does. release-please
+   * (17.x, `strategies/base.ts` `buildNewVersion`) takes the configured `release-as` first,
+   * then the newest `Release-As:` footer among the path's commits, then a bump of the latest
+   * release, and only then `1.0.0`. A never-released path scans back through history, and an
+   * empty commit is attributed to every path — so becd898's `Release-As: 2.0.1` made
+   * `packages/i18n` (seeded `0.0.0`) release as 2.0.1. No manifest seed avoids that.
+   *
+   * REMOVE this key once the `issues 1.0.0` release pull request has merged: while it stays,
+   * every later release of this path is also forced to `1.0.0`.
+   */
+  it('registers the package in release-please-config.json as a node release named issues, pinned to 1.0.0', () => {
     const packages = readJson(CONFIG)['packages'] as Record<string, unknown> | undefined;
     expect(packages).toBeTypeOf('object');
     expect(packages?.[PACKAGE_PATH]).toEqual({
       'release-type': 'node',
       component: 'issues',
       'changelog-path': 'CHANGELOG.md',
+      'release-as': '1.0.0',
     });
   });
 
