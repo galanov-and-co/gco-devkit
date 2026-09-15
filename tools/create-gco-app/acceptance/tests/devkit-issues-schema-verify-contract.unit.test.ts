@@ -62,6 +62,17 @@ async function text(file: string): Promise<string> {
   return readFile(path.join(WORKFLOWS, file), 'utf8');
 }
 
+/**
+ * One `with:` value, asserted to be a string before it is read. A bare `String(x ?? '')`
+ * would stringify a mapping to `[object Object]` and let a structurally wrong value satisfy
+ * a regex that never matched it — the assertion has to come first.
+ */
+function withInput(job: Record<string, unknown> | undefined, key: string): string {
+  const raw = asRecord(job?.['with'])?.[key];
+  expect(typeof raw, `with.${key} must be a string expression, got ${typeof raw}`).toBe('string');
+  return raw as string;
+}
+
 /** `on:` survives YAML 1.1's boolean coercion as `true` under some readers; accept both. */
 function triggers(root: Record<string, unknown> | undefined): Record<string, unknown> {
   return asRecord(root?.['on']) ?? asRecord(root?.[true as unknown as string]) ?? {};
@@ -198,7 +209,7 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     ]);
 
     const job = asRecord(asRecord(asRecord(parsed)?.['jobs'])?.['issues-schema-verify']);
-    const mode = String(asRecord(job?.['with'])?.['mode'] ?? '');
+    const mode = withInput(job, 'mode');
 
     // The expression must key on `github.event_name` and name `pull_request` as the only
     // branch reaching `pending`. Asserted structurally rather than by substring: the ternary
@@ -213,7 +224,7 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
 
     // Apply is dispatch-only, and by the same construction: on any other event the
     // expression is false whatever `inputs` holds, so a scheduled run cannot mutate the store.
-    const apply = String(asRecord(job?.['with'])?.['apply'] ?? '');
+    const apply = withInput(job, 'apply');
     expect(apply).toMatch(
       /^\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.apply\s*\|\|\s*false\s*\}\}$/,
     );
