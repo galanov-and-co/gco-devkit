@@ -753,7 +753,8 @@ describe('run() against the app-server protocol', () => {
     const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
     expect(byId.get(10)).toMatchObject({ result: { decision: 'decline' } });
     expect(byId.get(11)).toMatchObject({ result: { decision: 'decline' } });
-    const deniedRejection = 'auto-denied: this session answers approvals programmatically and grants no escalation';
+    const deniedRejection =
+      'auto-denied: this session answers approvals programmatically and grants no escalation';
     expect(byId.get(12)).toMatchObject({
       result: { decision: { denied: { rejection: deniedRejection } } },
     });

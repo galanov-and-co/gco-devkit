@@ -315,14 +315,20 @@ export async function* run(
   t.onRequest('applyPatchApproval', (_params, id) => {
     t.respond(id, {
       decision: {
-        denied: { rejection: 'auto-denied: this session answers approvals programmatically and grants no escalation' },
+        denied: {
+          rejection:
+            'auto-denied: this session answers approvals programmatically and grants no escalation',
+        },
       },
     });
   });
   t.onRequest('execCommandApproval', (_params, id) => {
     t.respond(id, {
       decision: {
-        denied: { rejection: 'auto-denied: this session answers approvals programmatically and grants no escalation' },
+        denied: {
+          rejection:
+            'auto-denied: this session answers approvals programmatically and grants no escalation',
+        },
       },
     });
   });
