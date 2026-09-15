@@ -47,12 +47,31 @@ describe('issues capture', () => {
     expect(fields).toEqual(['PVTSSF_status']);
   });
 
-  it('dedupes through one GraphQL search, with the title as a variable', async () => {
+  it('dedupes through one advanced search, the title quoted as one phrase in a variable', async () => {
+    // The query `gh search issues <title> --owner … --state open` built (captured with
+    // GH_DEBUG, 2026-09-15): `( "<title>" ) state:open type:issue user:<owner>`, sent to the
+    // ADVANCED search. Unquoted, every word of the title was a separate term.
     const { calls } = await run(argv);
     const [search] = callsTo(calls, 'search');
     expect(search?.pool).toBe('search');
-    expect(search?.variables['q']).toBe('Coverage gate is declared but never collected org:galanov-and-co is:issue is:open');
+    expect(search?.variables['q']).toBe(
+      '( "Coverage gate is declared but never collected" ) state:open type:issue user:galanov-and-co',
+    );
+    expect(search?.query).toContain('search(type: ISSUE_ADVANCED, query: $q');
     expect(search?.query).not.toContain('Coverage gate');
+  });
+
+  it.each([
+    ['a qualifier', 'Flaky is:closed repo:x/y detector', '( "Flaky is:closed repo:x/y detector" )'],
+    ['an embedded quote', 'The "green main" run lies', '( "The \\"green main\\" run lies" )'],
+    ['a backslash', 'C:\\temp is not cleaned', '( "C:\\\\temp is not cleaned" )'],
+    ['a closing parenthesis', 'Stop) the ( sweep', '( "Stop) the ( sweep" )'],
+  ])('keeps a title carrying %s inside the phrase, where it cannot act as syntax', async (_name, title, phrase) => {
+    const { calls } = await run(['capture', '--repo', 'gco-portfolio', '--title', title]);
+    const q = callsTo(calls, 'search')[0]?.variables['q'] ?? '';
+    expect(q).toBe(`${phrase} state:open type:issue user:galanov-and-co`);
+    // The scoping qualifiers are OUTSIDE the one quoted phrase, and nothing from the title is.
+    expect(q.slice(q.lastIndexOf(' ) ') + 3)).toBe('state:open type:issue user:galanov-and-co');
   });
 
   it('aborts on a dedupe hit and names the match', async () => {

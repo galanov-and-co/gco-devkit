@@ -10,18 +10,32 @@ import { USAGE } from '../usage.js';
 /** How many open issues the dedupe search compares the title against. */
 const DEDUPE_CANDIDATES = 10;
 
-/** The dedupe search — the one request in the `search` pool. `$q` is a variable. */
+/**
+ * The dedupe search — the one request in the `search` pool. `$q` is a variable.
+ *
+ * `ISSUE_ADVANCED`, because that is the search `gh search issues` used (`advanced_search=true`
+ * on the REST call, captured with GH_DEBUG 2026-09-15), and the grouping and phrase syntax of
+ * `dedupeSearchText` is defined for it.
+ */
 export function buildDedupeSearchQuery(): string {
   return (
-    `query($q: String!) { search(type: ISSUE, query: $q, first: ${DEDUPE_CANDIDATES}) { nodes { ` +
+    `query($q: String!) { search(type: ISSUE_ADVANCED, query: $q, first: ${DEDUPE_CANDIDATES}) { nodes { ` +
     '... on Issue { number title url repository { nameWithOwner } } } } ' +
     `${RATE_LIMIT_SELECTION} }`
   );
 }
 
-/** The dedupe search's text: the title, scoped to the organisation's open issues. */
+/**
+ * The dedupe search's text, exactly as `gh search issues <title> --owner <o> --state open`
+ * built it: `( "<title>" ) state:open type:issue user:<owner>`.
+ *
+ * THE TITLE IS ONE QUOTED PHRASE. Unquoted, a title reading `Flaky is:closed repo:x` would
+ * have run as qualifiers and searched somewhere else entirely. An embedded quote or backslash
+ * is escaped (`JSON.stringify` escapes exactly what `gh`'s Go `%q` does for a one-line title),
+ * so nothing in the title can close the phrase early.
+ */
 export function dedupeSearchText({ title, owner }: { title: string; owner: string }): string {
-  return `${title} org:${owner} is:issue is:open`;
+  return `( ${JSON.stringify(title)} ) state:open type:issue user:${owner}`;
 }
 
 /** The repository's node id and its triage label, plus the resolver when it is not loaded. */
