@@ -189,20 +189,34 @@ export async function ensureResolved(
  * The fail-loud contract: say what could not be done, then echo the item text in full so
  * the human can file it by hand. NOTHING is written to disk on this path — a local fallback
  * is how a second backlog gets recreated.
+ *
+ * `written` names the writes that LANDED before the failure, one line each. A site that has
+ * written anything must pass them: "nothing was written, file it by hand" after `capture` has
+ * created the issue is an instruction to file it twice. With `written` empty the footer is the
+ * original one, because there it is true.
  */
 export function failLoud({
   log,
   message,
   item,
+  written = [],
 }: {
   log: Logger;
   message: readonly string[];
   item: readonly string[];
+  written?: readonly string[];
 }): ExitCode {
   for (const line of message) log(line);
   log('');
-  log('Nothing was written, and nothing was saved locally. The item text follows so you');
-  log('can file it by hand:');
+  if (written.length === 0) {
+    log('Nothing was written, and nothing was saved locally. The item text follows so you');
+    log('can file it by hand:');
+  } else {
+    log('Some of this WAS written, and nothing was saved locally:');
+    for (const line of written) log(`  - ${line}`);
+    log('Do not file or capture this item again — that duplicates what landed above. Finish');
+    log('only what is missing. The item text follows for reference:');
+  }
   log('');
   for (const line of item) log(`  ${line}`);
   return EXIT_CANNOT_RUN;

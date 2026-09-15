@@ -125,20 +125,22 @@ export async function set(context: VerbContext): Promise<ExitCode> {
     }
   }
 
+  const written: string[] = [];
   for (const write of [
     ...writes,
     ...(typeof priority === 'string' ? [{ field: 'Priority', value: priority }] : []),
   ]) {
-    const written = await setField({
+    const landed = await setField({
       context,
       itemId: String(located.item.id),
       field: write.field,
       value: write.value,
     });
-    if (!written.ok) return failLoud({ log, message: written.message, item: itemText });
+    if (!landed.ok) return failLoud({ log, message: landed.message, item: itemText, written });
     log(`${issue.label}: ${write.field} = ${write.value}`);
+    written.push(`${issue.label}: ${write.field} = ${write.value}`);
   }
 
   if (typeof priority !== 'string' || rationale === undefined) return EXIT_OK;
-  return stampGroomed({ context, issue, located, itemText, rationale });
+  return stampGroomed({ context, issue, located, itemText, rationale, written });
 }

@@ -418,12 +418,15 @@ export async function stampGroomed({
   located,
   itemText,
   rationale,
+  written = [],
 }: {
   context: VerbContext;
   issue: IssueRef;
   located: ItemFound;
   itemText: readonly string[];
   rationale: string;
+  /** What the calling verb already wrote, for the fail-loud footer. Appended to as this writes. */
+  written?: string[];
 }): Promise<ExitCode> {
   const stamped = await setField({
     context,
@@ -431,20 +434,23 @@ export async function stampGroomed({
     field: 'Groomed',
     date: context.today(),
   });
-  if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText });
+  if (!stamped.ok) return failLoud({ log: context.log, message: stamped.message, item: itemText, written });
   context.log(`${issue.label}: Groomed = ${context.today()}`);
+  written.push(`${issue.label}: Groomed = ${context.today()}`);
 
   const unlabelled = await removeTriageLabel({ context, located });
   if (!unlabelled.ok) {
-    return failLoud({ log: context.log, message: unlabelled.message, item: itemText });
+    return failLoud({ log: context.log, message: unlabelled.message, item: itemText, written });
   }
+  if (located.triageLabelId !== null) written.push(`${issue.label}: \`${TRIAGE_LABEL}\` removed`);
 
   const posted = await postComment({
     context,
     subjectId: located.issueId,
     body: `${RATIONALE_MARKER}\n\n${rationale}`,
   });
-  if (!posted.ok) return failLoud({ log: context.log, message: posted.message, item: itemText });
+  if (!posted.ok) return failLoud({ log: context.log, message: posted.message, item: itemText, written });
+  written.push(`${issue.label}: grooming rationale posted`);
 
   context.log(
     located.triageLabelId === null

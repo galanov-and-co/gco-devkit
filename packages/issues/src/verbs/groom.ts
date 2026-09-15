@@ -61,12 +61,14 @@ export async function park(context: VerbContext): Promise<ExitCode> {
   });
   if (!located.ok) return located.code;
 
+  const written: string[] = [];
   const stamped = await stampGroomed({
     context,
     issue: prepared.issue,
     located,
     itemText: prepared.itemText,
     rationale: prepared.rationale,
+    written,
   });
   if (stamped !== EXIT_OK) return stamped;
 
@@ -77,7 +79,7 @@ export async function park(context: VerbContext): Promise<ExitCode> {
     value: 'Watch',
   });
   if (!parked.ok) {
-    return failLoud({ log: context.log, message: parked.message, item: prepared.itemText });
+    return failLoud({ log: context.log, message: parked.message, item: prepared.itemText, written });
   }
 
   context.log(`${prepared.issue.label}: Status = Watch`);
@@ -97,12 +99,14 @@ export async function reject(context: VerbContext): Promise<ExitCode> {
   });
   if (!located.ok) return located.code;
 
+  const written: string[] = [];
   const stamped = await stampGroomed({
     context,
     issue: prepared.issue,
     located,
     itemText: prepared.itemText,
     rationale: prepared.rationale,
+    written,
   });
   if (stamped !== EXIT_OK) return stamped;
 
@@ -119,6 +123,7 @@ export async function reject(context: VerbContext): Promise<ExitCode> {
         ...closed.cause,
       ],
       item: prepared.itemText,
+      written,
     });
   }
   context.log(`${prepared.issue.label}: closed as not planned.`);

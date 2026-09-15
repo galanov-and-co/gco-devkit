@@ -53,8 +53,10 @@ pnpm exec issues install-scripts
 - `1`: the verb refused.
 - `2`: the verb could not run.
 
-On `2`, nothing is ever saved locally, and the verb prints the item text so you can file it by hand.
-Exit `2` does **not** mean nothing was written. A verb that makes several writes cannot make them
+On `2`, nothing is ever saved locally, and the verb prints the item text. If nothing had been
+written, the footer says so and you can file the item by hand. If something had, the footer lists
+each write that landed and tells you not to file the item again. Exit `2` does **not** mean nothing
+was written. A verb that makes several writes cannot make them
 atomic, so it can fail after some have landed:
 
 - `capture` creates the issue, then adds it to the board, then sets `Status` (and `Priority` for an

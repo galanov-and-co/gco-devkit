@@ -126,24 +126,26 @@ export async function link(context: VerbContext): Promise<ExitCode> {
     admissions.push({ issue, issueId: node.id, existing: membership.ok ? membership.item : null });
   }
 
+  const written: string[] = [];
   for (const admission of admissions) {
-    const admitted = await admit({ context, ...admission, itemText });
+    const admitted = await admit({ context, ...admission, itemText, written });
     if (admitted !== EXIT_OK) return admitted;
   }
 
-  const written = await runGraphql({
+  const linked = await runGraphql({
     context,
     query: buildAddSubIssueMutation({ parentId: parentNode.id, childUrl: child.url }),
   });
-  const linked = written.ok ? written.data['addSubIssue'] : null;
-  if (!written.ok || linked === null || linked === undefined) {
+  const hung = linked.ok ? linked.data['addSubIssue'] : null;
+  if (!linked.ok || hung === null || hung === undefined) {
     return failLoud({
       log,
       message: [
         `issues link: ${child.label} was NOT hung under ${parent.label}.`,
-        ...written.cause,
+        ...linked.cause,
       ],
       item: itemText,
+      written,
     });
   }
 

@@ -188,9 +188,10 @@ async function readyAll(context: VerbContext): Promise<ExitCode> {
   const chosen = ordered.slice(0, limit);
   const left = ordered.slice(limit);
 
-  // A bulk write is not atomic, so a failure leaves the queue HALF-promoted — which is also
-  // why it cannot report through `failLoud` once anything landed: that banner promises
-  // nothing was written. It says how many landed and where it stopped.
+  // A bulk write is not atomic, so a failure leaves the queue HALF-promoted. Once anything
+  // landed this reports on its own rather than through `failLoud`: it says how many landed,
+  // names where it stopped, and how to resume. `failLoud` is used only while `promoted` is 0,
+  // which can only be the first batch, since any earlier batch with a refusal returned.
   let promoted = 0;
   for (let start = 0; start < chosen.length; start += PROMOTION_BATCH_SIZE) {
     const batch = chosen.slice(start, start + PROMOTION_BATCH_SIZE);

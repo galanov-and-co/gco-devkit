@@ -238,6 +238,8 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
     });
   }
   const url = String(issue.url ?? '');
+  // From here the issue EXISTS: every failure below names it, so nobody files it a second time.
+  const written = [`${url} was created, labelled \`${TRIAGE_LABEL}\``];
 
   const added = await runGraphql({
     context,
@@ -252,6 +254,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
         ...added.cause,
       ],
       item: itemText,
+      written,
     });
   }
   const itemId = (added.data['addProjectV2ItemById'] as { item?: { id?: unknown } } | null)?.item?.id;
@@ -264,8 +267,10 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
         ...added.cause,
       ],
       item: itemText,
+      written,
     });
   }
+  written.push(`${url} was added to the project board`);
 
   const status = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
   if (!status.ok) {
@@ -273,8 +278,10 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
       log,
       message: [`issues capture: ${url} is on the board but has no Status.`, ...status.message],
       item: itemText,
+      written,
     });
   }
+  written.push(`${url}: Status = Inbox`);
 
   if (incidentPriority !== undefined) {
     const banded = await setField({ context, itemId, field: 'Priority', value: incidentPriority });
@@ -286,6 +293,7 @@ export async function capture(context: VerbContext): Promise<ExitCode> {
           ...banded.message,
         ],
         item: itemText,
+        written,
       });
     }
     log(`Captured ${url} — Status=Inbox, ${TRIAGE_LABEL}, Priority=${incidentPriority} (incident), Effort empty.`);

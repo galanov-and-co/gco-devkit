@@ -16,12 +16,18 @@ export async function admit({
   issueId,
   existing,
   itemText,
+  written = [],
 }: {
   context: VerbContext;
   issue: IssueRef;
   issueId: string;
   existing: FlatItem | null;
   itemText: readonly string[];
+  /**
+   * What the calling verb already wrote, for the fail-loud footer. Appended to as this writes,
+   * so a verb admitting several issues (`link`) reports every add before the one that failed.
+   */
+  written?: string[];
 }): Promise<ExitCode> {
   const { log } = context;
 
@@ -34,15 +40,16 @@ export async function admit({
     // On the board carrying no status at all — the state an auto-add workflow produces and no
     // view can see. Seed it without adding it a second time.
     const seeded = await setField({ context, itemId: String(existing.id), field: 'Status', value: 'Inbox' });
-    if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText });
+    if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
     log(`${issue.label} was on the board with no Status; seeded Inbox. It is ungroomed.`);
+    written.push(`${issue.label}: Status = Inbox`);
     return EXIT_OK;
   }
 
   const resolved = await ensureResolved(context);
-  if (!resolved.ok) return failLoud({ log, message: resolved.message, item: itemText });
+  if (!resolved.ok) return failLoud({ log, message: resolved.message, item: itemText, written });
   const projectId = context.resolver.projectId();
-  if (!projectId.ok) return failLoud({ log, message: projectId.message, item: itemText });
+  if (!projectId.ok) return failLoud({ log, message: projectId.message, item: itemText, written });
 
   const added = await runGraphql({
     context,
@@ -53,8 +60,10 @@ export async function admit({
       log,
       message: [`issues add: ${issue.label} was not added to the project.`, ...added.cause],
       item: itemText,
+      written,
     });
   }
+  written.push(`${issue.label} was added to the project board`);
   const itemId = (added.data['addProjectV2ItemById'] as { item?: { id?: unknown } } | null)?.item?.id;
   if (typeof itemId !== 'string' || itemId.length === 0) {
     return failLoud({
@@ -65,11 +74,13 @@ export async function admit({
         ...added.cause,
       ],
       item: itemText,
+      written,
     });
   }
 
-  const written = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
-  if (!written.ok) return failLoud({ log, message: written.message, item: itemText });
+  const seeded = await setField({ context, itemId, field: 'Status', value: 'Inbox' });
+  if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
+  written.push(`${issue.label}: Status = Inbox`);
 
   log(`${issue.label}: added at Status=Inbox. It is ungroomed until Groomed is stamped.`);
   return EXIT_OK;
