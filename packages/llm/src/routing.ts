@@ -81,9 +81,7 @@ export function models(category: Category): RoutedCell[] {
   if (!Object.hasOwn(TABLE, category)) {
     throw new Error(`models(): "${String(category)}" is not a row of the routing table`);
   }
-  // Non-null: `noUncheckedIndexedAccess` cannot see that `Object.hasOwn` just
-  // proved this key present; the guard above is what makes it safe.
-  const row = (TABLE as Record<string, Row>)[category]!;
+  const row: Row = TABLE[category];
   const cells: RoutedCell[] = [
     { ...row.claude, provider: 'claude' },
     { ...row.codex, provider: 'codex' },
