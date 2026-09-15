@@ -49,6 +49,11 @@
       "component": "issues",
       "changelog-path": "CHANGELOG.md"
     },
+    "packages/llm": {
+      "release-type": "node",
+      "component": "llm",
+      "changelog-path": "CHANGELOG.md"
+    },
     "tools/start-stack": {
       "release-type": "node",
       "component": "start-stack",
