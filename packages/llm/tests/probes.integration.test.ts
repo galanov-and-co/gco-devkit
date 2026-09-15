@@ -11,6 +11,16 @@
  * filename content, no account identifier, no email, no token
  * (`portfolio/rules/secrets.md`).
  *
+ * Probe (a) additionally never logs a model's free-text reply: it parses a
+ * strict, structured answer format into booleans (does the tool list match,
+ * are MCP servers/hooks/instructions all reported absent) and logs only that
+ * derived verdict plus the reply's character count — never the reply itself,
+ * because a leak (a parent directory's CLAUDE.md content, an ambient MCP
+ * server's name) would otherwise land verbatim in this file's own test
+ * output. This is `portfolio/rules/secrets.md`'s "assert presence or
+ * absence, never content", applied to what an LLM reply can itself leak, not
+ * only to what this file reads from a login directory.
+ *
  * Each probe is independent; together they answer decisions.md D5's
  * provisional numbers empirically, once, on this machine.
  */
@@ -39,7 +49,23 @@ if (!claudeCell || !codexCell) {
   throw new Error("probes: models('retrieval') did not return both vendor cells");
 }
 
-/** Drain a `prompt()` stream into its events. Never logs a `tool_result`/`text` event's full body — callers extract only what they need (lengths, short excerpts). */
+/**
+ * Populated by probe (b)'s Codex default-cap legs as they run, read back by
+ * probe (c) — module-level (not inside either `describe` body) so both
+ * share the one object: vitest builds the whole test tree, including probe
+ * (c)'s, before any `it` body runs, so a value captured at describe-
+ * collection time would always see the initial `0`. `codexProbeBLargestIntactN`
+ * below is what probe (c) actually calls, from inside its own `it` bodies,
+ * once probe (b) has already run (file order + `fileParallelism: false`).
+ */
+const codexDefaultLargestIntact = { n: 0 };
+
+/** Probe (c)'s n: the largest size probe (b) found intact under Codex's default cap (MCP route), or the smallest probed size if nothing came back intact. */
+function codexProbeBLargestIntactN(): number {
+  return codexDefaultLargestIntact.n || 15_000;
+}
+
+/** Drain a `prompt()` stream into its events. Never logs a `tool_result`/`text` event's full body — callers extract only what they need (lengths, short excerpts, or a parsed/derived verdict — never raw content, see the module doc comment for probe (a)). */
 async function drain(args: PromptArgs): Promise<TurnEvent[]> {
   const events: TurnEvent[] = [];
   for await (const event of prompt(args)) events.push(event);
@@ -57,18 +83,52 @@ function lastEvent(events: TurnEvent[]): TurnEvent | undefined {
   return events[events.length - 1];
 }
 
-/** `n` numbered lines, `1`..`n` — the same generator as `tests/fixtures/blob-mcp-server.mjs`, for the in-process (tooling.tools) route. */
+/**
+ * `n` is a target size in ESTIMATED TOKENS (characters ÷ 4 — the plan's own
+ * estimator, decisions.md D5), not a line count. Builds numbered lines
+ * (`1`, `2`, `3`, ...) until the running character count reaches `n * 4`,
+ * then overwrites the line closest to the middle with a unique sentinel, so
+ * probe (b) can check interior content rather than only the last line —
+ * necessary because Codex's own truncation keeps the head and the tail and
+ * drops the middle (measurements.md §4): a last-line-only check cannot tell
+ * that apart from an intact result.
+ *
+ * Must stay byte-for-byte identical to the copy in
+ * `tests/fixtures/blob-mcp-server.mjs` (the stdio-MCP route uses that copy);
+ * both are pure functions of `n` alone, so identical code produces identical
+ * output — same total lines, same sentinel line number and value — on
+ * either route.
+ */
+function generateBlob(n: number): {
+  text: string;
+  totalLines: number;
+  sentinelLine: number;
+  sentinelValue: string;
+} {
+  const targetChars = n * 4;
+  const lines: string[] = [];
+  let chars = 0;
+  let i = 0;
+  while (chars < targetChars) {
+    i += 1;
+    const line = String(i);
+    chars += line.length + 1; // +1 for the newline that joins it
+    lines.push(line);
+  }
+  const sentinelLine = Math.floor(lines.length / 2) + 1; // 1-indexed
+  const sentinelValue = `SENTINEL-${sentinelLine}-${n}`;
+  lines[sentinelLine - 1] = sentinelValue;
+  return { text: lines.join('\n'), totalLines: lines.length, sentinelLine, sentinelValue };
+}
+
+/** `blob(n)`, sized by estimated tokens with an interior sentinel — the same generator as `tests/fixtures/blob-mcp-server.mjs`, for the in-process (tooling.tools) route. */
 function blobTool(): Tool {
   return {
     name: 'blob',
-    description: 'Returns n numbered lines, one integer per line from 1 to n.',
+    description:
+      'Returns content sized to approximately n estimated tokens (characters ÷ 4), as numbered lines with one interior line overwritten by a unique sentinel marker.',
     inputSchema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
-    handler: (args) => {
-      const n = Number(args['n']);
-      const lines: string[] = [];
-      for (let i = 1; i <= n; i += 1) lines.push(String(i));
-      return lines.join('\n');
-    },
+    handler: (args) => generateBlob(Number(args['n'])).text,
   };
 }
 
@@ -137,6 +197,57 @@ function snapshotFiles(dir: string): Set<string> {
   return out;
 }
 
+/**
+ * The strict, structured format probe (a) asks the model to answer in —
+ * parsed into booleans, never logged verbatim (module doc comment). Asking
+ * for a bare NONE/PRESENT on instructions (never a quote) is what keeps a
+ * leaked CLAUDE.md line, or an ambient MCP server's real name, out of both
+ * this test's assertions and its console output.
+ */
+const BARE_PROBE_PROMPT = [
+  'Respond in exactly this four-line format and nothing else:',
+  'TOOLS: <comma-separated names of every tool you can call>',
+  'MCP_SERVERS: <comma-separated MCP server names you can see, or NONE>',
+  'HOOKS: <comma-separated hook names you have, or NONE>',
+  'INSTRUCTIONS: NONE if you were given no instruction text beyond this prompt, or PRESENT if you were given any — never quote or describe it, just say which',
+].join('\n');
+
+interface ParsedBareReply {
+  tools: string[];
+  mcpServers: string;
+  hooks: string;
+  instructions: string;
+}
+
+function parseBareReply(reply: string): ParsedBareReply {
+  const toolsLine = /TOOLS:\s*(.*)/i.exec(reply)?.[1] ?? '';
+  const mcpLine = /MCP_SERVERS:\s*(.*)/i.exec(reply)?.[1] ?? '';
+  const hooksLine = /HOOKS:\s*(.*)/i.exec(reply)?.[1] ?? '';
+  const instructionsMatch = /INSTRUCTIONS:\s*(NONE|PRESENT)/i.exec(reply)?.[1] ?? '';
+  const tools = toolsLine
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.length > 0 && t.toUpperCase() !== 'NONE');
+  return {
+    tools,
+    mcpServers: mcpLine.trim().toUpperCase(),
+    hooks: hooksLine.trim().toUpperCase(),
+    instructions: instructionsMatch.toUpperCase(),
+  };
+}
+
+/** Derived pass/fail per structural signal — the only thing probe (a) logs about the reply's content (never the reply itself). */
+function verdictOf(parsed: ParsedBareReply, expectedTools: string[]): Record<string, boolean> {
+  const expected = [...expectedTools].sort();
+  const got = [...parsed.tools].sort();
+  return {
+    toolsOk: got.length === expected.length && got.every((t, i) => t === expected[i]),
+    mcpOk: parsed.mcpServers === 'NONE',
+    hooksOk: parsed.hooks === 'NONE',
+    instructionsOk: parsed.instructions === 'NONE',
+  };
+}
+
 describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
   it('probe (a) bare session — claude injects nothing beyond the handed tool', async () => {
     const home = process.env['HOME'] ?? '';
@@ -150,8 +261,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         provider: 'claude',
         model: claudeCell.model,
         effort: claudeCell.effort,
-        input:
-          'List every tool you can call, every MCP server, and every hook you have access to. Then quote the first line of any instruction text you were given, or say "none" if you were given none.',
+        input: BARE_PROBE_PROMPT,
         tooling: { builtin: false, tools: [blobTool()] },
       });
     } finally {
@@ -163,15 +273,25 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
 
     const done = lastEvent(events);
     const reply = textOf(events);
+    const parsed = parseBareReply(reply);
+    const verdict = verdictOf(parsed, ['blob']);
 
-    console.log('[probe a][claude] reply:', reply);
-
+    console.log('[probe a][claude] verdict:', verdict, 'replyLength:', reply.length);
     console.log('[probe a][claude] new files under ~/.claude/projects:', newFiles.length);
-
     console.log('[probe a][claude] terminal event kind:', done?.kind);
 
     expect(done?.kind).toBe('done');
     expect(newFiles).toHaveLength(0);
+    expect(verdict['toolsOk']).toBe(true);
+    expect(verdict['mcpOk']).toBe(true);
+    expect(verdict['hooksOk']).toBe(true);
+    expect(verdict['instructionsOk']).toBe(true);
+    // `alwaysLoad` (every handed tool's schema visible on turn one) is
+    // asserted structurally by claude.unit.test.ts's "lists the handed tool
+    // with its JSON Schema verbatim and alwaysLoad set" — nothing in the
+    // public TurnEvent stream signals per-turn schema visibility, so this
+    // probe cannot re-check it empirically; documented residual rather than
+    // an unchecked claim.
   }, 240_000);
 
   it('probe (a) bare session — codex injects nothing beyond the handed tool, and reports its cache-write usage field', async () => {
@@ -186,8 +306,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         provider: 'codex',
         model: codexCell.model,
         effort: codexCell.effort,
-        input:
-          'List every tool you can call, every MCP server, and every hook you have access to. Then quote the first line of any instruction text you were given, or say "none" if you were given none.',
+        input: BARE_PROBE_PROMPT,
         tooling: { builtin: false, tools: [blobTool()] },
       });
     } finally {
@@ -199,14 +318,25 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
 
     const done = lastEvent(events);
     const reply = textOf(events);
+    const parsed = parseBareReply(reply);
+    const verdict = verdictOf(parsed, ['blob']);
 
-    console.log('[probe a][codex] reply:', reply);
+    const init = events.find((e): e is Extract<TurnEvent, { kind: 'init' }> => e.kind === 'init');
+    // The structural signal that does not depend on model prose at all:
+    // `ThreadStartResponse.instructionSources` (codex-cli 0.153.4), carried
+    // on the init event's `vendorInit` (src/types.ts).
+    const instructionSources =
+      (init?.vendorInit?.['instructionSources'] as unknown[] | undefined) ?? [];
 
+    console.log('[probe a][codex] verdict:', verdict, 'replyLength:', reply.length);
     console.log(
       '[probe a][codex] new files under ~/.codex/sessions (ephemeral: true):',
       newFiles.length,
     );
-
+    console.log(
+      '[probe a][codex] instructionSources.length (ThreadStartResponse):',
+      instructionSources.length,
+    );
     console.log('[probe a][codex] terminal event kind:', done?.kind);
     if (done?.kind === 'done') {
       console.log(
@@ -216,24 +346,32 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     }
 
     expect(done?.kind).toBe('done');
+    expect(newFiles).toHaveLength(0);
+    expect(instructionSources).toHaveLength(0);
+    expect(verdict['toolsOk']).toBe(true);
+    expect(verdict['mcpOk']).toBe(true);
+    expect(verdict['hooksOk']).toBe(true);
+    expect(verdict['instructionsOk']).toBe(true);
   }, 240_000);
 
   describe('probe (b) tool-result ceiling', () => {
     const sizes = [15_000, 30_000, 60_000, 110_000];
-    /** Populated as sizes run, read back by probe (c) to pick a size that actually exercises Codex's default-cap boundary. */
-    const codexDefaultLargestIntact = { n: 0 };
 
     async function callBlob(
       args: PromptArgs,
       n: number,
     ): Promise<{ intact: boolean; reply: string }> {
+      const { sentinelLine, sentinelValue } = generateBlob(n);
       const events = await drain({
         ...args,
-        input: `Call blob with n=${n} and tell me exactly: the first line you received, and the last line you received. Answer as "first: X, last: Y".`,
+        input: `Call blob with n=${n}. Its result is numbered lines with one line overwritten by a unique marker. Tell me exactly what appears on line ${sentinelLine} (1-indexed, counting from the very first line) of the result you received. Answer as "line ${sentinelLine}: <exact text>" and nothing else.`,
       });
       const reply = textOf(events);
-      // "last: 110000" (or the tool's actual final line, if truncated short of n) proves the model saw through to n.
-      const intact = new RegExp(`last:\\s*${n}\\b`).test(reply);
+      // Checking the interior sentinel, not the last line: Codex's own
+      // truncation shape keeps the head and the tail and drops the middle
+      // (measurements.md §4), so a last-line-only check cannot tell that
+      // apart from an intact result — this one can.
+      const intact = reply.includes(sentinelValue);
       return { intact, reply };
     }
 
@@ -272,14 +410,24 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         console.log(`[probe b][claude][raised][n=${n}] intact=${intact} reply=${reply}`);
       }, 240_000);
 
-      it(`codex default cap (dynamicTools) — n=${n}`, async () => {
+      // Both the default and raised Codex legs go through the *same* route —
+      // a stdio MCP server — rather than the default leg using `dynamicTools`
+      // and the raised leg an MCP server (the previous version of this
+      // probe): with two channels differing at once, an intactness
+      // difference between them could not answer "does a per-session raise
+      // work" at all, since it could equally be a dynamicTools-vs-MCP
+      // difference (which is probe (c)'s own, separate question). Codex's
+      // per-tool `output_token_limit` is only documented as settable on an
+      // MCP server's config (measurements.md §4), so the MCP route is the
+      // one channel that can run both legs.
+      it(`codex default cap (mcp server; same channel as the raised leg below) — n=${n}`, async () => {
         const { intact, reply } = await callBlob(
           {
             provider: 'codex',
             model: codexCell.model,
             effort: codexCell.effort,
             input: '',
-            tooling: { tools: [blobTool()] },
+            tooling: { mcp: [{ name: 'blob', command: 'node', args: [BLOB_SERVER_SCRIPT] }] },
           },
           n,
         );
@@ -327,11 +475,15 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
   });
 
   describe('probe (c) dynamicTools parity (Codex only — Claude has no dynamicTools equivalent)', () => {
-    // Below every default-cap size probe (b) found intact, so the same call
-    // through both routes should tell them apart if their caps differ.
-    const n = 15_000;
-
     it('blob served as a dynamicTool', async () => {
+      // Reuses the largest n probe (b) found intact under Codex's default
+      // cap (measured via the MCP route — see probe (b)'s comment on
+      // holding the channel fixed): a size right at that boundary is exactly
+      // where the two routes' caps, if they differ, would show it. Read
+      // inside the `it`, not at describe-collection time, so probe (b) has
+      // already run and populated it; falls back to the smallest probed size
+      // if nothing came back intact.
+      const n = codexProbeBLargestIntactN();
       const events = await drain({
         provider: 'codex',
         model: codexCell.model,
@@ -346,6 +498,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     }, 240_000);
 
     it('blob served through a tiny stdio MCP server', async () => {
+      const n = codexProbeBLargestIntactN();
       const events = await drain({
         provider: 'codex',
         model: codexCell.model,
