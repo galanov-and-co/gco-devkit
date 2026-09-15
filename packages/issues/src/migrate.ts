@@ -211,9 +211,20 @@ export interface Discrepancy {
 
 const COMPARED = ['priority', 'effort', 'groomed'] as const;
 
-/** `groomed` is a date on both surfaces; the other two are option names. */
-const normalise = (field: (typeof COMPARED)[number], value: string | undefined): string | undefined =>
-  field === 'groomed' ? normaliseDate(value) : value;
+/**
+ * `groomed` is a date on both surfaces; the other two are option names.
+ *
+ * A BLANK IS AN UNSET FIELD, and this is not a nicety. The step 4.2 dump records "this item
+ * had no Priority" as `""` — that is the shape the scan wrote and the shape `dumpValueCount`
+ * and `buildCopyWrites` already read as absent — while the store reports an unset issue field
+ * by returning no value node at all. Compared literally, every cell that was empty before the
+ * migration is a discrepancy, and the gate can never pass on the dump it exists to check: 760
+ * of them on 2026-09-16, against 1 319 values that had all landed correctly.
+ */
+const normalise = (field: (typeof COMPARED)[number], value: string | undefined): string | undefined => {
+  const present = value === undefined || value.trim() === '' ? undefined : value;
+  return field === 'groomed' ? normaliseDate(present) : present;
+};
 
 /**
  * The step 4.10 read-back gate: every row the DUMP recorded, found and equal in the store.
