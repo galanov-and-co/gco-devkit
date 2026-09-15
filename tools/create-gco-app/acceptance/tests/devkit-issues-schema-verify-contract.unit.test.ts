@@ -256,9 +256,12 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
 
     const job = asRecord(jobs['issues-schema-verify']);
     expect(job?.['uses']).toBe(LOCAL_REF);
-    // A thin caller that inlines logic fails the contract — these are the three keys that
-    // would carry it.
-    for (const forbidden of ['steps', 'runs-on', 'container']) {
+    // A thin caller that inlines logic fails the contract — the first three keys would carry
+    // it. `continue-on-error` and `if` carry something worse: neither inlines anything, and
+    // both leave a gate that cannot report red — the job either passes whatever the reusable
+    // concluded, or never runs. A daily verify nobody can see fail is the failure mode this
+    // whole phase exists to prevent.
+    for (const forbidden of ['steps', 'runs-on', 'container', 'continue-on-error', 'if']) {
       expect(job, `the caller declares '${forbidden}' — it is no longer thin`).not.toHaveProperty(
         forbidden,
       );

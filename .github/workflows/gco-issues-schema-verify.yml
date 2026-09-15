@@ -332,10 +332,13 @@ jobs:
       # READ BACK WHAT APPLY WROTE. Without this a dispatched apply reports on its own
       # creations and nothing re-establishes the invariant the gate exists for: the verify
       # step above is skipped on an apply run, so the last word on the store would be the
-      # word of the process that just mutated it. `success()` keeps it from running after a
-      # failed apply, where the interesting evidence is the apply's own error.
+      # word of the process that just mutated it. `!cancelled()` rather than `success()`:
+      # apply exits 1 whenever a non-additive finding remains, *even after every creation
+      # landed*, so `success()` would skip the read-back in exactly the case branch `1)`
+      # below was written for — a partially closed apply, which is where an independent read
+      # of the store is worth most.
       - name: schema verify (read back what apply wrote)
-        if: ${{ inputs.apply && success() }}
+        if: ${{ inputs.apply && !cancelled() }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ inputs.version }}
