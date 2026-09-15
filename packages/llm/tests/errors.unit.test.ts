@@ -111,6 +111,43 @@ describe('classifyError', () => {
         kind: 'transient',
       });
     });
+
+    describe('object-shaped CodexErrorInfo variants (httpConnectionFailed and similar)', () => {
+      it.each([
+        'httpConnectionFailed',
+        'responseStreamConnectionFailed',
+        'responseStreamDisconnected',
+        'responseTooManyFailedAttempts',
+      ])('classifies %s carrying httpStatusCode 401 as fatal', (variant) => {
+        expect(
+          classifyError({
+            provider: 'codex',
+            info: { [variant]: { httpStatusCode: 401 } },
+            cause: 'x',
+          }),
+        ).toMatchObject({ kind: 'fatal' });
+      });
+
+      it('classifies a non-401 httpStatusCode as transient', () => {
+        expect(
+          classifyError({
+            provider: 'codex',
+            info: { httpConnectionFailed: { httpStatusCode: 502 } },
+            cause: 'x',
+          }),
+        ).toMatchObject({ kind: 'transient' });
+      });
+
+      it('classifies an object-shaped variant with no httpStatusCode as transient', () => {
+        expect(
+          classifyError({
+            provider: 'codex',
+            info: { activeTurnNotSteerable: { turnKind: 'exec' } },
+            cause: 'x',
+          }),
+        ).toMatchObject({ kind: 'transient' });
+      });
+    });
   });
 
   describe('raw Node/HTTP-shaped errors, surfaced before either backend wraps them', () => {

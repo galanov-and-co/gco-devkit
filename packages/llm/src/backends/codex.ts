@@ -108,6 +108,16 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
     model: args.model,
     config,
     dynamicTools: toDynamicTools(tooling.tools),
+    // Runtime RFC §20: "nothing may wait on an interactive approval ...
+    // approval policy `never` on Codex" — true for every session this
+    // package starts, not only bare mode: the package's tool handlers run
+    // in-process and answer on the spot (`item/tool/call`), so there is
+    // never a human to ask. `'never'` is a member of the generated
+    // `AskForApproval` union (codex-cli 0.153.4). The deny handlers
+    // registered in `run()` below are the backstop for any approval-shaped
+    // request this policy does not itself prevent (e.g. an MCP server's own
+    // elicitation, which `approvalPolicy` does not govern).
+    approvalPolicy: 'never',
   };
 
   if (!builtin) {
@@ -206,10 +216,73 @@ export async function* run(
   transport?: CodexTransportLike,
   options?: CodexTransportOptions,
 ): AsyncGenerator<TurnEvent> {
-  const t = transport ?? new CodexTransport(options);
+  // `vendorOptions.env` reaches Claude's spawned process (`backends/claude.ts`
+  // spreads it into `options.env`); the equivalent here is the transport's
+  // own `env` — spread `process.env`, then any caller-supplied
+  // `CodexTransportOptions.env` (tests), then `vendorOptions.env` on top,
+  // since that is the caller's most specific request. Only applies when this
+  // function owns the transport — an injected transport already has its
+  // environment fixed by whoever constructed it.
+  const vendorEnv = (args.vendorOptions?.['env'] as Record<string, string> | undefined) ?? {};
+  const t =
+    transport ??
+    new CodexTransport({
+      ...options,
+      env: { ...process.env, ...options?.env, ...vendorEnv },
+    });
   const queue = new EventQueue<TurnEvent>();
   const toolByName = new Map((args.tooling?.tools ?? []).map((tool) => [tool.name, tool]));
   let latestUsage: TokenUsageBreakdown | undefined;
+  // Every call site that ends the turn (success, failure, a bare `error`
+  // notification the app-server won't retry, or the transport closing
+  // unexpectedly) goes through this so the queue is only ever finished once,
+  // whichever of those reaches first — including the "child died mid-turn"
+  // case `onClose` below reports, which nothing else would ever settle.
+  let settled = false;
+  function settle(event: TurnEvent): void {
+    if (settled) return;
+    settled = true;
+    queue.push(event);
+    queue.finish();
+  }
+
+  // Runtime RFC §20: "nothing may wait on an interactive approval" — Codex's
+  // `approvalPolicy: 'never'` (set in `buildThreadParams`) is meant to
+  // prevent these from firing at all, but a request-shaped message this
+  // package does not answer would otherwise fall through the transport's own
+  // generic `-32601` (method not found), which is a protocol-level error the
+  // app-server is not guaranteed to treat as "carry on" rather than "abort
+  // the turn". Answer each with its own well-formed deny instead. None of
+  // these ever reach `queue` — a denial is not a turn event.
+  t.onRequest('item/commandExecution/requestApproval', (_params, id) => {
+    t.respond(id, { decision: 'decline' });
+  });
+  t.onRequest('item/fileChange/requestApproval', (_params, id) => {
+    t.respond(id, { decision: 'decline' });
+  });
+  t.onRequest('applyPatchApproval', (_params, id) => {
+    t.respond(id, {
+      decision: {
+        denied: { rejection: 'auto-denied: no interactive approvals (approvalPolicy: never)' },
+      },
+    });
+  });
+  t.onRequest('execCommandApproval', (_params, id) => {
+    t.respond(id, {
+      decision: {
+        denied: { rejection: 'auto-denied: no interactive approvals (approvalPolicy: never)' },
+      },
+    });
+  });
+  t.onRequest('item/tool/requestUserInput', (_params, id) => {
+    // No structured "decline" exists for this method — an empty answer map
+    // is the closest analogue (Params/Response generated from codex-cli
+    // 0.153.4's app-server protocol).
+    t.respond(id, { answers: {} });
+  });
+  t.onRequest('mcpServer/elicitation/request', (_params, id) => {
+    t.respond(id, { action: 'decline', content: null, _meta: null });
+  });
 
   t.onRequest('item/tool/call', (rawParams, id) => {
     const params = rawParams as DynamicToolCallParams;
@@ -262,8 +335,7 @@ export async function* run(
   t.onNotification('turn/completed', (rawParams) => {
     const params = rawParams as { turn: { status: string; error: TurnErrorShape | null } };
     if (params.turn.status === 'failed' && params.turn.error) {
-      queue.push({ kind: 'error', classified: classifyTurnError(params.turn.error) });
-      queue.finish();
+      settle({ kind: 'error', classified: classifyTurnError(params.turn.error) });
       return;
     }
     const usage = latestUsage ?? {
@@ -274,7 +346,7 @@ export async function* run(
       outputTokens: 0,
       reasoningOutputTokens: 0,
     };
-    queue.push({
+    settle({
       kind: 'done',
       usage: normalise({
         provider: 'codex',
@@ -287,15 +359,33 @@ export async function* run(
         reasoningOutputTokens: usage.reasoningOutputTokens ?? 0,
       }),
     });
-    queue.finish();
   });
 
   t.onNotification('error', (rawParams) => {
-    queue.push({
+    // `ErrorNotification` (generated from codex-cli 0.153.4's app-server
+    // protocol): `{ error: TurnError, willRetry: boolean, threadId, turnId }`.
+    // Two bugs this replaces: (1) `info: null` here discarded the actual
+    // `codexErrorInfo` tag, so a rate-limit or auth error arriving on this
+    // path (rather than as a failed `turn/completed`) misclassified as
+    // `transient` instead of `limit`/`fatal`; (2) this notification can carry
+    // `willRetry: true` — Codex is retrying the turn itself — in which case
+    // ending the caller's stream here would tear down the transport mid
+    // recovery. Only a non-retried error ends the turn.
+    const params = rawParams as { error: TurnErrorShape; willRetry: boolean };
+    if (params.willRetry) return;
+    settle({ kind: 'error', classified: classifyTurnError(params.error) });
+  });
+
+  // A child that dies after `turn/start` resolved would otherwise leave
+  // nothing to ever settle the queue — `queue.stream()` awaits a promise no
+  // handler resolves, and the caller's `prompt()`/`for await` hangs forever.
+  // `settle` is idempotent, so this only matters when the process closes
+  // before any of the handlers above already ended the turn.
+  t.onClose((reason) => {
+    settle({
       kind: 'error',
-      classified: classifyError({ provider: 'codex', info: null, cause: rawParams }),
+      classified: classifyError({ provider: 'codex', info: null, cause: reason }),
     });
-    queue.finish();
   });
 
   void (async () => {
@@ -306,7 +396,7 @@ export async function* run(
       });
 
       const threadParams = buildThreadParams(args);
-      let threadResponse: { thread: { id: string } };
+      let threadResponse: { thread: { id: string } } & Record<string, unknown>;
       if (args.resumeId) {
         // `ThreadResumeParams` (generated from codex-cli 0.153.4) has no
         // `dynamicTools` field — only `thread/start` does (runtime RFC §20's
@@ -316,23 +406,35 @@ export async function* run(
         // send a field the protocol does not declare.
         const resumeParams: Record<string, unknown> = { ...threadParams };
         delete resumeParams['dynamicTools'];
-        threadResponse = await t.request<{ thread: { id: string } }>('thread/resume', {
-          threadId: args.resumeId,
-          ...resumeParams,
-        });
+        threadResponse = await t.request<{ thread: { id: string } } & Record<string, unknown>>(
+          'thread/resume',
+          { threadId: args.resumeId, ...resumeParams },
+        );
       } else {
-        threadResponse = await t.request<{ thread: { id: string } }>('thread/start', threadParams);
+        threadResponse = await t.request<{ thread: { id: string } } & Record<string, unknown>>(
+          'thread/start',
+          threadParams,
+        );
       }
 
-      queue.push({ kind: 'init', vendorSessionId: threadResponse.thread.id });
+      // `vendorInit` carries the raw `thread/start`/`thread/resume` response
+      // — e.g. `instructionSources` (`ThreadStartResponse`/`ThreadResumeResponse`,
+      // codex-cli 0.153.4), the structural signal probe (a) checks to confirm
+      // a runtime session sees no repository adapter file, without asking the
+      // model to quote anything (portfolio/rules/secrets.md: assert presence
+      // or absence, never content).
+      queue.push({
+        kind: 'init',
+        vendorSessionId: threadResponse.thread.id,
+        vendorInit: threadResponse,
+      });
 
       await t.request('turn/start', {
         threadId: threadResponse.thread.id,
         input: [{ type: 'text', text: args.input, text_elements: [] }],
       });
     } catch (error) {
-      queue.push({ kind: 'error', classified: classifyError(error) });
-      queue.finish();
+      settle({ kind: 'error', classified: classifyError(error) });
     }
   })();
 
@@ -346,6 +448,12 @@ export async function* run(
 }
 
 function classifyTurnError(error: TurnErrorShape): ClassifiedError {
-  const info = typeof error.codexErrorInfo === 'string' ? error.codexErrorInfo : null;
+  // `codexErrorInfo` is either a bare string tag (`'rateLimitExceeded'`,
+  // `'unauthorized'`, ...) or an object-shaped variant carrying an upstream
+  // HTTP status (`{ httpConnectionFailed: { httpStatusCode } }` and similar,
+  // `CodexErrorInfo` generated from codex-cli 0.153.4) — passed through
+  // as-is rather than flattened to `null`, so `classifyCodex` can still read
+  // a 401 out of one (errors.ts).
+  const info = (error.codexErrorInfo ?? null) as string | Record<string, unknown> | null;
   return classifyError({ provider: 'codex', info, cause: error });
 }

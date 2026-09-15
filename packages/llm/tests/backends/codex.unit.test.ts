@@ -10,15 +10,22 @@ import type { PromptArgs, Tool } from '../../src/types.js';
 // file exercises the real CodexTransport (and therefore node:child_process);
 // every other test hands run() a FakeTransport directly, so this mock never
 // affects them.
+interface FakeStdin extends EventEmitter {
+  write: ReturnType<typeof vi.fn>;
+}
 interface FakeChild extends EventEmitter {
   stdout: PassThrough;
-  stdin: { write: ReturnType<typeof vi.fn> };
+  stderr: PassThrough;
+  stdin: FakeStdin;
   kill: ReturnType<typeof vi.fn>;
 }
 function fakeChildProcess(): FakeChild {
   const child = new EventEmitter() as FakeChild;
   child.stdout = new PassThrough();
-  child.stdin = { write: vi.fn() };
+  child.stderr = new PassThrough();
+  const stdin = new EventEmitter() as FakeStdin;
+  stdin.write = vi.fn();
+  child.stdin = stdin;
   child.kill = vi.fn();
   return child;
 }
@@ -126,6 +133,7 @@ class FakeTransport implements CodexTransportLike {
     string,
     (params: unknown, id: number | string) => void
   >();
+  private readonly closeHandlers: ((reason: JsonRpcErrorShape) => void)[] = [];
   respondedWith: { id: number | string; result?: unknown; error?: JsonRpcErrorShape }[] = [];
   closed = false;
 
@@ -141,6 +149,9 @@ class FakeTransport implements CodexTransportLike {
   }
   onRequest(method: string, handler: (params: unknown, id: number | string) => void): void {
     this.requestHandlers.set(method, handler);
+  }
+  onClose(handler: (reason: JsonRpcErrorShape) => void): void {
+    this.closeHandlers.push(handler);
   }
   respond(id: number | string, result: unknown): void {
     this.respondedWith.push({ id, result });
@@ -160,6 +171,10 @@ class FakeTransport implements CodexTransportLike {
   emitRequest(method: string, params: unknown, id: number | string): void {
     this.requestHandlers.get(method)?.(params, id);
   }
+  /** Test helper: fire onClose as if the child process had exited. */
+  emitClose(reason: JsonRpcErrorShape): void {
+    for (const handler of this.closeHandlers) handler(reason);
+  }
 }
 
 describe('run() against the app-server protocol', () => {
@@ -174,12 +189,20 @@ describe('run() against the app-server protocol', () => {
     const initEvent = await iterator.next();
     events.push(initEvent.value);
 
-    expect(events[0]).toEqual({ kind: 'init', vendorSessionId: 'thread-1' });
+    expect(events[0]).toEqual({
+      kind: 'init',
+      vendorSessionId: 'thread-1',
+      vendorInit: { thread: { id: 'thread-1' } },
+    });
     expect(transport.requests[0]).toMatchObject({
       method: 'initialize',
       params: { capabilities: { experimentalApi: true, requestAttestation: false } },
     });
     expect(transport.requests[1]?.method).toBe('thread/start');
+    expect(transport.requests[1]).toMatchObject({
+      method: 'thread/start',
+      params: { approvalPolicy: 'never' },
+    });
     expect(transport.requests[2]).toMatchObject({
       method: 'turn/start',
       params: { threadId: 'thread-1', input: [{ type: 'text', text: 'hello', text_elements: [] }] },
@@ -493,7 +516,7 @@ describe('run() against the app-server protocol', () => {
     expect(done.usage).toEqual({ input: 10, cached: 0, output: 0, model: 'gpt-5.6-sol' });
   });
 
-  it('classifies a turn error whose codexErrorInfo is not a plain string (e.g. an HTTP-status variant) with no structured info', async () => {
+  it('classifies a turn error whose codexErrorInfo is an object-shaped HTTP-status variant carrying a non-401/429 status as transient', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
 
@@ -521,7 +544,7 @@ describe('run() against the app-server protocol', () => {
     });
   });
 
-  it('ends with error, classified transient, on a bare "error" notification', async () => {
+  it('classifies a turn error whose codexErrorInfo is an object-shaped variant carrying httpStatusCode 401 as fatal', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
 
@@ -532,13 +555,193 @@ describe('run() against the app-server protocol', () => {
     })();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    transport.emitNotification('error', { message: 'something went wrong' });
+    transport.emitNotification('turn/completed', {
+      turn: {
+        status: 'failed',
+        error: {
+          message: 'unauthorized',
+          codexErrorInfo: { responseStreamConnectionFailed: { httpStatusCode: 401 } },
+        },
+      },
+    });
+    await collector;
+
+    expect(events[events.length - 1]).toMatchObject({
+      kind: 'error',
+      classified: { kind: 'fatal' },
+    });
+  });
+
+  it('ends with error, classified from codexErrorInfo, on an "error" notification with willRetry: false', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('error', {
+      error: { message: 'rate limited', codexErrorInfo: 'rateLimitExceeded' },
+      willRetry: false,
+      threadId: 'thread-1',
+      turnId: 't1',
+    });
+    await collector;
+
+    // Regression: this handler used to hardcode `info: null`, so a
+    // rate-limit or auth error arriving as a bare "error" notification
+    // (rather than a failed turn/completed) misclassified as transient.
+    expect(events[events.length - 1]).toMatchObject({
+      kind: 'error',
+      classified: { kind: 'limit' },
+    });
+  });
+
+  it('classifies unauthorized the same way on the "error" notification path', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('error', {
+      error: { message: 'not authorized', codexErrorInfo: 'unauthorized' },
+      willRetry: false,
+      threadId: 'thread-1',
+      turnId: 't1',
+    });
+    await collector;
+
+    expect(events[events.length - 1]).toMatchObject({
+      kind: 'error',
+      classified: { kind: 'fatal' },
+    });
+  });
+
+  it('does not end the stream on an "error" notification with willRetry: true — Codex is retrying the turn itself', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Only the init event so far (thread/start resolves immediately in
+    // FakeTransport) — no error event yet.
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: 'init', vendorSessionId: 'thread-1' });
+
+    transport.emitNotification('error', {
+      error: { message: 'server overloaded, retrying', codexErrorInfo: 'serverOverloaded' },
+      willRetry: true,
+      threadId: 'thread-1',
+      turnId: 't1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Still just the init event — the stream is still open, waiting on
+    // Codex's own retry, not ended by the willRetry:true notification.
+    expect(events).toHaveLength(1);
+
+    // The turn eventually completes on its own; the earlier willRetry:true
+    // notification must not have already ended the stream.
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+    expect(events[events.length - 1]).toMatchObject({ kind: 'done' });
+  });
+
+  it('closing the transport mid-turn settles the stream instead of hanging forever', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    // Past thread/start and turn/start (both resolved by FakeTransport),
+    // nothing else ever fires — the child died mid-turn.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitClose({ code: -32000, message: 'codex app-server exited' });
     await collector;
 
     expect(events[events.length - 1]).toMatchObject({
       kind: 'error',
       classified: { kind: 'transient' },
     });
+  });
+
+  it('a transport close after the turn already completed is a no-op (settle is idempotent)', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+    transport.emitClose({ code: -32000, message: 'codex app-server exited' });
+
+    // init + done, and nothing else — the close after the fact never added a
+    // second terminal event.
+    expect(events).toHaveLength(2);
+    expect(events[events.length - 1]).toMatchObject({ kind: 'done' });
+  });
+
+  it('sets approvalPolicy: never on thread/start, and denies every approval/elicitation/input request with a well-formed response rather than a generic protocol error', async () => {
+    const transport = new FakeTransport();
+    transport.responses.set('thread/start', { thread: { id: 'thread-1' } });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(transport.requests.find((r) => r.method === 'thread/start')?.params).toMatchObject({
+      approvalPolicy: 'never',
+    });
+
+    transport.emitRequest('item/commandExecution/requestApproval', {}, 10);
+    transport.emitRequest('item/fileChange/requestApproval', {}, 11);
+    transport.emitRequest('applyPatchApproval', {}, 12);
+    transport.emitRequest('execCommandApproval', {}, 13);
+    transport.emitRequest('item/tool/requestUserInput', {}, 14);
+    transport.emitRequest('mcpServer/elicitation/request', {}, 15);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    const byId = new Map(transport.respondedWith.map((r) => [r.id, r]));
+    expect(byId.get(10)).toMatchObject({ result: { decision: 'decline' } });
+    expect(byId.get(11)).toMatchObject({ result: { decision: 'decline' } });
+    const deniedRejection = 'auto-denied: no interactive approvals (approvalPolicy: never)';
+    expect(byId.get(12)).toMatchObject({
+      result: { decision: { denied: { rejection: deniedRejection } } },
+    });
+    expect(byId.get(13)).toMatchObject({
+      result: { decision: { denied: { rejection: deniedRejection } } },
+    });
+    expect(byId.get(14)).toMatchObject({ result: { answers: {} } });
+    expect(byId.get(15)).toMatchObject({ result: { action: 'decline' } });
+    // None of the denials became a turn event.
+    expect(events.some((e) => (e as { kind: string }).kind === 'tool_call')).toBe(false);
   });
 
   it('ends with error, classified, when initialize itself rejects', async () => {
@@ -595,5 +798,42 @@ describe('run() without an injected transport', () => {
 
     expect(spawnMock).toHaveBeenCalledWith('codex', ['app-server'], expect.objectContaining({}));
     expect(child.kill).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes vendorOptions.env through to the spawned transport, on top of process.env — the Codex equivalent of buildOptions.env on the Claude side', async () => {
+    const child = fakeChildProcess();
+    spawnMock.mockReturnValueOnce(child);
+
+    const gen = run(baseArgs({ vendorOptions: { env: { FOO: 'bar' } } }));
+    void gen.next();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const lastCall = spawnMock.mock.calls[spawnMock.mock.calls.length - 1];
+    const spawnedEnv = (lastCall?.[2] as { env?: Record<string, string> })?.env;
+    expect(spawnedEnv?.['FOO']).toBe('bar');
+    expect(spawnedEnv?.['PATH']).toBe(process.env['PATH']);
+
+    // Drain the generator so nothing leaks a dangling handle into later tests.
+    const [initializeCall] = writtenMessages(child);
+    sendLine(child, { jsonrpc: '2.0', id: (initializeCall as { id: number }).id, result: {} });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const startCall = writtenMessages(child).find((m) => m['method'] === 'thread/start') as {
+      id: number;
+    };
+    sendLine(child, { jsonrpc: '2.0', id: startCall.id, result: { thread: { id: 'thread-1' } } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const turnStartCall = writtenMessages(child).find((m) => m['method'] === 'turn/start') as {
+      id: number;
+    };
+    sendLine(child, { jsonrpc: '2.0', id: turnStartCall.id, result: {} });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    sendLine(child, {
+      jsonrpc: '2.0',
+      method: 'turn/completed',
+      params: { turn: { status: 'completed', error: null } },
+    });
+    const drained: unknown[] = [];
+    for await (const event of gen) drained.push(event);
+    expect(drained[drained.length - 1]).toMatchObject({ kind: 'done' });
   });
 });

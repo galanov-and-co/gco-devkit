@@ -117,7 +117,18 @@ export interface PromptArgs {
  * `done` (with usage) or `error` (with the classification below).
  */
 export type TurnEvent =
-  | { kind: 'init'; vendorSessionId: string }
+  | {
+      kind: 'init';
+      vendorSessionId: string;
+      /**
+       * The vendor's raw session-start response, when the backend has one to
+       * offer beyond the id — currently Codex only, carrying
+       * `ThreadStartResponse`/`ThreadResumeResponse` (codex-cli 0.153.4),
+       * whose `instructionSources` is the structural signal a bare-mode probe
+       * checks instead of asking the model to quote anything.
+       */
+      vendorInit?: Record<string, unknown>;
+    }
   | { kind: 'text'; text: string }
   | { kind: 'tool_call'; name: string; args: Record<string, unknown> }
   | { kind: 'tool_result'; name: string; result: string }

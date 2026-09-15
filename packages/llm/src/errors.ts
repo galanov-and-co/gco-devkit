@@ -24,7 +24,13 @@ export interface ClaudeVendorError {
  */
 export interface CodexVendorError {
   provider: 'codex';
-  info: string | null;
+  /**
+   * `CodexErrorInfo`'s tag, when a bare string (`'rateLimitExceeded'`,
+   * `'unauthorized'`, ...); an object-shaped variant carrying an upstream
+   * HTTP status (`{ httpConnectionFailed: { httpStatusCode } }` and similar);
+   * or `null` when the turn carried no structured info at all.
+   */
+  info: string | Record<string, unknown> | null;
   cause: unknown;
 }
 
@@ -74,15 +80,33 @@ function classifyClaude(error: ClaudeVendorError): ClassifiedError {
 const CODEX_LIMIT_INFO = new Set(['rateLimitExceeded', 'usageLimitExceeded']);
 const CODEX_FATAL_INFO = new Set(['unauthorized', 'badRequest']);
 
+/**
+ * The object-shaped `CodexErrorInfo` variants (`httpConnectionFailed`,
+ * `responseStreamConnectionFailed`, `responseStreamDisconnected`,
+ * `responseTooManyFailedAttempts`) all wrap a single key carrying
+ * `{ httpStatusCode: number | null }` — read it out generically rather than
+ * naming each variant, since the status is what decides the classification,
+ * not which variant carried it.
+ */
+function httpStatusOf(info: Record<string, unknown>): number | undefined {
+  const variant = Object.values(info)[0];
+  if (variant && typeof variant === 'object' && 'httpStatusCode' in variant) {
+    return typeof variant.httpStatusCode === 'number' ? variant.httpStatusCode : undefined;
+  }
+  return undefined;
+}
+
 function classifyCodex(error: CodexVendorError): ClassifiedError {
-  if (error.info !== null && CODEX_LIMIT_INFO.has(error.info)) {
-    return { kind: 'limit', cause: error.cause };
+  if (typeof error.info === 'string') {
+    if (CODEX_LIMIT_INFO.has(error.info)) return { kind: 'limit', cause: error.cause };
+    if (CODEX_FATAL_INFO.has(error.info)) return { kind: 'fatal', cause: error.cause };
+  } else if (error.info !== null) {
+    // An object-shaped variant carrying an upstream HTTP status — a 401
+    // means the same thing the bare `unauthorized` tag does.
+    if (httpStatusOf(error.info) === 401) return { kind: 'fatal', cause: error.cause };
   }
-  if (error.info !== null && CODEX_FATAL_INFO.has(error.info)) {
-    return { kind: 'fatal', cause: error.cause };
-  }
-  // serverOverloaded, internalServerError, httpConnectionFailed,
-  // responseStreamConnectionFailed, responseStreamDisconnected,
+  // serverOverloaded, internalServerError, a non-401 httpConnectionFailed /
+  // responseStreamConnectionFailed / responseStreamDisconnected /
   // responseTooManyFailedAttempts, contextWindowExceeded,
   // sessionBudgetExceeded, cyberPolicy, misalignmentPolicyViolation,
   // threadRollbackFailed, sandboxError, activeTurnNotSteerable, 'other', and
@@ -93,8 +117,10 @@ function classifyCodex(error: CodexVendorError): ClassifiedError {
 function classifySystemLike(error: SystemLikeError, cause: unknown): ClassifiedError {
   if (error.status === 429) return { kind: 'limit', cause };
   if (error.status === 401 || error.status === 403) return { kind: 'fatal', cause };
-  if (error.status !== undefined && error.status >= 500) return { kind: 'transient', cause };
-  if (error.code === 'ECONNRESET') return { kind: 'transient', cause };
+  // A 5xx, ECONNRESET, or anything else this shape can carry (a status this
+  // function does not special-case, or a code other than ECONNRESET) is all
+  // the same outcome: transient, bounded by the caller's own retry budget
+  // (RFC §20) rather than by naming every code that lands here.
   return { kind: 'transient', cause };
 }
 
