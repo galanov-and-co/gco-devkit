@@ -2,16 +2,23 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface FakeStdin extends EventEmitter {
+  write: ReturnType<typeof vi.fn>;
+}
 interface FakeChild extends EventEmitter {
   stdout: PassThrough;
-  stdin: { write: ReturnType<typeof vi.fn> };
+  stderr: PassThrough;
+  stdin: FakeStdin;
   kill: ReturnType<typeof vi.fn>;
 }
 
 function makeFakeChild(): FakeChild {
   const child = new EventEmitter() as FakeChild;
   child.stdout = new PassThrough();
-  child.stdin = { write: vi.fn() };
+  child.stderr = new PassThrough();
+  const stdin = new EventEmitter() as FakeStdin;
+  stdin.write = vi.fn();
+  child.stdin = stdin;
   child.kill = vi.fn();
   return child;
 }
@@ -224,5 +231,78 @@ describe('CodexTransport', () => {
     transport.close();
     transport.close();
     expect(fakeChild.kill).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires onClose with the exit reason when the process exits', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const transport = new CodexTransport();
+    const handler = vi.fn();
+    transport.onClose(handler);
+    fakeChild.emit('exit', 1, null);
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ code: -32000 }));
+  });
+
+  it('fires every registered onClose handler once, after pending requests are already rejected', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const transport = new CodexTransport();
+    const pending = transport.request('thread/start', {});
+    pending.catch(() => {
+      // Asserted via rejects below; this keeps the rejection from being
+      // reported as an unhandled promise rejection by the time onClose runs.
+    });
+    const first = vi.fn();
+    const second = vi.fn();
+    transport.onClose(first);
+    transport.onClose(second);
+    fakeChild.emit('exit', 1, null);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    await expect(pending).rejects.toMatchObject({ code: -32000 });
+  });
+
+  it('drains stderr without a listener rather than leaving it unread', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    new CodexTransport();
+    // No throw and no stall reaching this line is the assertion: a stream
+    // with nothing reading it would otherwise fill its buffer and block the
+    // child once enough data is written.
+    fakeChild.stderr.write('a bunch of noisy diagnostic output\n');
+    await tick();
+  });
+
+  it('forwards stderr chunks to onStderr when provided, decoded as text', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const onStderr = vi.fn();
+    new CodexTransport({ onStderr });
+    fakeChild.stderr.write('warning: something\n');
+    await tick();
+    expect(onStderr).toHaveBeenCalledWith('warning: something\n');
+  });
+
+  it('swallows a stdin write error (EPIPE after the child has died) instead of throwing', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    new CodexTransport();
+    // No throw reaching the test is the assertion: without a handler this
+    // 'error' event would be uncaught and crash the host process.
+    fakeChild.stdin.emit('error', new Error('EPIPE'));
+    await tick();
+  });
+
+  it('respond() is a no-op once the process has exited', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const transport = new CodexTransport();
+    fakeChild.emit('exit', 1, null);
+    fakeChild.stdin.write.mockClear();
+    transport.respond(1, { ok: true });
+    expect(fakeChild.stdin.write).not.toHaveBeenCalled();
+  });
+
+  it('respondError() is a no-op once the process has exited', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const transport = new CodexTransport();
+    fakeChild.emit('exit', 1, null);
+    fakeChild.stdin.write.mockClear();
+    transport.respondError(1, { code: -32000, message: 'boom' });
+    expect(fakeChild.stdin.write).not.toHaveBeenCalled();
   });
 });

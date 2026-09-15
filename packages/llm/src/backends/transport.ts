@@ -42,6 +42,13 @@ export interface CodexTransportOptions {
   /** Defaults to `['app-server']`. Overridable so a probe can add `--experimental` flags if ever needed. */
   args?: string[];
   env?: Record<string, string | undefined>;
+  /**
+   * Called with each chunk of the child's stderr, decoded as UTF-8. Optional
+   * — when omitted the stream is still drained (`resume()`'d) so a chatty
+   * child can never block on a full stderr pipe buffer; a caller that wants
+   * the text (logging, diagnostics) gets it here instead of losing it.
+   */
+  onStderr?: (chunk: string) => void;
 }
 
 /**
@@ -53,6 +60,15 @@ export interface CodexTransportLike {
   request<T = unknown>(method: string, params?: unknown): Promise<T>;
   onNotification(method: string, handler: (params: unknown) => void): void;
   onRequest(method: string, handler: (params: unknown, id: number | string) => void): void;
+  /**
+   * Register a handler fired once the child process exits or fails to
+   * start, with the same reason `request()`'s pending-call rejections use.
+   * Fired after every pending request has already been rejected. A caller
+   * (`backends/codex.ts`'s `run()`) uses this to notice a child that dies
+   * mid-turn — after `turn/start` resolved, so nothing else would ever
+   * settle the caller's stream — and report it rather than hang forever.
+   */
+  onClose(handler: (reason: JsonRpcErrorShape) => void): void;
   respond(id: number | string, result: unknown): void;
   respondError(id: number | string, error: JsonRpcErrorShape): void;
   close(): void;
@@ -73,6 +89,7 @@ export class CodexTransport implements CodexTransportLike {
     string,
     (params: unknown, id: number | string) => void
   >();
+  private readonly closeHandlers: ((reason: JsonRpcErrorShape) => void)[] = [];
   private closed = false;
   private closeError: Error | undefined;
 
@@ -84,6 +101,26 @@ export class CodexTransport implements CodexTransportLike {
 
     const rl = createInterface({ input: this.child.stdout });
     rl.on('line', (line) => this.handleLine(line));
+
+    // A full, undrained stderr pipe would block the child (it writes,
+    // nobody reads, the pipe buffer fills); attaching a 'data' listener
+    // makes the stream flow either way — forward it when the caller wants
+    // it, otherwise just drain it.
+    if (options.onStderr) {
+      const onStderr = options.onStderr;
+      this.child.stderr.on('data', (chunk: Buffer) => onStderr(chunk.toString('utf8')));
+    } else {
+      this.child.stderr.resume();
+    }
+
+    // A write to stdin after the child has already died (EPIPE) would
+    // otherwise surface as an uncaught 'error' event on the stream and
+    // crash the host process; the 'exit' handler below is what actually
+    // reports the failure (rejecting pending calls, firing onClose), so
+    // this handler only needs to keep the EPIPE from becoming uncaught.
+    this.child.stdin.on('error', () => {
+      // Swallowed — see comment above.
+    });
 
     this.child.on('error', (error) => {
       this.closeError = error;
@@ -98,6 +135,9 @@ export class CodexTransport implements CodexTransportLike {
         call.reject(reason);
       }
       this.pending.clear();
+      for (const handler of this.closeHandlers) {
+        handler(reason);
+      }
     });
   }
 
@@ -174,13 +214,20 @@ export class CodexTransport implements CodexTransportLike {
     this.requestHandlers.set(method, handler);
   }
 
-  /** Answer a server-initiated request with a result. */
+  /** See the interface doc comment. Fired at most once, from the child's `exit` handler. */
+  onClose(handler: (reason: JsonRpcErrorShape) => void): void {
+    this.closeHandlers.push(handler);
+  }
+
+  /** Answer a server-initiated request with a result. A no-op once the child has exited — nothing is listening on the other end of a dead pipe. */
   respond(id: number | string, result: unknown): void {
+    if (this.closed) return;
     this.writeLine({ jsonrpc: '2.0', id, result });
   }
 
-  /** Answer a server-initiated request with an error. */
+  /** Answer a server-initiated request with an error. A no-op once the child has exited (see `respond`). */
   respondError(id: number | string, error: JsonRpcErrorShape): void {
+    if (this.closed) return;
     this.writeLine({ jsonrpc: '2.0', id, error });
   }
 
