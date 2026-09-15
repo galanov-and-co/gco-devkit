@@ -101,6 +101,11 @@ classifyError(e) → { kind: 'transient' | 'limit' | 'fatal', until?: Date, caus
 models(category) → RoutedCell[]  // sorted by priority ascending, provider attached to each
 ```
 
+The `init` event's `vendorInit` (each vendor's raw session-start payload — Codex's
+`ThreadStartResponse`/`ThreadResumeResponse`, Claude's `SDKSystemMessage` subset) is diagnostic
+only, not part of this package's stable contract: its shape and presence track each vendor's own
+session-start response and may change under this package without a semver-major.
+
 ## The category table
 
 The runtime RFC §16 table, verbatim — the constant `models(category)` reads. A category with no

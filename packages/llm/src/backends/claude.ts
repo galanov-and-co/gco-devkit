@@ -42,11 +42,21 @@
  *     so it still applies with `settingSources: []`; without it, claude.ai
  *     connectors are auto-fetched by default regardless of `settingSources`,
  *     which is why the phase-2 probe saw them attached in bare mode.
- *   - `options.systemPrompt = ''` — none of the above touches the system
- *     prompt: left unset, the SDK still renders the entire `claude_code`
- *     preset (`Options.systemPrompt`'s own doc comment documents that preset
- *     as the default), which is instruction text `builtin: false` promises
- *     not to inject. Replaced outright rather than trimmed with
+ *   - `options.systemPrompt = { type: 'custom', prompt: BARE_SYSTEM_PROMPT }`
+ *     — none of the above touches the system prompt: left unset, the SDK
+ *     still renders the entire `claude_code` preset (`Options.systemPrompt`'s
+ *     own doc comment documents that preset as the default), which is
+ *     instruction text `builtin: false` promises not to inject. **A plain
+ *     empty string does not fix this**: the installed SDK's own option
+ *     normalisation (`node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs`,
+ *     the function that destructures `systemPrompt` into its internal `p`)
+ *     takes the branch `if (s === void 0) p = ""` for an omitted option and
+ *     `else if (typeof s === "string") p = s` for a string — `undefined` and
+ *     `''` both normalise to the identical `p = ""`, so setting `''` here is
+ *     observationally a no-op against leaving the option unset. Only the
+ *     `{ type: 'custom', prompt }` branch (`else if (s.type === "custom") p
+ *     = s.prompt`) sets `p` to something else, so the replacement must be a
+ *     non-empty custom prompt. Replaced outright rather than trimmed with
  *     `excludeDynamicSections` — that option only relocates the stripped
  *     text into the first user message, per its own doc comment, so it
  *     still reaches the model.
@@ -100,12 +110,29 @@ import type {
 import { normalise } from '../usage.js';
 
 /**
+ * The bare-mode system prompt (`buildOptions`'s `!builtin` branch): a
+ * minimal, non-empty replacement for the `claude_code` preset. Its content
+ * is deliberately inert — it tells the model nothing beyond what the handed
+ * tools and the caller's own prompt already say — so bare mode still injects
+ * no instruction text of substance, while sidestepping the SDK's `'' ===
+ * undefined` normalisation (see `buildOptions`'s doc comment).
+ */
+const BARE_SYSTEM_PROMPT =
+  'You are a tool-calling assistant. Use only the tools you were given and answer the user directly.';
+
+/**
  * The narrow slice of an `SDKMessage` this backend reads, named so field
  * access does not trip `noPropertyAccessFromIndexSignature` the way a bare
  * `Record<string, unknown>` would. Every field is optional because the real
  * union's members do not all carry all of them; unrecognised message shapes
  * fall through `mapMessage` without yielding an event, same as an
  * `SDKMessage` kind this package does not know about yet.
+ *
+ * The `system`/`init` fields below (`tools` through `permissionMode`) mirror
+ * `SDKSystemMessage` (`@anthropic-ai/claude-agent-sdk/sdk.d.ts`, `subtype:
+ * 'init'`) — carried through onto the `init` `TurnEvent`'s `vendorInit`
+ * (`mapMessage`) as a structural signal a bare-mode probe can assert against
+ * without asking the model anything (probe (a), `tests/probes.integration.test.ts`).
  */
 export interface RawSdkMessage {
   type?: string;
@@ -115,6 +142,33 @@ export interface RawSdkMessage {
   message?: { content?: unknown };
   model?: string;
   usage?: Record<string, number>;
+  tools?: string[];
+  mcp_servers?: { name: string; status: string }[];
+  skills?: string[];
+  plugins?: { name: string; path: string; version?: string }[];
+  agents?: string[];
+  cwd?: string;
+  permissionMode?: string;
+}
+
+/**
+ * Pick out the `SDKSystemMessage` fields this package treats as a structural
+ * signal (RawSdkMessage's doc comment), dropping any that are absent on this
+ * particular message rather than carrying them through as `undefined` —
+ * keeps `vendorInit` absent entirely on a message that has none of them
+ * (e.g. a hand-built test fixture), instead of an object full of
+ * `undefined`s.
+ */
+function buildVendorInit(message: RawSdkMessage): Record<string, unknown> | undefined {
+  const fields: Record<string, unknown> = {};
+  if (message.tools !== undefined) fields['tools'] = message.tools;
+  if (message.mcp_servers !== undefined) fields['mcp_servers'] = message.mcp_servers;
+  if (message.skills !== undefined) fields['skills'] = message.skills;
+  if (message.plugins !== undefined) fields['plugins'] = message.plugins;
+  if (message.agents !== undefined) fields['agents'] = message.agents;
+  if (message.cwd !== undefined) fields['cwd'] = message.cwd;
+  if (message.permissionMode !== undefined) fields['permissionMode'] = message.permissionMode;
+  return Object.keys(fields).length > 0 ? fields : undefined;
 }
 
 /** The subset of `@anthropic-ai/claude-agent-sdk` this backend calls — narrowed so it is easy to mock in tests. */
@@ -225,7 +279,10 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
     // model, just relocated — not a removal. Replace the preset outright; a
     // caller that wants it back opts back in via `vendorOptions.claude.systemPrompt`
     // (spread last, below), the same escape hatch as everything else here.
-    options['systemPrompt'] = '';
+    // Must be non-empty — see the module doc comment: `''` normalises to the
+    // exact same `p = ""` the SDK produces when the option is left unset
+    // entirely, so it would silently fail to replace the preset.
+    options['systemPrompt'] = { type: 'custom', prompt: BARE_SYSTEM_PROMPT };
   }
   if (args.resumeId) {
     options['resume'] = args.resumeId;
@@ -276,7 +333,12 @@ export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Gene
   const type = message.type;
 
   if (type === 'system' && message.subtype === 'init' && message.session_id) {
-    yield { kind: 'init', vendorSessionId: message.session_id };
+    const vendorInit = buildVendorInit(message);
+    yield {
+      kind: 'init',
+      vendorSessionId: message.session_id,
+      ...(vendorInit ? { vendorInit } : {}),
+    };
     return;
   }
 

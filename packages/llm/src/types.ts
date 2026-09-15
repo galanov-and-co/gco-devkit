@@ -122,10 +122,16 @@ export type TurnEvent =
       vendorSessionId: string;
       /**
        * The vendor's raw session-start response, when the backend has one to
-       * offer beyond the id — currently Codex only, carrying
-       * `ThreadStartResponse`/`ThreadResumeResponse` (codex-cli 0.153.4),
-       * whose `instructionSources` is the structural signal a bare-mode probe
-       * checks instead of asking the model to quote anything.
+       * offer beyond the id: on Codex, `ThreadStartResponse`/
+       * `ThreadResumeResponse` (codex-cli 0.153.4), whose
+       * `instructionSources` is the structural signal a bare-mode probe
+       * checks instead of asking the model to quote anything; on Claude, the
+       * subset of `SDKSystemMessage` (`tools`, `mcp_servers`, `skills`,
+       * `plugins`, `agents`, `cwd`, `permissionMode`) that message actually
+       * carried. Diagnostic only, not part of this package's stable
+       * contract — shape and presence track each vendor's own session-start
+       * payload and may change under this package without a semver-major
+       * (README).
        */
       vendorInit?: Record<string, unknown>;
     }
