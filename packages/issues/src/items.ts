@@ -648,7 +648,7 @@ export async function printBand({
   const candidates = items.filter((item) => itemLabel(item) !== exclude);
   const strays = candidates.filter((item) => readItemField(item, field) !== band);
   if (strays.length > 0) {
-    const named = strays.slice(0, 3).map((item) => `${itemLabel(item) ?? '(unnamed)'} = ${String(readItemField(item, field) ?? 'unset')}`);
+    const named = strays.slice(0, 3).map((item) => `${itemLabel(item)} = ${String(readItemField(item, field) ?? 'unset')}`);
     return {
       ok: false,
       message: [

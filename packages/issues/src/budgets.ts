@@ -42,7 +42,8 @@ export function poolOf(args: readonly string[]): Pool {
  *   whatever it costs; the 2 points a page now costs are the scan floor's business, not this
  *   ceiling's.
  * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
- *   read, a promotion batch): ⌈N/50⌉ of them.
+ *   read, a promotion batch): ⌈N/50⌉ of them. `perBatchCalls` is how many requests each batch
+ *   costs — 1 unless the verb also reads something per batch, as the migration copy does.
  * - `searchPages` — `true` when the verb PAGES a search (100 results a page), which draws on
  *   the `search` pool rather than the GraphQL one. `set --priority`'s band print does: the
  *   measured bands run to 212 items (P2, 2026-09-15), so a band is not one request.
@@ -51,17 +52,19 @@ export interface VerbBudget {
   fixed: Record<Pool, number>;
   scanPages: boolean;
   perBatch: boolean;
+  perBatchCalls: number;
   searchPages: boolean;
 }
 
 function budget(
   fixed: Partial<Record<Pool, number>>,
-  shape: { scanPages?: boolean; perBatch?: boolean; searchPages?: boolean } = {},
+  shape: { scanPages?: boolean; perBatch?: boolean; perBatchCalls?: number; searchPages?: boolean } = {},
 ): VerbBudget {
   return {
     fixed: { graphql: fixed.graphql ?? 0, search: fixed.search ?? 0, cli: fixed.cli ?? 0 },
     scanPages: shape.scanPages ?? false,
     perBatch: shape.perBatch ?? false,
+    perBatchCalls: shape.perBatchCalls ?? 1,
     searchPages: shape.searchPages ?? false,
   };
 }
@@ -90,6 +93,11 @@ function budget(
  *   an add and a seed for each end that is off the board; `addSubIssue`.
  * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
  *   (search answers at most 1 000 results, 100 a page), never both.
+ * - `migrate` — the one-off value copy (plan step 4.9). No fixed cost and no board read: it
+ *   is ⌈N/50⌉ batches, each one mutation plus the `rateLimit` read that paces it — so TWO
+ *   requests a batch, which is what `perBatchCalls` records. 1 319 writes is 27 batches, 54
+ *   requests. It is budgeted like every other path so that adding a per-write read here fails
+ *   CI rather than quietly doubling a run that has no undo.
  * - `install-scripts` — no `gh` call at all.
  * - `schema` — the organization read, the project read, the repositories read and the Renovate
  *   presets read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations.
@@ -105,6 +113,7 @@ export const BUDGETS = {
   add: budget({ graphql: 3 }),
   link: budget({ graphql: 6 }),
   list: budget({ search: 10 }, { scanPages: true }),
+  migrate: budget({}, { perBatch: true, perBatchCalls: 2 }),
   'install-scripts': budget({}),
   schema: budget({ graphql: 4 }, { perBatch: true }),
 } as const satisfies Record<string, VerbBudget>;
@@ -129,7 +138,7 @@ export function allowance({
   const declared = BUDGETS[verb];
   const variable =
     pool === 'graphql'
-      ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches : 0)
+      ? (declared.scanPages ? boardPages : 0) + (declared.perBatch ? batches * declared.perBatchCalls : 0)
       : pool === 'search'
         ? declared.searchPages
           ? searchPages

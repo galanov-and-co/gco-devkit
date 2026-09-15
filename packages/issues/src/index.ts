@@ -24,16 +24,27 @@ export type { Carrier, QueryFilter, QueryPlan, QueryRead, QueryResult } from './
 // Plan steps 4.9 and 4.10: one-off migration machinery, exported so the operator's run is the
 // tested code rather than a script written on the day.
 export {
+  buildCopyWrites,
   compareToDump,
   COPY_BATCH_SIZE,
+  COPY_FLOOR_POINTS,
+  COPY_PAUSE_MS,
   copyValues,
+  dryRunLines,
+  dumpValueCount,
   normaliseDate,
+  parseDump,
+  RESOLVE_BATCH_SIZE,
   readBackReport,
+  resolveIssueIds,
   rowFromItem,
+  type CopyFields,
   type CopyReport,
   type CopyWrite,
   type Discrepancy,
+  type Dump,
   type DumpRow,
+  type ResolvedIssue,
 } from './migrate.js';
 
 export { Resolver } from './resolve.js';

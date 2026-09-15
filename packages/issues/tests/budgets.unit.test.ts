@@ -154,9 +154,14 @@ const CASES: Case[] = [
 ];
 
 describe('the call budget', () => {
-  it('declares a budget for every verb the CLI dispatches', async () => {
+  // Every dispatched verb, plus the named paths that spend the pool without being verbs. The
+  // extra list is explicit so a new verb still cannot slip past by looking like one of these.
+  const NON_VERB_PATHS = ['migrate'];
+
+  it('declares a budget for every verb the CLI dispatches, and for the non-verb paths', async () => {
     const { VERBS } = await import('../src/cli.js');
-    expect(Object.keys(BUDGETS).sort()).toEqual(Object.keys(VERBS).sort());
+    expect(Object.keys(BUDGETS).sort()).toEqual([...Object.keys(VERBS), ...NON_VERB_PATHS].sort());
+    expect(NON_VERB_PATHS.filter((path) => path in VERBS)).toEqual([]);
   });
 
   it.each(CASES.map((entry) => [entry.argv.slice(0, 2).join(' '), entry] as const))(

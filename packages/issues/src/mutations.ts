@@ -54,7 +54,7 @@ export interface IssueFieldWrite {
   value: FieldValue;
 }
 
-function setIssueFieldCall(write: IssueFieldWrite): string {
+function setIssueFieldCall(write: IssueFieldWrite, selection = '{ clientMutationId }'): string {
   const value =
     'optionId' in write.value
       ? `singleSelectOptionId: ${graphqlString(write.value.optionId)}`
@@ -63,9 +63,23 @@ function setIssueFieldCall(write: IssueFieldWrite): string {
     'setIssueFieldValue(input: { ' +
     `issueId: ${graphqlString(write.issueId)}, ` +
     `issueFields: [{ fieldId: ${graphqlString(write.fieldId)}, ${value} }] }) ` +
-    '{ clientMutationId }'
+    selection
   );
 }
+
+/**
+ * The written value, read back out of the mutation's own payload.
+ *
+ * `SetIssueFieldValuePayload.issueFieldValues` is a LIST of the `IssueFieldValue` union
+ * (introspected 2026-09-16) carrying the issue's values after the write — so the write and
+ * its confirmation are one request. `optionId` is selected rather than `name` because the
+ * option id is what was sent, and `field { … { id } }` is how the entry for THIS write is
+ * told apart from the issue's other values, which the payload returns too.
+ */
+export const ISSUE_FIELD_WRITE_CONFIRMATION =
+  '{ issueFieldValues { __typename ' +
+  '... on IssueFieldSingleSelectValue { optionId field { ... on IssueFieldSingleSelect { id } } } ' +
+  '... on IssueFieldDateValue { value field { ... on IssueFieldDate { id } } } } }';
 
 /**
  * Many issue-field writes in one request, each under a bare index-derived alias.
@@ -75,7 +89,8 @@ function setIssueFieldCall(write: IssueFieldWrite): string {
  * has thousands to make and reads its own reply alias by alias to the same end.
  */
 export function buildSetIssueFieldBatch(writes: readonly IssueFieldWrite[]): string {
-  return `mutation { ${writes.map((write, index) => `${batchAlias(index)}: ${setIssueFieldCall(write)}`).join(' ')} }`;
+  const calls = writes.map((write, index) => `${batchAlias(index)}: ${setIssueFieldCall(write, ISSUE_FIELD_WRITE_CONFIRMATION)}`);
+  return `mutation { ${calls.join(' ')} }`;
 }
 
 /**

@@ -15,8 +15,16 @@ import {
   normaliseDate,
   readBackReport,
   rowFromItem,
+  buildCopyWrites,
+  dryRunLines,
+  dumpValueCount,
+  parseDump,
+  resolveIssueIds,
+  type CopyFields,
   type CopyWrite,
+  type Dump,
   type DumpRow,
+  type ResolvedIssue,
 } from '../src/migrate.js';
 import { decode, makeGh, makeNode, type Call } from './helpers.js';
 
@@ -32,23 +40,53 @@ function writes(count: number): CopyWrite[] {
   }));
 }
 
-/** A double that answers every alias, optionally nulling the ones a predicate names. */
-function copyGh(refuse: (alias: string) => boolean = () => false): { gh: ReturnType<typeof makeGh>['gh']; calls: Call[] } {
+/**
+ * A double for the copy: answers the `rateLimit` poll, and answers each write alias with the
+ * payload GitHub returns — `issueFieldValues`, a LIST of the value union, carrying the value
+ * the write set. `refuse` nulls an alias; `corrupt` returns a DIFFERENT value than was sent,
+ * which is the case a non-null alias alone cannot tell apart from success.
+ */
+function copyGh({
+  refuse = () => false,
+  corrupt = () => false,
+  reverseKeys = false,
+  remaining = 4_000,
+}: {
+  refuse?: (alias: string) => boolean;
+  corrupt?: (alias: string) => boolean;
+  /** Emit `data`'s keys in reverse document order — a reply a positional read misattributes. */
+  reverseKeys?: boolean;
+  remaining?: number | (() => number);
+} = {}): { gh: ReturnType<typeof makeGh>['gh']; calls: Call[] } {
   const calls: Call[] = [];
   return {
     calls,
     gh: async ({ args }) => {
       const call = decode(args);
       calls.push(call);
-      const aliases = [...call.query.matchAll(/(o\d+): setIssueFieldValue\(/g)].map(([, alias = '']) => alias);
-      const data: Record<string, unknown> = {};
-      const errors = [];
-      for (const alias of aliases) {
-        if (refuse(alias)) {
-          data[alias] = null;
-          errors.push({ path: [alias], message: 'Resource not accessible by integration' });
-        } else data[alias] = { clientMutationId: null };
+      if (call.query.includes('rateLimit')) {
+        const left = typeof remaining === 'function' ? remaining() : remaining;
+        return { code: 0, stdout: JSON.stringify({ data: { rateLimit: { remaining: left } } }), stderr: '', spawnError: null };
       }
+      const written = [...call.query.matchAll(/(o\d+): setIssueFieldValue\(input: \{ issueId: "[^"]*", issueFields: \[\{ fieldId: "([^"]*)", (singleSelectOptionId|dateValue): "([^"]*)"/g)];
+      const entries: Array<[string, unknown]> = [];
+      const errors = [];
+      for (const [, alias = '', fieldId = '', kind = '', value = ''] of written) {
+        if (refuse(alias)) {
+          entries.push([alias, null]);
+          errors.push({ path: [alias], message: 'Resource not accessible by integration' });
+          continue;
+        }
+        const stored = corrupt(alias) ? 'SOMETHING_ELSE' : value;
+        const node =
+          kind === 'singleSelectOptionId'
+            ? { __typename: 'IssueFieldSingleSelectValue', optionId: stored, field: { id: fieldId } }
+            : { __typename: 'IssueFieldDateValue', value: stored, field: { id: fieldId } };
+        // The payload returns the issue's OTHER values too, so the reader must pick by field id.
+        entries.push([alias, { issueFieldValues: [{ __typename: 'IssueFieldDateValue', value: '1999-01-01', field: { id: 'IFD_unrelated' } }, node] }]);
+      }
+      if (reverseKeys) entries.reverse();
+      const data = Object.fromEntries(entries);
       return {
         code: errors.length > 0 ? 1 : 0,
         stdout: JSON.stringify(errors.length > 0 ? { data, errors } : { data }),
@@ -59,26 +97,29 @@ function copyGh(refuse: (alias: string) => boolean = () => false): { gh: ReturnT
   };
 }
 
+/** Every write request the double received, ignoring the `rateLimit` polls between them. */
+const mutations = (calls: readonly Call[]): Call[] => calls.filter((call) => call.query.startsWith('mutation'));
+
 const context = (gh: ReturnType<typeof makeGh>['gh']) => createVerbContext({ gh, log: () => undefined });
 
 describe('the value copy (plan step 4.9)', () => {
   it('batches 137 writes into three requests, each alias carrying its own write', async () => {
     const { gh, calls } = copyGh();
-    const report = await copyValues({ context: context(gh), writes: writes(137) });
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
     expect(report.message).toEqual([]);
     expect(report.landed).toHaveLength(137);
-    expect(calls).toHaveLength(3);
-    const sizes = calls.map((call) => [...call.query.matchAll(/setIssueFieldValue\(/g)].length);
+    expect(mutations(calls)).toHaveLength(3);
+    const sizes = mutations(calls).map((call) => [...call.query.matchAll(/setIssueFieldValue\(/g)].length);
     expect(sizes).toEqual([COPY_BATCH_SIZE, COPY_BATCH_SIZE, 37]);
     // Aliases restart per request, so the reply is read against the batch that produced it.
-    expect(calls[2]?.query).toContain('o0: setIssueFieldValue(');
-    expect(calls[2]?.query).toContain('o36: setIssueFieldValue(');
-    expect(calls[2]?.query).not.toContain('o37:');
+    expect(mutations(calls)[2]?.query).toContain('o0: setIssueFieldValue(');
+    expect(mutations(calls)[2]?.query).toContain('o36: setIssueFieldValue(');
+    expect(mutations(calls)[2]?.query).not.toContain('o37:');
   });
 
   it('sends the writes it was given, in order, with their values', async () => {
     const { gh, calls } = copyGh();
-    await copyValues({ context: context(gh), writes: writes(2) });
+    await copyValues({ pauseMs: 0, context: context(gh), writes: writes(2) });
     expect(calls[0]?.query).toContain('issueId: "I_0"');
     expect(calls[0]?.query).toContain('singleSelectOptionId: "ifo_p1"');
     expect(calls[0]?.query).toContain('o1: setIssueFieldValue(input: { issueId: "I_1"');
@@ -87,30 +128,104 @@ describe('the value copy (plan step 4.9)', () => {
   // The record, not the run, is what step 4.10 and a retry are built on. A mid-batch abort
   // that says only "it failed" forces the operator to guess which of 137 writes landed.
   it('aborts mid-batch with a loud record of what landed, and sends no later batch', async () => {
-    const { gh, calls } = copyGh((alias) => alias === 'o30');
-    const report = await copyValues({ context: context(gh), writes: writes(137) });
-    expect(calls).toHaveLength(1);
+    const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o30' });
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
+    expect(mutations(calls)).toHaveLength(1);
     expect(report.landed).toHaveLength(49);
     expect(report.landed).toContain('gco-wiki#29: Priority = P1');
     expect(report.landed).not.toContain('gco-wiki#30: Priority = P1');
     expect(report.unattempted).toHaveLength(87);
     expect(report.message[0]).toContain('stopped in the batch starting at write 1 of 137');
-    expect(report.message.join('\n')).toContain('refused: gco-wiki#30: Priority = P1');
+    expect(report.message.join('\n')).toContain('not landed: gco-wiki#30: Priority = P1');
     expect(report.message.join('\n')).toContain('49 write(s) landed');
   });
 
-  it('stops at the second batch, keeping the first batch in the landed list', async () => {
-    const { gh, calls } = copyGh((alias) => alias === 'o5');
-    const report = await copyValues({ context: context(gh), writes: writes(137) });
+  it('stops in the FIRST batch that carries a refusal, however many later ones would repeat it', async () => {
+    const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o5' });
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
     // `o5` is refused in BOTH batches, but the first refusal ends the run.
-    expect(calls).toHaveLength(1);
+    expect(mutations(calls)).toHaveLength(1);
     expect(report.landed).toHaveLength(49);
     expect(report.unattempted).toHaveLength(87);
+  });
+
+  // The batch reply is read by ALIAS. Replacing that with `Object.values(data)[index]` passes
+  // every other fixture in this file, because a double builds `data` in document order and the
+  // two reads coincide. This one emits the keys reversed — a reply GitHub is free to send and
+  // a positional read attributes to the wrong ref, silently, with the counts still adding up.
+  it('attributes a refusal by alias, not by the order the keys arrived in', async () => {
+    const { gh } = copyGh({ refuse: (alias) => alias === 'o3', reverseKeys: true });
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(10) });
+    expect(report.message.join('\n')).toContain('not landed: gco-wiki#3: Priority = P1');
+    expect(report.landed).toContain('gco-wiki#2: Priority = P1');
+    expect(report.landed).not.toContain('gco-wiki#3: Priority = P1');
+    // A positional read would have blamed `o6`, the reversed position of `o3` in a 10-write batch.
+    expect(report.message.join('\n')).not.toContain('gco-wiki#6');
+  });
+
+  // A non-null alias means the request raised no error for it. It does NOT mean the store
+  // holds the value — and after step 4.11 there is no way to find out.
+  it('counts a write the store did not read back as not landed', async () => {
+    const { gh } = copyGh({ corrupt: (alias) => alias === 'o2' });
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(10) });
+    // The batch is finished before it stops, so the other nine still land — what must NOT
+    // happen is `o2` counting as landed because its alias came back non-null.
+    expect(report.landed).toHaveLength(9);
+    expect(report.landed).not.toContain('gco-wiki#2: Priority = P1');
+    expect(report.message.join('\n')).toContain('gco-wiki#2: Priority = P1 (sent ifo_p1, read back SOMETHING_ELSE)');
+    expect(report.unattempted).toHaveLength(0);
+  });
+
+  it('asks for the value back in the same request as the write', async () => {
+    const { gh, calls } = copyGh();
+    await copyValues({ pauseMs: 0, context: context(gh), writes: writes(1) });
+    const [sent] = mutations(calls);
+    expect(sent?.query).toContain('issueFieldValues {');
+    expect(sent?.query).toContain('... on IssueFieldSingleSelectValue { optionId field { ... on IssueFieldSingleSelect { id } } }');
+    expect(sent?.query).toContain('... on IssueFieldDateValue { value field { ... on IssueFieldDate { id } } }');
+  });
+
+  it('picks its own field out of a payload carrying the issue other values too', async () => {
+    const { gh } = copyGh();
+    const dated: CopyWrite[] = [
+      { issueId: 'I_7', fieldId: 'IFD_groomed', value: { date: '2026-08-14' }, label: 'gco-wiki#7: Groomed = 2026-08-14' },
+    ];
+    const report = await copyValues({ pauseMs: 0, context: context(gh), writes: dated });
+    // The double also returns an unrelated `IFD_unrelated` value of 1999-01-01 on every alias.
+    expect(report.landed).toEqual(['gco-wiki#7: Groomed = 2026-08-14']);
+  });
+
+  it('reads the pool between batches and stops above the floor, attempting nothing below it', async () => {
+    let reading = 4_000;
+    const { gh, calls } = copyGh({ remaining: () => (reading -= 1_800) });
+    const report = await copyValues({ pauseMs: 0, floor: 1_000, context: context(gh), writes: writes(200) });
+    // Batch 1 sent; poll reads 2 200 (above the floor); batch 2 sent; poll reads 400; stop.
+    expect(mutations(calls)).toHaveLength(2);
+    expect(report.pool).toEqual([2_200, 400]);
+    expect(report.landed).toHaveLength(100);
+    expect(report.unattempted).toHaveLength(100);
+    expect(report.message[0]).toContain('stopped before write 101 of 200');
+    expect(report.message.join('\n')).toContain('400 point(s) left, below the 1000-point floor');
+  });
+
+  it('polls once per batch boundary and not before the first batch', async () => {
+    const { gh, calls } = copyGh();
+    await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
+    expect(calls.filter((call) => call.query.includes('rateLimit'))).toHaveLength(2);
+    expect(calls[0]?.query.startsWith('mutation')).toBe(true);
+  });
+
+  it('paces the batches, and the pause is the only thing that takes time', async () => {
+    const { gh } = copyGh();
+    const started = Date.now();
+    await copyValues({ pauseMs: 30, context: context(gh), writes: writes(137) });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(55);
   });
 
   it('treats a request that could not be read at all as a whole refused batch', async () => {
     const calls: Call[] = [];
     const report = await copyValues({
+      pauseMs: 0,
       context: context(async ({ args }) => {
         calls.push(decode(args));
         return { code: 1, stdout: '', stderr: 'gh: connection reset', spawnError: null };
@@ -120,7 +235,7 @@ describe('the value copy (plan step 4.9)', () => {
     expect(calls).toHaveLength(1);
     expect(report.landed).toEqual([]);
     expect(report.unattempted).toHaveLength(10);
-    expect(report.message.join('\n')).toContain('50 were refused');
+    expect(report.message.join('\n')).toContain('50 did not');
   });
 });
 
@@ -208,5 +323,210 @@ describe('the read-back gate (plan step 4.10)', () => {
     const report = readBackReport(compareToDump({ dump: many, live: [] }), many.length);
     expect(report.filter((line) => line.includes('missing:'))).toHaveLength(20);
     expect(report.join('\n')).toContain('… and 5 more');
+  });
+});
+
+describe('building the write list from the dump (the ref → id map)', () => {
+  const FIELDS: CopyFields = {
+    priority: { id: 'IFSS_priority_org', options: { P0: 'ifo_p0', P1: 'ifo_p1', P2: 'ifo_p2', P3: 'ifo_p3' } },
+    effort: { id: 'IFSS_effort_org', options: { XS: 'ifo_xs', S: 'ifo_s', M: 'ifo_m', L: 'ifo_l' } },
+    groomed: { id: 'IFD_groomed' },
+  };
+
+  function dumpOf(rows: DumpRow[]): Dump {
+    return { meta: { items: rows.length, values: 0, startedAt: 'A', finishedAt: 'B' }, rows };
+  }
+
+  const ROWS: DumpRow[] = [
+    { ref: 'gco-wiki#1', repository: 'galanov-and-co/gco-wiki', number: 1, priority: 'P1', effort: 'M', groomed: '2026-08-14' },
+    { ref: 'gco-devkit#2', repository: 'galanov-and-co/gco-devkit', number: 2, priority: 'P0' },
+    { ref: 'gco-wiki#3', repository: 'galanov-and-co/gco-wiki', number: 3 },
+  ];
+
+  const resolved = (overrides: Record<string, Partial<ResolvedIssue>> = {}): Map<string, ResolvedIssue> =>
+    new Map(
+      ROWS.map((row) => [
+        row.ref,
+        { id: `I_${row.ref}`, repository: row.repository!, number: row.number!, ...(overrides[row.ref] ?? {}) },
+      ]),
+    );
+
+  it('builds one write per dumped value, with the resolved ids', () => {
+    const built = buildCopyWrites({ dump: dumpOf(ROWS), issues: resolved(), fields: FIELDS });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.writes).toHaveLength(4);
+    expect(built.writes[0]).toEqual({
+      issueId: 'I_gco-wiki#1',
+      fieldId: 'IFSS_priority_org',
+      value: { optionId: 'ifo_p1' },
+      label: 'gco-wiki#1: Priority = P1',
+    });
+    expect(built.writes[2]).toEqual({
+      issueId: 'I_gco-wiki#1',
+      fieldId: 'IFD_groomed',
+      value: { date: '2026-08-14' },
+      label: 'gco-wiki#1: Groomed = 2026-08-14',
+    });
+    expect(built.writes.map((write) => write.label)).not.toContain('gco-wiki#3');
+  });
+
+  // The failure the reviewer named: right values, wrong issues, 1 319 times. The ids alone
+  // cannot show it, so the resolution states the repository and number back and they are
+  // checked against what the dump recorded.
+  it('catches a ref resolved to another repository, and builds nothing', () => {
+    const built = buildCopyWrites({
+      dump: dumpOf(ROWS),
+      issues: resolved({ 'gco-wiki#1': { repository: 'galanov-and-co/gco-devkit' } }),
+      fields: FIELDS,
+    });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message.join('\n')).toContain('gco-wiki#1: resolved to galanov-and-co/gco-devkit#1, but the dump recorded galanov-and-co/gco-wiki#1');
+    expect(built.message[0]).toContain('NO write list was built');
+  });
+
+  it('catches a ref resolved to another number in the right repository', () => {
+    const built = buildCopyWrites({ dump: dumpOf(ROWS), issues: resolved({ 'gco-wiki#1': { number: 11 } }), fields: FIELDS });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message.join('\n')).toContain('resolved to galanov-and-co/gco-wiki#11');
+  });
+
+  it('aborts on an unresolvable ref rather than skipping the row', () => {
+    const issues = resolved();
+    issues.delete('gco-devkit#2');
+    const built = buildCopyWrites({ dump: dumpOf(ROWS), issues, fields: FIELDS });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message.join('\n')).toContain('gco-devkit#2: the dump has it, the store did not resolve it');
+  });
+
+  it('aborts on a value with no matching option, naming the options there are', () => {
+    const rows = [{ ...ROWS[0]!, effort: 'XXL' }, ...ROWS.slice(1)];
+    const built = buildCopyWrites({ dump: dumpOf(rows), issues: resolved(), fields: FIELDS });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message.join('\n')).toContain('`XXL` is not an option of the live effort field (it has: XS, S, M, L)');
+  });
+
+  it('aborts on a groomed value that is not a date', () => {
+    const rows = [{ ...ROWS[0]!, groomed: 'last Tuesday' }, ...ROWS.slice(1)];
+    const built = buildCopyWrites({ dump: dumpOf(rows), issues: resolved(), fields: FIELDS });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message.join('\n')).toContain('`last Tuesday` is not a date');
+  });
+
+  it('aborts on an empty issue id', () => {
+    const built = buildCopyWrites({ dump: dumpOf(ROWS), issues: resolved({ 'gco-wiki#1': { id: '' } }), fields: FIELDS });
+    expect(built.ok).toBe(false);
+  });
+
+  it('refuses a dump that is not the step 4.2 shape', () => {
+    expect(parseDump('nonsense').ok).toBe(false);
+    expect(parseDump('{"rows": []}').ok).toBe(false);
+    const truncated = JSON.stringify({ meta: { items: 5, values: 0 }, rows: [{ ref: 'a#1', repository: 'o/a', number: 1 }] });
+    const refused = parseDump(truncated);
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.message[0]).toContain('says 5 item(s) and carries 1 row(s). It is truncated.');
+  });
+
+  it('refuses a dump row carrying no repository, which is what the map is checked against', () => {
+    const refused = parseDump(JSON.stringify({ meta: { items: 1, values: 0 }, rows: [{ ref: 'a#1', priority: 'P0' }] }));
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.message[0]).toContain('carry no `ref`, `repository` and `number`');
+  });
+
+  // The count is the arithmetic check on the whole build: the dump says how many values it
+  // holds and the list must be exactly that long. A silently dropped row shows up here.
+  it('builds exactly as many writes as the dump holds values', () => {
+    const dump = dumpOf(ROWS);
+    expect(dumpValueCount(dump)).toBe(4);
+    const built = buildCopyWrites({ dump, issues: resolved(), fields: FIELDS });
+    expect(built.ok && built.writes.length).toBe(dumpValueCount(dump));
+  });
+
+  it('resolves refs in aliased batches, asking each issue to state its own repository', async () => {
+    const calls: Call[] = [];
+    const rows: DumpRow[] = Array.from({ length: 120 }, (_, index) => ({
+      ref: `gco-wiki#${index}`,
+      repository: 'galanov-and-co/gco-wiki',
+      number: index,
+    }));
+    const resolvedIds = await resolveIssueIds({
+      context: context(async ({ args }) => {
+        const call = decode(args);
+        calls.push(call);
+        const data: Record<string, unknown> = {};
+        for (const match of call.query.matchAll(/(o\d+): repository\(owner: "([\w-]+)", name: "([\w-]+)"\) \{ issue\(number: (\d+)\)/g)) {
+          const [, alias = '', owner = '', repo = '', number = ''] = match;
+          data[alias] = { issue: { id: `I_${repo}_${number}`, number: Number(number), repository: { nameWithOwner: `${owner}/${repo}` } } };
+        }
+        return { code: 0, stdout: JSON.stringify({ data }), stderr: '', spawnError: null };
+      }),
+      rows,
+    });
+    expect(calls).toHaveLength(3);
+    expect(calls[0]?.query).toContain('o0: repository(owner: "galanov-and-co", name: "gco-wiki") { issue(number: 0) { id number repository { nameWithOwner } } }');
+    expect(resolvedIds.ok && resolvedIds.issues.size).toBe(120);
+    expect(resolvedIds.ok && resolvedIds.issues.get('gco-wiki#7')).toEqual({
+      id: 'I_gco-wiki_7',
+      number: 7,
+      repository: 'galanov-and-co/gco-wiki',
+    });
+  });
+
+  it('prints a dry run of batch one carrying ref, issue id and value id together', () => {
+    const built = buildCopyWrites({ dump: dumpOf(ROWS), issues: resolved(), fields: FIELDS });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const lines = dryRunLines({ writes: built.writes, size: 2 });
+    expect(lines[0]).toContain('4 write(s) in 2 batch(es) of 2. NOTHING WAS SENT.');
+    expect(lines[2]).toContain('o0');
+    expect(lines[2]).toContain('gco-wiki#1: Priority = P1');
+    expect(lines[2]).toContain('issueId=I_gco-wiki#1');
+    expect(lines[2]).toContain('fieldId=IFSS_priority_org');
+    expect(lines[2]).toContain('optionId=ifo_p1');
+    expect(lines).toHaveLength(5);
+  });
+});
+
+describe('the field ids the write list needs', () => {
+  const ROWS: DumpRow[] = [
+    { ref: 'gco-wiki#1', repository: 'galanov-and-co/gco-wiki', number: 1, priority: 'P1', groomed: '2026-08-14' },
+  ];
+  const dump: Dump = { meta: { items: 1, values: 2, startedAt: 'A', finishedAt: 'B' }, rows: ROWS };
+  const issues = new Map([['gco-wiki#1', { id: 'I_1', repository: 'galanov-and-co/gco-wiki', number: 1 }]]);
+
+  // Found by the live dry run: `groomed` has no option map to fail on, so a missing field id
+  // sailed past the per-row checks and would have built 448 writes against `fieldId: undefined`.
+  it('refuses the whole build when a field does not exist yet, including the date field', () => {
+    const built = buildCopyWrites({
+      dump,
+      issues,
+      fields: { priority: { id: '', options: {} }, effort: { id: '', options: {} }, groomed: { id: '' } } as CopyFields,
+    });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message[0]).toContain('no field id for priority, effort, groomed');
+    expect(built.message.join('\n')).toContain('created by plan step 4.8');
+  });
+
+  it('refuses when only the date field is missing, which no option check would catch', () => {
+    const built = buildCopyWrites({
+      dump,
+      issues,
+      fields: {
+        priority: { id: 'IFSS_p', options: { P1: 'ifo_p1' } },
+        effort: { id: 'IFSS_e', options: {} },
+        groomed: { id: '' },
+      },
+    });
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.message[0]).toContain('no field id for groomed');
   });
 });
