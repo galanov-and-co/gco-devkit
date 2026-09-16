@@ -118,7 +118,7 @@ describe('schema verify', () => {
     ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 3 of 51'],
     ['organization issue types', { issueTypes: 26 }, 'organization issue types listed 3 of 26'],
     ['project fields', { projectFields: 51 }, 'project fields listed'],
-    ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 5 of 101"],
+    ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 6 of 101"],
   ])('exits 2 on truncated %s, comparing nothing', async (_what, totals, message) => {
     const store = cleanStore();
     store.totals = totals;
@@ -224,7 +224,7 @@ describe('schema verify --pending <base-ref>', () => {
     return schemaText((raw) => {
       raw.fields.push({ name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' });
       rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
-      raw.labels.push({ name: 'needs-human', key: 'needs-human', scope: 'all', color: 'D93F0B', verify: 'exists' });
+      raw.labels.push({ name: 'awaiting-customer', key: 'awaiting-customer', scope: 'all', color: 'D93F0B', verify: 'exists' });
     });
   }
 
@@ -338,7 +338,7 @@ describe('schema verify --pending <base-ref>', () => {
     // The base names a writer flag this branch's `set` does not accept — as if the branch had
     // removed it. The JSON Schema admits the shape, so the base loads and verify runs.
     const base = schemaText((raw) => {
-      raw.fields.find((field) => field['key'] === 'effort')!.options![0]!['written_by'] = ['set --effort --escalate'];
+      raw.fields.find((field) => field['key'] === 'effort')!.options![0]!['written_by'] = ['set --effort --parent'];
     });
     expect(() => parseSchema({ text: base, source: 'base' })).toThrow(SchemaError);
     const { code } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], cleanStore(), {

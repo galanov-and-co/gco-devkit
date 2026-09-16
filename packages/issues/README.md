@@ -35,6 +35,8 @@ pnpm exec issues install-scripts
 | `capture --repo <name> --title <t> [--body <b>] [--type <issue type>] [--force]` | Dedupes against open issues, creates the issue with `needs-triage`, and adds it to the board at `Status=Inbox`. It leaves Priority and Effort empty. |
 | `capture … --priority <P0..P3> --incident` | The incident exception: sets the band at capture. `--priority` without `--incident` is refused, and so is `--incident` on its own. |
 | `set --issue <ref> [--priority <band> --rationale <r>] [--effort <size>]` | Grooms an issue. `--priority` prints the target band first and needs a rationale citing a peer. It stamps `Groomed`, removes `needs-triage` and posts the rationale. |
+| `set --issue <ref> --escalate` | Applies `needs-human`. Refused unless the issue already carries a `Priority` or this same call sets one: an escalated item is ranked, not parked. |
+| `set --issue <ref> --resolve` | Removes `needs-human`. Idempotent — an issue that is not carrying it exits `0` and sends no mutation, so a retried resume does not fail on its second attempt. |
 | `park --issue <ref> --rationale <r>` | Stamps `Groomed`, then moves the issue to `Status=Watch`. |
 | `reject --issue <ref> --rationale <r>` | Stamps `Groomed`, then closes the issue as not planned. |
 | `ready --issue <ref>` | Promotes one groomed item to `Status=Ready`. |

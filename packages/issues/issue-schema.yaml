@@ -169,6 +169,18 @@ labels:
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
+  # The escalation marker. `needs-decision` says the same thing and is merged into this one by
+  # phase 5; until then both are live in the store and only this one has writers.
+  - name: needs-human
+    key: needs-human
+    scope: all
+    means: escalated to a human; a decision is owed before this moves
+    color: 'D93F0B'
+    description: A human must weigh in before this moves
+    applied_by: [set --escalate] # refuses unless the item is ranked — escalated is not parked
+    removed_by: [set --resolve, hand]
+    verify: exists
+
   - name: bot
     key: bot
     scope: all

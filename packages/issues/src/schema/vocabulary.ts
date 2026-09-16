@@ -80,11 +80,21 @@ export function describePick(pick: StatusPick): string {
   return `the key \`${pick.key}\``;
 }
 
+/** The display name of the label a code key names. */
+function labelName(schema: IssueSchema, key: string): string {
+  const label = schema.labels.find((entry) => entry.key === key);
+  if (label === undefined) throw new Error(`issue schema: no label keyed \`${key}\` — the loader should have refused it`);
+  return label.name;
+}
+
 /** The triage label's display name. */
 export function triageLabel(schema: IssueSchema): string {
-  const label = schema.labels.find((entry) => entry.key === CODE_KEYS.labels.triage);
-  if (label === undefined) throw new Error('issue schema: no triage label — the loader should have refused it');
-  return label.name;
+  return labelName(schema, CODE_KEYS.labels.triage);
+}
+
+/** The escalation label's display name — what `set --escalate` applies and `set --resolve` removes. */
+export function escalationLabel(schema: IssueSchema): string {
+  return labelName(schema, CODE_KEYS.labels.escalation);
 }
 
 /** The issue type `capture` files when `--type` is not given. */

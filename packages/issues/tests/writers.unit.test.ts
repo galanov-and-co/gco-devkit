@@ -89,6 +89,6 @@ describe('writer completeness', () => {
     expect(writerProblem('start')).toBeNull();
     expect(writerProblem('link --force')).toBe('names --force, which `link` does not accept');
     expect(writerProblem('hub')).toBe('names `hub`, which is not a verb this package exports');
-    expect(writerProblem('set --escalate')).toBe('names --escalate, which `set` does not accept');
+    expect(writerProblem('set --parent')).toBe('names --parent, which `set` does not accept');
   });
 });

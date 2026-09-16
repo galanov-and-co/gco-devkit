@@ -2,7 +2,7 @@ import { parseIssueRef, type IssueRef } from '../args.js';
 import { failLoud, refuse, runGraphql, type VerbContext } from '../context.js';
 import { EXIT_OK, type ExitCode } from '../gh.js';
 import { requireItem, stampGroomed, writeField } from '../items.js';
-import { fieldName, statusPick } from '../schema/vocabulary.js';
+import { fieldName, statusPick, triageLabel } from '../schema/vocabulary.js';
 import { buildCloseNotPlannedMutation } from '../mutations.js';
 
 type Prepared =
@@ -58,7 +58,7 @@ export async function park(context: VerbContext): Promise<ExitCode> {
     context,
     issue: prepared.issue,
     item: prepared.itemText,
-    withTriageLabel: true,
+    labels: [triageLabel(context.schema)],
   });
   if (!located.ok) return located.code;
 
@@ -96,7 +96,7 @@ export async function reject(context: VerbContext): Promise<ExitCode> {
     context,
     issue: prepared.issue,
     item: prepared.itemText,
-    withTriageLabel: true,
+    labels: [triageLabel(context.schema)],
   });
   if (!located.ok) return located.code;
 

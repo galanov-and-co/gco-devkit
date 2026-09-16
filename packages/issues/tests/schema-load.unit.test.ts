@@ -64,7 +64,7 @@ describe('the shipped issue-schema.yaml', () => {
 
   it('declares none of the labels a later phase retires (D18)', () => {
     const names = loadSchema().labels.map((label) => label.name);
-    expect(names).toEqual(['needs-triage', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged']);
+    expect(names).toEqual(['needs-triage', 'needs-human', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged']);
     for (const retired of ['needs-decision', 'watch', 'trivial', 'expo-sdk', 'ci', 'bug', 'enhancement']) {
       expect(names).not.toContain(retired);
     }

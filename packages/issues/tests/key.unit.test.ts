@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deriveKey, KEY_PATTERN, keyOf } from '../src/schema/key.js';
 import { SchemaError } from '../src/schema/load.js';
-import { mutatedSchema, rawStatus } from './schema-fixtures.js';
+import { mutatedSchema, rawSchema, rawStatus } from './schema-fixtures.js';
 
 describe('deriveKey', () => {
   it.each([
@@ -70,12 +70,15 @@ describe('keys in a loaded schema', () => {
     ['Größe', 'größe'],
     ['🚀', ''],
   ])('refuses a label named %s, whose derived key %s breaks the key pattern, naming both', (name, derived) => {
+    // The pointer is the position the fixture pushes to, read off the shipped file — a label
+    // declared ahead of it must not silently re-point this assertion at a different entry.
+    const at = rawSchema().labels.length;
     const load = (): unknown =>
       mutatedSchema((raw) => {
         raw.labels.push({ name, scope: 'all', color: 'EDEDED', verify: 'exists' });
       });
     expect(load).toThrow(SchemaError);
-    expect(load).toThrow(`/labels/5 \`${name}\` derives the key \`${derived}\`, which does not match ^[a-z][a-z0-9]*(-[a-z0-9]+)*$`);
+    expect(load).toThrow(`/labels/${at} \`${name}\` derives the key \`${derived}\`, which does not match ^[a-z][a-z0-9]*(-[a-z0-9]+)*$`);
   });
 
   it('checks a derived key on every surface: field, option and issue type', () => {

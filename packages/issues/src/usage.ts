@@ -42,7 +42,7 @@ export const GLOBAL_FLAGS = ['verbose', 'help'] as const;
 /** Which flags each verb accepts. An unknown one is refused, never ignored. */
 export const VERB_FLAGS: Record<Verb, readonly string[]> = {
   capture: ['repo', 'title', 'body', 'type', 'force', 'priority', 'incident'],
-  set: ['issue', 'priority', 'effort', 'rationale', 'status'],
+  set: ['issue', 'priority', 'effort', 'rationale', 'status', 'escalate', 'resolve'],
   park: ['issue', 'rationale'],
   reject: ['issue', 'rationale'],
   start: ['issue'],
@@ -101,6 +101,7 @@ export function usage(schema: IssueSchema): string {
     `  capture          --repo <name> --title <t> [--body <b>] [--type ${types}] [--force]`,
     `                   [--priority ${priority} --incident]`,
     `  set              --issue <ref> [--priority ${priority} --rationale <r>] [--effort ${effort}]`,
+    '                   [--escalate | --resolve]',
     '  park             --issue <ref> --rationale <r>',
     '  reject           --issue <ref> --rationale <r>',
     '  ready            --issue <ref> | --all [--limit N]',

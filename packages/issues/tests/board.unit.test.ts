@@ -136,11 +136,23 @@ describe('the query builders', () => {
     expect(query).toContain('rateLimit { cost remaining }');
   });
 
-  it('asks for the triage label only when a verb will remove it, and carries a sibling selection', () => {
-    expect(buildItemQuery({ owner: 'o', repo: 'r', number: 1 })).not.toContain('label(name:');
-    const query = buildItemQuery({ owner: 'o', repo: 'r', number: 1, label: 'needs-triage', extra: 'resolver: x' });
-    expect(query).toContain('label(name: "needs-triage") { id }');
+  it('asks for a label only when a verb will write it, and carries a sibling selection', () => {
+    const plain = buildItemQuery({ owner: 'o', repo: 'r', number: 1 });
+    expect(plain).not.toContain('label(name:');
+    expect(plain).not.toContain('labels(first:');
+    const query = buildItemQuery({ owner: 'o', repo: 'r', number: 1, labels: ['needs-triage'], extra: 'resolver: x' });
+    expect(query).toContain('l0: label(name: "needs-triage") { id }');
     expect(query).toContain('resolver: x rateLimit');
+  });
+
+  // One invocation can write two: `set --priority … --escalate` drops `needs-triage` and
+  // applies `needs-human`. Unaliased, the second lookup would overwrite the first on the reply.
+  it('aliases every named label, and reads back the names the ISSUE carries', () => {
+    const query = buildItemQuery({ owner: 'o', repo: 'r', number: 1, labels: ['needs-triage', 'needs-human'] });
+    expect(query).toContain('l0: label(name: "needs-triage") { id }');
+    expect(query).toContain('l1: label(name: "needs-human") { id }');
+    // The lookup says the label EXISTS; only this says the issue is carrying it.
+    expect(query).toContain('issue(number: 1) { id labels(first: 50) { nodes { name } }');
   });
 
   it('probes a pull request separately, never inside the happy path', () => {

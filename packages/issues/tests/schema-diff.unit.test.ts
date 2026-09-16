@@ -75,7 +75,7 @@ describe('diffSchema', () => {
 
   it('label_missing honours exclude:', () => {
     const excluded = mutatedSchema((raw) => {
-      raw.labels[4]!['exclude'] = ['sofuji'];
+      raw.labels.find((label) => label['key'] === 'autorelease-tagged')!['exclude'] = ['sofuji'];
     });
     const live = cleanLive();
     live.repositories[1]!.labels = live.repositories[1]!.labels.filter((label) => label !== 'autorelease: tagged');
@@ -147,7 +147,7 @@ describe('pending mode (D17)', () => {
     const branch = mutatedSchema((raw) => {
       raw.fields.push({ name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' });
       rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
-      raw.labels.push({ name: 'needs-human', key: 'needs-human', scope: 'all', color: 'D93F0B', verify: 'exists', applied_by: ['hand'] });
+      raw.labels.push({ name: 'awaiting-customer', key: 'awaiting-customer', scope: 'all', color: 'D93F0B', verify: 'exists', applied_by: ['hand'] });
     });
     const live = cleanLive();
     const findings = diffSchema(branch, live);
@@ -166,7 +166,7 @@ describe('pending mode (D17)', () => {
     const branch = mutatedSchema((raw) => {
       raw.fields.push({ name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' });
       rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
-      raw.labels.push({ name: 'needs-human', key: 'needs-human', scope: 'all', color: 'D93F0B', verify: 'exists', applied_by: ['hand'] });
+      raw.labels.push({ name: 'awaiting-customer', key: 'awaiting-customer', scope: 'all', color: 'D93F0B', verify: 'exists', applied_by: ['hand'] });
     });
     const findings = diffSchema(branch, cleanLive());
     const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base: branch, branch }) });

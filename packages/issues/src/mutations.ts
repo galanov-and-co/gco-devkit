@@ -146,6 +146,27 @@ export function buildAddCommentMutation({ subjectId }: { subjectId: string }): s
   );
 }
 
+/**
+ * Apply a label to an EXISTING issue — replaces `gh issue edit --add-label`.
+ *
+ * `createIssue` carries `labelIds` of its own, so until `set --escalate` (plan step 5.0)
+ * nothing applied a label after creation. GitHub takes a repeat application without
+ * complaint, so a retry costs a request and changes nothing.
+ */
+export function buildAddLabelMutation({
+  labelableId,
+  labelId,
+}: {
+  labelableId: string;
+  labelId: string;
+}): string {
+  return (
+    'mutation { addLabelsToLabelable(input: { ' +
+    `labelableId: ${graphqlString(labelableId)}, labelIds: [${graphqlString(labelId)}] }) ` +
+    '{ clientMutationId } }'
+  );
+}
+
 /** Drop labels — replaces `gh issue edit --remove-label`. */
 export function buildRemoveLabelMutation({
   labelableId,
