@@ -576,7 +576,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // Skipped for throwaway scaffolds (seedWiki: false) so a disposable dev-app is
   // never written into the real corpus.
   if (seedWiki) {
-    const wiki = seedProjectWiki({ targetDir, name: projectName, org });
+    const wiki = seedProjectWiki({ targetDir, name: projectName });
     if (wiki.seeded) {
       console.log(
         `Seeded wiki section: ${path.relative(process.cwd(), wiki.docPath ?? '')} ` +

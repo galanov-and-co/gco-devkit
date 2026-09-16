@@ -10,7 +10,13 @@
  *   - `<checkout>/wiki/<name>/overview/overview.md` — a minimal, validator-passing
  *     stub (valid frontmatter with a non-empty `description`, an H1, and a body —
  *     NOT a bare `.gitkeep`, which would trip the empty-category warning).
- *   - a `<name>` row in `<checkout>/wiki/INDEX.md`'s section map.
+ *   - `<checkout>/wiki/<name>/_about.md` — the section-root structural marker
+ *     (`portfolio/rules/documentation.md` §1: "every section carries an
+ *     `_about.md` holding only a frontmatter `description`"). This is what marks
+ *     `<name>` as a corpus section at all — there is no hand-maintained index file
+ *     any more (the corpus dropped `wiki/INDEX.md`; see `wiki-mcp/src/lib/
+ *     docs-scanner.ts`'s `ABOUT_FILENAME`, the reference implementation this
+ *     mirrors).
  *
  * When no checkout is reachable we print clone instructions instead of failing —
  * seeding is a convenience, never a hard prerequisite.
@@ -22,13 +28,19 @@ import path from 'node:path';
 /** The seeded stub lives directly under the `overview` category (no scope dir). */
 const STUB_FILENAME = 'overview.md';
 
+/**
+ * Structural marker for "this directory is a corpus section" — same filename and
+ * shape (frontmatter-only, one `description`, no body) as `wiki-mcp/src/lib/
+ * docs-scanner.ts`'s `ABOUT_FILENAME` and the validator rule that enforces it
+ * (`content.about-has-body`, `structural.missing-about`).
+ */
+const ABOUT_FILENAME = '_about.md';
+
 export interface SeedWikiOptions {
   /** Absolute path of the project being scaffolded. */
   targetDir: string;
   /** Project identity — becomes the wiki section name. */
   name: string;
-  /** GitHub org, used to render the INDEX.md repository column. */
-  org: string;
 }
 
 export interface SeedWikiResult {
@@ -103,160 +115,36 @@ function renderStubDoc(name: string): string {
   ].join('\n');
 }
 
-/** The heading and table header every emitter below writes — one definition, so the
- *  create-from-scratch branch and the append fallback cannot drift apart. */
-const SECTIONS_HEADING = '## Sections';
-const TABLE_HEADER = ['| Section | What it is | Repository |', '|---------|------------|------------|'];
-
-/** A markdown alignment row (`|---|:--:|`) — table shape, never a body row. */
-const SEPARATOR_ROW = /^\|[\s:|-]+\|$/;
-
-/** A plausible section-directory name; anything else is not looked up on disk. */
-const SECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
 /**
- * First body cell of a contiguous table block: the leading cell of the first row
- * that is neither the header row nor an alignment row, stripped of backticks.
- * Returns null when the block has no body row or the cell is unusable.
+ * Render the section-root `_about.md`: frontmatter-only, one `description` field,
+ * no body (`portfolio/rules/documentation.md` §1; enforced by the validator's
+ * `content.about-has-body` / `structural.missing-about` checks). Mirrors the
+ * shape of real corpus markers, e.g. `wiki/devkit/_about.md`.
  */
-function firstBodyCell(block: string[]): string | null {
-  const rows = block.filter((l) => !SEPARATOR_ROW.test(l.trim()));
-  if (rows.length < 2) return null; // header only — no body to read
-  const cell = (rows[1] ?? '').trim().split('|')[1]?.trim().replace(/`/g, '').trim() ?? '';
-  return SECTION_NAME.test(cell) ? cell : null;
+function renderAboutMarker(name: string): string {
+  const description = `Project scaffolded by create-gco-app: the ${name} section of the GCO wiki corpus.`;
+  return ['---', `description: ${JSON.stringify(description)}`, '---', ''].join('\n');
 }
 
 /**
- * Structural anchor for the section map: scan every table in `lines` and return
- * the line index of the last row of the first one whose first body cell names a
- * directory sitting beside `INDEX.md` (`<corpus>/portfolio/`, `<corpus>/devkit/`,
- * …). Returns -1 when no table qualifies.
+ * Ensure the section root `<corpusRoot>/<name>/_about.md` exists — the
+ * post-cutover marker that makes `<name>` a corpus section. Idempotent: never
+ * overwrites an existing marker (a real section may already carry a curated
+ * description).
  */
-function findSectionTableByStructure(lines: string[], indexPath: string): number {
-  const corpusRoot = path.dirname(indexPath);
-  const blocks: number[][] = [];
-  let current: number[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if ((lines[i] ?? '').trimStart().startsWith('|')) current.push(i);
-    else if (current.length > 0) {
-      blocks.push(current);
-      current = [];
-    }
+function seedAboutMarker(corpusRoot: string, name: string): void {
+  const aboutPath = path.join(corpusRoot, name, ABOUT_FILENAME);
+  if (!fs.existsSync(aboutPath)) {
+    fs.writeFileSync(aboutPath, renderAboutMarker(name), 'utf8');
   }
-  if (current.length > 0) blocks.push(current);
-
-  for (const block of blocks) {
-    const cell = firstBodyCell(block.map((i) => lines[i] ?? ''));
-    if (cell !== null && isDir(path.join(corpusRoot, cell))) {
-      return block[block.length - 1] ?? -1;
-    }
-  }
-  return -1;
-}
-
-/**
- * Insert (or ensure) a `<name>` row in the wiki `INDEX.md` section map. Idempotent:
- * a row for `name` is added at most once. When no section table can be located,
- * appends a fresh `## Sections` table — never a bullet list: the fallback's own
- * output has to be re-parseable by the next run, or a second project appends a
- * second heading instead of a row.
- *
- * The heading is matched as `Sections|Members`. The corpus renamed it to
- * `## Sections` when it merged its shared-standards section into `portfolio/`
- * (gco-wiki `208446a`) — `portfolio` is a section that is not a member — but a
- * published CLI runs against whatever checkout is on disk, which may still be
- * the older shape. Matching both is the only form that inserts correctly into
- * either.
- *
- * The heading is prose, so a further rename would re-arm that failure — and a
- * published CLI has no `update` command, so an installed copy keeps running
- * against whatever checkout is on disk. Hence a second, structural anchor: when
- * the heading locates no table, `findSectionTableByStructure` scans the file's
- * tables and takes the first whose first body cell names a directory that exists
- * beside `INDEX.md` — i.e. a real corpus section. That resolves the ambiguity of
- * matching on table shape alone (several tables, only one is the section map):
- * a candidate qualifies on the filesystem, not on its column titles. The scan
- * runs only where the heading path would otherwise have appended a new block, so
- * it can only turn a would-be append into a correct insert.
- */
-function updateIndex(indexPath: string, name: string, org: string): void {
-  const repo = `https://github.com/${org}/${name}`;
-  const rowCell = `\`${name}\``;
-  const newRow = `| ${rowCell} | Project scaffolded by create-gco-app. | ${repo} |`;
-
-  if (!fs.existsSync(indexPath)) {
-    const content = [
-      '# GCO Wiki — Portfolio Map',
-      '',
-      SECTIONS_HEADING,
-      '',
-      ...TABLE_HEADER,
-      newRow,
-      '',
-    ].join('\n');
-    fs.writeFileSync(indexPath, content, 'utf8');
-    return;
-  }
-
-  const raw = fs.readFileSync(indexPath, 'utf8');
-  const lines = raw.split('\n');
-
-  // Already present? (a table row or bullet referencing the section) — no-op.
-  const alreadyListed = lines.some(
-    (l) => l.includes(rowCell) && (l.trimStart().startsWith('|') || l.trimStart().startsWith('-')),
-  );
-  if (alreadyListed) return;
-
-  const sectionsIdx = lines.findIndex((l) => /^#{1,6}\s+(sections|members)\b/i.test(l.trim()));
-
-  if (sectionsIdx !== -1) {
-    // Find the table body under that heading and append after its last
-    // contiguous `|` row.
-    let firstTableRow = -1;
-    let lastTableRow = -1;
-    for (let i = sectionsIdx + 1; i < lines.length; i++) {
-      const trimmed = (lines[i] ?? '').trimStart();
-      if (trimmed.startsWith('|')) {
-        if (firstTableRow === -1) firstTableRow = i;
-        lastTableRow = i;
-      } else if (firstTableRow !== -1 && trimmed.length === 0) {
-        // blank line after the table ends the block
-        if (lastTableRow !== -1) break;
-      } else if (trimmed.startsWith('#')) {
-        break;
-      }
-    }
-    if (lastTableRow !== -1) {
-      lines.splice(lastTableRow + 1, 0, newRow);
-      fs.writeFileSync(indexPath, lines.join('\n'), 'utf8');
-      return;
-    }
-  }
-
-  // The heading located no table — try the structural anchor before appending.
-  const structuralLastRow = findSectionTableByStructure(lines, indexPath);
-  if (structuralLastRow !== -1) {
-    lines.splice(structuralLastRow + 1, 0, newRow);
-    fs.writeFileSync(indexPath, lines.join('\n'), 'utf8');
-    return;
-  }
-
-  // No section table found — append a fresh Sections block. It carries the table
-  // header, not a bullet, so the next run finds a table under this heading and
-  // inserts a row into it rather than appending a second heading.
-  const suffix = raw.endsWith('\n') ? '' : '\n';
-  fs.writeFileSync(
-    indexPath,
-    `${raw}${suffix}\n${SECTIONS_HEADING}\n\n${TABLE_HEADER.join('\n')}\n${newRow}\n`,
-    'utf8',
-  );
 }
 
 /**
  * Seed the project's wiki section into `checkout` (a `gco-wiki` checkout root).
- * Writes the stub overview doc and updates `INDEX.md`. Returns the stub path.
+ * Writes the stub overview doc and the section's `_about.md` marker. Returns the
+ * stub path.
  */
-export function seedWikiSection(checkout: string, name: string, org: string): string {
+export function seedWikiSection(checkout: string, name: string): string {
   const corpusRoot = path.join(checkout, 'wiki');
   const overviewDir = path.join(corpusRoot, name, 'overview');
   fs.mkdirSync(overviewDir, { recursive: true });
@@ -266,7 +154,7 @@ export function seedWikiSection(checkout: string, name: string, org: string): st
     fs.writeFileSync(docPath, renderStubDoc(name), 'utf8');
   }
 
-  updateIndex(path.join(corpusRoot, 'INDEX.md'), name, org);
+  seedAboutMarker(corpusRoot, name);
   return docPath;
 }
 
@@ -301,7 +189,7 @@ export function seedProjectWiki(options: SeedWikiOptions): SeedWikiResult {
     };
   }
   try {
-    const docPath = seedWikiSection(checkout, options.name, options.org);
+    const docPath = seedWikiSection(checkout, options.name);
     return { seeded: true, checkout, docPath };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
