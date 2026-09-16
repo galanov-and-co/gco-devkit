@@ -20,6 +20,34 @@ const OPENAPI_SCRIPTS: Record<string, string> = {
  */
 const OPENAPI_TOOLKIT_PIN = 'catalog:';
 
+/**
+ * The `issues:*` block and its pin, as rendered into `templates/root/package.json.eta`.
+ *
+ * GENERATED — `scripts/sync-issues-scripts.ts` writes both constants from
+ * `@galanov-and-co/issues`'s own `scriptBlock()`, and `sync:issues-scripts:check`
+ * (in `quality:local`) fails when this copy or the template's drifts from it. Unlike the
+ * OpenAPI block above, which is hand-copied and held in step by a comment, nothing here is
+ * typed by hand: edit the package's verb list and re-run the generator.
+ */
+// BEGIN generated: issues constants — run `pnpm sync:issues-scripts`; never hand-edit
+const ISSUES_SCRIPTS: Record<string, string> = {
+  'issues:capture': 'pnpm exec issues capture',
+  'issues:set': 'pnpm exec issues set',
+  'issues:park': 'pnpm exec issues park',
+  'issues:reject': 'pnpm exec issues reject',
+  'issues:ready': 'pnpm exec issues ready',
+  'issues:start': 'pnpm exec issues start',
+  'issues:log': 'pnpm exec issues log',
+  'issues:add': 'pnpm exec issues add',
+  'issues:link': 'pnpm exec issues link',
+  'issues:list': 'pnpm exec issues list',
+};
+
+const ISSUES_PACKAGE = '@galanov-and-co/issues';
+
+const ISSUES_PIN = 'catalog:';
+// END generated: issues constants
+
 interface PackageJson {
   scripts?: Record<string, string>;
   devDependencies?: Record<string, string>;
@@ -27,10 +55,8 @@ interface PackageJson {
 }
 
 /**
- * Patch the root `package.json` to add the OpenAPI scripts and the
- * `@galanov-and-co/openapi-toolkit` devDependency that the gated section of
- * `templates/root/package.json.eta` would have produced had the template run
- * with the worker/go flag set.
+ * Patch the root `package.json` to carry what the create-mode render would have
+ * produced: the worker/go-gated OpenAPI entries, and the UNGATED `issues:*` block.
  *
  * Background: in `create` mode the root `package.json` is rendered once with
  * the final component graph, so the gated entries land correctly. In `add`
@@ -40,26 +66,40 @@ interface PackageJson {
  * (`openapi-codegen-check`) that calls `pnpm openapi:codegen:check`, which
  * pnpm rejects because the script doesn't exist. This helper closes the gap.
  *
- * Idempotent: every script/devDep is checked-then-added, so repeat calls
- * (e.g. adding a second go after a worker) are a no-op. JSON formatting
- * (2-space indent + trailing newline) matches `writeRootManifest` and
- * `writeInitialConfigs`.
+ * The two blocks are gated DIFFERENTLY, and deliberately:
  *
- * Logging: emits a single `console.log` line on no-op (everything already
- * present) so the caller can see the helper ran. Matches the
- * stdout-only-on-action pattern used elsewhere in the scaffold.
+ * - **OpenAPI** — applied only for `worker` / `go`, mirroring the template's own
+ *   `hasComponentType.worker || hasComponentType.go` gate.
+ * - **`issues:*`** — applied for EVERY component type, because the template
+ *   renders it ungated: every project gets it, whatever its components. It also
+ *   repairs a project scaffolded before the block existed, which is why it is
+ *   keyed on nothing at all.
+ *
+ * Idempotent: every entry is checked-then-added, so repeat calls (e.g. adding a
+ * second go after a worker) are a no-op and leave the file byte-unchanged. JSON
+ * formatting (2-space indent + trailing newline) matches `writeRootManifest`
+ * and `writeInitialConfigs`.
+ *
+ * Reconciliation: an `issues:*` script present with a DIFFERENT command is
+ * rewritten in place — keeping its position — and named on stdout. That matches
+ * `issues install-scripts`, which owns the block in a project that already has
+ * it; leaving a stale command in place would make the scaffolder and the package
+ * disagree about the same key. The OpenAPI block is left alone when present:
+ * nothing owns it at runtime, so a local edit there is the project's own.
+ *
+ * Logging: one `console.log` line when there was nothing to do, and one line per
+ * reconciled script. Matches the stdout-only-on-action pattern used elsewhere in
+ * the scaffold.
  *
  * @param projectRoot absolute path to the project root (the dir holding
  *                    `package.json` and `.gco.spec.json`).
- * @param component   the component being added — only `worker` / `go`
- *                    trigger the patch. Other types are no-op.
+ * @param component   the component being added — its type selects the OpenAPI
+ *                    half only.
  */
 export async function updateRootPackageJson(
   projectRoot: string,
   component: Component,
 ): Promise<void> {
-  if (component.type !== 'worker' && component.type !== 'go') return;
-
   const pkgPath = path.join(projectRoot, 'package.json');
   const raw = await readFile(pkgPath, 'utf-8');
   const pkg = JSON.parse(raw) as PackageJson;
@@ -69,22 +109,39 @@ export async function updateRootPackageJson(
 
   let mutated = false;
 
-  for (const [name, command] of Object.entries(OPENAPI_SCRIPTS)) {
-    if (scripts[name] === undefined) {
-      scripts[name] = command;
+  if (component.type === 'worker' || component.type === 'go') {
+    for (const [name, command] of Object.entries(OPENAPI_SCRIPTS)) {
+      if (scripts[name] === undefined) {
+        scripts[name] = command;
+        mutated = true;
+      }
+    }
+
+    if (devDeps['@galanov-and-co/openapi-toolkit'] === undefined) {
+      devDeps['@galanov-and-co/openapi-toolkit'] = OPENAPI_TOOLKIT_PIN;
       mutated = true;
     }
   }
 
-  if (devDeps['@galanov-and-co/openapi-toolkit'] === undefined) {
-    devDeps['@galanov-and-co/openapi-toolkit'] = OPENAPI_TOOLKIT_PIN;
+  for (const [name, command] of Object.entries(ISSUES_SCRIPTS)) {
+    const present = scripts[name];
+    if (present === command) continue;
+    if (present !== undefined) {
+      console.log(
+        `root package.json: rewrote ${name}: ${command} (was: ${present})`,
+      );
+    }
+    scripts[name] = command;
+    mutated = true;
+  }
+
+  if (devDeps[ISSUES_PACKAGE] === undefined) {
+    devDeps[ISSUES_PACKAGE] = ISSUES_PIN;
     mutated = true;
   }
 
   if (!mutated) {
-    console.log(
-      `root package.json already has openapi scripts + toolkit devDep — skipping`,
-    );
+    console.log(`root package.json already carries the scaffolded blocks — skipping`);
     return;
   }
 

@@ -8,6 +8,18 @@
     "openapi:codegen:check": "pnpm exec openapi-codegen --check",
     "openapi:manifest:check": "pnpm exec openapi-manifest-check",
 <% } -%>
+<% /* BEGIN generated: issues scripts — run `pnpm sync:issues-scripts`; never hand-edit */ -%>
+    "issues:capture": "pnpm exec issues capture",
+    "issues:set": "pnpm exec issues set",
+    "issues:park": "pnpm exec issues park",
+    "issues:reject": "pnpm exec issues reject",
+    "issues:ready": "pnpm exec issues ready",
+    "issues:start": "pnpm exec issues start",
+    "issues:log": "pnpm exec issues log",
+    "issues:add": "pnpm exec issues add",
+    "issues:link": "pnpm exec issues link",
+    "issues:list": "pnpm exec issues list",
+<% /* END generated: issues scripts */ -%>
     "check:guards": "for h in prevent-commit-to-main prevent-push-to-main; do grep -qE \"^[[:space:]]*$h:[[:space:]]*$\" lefthook.yml || { echo \"check:guards: lefthook.yml carries no UNCOMMENTED $h declaration - the branch guards are disabled\" >&2; exit 1; }; done",
     "quality:local": "pnpm check:guards && pnpm deps:maturity-gate:check && pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
     "format:write": "pnpm -r --workspace-concurrency=2 run --if-present format:write",
@@ -36,6 +48,9 @@
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/create-worktree": "catalog:",
     "@galanov-and-co/gco-doctor": "catalog:",
+<% /* BEGIN generated: issues devDependency — run `pnpm sync:issues-scripts`; never hand-edit */ -%>
+    "@galanov-and-co/issues": "catalog:",
+<% /* END generated: issues devDependency */ -%>
 <% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
     "@galanov-and-co/openapi-toolkit": "catalog:",
 <% } -%>

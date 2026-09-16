@@ -79,11 +79,12 @@ async function afterAddComponent(
   // Root `package.json` is rendered ONCE in `create` mode (with the final
   // component graph) but ONCE in `add` mode at project init (with zero
   // components), so the worker/go-gated openapi scripts + toolkit devDep
-  // never appear in add-built scaffolds. Patch them in on every worker/go
-  // add — the helper is idempotent, so subsequent worker/go adds are no-ops.
-  if (payload.component.type === 'worker' || payload.component.type === 'go') {
-    await updateRootPackageJson(projectRoot, payload.component);
-  }
+  // never appear in add-built scaffolds. Run on EVERY add, not just worker/go:
+  // the helper carries the ungated `issues:*` block too, which a frontend- or
+  // mobile-only project must also get, and which a project scaffolded before
+  // that block existed has to be repaired into. The helper does its own
+  // per-block gating and is idempotent, so repeat adds are no-ops.
+  await updateRootPackageJson(projectRoot, payload.component);
   await updateLefthook(projectRoot, payload.component, {
     hadWorkerOrGoBefore: payload.hadWorkerOrGoBefore,
     hasComponentType: payload.hasComponentType,

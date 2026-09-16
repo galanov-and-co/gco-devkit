@@ -9,8 +9,10 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { scriptBlock } from '@galanov-and-co/issues';
 import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
 import { createProject } from './create.js';
+import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. Unset it for
@@ -1511,5 +1513,181 @@ describe('addComponent — project-wide lefthook hooks', () => {
 
     // pre-push.main-page-weight still there from create
     expect(after['pre-push'].commands['main-page-weight']).toBeDefined();
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// The `issues:*` block — create/add parity, idempotency, reconciliation
+// (plan phase 7, steps 7.3 and 7.8; D13)
+// ──────────────────────────────────────────────────────────────
+
+/**
+ * The block is UNGATED: every project gets it, whatever its components. So unlike the
+ * OpenAPI block beside it, `updateRootPackageJson` must apply it for every component type,
+ * and must repair a project scaffolded before the block existed.
+ */
+describe('issues:* block — add-mode patch', () => {
+  async function createRootOnly(dir: string): Promise<string> {
+    const projectRoot = path.join(dir, 'app');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    return projectRoot;
+  }
+
+  function issuesEntries(pkg: {
+    scripts?: Record<string, string>;
+  }): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(pkg.scripts ?? {}).filter(([name]) => name.startsWith('issues:')),
+    );
+  }
+
+  it('applies the block on a frontend add — the type the OpenAPI gate excludes', async () => {
+    // A frontend-only project never trips `component.type !== 'worker' && !== 'go'`, so
+    // this is the case an inherited gate would silently skip.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
+      scripts?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+
+    expect(issuesEntries(pkg)).toEqual(scriptBlock());
+    expect(pkg.devDependencies?.['@galanov-and-co/issues']).toBe('catalog:');
+    expect(pkg.scripts?.['openapi:codegen'], 'the OpenAPI block stays gated').toBeUndefined();
+  });
+
+  it('repairs a project scaffolded before the block existed', async () => {
+    // The fixture manifest in this file's beforeEach is exactly that project: name and
+    // version, no scripts key at all.
+    await addComponent('mobile', 'app', { projectRoot: tmpDir });
+
+    const pkg = (await readJson(path.join(tmpDir, 'package.json'))) as {
+      scripts?: Record<string, string>;
+    };
+    expect(issuesEntries(pkg)).toEqual(scriptBlock());
+  });
+
+  it('produces the same block in add mode as create mode renders', async () => {
+    const created = path.join(tmpDir, 'created');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: created,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+
+    // Add mode starts from a project scaffolded BEFORE the block existed, otherwise the
+    // template puts the block on both sides and the patcher is not load-bearing here.
+    const added = await createRootOnly(tmpDir);
+    const addedPkgPath = path.join(added, 'package.json');
+    const pre = (await readJson(addedPkgPath)) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    for (const name of Object.keys(scriptBlock())) delete pre.scripts[name];
+    delete pre.devDependencies['@galanov-and-co/issues'];
+    await writeFile(addedPkgPath, JSON.stringify(pre, null, 2) + '\n', 'utf-8');
+
+    await addComponent('worker', 'api', { projectRoot: added });
+
+    const createManifest = (await readJson(path.join(created, 'package.json'))) as {
+      scripts?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const addManifest = (await readJson(path.join(added, 'package.json'))) as {
+      scripts?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+
+    // Same block, same values, same verb order — the ordering half is what a
+    // set-comparison would miss.
+    expect(issuesEntries(addManifest)).toEqual(issuesEntries(createManifest));
+    expect(Object.keys(issuesEntries(addManifest))).toEqual(Object.keys(scriptBlock()));
+    expect(addManifest.devDependencies?.['@galanov-and-co/issues']).toBe(
+      createManifest.devDependencies?.['@galanov-and-co/issues'],
+    );
+  });
+
+  it('leaves the manifest byte-unchanged on the second and third run', async () => {
+    const projectRoot = await createRootOnly(tmpDir);
+    const pkgPath = path.join(projectRoot, 'package.json');
+
+    // First run is a worker, so BOTH blocks land and the later runs have nothing left to
+    // add — a frontend first would leave the OpenAPI half outstanding and the third run
+    // would legitimately write.
+    await updateRootPackageJson(projectRoot, {
+      type: 'worker',
+      name: 'api',
+      path: 'edge/workers/api',
+    });
+    const afterFirst = await readText(pkgPath);
+
+    await updateRootPackageJson(projectRoot, {
+      type: 'worker',
+      name: 'edge',
+      path: 'edge/workers/edge',
+    });
+    const afterSecond = await readText(pkgPath);
+
+    await updateRootPackageJson(projectRoot, {
+      type: 'frontend',
+      name: 'main',
+      path: 'frontend/main',
+    });
+    const afterThird = await readText(pkgPath);
+
+    expect(afterSecond, 'second run rewrote the manifest').toBe(afterFirst);
+    expect(afterThird, 'third run rewrote the manifest').toBe(afterSecond);
+  });
+
+  it('reconciles a differing value in place and reports it', async () => {
+    const projectRoot = await createRootOnly(tmpDir);
+    const pkgPath = path.join(projectRoot, 'package.json');
+
+    const pkg = (await readJson(pkgPath)) as {
+      scripts: Record<string, string>;
+      [key: string]: unknown;
+    };
+    pkg.scripts['issues:start'] = 'pnpm exec issues begin';
+    await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
+
+    const logged: string[] = [];
+    const realLog = console.log;
+    console.log = (...args: unknown[]): void => {
+      logged.push(args.map(String).join(' '));
+    };
+    try {
+      await updateRootPackageJson(projectRoot, {
+        type: 'frontend',
+        name: 'main',
+        path: 'frontend/main',
+      });
+    } finally {
+      console.log = realLog;
+    }
+
+    const after = (await readJson(pkgPath)) as { scripts: Record<string, string> };
+    expect(after.scripts['issues:start']).toBe('pnpm exec issues start');
+    // In place: the reconciled key keeps its position, it is not moved to the end.
+    expect(Object.keys(issuesEntries(after))).toEqual(Object.keys(scriptBlock()));
+    expect(
+      logged.join('\n'),
+      'a silently reconciled value is a change nobody sees',
+    ).toContain('issues:start');
   });
 });
