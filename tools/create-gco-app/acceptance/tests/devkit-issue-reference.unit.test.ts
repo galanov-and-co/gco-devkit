@@ -69,7 +69,7 @@ const REUSABLE_REF =
  * can enforce it at runtime — which is why it is enforced here instead.
  *
  * `edited` is what re-runs the check after the author adds the missing `Closes` line;
- * `labeled` / `unlabeled` are what make the `trivial` and `bot` escapes take effect when a
+ * `labeled` / `unlabeled` are what make the `no-issue` and `bot` escapes take effect when a
  * label is applied by hand — each bot applies `bot` at creation, so its own pull request
  * never depends on a re-trigger. Drop either and
  * the remedy for a red check never re-triggers it, which is how a required check gets
@@ -86,7 +86,7 @@ const REQUIRED_TYPES = [
 
 // ── the script under test ───────────────────────────────────────────────────────
 
-type Kind = 'closes' | 'refs' | 'bot' | 'trivial' | 'none';
+type Kind = 'closes' | 'refs' | 'bot' | 'no-issue' | 'none';
 interface Verdict {
   readonly ok: boolean;
   readonly kind: Kind;
@@ -94,7 +94,7 @@ interface Verdict {
 }
 interface CheckModule {
   readonly EXIT_REFUSED: number;
-  readonly TRIVIAL_LABEL: string;
+  readonly NO_ISSUE_LABEL: string;
   readonly BOT_LABEL: string;
   readonly stripNonProse: (body?: unknown) => string;
   readonly classify: (pull?: { body?: string; labels?: unknown }) => Verdict;
@@ -110,7 +110,7 @@ interface CheckModule {
 }
 
 const check = (await import(pathToFileURL(SCRIPT).href)) as CheckModule;
-const { classify, stripNonProse, report, main, EXIT_REFUSED, TRIVIAL_LABEL, BOT_LABEL } =
+const { classify, stripNonProse, report, main, EXIT_REFUSED, NO_ISSUE_LABEL, BOT_LABEL } =
   check;
 
 describe('classify — closing references', () => {
@@ -152,15 +152,15 @@ describe('classify — the Refs escape', () => {
   });
 });
 
-describe('classify — the trivial label', () => {
+describe('classify — the no-issue label', () => {
   it('exempts a pull request carrying it', () => {
-    const verdict = classify({ body: 'A typo fix.', labels: [TRIVIAL_LABEL] });
+    const verdict = classify({ body: 'A typo fix.', labels: [NO_ISSUE_LABEL] });
     expect(verdict.ok).toBe(true);
-    expect(verdict.kind).toBe('trivial');
+    expect(verdict.kind).toBe('no-issue');
   });
 
   it('matches the label case-insensitively and ignores surrounding space', () => {
-    expect(classify({ body: '', labels: ['  Trivial '] }).ok).toBe(true);
+    expect(classify({ body: '', labels: ['  No-Issue '] }).ok).toBe(true);
   });
 
   it('is not satisfied by some other label', () => {
@@ -169,9 +169,13 @@ describe('classify — the trivial label', () => {
 });
 
 describe('classify — the bot label', () => {
-  it('is a different label from the trivial one', () => {
+  it('is a different label from the no-issue one', () => {
     expect(BOT_LABEL).toBe('bot');
-    expect(BOT_LABEL).not.toBe(TRIVIAL_LABEL);
+    // Both literals, not just "these two differ": `undefined !== 'bot'` satisfies the
+    // inequality on its own, so a constant that had been renamed out of existence would pass
+    // this row. The schema declares both names and the store is created from it.
+    expect(NO_ISSUE_LABEL).toBe('no-issue');
+    expect(BOT_LABEL).not.toBe(NO_ISSUE_LABEL);
   });
 
   it('exempts a machine-authored pull request that names no issue', () => {
@@ -185,13 +189,13 @@ describe('classify — the bot label', () => {
     expect(verdict.kind).toBe('bot');
   });
 
-  it('reports `bot`, not `trivial` — the verdict must tell the two apart', () => {
+  it('reports `bot`, not `no-issue` — the verdict must tell the two apart', () => {
     expect(classify({ body: '', labels: [BOT_LABEL] }).kind).toBe('bot');
-    expect(classify({ body: '', labels: [TRIVIAL_LABEL] }).kind).toBe('trivial');
+    expect(classify({ body: '', labels: [NO_ISSUE_LABEL] }).kind).toBe('no-issue');
   });
 
-  it('prefers `bot` over `trivial` when a pull request somehow wears both', () => {
-    expect(classify({ body: '', labels: [TRIVIAL_LABEL, BOT_LABEL] }).kind).toBe('bot');
+  it('prefers `bot` over `no-issue` when a pull request somehow wears both', () => {
+    expect(classify({ body: '', labels: [NO_ISSUE_LABEL, BOT_LABEL] }).kind).toBe('bot');
   });
 
   it('still prefers a real reference in the body over the label', () => {
@@ -266,7 +270,7 @@ describe('classify — the negative, which is the whole point', () => {
   it('handles a missing body and missing labels without throwing', () => {
     expect(classify().ok).toBe(false);
     expect(classify({ body: undefined, labels: undefined }).ok).toBe(false);
-    expect(classify({ body: 'x', labels: 'trivial' }).ok).toBe(false);
+    expect(classify({ body: 'x', labels: 'no-issue' }).ok).toBe(false);
   });
 });
 
@@ -333,11 +337,11 @@ describe('report', () => {
     }).join('\n');
     expect(text).toContain('Closes #N');
     expect(text).toContain('Refs owner/repo#N');
-    expect(text).toContain(TRIVIAL_LABEL);
+    expect(text).toContain(NO_ISSUE_LABEL);
     expect(text).toContain('work-tracking.md');
   });
 
-  it('says outright that trivial is not a route around an existing issue', () => {
+  it('says outright that no-issue is not a route around an existing issue', () => {
     expect(
       report({ verdict: at('none'), baseRef: 'main', defaultBranch: 'main' }).join('\n'),
     ).toMatch(/route around an issue that exists/);
@@ -373,11 +377,11 @@ describe('report', () => {
 
   it('says why an exempt pull request passed', () => {
     const text = report({
-      verdict: at('trivial'),
+      verdict: at('no-issue'),
       baseRef: 'main',
       defaultBranch: 'main',
     }).join('\n');
-    expect(text).toContain(TRIVIAL_LABEL);
+    expect(text).toContain(NO_ISSUE_LABEL);
   });
 
   it('names the bot label as an exemption, scoped to machine-authored pull requests', () => {
@@ -396,7 +400,7 @@ describe('report', () => {
     expect(text).toMatch(/backfill/);
   });
 
-  it('attributes a bot exemption to machine authorship, not to triviality', () => {
+  it('attributes a bot exemption to machine authorship, not to a human judgement', () => {
     const text = report({
       verdict: at('bot'),
       baseRef: 'main',
@@ -405,13 +409,13 @@ describe('report', () => {
     expect(text).toContain(`\`${BOT_LABEL}\``);
     expect(text).toContain('machine-authored');
     // The whole point of a second label: a bot exemption must never read as a human's
-    // trivial-change judgement.
-    expect(text).not.toContain(`\`${TRIVIAL_LABEL}\``);
+    // judgement that the change needed no issue.
+    expect(text).not.toContain(`\`${NO_ISSUE_LABEL}\``);
   });
 
-  it('attributes a trivial exemption without claiming machine authorship', () => {
+  it('attributes a no-issue exemption without claiming machine authorship', () => {
     const text = report({
-      verdict: at('trivial'),
+      verdict: at('no-issue'),
       baseRef: 'main',
       defaultBranch: 'main',
     }).join('\n');
@@ -454,12 +458,12 @@ describe('main', () => {
 
   it('reads labels as GitHub serialises them — objects with a name', () => {
     expect(
-      main({ env: { PR_BODY: '', PR_LABELS: '[{"name":"trivial"}]' }, log: silent }),
+      main({ env: { PR_BODY: '', PR_LABELS: '[{"name":"no-issue"}]' }, log: silent }),
     ).toBe(0);
   });
 
   it('reads labels serialised as plain strings', () => {
-    expect(main({ env: { PR_BODY: '', PR_LABELS: '["trivial"]' }, log: silent })).toBe(0);
+    expect(main({ env: { PR_BODY: '', PR_LABELS: '["no-issue"]' }, log: silent })).toBe(0);
   });
 
   it('exits zero for a bot pull request labelled as GitHub serialises it', () => {
@@ -724,7 +728,7 @@ function callerProblems(file: string, doc: unknown): { calls: number; problems: 
     if (missing.length > 0) {
       problems.push(
         `${file}: on.pull_request.types is missing ${missing.join(', ')} — the remedy for ` +
-          'a red check (editing the body, applying `trivial`) would never re-trigger it',
+          'a red check (editing the body, applying `no-issue`) would never re-trigger it',
       );
     }
     if (!asRecord(root?.['permissions'])) {

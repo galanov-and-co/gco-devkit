@@ -224,8 +224,10 @@ describe('the call budget', () => {
     // Every creation landed; the preset's `bot` label was reported from the pre-apply read, and
     // a reported finding is never a clean exit.
     expect(code).toBe(EXIT_REFUSED);
-    expect(overBudget({ verb: 'schema', calls, batches: 3 })).toEqual([]);
-    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(7);
+    // 24 repositories × the seven labels = 168 creations, batched at 50: four mutations
+    // beside the four reads.
+    expect(overBudget({ verb: 'schema', calls, batches: 4 })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(8);
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 

@@ -164,8 +164,8 @@ export const expoNotifierRule: Rule = {
       action:
         `Add \`.github/workflows/expo-adoptable.yml\` calling \`${REUSABLE}@v1\` on a daily ` +
         '`schedule:` plus `workflow_dispatch`, declaring `permissions: contents: read, ' +
-        'issues: write, actions: read`. Create the `expo-sdk` label first ' +
-        '(`gh label create expo-sdk`) — the notifier exits 2 rather than creating it.',
+        'issues: write, actions: read`. No label has to be created first — the notifier ' +
+        'identifies its notice by a marker in the body and applies no label at all.',
     }));
   },
 };

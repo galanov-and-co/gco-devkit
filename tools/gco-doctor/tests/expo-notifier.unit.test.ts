@@ -166,11 +166,15 @@ describe('the rule end to end, on a real tree', () => {
     expect(results[0]!.severity).toBe('error');
     expect(results[0]!.file).toBe('pnpm-workspace.yaml');
     expect(results[0]!.message).toContain('catalogs.expo');
-    // The action must be actionable: it names the workflow, the three scopes and the
-    // label prerequisite, because a repository failing this rule has none of them.
+    // The action must be actionable: it names the workflow and the three scopes, because a
+    // repository failing this rule has neither. It must ALSO not send the operator to
+    // create a label: the producer label was retired with the label set, the notifier
+    // applies none, and an action that still asked for one would be a prerequisite nothing
+    // enforces and nothing needs.
     expect(results[0]!.action).toContain('gco-mobile-expo-adoptable.yml@v1');
     expect(results[0]!.action).toContain('issues: write');
-    expect(results[0]!.action).toContain('gh label create expo-sdk');
+    expect(results[0]!.action).not.toContain('gh label create');
+    expect(results[0]!.action).not.toContain('expo-sdk');
   });
 
   it('is GREEN once the scheduled caller is added — the same tree, one file apart', async () => {

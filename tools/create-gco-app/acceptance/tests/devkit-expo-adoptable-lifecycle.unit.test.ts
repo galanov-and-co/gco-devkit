@@ -55,6 +55,8 @@ const WORKSPACE = [
 interface Recorded {
   method: string;
   path: string;
+  /** The request's query parameters, so a row can assert what the run did NOT ask for. */
+  query: Record<string, string>;
   body: unknown;
 }
 
@@ -73,7 +75,10 @@ interface Stub {
   log: Recorded[];
   issues: StubIssue[];
   comments: { issue: number; body: string }[];
-  /** Labels that exist in the fake repository. Empty = the label was never created. */
+  /**
+   * Labels that exist in the fake repository. The notifier reads none of them since the
+   * producer label was dropped; the set is kept so a row can prove it MINTED none either.
+   */
   labels: Set<string>;
   /** Completed scheduled runs the workflow-runs API reports. */
   runs: { run_started_at: string; conclusion: string }[];
@@ -100,7 +105,7 @@ async function startStub(packument: string): Promise<Stub> {
     log: [],
     issues: [],
     comments: [],
-    labels: new Set(['expo-sdk']),
+    labels: new Set(['needs-triage']),
     runs: [],
     runsStatus: null,
     packument,
@@ -120,7 +125,12 @@ async function startStub(packument: string): Promise<Stub> {
         }
       }
       const url = new URL(request.url ?? '/', 'http://stub');
-      stub.log!.push({ method: request.method ?? 'GET', path: url.pathname, body: parsed });
+      stub.log!.push({
+        method: request.method ?? 'GET',
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        body: parsed,
+      });
       route(stub as Stub, request.method ?? 'GET', url, parsed, response);
     });
   });
@@ -160,12 +170,16 @@ function route(
 
   if (/^\/repos\/[^/]+\/[^/]+\/issues$/.test(route)) {
     if (method === 'GET') {
+      // The label filter is STILL honoured. A notifier that had kept `labels=` would get a
+      // sensible answer rather than a 404, so the rows below that assert marker-only
+      // identity fail on the claim they are making instead of on a broken stub.
       const label = url.searchParams.get('labels');
-      return send(
-        response,
-        200,
-        stub.issues.filter((issue) => label === null || issue.labels.includes(label)),
+      const perPage = Number(url.searchParams.get('per_page') ?? '30');
+      const page = Number(url.searchParams.get('page') ?? '1');
+      const matching = stub.issues.filter(
+        (issue) => label === null || issue.labels.includes(label),
       );
+      return send(response, 200, matching.slice((page - 1) * perPage, page * perPage));
     }
     if (method === 'POST') {
       const payload = body as { title: string; body: string; labels?: string[] };
@@ -177,9 +191,9 @@ function route(
         labels: payload.labels ?? [],
       };
       // GitHub CREATES a missing label as a side effect of issue creation. The stub
-      // reproduces that, because it is the exact mechanism the label probe exists to
-      // stop — without the probe this line is how the notifier mints the very label it
-      // forbids itself from minting.
+      // reproduces that, because it is the exact mechanism the retired label probe existed
+      // to stop: a `labels` array on this POST mints whatever it names. The notifier now
+      // sends none, and this line is what would catch it starting to.
       for (const label of created.labels) stub.labels.add(label);
       stub.issues.push(created);
       return send(response, 201, created);
@@ -273,7 +287,9 @@ describe('the notifier end to end, over a local node:http stub', () => {
       'POST /repos/galanov-and-co/nightale/issues',
     ]);
     expect(stub.issues).toHaveLength(1);
-    expect(stub.issues[0]!.labels).toEqual(['expo-sdk']);
+    // NO LABEL. The producer label was dropped: the notice is identified by the marker in
+    // its body, and a POST carrying a label would MINT that label as a side effect.
+    expect(stub.issues[0]!.labels).toEqual([]);
     expect(stub.issues[0]!.title).toContain('57.0.13');
 
     const mark = stub.log.length;
@@ -286,9 +302,11 @@ describe('the notifier end to end, over a local node:http stub', () => {
     expect(stub.issues).toHaveLength(1);
     expect(stub.comments).toHaveLength(0);
 
-    // And the second pass still DID the work: it read the registry, probed the label,
-    // listed the issues and checked liveness. A quiet pass is not a skipped pass.
-    expect(second.map((entry) => entry.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+    // And the second pass still DID the work: it read the registry, listed the issues and
+    // checked liveness. A quiet pass is not a skipped pass. Three reads, not four — the
+    // label probe went with the label.
+    expect(second.map((entry) => entry.method)).toEqual(['GET', 'GET', 'GET']);
+    expect(stub.log.slice(mark).filter((entry) => entry.path.includes('/labels/'))).toEqual([]);
   });
 
   it('stays quiet with zero GitHub writes when nothing is adoptable — the only quiet path', async () => {
@@ -353,16 +371,17 @@ describe('the notifier end to end, over a local node:http stub', () => {
     expect(stub.comments.at(-1)!.body).toContain('57.0.15');
   });
 
-  it('IGNORES a human issue wearing the label instead of destroying it', async () => {
-    // The exact issue a human would reach for this label on
-    // (`galanov-and-co/nightale#38`, "expo-doctor fails on every PR"). Under label-only
-    // identity the run would PATCH its title and body out of existence.
+  it('IGNORES an unrelated issue instead of destroying it — every issue is now a candidate', async () => {
+    // `galanov-and-co/nightale#38`, "expo-doctor fails on every PR". It used to reach the
+    // run only if someone had applied the producer label to it; with the label gone EVERY
+    // issue in the repository is on the candidate list, so the marker is the only thing
+    // standing between a human's issue and a PATCH over its title and body.
     const humans: StubIssue = {
       number: 1,
       state: 'open',
       title: 'expo-doctor fails on every PR',
       body: 'Since 2026-08-18 `ci / Lint` has been red at the expo-doctor step.',
-      labels: ['expo-sdk'],
+      labels: [],
     };
     stub.issues.push(humans);
 
@@ -376,37 +395,81 @@ describe('the notifier end to end, over a local node:http stub', () => {
     expect(stub.issues).toHaveLength(2);
   });
 
-  it('drops pull requests out of the labelled list', async () => {
+  it('drops pull requests out of the issue list', async () => {
+    // `/issues` returns pull requests too, and since the list is no longer narrowed by a
+    // label it returns ALL of them — a release pull request whose body quotes the notice
+    // would otherwise be a candidate.
     stub.issues.push({
       number: 1,
       state: 'open',
       title: 'chore(deps): bump expo',
-      body: 'a pull request that happens to carry the label',
-      labels: ['expo-sdk'],
+      body: 'a pull request in the issue list',
+      labels: [],
       pull_request: { url: 'https://api.github.com/…' },
     });
     expect(await run()).toBe(0);
     expect(stub.issues[1]!.title).toContain('57.0.13');
   });
 
-  it('EXIT 2 before any write when the `expo-sdk` label does not exist', async () => {
-    stub.labels.delete('expo-sdk');
+  // The repurposed label rows. The predecessor of the first asserted EXIT 2 when the
+  // producer label was absent from the repository, and its whole subject — the label, the
+  // probe that guarded it, and the minting the probe prevented — is gone. What replaces it
+  // is the claim that took its place: the run is INDIFFERENT to labels, and in a repository
+  // that has none it still does its whole job.
+  it('runs in a repository with NO labels at all, and mints none', async () => {
+    stub.labels.clear();
 
-    expect(await run()).toBe(2);
+    expect(await run()).toBe(0);
+    expect(stub.issues).toHaveLength(1);
+    expect(stub.issues[0]!.title).toContain('57.0.13');
+    // GitHub creates a missing label as a side effect of issue creation, and the stub
+    // reproduces that. The probe used to be what stopped it; now nothing is sent to mint.
+    expect(stub.labels.size).toBe(0);
+  });
 
-    // BEFORE ANY WRITE is the load-bearing half. The issue-list lookup cannot tell "no
-    // issues carry the label" from "no such label" — both return `[]` — and GitHub
-    // creates a missing label as a side effect of issue creation, which the stub
-    // reproduces. Without this probe the notifier silently mints the very label it
-    // forbids itself from minting.
-    expect(writes(stub.log)).toEqual([]);
-    expect(stub.issues).toEqual([]);
-    expect(stub.labels.has('expo-sdk')).toBe(false);
+  it('reads no label route and narrows the candidate list by no label', async () => {
+    expect(await run()).toBe(0);
 
-    // And the probe is its own request, made before the list.
-    const paths = stub.log.map((entry) => entry.path);
-    expect(paths).toContain('/repos/galanov-and-co/nightale/labels/expo-sdk');
-    expect(paths).not.toContain('/repos/galanov-and-co/nightale/issues');
+    // The two halves of "identity is the marker": no `/labels/…` request is made at all,
+    // and the issue listing carries no `labels` qualifier. The stub still SERVES a labelled
+    // listing, so a run that kept the qualifier would be answered rather than 404ed — this
+    // fails on the claim, not on the double.
+    expect(stub.log.filter((entry) => entry.path.includes('/labels/'))).toEqual([]);
+    const listings = stub.log.filter(
+      (entry) => entry.method === 'GET' && entry.path === '/repos/galanov-and-co/nightale/issues',
+    );
+    expect(listings).toHaveLength(1);
+    expect(listings[0]!.query['labels']).toBeUndefined();
+    expect(listings[0]!.query['state']).toBe('all');
+  });
+
+  it('finds its own notice past the first page of the issue list', async () => {
+    expect(await run()).toBe(0);
+    const notice = stub.issues[0]!;
+
+    // Push the notice behind a full page of unrelated issues. Without paging the scan stops
+    // at 100 and the notice is invisible — and an invisible notice is not a NOOP, it is a
+    // SECOND notice opened on top of the first, which is the failure the label used to hide.
+    stub.issues = [
+      ...Array.from({ length: 100 }, (_, index) => ({
+        number: index + 10,
+        state: 'open',
+        title: `unrelated ${index}`,
+        body: 'nothing to do with the notifier',
+        labels: [],
+      })),
+      notice,
+    ];
+    const mark = stub.log.length;
+
+    expect(await run()).toBe(0);
+    expect(writes(stub.log.slice(mark))).toEqual([]);
+    expect(stub.issues.filter((issue) => issue.title.includes('57.0.13'))).toHaveLength(1);
+    // Two listings, and the second one asked for page 2.
+    const listings = stub.log
+      .slice(mark)
+      .filter((entry) => entry.path === '/repos/galanov-and-co/nightale/issues');
+    expect(listings.map((entry) => entry.query['page'])).toEqual(['1', '2']);
   });
 
   it('EXIT 2 on a duplicate MARKER match, before any write', async () => {
@@ -449,7 +512,7 @@ describe('the notifier end to end, over a local node:http stub', () => {
     expect(writes(stub.log)).toEqual([]);
     expect(stub.issues).toEqual([]);
     // It still read everything — a dry run is a real run that declines to write.
-    expect(stub.log.map((entry) => entry.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+    expect(stub.log.map((entry) => entry.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
   it('EXIT 1 when the registry is unreachable, after three attempts', async () => {

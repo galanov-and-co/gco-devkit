@@ -62,12 +62,35 @@ describe('the shipped issue-schema.yaml', () => {
     ]);
   });
 
-  it('declares none of the labels a later phase retires (D18)', () => {
+  it('declares the seven-label target set and none of the labels a later phase retires (D18)', () => {
     const names = loadSchema().labels.map((label) => label.name);
-    expect(names).toEqual(['needs-triage', 'needs-human', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged']);
+    expect(names).toEqual(['needs-triage', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged']);
+    // `trivial` and `expo-sdk` are on this list as RETIRED, not as renamed-away: `no-issue`
+    // replaces the first and nothing replaces the second, and both old names must stay absent.
     for (const retired of ['needs-decision', 'watch', 'trivial', 'expo-sdk', 'ci', 'bug', 'enhancement']) {
       expect(names).not.toContain(retired);
     }
+  });
+
+  it('gives the escalation marker `human-gated` and both exempting labels `pr-check-exempt`', () => {
+    // The roles are what code selects on, so they are asserted here and not left to the one
+    // consumer that happens to read them. `needs-human` carrying `human-gated` is what stops a
+    // selection handing an agent an item a human still owes a decision on.
+    const roles = Object.fromEntries(loadSchema().labels.map((label) => [label.key, label.roles]));
+    expect(roles).toEqual({
+      'needs-triage': [],
+      'needs-human': ['human-gated'],
+      'no-issue': ['pr-check-exempt'],
+      bot: ['pr-check-exempt'],
+      dependencies: [],
+      'autorelease-pending': [],
+      'autorelease-tagged': [],
+    });
+  });
+
+  it('gives `no-issue` a colour no other declared label uses', () => {
+    const colors = loadSchema().labels.map((label) => label.color);
+    expect(colors.filter((color) => color === 'D4C5F9')).toHaveLength(1);
   });
 
   it('declares exactly the nine consumer-neutral roles in the JSON Schema', () => {

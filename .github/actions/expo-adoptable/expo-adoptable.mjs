@@ -25,15 +25,32 @@
 // load-bearing: the moment a human writes into it the next run overwrites it, so
 // nothing can accumulate there.
 //
-// IDENTITY IS THE MARKER, NOT THE LABEL. The `expo-sdk` label only narrows the
-// candidate list; the match is made by parsing the HTML marker out of each candidate's
-// body and comparing its `workspace-file` and `catalog-name` against this run's own
-// inputs. A label-only lookup was a defect with three consequences: a human applying
-// `expo-sdk` to a real issue would make this job exit 2 forever; if that mislabelled
-// issue were the only match, the next run would PATCH a tracked item's title and body
-// out of existence; and it contradicts the multi-app design, whose subject dimension is
-// (workspace-file, catalog-name). A labelled issue with NO matching marker is IGNORED —
-// not adopted, and not fatal. Only a duplicate MARKER match exits 2.
+// IDENTITY IS THE MARKER, AND NOTHING ELSE. The match is made by parsing the HTML
+// marker out of each candidate's body and comparing its `workspace-file` and
+// `catalog-name` against this run's own inputs. A label-only lookup was a defect with
+// three consequences: a human applying the producer label to a real issue would make this
+// job exit 2 forever; if that mislabelled issue were the only match, the next run would
+// PATCH a tracked item's title and body out of existence; and it contradicts the
+// multi-app design, whose subject dimension is (workspace-file, catalog-name). A
+// candidate with NO matching marker is IGNORED — not adopted, and not fatal. Only a
+// duplicate MARKER match exits 2.
+//
+// THE PRODUCER LABEL IS GONE, AND WAS NOT RENAMED. `expo-sdk` existed only to narrow the
+// candidate list, and narrowing on it was never load-bearing: the marker already decided
+// every match, so the label's whole contribution was a smaller list plus a precondition —
+// the label had to pre-exist in the repository, or the job exited 2 before doing anything.
+// The label-consolidation phase retired it, and renaming it would have re-created a
+// prerequisite the design does not need. What went with it: the `PRODUCER_LABEL` constant,
+// the pre-write probe that asserted the label existed, the `labels:` qualifier on the
+// candidate listing, and the `labels` array on the POST that creates the notice. The cost
+// is that the candidate list is now the repository's WHOLE issue list, paged — see
+// `listCandidates`.
+//
+// THE NOTICE THEREFORE CARRIES NO LABEL. That is deliberate and not an oversight: GitHub
+// CREATES a missing label as a side effect of issue creation, so a `labels:` array on the
+// POST is a label-minting instrument, and silently minting labels is how a vocabulary
+// rots. `portfolio/rules/work-tracking.md` §1 is what identifies the notice as a
+// machine-maintained status notice; the marker is what identifies it to this job.
 //
 // EXIT CODES. 1 = ran, something upstream is wrong. 2 = DID NOT RUN. The only quiet
 // path is "nothing to do, and no issue exists"; everything else is loud. In full:
@@ -46,11 +63,11 @@
 //   registry 200 unparseable, or missing `versions` / `time`                  2
 //   registry 404                                                              2
 //   the pin is absent from the registry                                       2
-//   the `expo-sdk` label does not exist                                       2  (names `gh label create`, BEFORE any write)
+//   the issue list does not end within the page cap                           2  (an incomplete scan opens a second notice)
 //   more than one issue carries a MATCHING marker                             2  (lists both numbers)
 //   registry 5xx / DNS / TCP, after 3 attempts (2 s, 8 s, 30 s)               1
 //   registry 429                                                              1  (logs `Retry-After`)
-//   GitHub 403 or rate-limited                                                1  (budget: <= 7 calls/run against 1000/hr)
+//   GitHub 403 or rate-limited                                                1  (budget: 3 calls/run + 1 per extra issue page, against 1000/hr)
 //   GitHub 5xx on a write, after one retry                                    1  (the next daily run is idempotent)
 //   H2: no COMPLETED scheduled run in 72 h                                    1  (full job FIRST, then 1)
 //
@@ -92,11 +109,17 @@ const DAY_MS = 86_400_000;
 export const REGISTRY_URL = 'https://registry.npmjs.org/expo';
 
 /**
- * The producer label. It must PRE-EXIST: this job exits 2 rather than creating it,
- * because silently minting labels is how a vocabulary rots.
- * `portfolio/how-to/configure-new-project.md` carries the creation step.
+ * The candidate scan, now that no label narrows it.
+ *
+ * The scan reads the repository's WHOLE issue list — and `/issues` returns pull requests
+ * too, so that is its issue-and-pull-request history, 100 to a page. It must be COMPLETE,
+ * for two reasons that pull the same way: a notice the scan did not see is a notice this
+ * job opens a SECOND time on top of the first, and a duplicate marker can only be detected
+ * by looking at every candidate. So the cap is a REFUSAL, not a truncation — a repository
+ * past 2 000 issues and pull requests needs a different lookup, not a silent second notice.
  */
-export const PRODUCER_LABEL = 'expo-sdk';
+const CANDIDATE_PAGE_SIZE = 100;
+const CANDIDATE_MAX_PAGES = 20;
 
 /** H2's staleness bound: three cron periods of a daily schedule. */
 export const LIVENESS_MAX_AGE_MS = 3 * DAY_MS;
@@ -484,8 +507,8 @@ function markerFor({ selection, workspaceFile, catalogName }) {
  *
  * Returns `null` for anything that is not this producer's marker — a body with no
  * marker at all, a marker that is not JSON, or a marker missing either identity field.
- * Every one of those is an issue this job must IGNORE rather than adopt: they are how a
- * human's unrelated issue looks when someone applies `expo-sdk` to it by hand.
+ * Every one of those is an issue this job must IGNORE rather than adopt, and since the
+ * producer label was dropped that is how EVERY other issue in the repository looks.
  *
  * @param {string} body
  * @returns {{ 'workspace-file': string, 'catalog-name': string,
@@ -671,11 +694,15 @@ function provenanceLines({ workspaceFile, catalogName, provenance }) {
 /**
  * Decide what to do with the sticky issue.
  *
- * `candidates` is the RAW list of issues carrying the `expo-sdk` label. The label only
- * narrows it; this function does the matching, by parsing each candidate's marker and
- * comparing `workspace-file` and `catalog-name` against the subject. Anything that does
- * not match is IGNORED and reported as ignored — never adopted, never fatal. Only a
- * duplicate MARKER match is fatal.
+ * `candidates` is the RAW list of the repository's issues — nothing narrows it. This
+ * function does the matching, by parsing each candidate's marker and comparing
+ * `workspace-file` and `catalog-name` against the subject. Anything that does not match is
+ * IGNORED — never adopted, never fatal. Only a duplicate MARKER match is fatal.
+ *
+ * `ignored` is every candidate that did not match. It is still returned, and is still what
+ * the unit tests read to prove a human's issue was neither adopted nor destroyed — but it
+ * is now most of the repository, so `main` no longer prints it. A run that announced
+ * "ignored 312 issues" every morning would be saying nothing.
  *
  * | existing | verdict            | action                                            |
  * |----------|--------------------|---------------------------------------------------|
@@ -990,48 +1017,12 @@ export async function main({
 
     const gh = githubClient({ fetch, apiBase, token, repository });
 
-    // ---- the label MUST pre-exist -------------------------------------
-    // BEFORE ANY WRITE, and it needs its own request. The issue list below returns
-    // `[]` both when the label exists and no issue carries it AND when the label does
-    // not exist — it cannot tell them apart. Without this probe the job would take the
-    // `none → adoptable` row and POST with `labels: ["expo-sdk"]`, and GitHub CREATES
-    // a missing label as a side effect of issue creation. The job would then silently
-    // mint the very label it forbids itself from minting, and the
-    // `configure-new-project.md` prerequisite would be enforced by nothing.
-    const labelProbe = await gh(`/labels/${encodeURIComponent(PRODUCER_LABEL)}`);
-    if (labelProbe.status === 404) {
-      throw didNotRun(
-        `the \`${PRODUCER_LABEL}\` label does not exist in ${repository}. This job refuses to ` +
-          'create it — silently minting labels is how a vocabulary rots. Create it by hand:\n' +
-          `    gh label create ${PRODUCER_LABEL} --repo ${repository} ` +
-          '--description "Machine-maintained Expo SDK adoptability notice" --color BFD4F2\n' +
-          '`portfolio/how-to/configure-new-project.md` carries this as a scaffolding step.',
-      );
-    }
-    if (!labelProbe.ok) {
-      throw upstream(
-        `GitHub returned ${labelProbe.status} probing the \`${PRODUCER_LABEL}\` label` +
-          (labelProbe.status === 403 ? ' — 403 usually means a missing `issues` scope' : ''),
-      );
-    }
-
     // ---- the candidates ------------------------------------------------
-    // REST list, never the search API: the search index lags minutes to hours, and a
-    // stale index here means a duplicate issue. `dependencies` is deliberately NOT
-    // also applied — that is Renovate's label and the lookup would page its entire
-    // pull request history.
-    const listed = await gh(
-      `/issues?state=all&labels=${encodeURIComponent(PRODUCER_LABEL)}&per_page=100`,
-    );
-    if (!listed.ok) throw upstream(`GitHub returned ${listed.status} listing labelled issues`);
-    const candidates = (Array.isArray(listed.body) ? listed.body : [])
-      .filter((item) => item?.pull_request === undefined)
-      .map((item) => ({
-        number: item.number,
-        state: item.state,
-        title: item.title ?? '',
-        body: item.body ?? '',
-      }));
+    // No label probe precedes this any more, and there is nothing left for one to probe:
+    // the producer label was retired, the listing names no label, and the CREATE below
+    // sends no `labels` array — so there is no path on which this job mints a label as a
+    // side effect of issue creation, which is the only thing the probe ever guarded.
+    const candidates = await listCandidates({ gh });
 
     // ---- the verdict ---------------------------------------------------
     const runUrl =
@@ -1055,13 +1046,11 @@ export async function main({
       subject: { workspaceFile, catalogName },
     });
 
-    if (plan.ignored.length > 0) {
-      say(
-        `Ignored ${plan.ignored.length} issue(s) carrying \`${PRODUCER_LABEL}\` with no ` +
-          `matching marker: #${plan.ignored.join(', #')}. A human's issue wearing this label ` +
-          'is not this producer\'s notice and is never touched.',
-      );
-    }
+    // `plan.ignored` is deliberately NOT narrated. While the producer label narrowed the
+    // list it named the handful of issues someone had mislabelled, which was worth seeing;
+    // unnarrowed it names every other issue in the repository, and a daily line reading
+    // "ignored 312 issue(s)" is noise that makes the line beneath it harder to find. What
+    // the job DID is on the next line, and what it refused to guess at is an exit 2.
     say(`Action: **${plan.action}** — ${plan.reason}`);
 
     if (dryRun && plan.action !== 'NOOP') {
@@ -1135,6 +1124,52 @@ async function fetchPackument({ fetch, sleep, log }) {
   );
 }
 
+/**
+ * Every issue in the repository, paged, narrowed by nothing.
+ *
+ * REST list, never the search API: the search index lags minutes to hours, and a stale
+ * index here means a duplicate notice. Pull requests are dropped — `/issues` returns them
+ * too — but they are still PAGED through, so a repository with a long pull request history
+ * pays for it here.
+ *
+ * A SHORT PAGE IS THE END. Reading until a page comes back short is what makes the scan
+ * complete, and completeness is the whole point: `reconcile` decides "no notice exists,
+ * create one" from this list, so a truncated scan does not quietly do less — it opens a
+ * second notice on top of a notice that already exists. Running out of pages is therefore
+ * an exit 2, which stops the job without writing, rather than a silent truncation.
+ */
+async function listCandidates({ gh }) {
+  const candidates = [];
+  for (let page = 1; page <= CANDIDATE_MAX_PAGES; page += 1) {
+    const listed = await gh(
+      `/issues?state=all&per_page=${CANDIDATE_PAGE_SIZE}&page=${page}`,
+    );
+    if (!listed.ok) {
+      throw upstream(
+        `GitHub returned ${listed.status} listing the repository's issues` +
+          (listed.status === 403 ? ' — 403 usually means a missing `issues` scope' : ''),
+      );
+    }
+    const items = Array.isArray(listed.body) ? listed.body : [];
+    for (const item of items) {
+      if (item?.pull_request !== undefined) continue;
+      candidates.push({
+        number: item.number,
+        state: item.state,
+        title: item.title ?? '',
+        body: item.body ?? '',
+      });
+    }
+    if (items.length < CANDIDATE_PAGE_SIZE) return candidates;
+  }
+  throw didNotRun(
+    `the repository's issue list did not end within ${CANDIDATE_MAX_PAGES} pages of ` +
+      `${CANDIDATE_PAGE_SIZE}. The scan has to be complete — this job decides whether to ` +
+      'OPEN a notice from it, so a partial list opens a second one beside the first. ' +
+      'Refusing on an incomplete scan.',
+  );
+}
+
 /** A thin REST client bound to one repository. Returns `{ ok, status, body }`. */
 function githubClient({ fetch, apiBase, token, repository }) {
   return async function request(route, init = {}) {
@@ -1177,12 +1212,11 @@ async function applyPlan({ gh, plan, desired, say }) {
     const created = await write(
       '/issues',
       {
+        // NO `labels`. GitHub creates a label named in this array if the repository lacks
+        // it, so a `labels` array here is a label-minting instrument; the notice is
+        // identified by the marker in its body and needs none.
         method: 'POST',
-        body: JSON.stringify({
-          title: desired.title,
-          body: desired.body,
-          labels: [PRODUCER_LABEL],
-        }),
+        body: JSON.stringify({ title: desired.title, body: desired.body }),
       },
       'creating the status notice',
     );

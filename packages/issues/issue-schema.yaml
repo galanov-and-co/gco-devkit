@@ -169,16 +169,35 @@ labels:
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
-  # The escalation marker. `needs-decision` says the same thing and is merged into this one by
-  # phase 5; until then both are live in the store and only this one has writers.
+  # The ONE escalation marker. `needs-decision` said the same thing and was merged into this
+  # one: on 2026-09-16 the store holds zero open `needs-decision` issues and 39 open
+  # `needs-human`, and the retired name is declared nowhere (D18).
   - name: needs-human
     key: needs-human
     scope: all
+    roles: [human-gated] # a decision is owed, so nothing may select this item as work to pick up
     means: escalated to a human; a decision is owed before this moves
     color: 'D93F0B'
     description: A human must weigh in before this moves
     applied_by: [set --escalate] # refuses unless the item is ranked — escalated is not parked
     removed_by: [set --resolve, hand]
+    verify: exists
+
+  # The issue-reference escape, and its only use. It is the renamed `trivial`, whose name said
+  # how big the change was rather than what the label does; this one says it. Same role as
+  # `bot` because both exempt a pull request from the issue-reference check — and a separate
+  # label from `bot` for the reason that check's header gives: one records a human's judgement
+  # that a change needed no issue, the other records machine authorship, and collapsing them
+  # would make "how much human-authored work is escaping the tracker?" unanswerable.
+  - name: no-issue
+    key: no-issue
+    scope: all
+    roles: [pr-check-exempt] # the check's second escape; `bot` outranks it when a PR wears both
+    means: a pull request whose change has no tracked issue at all
+    color: 'D4C5F9' # the pale sibling of `bot`'s purple — the two exempting labels read as a pair
+    description: 'No tracked issue: exempt from the Closes #N PR check'
+    applied_by: [hand] # a judgement only a human makes; no verb reaches it, and no bot should
+    removed_by: [hand]
     verify: exists
 
   - name: bot

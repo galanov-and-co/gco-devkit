@@ -1,5 +1,5 @@
 # The third enforcement point of the work-tracking model, and the only one that was ever
-# prose: every pull request names the issue it belongs to, or declares itself trivial.
+# prose: every pull request names the issue it belongs to, or declares that it has none.
 # `portfolio/rules/work-tracking.md` §6 carries the accepted forms.
 #
 # THE CONTEXT NAME IS PINNED AND MUST NOT MOVE. A caller reports this check as
@@ -19,7 +19,7 @@
 # THE CALLER OWNS THE TRIGGER, AND ITS `types:` LIST IS LOAD-BEARING. `workflow_call`
 # cannot declare `on.pull_request.types`, so each caller does. Without `edited`, adding the
 # missing `Closes` line never re-runs the check and the pull request stays blocked;
-# without `labeled` / `unlabeled`, the `trivial` and `bot` escapes can be applied and never
+# without `labeled` / `unlabeled`, the `no-issue` and `bot` escapes can be applied and never
 # take effect. A check whose remedy does not re-trigger it is a check people route around.
 #
 # `bot` is nonetheless applied by each machine author AT CREATION (Renovate's `labels`,

@@ -21,7 +21,7 @@
 # THE `types:` LIST IS LOAD-BEARING, AND ONLY A CALLER CAN DECLARE IT. `workflow_call`
 # cannot carry `on.pull_request.types`, so the list lives here. Without `edited`, adding the
 # missing `Closes` line never re-runs the check and the pull request stays blocked; without
-# `labeled` / `unlabeled`, the `trivial` escape can be applied and never take effect. A
+# `labeled` / `unlabeled`, the `no-issue` escape can be applied and never take effect. A
 # check whose remedy does not re-trigger it is a check people route around.
 #
 # No `concurrency:` block: `gco-issue-reference.yml` declares its own, keyed on the
