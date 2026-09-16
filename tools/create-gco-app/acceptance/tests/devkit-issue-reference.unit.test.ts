@@ -32,6 +32,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { loadSchema } from '@galanov-and-co/issues';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 
@@ -149,6 +150,32 @@ describe('classify — the Refs escape', () => {
 
   it('prefers `closes` when a body carries both', () => {
     expect(classify({ body: 'Closes #1\nRefs #2' }).kind).toBe('closes');
+  });
+});
+
+/**
+ * The join between the schema and the check, which nothing else makes.
+ *
+ * `issue-schema.yaml` gives `no-issue` and `bot` the role `pr-check-exempt`, and `schema apply`
+ * is what creates them in each repository — but the check reads two hardcoded string literals
+ * and has no idea the role exists. Rename either label in the schema and apply it, and the
+ * exemption stops working with every gate green: the schema is consistent, the check's own
+ * tests assert its own literals, and no third thing compares them. This is that third thing.
+ *
+ * It lives in the TEST and not in the action, in the shape `writers.unit.test.ts` uses for the
+ * writer vocabulary: the check stays a dependency-free `.mjs` with no import of this package,
+ * and only the test holds both sides at once.
+ */
+describe('the schema and the check name the same exempting labels', () => {
+  it('matches `pr-check-exempt`’s carriers against the check’s two constants', () => {
+    const carriers = loadSchema()
+      .labels.filter((label) => label.roles.includes('pr-check-exempt'))
+      .map((label) => label.name);
+
+    expect(carriers.length, 'no label carries `pr-check-exempt` — the comparison is vacuous').toBe(
+      2,
+    );
+    expect([...carriers].sort()).toEqual([BOT_LABEL, NO_ISSUE_LABEL].sort());
   });
 });
 
