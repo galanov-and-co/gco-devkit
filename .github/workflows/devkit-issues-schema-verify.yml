@@ -94,5 +94,5 @@ jobs:
       # otherwise be a pin nothing tracks (`portfolio/rules/devops/cicd.md` §5). Keep the
       # `version: "<x.y.z>"` spelling — the manager's `matchStrings` is anchored on it, and
       # `devkit-issues-schema-verify-contract.unit.test.ts` fails if the two stop agreeing.
-      version: "3.0.0"
+      version: "3.1.0"
     secrets: inherit
