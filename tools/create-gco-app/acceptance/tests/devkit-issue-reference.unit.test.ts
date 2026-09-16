@@ -229,6 +229,19 @@ describe('classify — the bot label', () => {
     expect(classify({ body: 'Closes #12', labels: [BOT_LABEL] }).kind).toBe('closes');
   });
 
+  // The case above puts the body reference against `BOT_LABEL` alone, so it cannot tell
+  // "body wins" from "bot wins" — a `classify()` that checked the label first would still
+  // report `closes` there, as long as `closes` outranks `bot`. This is the three-way case
+  // the Phase 5 QA checklist names: a real reference in the body with BOTH the `bot` and
+  // `no-issue` labels worn at once. The ordering is structural today — `classify()` checks
+  // `closes`/`refs` unconditionally before it ever looks at either label — so this is what
+  // would notice a later edit that moved a label check above the body check.
+  it('prefers a real reference in the body over both labels at once', () => {
+    const verdict = classify({ body: 'Closes #12', labels: [NO_ISSUE_LABEL, BOT_LABEL] });
+    expect(verdict.kind).toBe('closes');
+    expect(verdict.matches).toEqual(['Closes #12']);
+  });
+
   it('matches the label case-insensitively and ignores surrounding space', () => {
     expect(classify({ body: '', labels: ['  Bot '] }).ok).toBe(true);
   });
