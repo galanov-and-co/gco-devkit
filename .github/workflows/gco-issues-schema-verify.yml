@@ -255,13 +255,19 @@ jobs:
           # `contents` stays READ in both modes: apply never writes a file, and this is only
           # here so `bot_label_missing` can read the bot configurations at all.
           permission-contents: read
-          # The three that escalate for `apply`, each for one creation `schema apply` makes:
-          # a missing repository label (`issues`), an organization issue field or an option on
-          # one (`issue_fields`), an option on the project's single-select
-          # (`organization_projects`). `issue_types` is read in both modes — nothing creates one.
+          # `schema apply` makes EXACTLY TWO kinds of creation — `ApplyAction` in
+          # `packages/issues/src/schema/apply.ts` has two members — and these are the two that
+          # escalate for it: a missing repository label (`issues`) and a missing organization
+          # issue field with its options (`issue_fields`).
           permission-issues: ${{ inputs.apply && 'write' || 'read' }}
           permission-issue-fields: ${{ inputs.apply && 'write' || 'read' }}
-          permission-organization-projects: ${{ inputs.apply && 'write' || 'read' }}
+          # `organization_projects` stays READ in both modes. Apply never mutates the project:
+          # an option add is REFUSED on both surfaces (the only mutation replaces the whole
+          # option list — galanov-and-co/gco-portfolio#36), and `src/schema/` names `ProjectV2`
+          # only inside a read selection. The project is read to diff its fields and options,
+          # which is the whole of what this permission is for. `issue_types` is read in both
+          # modes too — nothing creates one.
+          permission-organization-projects: read
           permission-issue-types: read
 
       # `--schema` points at the CHECKOUT's file, never the one bundled inside the published

@@ -15,9 +15,12 @@
 //
 // A role on several entries is carried when ANY holds (`post-promotion` is `In Progress` or
 // `Done`). `role` given as a list must ALL be carried; `not` excludes an item carrying ANY of
-// its roles. A `not` role no entry carries excludes nothing — today's schema declares no
-// `human-gated` entry, so the canonical call selects every `startable` item — while a `role`
-// no entry carries is refused, because it can only be a caller's mistake.
+// its roles. A `not` role no entry carries excludes nothing, while a `role` no entry carries is
+// refused, because it can only be a caller's mistake.
+//
+// `human-gated` IS CARRIED: the `needs-human` label declares it, so the canonical call above
+// is a real exclusion — an escalated item is not offered as work to pick up. Measured
+// 2026-09-16 against the live store: `issues list --role human-gated` returns 39 items.
 //
 // THE CHEAPEST READ, decided once, here:
 //

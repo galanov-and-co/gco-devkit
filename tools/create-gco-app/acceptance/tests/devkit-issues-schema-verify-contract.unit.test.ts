@@ -200,18 +200,25 @@ describe('gco-issues-schema-verify — the reusable', () => {
       'permission-organization-projects',
     ]);
 
-    // `contents` and `issue_types` stay READ in BOTH modes. `contents` is only ever used to
-    // read bot configuration files — and it must stay present, because without it those reads
-    // return null, `bot_label_missing` silently stops checking, and verify reports a match it
-    // did not establish. Nothing creates an issue type.
+    // `contents`, `issue_types` and `organization_projects` stay READ in BOTH modes.
+    // `contents` is only ever used to read bot configuration files — and it must stay present,
+    // because without it those reads return null, `bot_label_missing` silently stops checking,
+    // and verify reports a match it did not establish. Nothing creates an issue type.
+    //
+    // `organization_projects` is READ rather than gated on `inputs.apply` because apply makes
+    // NO project mutation at all: `ApplyAction` in `packages/issues/src/schema/apply.ts` has
+    // exactly `create_label` and `create_issue_field`, and an option add is refused on both
+    // surfaces. A constant is asserted, not merely "not write", because a gate here would be a
+    // conditional escalation for a creation that does not exist — invisible in every green run.
     expect(granted['permission-contents']).toBe('read');
     expect(granted['permission-issue-types']).toBe('read');
+    expect(granted['permission-organization-projects']).toBe('read');
 
-    // The three write-capable ones are each gated on `inputs.apply`, so a scheduled or
-    // pull-request run cannot hold a token that could write even if something later called
-    // the CLI differently. An unconditional `write` here would be invisible in every green
-    // run — which is exactly why it is asserted rather than reviewed.
-    for (const key of ['permission-issues', 'permission-issue-fields', 'permission-organization-projects']) {
+    // The two write-capable ones — one per creation apply actually makes — are each gated on
+    // `inputs.apply`, so a scheduled or pull-request run cannot hold a token that could write
+    // even if something later called the CLI differently. An unconditional `write` here would
+    // be invisible in every green run, which is exactly why it is asserted rather than reviewed.
+    for (const key of ['permission-issues', 'permission-issue-fields']) {
       expect(granted[key], `${key} must be gated on inputs.apply, got '${granted[key]}'`).toMatch(
         /^\$\{\{\s*inputs\.apply\s*&&\s*'write'\s*\|\|\s*'read'\s*\}\}$/,
       );

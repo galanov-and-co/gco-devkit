@@ -25,7 +25,7 @@ export const FIELD_VALUE_PAGE_SIZE = 20;
 /** Labels read per issue when a scan selects `labels` — `query()` on a label role. */
 export const LABEL_PAGE_SIZE = 50;
 
-/** A board of 693 items is seven pages (2026-09-16); this stops a broken cursor spinning forever. */
+/** A board of 762 items is eight pages (2026-09-16); this stops a broken cursor spinning forever. */
 export const SCAN_PAGE_LIMIT = 50;
 
 /**

@@ -7,6 +7,24 @@ same verbs through the same `issues:*` scripts.
 The rules these verbs enforce are `portfolio/rules/work-tracking.md` in the `gco-wiki` corpus, and
 the procedures are in `portfolio/how-to/track-work.md`. This README covers the package only.
 
+## Node-only
+
+This is a **tooling library**, not a runtime library (`portfolio/rules/packages/shared-packages.md` §1
+in the `gco-wiki` corpus). It spawns two binaries from `PATH` and cannot run without them:
+
+| Binary | What it is used for |
+|---|---|
+| `gh` | every call to the GitHub API — the verbs, and both schema commands (`src/gh.ts`) |
+| `git` | `schema verify --pending <base-ref>` only: it reads the base schema with `git show` (`src/git.ts`) |
+
+Neither is bundled or version-pinned here; `gh` must already be authenticated (`gh auth status`).
+A binary that is missing is reported as such rather than as an API failure.
+
+Because it spawns processes it depends on Node built-ins, so it never runs in a Cloudflare Worker or
+on Hermes. **Requires Node >= 26.5.0** — the floor this repository already targets: the root
+`package.json` declares `"node": ">=26.5.0"` and every workflow that runs this package, including
+`gco-issues-schema-verify.yml`, sets `node-version: 26.5.0`.
+
 ## Install
 
 ```sh

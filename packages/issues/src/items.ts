@@ -258,7 +258,7 @@ interface ScanReply {
 /**
  * Every live item on the board, selecting only what the calling scan reads.
  *
- * The measured whole-board cost is **14 points** over seven pages of 100 (693 items,
+ * The measured whole-board cost is **16 points** over eight pages of 100 (762 items,
  * 2026-09-16), against the 405 a `gh project item-list` paid for the same board. A page is
  * TWO points, not one, since plan step 4.4 added `issueFieldValues` to the content selection:
  * measured on the same page with that one selection as the only variable, 1 point without and

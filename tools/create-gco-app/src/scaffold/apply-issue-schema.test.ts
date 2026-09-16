@@ -86,6 +86,17 @@ describe('applyIssueSchema', () => {
 
     expect(calls[1]?.args).toEqual(['exec', 'issues', 'schema', 'apply', '--apply']);
     expect(result).toMatchObject({ ran: true, applied: true, ok: true });
+
+    // The success line is asserted for the same reason the failure lines are: this step runs
+    // BEFORE `gh repo create`, so a clean `--apply` has NOT put the new repository's labels in
+    // place and cannot have. A line claiming it did sends the operator away from the one thing
+    // that does close it, which is why the fallback is asserted on the success path too.
+    expect(result.message).toContain('--apply');
+    expect(
+      result.message,
+      'the success line must not claim this repository is covered — it does not exist yet',
+    ).toMatch(/does not exist on GitHub yet/);
+    expect(result.message, 'the success line names no fallback').toContain(FALLBACK);
   });
 
   it('reports a failed apply, with its output and the fallback', async () => {
@@ -119,5 +130,21 @@ describe('applyIssueSchema', () => {
     // of the message rather than case by case.
     expect(FALLBACK).toContain('issues schema verify');
     expect(FALLBACK).toContain('issues schema apply');
+  });
+
+  it('does not tell the operator the daily verify closes the gap', () => {
+    // The daily job REPORTS and never creates: `gco-issues-schema-verify.yml` declares
+    // `apply` with `default: false` and only `workflow_dispatch` passes true. An earlier
+    // wording said the new repository was "normally closed by the next daily verify",
+    // which named a mechanism that does not exist and would have left the operator
+    // waiting for a creation that never comes.
+    //
+    // This pattern was checked against BOTH wordings before being committed: it matches the
+    // old sentence ("covers a repository created without this") and not the current one. A
+    // first attempt keyed on /daily[^.]*(closes|creates)/ did neither — it missed "covers"
+    // entirely, and then fired on the new text because that says "it never creates". A guard
+    // nobody has run against the string it is meant to reject is not a guard.
+    expect(FALLBACK.toLowerCase()).not.toMatch(/\b(covers?|closed|closes?)\b/);
+    expect(FALLBACK.toLowerCase()).toContain('reports');
   });
 });

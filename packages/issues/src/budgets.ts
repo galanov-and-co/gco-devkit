@@ -38,7 +38,7 @@ export function poolOf(args: readonly string[]): Pool {
  * verb — so those two are declared PER PAGE and PER BATCH, and the test sizes the fixture:
  *
  * - `scanPages` — `true` when the verb pages the board (100 items a page). The measured
- *   board is 7 pages (693 live items, 2026-09-16). This budget counts CALLS, so a page is one
+ *   board is 8 pages (762 live items, 2026-09-16). This budget counts CALLS, so a page is one
  *   whatever it costs; the 2 points a page now costs are the scan floor's business, not this
  *   ceiling's.
  * - `perBatch`  — `true` when the verb issues aliased requests of up to 50 (a rationale
@@ -80,7 +80,7 @@ function budget(
  *   plus the batched rationale reads. **NO BOARD SCAN since plan step 4.5**: with the
  *   ordering field on the issue the band is read by one `field.priority:"…"` Search, paged,
  *   which is why `set` is the one interactive verb carrying a `search` figure besides
- *   `capture` — ~1 point where the whole-board scan it replaced measured 14 (2026-09-16,
+ *   `capture` — ~1 point where the whole-board scan it replaced measured 16 (2026-09-16,
  *   proposal §8 rule 4).
  * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
  *   `Watch` write or the close.
@@ -156,12 +156,14 @@ export function allowance({
  * worst case a scan can cost is 100 points, and THE FLOOR NO LONGER CARRIES HEADROOM: it is
  * now exactly the worst case rather than twice it.
  *
- * 100 still holds, and deliberately. The cap is a runaway-cursor guard, not a board size: the
- * live board is 7 pages, so a real scan costs 14 points and a floor of 100 leaves it 86 in
- * hand. Raising the floor to 200 would refuse scans that cost 14 whenever the shared pool —
- * the one PAT-backed CI jobs draw on too — dipped below 200, which trades a rare bad outcome
- * for a frequent one. What changed is the margin, and it is recorded here so the next person
- * to add a selection knows the headroom is already spent.
+ * 100 still holds, and deliberately. The cap is a runaway-cursor guard, not a board size:
+ * measured 2026-09-16, `issues list --role startable --verbose` reported **16 points over 8
+ * requests** against a board of 762 items, so a real scan costs 16 points and a floor of 100
+ * leaves it 84 in hand. Raising the floor to 200 would refuse scans that cost 16 whenever the
+ * shared pool — the one PAT-backed CI jobs draw on too — dipped below 200, which trades a
+ * rare bad outcome for a frequent one. What changed is the margin, and it is recorded here so
+ * the next person to add a selection knows the headroom is already spent. Re-measure with
+ * `--verbose`: the run prints its own cost and what the pool had left.
  */
 export const SCAN_FLOOR_POINTS = 100;
 

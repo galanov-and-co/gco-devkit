@@ -137,7 +137,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   if (typeof priority === 'string') {
     // ONE SEARCH REQUEST, NO BOARD SCAN (plan step 4.5). With the ordering field on the issue
     // the band is a search filter — `field.priority:"P1"` scoped to the board — where it used
-    // to be the whole board filtered client-side: 7 pages at 2 points each, 14 GraphQL points
+    // to be the whole board filtered client-side: 8 pages at 2 points each, 16 GraphQL points
     // for one printed band (measured 2026-09-16). The reply is re-asserted below.
     const searched = bandSearchText(schema, priority);
     const occupants = await searchIssues({ context, q: searched });
@@ -225,8 +225,15 @@ type EscalationCheck = { ok: true; labelId: string } | { ok: false; refusal: str
  * Whether `--escalate` may proceed, and the label id it would write.
  *
  * TWO REFUSALS, both read off the located item before anything is written: the repository
- * carries no `needs-human` label at all — the state every repository is in until plan step
- * 5.2 creates it — and the item carries no band while this call sets none.
+ * carries no `needs-human` label at all, and the item carries no band while this call sets
+ * none.
+ *
+ * The first is no longer the normal state of a repository — `needs-human` is declared in
+ * `issue-schema.yaml` and `schema apply` has created it everywhere (verified 2026-09-16: the
+ * live store holds 39 open items carrying it). It survives because the repository in hand is
+ * whatever the caller named: a repository added since the last apply, or one the schema
+ * excludes, still reaches here without the label, and escalating without a marker would be a
+ * write that looks like it worked.
  */
 function checkEscalation({
   issue,
