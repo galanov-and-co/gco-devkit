@@ -97,6 +97,38 @@ describe('buildOptions', () => {
     expect(mcpServers['wiki']).toEqual({ command: 'node', args: ['server.js'], env: undefined });
   });
 
+  // The regression this pair exists for: mapping the server into `mcpServers`
+  // without granting it left a caller-supplied server connected but unusable.
+  // `prompt()` is non-interactive, so the permission prompt nobody can answer
+  // ends the turn with the model reporting it lacked permission — a failure
+  // that reads like the model's and is the package's.
+  it('pre-allows a caller-supplied mcp server at the server level', () => {
+    const options = buildOptions(
+      baseArgs({
+        tooling: {
+          builtin: false,
+          mcp: [{ name: 'wiki', command: 'node', args: ['server.js'] }],
+        },
+      }),
+    );
+    expect(options['allowedTools']).toEqual(['mcp__wiki']);
+  });
+
+  it('pre-allows handed servers and in-process tools together, servers first', () => {
+    const options = buildOptions(
+      baseArgs({
+        tooling: {
+          mcp: [
+            { name: 'wiki', command: 'node', args: ['server.js'] },
+            { name: 'other', command: 'node', args: ['other.js'] },
+          ],
+          tools: [echoTool],
+        },
+      }),
+    );
+    expect(options['allowedTools']).toEqual(['mcp__wiki', 'mcp__other', 'mcp__gco__echo']);
+  });
+
   it('builds an in-process gco server from tooling.tools and pre-allows each as mcp__gco__<name>', () => {
     const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
     expect(options['allowedTools']).toEqual(['mcp__gco__echo']);

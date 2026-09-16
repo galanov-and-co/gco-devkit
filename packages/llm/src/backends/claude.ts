@@ -10,8 +10,10 @@
  *   `@anthropic-ai/claude-agent-sdk@0.3.272`'s `Options.effort: EffortLevel`).
  * - `options.mcpServers` ← `tooling.mcp` (stdio specs) plus an in-process
  *   `gco` server built from `tooling.tools` when any are handed.
- * - `options.allowedTools` ← `mcp__gco__<name>` for every handed tool, so the
- *   SDK pre-allows them without a permission prompt.
+ * - `options.allowedTools` ← `mcp__gco__<name>` for every handed tool and
+ *   `mcp__<server>` for every server in `tooling.mcp`, so the SDK pre-allows
+ *   everything the caller handed in — and only that — without a permission
+ *   prompt no non-interactive caller could answer.
  * - `builtin: false` → `options.tools = []` (removes every built-in tool).
  * - `options.persistSession = false` in bare mode.
  * - Bare mode (`builtin: false`) additionally sets:
@@ -298,8 +300,27 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
   if (Object.keys(mcpServers).length > 0) {
     options['mcpServers'] = mcpServers;
   }
-  if (tooling.tools && tooling.tools.length > 0) {
-    options['allowedTools'] = tooling.tools.map((tool) => `mcp__gco__${tool.name}`);
+  // Everything the caller handed in is pre-allowed, and nothing else is. An
+  // in-process tool is named exactly (`mcp__gco__<name>`); a caller-supplied
+  // stdio server gets the server-level spec `mcp__<server>`, because the
+  // package cannot know that server's tool names without starting it — the
+  // handshake that would tell us happens inside `query()`, after these
+  // options are built. The spec form is the SDK's own: `Options.disallowed-
+  // Tools` documents `mcp__server`, `mcp__server__*` and `mcp__*` as
+  // "MCP server-level specs" naming "every tool from the named server", and
+  // `allowedTools` is matched by the same matcher.
+  //
+  // Without this, a session handed a server through `tooling.mcp` and nothing
+  // else gets NO grant at all, so its very first call stops at the permission
+  // gate. There is no user to answer it — `prompt()` is non-interactive — so
+  // the turn ends with the model explaining it lacked permission, which reads
+  // like a model failure and is not one.
+  const allowedTools = [
+    ...(tooling.mcp ?? []).map((spec) => `mcp__${spec.name}`),
+    ...(tooling.tools ?? []).map((tool) => `mcp__gco__${tool.name}`),
+  ];
+  if (allowedTools.length > 0) {
+    options['allowedTools'] = allowedTools;
   }
   if (!builtin) {
     options['tools'] = [];
