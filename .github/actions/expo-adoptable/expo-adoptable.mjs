@@ -67,9 +67,21 @@
 //   more than one issue carries a MATCHING marker                             2  (lists both numbers)
 //   registry 5xx / DNS / TCP, after 3 attempts (2 s, 8 s, 30 s)               1
 //   registry 429                                                              1  (logs `Retry-After`)
-//   GitHub 403 or rate-limited                                                1  (budget: 3 calls/run + 1 per extra issue page, against 1000/hr)
+//   GitHub 403 or rate-limited                                                1  (budget below, against 1000/hr)
 //   GitHub 5xx on a write, after one retry                                    1  (the next daily run is idempotent)
 //   H2: no COMPLETED scheduled run in 72 h                                    1  (full job FIRST, then 1)
+//
+// THE GITHUB CALL BUDGET, counted off the code rather than remembered. With N pages of
+// candidates, the worst case is **N + 5** requests against the 1 000/hr REST limit:
+//
+//   N   `listCandidates` — one GET per page, until a short page ends the scan
+//   +4  the most expensive write plan: CLOSE and REOPEN each make TWO writes (a comment
+//       and a PATCH), and `applyPlan`'s `write` retries ONCE on any 5xx — so 2 × 2
+//   +1  `checkLivenessOverApi`'s workflow-runs GET, which runs on every path
+//
+// CREATE and UPDATE are one write each, so they cost N + 3 at worst; `dry-run: true` and a
+// NOOP plan skip the writes entirely and cost N + 1. The registry read is npm, not GitHub,
+// and draws on none of this.
 //
 // DEPENDENCY-FREE ON PURPOSE — `node:` builtins plus global `fetch`, so the action
 // needs no install step, no lockfile and no registry token.
