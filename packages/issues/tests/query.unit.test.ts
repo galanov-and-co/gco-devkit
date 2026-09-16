@@ -8,33 +8,56 @@ import { createVerbContext } from '../src/context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
 import { carriersOf, planQuery, query, querySearchText, SEARCH_RESULT_CAP } from '../src/query.js';
 import { loadSchema } from '../src/schema/load.js';
-import type { IssueSchema } from '../src/schema/types.js';
+import { ROLES, type IssueSchema } from '../src/schema/types.js';
 import { fieldWrites, makeGh, makeNode, run, scanPage, type Board, type Call } from './helpers.js';
-import { mutatedSchema } from './schema-fixtures.js';
+import { mutatedSchema, withoutRole, type RawSchema } from './schema-fixtures.js';
 
 const shipped = loadSchema();
 
-/** The shipped schema with an issue-field carrier (`Approved`: `human-gated`) and a label carrier (`bot`: `pr-check-exempt`). */
+/**
+ * ONE issue-field carrier (`Approved`: `human-gated`) and ONE label carrier (`bot`:
+ * `pr-check-exempt`), and nothing else carrying either role.
+ *
+ * The carrier is pushed, not borrowed — and since step 5.1 the shipped carriers are STRIPPED
+ * first, which is the same discipline one step further. Until step 4.12a the fixtures here
+ * reached for the shipped schema's `Start date` because nothing read or wrote it; deleting it
+ * took sixteen tests with it. Reaching for a role because the shipped file happened to leave
+ * it spare is the same coupling: step 5.1 gave `needs-human` `human-gated` and `no-issue`
+ * `pr-check-exempt`, and every assertion below that says "the carriers are exactly these two"
+ * would have started reading the shipped label set instead of the fixture's own declaration.
+ */
+function issueSide(raw: RawSchema): void {
+  withoutRole(raw, 'human-gated');
+  withoutRole(raw, 'pr-check-exempt');
+  raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
+  raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
+}
+
 function issueSideSchema(): IssueSchema {
-  return mutatedSchema((raw) => {
-    // The carrier is pushed, not borrowed. Until step 4.12a the two fixtures here reached for
-    // the shipped schema's `Start date` because nothing read or wrote it; deleting it took
-    // sixteen tests with it. A field the test declares itself cannot be removed out from under
-    // it, and says plainly that only its LOCATION and ROLE matter to what is being asserted.
-    raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
-    raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
-  });
+  return mutatedSchema(issueSide);
 }
 
 /** `issueSideSchema()` with the ordering field put back on the project, as it stood before step 4.3. */
 function orderingOnProject(): IssueSchema {
   return mutatedSchema((raw) => {
-    raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
-    raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
+    issueSide(raw);
     const priority = raw.fields.find((field) => field['key'] === 'priority')!;
     priority['location'] = 'project_field';
     delete priority['pinned_to'];
   });
+}
+
+/**
+ * The shipped schema with NOTHING carrying `human-gated` — the fixture for the two assertions
+ * about an uncarried role.
+ *
+ * Since step 5.1 all nine roles are carried, so there is no spare role left to name; the
+ * property under test is what `planQuery` does when a role has no carriers, which is a
+ * property of `planQuery` and not of which role the shipped file forgot to use. The fixture
+ * declares the absence, so the property survives the next label that takes a role.
+ */
+function uncarried(): IssueSchema {
+  return mutatedSchema((raw) => withoutRole(raw, 'human-gated'));
 }
 
 /** A search reply of issues, one page. */
@@ -104,10 +127,24 @@ describe('planQuery — the cost decision', () => {
   });
 
   it('a `not` role nobody carries excludes nothing; a `role` nobody carries is refused', () => {
-    expect(carriersOf(shipped, 'human-gated')).toEqual([]);
-    expect(planQuery(shipped, { role: 'startable', not: { role: 'human-gated' } }).ok).toBe(true);
-    const refused = planQuery(shipped, { role: 'human-gated' });
+    // Against `uncarried()`, not the shipped schema: the two halves are about a role WITH NO
+    // CARRIERS, and `toEqual([])` against the shipped file only ever held because nothing had
+    // taken `human-gated` yet. `excluded` is asserted empty rather than `ok` being true —
+    // "excludes nothing" is a claim about the plan, and a plan that merely did not refuse
+    // would satisfy `ok` while excluding whatever it liked.
+    const schema = uncarried();
+    expect(carriersOf(schema, 'human-gated')).toEqual([]);
+    const planned = planQuery(schema, { role: 'startable', not: { role: 'human-gated' } });
+    expect(planned.ok && planned.plan.excluded).toEqual([]);
+    const refused = planQuery(schema, { role: 'human-gated' });
     expect(!refused.ok && refused.message[0]).toContain('no schema entry carries the role `human-gated`');
+  });
+
+  it('the shipped schema carries every role — there is no spare one left to borrow', () => {
+    // The canary the assertion above used to be. It belongs here, stated as itself: if a role
+    // ever goes uncarried again, this fails and says so, instead of a fixture silently
+    // becoming able to borrow it.
+    expect(ROLES.filter((role) => carriersOf(shipped, role).length === 0)).toEqual([]);
   });
 
   it('refuses a word that is not a role, and a limit that is not a positive whole number', () => {
@@ -225,11 +262,21 @@ describe('issues list', () => {
   });
 
   it('refuses without --role, with an unknown role, and with a malformed --limit — before any call', async () => {
-    for (const argv of [['list'], ['list', '--role', 'leasable'], ['list', '--role', 'startable', '--limit', 'ten'], ['list', '--role', 'human-gated']]) {
+    for (const argv of [['list'], ['list', '--role', 'leasable'], ['list', '--role', 'startable', '--limit', 'ten']]) {
       const { code, calls } = await run(argv, { nodes });
       expect(code, argv.join(' ')).toBe(EXIT_REFUSED);
       expect(calls).toEqual([]);
     }
+  });
+
+  it('refuses a role the loaded schema gives no carrier — before any call', async () => {
+    // The fourth refusal, split out and driven against a schema that DECLARES the absence.
+    // It rode in the loop above on `human-gated`, which was refused only because the shipped
+    // label set had not yet claimed that role; step 5.1 claimed it, and the row would have
+    // gone green against a `list` that had stopped refusing at all.
+    const { code, calls } = await run(['list', '--role', 'human-gated'], { nodes }, { schema: uncarried() });
+    expect(code).toBe(EXIT_REFUSED);
+    expect(calls).toEqual([]);
   });
 
   it('exits 2 when the read fails', async () => {

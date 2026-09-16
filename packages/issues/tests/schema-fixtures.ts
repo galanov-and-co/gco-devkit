@@ -30,6 +30,30 @@ export function mutatedSchema(mutate: (raw: ReturnType<typeof rawSchema>) => voi
   return parseSchema({ text: schemaText(mutate), source: 'fixture' });
 }
 
+/** The shipped schema's raw shape, named so a fixture may take one as a parameter. */
+export type RawSchema = ReturnType<typeof rawSchema>;
+
+/**
+ * Strip a role from every entry of a raw schema that declares it.
+ *
+ * What a test gets back is a schema in which NOTHING carries that role — an absence the
+ * fixture OWNS, rather than one it borrows from whichever role the shipped file happens to
+ * leave spare. Step 5.1 gave `needs-human` the last uncarried role (`human-gated`), so a
+ * borrowed one is no longer available; that is the same coupling that took sixteen tests
+ * with it at step 4.12a, and this is the cure for it on the role axis.
+ */
+export function withoutRole(raw: RawSchema, role: string): void {
+  const drop = (entry: Record<string, unknown>): void => {
+    const roles = entry['roles'];
+    if (Array.isArray(roles)) entry['roles'] = roles.filter((name) => name !== role);
+  };
+  for (const field of raw.fields) {
+    drop(field);
+    for (const option of field.options ?? []) drop(option);
+  }
+  for (const label of raw.labels) drop(label);
+}
+
 /** The raw `Status` field of a raw schema. */
 export function rawStatus(raw: ReturnType<typeof rawSchema>): Record<string, unknown> & { options: Array<Record<string, unknown>> } {
   const status = raw.fields.find((field) => field['key'] === 'status');

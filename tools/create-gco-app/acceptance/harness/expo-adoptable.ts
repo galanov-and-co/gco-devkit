@@ -43,7 +43,7 @@ export interface Selection {
   adoptable: boolean;
 }
 
-/** The parsed HTML marker — the notifier's real identity, and never the label. */
+/** The parsed HTML marker — the notifier's whole identity, now that no label narrows anything. */
 export interface Marker {
   'workspace-file': string;
   'catalog-name': string;
@@ -94,7 +94,6 @@ export interface ExpoAdoptableModule {
   readonly ADOPTION_MIN_AGE_DAYS: number;
   readonly LIVENESS_MAX_AGE_MS: number;
   readonly REGISTRY_URL: string;
-  readonly PRODUCER_LABEL: string;
   readonly unquoteScalar: (raw: string) => string;
   readonly readCatalogPin: (options: {
     text: string;

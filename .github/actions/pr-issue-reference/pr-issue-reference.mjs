@@ -18,8 +18,11 @@
 //                                     of 8, because the closure workflow moves it to
 //                                     `Done` within a second and later phases read
 //                                     their preconditions from that plan
-//   `trivial` label                   the change has no tracked issue at all, mirroring
-//                                     dev-workflow.md's trivial-change escape
+//   `no-issue` label                  the change has no tracked issue at all, mirroring
+//                                     dev-workflow.md's trivial-change escape. The label
+//                                     was called `trivial` until the label set was
+//                                     consolidated; the name now says what it does rather
+//                                     than how big the change was
 //   `bot` label                       the pull request was authored by a machine —
 //                                     Renovate, Dependabot, release-please — none of which
 //                                     can name an issue, because none of them is doing
@@ -31,8 +34,8 @@
 //                                     would race this check's own `opened` run and paint
 //                                     the pull request red before turning it green
 //
-// WHY `bot` IS A SECOND LABEL AND NOT A SECOND USE OF `trivial`. The two say different
-// things and the difference is worth keeping legible: `trivial` is a human's judgement
+// WHY `bot` IS A SECOND LABEL AND NOT A SECOND USE OF `no-issue`. The two say different
+// things and the difference is worth keeping legible: `no-issue` is a human's judgement
 // that a change needed no issue, `bot` is a statement about who wrote the pull request.
 // Collapsing them would make "how much human-authored work is escaping the tracker?"
 // unanswerable — every dependency bump would be indistinguishable from a typo fix. It is
@@ -50,8 +53,8 @@
 // in a repository that exists, or has anything to do with the change: `Closes #999999`
 // against a number nobody ever issued passes. Nor can it know whether a pull request
 // *should* close its issue — that is a judgement. What it does assert is that the pull
-// request is TRACEABLE ON ITS FACE: it names something issue-shaped, or it declares itself
-// trivial. Read "the PR is traceable" as "a reviewer has a reference to follow", not as
+// request is TRACEABLE ON ITS FACE: it names something issue-shaped, or it declares that
+// it has no issue. Read "the PR is traceable" as "a reviewer has a reference to follow", not as
 // "a reviewer will land on a real issue" — the second is a review's job. `Refs` is
 // likewise not a loophole in the closing requirement; it is the honest spelling of
 // "traceable, not closing", and using it where `Closes` belongs is a review finding, not
@@ -78,8 +81,15 @@ import process from 'node:process';
 /** The check refused: no issue reference and no exempting label. */
 export const EXIT_REFUSED = 1;
 
-/** Exempts a pull request that has no tracked issue. */
-export const TRIVIAL_LABEL = 'trivial';
+/**
+ * Exempts a pull request that has no tracked issue.
+ *
+ * Declared in `packages/issues/issue-schema.yaml` with the role `pr-check-exempt`, the same
+ * role {@link BOT_LABEL} carries; `schema apply` is what creates it in each repository. It
+ * was named `trivial` until then, which described the change rather than the label's one
+ * use, and nothing accepts the old name — a pull request still wearing it is relabelled.
+ */
+export const NO_ISSUE_LABEL = 'no-issue';
 
 /**
  * Exempts a machine-authored pull request. Normally applied by the bot itself at creation,
@@ -88,7 +98,7 @@ export const TRIVIAL_LABEL = 'trivial';
  * the label and not its author — so misuse is caught in review, not here.
  * `portfolio/rules/work-tracking.md` §6 is the authority on both.
  *
- * Distinct from {@link TRIVIAL_LABEL} on purpose: the two record different facts and must
+ * Distinct from {@link NO_ISSUE_LABEL} on purpose: the two record different facts and must
  * stay countable apart.
  */
 export const BOT_LABEL = 'bot';
@@ -150,12 +160,12 @@ export function stripNonProse(body) {
 /**
  * Decide whether a pull request satisfies the reference requirement.
  *
- * A reference in the body outranks either label, and `bot` outranks `trivial`: a machine
- * cannot have made the trivial-change judgement `trivial` records, so when both are
- * present the machine authorship is the true reason the pull request is exempt.
+ * A reference in the body outranks either label, and `bot` outranks `no-issue`: a machine
+ * cannot have made the judgement `no-issue` records, so when both are present the machine
+ * authorship is the true reason the pull request is exempt.
  *
  * @param {{ body?: string, labels?: string[] }} pull
- * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'trivial'|'none', matches: string[] }}
+ * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'no-issue'|'none', matches: string[] }}
  */
 export function classify({ body, labels } = {}) {
   const applied = (Array.isArray(labels) ? labels : []).map((label) =>
@@ -173,14 +183,14 @@ export function classify({ body, labels } = {}) {
 
   if (applied.includes(BOT_LABEL)) return { ok: true, kind: 'bot', matches: [] };
 
-  if (applied.includes(TRIVIAL_LABEL)) return { ok: true, kind: 'trivial', matches: [] };
+  if (applied.includes(NO_ISSUE_LABEL)) return { ok: true, kind: 'no-issue', matches: [] };
 
   return { ok: false, kind: 'none', matches: [] };
 }
 
 /**
  * What the check prints. A refusal has to teach, or it gets routed around: it names all
- * three accepted forms and says outright that `trivial` is not the answer for a change
+ * three accepted forms and says outright that `no-issue` is not the answer for a change
  * that has an issue.
  *
  * @param {{ verdict: ReturnType<typeof classify>, baseRef: string, defaultBranch: string }} options
@@ -198,7 +208,7 @@ export function report({ verdict, baseRef, defaultBranch }) {
       '  Refs owner/repo#N             the issue must stay OPEN after this merge',
       '                                — say why in the body',
       '',
-      `Or label the pull request \`${TRIVIAL_LABEL}\` if the change genuinely has no tracked`,
+      `Or label the pull request \`${NO_ISSUE_LABEL}\` if the change genuinely has no tracked`,
       'issue. Never use that label to route around an issue that exists.',
       '',
       `The \`${BOT_LABEL}\` label also exempts, and it belongs to machine-authored pull`,
@@ -218,8 +228,8 @@ export function report({ verdict, baseRef, defaultBranch }) {
     ];
   }
 
-  if (verdict.kind === 'trivial') {
-    return [`Exempt: the pull request carries the \`${TRIVIAL_LABEL}\` label.`];
+  if (verdict.kind === 'no-issue') {
+    return [`Exempt: the pull request carries the \`${NO_ISSUE_LABEL}\` label.`];
   }
 
   const lines = [`Found ${verdict.kind === 'closes' ? 'a closing' : 'an'} issue reference:`];
