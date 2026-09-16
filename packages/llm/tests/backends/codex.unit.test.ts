@@ -419,6 +419,32 @@ describe('run() against the app-server protocol', () => {
     });
   });
 
+  it('reads Usage.model off thread/start’s own resolved model, not the requested args.model — gco-devkit#403', async () => {
+    const transport = new FakeTransport();
+    // The app-server's own resolved model can differ from what was requested
+    // (`ThreadStartResponse.model`, codex-cli 0.153.4) — a dated alias here,
+    // distinct from baseArgs()'s bare 'gpt-5.6-sol', proves usage.model comes
+    // from the response rather than merely echoing the request.
+    transport.responses.set('thread/start', {
+      thread: { id: 'thread-1' },
+      model: 'gpt-5.6-sol-2026-09-01',
+    });
+
+    const events: unknown[] = [];
+    const gen = run(baseArgs(), transport);
+    const collector = (async () => {
+      for await (const event of gen) events.push(event);
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    transport.emitNotification('turn/completed', { turn: { status: 'completed', error: null } });
+    await collector;
+
+    const done = events[events.length - 1] as { kind: string; usage: Record<string, unknown> };
+    expect(done.kind).toBe('done');
+    expect(done.usage['model']).toBe('gpt-5.6-sol-2026-09-01');
+  });
+
   it('ends with error, classified from codexErrorInfo, when the turn fails', async () => {
     const transport = new FakeTransport();
     transport.responses.set('thread/start', { thread: { id: 'thread-1' } });

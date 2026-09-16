@@ -7,9 +7,10 @@ import {
   buildOptions,
   type ClaudeSdk,
   type RawSdkMessage,
+  resultSizeMeta,
   run,
 } from '../../src/backends/claude.js';
-import type { PromptArgs, Tool } from '../../src/types.js';
+import type { PromptArgs, Tool, TurnEvent } from '../../src/types.js';
 
 function baseArgs(overrides: Partial<PromptArgs> = {}): PromptArgs {
   return {
@@ -263,6 +264,17 @@ describe('the in-process gco tool server', () => {
     ).toThrow(/exceeds Claude's documented per-tool ceiling of 500000 characters/);
   });
 
+  it('resultSizeMeta converts tokens to characters at 4 characters per token', () => {
+    expect(resultSizeMeta(100_000)).toEqual({ 'anthropic/maxResultSizeChars': 400_000 });
+  });
+
+  it('resultSizeMeta allows exactly the 500,000-character bound (125,000 tokens) and throws one token past it', () => {
+    expect(resultSizeMeta(125_000)).toEqual({ 'anthropic/maxResultSizeChars': 500_000 });
+    expect(() => resultSizeMeta(125_001)).toThrow(
+      /exceeds Claude's documented per-tool ceiling of 500000 characters/,
+    );
+  });
+
   it('throws for an unknown tool name', async () => {
     const options = buildOptions(baseArgs({ tooling: { tools: [echoTool] } }));
     const client = await connectClient(gcoServer(options));
@@ -432,7 +444,12 @@ describe('mapMessage (via run())', () => {
     expect(events).toEqual([{ kind: 'tool_result', name: 'unseen', result: 'x' }]);
   });
 
-  it('ends with done carrying normalised usage, cache writes counted as input', async () => {
+  it('ends with done carrying normalised usage, cache writes counted as input — model falls back to the result message when no init preceded it', async () => {
+    // No `system`/`init` message in this stream, so `state.model` is never
+    // set: `message.model` is the fallback `mapMessage`'s doc comment
+    // describes, kept in case a future SDK revision starts sending a model
+    // name on `result` too. The realistic shape — model from `init`, none on
+    // `result` — is the next test.
     const sdk = fakeSdk([
       {
         type: 'result',
@@ -463,6 +480,70 @@ describe('mapMessage (via run())', () => {
         },
       },
     ]);
+  });
+
+  it('reads Usage.model off the init event, matching the real SDK shape where the terminal result carries no model at all — gco-devkit#403', async () => {
+    const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
+      {
+        type: 'result',
+        subtype: 'success',
+        // Deliberately no `model` here — `SDKResultSuccess`/`SDKResultError`
+        // carry none (the bug gco-devkit#403 reported: `message.model ?? ''`
+        // on a message that never has one). If this regresses to reading
+        // `message.model` alone, `usage.model` goes back to `''`.
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.model).toBe('claude-opus-4-8');
+  });
+
+  it('reads Usage.usd off the result message’s total_cost_usd — gco-devkit#403', async () => {
+    const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
+      {
+        type: 'result',
+        subtype: 'success',
+        total_cost_usd: 0.0842,
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.usd).toBe(0.0842);
+  });
+
+  it('leaves Usage.usd unset when the result message carried no total_cost_usd', async () => {
+    const sdk = fakeSdk([
+      {
+        type: 'result',
+        subtype: 'success',
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.usd).toBeUndefined();
   });
 
   it('omits vendorUsage when the result message carried no usage block at all', async () => {
