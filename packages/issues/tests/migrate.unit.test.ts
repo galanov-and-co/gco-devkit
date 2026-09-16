@@ -103,18 +103,38 @@ const mutations = (calls: readonly Call[]): Call[] => calls.filter((call) => cal
 const context = (gh: ReturnType<typeof makeGh>['gh']) => createVerbContext({ gh, log: () => undefined });
 
 describe('the value copy (plan step 4.9)', () => {
-  it('batches 137 writes into three requests, each alias carrying its own write', async () => {
+  it('batches 137 writes into seven requests, each alias carrying its own write', async () => {
     const { gh, calls } = copyGh();
     const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
     expect(report.message).toEqual([]);
     expect(report.landed).toHaveLength(137);
+    expect(mutations(calls)).toHaveLength(7);
+    const sizes = mutations(calls).map((call) => [...call.query.matchAll(/setIssueFieldValue\(/g)].length);
+    // 137 = 6 * COPY_BATCH_SIZE (20) + 17.
+    expect(sizes).toEqual([
+      COPY_BATCH_SIZE,
+      COPY_BATCH_SIZE,
+      COPY_BATCH_SIZE,
+      COPY_BATCH_SIZE,
+      COPY_BATCH_SIZE,
+      COPY_BATCH_SIZE,
+      17,
+    ]);
+    // Aliases restart per request, so the reply is read against the batch that produced it.
+    expect(mutations(calls)[6]?.query).toContain('o0: setIssueFieldValue(');
+    expect(mutations(calls)[6]?.query).toContain('o16: setIssueFieldValue(');
+    expect(mutations(calls)[6]?.query).not.toContain('o17:');
+  });
+
+  // The default is the measured-safe size; an operator with a reason to depart from it should
+  // not have to edit source to do so, which is exactly the trap the 2026-09-16 run hit.
+  it('takes a `batchSize` override instead of the COPY_BATCH_SIZE default', async () => {
+    const { gh, calls } = copyGh();
+    const report = await copyValues({ pauseMs: 0, batchSize: 5, context: context(gh), writes: writes(12) });
+    expect(report.landed).toHaveLength(12);
     expect(mutations(calls)).toHaveLength(3);
     const sizes = mutations(calls).map((call) => [...call.query.matchAll(/setIssueFieldValue\(/g)].length);
-    expect(sizes).toEqual([COPY_BATCH_SIZE, COPY_BATCH_SIZE, 37]);
-    // Aliases restart per request, so the reply is read against the batch that produced it.
-    expect(mutations(calls)[2]?.query).toContain('o0: setIssueFieldValue(');
-    expect(mutations(calls)[2]?.query).toContain('o36: setIssueFieldValue(');
-    expect(mutations(calls)[2]?.query).not.toContain('o37:');
+    expect(sizes).toEqual([5, 5, 2]);
   });
 
   it('sends the writes it was given, in order, with their values', async () => {
@@ -128,25 +148,26 @@ describe('the value copy (plan step 4.9)', () => {
   // The record, not the run, is what step 4.10 and a retry are built on. A mid-batch abort
   // that says only "it failed" forces the operator to guess which of 137 writes landed.
   it('aborts mid-batch with a loud record of what landed, and sends no later batch', async () => {
-    const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o30' });
+    const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o10' });
     const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
     expect(mutations(calls)).toHaveLength(1);
-    expect(report.landed).toHaveLength(49);
-    expect(report.landed).toContain('gco-wiki#29: Priority = P1');
-    expect(report.landed).not.toContain('gco-wiki#30: Priority = P1');
-    expect(report.unattempted).toHaveLength(87);
+    // The first batch is 20 writes (COPY_BATCH_SIZE); one refusal leaves 19 landed.
+    expect(report.landed).toHaveLength(19);
+    expect(report.landed).toContain('gco-wiki#9: Priority = P1');
+    expect(report.landed).not.toContain('gco-wiki#10: Priority = P1');
+    expect(report.unattempted).toHaveLength(117);
     expect(report.message[0]).toContain('stopped in the batch starting at write 1 of 137');
-    expect(report.message.join('\n')).toContain('not landed: gco-wiki#30: Priority = P1');
-    expect(report.message.join('\n')).toContain('49 write(s) landed');
+    expect(report.message.join('\n')).toContain('not landed: gco-wiki#10: Priority = P1');
+    expect(report.message.join('\n')).toContain('19 write(s) landed');
   });
 
   it('stops in the FIRST batch that carries a refusal, however many later ones would repeat it', async () => {
     const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o5' });
     const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
-    // `o5` is refused in BOTH batches, but the first refusal ends the run.
+    // `o5` is refused in every batch it would appear in, but the first refusal ends the run.
     expect(mutations(calls)).toHaveLength(1);
-    expect(report.landed).toHaveLength(49);
-    expect(report.unattempted).toHaveLength(87);
+    expect(report.landed).toHaveLength(19);
+    expect(report.unattempted).toHaveLength(117);
   });
 
   // The batch reply is read by ALIAS. Replacing that with `Object.values(data)[index]` passes
@@ -199,19 +220,21 @@ describe('the value copy (plan step 4.9)', () => {
     let reading = 4_000;
     const { gh, calls } = copyGh({ remaining: () => (reading -= 1_800) });
     const report = await copyValues({ pauseMs: 0, floor: 1_000, context: context(gh), writes: writes(200) });
-    // Batch 1 sent; poll reads 2 200 (above the floor); batch 2 sent; poll reads 400; stop.
+    // Batch 1 (writes 1-20) sent; poll reads 2 200 (above the floor); batch 2 (writes 21-40)
+    // sent; poll reads 400 (below the floor); stop before batch 3.
     expect(mutations(calls)).toHaveLength(2);
     expect(report.pool).toEqual([2_200, 400]);
-    expect(report.landed).toHaveLength(100);
-    expect(report.unattempted).toHaveLength(100);
-    expect(report.message[0]).toContain('stopped before write 101 of 200');
+    expect(report.landed).toHaveLength(40);
+    expect(report.unattempted).toHaveLength(160);
+    expect(report.message[0]).toContain('stopped before write 41 of 200');
     expect(report.message.join('\n')).toContain('400 point(s) left, below the 1000-point floor');
   });
 
   it('polls once per batch boundary and not before the first batch', async () => {
     const { gh, calls } = copyGh();
     await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
-    expect(calls.filter((call) => call.query.includes('rateLimit'))).toHaveLength(2);
+    // 137 writes at COPY_BATCH_SIZE (20) is 7 batches, so 6 boundaries between them.
+    expect(calls.filter((call) => call.query.includes('rateLimit'))).toHaveLength(6);
     expect(calls[0]?.query.startsWith('mutation')).toBe(true);
   });
 
@@ -219,7 +242,8 @@ describe('the value copy (plan step 4.9)', () => {
     const { gh } = copyGh();
     const started = Date.now();
     await copyValues({ pauseMs: 30, context: context(gh), writes: writes(137) });
-    expect(Date.now() - started).toBeGreaterThanOrEqual(55);
+    // 7 batches means 6 pauses of 30ms; allow a little slack below the 180ms minimum.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(175);
   });
 
   it('treats a request that could not be read at all as a whole refused batch', async () => {
@@ -234,8 +258,9 @@ describe('the value copy (plan step 4.9)', () => {
     });
     expect(calls).toHaveLength(1);
     expect(report.landed).toEqual([]);
-    expect(report.unattempted).toHaveLength(10);
-    expect(report.message.join('\n')).toContain('50 did not');
+    // The first batch is 20 writes (COPY_BATCH_SIZE); an unreadable reply refuses all of them.
+    expect(report.unattempted).toHaveLength(40);
+    expect(report.message.join('\n')).toContain('20 did not');
   });
 });
 

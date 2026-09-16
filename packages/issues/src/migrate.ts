@@ -24,8 +24,18 @@ import { runGraphql } from './context.js';
 import { batchAlias } from './board.js';
 import { buildSetIssueFieldBatch, type IssueFieldWrite } from './mutations.js';
 
-/** Writes per request. `setIssueFieldValue` is a root mutation field; they execute serially. */
-export const COPY_BATCH_SIZE = 50;
+/**
+ * Writes per request. `setIssueFieldValue` is a root mutation field; they execute serially.
+ *
+ * Measured 2026-09-16, live: at 50, GitHub answered the first request with "Resource limits
+ * for this query exceeded" after executing 24 of the 50 writes — the copy stopped in that
+ * batch exactly as designed, read back the 24 that had landed, and left the other 1 295
+ * unsent. At 20, the retry sent all 1 295 remaining writes and every one landed and was read
+ * back (1 319 of 1 319 total, pool 4 769 → 4 692). 20 is the batch size this has been proven
+ * to run at; a caller who has separately measured a repository as tolerating more can pass a
+ * larger `batchSize` to `copyValues`, but the default stays at the measured-safe value.
+ */
+export const COPY_BATCH_SIZE = 20;
 
 /** One issue's value for one field, as the dump recorded it and as the store reports it. */
 export interface DumpRow {
@@ -60,7 +70,7 @@ export interface CopyReport {
 /** Below this many GraphQL points left, the copy stops between batches rather than starting one. */
 export const COPY_FLOOR_POINTS = 500;
 
-/** Milliseconds between batches. 27 back-to-back bursts of 50 root mutation fields is a shape nothing has run. */
+/** Milliseconds between batches. 66 back-to-back requests of 20 root mutation fields each is the shape the 2026-09-16 live run proved (1 319 writes); the pause stays because the pool is shared with PAT-backed CI jobs. */
 export const COPY_PAUSE_MS = 250;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,7 +92,8 @@ function intendedValue(write: CopyWrite): string {
 }
 
 /**
- * Copy values onto the issues, `COPY_BATCH_SIZE` per request, stopping at the first failure.
+ * Copy values onto the issues, `batchSize` per request (defaults to `COPY_BATCH_SIZE`), stopping
+ * at the first failure.
  *
  * Root mutation fields execute serially and a failure nulls only its own alias, so a batch's
  * reply says exactly which of its writes landed. A partial batch therefore still produces a
@@ -101,20 +112,23 @@ function intendedValue(write: CopyWrite): string {
  * still add up.
  *
  * Between batches it reads the shared pool and stops above `COPY_FLOOR_POINTS`, and pauses:
- * 27 back-to-back requests of 50 root mutation fields each is a shape nothing in this package
- * has run, and the pool is the one PAT-backed CI jobs draw on too.
+ * 66 back-to-back requests of 20 root mutation fields each is the shape measured live on
+ * 2026-09-16 (1 319 writes, all landed), and the pool is the one PAT-backed CI jobs draw on too.
  */
 export async function copyValues({
   context,
   writes,
   pauseMs = COPY_PAUSE_MS,
   floor = COPY_FLOOR_POINTS,
+  batchSize = COPY_BATCH_SIZE,
 }: {
   context: VerbContext;
   writes: readonly CopyWrite[];
   /** Overridden to 0 by tests; the live run uses the default. */
   pauseMs?: number;
   floor?: number;
+  /** Writes per request. Defaults to the measured-safe `COPY_BATCH_SIZE` (20); lower it here for a future run rather than editing source, per the 2026-09-16 finding that 50 exceeds GitHub's limit. */
+  batchSize?: number;
 }): Promise<CopyReport> {
   const landed: string[] = [];
   const pool: number[] = [];
@@ -135,7 +149,7 @@ export async function copyValues({
     };
   };
 
-  for (let start = 0; start < writes.length; start += COPY_BATCH_SIZE) {
+  for (let start = 0; start < writes.length; start += batchSize) {
     if (start > 0) {
       const remaining = await readPool(context);
       if (remaining !== null) pool.push(remaining);
@@ -148,7 +162,7 @@ export async function copyValues({
       if (pauseMs > 0) await sleep(pauseMs);
     }
 
-    const batch = writes.slice(start, start + COPY_BATCH_SIZE);
+    const batch = writes.slice(start, start + batchSize);
     const answered = await runGraphql({ context, query: buildSetIssueFieldBatch(batch) });
     // A refused mutation usually arrives as `ok: true` with the alias nulled; a request that
     // could not be read at all arrives as `ok: false` and every alias is treated as refused.
