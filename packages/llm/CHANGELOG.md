@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.0...llm-v0.1.1) (2026-09-16)
+
+
+### Bug Fixes
+
+* **llm:** grant the MCP servers the caller hands in ([#408](https://github.com/galanov-and-co/gco-devkit/issues/408)) ([31816e9](https://github.com/galanov-and-co/gco-devkit/commit/31816e925bc7a7088eebe3d19eacf9880d185577))
+
 ## [0.1.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.0...llm-v0.1.0) (2026-09-15)
 
 
