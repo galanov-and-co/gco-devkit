@@ -442,6 +442,15 @@ export async function* run(
   const queue = new EventQueue<TurnEvent>();
   const toolByName = new Map((args.tooling?.tools ?? []).map((tool) => [tool.name, tool]));
   let latestUsage: TokenUsageBreakdown | undefined;
+  // Codex's equivalent of Claude's `init`-carried model name
+  // (`backends/claude.ts`'s `ClaudeMapState.model`, gco-devkit#403):
+  // `ThreadStartResponse`/`ThreadResumeResponse.model` (module doc comment's
+  // protocol table; verified against codex-cli 0.153.4's generated types) is
+  // the app-server's own resolved model, confirmed after `thread/start` —
+  // not merely an echo of `args.model`, the caller's request. Falls back to
+  // `args.model` only if the turn ends before that response ever arrives
+  // (e.g. `thread/start` itself fails).
+  let resolvedModel = args.model;
   // Every call site that ends the turn (success, failure, a bare `error`
   // notification the app-server won't retry, or the transport closing
   // unexpectedly) goes through this so the queue is only ever finished once,
@@ -670,7 +679,7 @@ export async function* run(
       ...(latestUsage ? { vendorUsage: { ...latestUsage } } : {}),
       usage: normalise({
         provider: 'codex',
-        model: args.model,
+        model: resolvedModel,
         totalTokens: usage.totalTokens ?? 0,
         inputTokens: usage.inputTokens ?? 0,
         cachedInputTokens: usage.cachedInputTokens ?? 0,
@@ -747,6 +756,12 @@ export async function* run(
         vendorSessionId: threadResponse.thread.id,
         vendorInit: threadResponse,
       });
+      // Same response also carries `model: string` — the app-server's own
+      // resolved model, read here for `usage.model` on the eventual `done`
+      // event (see `resolvedModel`'s declaration above).
+      if (typeof threadResponse['model'] === 'string') {
+        resolvedModel = threadResponse['model'];
+      }
 
       await t.request('turn/start', {
         threadId: threadResponse.thread.id,

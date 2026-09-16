@@ -138,6 +138,49 @@ const CHARS_PER_TOKEN = 4;
 export const CLAUDE_MAX_RESULT_TOKENS = CLAUDE_MAX_RESULT_SIZE_CHARS / CHARS_PER_TOKEN;
 
 /**
+ * Turn a token budget into Claude's per-tool `_meta` fragment
+ * (`anthropic/maxResultSizeChars`) — the one place the four-characters-per-
+ * token conversion and the 500,000-character bound above are spent into the
+ * vendor's own wire shape (C7 of the wiki retrieval follow-up plan,
+ * `devkit/planning/20260828-wiki-context-retrieval/retrieval-quality-follow-up.md`:
+ * "the package exports one helper that turns a token count into the per-tool
+ * `_meta` fragment, and the server calls it instead of restating the
+ * conversion"). `buildToolServer` below and any external caller (the wiki
+ * server's `server.ts`, C6) both go through this function rather than each
+ * re-deriving `tokens * CHARS_PER_TOKEN`.
+ *
+ * **Throws, rather than clamps, above the bound** — the same choice
+ * `buildOptions` already made for the same input (`tooling.maxResultTokens`):
+ * a silently clamped value would set a cap lower than the one the caller
+ * believes it asked for, and the caller would have no way to notice short of
+ * measuring a truncated result. An error at the call that asked for too much
+ * is the cheaper failure — named and immediate, not discovered later as a
+ * spilled tool result.
+ *
+ * **Rejects a non-finite or negative `tokens`** (`NaN`, `Infinity`, `-1`, …)
+ * with a `RangeError` — this function is public now (exported from the
+ * package index), so a caller's own bad input can reach it directly, not
+ * only `buildOptions`'s already-validated `tooling.maxResultTokens`. A
+ * negative or non-finite value would otherwise reach `Math.ceil(tokens *
+ * CHARS_PER_TOKEN)` and produce a nonsensical `_meta` fragment silently
+ * (a negative or `NaN` `anthropic/maxResultSizeChars`) rather than fail at
+ * the call that produced it.
+ */
+export function resultSizeMeta(tokens: number): { 'anthropic/maxResultSizeChars': number } {
+  if (!Number.isFinite(tokens) || tokens < 0) {
+    throw new RangeError(
+      `resultSizeMeta(): tokens must be a finite, non-negative number, got ${tokens}`,
+    );
+  }
+  if (tokens > CLAUDE_MAX_RESULT_TOKENS) {
+    throw new Error(
+      `resultSizeMeta(): ${tokens} tokens exceeds Claude's documented per-tool ceiling of ${CLAUDE_MAX_RESULT_SIZE_CHARS} characters (${CLAUDE_MAX_RESULT_TOKENS} tokens at ${CHARS_PER_TOKEN} characters per token)`,
+    );
+  }
+  return { 'anthropic/maxResultSizeChars': Math.ceil(tokens * CHARS_PER_TOKEN) };
+}
+
+/**
  * The narrow slice of an `SDKMessage` this backend reads, named so field
  * access does not trip `noPropertyAccessFromIndexSignature` the way a bare
  * `Record<string, unknown>` would. Every field is optional because the real
@@ -158,6 +201,25 @@ export interface RawSdkMessage {
   error?: string;
   message?: { content?: unknown };
   model?: string;
+  /**
+   * `SDKResultSuccess.total_cost_usd` / `SDKResultError.total_cost_usd`
+   * (`@anthropic-ai/claude-agent-sdk/sdk.d.ts`) — a cumulative USD estimate
+   * for this `query()` call, present on every terminal `result` message
+   * (`gco-devkit#403`: `Usage.usd` was left unset because nothing read this
+   * field). "An estimate, not a billing statement" per the SDK's own doc
+   * comment; carried through verbatim, not recomputed.
+   */
+  total_cost_usd?: number;
+  /**
+   * `SDKResultSuccess.modelUsage` / `SDKResultError.modelUsage`
+   * (`@anthropic-ai/claude-agent-sdk/sdk.d.ts`, ~line 5364): per-model token
+   * totals for every model call made through the query pipeline — main loop,
+   * Task subagents, sidechains, compaction. The SDK's own doc comment:
+   * "Prefer modelUsage for token/cost accounting." Neither `result` subtype
+   * carries a top-level `model` field at all — this and the `init` message's
+   * `model` (below) are the only two places a model name exists on the wire.
+   */
+  modelUsage?: Record<string, unknown>;
   usage?: Record<string, number>;
   tools?: string[];
   mcp_servers?: { name: string; status: string }[];
@@ -211,15 +273,13 @@ function buildToolServer(
 ): { type: 'sdk'; name: string; instance: McpServer } {
   const server = new McpServer({ name: 'gco', version: '0.1.0' }, { capabilities: { tools: {} } });
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
-  // Four characters per token, the same conversion the corpus's own estimate
-  // uses. Probe (b) measured this raise working in bare mode up to 110,000
-  // estimated tokens, against a default cap between 12,000 and 15,000; it has
-  // to be declared in BOTH places — on the tool's listing entry and on each
-  // result — because the SDK reads it from whichever it has to hand.
-  const maxResultSizeChars =
-    maxResultTokens === undefined ? undefined : Math.ceil(maxResultTokens * CHARS_PER_TOKEN);
-  const sizeMeta =
-    maxResultSizeChars === undefined ? {} : { 'anthropic/maxResultSizeChars': maxResultSizeChars };
+  // `resultSizeMeta` is the one place this conversion happens (its own doc
+  // comment). Probe (b) measured this raise working in bare mode up to
+  // 110,000 estimated tokens, against a default cap between 12,000 and
+  // 15,000; it has to be declared in BOTH places — on the tool's listing
+  // entry and on each result — because the SDK reads it from whichever it
+  // has to hand.
+  const sizeMeta = maxResultTokens === undefined ? {} : resultSizeMeta(maxResultTokens);
 
   server.server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.map((tool) => ({
@@ -244,7 +304,7 @@ function buildToolServer(
       }
       const result = await tool.handler(request.params.arguments ?? {});
       const callResult = toCallToolResult(result);
-      return maxResultSizeChars === undefined ? callResult : { ...callResult, _meta: sizeMeta };
+      return maxResultTokens === undefined ? callResult : { ...callResult, _meta: sizeMeta };
     },
   );
 
@@ -270,10 +330,22 @@ function buildMcpServers(
 export function buildOptions(args: PromptArgs): Record<string, unknown> {
   const tooling = args.tooling ?? {};
   const builtin = tooling.builtin ?? true;
-  if (tooling.maxResultTokens !== undefined && tooling.maxResultTokens > CLAUDE_MAX_RESULT_TOKENS) {
-    throw new Error(
-      `prompt(): tooling.maxResultTokens ${tooling.maxResultTokens} exceeds Claude's documented per-tool ceiling of ${CLAUDE_MAX_RESULT_SIZE_CHARS} characters (${CLAUDE_MAX_RESULT_TOKENS} tokens at ${CHARS_PER_TOKEN} characters per token); a higher value sets anthropic/maxResultSizeChars past a limit the vendor does not honour`,
-    );
+  if (tooling.maxResultTokens !== undefined) {
+    // Narrowed to the bound specifically, rather than a blind try/catch
+    // around `resultSizeMeta` that relabelled *any* rejection as "exceeds the
+    // ceiling" — `resultSizeMeta` also rejects a non-finite or negative
+    // token count (its own doc comment) with a different, correct message,
+    // and that one must not be mislabelled here.
+    if (tooling.maxResultTokens > CLAUDE_MAX_RESULT_TOKENS) {
+      throw new Error(
+        `prompt(): tooling.maxResultTokens ${tooling.maxResultTokens} exceeds Claude's documented per-tool ceiling of ${CLAUDE_MAX_RESULT_SIZE_CHARS} characters (${CLAUDE_MAX_RESULT_TOKENS} tokens at ${CHARS_PER_TOKEN} characters per token); a higher value sets anthropic/maxResultSizeChars past a limit the vendor does not honour`,
+      );
+    }
+    // Any other rejection (NaN, negative, ...) is `resultSizeMeta`'s own to
+    // explain — called here, before any mcp server is built, so a caller
+    // that set an invalid cap fails at `prompt()` rather than at the first
+    // tool call, with `resultSizeMeta`'s own message surfacing unchanged.
+    resultSizeMeta(tooling.maxResultTokens);
   }
   const mcpServers = buildMcpServers(tooling.mcp, tooling.tools, tooling.maxResultTokens);
   const vendorOptions =
@@ -384,6 +456,40 @@ export interface ClaudeMapState {
   toolNames: Map<string, string>;
   /** The last granular vendor error code seen on an assistant message (`SDKAssistantMessageError`), used when the terminal `result` message reports the turn failed. */
   lastErrorCode?: string;
+  /**
+   * The model name off the `system`/`init` message (`SDKSystemMessage.model`,
+   * verified in `@anthropic-ai/claude-agent-sdk/sdk.d.ts`) — read here because
+   * neither `result` subtype carries a top-level `model` field at all
+   * (`gco-devkit#403`: "why the 2.13× has no money figure" traced
+   * `Usage.model` back to `message.model ?? ''` on a message that never has
+   * one). `init` normally arrives ahead of every other message of the turn
+   * (`SDKSystemMessage`'s own doc comment), so it is set well before the
+   * `result` message needs it. `resolveModel` below prefers the terminal
+   * message's own `modelUsage` over this when it names exactly one model —
+   * this field is the fallback, not the first choice.
+   */
+  model?: string;
+}
+
+/**
+ * The model name to report on `Usage.model` for one finished turn.
+ * `modelUsage`'s single key wins when the terminal `result` message names
+ * exactly one — it identifies the model that actually answered, which can
+ * differ from what `init` announced at session start after a refusal
+ * fallback (the SDK's own doc comment on `modelUsage`: "Prefer modelUsage for
+ * token/cost accounting"). Two or more keys (a Task subagent or sidechain
+ * ran a different model this turn) or zero make `modelUsage` ambiguous or
+ * empty, so `state.model` — the `init`-captured model — is the fallback.
+ * Neither `result` subtype carries a top-level `model` field on the wire at
+ * all (`RawSdkMessage.modelUsage`'s doc comment), so there is no third
+ * source to read.
+ */
+function resolveModel(message: RawSdkMessage, state: ClaudeMapState): string {
+  const modelUsageKeys = message.modelUsage ? Object.keys(message.modelUsage) : [];
+  if (modelUsageKeys.length === 1) {
+    return modelUsageKeys[0]!;
+  }
+  return state.model ?? '';
 }
 
 /**
@@ -408,6 +514,7 @@ export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Gene
   }
 
   if (type === 'system' && message.subtype === 'init' && message.session_id) {
+    if (message.model) state.model = message.model;
     const vendorInit = buildVendorInit(message);
     yield {
       kind: 'init',
@@ -450,20 +557,24 @@ export function* mapMessage(message: RawSdkMessage, state: ClaudeMapState): Gene
   if (type === 'result') {
     if (message.subtype === 'success') {
       const usage = message.usage ?? {};
+      const normalisedUsage = normalise({
+        provider: 'claude',
+        model: resolveModel(message, state),
+        input_tokens: usage['input_tokens'] ?? 0,
+        cache_creation_input_tokens: usage['cache_creation_input_tokens'] ?? 0,
+        cache_read_input_tokens: usage['cache_read_input_tokens'] ?? 0,
+        output_tokens: usage['output_tokens'] ?? 0,
+      });
       yield {
         kind: 'done',
         // The vendor's own numbers beside the normalised ones (`types.ts`) —
         // `normalise` is lossy by design, so a question about what a raw
         // field means cannot be answered from its result.
         ...(message.usage ? { vendorUsage: { ...message.usage } } : {}),
-        usage: normalise({
-          provider: 'claude',
-          model: message.model ?? '',
-          input_tokens: usage['input_tokens'] ?? 0,
-          cache_creation_input_tokens: usage['cache_creation_input_tokens'] ?? 0,
-          cache_read_input_tokens: usage['cache_read_input_tokens'] ?? 0,
-          output_tokens: usage['output_tokens'] ?? 0,
-        }),
+        usage:
+          message.total_cost_usd === undefined
+            ? normalisedUsage
+            : { ...normalisedUsage, usd: message.total_cost_usd },
       };
       return;
     }

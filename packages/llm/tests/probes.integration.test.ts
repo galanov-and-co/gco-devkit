@@ -812,7 +812,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
   });
 
   describe('probe (d) resume', () => {
-    it('claude: a resumed conversation still calls the re-passed tool', async () => {
+    it('claude: a resumed conversation still calls the re-passed tool, and both turns report a real model and a priced usd — gco-devkit#403', async () => {
       const args: PromptArgs = {
         provider: 'claude',
         model: claudeCell.model,
@@ -823,6 +823,8 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       const turn1 = await drain(args);
       const init = turn1.find((e): e is Extract<TurnEvent, { kind: 'init' }> => e.kind === 'init');
       expect(init).toBeDefined();
+      const done1 = turn1.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+      expect(done1).toBeDefined();
 
       const turn2 = await drain({
         ...args,
@@ -833,6 +835,8 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       const toolCalled = turn2.some(
         (e) => e.kind === 'tool_call' && normalizeToolName(e.name) === 'blob',
       );
+      const done2 = turn2.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+      expect(done2).toBeDefined();
 
       console.log(
         '[probe d][claude] turn2 called blob again:',
@@ -842,8 +846,30 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         'excerpt:',
         redact(textOf(turn2)),
       );
+      // The model name and dollar figure alone — never the reply text — same
+      // restraint as every other probe leg (module doc comment).
+      console.log(
+        '[probe d][claude] turn1 usage.model:',
+        done1?.usage.model,
+        'usage.usd:',
+        done1?.usage.usd,
+      );
+      console.log(
+        '[probe d][claude] turn2 (resumed) usage.model:',
+        done2?.usage.model,
+        'usage.usd:',
+        done2?.usage.usd,
+      );
       expect(lastEvent(turn2)?.kind).toBe('done');
       expect(toolCalled).toBe(true);
+      // gco-devkit#403's DoD: a non-empty model and a numeric, positive usd
+      // on BOTH turns — the second is the resume path, which settles whether
+      // a resumed query still emits an init/result pair this package can
+      // read a model and a cost off of.
+      expect(done1?.usage.model.length).toBeGreaterThan(0);
+      expect(done1?.usage.usd).toBeGreaterThan(0);
+      expect(done2?.usage.model.length).toBeGreaterThan(0);
+      expect(done2?.usage.usd).toBeGreaterThan(0);
     }, 240_000);
 
     it('codex: a resumed conversation still calls the re-passed tool', async () => {

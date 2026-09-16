@@ -69,6 +69,19 @@ function assertNever(value: never): never {
  * `usage.cached`.
  * `usd` is left unset here: Codex's price table belongs to the runtime's
  * `policy.yaml`, not this package (phase-1-llm-foundation.md step 6).
+ *
+ * **Documented absent, not overlooked** (gco-devkit#403, Phase 2 step 2.2):
+ * neither `thread/tokenUsage/updated` nor `turn/completed` — the two
+ * notifications this backend already listens on — carries a cost field;
+ * `TokenUsageBreakdown` (`backends/codex.ts`) has none. A per-turn USD figure
+ * does exist on the protocol, but behind a *separate* RPC this package never
+ * calls: `account/usage/read` (`GetAccountTokenUsageParams { threadId }` →
+ * `GetAccountTokenUsageResponse.threadUsage.estimatedUsageUsdMicros`, a
+ * `bigint | null` in micro-USD; verified against the protocol generated from
+ * codex-cli 0.153.4 via `codex app-server generate-ts --experimental`).
+ * Wiring it would add a second round trip after every turn for a value the
+ * response itself calls "estimated," which is outside this phase's scope —
+ * left as a residual rather than invented here.
  */
 export function normalise(raw: RawUsage): Usage {
   switch (raw.provider) {
