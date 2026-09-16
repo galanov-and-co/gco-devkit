@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v2.0.0...issues-v3.0.0) (2026-09-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **issues:** drop the Start date and Target date declarations ([#411](https://github.com/galanov-and-co/gco-devkit/issues/411))
+
+### Features
+
+* **issues:** add set --escalate and set --resolve ([#414](https://github.com/galanov-and-co/gco-devkit/issues/414)) ([577c897](https://github.com/galanov-and-co/gco-devkit/commit/577c897a9500bc09f4d44d29d397e2d6e37877e1))
+* **issues:** drop the Start date and Target date declarations ([#411](https://github.com/galanov-and-co/gco-devkit/issues/411)) ([362e926](https://github.com/galanov-and-co/gco-devkit/commit/362e926ce5c1dc4a733efd1077917a70a3155a0f))
+
 ## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v1.1.0...issues-v2.0.0) (2026-09-15)
 
 
