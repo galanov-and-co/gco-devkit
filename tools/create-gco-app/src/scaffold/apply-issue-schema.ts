@@ -8,11 +8,12 @@
  * `project` scope — the scope every creation in the plan needs — so a scaffold never
  * mutates the organization's shared vocabulary on a credential that was not meant for it.
  *
- * ── Failure is reported, never swallowed ─────────────────────────────────────
- * Every outcome other than success returns a line the `create` command prints. The line
- * always names the fallback: the daily verify job covers a repository created without this
- * step, and `issues schema apply` remains the fix. That fallback is what makes a dry-run
- * default safe — nothing is silently missing, it is merely red tomorrow.
+ * ── Every outcome is reported, and every one names the fallback ──────────────
+ * Each outcome returns one line the `create` command prints, and each names the fallback:
+ * the daily verify job covers a repository created without this step, and
+ * `issues schema apply` remains the fix. That fallback is what makes a dry-run default safe
+ * — nothing is silently missing, it is merely red tomorrow. SUCCESS NAMES IT TOO, because a
+ * clean `--apply` still leaves the new repository's labels uncreated; see the timing below.
  *
  * This never throws and never fails the scaffold. A project whose labels are not yet
  * created is a working project; a `create` that aborts after writing the tree is not.
@@ -136,7 +137,9 @@ export async function applyIssueSchema(
     applied,
     ok: true,
     message: applied
-      ? `issues schema apply --apply: the schema's labels and fields are in place.`
+      ? `issues schema apply --apply: the drift it could see is closed. THIS repository's ` +
+        `labels are not part of that — it does not exist on GitHub yet, so \`schema apply\` ` +
+        `cannot reach it. ${FALLBACK}`
       : `issues schema apply: dry run only — the \`gh\` login carries no \`${REQUIRED_SCOPE}\` ` +
         `scope, so nothing was written. ${FALLBACK}`,
   };
