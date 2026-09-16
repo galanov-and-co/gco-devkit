@@ -642,8 +642,8 @@ export function renderIssue({
       '(`portfolio/rules/work-tracking.md` §1). Its entire body is recomputed from the ' +
       'registry on every run, so anything written into it is overwritten — it carries no ' +
       '`Groomed` date, it is not on the project board, and it is never assigned. When you ' +
-      'decide to do the upgrade, capture it yourself with `pnpm work:capture` from ' +
-      '`gco-portfolio`; that issue is the tracked one.',
+      'decide to do the upgrade, capture it yourself with `pnpm issues:capture`; that ' +
+      'issue is the tracked one.',
     '',
     '## How to snooze it',
     '',
