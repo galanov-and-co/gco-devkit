@@ -219,15 +219,26 @@ measured dead: across eight probe turns against codex-cli 0.153.4 on a subscript
 `cacheWriteInputTokens` was `0` every time, including on a turn that plainly wrote cache — see
 `src/usage.ts` for what that does and does not settle.
 
-`model` and `usd` (gco-devkit#403): both vendors report the model name earlier in the stream than
-the terminal result — Claude's `system`/`init` message (`SDKSystemMessage.model`), Codex's
-`thread/start`/`thread/resume` response (`ThreadStartResponse.model`) — because the terminal message
-itself carries none on Claude and only echoes the request on Codex if read from `args` instead. Each
-backend now reads `model` off that earlier message rather than the result. `usd` is populated only on
-Claude, from the terminal `result` message's own `total_cost_usd` — an SDK-computed USD estimate,
-"not a billing statement" per its own doc comment, carried through verbatim. Codex's app-server
-reports no cost figure on the notifications this package already listens on
-(`thread/tokenUsage/updated`, `turn/completed`); a per-thread estimate does exist behind a separate
-`account/usage/read` RPC this package does not call (see `src/usage.ts`), so `usd` stays unset on
-Codex — documented absent rather than invented. Codex's price table otherwise belongs to the
-runtime's own `policy.yaml`, not this package.
+`model` and `usd` (gco-devkit#403): Claude's terminal `result` message carries no top-level `model`
+field on either subtype (`SDKResultSuccess`/`SDKResultError`) — the two places a model name exists at
+all are the earlier `system`/`init` message (`SDKSystemMessage.model`) and the terminal message's own
+`modelUsage`, a per-model token breakdown keyed by model name. The Claude backend prefers
+`modelUsage`'s key when it names exactly one model — it identifies the model that actually answered,
+which can differ from what `init` announced after a refusal fallback (the SDK's own guidance:
+"Prefer modelUsage for token/cost accounting") — falling back to the `init`-captured model when
+`modelUsage` names zero or more than one (a Task subagent or sidechain ran a different model that
+turn). Codex has no such ambiguity: its `thread/start`/`thread/resume` response
+(`ThreadStartResponse.model`) is the app-server's own resolved model, read instead of echoing the
+request back from `args`.
+
+`usd` is populated only on Claude, from the terminal `result` message's own `total_cost_usd` — an
+SDK-computed USD estimate, "not a billing statement" per its own doc comment, carried through
+verbatim. **The two figures use different denominators**: `usage` (and therefore `Usage.input`/
+`cached`/`output`) is main-agent-loop tokens only, while `total_cost_usd` covers the whole query
+pipeline — Task subagents, sidechains, and internal calls such as compaction — so dividing `usd` by
+`usage`'s token counts does not yield a meaningful $/token rate. Codex's app-server reports no cost
+figure on the notifications this package already listens on (`thread/tokenUsage/updated`,
+`turn/completed`); a per-thread estimate does exist behind a separate `account/usage/read` RPC this
+package does not call (see `src/usage.ts`), so `usd` stays unset on Codex — documented absent rather
+than invented. Codex's price table otherwise belongs to the runtime's own `policy.yaml`, not this
+package.

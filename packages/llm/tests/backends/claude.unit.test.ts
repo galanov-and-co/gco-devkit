@@ -264,6 +264,15 @@ describe('the in-process gco tool server', () => {
     ).toThrow(/exceeds Claude's documented per-tool ceiling of 500000 characters/);
   });
 
+  it('surfaces resultSizeMeta’s own RangeError for an invalid maxResultTokens, not mislabelled as exceeding the bound', () => {
+    expect(() =>
+      buildOptions(baseArgs({ tooling: { tools: [echoTool], maxResultTokens: -1 } })),
+    ).toThrow(RangeError);
+    expect(() =>
+      buildOptions(baseArgs({ tooling: { tools: [echoTool], maxResultTokens: -1 } })),
+    ).not.toThrow(/exceeds Claude's documented per-tool ceiling/);
+  });
+
   it('resultSizeMeta converts tokens to characters at 4 characters per token', () => {
     expect(resultSizeMeta(100_000)).toEqual({ 'anthropic/maxResultSizeChars': 400_000 });
   });
@@ -273,6 +282,16 @@ describe('the in-process gco tool server', () => {
     expect(() => resultSizeMeta(125_001)).toThrow(
       /exceeds Claude's documented per-tool ceiling of 500000 characters/,
     );
+  });
+
+  it('resultSizeMeta rejects NaN with a RangeError, not the bound-exceeded message', () => {
+    expect(() => resultSizeMeta(NaN)).toThrow(RangeError);
+    expect(() => resultSizeMeta(NaN)).toThrow(/finite, non-negative/);
+  });
+
+  it('resultSizeMeta rejects a negative token count with a RangeError, not the bound-exceeded message', () => {
+    expect(() => resultSizeMeta(-1)).toThrow(RangeError);
+    expect(() => resultSizeMeta(-1)).toThrow(/finite, non-negative/);
   });
 
   it('throws for an unknown tool name', async () => {
@@ -444,17 +463,12 @@ describe('mapMessage (via run())', () => {
     expect(events).toEqual([{ kind: 'tool_result', name: 'unseen', result: 'x' }]);
   });
 
-  it('ends with done carrying normalised usage, cache writes counted as input — model falls back to the result message when no init preceded it', async () => {
-    // No `system`/`init` message in this stream, so `state.model` is never
-    // set: `message.model` is the fallback `mapMessage`'s doc comment
-    // describes, kept in case a future SDK revision starts sending a model
-    // name on `result` too. The realistic shape — model from `init`, none on
-    // `result` — is the next test.
+  it('ends with done carrying normalised usage, cache writes counted as input', async () => {
     const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
       {
         type: 'result',
         subtype: 'success',
-        model: 'claude-opus-4-8',
         usage: {
           input_tokens: 10,
           cache_creation_input_tokens: 5,
@@ -465,21 +479,87 @@ describe('mapMessage (via run())', () => {
     ]);
     const events = [];
     for await (const event of run(baseArgs(), sdk)) events.push(event);
-    expect(events).toEqual([
+    expect(events[1]).toEqual({
+      kind: 'done',
+      usage: { input: 15, cached: 3, output: 20, model: 'claude-opus-4-8' },
+      // The vendor's own block beside the normalised one — `normalise` is
+      // lossy (input folds the cache write in and drops the cache read), so
+      // a question about a raw field is unanswerable without it.
+      vendorUsage: {
+        input_tokens: 10,
+        cache_creation_input_tokens: 5,
+        cache_read_input_tokens: 3,
+        output_tokens: 20,
+      },
+    });
+  });
+
+  it("prefers modelUsage's single key over the init-captured model when both are present — the SDK's own guidance for token/cost accounting, gco-devkit#403", async () => {
+    const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
       {
-        kind: 'done',
-        usage: { input: 15, cached: 3, output: 20, model: 'claude-opus-4-8' },
-        // The vendor's own block beside the normalised one — `normalise` is
-        // lossy (input folds the cache write in and drops the cache read), so
-        // a question about a raw field is unanswerable without it.
-        vendorUsage: {
+        type: 'result',
+        subtype: 'success',
+        // A different, dated model than init announced — the shape a
+        // refusal fallback produces. modelUsage's one key must win.
+        modelUsage: { 'claude-opus-4-8-20260901': { inputTokens: 10, outputTokens: 5 } },
+        usage: {
           input_tokens: 10,
-          cache_creation_input_tokens: 5,
-          cache_read_input_tokens: 3,
-          output_tokens: 20,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
         },
       },
     ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.model).toBe('claude-opus-4-8-20260901');
+  });
+
+  it('falls back to the init-captured model when modelUsage names zero models', async () => {
+    const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
+      {
+        type: 'result',
+        subtype: 'success',
+        modelUsage: {},
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.model).toBe('claude-opus-4-8');
+  });
+
+  it('falls back to the init-captured model when modelUsage names more than one (a subagent or sidechain ran a different model)', async () => {
+    const sdk = fakeSdk([
+      { type: 'system', subtype: 'init', session_id: 'abc', model: 'claude-opus-4-8' },
+      {
+        type: 'result',
+        subtype: 'success',
+        modelUsage: {
+          'claude-opus-4-8': { inputTokens: 10, outputTokens: 5 },
+          'claude-haiku-4-8': { inputTokens: 100, outputTokens: 1 },
+        },
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 5,
+        },
+      },
+    ]);
+    const events = [];
+    for await (const event of run(baseArgs(), sdk)) events.push(event);
+    const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done?.usage.model).toBe('claude-opus-4-8');
   });
 
   it('reads Usage.model off the init event, matching the real SDK shape where the terminal result carries no model at all — gco-devkit#403', async () => {
@@ -543,6 +623,7 @@ describe('mapMessage (via run())', () => {
     const events = [];
     for await (const event of run(baseArgs(), sdk)) events.push(event);
     const done = events.find((e): e is Extract<TurnEvent, { kind: 'done' }> => e.kind === 'done');
+    expect(done).toBeDefined();
     expect(done?.usage.usd).toBeUndefined();
   });
 
