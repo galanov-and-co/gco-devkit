@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { Resolver, selectField, snapshotFrom, type SnapshotField } from '../src/resolve.js';
-import { makeNode, PROJECT_FIELDS, RESOLVER_REPLY, run } from './helpers.js';
+import { installedVersion, Resolver, selectField, snapshotFrom, type SnapshotField } from '../src/resolve.js';
+import { makeNode, PROJECT_FIELDS, PROJECT_ID, RESOLVER_REPLY, run } from './helpers.js';
 
 const FIELDS = PROJECT_FIELDS as SnapshotField[];
 
@@ -105,6 +105,77 @@ describe('the resolver', () => {
   it('prints the valid set on a miss', () => {
     const picked = loaded().resolve({ field: 'Priority', value: 'Urgent' });
     expect(!picked.ok && picked.message.join('\n')).toContain('Valid: P0, P1, P2, P3');
+  });
+
+  it('gco-devkit#412: reports a stale client, naming its version, when a field declared as a project field has moved to an organization issue field', () => {
+    const resolver = new Resolver('galanov-and-co', 6);
+    resolver.absorb({
+      resolver: {
+        projectV2: { id: PROJECT_ID, fields: { nodes: [{ __typename: 'ProjectV2Field', id: 'PVTF_groomed', name: 'Groomed', dataType: 'DATE' }] } },
+        issueFields: {
+          nodes: [
+            {
+              __typename: 'IssueFieldSingleSelect',
+              id: 'IFSS_effort_org',
+              name: 'Effort',
+              dataType: 'SINGLE_SELECT',
+              options: [{ id: 'ifo_s', name: 'S' }],
+            },
+          ],
+        },
+        issueTypes: { nodes: [] },
+      },
+    });
+
+    const picked = resolver.resolve({ field: 'Effort', value: 'S' });
+    expect(picked.ok).toBe(false);
+    const text = !picked.ok ? picked.message.join('\n') : '';
+    // The message names the true cause (a location skew) rather than guessing between
+    // "not created yet" and "renamed", and names the installed client version so the reader
+    // knows what to update.
+    expect(text).toMatch(/does not resolve as a project field/i);
+    expect(text).toMatch(/exists as an organization issue field/i);
+    expect(text).toContain(installedVersion());
+    expect(text).not.toMatch(/has not been created yet/i);
+  });
+
+  it('gco-devkit#412: the same skew detection runs the other direction, project field found where an issue field was declared', () => {
+    const resolver = new Resolver('galanov-and-co', 6);
+    resolver.absorb({
+      resolver: {
+        projectV2: {
+          id: PROJECT_ID,
+          fields: {
+            nodes: [
+              {
+                __typename: 'ProjectV2SingleSelectField',
+                id: 'PVTSSF_effort',
+                name: 'Effort',
+                dataType: 'SINGLE_SELECT',
+                options: [{ id: 'opt_s', name: 'S' }],
+              },
+            ],
+          },
+        },
+        issueFields: { nodes: [] },
+        issueTypes: { nodes: [] },
+      },
+    });
+
+    const picked = resolver.resolveIssueField({ field: 'Effort', value: 'S' });
+    expect(picked.ok).toBe(false);
+    const text = !picked.ok ? picked.message.join('\n') : '';
+    expect(text).toMatch(/does not resolve as an organization issue field/i);
+    expect(text).toContain(installedVersion());
+    expect(text).not.toMatch(/was renamed/i);
+  });
+
+  it('gco-devkit#412: a field genuinely absent from both surfaces still gets the original either/or advice, without claiming those are ruled out', () => {
+    const resolver = loaded();
+    const missing = resolver.resolve({ field: 'Urgency', value: 'high' });
+    const text = !missing.ok ? missing.message.join('\n') : '';
+    expect(text).toMatch(/has not been created yet/i);
+    expect(text).not.toContain(installedVersion());
   });
 
   it('resolves an issue type by name, and refuses one the organisation lacks with the valid set', () => {

@@ -24,7 +24,29 @@
 //   into the wrong vocabulary — so it is resolved by the option it is asked for, and a name
 //   two fields could both serve is refused rather than guessed at.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { graphqlString } from './gh.js';
+
+/** This package's own `package.json`, resolved relative to the running module — mirrors
+ * `SCHEMA_PATH` in `schema/load.ts`: the installed copy, not the checkout, is what a version
+ * skew message needs to name. */
+const PACKAGE_JSON_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
+
+let cachedVersion: string | null = null;
+
+/** The installed `@galanov-and-co/issues` version, read once and cached. */
+export function installedVersion(): string {
+  if (cachedVersion !== null) return cachedVersion;
+  try {
+    const parsed = JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8')) as { version?: unknown };
+    cachedVersion = typeof parsed.version === 'string' ? parsed.version : 'unknown';
+  } catch {
+    cachedVersion = 'unknown';
+  }
+  return cachedVersion;
+}
 
 export interface SnapshotField {
   id: string;
@@ -167,6 +189,38 @@ export function selectField({
   };
 }
 
+/**
+ * A resolution miss caused by a client whose schema declares the wrong LOCATION for a field
+ * the store still has, just on the other surface — gco-devkit#412. `set` used to report this
+ * as a plain `no-field` miss ("has not been created yet, or was renamed"), and both halves of
+ * that guess were wrong: the field exists, on the surface this client didn't look at, because
+ * this client's schema is older than the store's. Callers check this BEFORE falling back to
+ * `missAdvice`/`issueFieldMissAdvice`, so those two only ever fire once this has come back
+ * `null` — i.e. once the field is confirmed absent from BOTH surfaces, not just the one asked.
+ */
+function versionSkewMessage({
+  field,
+  declaredAs,
+  actualAs,
+  otherSurface,
+}: {
+  field: string;
+  declaredAs: 'project field' | 'organization issue field';
+  actualAs: 'project field' | 'organization issue field';
+  otherSurface: readonly SnapshotField[];
+}): string[] | null {
+  if (!otherSurface.some((candidate) => candidate.name === field)) return null;
+  const article = (noun: string): string => (/^[aeiou]/i.test(noun) ? 'an' : 'a');
+  return [
+    `issues: \`${field}\` does not resolve as ${article(declaredAs)} ${declaredAs} — it exists ` +
+      `as ${article(actualAs)} ${actualAs} instead.`,
+    `  The installed @galanov-and-co/issues client (${installedVersion()}) is older than the ` +
+      `store: the store carries \`${field}\` as ${article(actualAs)} ${actualAs}, and this ` +
+      `client's schema still declares it as ${article(declaredAs)} ${declaredAs}. Update the ` +
+      'installed package.',
+  ];
+}
+
 /** What to do about a resolution miss, which is not the same advice in every case. */
 function missAdvice({ field, reason }: { field: string; reason: string }): string {
   if (reason === 'ambiguous') {
@@ -177,8 +231,9 @@ function missAdvice({ field, reason }: { field: string; reason: string }): strin
   }
   if (reason === 'no-field') {
     return (
-      `  The project carries no \`${field}\` field. Either the project schema has not been ` +
-      'created yet, or the field was renamed.'
+      `  The project carries no \`${field}\` field, and it is not an organization issue field ` +
+      'either, so this is not a stale-client location skew. Either the project schema has not ' +
+      'been created yet, the field was renamed, or it was never declared at all.'
     );
   }
   return (
@@ -202,8 +257,9 @@ function issueFieldMissAdvice({
   }
   if (reason === 'no-field') {
     return (
-      `  The organization ${owner} carries no \`${field}\` issue field. Create it from the ` +
-      'schema with `issues schema apply --apply`, which is additive.'
+      `  The organization ${owner} carries no \`${field}\` issue field, and the project carries ` +
+      'no field of that name either, so this is not a stale-client location skew. Create it ' +
+      'from the schema with `issues schema apply --apply`, which is additive.'
     );
   }
   return (
@@ -266,6 +322,16 @@ export class Resolver {
     const picked = selectField({ fields: this.snapshot.fields, field, value });
     if (picked.ok) return { ...picked, projectId: this.snapshot.projectId };
 
+    if (picked.reason === 'no-field') {
+      const skew = versionSkewMessage({
+        field,
+        declaredAs: 'project field',
+        actualAs: 'organization issue field',
+        otherSurface: this.snapshot.issueFields,
+      });
+      if (skew !== null) return { ok: false, message: skew };
+    }
+
     const subject = value === undefined ? `field \`${field}\`` : `\`${field}=${value}\``;
     return {
       ok: false,
@@ -294,6 +360,16 @@ export class Resolver {
     if (this.snapshot === null) return { ok: false, message: this.unreadable() };
     const picked = selectField({ fields: this.snapshot.issueFields, field, value });
     if (picked.ok) return picked;
+
+    if (picked.reason === 'no-field') {
+      const skew = versionSkewMessage({
+        field,
+        declaredAs: 'organization issue field',
+        actualAs: 'project field',
+        otherSurface: this.snapshot.fields,
+      });
+      if (skew !== null) return { ok: false, message: skew };
+    }
 
     const subject = value === undefined ? `field \`${field}\`` : `\`${field}=${value}\``;
     return {
