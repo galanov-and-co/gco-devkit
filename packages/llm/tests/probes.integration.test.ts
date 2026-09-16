@@ -421,20 +421,28 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     expect(initTools).toEqual(['mcp__gco__blob']);
     expect(initMcpServers).toHaveLength(1);
     expect(initMcpServers[0]?.name).toBe('gco');
-    // `plugins` is empty, asserted. `skills` is *not* asserted empty here,
-    // on empirical evidence from running this probe: `vendorInit.skills`
-    // came back non-empty (the machine's own globally-installed plugin
-    // skills — code-review, deep-research, ... — the same ones this
-    // session's own environment lists), even with `settingSources: []`,
-    // `strictMcpConfig: true` and `settings.disableClaudeAiConnectors: true`
-    // all set. None of those three close a skills-specific channel — the
-    // SDK's `Options.plugins`/bundled-skills toggles (`sdk.d.ts`) look like
-    // the closer, but wiring one in is untested and out of this fix's scope
-    // (M1/M2, the two defects this change set targets). Documented residual,
-    // recorded rather than silently asserted false.
+    // `plugins` is empty, asserted. `skills` is deliberately NOT asserted
+    // empty — and, contrary to what this comment used to claim, that is not a
+    // hole in bare mode.
+    //
+    // `vendorInit.skills` comes back non-empty (the machine's own globally
+    // installed plugin skills). It is an INVENTORY of what the CLI discovered
+    // on disk, not a capability in this session. The SDK's own doc for
+    // `Options.skills` settles it: unlisted skills are "hidden from the
+    // model's listing and rejected by the Skill tool, but their files remain
+    // on disk and are reachable via Read/Bash". In bare mode there is no
+    // Read, no Bash and no Skill tool — `initTools` above is asserted to be
+    // exactly the one handed tool — so none of them is reachable by any
+    // route.
+    //
+    // Measured 2026-09-16 rather than argued: a bare session asked to
+    // enumerate its own surface answered `SKILLS: NONE`, and passing
+    // `vendorOptions.claude.skills = []` changed neither that answer nor the
+    // inventory count, because there was nothing in context to filter. The
+    // guarantee that matters is the three assertions above, not this count.
     expect(initPlugins).toEqual([]);
     console.log(
-      '[probe a][claude] KNOWN RESIDUAL, not asserted: vendorInit.skills is non-empty in bare mode (count above) — settingSources/strictMcpConfig/disableClaudeAiConnectors do not close this channel; see comment above this log line',
+      '[probe a][claude] vendorInit.skills is an on-disk inventory, not session capability — the tools/mcp_servers/plugins assertions above are the bare-mode guarantee; see comment above this log line',
     );
     // `alwaysLoad` (every handed tool's schema visible on turn one) is
     // asserted structurally by claude.unit.test.ts's "lists the handed tool
@@ -554,9 +562,42 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       '[probe a][codex] KNOWN RESIDUAL, not asserted: toolsOk/mcpOk read false — Codex bare mode does not suppress the account-level built-in toolset or MCP app connectors, only sandbox/ephemeral',
     );
 
+    // WHAT WAS TRIED, so the next reader does not re-derive it (2026-09-16).
+    //
+    // The binary's own generated types name two candidate switches:
+    // `v2/Config.ts` carries `apps: AppsConfig` — whose `_default.enabled` is
+    // a boolean — and `tools: ToolsV2`, which turns out to expose only
+    // `web_search`. Passing `vendorOptions.codex.config.apps._default.enabled
+    // = false` through `buildThreadParams` (which does forward it — the merge
+    // at the bottom of that function puts `vendorConfig` into `config`)
+    // changed NOTHING: the account connector was still enumerated by the
+    // model on the very next turn.
+    //
+    // That negative result is hard to interpret and the reason this is a
+    // characterisation, not a fix: `ThreadStartParams.config` is an untyped
+    // `{ [key: string]: JsonValue }` bag, and this binary accepts unknown
+    // config keys silently (proven separately with `-c zzz_unknown=1`), so a
+    // WRONG key and an INEFFECTIVE key are indistinguishable from the
+    // outside. Closing this needs the app-server's real suppression path, and
+    // the untried lead is `ThreadStartParams.permissions` (a named profile
+    // id, documented as not combinable with `sandbox`, which this backend
+    // currently sets) rather than another guess at a `config` key.
+    //
+    // What bounds the exposure meanwhile is the fence, not bare mode: the
+    // model can SEE this surface but `sandbox: 'read-only'` plus the
+    // programmatic deny handlers (network and filesystem denied at turn
+    // scope, elicitation accepted only for a server this package itself
+    // handed over) deny the calls. Visibility costs context and can mislead
+    // the model; it is not an open door.
     expect(done?.kind).toBe('done');
     expect(newFiles).toHaveLength(0);
     expect(verdict['hooksOk']).toBe(true);
+    // `toolsOk`/`mcpOk` stay unasserted on purpose. They are derived from the
+    // model's own self-report, which varies turn to turn (two runs minutes
+    // apart enumerated different subsets of the same account surface), so
+    // asserting either value would pin noise. The half of bare mode that does
+    // hold on Codex — the handed tool being reachable at all — is asserted
+    // deterministically by probe (c), which calls it.
   }, 240_000);
 
   describe('probe (b) tool-result ceiling', () => {
