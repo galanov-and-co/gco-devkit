@@ -137,6 +137,10 @@ describe('the resolver', () => {
     expect(text).toMatch(/exists as an organization issue field/i);
     expect(text).toContain(installedVersion());
     expect(text).not.toMatch(/has not been created yet/i);
+    // This direction — the store has the field, this client's schema hasn't caught up — is a
+    // client that is OLDER than the store. The fix is a package update.
+    expect(text).toMatch(/is older than the store/i);
+    expect(text).toMatch(/update the installed package/i);
   });
 
   it('gco-devkit#412: the same skew detection runs the other direction, project field found where an issue field was declared', () => {
@@ -168,6 +172,12 @@ describe('the resolver', () => {
     expect(text).toMatch(/does not resolve as an organization issue field/i);
     expect(text).toContain(installedVersion());
     expect(text).not.toMatch(/was renamed/i);
+    // This direction — the client's schema expects a migration the store hasn't received yet —
+    // is a client that is NEWER than the store. Naming "update the package" here would be
+    // backwards, so the remedy is `schema apply`, not a package bump.
+    expect(text).toMatch(/is newer than the store/i);
+    expect(text).toMatch(/issues schema apply --apply/i);
+    expect(text).not.toMatch(/update the installed package/i);
   });
 
   it('gco-devkit#412: a field genuinely absent from both surfaces still gets the original either/or advice, without claiming those are ruled out', () => {
@@ -175,6 +185,16 @@ describe('the resolver', () => {
     const missing = resolver.resolve({ field: 'Urgency', value: 'high' });
     const text = !missing.ok ? missing.message.join('\n') : '';
     expect(text).toMatch(/has not been created yet/i);
+    expect(text).toMatch(/not a stale-client location skew/i);
+    expect(text).not.toContain(installedVersion());
+  });
+
+  it('gco-devkit#412: the issue-field side of the genuine-absence case gives its own advice, not a skew claim', () => {
+    const resolver = loaded();
+    const missing = resolver.resolveIssueField({ field: 'Urgency', value: 'high' });
+    const text = !missing.ok ? missing.message.join('\n') : '';
+    expect(text).toMatch(/carries no `Urgency` issue field/i);
+    expect(text).toMatch(/not a stale-client location skew/i);
     expect(text).not.toContain(installedVersion());
   });
 

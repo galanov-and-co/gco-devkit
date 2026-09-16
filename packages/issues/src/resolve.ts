@@ -193,31 +193,43 @@ export function selectField({
  * A resolution miss caused by a client whose schema declares the wrong LOCATION for a field
  * the store still has, just on the other surface — gco-devkit#412. `set` used to report this
  * as a plain `no-field` miss ("has not been created yet, or was renamed"), and both halves of
- * that guess were wrong: the field exists, on the surface this client didn't look at, because
- * this client's schema is older than the store's. Callers check this BEFORE falling back to
- * `missAdvice`/`issueFieldMissAdvice`, so those two only ever fire once this has come back
- * `null` — i.e. once the field is confirmed absent from BOTH surfaces, not just the one asked.
+ * that guess were wrong: the field exists, on the surface this client didn't look at. Callers
+ * check this BEFORE falling back to `missAdvice`/`issueFieldMissAdvice`, so those two only ever
+ * fire once this has come back `null` — i.e. once the field is confirmed absent from BOTH
+ * surfaces, not just the one asked.
+ *
+ * THE TWO DIRECTIONS ARE NOT THE SAME SKEW. A project-field lookup that finds the field as an
+ * organization issue field instead means the STORE has already migrated it and this client's
+ * schema has not caught up — the client is older, and the fix is to update the package. An
+ * issue-field lookup that finds the field as a project field instead means this client's
+ * schema already expects a migration the store hasn't been given yet — the client is newer,
+ * and the fix is `issues schema apply --apply`, which creates the organization issue field
+ * additively. Naming "update the package" in the second case would send a reader to bump a
+ * dependency that is already ahead of the store.
  */
 function versionSkewMessage({
   field,
   declaredAs,
   actualAs,
   otherSurface,
+  remedy,
 }: {
   field: string;
   declaredAs: 'project field' | 'organization issue field';
   actualAs: 'project field' | 'organization issue field';
   otherSurface: readonly SnapshotField[];
+  /** What to do about it — direction-specific; see the function doc. */
+  remedy: { relation: 'older' | 'newer'; action: string };
 }): string[] | null {
   if (!otherSurface.some((candidate) => candidate.name === field)) return null;
   const article = (noun: string): string => (/^[aeiou]/i.test(noun) ? 'an' : 'a');
   return [
     `issues: \`${field}\` does not resolve as ${article(declaredAs)} ${declaredAs} — it exists ` +
       `as ${article(actualAs)} ${actualAs} instead.`,
-    `  The installed @galanov-and-co/issues client (${installedVersion()}) is older than the ` +
-      `store: the store carries \`${field}\` as ${article(actualAs)} ${actualAs}, and this ` +
-      `client's schema still declares it as ${article(declaredAs)} ${declaredAs}. Update the ` +
-      'installed package.',
+    `  The installed @galanov-and-co/issues client (${installedVersion()}) is ${remedy.relation} ` +
+      `than the store: the store carries \`${field}\` as ${article(actualAs)} ${actualAs}, and ` +
+      `this client's schema still declares it as ${article(declaredAs)} ${declaredAs}. ` +
+      remedy.action,
   ];
 }
 
@@ -328,6 +340,7 @@ export class Resolver {
         declaredAs: 'project field',
         actualAs: 'organization issue field',
         otherSurface: this.snapshot.issueFields,
+        remedy: { relation: 'older', action: 'Update the installed package.' },
       });
       if (skew !== null) return { ok: false, message: skew };
     }
@@ -367,6 +380,10 @@ export class Resolver {
         declaredAs: 'organization issue field',
         actualAs: 'project field',
         otherSurface: this.snapshot.fields,
+        remedy: {
+          relation: 'newer',
+          action: 'Run `issues schema apply --apply` to create it — additive, and does not touch the project field.',
+        },
       });
       if (skew !== null) return { ok: false, message: skew };
     }
