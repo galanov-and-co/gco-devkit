@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.1...llm-v0.2.0) (2026-09-16)
+
+
+### Features
+
+* **llm:** export resultSizeMeta and fill Usage.model/usd on the Claude backend ([#439](https://github.com/galanov-and-co/gco-devkit/issues/439)) ([f0b60c0](https://github.com/galanov-and-co/gco-devkit/commit/f0b60c0150dd6bd556303319d3c4f7fe212423fc))
+
 ## [0.1.1](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.0...llm-v0.1.1) (2026-09-16)
 
 
