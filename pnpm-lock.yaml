@@ -275,7 +275,7 @@ importers:
         version: 10.1.8(eslint@10.3.0(jiti@2.7.0))
       eslint-plugin-import:
         specifier: ^2.32.0
-        version: 2.32.0(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))
+        version: 2.32.0(eslint@10.3.0(jiti@2.7.0))
       eslint-plugin-promise:
         specifier: ^7.3.0
         version: 7.3.0(eslint@10.3.0(jiti@2.7.0))
@@ -407,6 +407,9 @@ importers:
       '@galanov-and-co/eslint-rules':
         specifier: workspace:*
         version: link:../../packages/eslint-rules
+      '@galanov-and-co/issues':
+        specifier: workspace:*
+        version: link:../../packages/issues
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../../packages/vitest-no-skips
@@ -421,7 +424,7 @@ importers:
         version: 10.1.8(eslint@10.3.0(jiti@2.7.0))
       eslint-plugin-import:
         specifier: ^2.32.0
-        version: 2.32.0(eslint@10.3.0(jiti@2.7.0))
+        version: 2.32.0(@typescript-eslint/parser@8.59.2(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.3.0(jiti@2.7.0))
       eslint-plugin-promise:
         specifier: ^7.3.0
         version: 7.3.0(eslint@10.3.0(jiti@2.7.0))
@@ -7460,7 +7463,7 @@ snapshots:
       magicast: 0.5.2
       obug: 2.1.1
       tinyrainbow: 3.1.0
-      vitest: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
+      vitest: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.8.4))
     transitivePeerDependencies:
       - supports-color
 

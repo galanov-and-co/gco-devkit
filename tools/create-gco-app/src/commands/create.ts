@@ -210,6 +210,14 @@ export function registerCreate(program: Command): void {
           p.log.warn(unboundNotice.join('\n'));
         }
 
+        // Step 7.6: the work-tracking schema for the new repository. Printed
+        // AFTER the spinner stops — a failure here is reported, never swallowed,
+        // and its message always names the daily-verify fallback.
+        if (result.issueSchema !== undefined) {
+          if (result.issueSchema.ok) p.log.info(result.issueSchema.message);
+          else p.log.warn(result.issueSchema.message);
+        }
+
         p.outro(`Done! Run: cd ${projectName}`);
       } catch (err) {
         spinner.stop('Failed');

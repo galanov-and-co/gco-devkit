@@ -12,6 +12,8 @@
  * 7. Render GitHub workflows from templates/.github/workflows/
  * 8. pnpm install (if options.install)
  * 9. git init + initial commit (if options.git)
+ * 10. `issues schema apply` for the new repository (if options.git) — dry run
+ *     unless the invoking `gh` login carries the scope; reported, never thrown
  */
 
 import {
@@ -46,6 +48,8 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
+import { applyIssueSchema } from './scaffold/apply-issue-schema.js';
+import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
 import { getDependencySources } from './dependencies/sources.js';
 
@@ -419,6 +423,17 @@ export interface CreateProjectResult {
    * `create` CLI prints a discoverability notice for these.
    */
   unboundComponents: AmbiguouslyUnboundComponent[];
+  /**
+   * What `issues schema apply` did for the new repository, or `undefined` when
+   * the scaffold did not become a repository (`--no-git`).
+   *
+   * RETURNED rather than printed here, for the same reason `unboundComponents`
+   * is: the whole of `createProject` runs inside the CLI's spinner, which
+   * redraws over anything written to stdout while it spins. A line the operator
+   * cannot read is a line that was swallowed, which is precisely what this step
+   * must not do.
+   */
+  issueSchema?: ApplyIssueSchemaResult;
 }
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
@@ -597,5 +612,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     await runGitInit(targetDir);
   }
 
-  return { unboundComponents };
+  // 12. Close the work-tracking schema for the new repository — dry run unless the
+  // invoking `gh` login carries the scope. Tied to `git` because that is the step that
+  // makes the tree a repository at all; a `--no-git` scaffold is a throwaway or a tree
+  // about to be moved into an existing checkout, and neither is a new repository.
+  // Reported, never thrown: see `applyIssueSchema`.
+  const issueSchema = git
+    ? await applyIssueSchema({ projectRoot: targetDir })
+    : undefined;
+
+  return { unboundComponents, ...(issueSchema === undefined ? {} : { issueSchema }) };
 }
