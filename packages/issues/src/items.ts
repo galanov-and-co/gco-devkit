@@ -9,6 +9,7 @@ import {
   buildScanQuery,
   findItem,
   itemLabel,
+  labelAlias,
   normaliseProjectItem,
   readItemField,
   RATIONALE_BATCH_SIZE,
@@ -33,6 +34,7 @@ import {
 import { EXIT_OK, type ExitCode } from './gh.js';
 import {
   buildAddCommentMutation,
+  buildAddLabelMutation,
   buildRemoveLabelMutation,
   buildSetFieldMutation,
   buildSetIssueFieldMutation,
@@ -57,17 +59,37 @@ export type ItemRefusalReason =
 export interface ItemFound {
   ok: true;
   item: FlatItem;
-  /** The issue's node id — what a comment, a close or a label removal addresses. */
+  /** The issue's node id — what a comment, a close or a label write addresses. */
   issueId: string;
-  /** The triage label's node id in that repository; `null` when the repository has none. */
-  triageLabelId: string | null;
+  /**
+   * Each label the caller NAMED, mapped to its node id in that repository — `null` when the
+   * repository carries no such label. Empty when the caller named none.
+   */
+  labelIds: Record<string, string | null>;
+  /** The label names the ISSUE carries; empty when the caller named no label, so read it only then. */
+  issueLabels: string[];
 }
 
 interface ItemReply {
-  repository?: {
-    label?: { id?: string } | null;
-    issue?: { id?: string; projectItems?: { nodes?: Array<ItemNode | null> | null } | null } | null;
-  } | null;
+  repository?:
+    | ({
+        issue?: {
+          id?: string;
+          labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
+          projectItems?: { nodes?: Array<ItemNode | null> | null } | null;
+        } | null;
+      } & Record<string, unknown>)
+    | null;
+}
+
+/** One requested label's node id in the issue's repository, or `null` when there is none. */
+export function labelId(located: ItemFound, name: string): string | null {
+  return located.labelIds[name] ?? null;
+}
+
+/** Does the located ISSUE carry this label? Meaningful only for a label the read named. */
+export function carriesLabel(located: ItemFound, name: string): boolean {
+  return located.issueLabels.includes(name);
 }
 
 /**
@@ -128,11 +150,12 @@ export function boardMembership({
 export async function fetchProjectItem({
   context,
   issue,
-  withTriageLabel = false,
+  labels = [],
 }: {
   context: VerbContext;
   issue: IssueRef;
-  withTriageLabel?: boolean;
+  /** The labels this run may write, by display name — see `buildItemQuery`. */
+  labels?: readonly string[];
 }): Promise<ItemFound | Refusal | Failure> {
   const answered = await runGraphql({
     context,
@@ -140,7 +163,7 @@ export async function fetchProjectItem({
       owner: issue.owner,
       repo: issue.repo,
       number: issue.number,
-      ...(withTriageLabel ? { label: triageLabel(context.schema) } : {}),
+      labels,
       extra: context.resolver.selection(),
     }),
   });
@@ -195,11 +218,17 @@ export async function fetchProjectItem({
   if (!membership.ok) {
     return typeof node.id === 'string' ? { ...membership, issueId: node.id } : membership;
   }
+  const labelIds: Record<string, string | null> = {};
+  for (const [index, name] of labels.entries()) {
+    const found = (repository as Record<string, unknown>)[labelAlias(index)] as { id?: unknown } | null | undefined;
+    labelIds[name] = typeof found?.id === 'string' ? found.id : null;
+  }
   return {
     ok: true,
     item: membership.item,
     issueId: String(node.id ?? ''),
-    triageLabelId: typeof repository.label?.id === 'string' ? repository.label.id : null,
+    labelIds,
+    issueLabels: (node.labels?.nodes ?? []).flatMap((label) => (typeof label?.name === 'string' ? [label.name] : [])),
   };
 }
 
@@ -299,14 +328,15 @@ export async function requireItem({
   context,
   issue,
   item,
-  withTriageLabel = false,
+  labels = [],
 }: {
   context: VerbContext;
   issue: IssueRef;
   item: readonly string[];
-  withTriageLabel?: boolean;
+  /** The labels this run may write, by display name — see `buildItemQuery`. */
+  labels?: readonly string[];
 }): Promise<Located | { ok: false; code: ExitCode }> {
-  const found = await fetchProjectItem({ context, issue, withTriageLabel });
+  const found = await fetchProjectItem({ context, issue, labels });
   if (!found.ok) {
     return 'refusal' in found
       ? { ok: false, code: refuse({ log: context.log, lines: found.refusal }) }
@@ -453,6 +483,41 @@ export async function postComment({
   return { ok: true };
 }
 
+/** Put a label on an issue, or take it off — the caller has already decided there is work to do. */
+export async function writeLabel({
+  context,
+  issueId: labelableId,
+  labelId: id,
+  name,
+  apply,
+}: {
+  context: VerbContext;
+  issueId: string;
+  labelId: string;
+  /** The label's display name, for the failure message. */
+  name: string;
+  apply: boolean;
+}): Promise<{ ok: true } | Failure> {
+  const root = apply ? 'addLabelsToLabelable' : 'removeLabelsFromLabelable';
+  const answered = await runGraphql({
+    context,
+    query: apply
+      ? buildAddLabelMutation({ labelableId, labelId: id })
+      : buildRemoveLabelMutation({ labelableId, labelId: id }),
+  });
+  const landed = answered.ok ? answered.data[root] : null;
+  if (!answered.ok || landed === null || landed === undefined) {
+    return {
+      ok: false,
+      message: [
+        `issues: could not ${apply ? 'apply' : 'remove'} the \`${name}\` label.`,
+        ...answered.cause,
+      ],
+    };
+  }
+  return { ok: true };
+}
+
 /**
  * Drop `needs-triage` — it stops being true the moment `Groomed` is stamped.
  *
@@ -466,22 +531,10 @@ async function removeTriageLabel({
   context: VerbContext;
   located: ItemFound;
 }): Promise<{ ok: true } | Failure> {
-  if (located.triageLabelId === null) return { ok: true };
-  const answered = await runGraphql({
-    context,
-    query: buildRemoveLabelMutation({ labelableId: located.issueId, labelId: located.triageLabelId }),
-  });
-  const landed = answered.ok ? answered.data['removeLabelsFromLabelable'] : null;
-  if (!answered.ok || landed === null || landed === undefined) {
-    return {
-      ok: false,
-      message: [
-        `issues: could not remove the \`${triageLabel(context.schema)}\` label.`,
-        ...answered.cause,
-      ],
-    };
-  }
-  return { ok: true };
+  const name = triageLabel(context.schema);
+  const id = labelId(located, name);
+  if (id === null) return { ok: true };
+  return writeLabel({ context, issueId: located.issueId, labelId: id, name, apply: false });
 }
 
 /**
@@ -516,11 +569,12 @@ export async function stampGroomed({
   context.log(`${issue.label}: ${groomed} = ${context.today()}`);
   written.push(`${issue.label}: ${groomed} = ${context.today()}`);
 
+  const carriedTriage = labelId(located, triage) !== null;
   const unlabelled = await removeTriageLabel({ context, located });
   if (!unlabelled.ok) {
     return failLoud({ log: context.log, message: unlabelled.message, item: itemText, written });
   }
-  if (located.triageLabelId !== null) written.push(`${issue.label}: \`${triage}\` removed`);
+  if (carriedTriage) written.push(`${issue.label}: \`${triage}\` removed`);
 
   const posted = await postComment({
     context,
@@ -531,9 +585,9 @@ export async function stampGroomed({
   written.push(`${issue.label}: grooming rationale posted`);
 
   context.log(
-    located.triageLabelId === null
-      ? `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${triage}\` label, so there was none to remove.`
-      : `${issue.label}: rationale recorded, \`${triage}\` removed.`,
+    carriedTriage
+      ? `${issue.label}: rationale recorded, \`${triage}\` removed.`
+      : `${issue.label}: rationale recorded; ${issue.owner}/${issue.repo} has no \`${triage}\` label, so there was none to remove.`,
   );
   return EXIT_OK;
 }

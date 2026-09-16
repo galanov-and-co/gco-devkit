@@ -19,7 +19,14 @@ import type { IssueSchema } from '../src/schema/types.js';
 export const OWNER = 'galanov-and-co';
 export const PROJECT_ID = 'PVT_project6';
 export const TRIAGE_LABEL_ID = 'LA_needs_triage';
+export const ESCALATION_LABEL_ID = 'LA_needs_human';
 export const TODAY = '2026-08-14';
+
+/** The node id the double gives each declared label, by name. */
+const LABEL_IDS: Record<string, string> = {
+  'needs-triage': TRIAGE_LABEL_ID,
+  'needs-human': ESCALATION_LABEL_ID,
+};
 
 /**
  * The project's fields, carrying the trap the original gate hit: a second field ALSO named
@@ -300,6 +307,10 @@ export interface Board {
   repository?: { id?: string; label?: { id: string } | null } | null;
   /** Whether a repository carries the `needs-triage` label. Default true. */
   triageLabel?: boolean;
+  /** Label names the repository does NOT carry: `label(name:)` answers null for each. */
+  missingLabels?: readonly string[];
+  /** The label names the located ISSUE carries. Default: none. */
+  issueLabels?: readonly string[];
   /** The resolver's reply; `null` for a project this token cannot read. */
   resolver?: unknown;
   /** `rateLimit.remaining` on every query. */
@@ -352,7 +363,16 @@ export function refusedReply(
   };
 }
 
-const REPOSITORY_PATTERN = /repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ (?:label\(name: "[^"]*"\) \{ id \} )?issue\(number: (\d+)\)/;
+const REPOSITORY_PATTERN = /repository\(owner: "([\w.-]+)", name: "([\w.-]+)"\) \{ (?:l\d+: label\(name: "[^"]*"\) \{ id \} )*issue\(number: (\d+)\)/;
+
+/** The aliased label lookups one item query carries, in the order it asked for them. */
+const LABEL_LOOKUP_PATTERN = /(l\d+): label\(name: "([^"]*)"\) \{ id \}/g;
+
+/** Does the repository carry this label? `triageLabel: false` is the older spelling of one entry. */
+function repositoryCarries(board: Board, name: string): boolean {
+  if (name === 'needs-triage' && board.triageLabel === false) return false;
+  return !(board.missingLabels ?? []).includes(name);
+}
 
 function matchingNodes({ query, nodes }: { query: string; nodes: readonly ItemNode[] }): ItemNode[] {
   const matched = REPOSITORY_PATTERN.exec(query);
@@ -463,6 +483,7 @@ function answer(call: Call, board: Board): Partial<GhResult> {
       });
     }
     if (query.includes('addComment(')) return reply({ addComment: { clientMutationId: null } });
+    if (query.includes('addLabelsToLabelable(')) return reply({ addLabelsToLabelable: { clientMutationId: null } });
     if (query.includes('removeLabelsFromLabelable(')) return reply({ removeLabelsFromLabelable: { clientMutationId: null } });
     if (query.includes('closeIssue(')) return reply({ closeIssue: { issue: { number: 3 } } });
     if (query.includes('addSubIssue(')) {
@@ -541,11 +562,23 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     if (typeof board.item === 'function') return board.item(call);
     const matched = REPOSITORY_PATTERN.exec(query);
     const found = Array.isArray(board.item) ? board.item : matchingNodes({ query, nodes });
-    const label = query.includes('label(name:') ? { label: board.triageLabel === false ? null : { id: TRIAGE_LABEL_ID } } : {};
+    // One aliased `label(name:)` per label the caller named, answered by NAME — so a query
+    // that asks for two gets two ids rather than one reused under both aliases.
+    const lookups = Object.fromEntries(
+      [...query.matchAll(LABEL_LOOKUP_PATTERN)].map(([, alias = '', name = '']) => [
+        alias,
+        repositoryCarries(board, name) ? { id: LABEL_IDS[name] ?? `LA_${name}` } : null,
+      ]),
+    );
+    // Returned ONLY when the document selects it, exactly as GitHub does: a verb that stops
+    // asking for the issue's labels must not keep reading them off the double.
+    const carried = query.includes('labels(first:')
+      ? { labels: { nodes: (board.issueLabels ?? []).map((name) => ({ name })) } }
+      : {};
     return queryReply({
       repository: {
-        ...label,
-        issue: { id: issueId(String(matched?.[2]), Number(matched?.[3])), projectItems: { nodes: found } },
+        ...lookups,
+        issue: { id: issueId(String(matched?.[2]), Number(matched?.[3])), ...carried, projectItems: { nodes: found } },
       },
     });
   }

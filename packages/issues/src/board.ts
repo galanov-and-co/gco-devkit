@@ -328,12 +328,30 @@ function projectItemsSelection(): string {
 }
 
 /**
- * One issue's project items, its node id, and — when a verb will remove it — the triage
- * label's node id: the query that replaces a whole-board download.
+ * The alias one label lookup is sent under. Bare and index-derived, for the same reason
+ * `batchAlias` is: a GraphQL alias is an unquoted name.
+ */
+export function labelAlias(index: number): string {
+  return `l${index}`;
+}
+
+/**
+ * One issue's project items, its node id, and — when a verb will write a label — that
+ * label's node id in the repository and the names the issue already carries: the query
+ * that replaces a whole-board download.
  *
  * `projectItems` takes NO project argument, so project 6 is selected client-side on
  * `project { number }`. `includeArchived` is on deliberately: an archived item must be
  * refused by name, not reported as absent from the board.
+ *
+ * `labels` NAMES THE LABELS, and is a list rather than a flag, because one invocation can
+ * need more than one: `set --priority … --escalate` removes `needs-triage` and applies
+ * `needs-human` in the same run. Each is looked up under its own alias — an unaliased
+ * second `label(name:)` would collide with the first on the reply.
+ *
+ * The ISSUE's own label names ride along whenever a label was named, and they are the half
+ * a lookup cannot answer: `repository.label(name:)` says the label EXISTS, never that this
+ * issue carries it, and `set --resolve` is idempotent precisely on that distinction.
  *
  * `extra` is a sibling selection riding the same request — the resolver's, the first time
  * a process needs it, so resolution costs no request of its own.
@@ -342,21 +360,23 @@ export function buildItemQuery({
   owner,
   repo,
   number,
-  label,
+  labels = [],
   extra = '',
 }: {
   owner: string;
   repo: string;
   number: number;
-  label?: string;
+  labels?: readonly string[];
   extra?: string;
 }): string {
-  const labelSelection =
-    label === undefined ? '' : `label(name: ${graphqlString(label)}) { id } `;
+  const lookups = labels
+    .map((name, index) => `${labelAlias(index)}: label(name: ${graphqlString(name)}) { id } `)
+    .join('');
+  const carried = labels.length === 0 ? '' : ` labels(first: ${LABEL_PAGE_SIZE}) { nodes { name } }`;
   return (
     `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
-    labelSelection +
-    `issue(number: ${Number(number)}) { id ${projectItemsSelection()} } } ` +
+    lookups +
+    `issue(number: ${Number(number)}) { id${carried} ${projectItemsSelection()} } } ` +
     `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
   );
 }

@@ -4,7 +4,7 @@ import type { ItemNode } from '../src/board.js';
 import { createVerbContext } from '../src/context.js';
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
 import { set } from '../src/verbs/set.js';
-import { BOARD_NODES, callsTo, fieldWrites, issueId, makeGh, makeNode, mutations, run, TRIAGE_LABEL_ID } from './helpers.js';
+import { BOARD_NODES, callsTo, ESCALATION_LABEL_ID, fieldWrites, issueId, makeGh, makeNode, mutations, run, TRIAGE_LABEL_ID } from './helpers.js';
 import { mutatedSchema } from './schema-fixtures.js';
 
 const issue = ['--issue', 'gco-portfolio#3'];
@@ -363,6 +363,68 @@ describe('issues set', () => {
       });
       expect(code).toBe(EXIT_CANNOT_RUN);
       expect(text).toContain('Nothing was written');
+    });
+  });
+
+  // Plan step 5.0. `needs-human` is the escalation marker the agent runtime reads, and the
+  // two flags are its only writers — a flag rather than a verb, so the `issues:*` script
+  // block is unchanged and no repository re-runs `install-scripts`.
+  describe('--escalate and --resolve', () => {
+    /** `gco-portfolio#3`, already ranked — the state escalation is allowed from. */
+    const ranked = [makeNode({ fields: { Priority: 'P2' } }), BOARD_NODES[1] ?? makeNode()];
+
+    it('applies needs-human to an issue that is already ranked', async () => {
+      const { code, calls } = await run(['set', ...issue, '--escalate'], { nodes: ranked });
+      expect(code).toBe(EXIT_OK);
+      const [applied] = callsTo(calls, 'addLabelsToLabelable');
+      expect(applied?.query).toContain(`labelableId: "${issueId('gco-portfolio', 3)}"`);
+      expect(applied?.query).toContain(`labelIds: ["${ESCALATION_LABEL_ID}"]`);
+    });
+
+    it('escalates in the same call that ranks the item', async () => {
+      const { code, calls } = await run(
+        ['set', ...issue, '--priority', 'P1', '--rationale', 'below gco-devkit#7', '--escalate'],
+        { issueLabels: ['needs-triage'] },
+      );
+      expect(code).toBe(EXIT_OK);
+      expect(fieldWrites(calls).map((write) => write.optionId ?? write.date)).toEqual(['ifo_p1', '2026-08-14']);
+      expect(callsTo(calls, 'addLabelsToLabelable')).toHaveLength(1);
+    });
+
+    // An escalated item is RANKED, not parked: the runtime that reads `needs-human` has to be
+    // able to order what it finds. So the band must already be set, or be set in this call.
+    it('refuses to escalate an item with no Priority, and writes nothing', async () => {
+      const { code, text, calls } = await run(['set', ...issue, '--escalate']);
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toContain('issues set: gco-portfolio#3 has no Priority, so it cannot be escalated.');
+      expect(text).toContain('--priority');
+      expect(mutations(calls)).toEqual([]);
+    });
+
+    it('removes needs-human from an issue carrying it', async () => {
+      const { code, calls } = await run(['set', ...issue, '--resolve'], { issueLabels: ['needs-human'] });
+      expect(code).toBe(EXIT_OK);
+      const [removal] = callsTo(calls, 'removeLabelsFromLabelable');
+      expect(removal?.query).toContain(`labelableId: "${issueId('gco-portfolio', 3)}"`);
+      expect(removal?.query).toContain(`labelIds: ["${ESCALATION_LABEL_ID}"]`);
+    });
+
+    // IDEMPOTENT, and the assertion is the ABSENCE of the mutation, not the exit code: a
+    // caller retrying a resume must not fail on its second attempt, and must not spend a
+    // write re-removing what is already gone.
+    it('exits 0 and sends no mutation when the issue does not carry needs-human', async () => {
+      const { code, text, calls } = await run(['set', ...issue, '--resolve'], { issueLabels: ['needs-triage'] });
+      expect(code).toBe(EXIT_OK);
+      expect(callsTo(calls, 'removeLabelsFromLabelable')).toEqual([]);
+      expect(mutations(calls)).toEqual([]);
+      expect(text).toContain('gco-portfolio#3: `needs-human` was not on it — nothing to remove.');
+    });
+
+    it('refuses both flags at once, before any call', async () => {
+      const { code, text, calls } = await run(['set', ...issue, '--escalate', '--resolve']);
+      expect(code).toBe(EXIT_REFUSED);
+      expect(text).toContain('issues set: --escalate and --resolve are opposites — pass one, not both.');
+      expect(calls).toEqual([]);
     });
   });
 });
