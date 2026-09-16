@@ -30,6 +30,9 @@ Follow the universal workflow in `portfolio/how-to/ai/dev-workflow.md` (surfaced
 - Never commit without running quality gates (discover from package.json/Makefile)
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
+- Work is tracked on the `GCO Portfolio` GitHub project, never in a file. Capture what you trip over
+  with `pnpm issues:capture` from this repo; `portfolio/rules/work-tracking.md` is binding and
+  `portfolio/how-to/track-work.md` carries the procedures.
 - If MCP tools are unavailable, read the `gco-wiki` corpus on disk directly: start from
   `../gco-wiki/wiki/categories.yaml` and each section's `_about.md` (clone
   `galanov-and-co/gco-wiki` beside this repo if the checkout is missing)

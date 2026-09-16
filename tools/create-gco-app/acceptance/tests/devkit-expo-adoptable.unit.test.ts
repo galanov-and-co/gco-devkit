@@ -529,7 +529,7 @@ describe('renderIssue — machine-rendered, marker-bearing, honest about a major
     const issue = await rendered('57.0.12', V13_ADOPTABLE_MS);
     expect(issue.body).toContain('sdk-upgrade.md');
     expect(issue.body).toContain('Do not hand-edit the catalog');
-    expect(issue.body).toContain('pnpm work:capture');
+    expect(issue.body).toContain('pnpm issues:capture');
     expect(issue.body).toContain('work-tracking.md');
     expect(issue.body).toContain('snooze');
     // The §1 carve-out's load-bearing clause must be stated in the body itself.

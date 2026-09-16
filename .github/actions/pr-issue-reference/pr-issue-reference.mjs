@@ -4,7 +4,7 @@
 // asserting that a pull request names the issue it belongs to.
 //
 // WHY A CHECK AND NOT A SENTENCE. The other two enforcement points are mechanical —
-// `work:set` cannot write `Status`, and `work:start` refuses an ungroomed or non-`Ready`
+// `issues:set` cannot write `Status`, and `issues:start` refuses an ungroomed or non-`Ready`
 // item. This one was a line in a how-to, which is the "gate that passes while doing
 // nothing" class this portfolio tracks under its own heading. A how-to can ask; a
 // required check refuses.
