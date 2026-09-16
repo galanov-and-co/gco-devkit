@@ -595,20 +595,29 @@ jobs:
       # `performance 0.93 < 0.95`. That is what makes the `calibrated` pin above revisitable
       # on observed data rather than on nerve.
       #
-      # THE BAND IS DERIVED, NOT GUESSED. 24 samples from 8 `ubuntu-latest` runs of
-      # `gco-iam`'s `fe-psi`/`fe-ci` Lighthouse job between 2026-07-18 and 2026-07-27
-      # (artifacts 8431219055, 8431322406, 8431326296, 8437210629, 8441387289, 8565549695,
-      # 8642300094, 8642568783): observed 1880.5-2258.5, mean 2154.5, sigma 74.1. The bounds
-      # sit ~6 sigma below and ~7 sigma above the mean, rounded outward to legible numbers, so
-      # ordinary run-to-run variance on the current host class cannot flip this assertion
-      # while a change OF host class does. Re-derive the band, do not widen it, if the
-      # measured spread moves.
+      # THE BAND IS DERIVED, NOT GUESSED. Re-derived 2026-09-16 (gco-devkit#351): the
+      # ubuntu-latest pool moved to a faster, more heterogeneous class around 2026-08-26T18:00Z,
+      # and the July band started failing every run on the new class. 45 samples from 15
+      # `ubuntu-latest` runs of `gco-iam`'s `fe-ci` Lighthouse job between 2026-08-26T18:00Z and
+      # 2026-09-16 (runs 32997335227, 33040430196, 33040453734, 33048773205, 33051209318,
+      # 33054026221, 33054067483, 33060314190, 33084428012, 33087639026, 33087681373,
+      # 33097899220, 35051735172, 35067164887, 35067198268): observed 1320.5-4079.0, mean
+      # 2491.1, sigma 574.5. The bounds sit ~6 sigma below and ~7 sigma above the mean, rounded
+      # outward to legible numbers (the same method as July). LO rounds outward past zero, so it
+      # clamps at 0 — benchmarkIndex cannot go negative, so the lower bound is a structural no-op
+      # here, not a widened guess. Sigma is ~7.7x the July value: the current pool is measurably
+      # more heterogeneous, not only faster, than the class this guard was calibrated against.
+      # Re-derive the band, do not widen it, if the measured spread moves again.
+      #
+      # gco-devkit#351 also asked whether a guard fixable only by a devkit release should fail or
+      # warn. Considered and left as-is: it still fails. This fix re-derives the band; it does not
+      # change the guard's severity semantics.
       - name: Assert Lighthouse host class (benchmarkIndex band)
         if: always()
         run: |
           set -euo pipefail
-          BAND_LO=1700
-          BAND_HI=2700
+          BAND_LO=0
+          BAND_HI=6600
 
           samples="$(jq -r '.environment.benchmarkIndex // empty' .lighthouseci/lhr-*.json 2>/dev/null || true)"
 
