@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.0.0...create-gco-app-v4.1.0) (2026-09-16)
+
+
+### Features
+
+* **create-gco-app:** generate the scaffolded issues:* block from the package's verb list ([#438](https://github.com/galanov-and-co/gco-devkit/issues/438)) ([c3ce543](https://github.com/galanov-and-co/gco-devkit/commit/c3ce543e7e5dddae99fdc3620bf5d10cdd5c558b))
+* **issues:** add the @galanov-and-co/issues package ([#380](https://github.com/galanov-and-co/gco-devkit/issues/380)) ([2ac8a2c](https://github.com/galanov-and-co/gco-devkit/commit/2ac8a2c800e429f611baa7f30f3057cd5ff99399))
+* **issues:** consolidate the label set to seven and drop expo-sdk ([#429](https://github.com/galanov-and-co/gco-devkit/issues/429)) ([853de03](https://github.com/galanov-and-co/gco-devkit/commit/853de03d954a41afae606c258cae87b0cb620c23))
+
+
+### Bug Fixes
+
+* **create-gco-app:** restore installable mobile scaffolds and clear OSV advisories ([#377](https://github.com/galanov-and-co/gco-devkit/issues/377)) ([7fd8d21](https://github.com/galanov-and-co/gco-devkit/commit/7fd8d21d2e957dc63e193e25722f775aced2e822))
+* **deploy-workers:** resolve wrangler from the consuming lockfile ([#353](https://github.com/galanov-and-co/gco-devkit/issues/353)) ([85293a2](https://github.com/galanov-and-co/gco-devkit/commit/85293a2828df55cc330bcd19138e2f759cc600df))
+* discharge the work-tracking plan's gco-devkit review findings ([#447](https://github.com/galanov-and-co/gco-devkit/issues/447)) ([7e202b5](https://github.com/galanov-and-co/gco-devkit/commit/7e202b54368ef6f1def15c5761dd19e2c6d0f616))
+* **frontend-deploy:** validate the release tag against the component, not the package name ([#356](https://github.com/galanov-and-co/gco-devkit/issues/356)) ([411f968](https://github.com/galanov-and-co/gco-devkit/commit/411f96844ee1b3fbc6f82a266808ee312471b912))
+* **mobile-e2e:** install a release APK so the Android E2E has JS to run ([#340](https://github.com/galanov-and-co/gco-devkit/issues/340)) ([6f26a1c](https://github.com/galanov-and-co/gco-devkit/commit/6f26a1cbf64892b9b94192a794a2b758d859e081))
+* trust mounted git paths in secret scans ([#372](https://github.com/galanov-and-co/gco-devkit/issues/372)) ([133e025](https://github.com/galanov-and-co/gco-devkit/commit/133e025881fc22b38fe69e9484a527bab2dc2e72))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v3.2.0...create-gco-app-v4.0.0) (2026-08-22)
 
 
