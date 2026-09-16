@@ -10,10 +10,11 @@
  *
  * ── Every outcome is reported, and every one names the fallback ──────────────
  * Each outcome returns one line the `create` command prints, and each names the fallback:
- * the daily verify job covers a repository created without this step, and
- * `issues schema apply` remains the fix. That fallback is what makes a dry-run default safe
- * — nothing is silently missing, it is merely red tomorrow. SUCCESS NAMES IT TOO, because a
- * clean `--apply` still leaves the new repository's labels uncreated; see the timing below.
+ * the daily verify job REPORTS a repository created without this step — it never creates —
+ * so `issues schema apply --apply`, run once the repository exists, is the fix. That fallback
+ * is what makes a dry-run default safe: nothing is silently missing, it is merely red
+ * tomorrow, and the operator is told who closes it. SUCCESS NAMES IT TOO, because a clean
+ * `--apply` still leaves the new repository's labels uncreated; see the timing below.
  *
  * This never throws and never fails the scaffold. A project whose labels are not yet
  * created is a working project; a `create` that aborts after writing the tree is not.
@@ -22,8 +23,11 @@
  * The scaffolder has no `gh repo create` — it runs `git init` and leaves pushing to the
  * operator (`portfolio/how-to/configure-new-project.md`). So this runs at the only moment
  * the scaffolder makes a repository at all, which is BEFORE the GitHub repository exists.
- * For the label half that means the new repository is normally closed by the next daily
- * verify rather than here, which is exactly the fallback the message names.
+ * For the label half that means the new repository's labels stay uncreated until the operator
+ * runs `issues schema apply --apply` after pushing. The next daily verify REPORTS the gap and
+ * does not close it: `gco-issues-schema-verify.yml` declares `apply` with `default: false` and
+ * documents that callers pass true on `workflow_dispatch` alone, so every scheduled run leaves
+ * it false. Saying the daily job closes this would name a mechanism that does not exist.
  */
 
 import { execFile } from 'node:child_process';
@@ -36,8 +40,8 @@ export const REQUIRED_SCOPE = 'project';
 
 /** The sentence every outcome line ends with. */
 export const FALLBACK =
-  'The daily `issues schema verify` job covers a repository created without this, and ' +
-  '`pnpm exec issues schema apply --apply` remains the fix.';
+  'The daily `issues schema verify` job REPORTS a repository created without this — it never ' +
+  'creates — so `pnpm exec issues schema apply --apply`, run once the repository exists, is the fix.';
 
 export interface CommandOutcome {
   readonly exitCode: number;
