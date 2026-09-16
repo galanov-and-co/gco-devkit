@@ -2,8 +2,13 @@
  * Unit tests for wiki-section seeding (Phase 5.4).
  *
  * Exercises both branches: a reachable `gco-wiki` checkout is seeded with a
- * validator-passing stub + INDEX entry; an unreachable one yields setup
- * instructions instead of throwing.
+ * validator-passing overview stub + section `_about.md` marker; an unreachable
+ * one yields setup instructions instead of throwing.
+ *
+ * Post-cutover (galanov-and-co/gco-wiki#276), the corpus dropped its
+ * hand-maintained `wiki/INDEX.md` section map in favor of a structural marker,
+ * each section's own `_about.md` (`wiki-mcp/src/lib/docs-scanner.ts`'s
+ * `ABOUT_FILENAME`). The seeder must never recreate that file.
  */
 
 import { mkdir, rm, readFile, writeFile, stat } from 'node:fs/promises';
@@ -97,7 +102,7 @@ describe('seedWikiSection', () => {
   it('writes a validator-passing overview stub under wiki/<name>/overview/', async () => {
     const { projectDir, corpusRoot } = await makeWorkspace(true);
     const checkout = path.dirname(corpusRoot);
-    const docPath = seedWikiSection(checkout, path.basename(projectDir), 'test-org');
+    const docPath = seedWikiSection(checkout, path.basename(projectDir));
 
     expect(docPath).toBe(path.join(corpusRoot, 'my-proj', 'overview', 'overview.md'));
     const content = await readFile(docPath, 'utf8');
@@ -117,273 +122,66 @@ describe('seedWikiSection', () => {
     expect(content).not.toMatch(/docs\(\[/);
   });
 
-  // Back-compat: a published CLI can meet a checkout predating the `## Sections`
-  // rename, so the legacy heading must still take a table row rather than the
-  // append fallback. Kept deliberately, not left over.
-  it('adds a row to a legacy `## Members` INDEX.md and is idempotent', async () => {
+  /**
+   * The post-cutover marker for "this directory is a corpus section"
+   * (`portfolio/rules/documentation.md` §1, `wiki-mcp/src/lib/docs-scanner.ts`'s
+   * `ABOUT_FILENAME`). Shape must satisfy the validator: frontmatter-only, one
+   * non-empty `description` (10-200 chars), no body
+   * (`content.about-has-body` / `structural.missing-about`).
+   */
+  it('writes a validator-passing `_about.md` section marker', async () => {
     const { projectDir, corpusRoot } = await makeWorkspace(true);
     const checkout = path.dirname(corpusRoot);
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      [
-        '# GCO Wiki — Portfolio Map',
-        '',
-        '## Members',
-        '',
-        '| Section | What it is | Repository |',
-        '|---------|------------|------------|',
-        '| `portfolio` | Portfolio-wide standards | — |',
-        '',
-        '## Maintenance',
-        '',
-        'Update when a member is added.',
-        '',
-      ].join('\n'),
-      'utf8',
-    );
+    seedWikiSection(checkout, path.basename(projectDir));
 
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
+    const aboutPath = path.join(corpusRoot, 'my-proj', '_about.md');
+    expect(await exists(aboutPath)).toBe(true);
+    const content = await readFile(aboutPath, 'utf8');
 
-    const idx = await readFile(indexPath, 'utf8');
-    const rowCount = idx.split('\n').filter((l) => l.includes('`my-proj`')).length;
-    expect(rowCount).toBe(1);
-    // Inserted into the member table, above Maintenance.
-    expect(idx.indexOf('`my-proj`')).toBeLessThan(idx.indexOf('## Maintenance'));
+    // Frontmatter-only: `---`-delimited block, then nothing else.
+    const match = /^---\n([\s\S]*?)\n---\n?$/.exec(content);
+    expect(match).not.toBeNull();
+    const fm = match?.[1] ?? '';
+    const descMatch = /^description:\s*"([^"]+)"$/m.exec(fm);
+    expect(descMatch).not.toBeNull();
+    const description = descMatch?.[1] ?? '';
+    expect(description.length).toBeGreaterThanOrEqual(10);
+    expect(description.length).toBeLessThanOrEqual(200);
+
+    // No body at all after the closing `---`.
+    const body = content.slice(match?.[0]?.length ?? content.length);
+    expect(body.trim()).toBe('');
+  });
+
+  it('does not overwrite an existing `_about.md` (a real section may be curated)', async () => {
+    const { projectDir, corpusRoot } = await makeWorkspace(true);
+    const checkout = path.dirname(corpusRoot);
+    const sectionDir = path.join(corpusRoot, path.basename(projectDir));
+    await mkdir(sectionDir, { recursive: true });
+    const aboutPath = path.join(sectionDir, '_about.md');
+    const curated = '---\ndescription: "A hand-curated section description."\n---\n';
+    await writeFile(aboutPath, curated, 'utf8');
+
+    seedWikiSection(checkout, path.basename(projectDir));
+
+    expect(await readFile(aboutPath, 'utf8')).toBe(curated);
   });
 
   /**
-   * The real corpus heading is `## Sections`, not `## Members` — renamed when
-   * the corpus merged its shared-standards section into `portfolio/` (gco-wiki
-   * `208446a`), because `portfolio` is not a member.
-   *
-   * This fixture is the shape `wiki/INDEX.md` actually has. Against a matcher
-   * that only accepts `Members`, `updateIndex` finds no table, falls through to
-   * the append branch, and bolts a bogus `## Members` bullet list onto the end
-   * of the live index below `## Maintenance` — on every scaffold run, silently.
-   * The `## Members` test above cannot see that: its fixture carries the one
-   * heading the broken matcher still recognises.
+   * The regression this whole change guards against: the pre-cutover seeder
+   * wrote a `<name>` row into `wiki/INDEX.md`, recreating the hand-maintained
+   * index the cutover (galanov-and-co/gco-wiki#276) deletes. If that write path
+   * ever comes back — directly, or via a helper resurrected from history — this
+   * fails.
    */
-  it('inserts into the table under the real `## Sections` heading', async () => {
-    const { projectDir, corpusRoot } = await makeWorkspace(true);
-    const checkout = path.dirname(corpusRoot);
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      [
-        '# GCO Wiki — Portfolio Map',
-        '',
-        '## Sections',
-        '',
-        '| Section | What it is | Repository |',
-        '|---------|------------|------------|',
-        '| `portfolio` | Portfolio-wide standards | — |',
-        '',
-        '## Maintenance',
-        '',
-        'Update when a section is added.',
-        '',
-      ].join('\n'),
-      'utf8',
-    );
-
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
-
-    const idx = await readFile(indexPath, 'utf8');
-    // A table row, not a bullet, and inside the existing table.
-    expect(idx).toContain(
-      '| `my-proj` | Project scaffolded by create-gco-app. | https://github.com/test-org/my-proj |',
-    );
-    expect(idx.indexOf('`my-proj`')).toBeLessThan(idx.indexOf('## Maintenance'));
-    // The append fallback did not fire: no second heading was invented.
-    expect(idx).not.toContain('## Members');
-    expect(idx).not.toContain(`- \`my-proj\` —`);
-  });
-
-  /**
-   * The append fallback has to emit output its OWN next run can parse. A bullet
-   * list cannot be: the next run finds the heading it just wrote, scans for `|`
-   * rows beneath it, finds none, and appends a *second* `## Sections` heading.
-   *
-   * Three runs (alpha, beta, alpha) against an index with no recognised heading
-   * is what makes that observable — one run cannot see it, and the idempotent
-   * third run pins that a table row satisfies `alreadyListed` just as a bullet did.
-   */
-  it('append fallback emits a re-parseable table, so a later run adds a row not a heading', async () => {
-    const { corpusRoot } = await makeWorkspace(true);
-    const checkout = path.dirname(corpusRoot);
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      ['# GCO Wiki — Portfolio Map', '', '## Overview', '', 'No section map here.', ''].join('\n'),
-      'utf8',
-    );
-
-    seedWikiSection(checkout, 'alpha', 'test-org');
-    seedWikiSection(checkout, 'beta', 'test-org');
-    seedWikiSection(checkout, 'alpha', 'test-org');
-
-    const idx = await readFile(indexPath, 'utf8');
-    const lines = idx.split('\n');
-
-    // Exactly one heading — the second run inserted into the first run's table.
-    expect(lines.filter((l) => /^#{1,6}\s+sections\b/i.test(l.trim()))).toHaveLength(1);
-    // The fallback wrote a table, not a bullet list.
-    expect(idx).toContain('| Section | What it is | Repository |');
-    expect(idx).not.toMatch(/^- `/m);
-    // Both projects are table rows, and `alpha` was not duplicated by run three.
-    expect(lines.filter((l) => l.includes('`alpha`'))).toHaveLength(1);
-    for (const name of ['alpha', 'beta']) {
-      expect(idx).toContain(
-        `| \`${name}\` | Project scaffolded by create-gco-app. | https://github.com/test-org/${name} |`,
-      );
-    }
-  });
-
-  /**
-   * The heading is prose, and a published CLI has no `update` command: a third
-   * rename re-arms the exact failure `## Sections` already caused once. The
-   * structural fallback anchors on content instead — a table whose first body
-   * cell names a directory that really exists beside `INDEX.md` is the section
-   * map, whatever the heading above it says.
-   */
-  it('inserts into a real section table under an unrecognised heading', async () => {
-    const { projectDir, corpusRoot } = await makeWorkspace(true);
-    const checkout = path.dirname(corpusRoot);
-    // The cells the fallback resolves must be real section dirs on disk.
-    await mkdir(path.join(corpusRoot, 'portfolio'), { recursive: true });
-    await mkdir(path.join(corpusRoot, 'devkit'), { recursive: true });
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      [
-        '# GCO Wiki — Portfolio Map',
-        '',
-        '## Portfolio Map',
-        '',
-        '| Section | What it is | Repository |',
-        '|---------|------------|------------|',
-        '| `portfolio` | Portfolio-wide standards | — |',
-        '| `devkit` | Shared developer tooling | — |',
-        '',
-        '## Maintenance',
-        '',
-        'Update when a section is added.',
-        '',
-      ].join('\n'),
-      'utf8',
-    );
-
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
-
-    const idx = await readFile(indexPath, 'utf8');
-    expect(idx).toContain(
-      '| `my-proj` | Project scaffolded by create-gco-app. | https://github.com/test-org/my-proj |',
-    );
-    // Inside the existing table, not appended below it.
-    expect(idx.indexOf('`my-proj`')).toBeGreaterThan(idx.indexOf('`devkit`'));
-    expect(idx.indexOf('`my-proj`')).toBeLessThan(idx.indexOf('## Maintenance'));
-    // The append fallback did not fire: no second heading was invented.
-    expect(idx).not.toContain('## Sections');
-    expect(idx.split('\n').filter((l) => /^#{1,6}\s/.test(l))).toHaveLength(3);
-  });
-
-  /**
-   * The objection the structural scan has to answer: a file can hold several
-   * tables. Only the one whose first body cell resolves to a real section
-   * directory is the section map — an earlier, unrelated table must be skipped
-   * rather than taking the row.
-   */
-  it('skips an unrelated table and picks the one naming real section dirs', async () => {
-    const { projectDir, corpusRoot } = await makeWorkspace(true);
-    const checkout = path.dirname(corpusRoot);
-    await mkdir(path.join(corpusRoot, 'portfolio'), { recursive: true });
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      [
-        '# GCO Wiki — Portfolio Map',
-        '',
-        '## Toolchain',
-        '',
-        '| Tool | Version |',
-        '|------|---------|',
-        '| `prettier` | 3.9.6 |',
-        '| `vitest` | 4.0.0 |',
-        '',
-        '## Directory',
-        '',
-        '| Section | What it is | Repository |',
-        '|---------|------------|------------|',
-        '| `portfolio` | Portfolio-wide standards | — |',
-        '',
-        '## Maintenance',
-        '',
-        'Update when a section is added.',
-        '',
-      ].join('\n'),
-      'utf8',
-    );
-
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
-
-    const idx = await readFile(indexPath, 'utf8');
-    const lines = idx.split('\n');
-    const rowIdx = lines.findIndex((l) => l.includes('`my-proj`'));
-    expect(rowIdx).toBeGreaterThan(lines.findIndex((l) => l.includes('`portfolio`')));
-    expect(rowIdx).toBeLessThan(lines.findIndex((l) => l.startsWith('## Maintenance')));
-    // The unrelated Toolchain table was not touched.
-    expect(rowIdx).toBeGreaterThan(lines.findIndex((l) => l.includes('`vitest`')));
-    expect(idx).not.toContain('## Sections');
-  });
-
-  /**
-   * No table qualifies — every candidate's first body cell names something that
-   * is not a directory beside `INDEX.md`, so the structural scan must decline and
-   * leave the existing append fallback in charge, unchanged.
-   */
-  it('falls through to the append fallback when no table names a real section dir', async () => {
-    const { projectDir, corpusRoot } = await makeWorkspace(true);
-    const checkout = path.dirname(corpusRoot);
-    const indexPath = path.join(corpusRoot, 'INDEX.md');
-    await writeFile(
-      indexPath,
-      [
-        '# GCO Wiki — Portfolio Map',
-        '',
-        '## Toolchain',
-        '',
-        '| Tool | Version |',
-        '|------|---------|',
-        '| `prettier` | 3.9.6 |',
-        '',
-      ].join('\n'),
-      'utf8',
-    );
-
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
-
-    const idx = await readFile(indexPath, 'utf8');
-    const lines = idx.split('\n');
-    // Appended block, below the untouched Toolchain table.
-    expect(lines.filter((l) => /^#{1,6}\s+sections\b/i.test(l.trim()))).toHaveLength(1);
-    expect(idx).toContain('| Section | What it is | Repository |');
-    expect(idx).toContain(
-      '| `my-proj` | Project scaffolded by create-gco-app. | https://github.com/test-org/my-proj |',
-    );
-    expect(idx.indexOf('`my-proj`')).toBeGreaterThan(idx.indexOf('`prettier`'));
-  });
-
-  it('creates a fresh INDEX.md using the corpus `## Sections` heading', async () => {
+  it('never writes wiki/INDEX.md', async () => {
     const { projectDir, corpusRoot } = await makeWorkspace(true);
     const checkout = path.dirname(corpusRoot);
 
-    seedWikiSection(checkout, path.basename(projectDir), 'test-org');
+    seedWikiSection(checkout, path.basename(projectDir));
+    seedWikiSection(checkout, path.basename(projectDir)); // idempotency re-run too
 
-    const idx = await readFile(path.join(corpusRoot, 'INDEX.md'), 'utf8');
-    expect(idx).toContain('## Sections');
-    expect(idx).not.toContain('## Members');
+    expect(await exists(path.join(corpusRoot, 'INDEX.md'))).toBe(false);
   });
 });
 
@@ -393,7 +191,6 @@ describe('seedProjectWiki', () => {
     const result = seedProjectWiki({
       targetDir: projectDir,
       name: path.basename(projectDir),
-      org: 'test-org',
     });
     expect(result.seeded).toBe(true);
     expect(result.checkout).toBe(path.dirname(corpusRoot));
@@ -405,7 +202,6 @@ describe('seedProjectWiki', () => {
     const result = seedProjectWiki({
       targetDir: projectDir,
       name: path.basename(projectDir),
-      org: 'test-org',
     });
     expect(result.seeded).toBe(false);
     expect(result.checkout).toBeNull();
@@ -421,7 +217,7 @@ describe('seedProjectWiki', () => {
 
     let result: ReturnType<typeof seedProjectWiki> | undefined;
     expect(() => {
-      result = seedProjectWiki({ targetDir: projectDir, name, org: 'test-org' });
+      result = seedProjectWiki({ targetDir: projectDir, name });
     }).not.toThrow();
 
     expect(result?.seeded).toBe(false);
