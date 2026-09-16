@@ -4,6 +4,9 @@
 # they are inert.
 sandbox_mode = "workspace-write"
 
+# Tool results up to the wiki server's low ceiling (75,000 tokens) arrive whole; see gco-wiki retrieval-quality follow-up C10.
+tool_output_token_limit = 75000
+
 [features]
 codex_hooks = true
 
