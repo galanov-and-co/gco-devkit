@@ -71,13 +71,7 @@ describe('the resolver', () => {
     const snapshot = snapshotFrom({ resolver: RESOLVER_REPLY });
     expect(snapshot?.projectId).toBe('PVT_project6');
     expect(snapshot?.fields.map((field) => field.name)).toContain('Groomed');
-    expect(snapshot?.issueFields.map((field) => field.name)).toEqual([
-      'Start date',
-      'Target date',
-      'Priority',
-      'Effort',
-      'Groomed',
-    ]);
+    expect(snapshot?.issueFields.map((field) => field.name)).toEqual(['Priority', 'Effort', 'Groomed']);
     expect(snapshot?.issueTypes.map((type) => type.name)).toEqual(['Task', 'Bug', 'Feature']);
   });
 

@@ -86,7 +86,7 @@ describe('keys in a loaded schema', () => {
         rawStatus(raw).options[0]!['name'] = '1st';
         raw.issue_types.push({ name: '🚀', verify: 'exists' });
       });
-    expect(load).toThrow('/fields/6 `2FA` derives the key `2fa`');
+    expect(load).toThrow('/fields/4 `2FA` derives the key `2fa`');
     expect(load).toThrow('/fields/0/options/0 `1st` derives the key `1st`');
     expect(load).toThrow('/issue_types/3 `🚀` derives the key ``');
   });

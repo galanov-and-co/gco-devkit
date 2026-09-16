@@ -115,7 +115,7 @@ describe('schema verify', () => {
   });
 
   it.each([
-    ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 5 of 51'],
+    ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 3 of 51'],
     ['organization issue types', { issueTypes: 26 }, 'organization issue types listed 3 of 26'],
     ['project fields', { projectFields: 51 }, 'project fields listed'],
     ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 5 of 101"],
@@ -447,10 +447,10 @@ describe('schema apply', () => {
 
   it('creates a missing organization issue field with its options', async () => {
     const store = cleanStore();
-    store.issueFields = store.issueFields.filter((field) => field.name !== 'Start date');
+    store.issueFields = store.issueFields.filter((field) => field.name !== 'Groomed');
     const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
     expect(code).toBe(EXIT_OK);
-    expect(mutations(calls)[0]?.query).toContain('o0: createIssueField(input: { ownerId: "O_org", name: "Start date", dataType: DATE })');
+    expect(mutations(calls)[0]?.query).toContain('o0: createIssueField(input: { ownerId: "O_org", name: "Groomed", dataType: DATE })');
   });
 
   it('an undeclared object alone produces a report line, no mutation, and exit 1', async () => {

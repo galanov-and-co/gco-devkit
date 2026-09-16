@@ -41,11 +41,11 @@ describe('diffSchema', () => {
   it('unresolved — a declared field, issue type or project field that resolves to nothing', () => {
     const live = cleanLive();
     live.projectFields = live.projectFields.filter((field) => field.name !== 'Status');
-    live.issueFields = live.issueFields.filter((field) => field.name !== 'Target date');
+    live.issueFields = live.issueFields.filter((field) => field.name !== 'Groomed');
     live.issueTypes = live.issueTypes.filter((type) => type.name !== 'Bug');
     expect(diffSchema(spec, live)).toEqual([
       { kind: 'unresolved', surface: 'project_field', key: 'status', name: 'Status' },
-      { kind: 'unresolved', surface: 'issue_field', key: 'target-date', name: 'Target date' },
+      { kind: 'unresolved', surface: 'issue_field', key: 'groomed', name: 'Groomed' },
       { kind: 'unresolved', surface: 'issue_type', key: 'bug', name: 'Bug' },
     ]);
   });
@@ -174,18 +174,30 @@ describe('pending mode (D17)', () => {
     expect(drift).toHaveLength(4);
   });
 
+  // Every field the shipped schema declares is one this package's code reads by key, so none
+  // of them can be removed or re-keyed in a fixture: `parseSchema` refuses the result. Until
+  // step 4.12a these tests borrowed `Target date`, which nothing read — and deleting it took
+  // them with it. They now declare the field they are about to remove, in a base of their own,
+  // and the live store carries it to match.
+  const removable = { name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' } as const;
+  const baseWithRemovable = (): ReturnType<typeof loadSchema> => mutatedSchema((raw) => void raw.fields.push({ ...removable }));
+  const liveWithRemovable = (): LiveStore => {
+    const live = cleanLive();
+    live.issueFields = [...live.issueFields, { name: 'Customer', dataType: 'TEXT' }];
+    return live;
+  };
+
   it('never tolerates a removal', () => {
     const branch = mutatedSchema((raw) => {
       const status = rawStatus(raw);
       status.options = status.options.filter((option) => option['key'] !== 'done');
-      raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
     });
-    const findings = diffSchema(branch, cleanLive());
-    const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base, branch }) });
+    const findings = diffSchema(branch, liveWithRemovable());
+    const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base: baseWithRemovable(), branch }) });
     expect(tolerated).toEqual([]);
     expect(drift).toEqual([
       { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Done' },
-      { kind: 'undeclared_issue_field', name: 'Target date', dataType: 'DATE' },
+      { kind: 'undeclared_issue_field', name: 'Customer', dataType: 'TEXT' },
     ]);
   });
 
@@ -201,24 +213,16 @@ describe('pending mode (D17)', () => {
 
   describe('removals — reported while the store still carries the object (D17)', () => {
     it('a removed field still live is reported', () => {
-      const branch = mutatedSchema((raw) => {
-        raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
-      });
-      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      const { drift, tolerated } = diffPending({ base: baseWithRemovable(), branch: loadSchema(), live: liveWithRemovable() });
       expect(tolerated).toEqual([]);
       expect(drift).toEqual([
-        { kind: 'undeclared_issue_field', name: 'Target date', dataType: 'DATE' },
-        { kind: 'removed', surface: 'issue_field', key: 'target-date', name: 'Target date' },
+        { kind: 'undeclared_issue_field', name: 'Customer', dataType: 'TEXT' },
+        { kind: 'removed', surface: 'issue_field', key: 'customer', name: 'Customer' },
       ]);
     });
 
     it('a removed field already deleted from the store is consistent, not a finding', () => {
-      const branch = mutatedSchema((raw) => {
-        raw.fields = raw.fields.filter((field) => field['key'] !== 'target-date');
-      });
-      const live = cleanLive();
-      live.issueFields = live.issueFields.filter((field) => field.name !== 'Target date');
-      expect(diffPending({ base, branch, live })).toEqual({ drift: [], tolerated: [] });
+      expect(diffPending({ base: baseWithRemovable(), branch: loadSchema(), live: cleanLive() })).toEqual({ drift: [], tolerated: [] });
     });
 
     it('a removed option still live is reported', () => {
@@ -294,13 +298,11 @@ describe('pending mode (D17)', () => {
 
   describe('key-only renames — reported as a key change, not a removal (D17)', () => {
     it('a base field whose key changed while its name and location stayed the same is a key_changed finding', () => {
-      const branch = mutatedSchema((raw) => {
-        raw.fields.find((field) => field['key'] === 'target-date')!['key'] = 'due-date';
-      });
-      const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
+      const branch = mutatedSchema((raw) => void raw.fields.push({ ...removable, key: 'client' }));
+      const { drift, tolerated } = diffPending({ base: baseWithRemovable(), branch, live: liveWithRemovable() });
       expect(tolerated).toEqual([]);
       expect(drift).toEqual([
-        { kind: 'key_changed', surface: 'issue_field', fromKey: 'target-date', toKey: 'due-date', name: 'Target date' },
+        { kind: 'key_changed', surface: 'issue_field', fromKey: 'customer', toKey: 'client', name: 'Customer' },
       ]);
     });
   });
@@ -340,13 +342,13 @@ describe('pending mode (D17)', () => {
 
     it('tolerates the old object on the other surface, relocating an issue field to the project', () => {
       const branch = mutatedSchema((raw) => {
-        raw.fields.find((field) => field['key'] === 'start-date')!['location'] = 'project_field';
+        raw.fields.find((field) => field['key'] === 'groomed')!['location'] = 'project_field';
       });
       const { drift, tolerated } = diffPending({ base, branch, live: cleanLive() });
       expect(drift).toEqual([]);
       expect(tolerated).toEqual([
-        { kind: 'unresolved', surface: 'project_field', key: 'start-date', name: 'Start date' },
-        { kind: 'undeclared_issue_field', name: 'Start date', dataType: 'DATE' },
+        { kind: 'unresolved', surface: 'project_field', key: 'groomed', name: 'Groomed' },
+        { kind: 'undeclared_issue_field', name: 'Groomed', dataType: 'DATE' },
       ]);
     });
 

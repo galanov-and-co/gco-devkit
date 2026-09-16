@@ -35,8 +35,6 @@ describe('the shipped issue-schema.yaml', () => {
       'priority',
       'effort',
       'groomed',
-      'start-date',
-      'target-date',
     ]);
   });
 
@@ -168,9 +166,9 @@ describe('a schema that breaks the vocabulary is refused, naming the path', () =
   it('refuses a pinned_to naming no declared issue type', () => {
     expect(
       problems((raw) => {
-        raw.fields[4]!['pinned_to'] = ['epic'];
+        raw.fields[1]!['pinned_to'] = ['epic'];
       }),
-    ).toContain('/fields/4/pinned_to names `epic`, which is not a declared issue type key');
+    ).toContain('/fields/1/pinned_to names `epic`, which is not a declared issue type key');
   });
 
   it('refuses a schema that drops a key the code reads', () => {

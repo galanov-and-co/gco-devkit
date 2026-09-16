@@ -74,10 +74,13 @@ export const PROJECT_FIELDS = [
  * step 4.3 — and carrying them BESIDE the project's identically named fields above, which is
  * the live shape of the migration window: only the list a resolution reads decides which
  * surface a write lands on.
+ *
+ * `Start date` and `Target date` are gone from here because they are gone from the store:
+ * step 4.12 deleted GitHub's two default organization issue fields, and step 4.12a dropped
+ * their declarations with them. A fixture that still listed them would put an
+ * `undeclared_issue_field` finding into every diff that is supposed to be clean.
  */
 export const ISSUE_FIELDS = [
-  { __typename: 'IssueFieldDate', id: 'IFD_start', name: 'Start date', dataType: 'DATE' },
-  { __typename: 'IssueFieldDate', id: 'IFD_target', name: 'Target date', dataType: 'DATE' },
   {
     __typename: 'IssueFieldSingleSelect',
     id: 'IFSS_priority_org',

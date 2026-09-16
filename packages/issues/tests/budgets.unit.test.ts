@@ -231,7 +231,7 @@ describe('the call budget', () => {
 
   it('list on the search read stays inside its search budget and spends no graphql call', async () => {
     const schema = mutatedSchema((raw) => {
-      raw.fields.find((field) => field['key'] === 'start-date')!['roles'] = ['human-gated'];
+      raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
     });
     const pages = Array.from({ length: 10 }, (_, page) => page);
     const { gh, calls } = makeGh({
