@@ -73,6 +73,19 @@ describe('diffSchema', () => {
     ]);
   });
 
+  it('label_missing names a repository missing `needs-human`, the label this phase introduced', () => {
+    // The case above removes `autorelease: tagged`, which predates the label consolidation, so
+    // the labels that consolidation ADDED were never themselves a fixture. The mechanism iterates
+    // the schema's declared labels and is label-agnostic — which is the point worth pinning: this
+    // case must pass for the same reason that one does, and if it ever diverges the iteration has
+    // grown a special case.
+    const live = cleanLive();
+    live.repositories[1]!.labels = live.repositories[1]!.labels.filter((label) => label !== 'needs-human');
+    expect(diffSchema(spec, live)).toEqual([
+      { kind: 'label_missing', label: 'needs-human', labelName: 'needs-human', repository: 'sofuji' },
+    ]);
+  });
+
   it('label_missing honours exclude:', () => {
     const excluded = mutatedSchema((raw) => {
       raw.labels.find((label) => label['key'] === 'autorelease-tagged')!['exclude'] = ['sofuji'];
