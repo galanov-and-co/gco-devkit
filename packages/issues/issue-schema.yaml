@@ -140,24 +140,6 @@ fields:
     verify: exists
     written_by: [set --priority, park, reject] # every grooming outcome stamps it
 
-  # GitHub's two default organization issue fields. Nothing reads or writes them; they are
-  # declared because they exist, and an undeclared organization issue field is drift. They are
-  # deleted in step 4.12 and these two entries go with them in 4.12a — dropping them here,
-  # while the store still carries them, is a removal, which pending verify reports (D17).
-  - name: Start date
-    key: start-date
-    location: issue_field
-    type: date
-    verify: exists
-    written_by: []
-
-  - name: Target date
-    key: target-date
-    location: issue_field
-    type: date
-    verify: exists
-    written_by: []
-
 issue_types:
   - name: Task
     key: task

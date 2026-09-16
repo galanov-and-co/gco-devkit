@@ -14,10 +14,14 @@ import { mutatedSchema } from './schema-fixtures.js';
 
 const shipped = loadSchema();
 
-/** The shipped schema with an issue-field carrier (`Start date`: `human-gated`) and a label carrier (`bot`: `pr-check-exempt`). */
+/** The shipped schema with an issue-field carrier (`Approved`: `human-gated`) and a label carrier (`bot`: `pr-check-exempt`). */
 function issueSideSchema(): IssueSchema {
   return mutatedSchema((raw) => {
-    raw.fields.find((field) => field['key'] === 'start-date')!['roles'] = ['human-gated'];
+    // The carrier is pushed, not borrowed. Until step 4.12a the two fixtures here reached for
+    // the shipped schema's `Start date` because nothing read or wrote it; deleting it took
+    // sixteen tests with it. A field the test declares itself cannot be removed out from under
+    // it, and says plainly that only its LOCATION and ROLE matter to what is being asserted.
+    raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
     raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
   });
 }
@@ -25,7 +29,7 @@ function issueSideSchema(): IssueSchema {
 /** `issueSideSchema()` with the ordering field put back on the project, as it stood before step 4.3. */
 function orderingOnProject(): IssueSchema {
   return mutatedSchema((raw) => {
-    raw.fields.find((field) => field['key'] === 'start-date')!['roles'] = ['human-gated'];
+    raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });
     raw.labels.find((label) => label['key'] === 'bot')!['roles'] = ['pr-check-exempt'];
     const priority = raw.fields.find((field) => field['key'] === 'priority')!;
     priority['location'] = 'project_field';
@@ -77,7 +81,7 @@ describe('planQuery — the cost decision', () => {
   it('reads Search when every carrier is an organization issue field or a label', () => {
     const planned = planQuery(issueSideSchema(), { role: 'pr-check-exempt', not: { role: 'human-gated' } });
     expect(planned.ok && planned.plan.read).toBe('search');
-    expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" no:field.start-date');
+    expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" no:field.approved');
   });
 
   // The sort is what used to force the board here, and since plan step 4.3 moved `Priority`
@@ -96,7 +100,7 @@ describe('planQuery — the cost decision', () => {
       'done',
     ]);
     const planned = planQuery(issueSideSchema(), { role: ['pr-check-exempt', 'human-gated'] });
-    expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" has:field.start-date');
+    expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" has:field.approved');
   });
 
   it('a `not` role nobody carries excludes nothing; a `role` nobody carries is refused', () => {
@@ -120,7 +124,7 @@ describe('query() — what it reads and what it returns', () => {
     });
     expect(result.ok && result.read).toBe('search');
     expect(pools(calls)).toEqual({ search: 1 });
-    expect(calls[0]?.variables['q']).toBe('project:galanov-and-co/6 has:field.start-date');
+    expect(calls[0]?.variables['q']).toBe('project:galanov-and-co/6 has:field.approved');
     expect(result.ok && result.items.map((item) => item.content?.number)).toEqual([4, 2]);
   });
 
