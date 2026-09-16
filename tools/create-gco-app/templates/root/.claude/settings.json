@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'REQUIRED: Context was compacted. Call orient() NOW to reload the portfolio model, workflow, and knowledge catalog. Do NOT continue without re-orienting first.'"
+            "command": "echo 'REQUIRED: Context was compacted. Call orient() NOW to reload the portfolio model and the retrieval protocol, then ask() again for the task in hand. Do NOT continue without re-orienting first.'"
           }
         ]
       }
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Reminder: if you changed anything, ensure it aligns with the corpus rules and relevant how-tos. If alignment is already verified, proceed. If not, call docsIndex(<project>) to discover relevant portfolio + project rules, how-tos, and overviews for affected areas, then load them via docs() and verify compliance before finishing.'"
+            "command": "echo 'Reminder: if you changed anything, ensure it aligns with the corpus rules and relevant how-tos. If alignment is already verified, proceed. If not, call ask() describing what you changed and naming the members it touched, read whatever the answer named but did not return whole, and verify compliance before finishing.'"
           }
         ]
       }

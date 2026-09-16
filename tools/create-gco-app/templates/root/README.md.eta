@@ -9,7 +9,8 @@ A production-ready monorepo for <%= it.org %>.
 This project is one member of the GCO portfolio. Its knowledge lives in the centralized `gco-wiki` corpus, served
 via the `gco-wiki-mcp` MCP server: `portfolio/` holds the standards every GCO project shares and this project has
 its own `<%= it.projectName %>/` section for its rules, how-tos, and overviews. AI agents orient with
-`orient()`, then discover and load knowledge via `docsIndex("<%= it.projectName %>")` → `docs()`. Humans browse the
+`orient()`, then ask before they act: `ask()` with what they are doing, then `read([...])` the paths the
+answer named but did not carry whole. Humans browse the
 checkout at `../gco-wiki/wiki/` — this project's section is `../gco-wiki/wiki/<%= it.projectName %>/`.
 
 ## Config & Secrets
@@ -24,8 +25,8 @@ secret the answer is.
 1. **Author the catalog** at `<%= it.projectName %>/overview/config-and-secrets.md`
    in gco-wiki — one row per variable: name, tier (public config / deploy-CI /
    runtime), store, who provisions it, how to regenerate. **Never a value.**
-2. **Onboard this project as a wiki member** — its `<%= it.projectName %>/` section plus a
-   `wiki/INDEX.md` entry. `create-gco-app` seeds the section stub when a `gco-wiki`
+2. **Onboard this project as a wiki member** — its `<%= it.projectName %>/` section, with an
+   `_about.md`. `create-gco-app` seeds the section stub when a `gco-wiki`
    checkout is reachable; add the `overview/config-and-secrets.md` catalog yourself.
 
 The `.env.example` files in this repo are **not** that catalog — they are the

@@ -11,21 +11,18 @@ which holds the standards they all share and the portfolio's own work. Every sec
 ## Start Here
 
 Call `orient()` at the start of every task unless it's already been called. It returns a lean,
-portfolio-aware orientation: the corpus model, a per-task discovery protocol, and a one-line member
-index. Then discover and load what the task needs:
+portfolio-aware orientation: the corpus model and the retrieval protocol. Then ask before you act:
+`ask()` with what you are doing and what you already hold, then `read([...])` the paths the answer
+named but did not carry whole. `index()` and `tags()` when you have a reason to explore.
 
-- `docsIndex("devkit")` — scope the catalog to `portfolio` (always first) plus this member's section.
-- `docs(paths)` — load rules, how-tos, and overviews by section-prefixed path in one call
-  (e.g. `docs(["portfolio/how-to/ai/dev-workflow.md", "devkit/how-to/..."])`).
+Discovery flow: `orient()` → `ask()` → `read()`.
 
-Discovery flow: `orient()` → `docsIndex("devkit")` → `docs()`.
-
-Report a **Discovery Log** — what you scoped and what you loaded, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `portfolio/how-to/ai/dev-workflow.md` §1.
+Report a **Discovery Log** — what you asked and what you read, **and why** — before your first substantive action (edit, command, or answer). Any form; recommended shape and trivial-task carve-out: `portfolio/how-to/ai/dev-workflow.md` §1.
 
 ## Workflow
 
 Follow the universal workflow in `portfolio/how-to/ai/dev-workflow.md` (surfaced via `gco-wiki-mcp` from the
-`gco-wiki` corpus). Call `docs(["portfolio/how-to/ai/dev-workflow.md"])` or `orient()` for the full protocol.
+`gco-wiki` corpus). Call `orient()` or `read(["portfolio/how-to/ai/dev-workflow.md"])` for the full protocol.
 
 ## Guardrails
 
@@ -34,5 +31,5 @@ Follow the universal workflow in `portfolio/how-to/ai/dev-workflow.md` (surfaced
 - Never skip planning for multi-file changes or new features
 - Always verify work: tests, visual validation, journey walkthroughs where applicable
 - If MCP tools are unavailable, read the `gco-wiki` corpus on disk directly: start from
-  `../gco-wiki/wiki/INDEX.md` and `../gco-wiki/wiki/portfolio/how-to/ai/dev-workflow.md` (clone
+  `../gco-wiki/wiki/categories.yaml` and each section's `_about.md` (clone
   `galanov-and-co/gco-wiki` beside this repo if the checkout is missing)
