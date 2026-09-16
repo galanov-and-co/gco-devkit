@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.0.0...issues-v3.1.0) (2026-09-16)
+
+
+### Features
+
+* **issues:** consolidate the label set to seven and drop expo-sdk ([#429](https://github.com/galanov-and-co/gco-devkit/issues/429)) ([853de03](https://github.com/galanov-and-co/gco-devkit/commit/853de03d954a41afae606c258cae87b0cb620c23))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v2.0.0...issues-v3.0.0) (2026-09-16)
 
 
