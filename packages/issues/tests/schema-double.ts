@@ -18,7 +18,13 @@ export interface StoreRepository {
 
 export interface Store {
   projectFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ id: string; name: string }> }>;
-  issueFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ name: string }> }>;
+  issueFields: Array<{
+    __typename: string;
+    id: string;
+    name: string;
+    dataType: string;
+    options?: Array<{ name: string; description?: string | null }>;
+  }>;
   issueTypes: string[];
   repositories: StoreRepository[];
   /** Preset files by `owner/repo/path`. */
@@ -75,7 +81,14 @@ export function cleanStore(): Store {
         id: `IF_${field.key}`,
         name: field.name,
         dataType: field.type.toUpperCase(),
-        ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ name: option.name })) }),
+        ...(field.options === undefined
+          ? {}
+          : {
+              options: field.options.map((option) => ({
+                name: option.name,
+                ...(option.description === undefined ? {} : { description: option.description }),
+              })),
+            }),
       })),
     issueTypes: schema.issueTypes.map((type) => type.name),
     repositories: PORTFOLIO.map((name) => ({ name, labels: schema.labels.map((label) => label.name) })),
