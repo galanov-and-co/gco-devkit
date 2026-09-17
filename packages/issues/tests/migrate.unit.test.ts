@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { normaliseProjectItem } from '../src/board.js';
+import { allowance } from '../src/budgets.js';
 import { createVerbContext } from '../src/context.js';
 import {
   compareToDump,
@@ -124,6 +125,16 @@ describe('the value copy (plan step 4.9)', () => {
     expect(mutations(calls)[6]?.query).toContain('o0: setIssueFieldValue(');
     expect(mutations(calls)[6]?.query).toContain('o16: setIssueFieldValue(');
     expect(mutations(calls)[6]?.query).not.toContain('o17:');
+  });
+
+  it('stays inside its declared budget: one mutation a batch plus one pool read between batches', async () => {
+    const { gh, calls } = copyGh();
+    await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
+    // 7 mutations and 6 `rateLimit` reads; the ceiling `budgets.ts` declares is 2 a batch.
+    expect(calls).toHaveLength(13);
+    expect(calls.length).toBeLessThanOrEqual(allowance({ verb: 'migrate', pool: 'graphql', batches: 7 }));
+    // The assertion is live: one more request per batch — a per-write read — would breach it.
+    expect(calls.length + 7).toBeGreaterThan(allowance({ verb: 'migrate', pool: 'graphql', batches: 7 }));
   });
 
   // The default is the measured-safe size; an operator with a reason to depart from it should
