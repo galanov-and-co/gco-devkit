@@ -25,13 +25,34 @@ const execFileAsync = promisify(execFile);
 // Isolation: createProject seeds the wiki when a checkout is reachable, and the
 // GCO_WIKI_PATH fallback would point at the developer's REAL corpus. `seedWiki: false`
 // covers it, and unsetting the variable covers the walk-up as well.
-const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
+//
+// THE GIT IDENTITY IS SUPPLIED, NOT ASSUMED. `git: true` makes `runGitInit` commit, and
+// `git commit` refuses with "Author identity unknown" wherever no `user.email` is
+// configured. A developer machine always has one and a CI container does not, so a test
+// that relies on the ambient config passes locally and fails in CI — which is exactly how
+// this file first landed. These four variables outrank any config file, so the commit is
+// attributable without writing to the runner's global git state.
+const ENV_OVERRIDES: Record<string, string | undefined> = {
+  GCO_WIKI_PATH: undefined,
+  GIT_AUTHOR_NAME: 'create-gco-app tests',
+  GIT_AUTHOR_EMAIL: 'tests@example.invalid',
+  GIT_COMMITTER_NAME: 'create-gco-app tests',
+  GIT_COMMITTER_EMAIL: 'tests@example.invalid',
+};
+const SAVED_ENV: Record<string, string | undefined> = {};
 beforeAll(() => {
-  delete process.env['GCO_WIKI_PATH'];
+  for (const [key, value] of Object.entries(ENV_OVERRIDES)) {
+    SAVED_ENV[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 afterAll(() => {
-  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
-  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
+  for (const key of Object.keys(ENV_OVERRIDES)) {
+    const saved = SAVED_ENV[key];
+    if (saved === undefined) delete process.env[key];
+    else process.env[key] = saved;
+  }
 });
 
 const tempDirs: string[] = [];
