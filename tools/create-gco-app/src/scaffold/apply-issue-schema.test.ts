@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyIssueSchema,
   FALLBACK,
+  reportFor,
   type CommandOutcome,
   type CommandRunner,
 } from './apply-issue-schema.js';
@@ -136,5 +137,71 @@ describe('applyIssueSchema', () => {
     // nobody has run against the string it is meant to reject is not a guard.
     expect(FALLBACK.toLowerCase()).not.toMatch(/\b(covers?|closed|closes?)\b/);
     expect(FALLBACK.toLowerCase()).toContain('reports');
+  });
+});
+
+describe('reportFor', () => {
+  // This step NEVER aborts the scaffold, so its output is the whole of its signal.
+  // Before this block the branch choosing that signal was reached by no test — the
+  // plan's own review recorded the print path as covered by nothing — and the failure
+  // path was a yellow line followed by `Done!`, so the last thing an operator read
+  // said the scaffold finished cleanly.
+
+  it('says Done only when the step actually succeeded', () => {
+    const report = reportFor({ ran: true, ok: true, message: 'fine' }, 'acme');
+    expect(report).toEqual({ level: 'info', outro: 'Done! Run: cd acme' });
+  });
+
+  it('is an ERROR, and never says Done, when the step ran and reported a problem', () => {
+    const report = reportFor({ ran: true, ok: false, message: 'exited 1' }, 'acme');
+
+    expect(report.level, 'a finding about the store printed as a mere warning').toBe('error');
+    expect(report.outro, 'the outro claimed a clean finish over a reported problem').not.toMatch(
+      /^Done!/,
+    );
+    expect(report.outro).toContain('reported a problem');
+    expect(report.outro, 'the operator is not told where to look').toContain('error above');
+    expect(report.outro, 'the operator is not told where the project is').toContain('cd acme');
+  });
+
+  it('is a WARNING, and never says Done, when the step could not run at all', () => {
+    // No `gh`, or not logged in. That is a gap in the machine, not a finding about the
+    // store, so it is not dressed up as one — but it still must not read as success,
+    // because nothing was checked.
+    const report = reportFor({ ran: false, ok: false, message: 'gh missing' }, 'acme');
+
+    expect(report.level).toBe('warn');
+    expect(report.outro).not.toMatch(/^Done!/);
+    expect(report.outro).toContain('not checked');
+    expect(report.outro).toContain('cd acme');
+  });
+
+  it('distinguishes the two failures rather than collapsing them', () => {
+    const ranAndFailed = reportFor({ ran: true, ok: false, message: 'x' }, 'acme');
+    const neverRan = reportFor({ ran: false, ok: false, message: 'x' }, 'acme');
+
+    expect(ranAndFailed.level).not.toBe(neverRan.level);
+    expect(ranAndFailed.outro).not.toBe(neverRan.outro);
+  });
+
+  it('renders every outcome applyIssueSchema can actually return', async () => {
+    // A table test over invented shapes would pass while the real verb returned a
+    // fourth one. These come from the module itself.
+    const stubSets: Record<string, CommandOutcome>[] = [
+      { gh: { exitCode: 0, output: AUTH_WITH_SCOPE }, pnpm: { exitCode: 0, output: 'ok' } },
+      { gh: { exitCode: 0, output: AUTH_WITH_SCOPE }, pnpm: { exitCode: 1, output: 'boom' } },
+      { gh: { exitCode: 127, output: 'not found' } },
+    ];
+    const outcomes = await Promise.all(
+      stubSets.map((stubs) =>
+        applyIssueSchema({ projectRoot: '/tmp/project', run: stubRunner(stubs).run }),
+      ),
+    );
+
+    expect(outcomes.map((outcome) => reportFor(outcome, 'acme').level)).toEqual([
+      'info',
+      'error',
+      'warn',
+    ]);
   });
 });

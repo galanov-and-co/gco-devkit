@@ -5,6 +5,7 @@ import { createProject } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
 import { resolveLocaleFlags } from '../i18n/locales.js';
 import type { I18nConfig } from '../manifest/read.js';
+import { reportFor } from '../scaffold/apply-issue-schema.js';
 
 export function registerCreate(program: Command): void {
   program
@@ -213,12 +214,24 @@ export function registerCreate(program: Command): void {
         // Step 7.6: the work-tracking schema for the new repository. Printed
         // AFTER the spinner stops — a failure here is reported, never swallowed,
         // and its message always names the daily-verify fallback.
-        if (result.issueSchema !== undefined) {
-          if (result.issueSchema.ok) p.log.info(result.issueSchema.message);
-          else p.log.warn(result.issueSchema.message);
+        //
+        // THE STEP NEVER ABORTS THE SCAFFOLD, SO IT HAS TO BE LOUD INSTEAD. The tree
+        // is already written and a project whose labels are not yet created is a
+        // working project, so aborting here would destroy more than it reports. That
+        // makes the OUTPUT the whole of the signal, and a yellow line followed by
+        // `Done!` is not a signal — the last thing the operator reads would say
+        // everything went fine. Two levels, because the two failures are different
+        // questions: `ran` and reported a problem is a finding about the store and
+        // prints as an ERROR; could not run at all (no `gh`, not logged in) is a gap
+        // in the machine, not in the store, and stays a warning. Either way the outro
+        // says so, rather than claiming a clean finish.
+        if (result.issueSchema === undefined) {
+          p.outro(`Done! Run: cd ${projectName}`);
+        } else {
+          const report = reportFor(result.issueSchema, projectName);
+          p.log[report.level](result.issueSchema.message);
+          p.outro(report.outro);
         }
-
-        p.outro(`Done! Run: cd ${projectName}`);
       } catch (err) {
         spinner.stop('Failed');
         p.cancel(err instanceof Error ? err.message : String(err));
