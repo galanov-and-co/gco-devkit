@@ -4,14 +4,19 @@
  * Every case asserts the OUTCOME LINE, not just the exit path: the design's requirement is
  * that a failure is reported and names the fallback, and a message that merely exists
  * satisfies neither half. The runner is injected so the cases are the ones a developer
- * machine cannot be relied on to produce — no `gh`, no scope, a non-zero apply.
+ * machine cannot be relied on to produce — no `gh`, a privileged login, a non-zero apply.
+ *
+ * The load-bearing case is `never passes --apply, even on a login that carries every scope`:
+ * the module used to escalate to `--apply` on a `project`-scoped login, which could not create
+ * a single label in the repository being scaffolded and could write to every OTHER repository
+ * in the organization (gco-devkit#444). The stub gives it the most privileged status `gh` can
+ * print, so the assertion fails the moment the escalation comes back.
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   applyIssueSchema,
   FALLBACK,
-  hasRequiredScope,
   type CommandOutcome,
   type CommandRunner,
 } from './apply-issue-schema.js';
@@ -43,27 +48,8 @@ function stubRunner(outcomes: Record<string, CommandOutcome>): {
   return { run, calls };
 }
 
-describe('hasRequiredScope', () => {
-  it('reads the `project` scope out of a real `gh auth status`', () => {
-    expect(hasRequiredScope(AUTH_WITH_SCOPE)).toBe(true);
-  });
-
-  it('is false for a login without it', () => {
-    expect(hasRequiredScope(AUTH_WITHOUT_SCOPE)).toBe(false);
-  });
-
-  it('is false when no scope line was printed at all', () => {
-    // An unparseable status must read as "no scope", never as "assume yes".
-    expect(hasRequiredScope('github.com\n  ✓ Logged in\n')).toBe(false);
-  });
-
-  it('does not accept a scope that merely contains the required one', () => {
-    expect(hasRequiredScope("  - Token scopes: 'read:project', 'repo'\n")).toBe(false);
-  });
-});
-
 describe('applyIssueSchema', () => {
-  it('runs the dry form when the login carries no `project` scope', async () => {
+  it('runs the dry form on an unprivileged login', async () => {
     const { run, calls } = stubRunner({
       gh: { exitCode: 0, output: AUTH_WITHOUT_SCOPE },
       pnpm: { exitCode: 0, output: 'issues schema apply: dry run\n' },
@@ -72,30 +58,34 @@ describe('applyIssueSchema', () => {
     const result = await applyIssueSchema({ projectRoot: '/tmp/project', run });
 
     expect(calls[1]?.args).toEqual(['exec', 'issues', 'schema', 'apply']);
-    expect(result).toMatchObject({ ran: true, applied: false, ok: true });
+    expect(result).toMatchObject({ ran: true, ok: true });
     expect(result.message).toContain(FALLBACK);
   });
 
-  it('passes --apply when the login carries the scope', async () => {
+  it('never passes --apply, even on a login that carries every scope', async () => {
     const { run, calls } = stubRunner({
       gh: { exitCode: 0, output: AUTH_WITH_SCOPE },
-      pnpm: { exitCode: 0, output: 'issues schema apply: APPLYING\n' },
+      pnpm: { exitCode: 0, output: 'issues schema apply: dry run\n' },
     });
 
     const result = await applyIssueSchema({ projectRoot: '/tmp/project', run });
 
-    expect(calls[1]?.args).toEqual(['exec', 'issues', 'schema', 'apply', '--apply']);
-    expect(result).toMatchObject({ ran: true, applied: true, ok: true });
+    // The whole of gco-devkit#444: a `project`-scoped login must change nothing here.
+    expect(calls[1]?.args).toEqual(['exec', 'issues', 'schema', 'apply']);
+    expect(
+      calls.some((call) => call.args.includes('--apply')),
+      'the scaffolder escalated to an organization-wide write on the operator credential',
+    ).toBe(false);
+    expect(result).toMatchObject({ ran: true, ok: true });
 
     // The success line is asserted for the same reason the failure lines are: this step runs
-    // BEFORE `gh repo create`, so a clean `--apply` has NOT put the new repository's labels in
-    // place and cannot have. A line claiming it did sends the operator away from the one thing
-    // that does close it, which is why the fallback is asserted on the success path too.
-    expect(result.message).toContain('--apply');
+    // BEFORE the GitHub repository exists, so nothing it did put the new repository's labels
+    // in place. A line implying otherwise sends the operator away from the one thing that
+    // does close it, which is why the fallback is asserted on the success path too.
     expect(
       result.message,
       'the success line must not claim this repository is covered — it does not exist yet',
-    ).toMatch(/does not exist on GitHub yet/);
+    ).toMatch(/before[\s\S]*repository exists on GitHub/);
     expect(result.message, 'the success line names no fallback').toContain(FALLBACK);
   });
 
@@ -107,7 +97,7 @@ describe('applyIssueSchema', () => {
 
     const result = await applyIssueSchema({ projectRoot: '/tmp/project', run });
 
-    expect(result).toMatchObject({ ran: true, applied: true, ok: false });
+    expect(result).toMatchObject({ ran: true, ok: false });
     expect(result.message).toContain('exited 1');
     expect(result.message, 'the failure was swallowed').toContain('label_missing');
     expect(result.message).toContain(FALLBACK);
@@ -121,12 +111,12 @@ describe('applyIssueSchema', () => {
     const result = await applyIssueSchema({ projectRoot: '/tmp/project', run });
 
     expect(calls, 'apply must not run on an unauthenticated login').toHaveLength(1);
-    expect(result).toMatchObject({ ran: false, applied: false, ok: false });
+    expect(result).toMatchObject({ ran: false, ok: false });
     expect(result.message).toContain(FALLBACK);
   });
 
   it('names the fallback in every non-clean outcome', () => {
-    // The fallback is what makes a dry-run default safe, so it is asserted as a property
+    // The fallback is what makes an always-dry step safe, so it is asserted as a property
     // of the message rather than case by case.
     expect(FALLBACK).toContain('issues schema verify');
     expect(FALLBACK).toContain('issues schema apply');

@@ -2,11 +2,16 @@
  * Close the work-tracking schema's drift for a newly scaffolded repository
  * (plan phase 7, step 7.6).
  *
- * ── Dry run by default ───────────────────────────────────────────────────────
+ * ── Always a dry run, never `--apply` ────────────────────────────────────────
  * `issues schema apply` is additive-only and prints the plan it would carry out; only
- * `--apply` writes. This runs the dry form unless the invoking `gh` login carries the
- * `project` scope — the scope every creation in the plan needs — so a scaffold never
- * mutates the organization's shared vocabulary on a credential that was not meant for it.
+ * `--apply` writes. This step NEVER passes it, whatever scopes the invoking `gh` login
+ * carries. The reason is the timing below: `schema apply` is scoped to the organization and
+ * every non-archived repository in it, and the tree just scaffolded is in that set only once
+ * it has been pushed — which this command does not do. So `--apply` here could never create
+ * a single label in the repository being scaffolded, and could only write to OTHER
+ * repositories, on the scaffolding operator's personal credential, as a side effect of
+ * running `create-gco-app`. A preview is the whole of what this step can honestly offer
+ * (gco-devkit#444).
  *
  * ── Every outcome is reported, and every one names the fallback ──────────────
  * Each outcome returns one line the `create` command prints, and each names the fallback:
@@ -34,9 +39,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
-
-/** The `gh` scope every creation `schema apply` plans needs. */
-export const REQUIRED_SCOPE = 'project';
 
 /** The sentence every outcome line ends with. */
 export const FALLBACK =
@@ -71,22 +73,10 @@ const defaultRunner: CommandRunner = async (file, args, cwd) => {
 export interface ApplyIssueSchemaResult {
   /** Whether `issues schema apply` was invoked at all. */
   readonly ran: boolean;
-  /** Whether it was invoked with `--apply` (i.e. allowed to write). */
-  readonly applied: boolean;
   /** Whether the step closed cleanly. False for every reported problem. */
   readonly ok: boolean;
   /** The line the `create` command prints. Always names the fallback. */
   readonly message: string;
-}
-
-/** `Token scopes: 'gist', 'project', …` → does the login carry `project`? */
-export function hasRequiredScope(authStatus: string): boolean {
-  const line = /Token scopes:(.*)$/m.exec(authStatus)?.[1];
-  if (line === undefined) return false;
-  return line
-    .split(',')
-    .map((scope) => scope.trim().replace(/^'|'$/g, ''))
-    .includes(REQUIRED_SCOPE);
 }
 
 export interface ApplyIssueSchemaOptions {
@@ -96,7 +86,7 @@ export interface ApplyIssueSchemaOptions {
 }
 
 /**
- * Run `issues schema apply` for the new repository, dry by default.
+ * Run `issues schema apply` for the new repository. Always a dry run.
  *
  * @returns what happened and the single line to print. Never rejects.
  */
@@ -110,7 +100,6 @@ export async function applyIssueSchema(
   if (auth.exitCode !== 0) {
     return {
       ran: false,
-      applied: false,
       ok: false,
       message:
         `issues schema apply: skipped — \`gh auth status\` exited ${auth.exitCode}, so the ` +
@@ -118,33 +107,24 @@ export async function applyIssueSchema(
     };
   }
 
-  const applied = hasRequiredScope(auth.output);
-  const result = await run(
-    'pnpm',
-    ['exec', 'issues', 'schema', 'apply', ...(applied ? ['--apply'] : [])],
-    projectRoot,
-  );
+  const result = await run('pnpm', ['exec', 'issues', 'schema', 'apply'], projectRoot);
 
   if (result.exitCode !== 0) {
     return {
       ran: true,
-      applied,
       ok: false,
       message:
-        `issues schema apply${applied ? ' --apply' : ' (dry run)'}: exited ` +
-        `${result.exitCode}. ${FALLBACK}\n${result.output.trimEnd()}`,
+        `issues schema apply (dry run): exited ${result.exitCode}. ${FALLBACK}\n` +
+        result.output.trimEnd(),
     };
   }
 
   return {
     ran: true,
-    applied,
     ok: true,
-    message: applied
-      ? `issues schema apply --apply: the drift it could see is closed. THIS repository's ` +
-        `labels are not part of that — it does not exist on GitHub yet, so \`schema apply\` ` +
-        `cannot reach it. ${FALLBACK}`
-      : `issues schema apply: dry run only — the \`gh\` login carries no \`${REQUIRED_SCOPE}\` ` +
-        `scope, so nothing was written. ${FALLBACK}`,
+    message:
+      `issues schema apply: dry run only — this step never writes, because it runs before ` +
+      `THIS repository exists on GitHub and \`schema apply\` would reach only the others. ` +
+      FALLBACK,
   };
 }
