@@ -94,10 +94,11 @@ function budget(
  * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
  *   (search answers at most 1 000 results, 100 a page), never both.
  * - `migrate` — the one-off value copy (plan step 4.9). No fixed cost and no board read: it
- *   is ⌈N/50⌉ batches, each one mutation plus the `rateLimit` read that paces it — so TWO
- *   requests a batch, which is what `perBatchCalls` records. 1 319 writes is 27 batches, 54
- *   requests. It is budgeted like every other path so that adding a per-write read here fails
- *   CI rather than quietly doubling a run that has no undo.
+ *   is ⌈N/20⌉ batches (`COPY_BATCH_SIZE`), each one mutation plus the `rateLimit` read that
+ *   paces it from the second batch on — so at most TWO requests a batch, which is what
+ *   `perBatchCalls` records. 1 319 writes is 66 batches, 131 requests under a ceiling of 132.
+ *   It is budgeted like every other path so that adding a per-write read here fails CI rather
+ *   than quietly doubling a run that has no undo — `migrate.unit.test.ts` holds that assertion.
  * - `install-scripts` — no `gh` call at all.
  * - `schema` — the organization read, the project read, the repositories read and the Renovate
  *   presets read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations.
