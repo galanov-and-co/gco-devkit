@@ -1,19 +1,22 @@
 /**
  * createProject() — the main orchestrator for the `create` command.
  *
- * Step-by-step flow:
+ * Step-by-step flow (the numbers match the comments in the body):
  * 1. Pre-flight: target dir must not exist or be empty
  * 2. Create target dir
- * 3. Write root manifest (package.json + .gco.spec.json)
- * 4. Scaffold root files from templates/root/ (including e2e/)
- * 5. Write initial assembled config files
- * 6. Add components via addComponent() — each go component runs
+ * 3. Build the root template context
+ * 4. Write root manifest (package.json + .gco.spec.json)
+ * 5. Scaffold root files from templates/root/ (including e2e/)
+ * 6. Write initial assembled config files
+ * 7. Add DB resources (before components, so compose wiring sees them)
+ * 8. Add components via addComponent() — each go component runs
  *    `go mod tidy` internally so `go.sum` is in place by the end.
- * 7. Render GitHub workflows from templates/.github/workflows/
- * 8. pnpm install (if options.install)
- * 9. git init + initial commit (if options.git)
- * 10. `issues schema apply` for the new repository (if options.git) — dry run
- *     unless the invoking `gh` login carries the scope; reported, never thrown
+ * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
+ *    project's wiki section when a gco-wiki checkout is reachable
+ * 10. pnpm install (if options.install)
+ * 11. git init + initial commit (if options.git)
+ * 12. Preview the work-tracking schema for the new repository (if options.git) —
+ *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
 
 import {
