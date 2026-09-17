@@ -48,7 +48,7 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
-import { applyIssueSchema } from './scaffold/apply-issue-schema.js';
+import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
 import { getDependencySources } from './dependencies/sources.js';
@@ -98,6 +98,16 @@ export interface CreateOptions {
    * `GCO_WIKI_PATH` / workspace walk-up.
    */
   seedWiki?: boolean;
+  /**
+   * The command runner step 12 hands to `applyIssueSchema`. Injected by tests;
+   * production passes nothing and the module shells out for real.
+   *
+   * It exists because step 12 is otherwise unreachable from any test: it is the
+   * one branch gated on `git`, and every scaffold a test performs runs
+   * `--no-git` (gco-devkit#454). A line no test can reach is a line that can be
+   * deleted with every gate still green.
+   */
+  runIssueSchemaCommand?: CommandRunner;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -612,13 +622,19 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     await runGitInit(targetDir);
   }
 
-  // 12. Close the work-tracking schema for the new repository — dry run unless the
-  // invoking `gh` login carries the scope. Tied to `git` because that is the step that
-  // makes the tree a repository at all; a `--no-git` scaffold is a throwaway or a tree
-  // about to be moved into an existing checkout, and neither is a new repository.
-  // Reported, never thrown: see `applyIssueSchema`.
+  // 12. Preview the work-tracking schema for the new repository — ALWAYS a dry run, never
+  // `--apply`, because this runs before the repository exists on GitHub and `schema apply`
+  // would reach only the OTHER repositories in the organization (gco-devkit#444). Tied to
+  // `git` because that is the step that makes the tree a repository at all; a `--no-git`
+  // scaffold is a throwaway or a tree about to be moved into an existing checkout, and
+  // neither is a new repository. Reported, never thrown: see `applyIssueSchema`.
   const issueSchema = git
-    ? await applyIssueSchema({ projectRoot: targetDir })
+    ? await applyIssueSchema({
+        projectRoot: targetDir,
+        ...(options.runIssueSchemaCommand === undefined
+          ? {}
+          : { run: options.runIssueSchemaCommand }),
+      })
     : undefined;
 
   return { unboundComponents, ...(issueSchema === undefined ? {} : { issueSchema }) };
