@@ -32,6 +32,11 @@ export function describeFinding(finding: Finding): string {
       return `option_missing: \`${finding.fieldName}\` option \`${finding.optionName}\` — schema: declared · live: absent`;
     case 'option_extra':
       return `option_extra: \`${finding.fieldName}\` option \`${finding.optionName}\` — schema: not declared · live: present`;
+    case 'option_description_mismatch':
+      return (
+        `option_description_mismatch: \`${finding.fieldName}\` option \`${finding.optionName}\` — ` +
+        `schema: ${JSON.stringify(finding.expected)} · live: ${finding.actual === null ? 'absent' : JSON.stringify(finding.actual)}`
+      );
     case 'label_missing':
       return `label_missing: ${finding.repository} label \`${finding.labelName}\` — schema: declared (scope: all) · live: absent`;
     case 'undeclared_project_field':

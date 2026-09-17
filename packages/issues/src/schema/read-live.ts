@@ -76,7 +76,7 @@ const BOT_CONFIG_KIND: Record<BotAlias, 'dependabot' | 'renovate' | 'release-ple
 };
 
 const ISSUE_FIELD_FRAGMENTS = ['IssueFieldDate', 'IssueFieldText', 'IssueFieldNumber', 'IssueFieldSingleSelect']
-  .map((type) => `... on ${type} { id name dataType${type === 'IssueFieldSingleSelect' ? ' options { name }' : ''} }`)
+  .map((type) => `... on ${type} { id name dataType${type === 'IssueFieldSingleSelect' ? ' options { name description }' : ''} }`)
   .join(' ');
 
 export function buildOrganizationQuery({ owner }: { owner: string }): string {
@@ -206,7 +206,12 @@ function truncated(what: string, total: number | undefined, got: number): string
 
 function liveFieldsOf(nodes: unknown): LiveField[] {
   return (Array.isArray(nodes) ? nodes : []).flatMap((node) => {
-    const field = node as { id?: string; name?: string; dataType?: string; options?: Array<{ name?: string }> } | null;
+    const field = node as {
+      id?: string;
+      name?: string;
+      dataType?: string;
+      options?: Array<{ name?: string; description?: string | null }>;
+    } | null;
     if (typeof field?.name !== 'string' || typeof field.dataType !== 'string') return [];
     return [
       {
@@ -214,7 +219,13 @@ function liveFieldsOf(nodes: unknown): LiveField[] {
         name: field.name,
         dataType: field.dataType,
         ...(Array.isArray(field.options)
-          ? { options: field.options.flatMap((option) => (typeof option?.name === 'string' ? [option] : [])) as Array<{ name: string }> }
+          ? {
+              options: field.options.flatMap((option) =>
+                typeof option?.name === 'string'
+                  ? [{ name: option.name, ...(typeof option.description === 'string' ? { description: option.description } : {}) }]
+                  : [],
+              ),
+            }
           : {}),
       },
     ];

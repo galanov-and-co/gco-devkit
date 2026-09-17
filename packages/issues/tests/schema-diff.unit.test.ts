@@ -14,7 +14,16 @@ function liveField(field: (typeof spec.fields)[number]) {
   return {
     name: field.name,
     dataType: field.type.toUpperCase(),
-    ...(field.options === undefined ? {} : { options: field.options.map((option) => ({ name: option.name })) }),
+    ...(field.options === undefined
+      ? {}
+      : {
+          // Descriptions are read live only for organization issue fields (galanov-and-co/gco-devkit#463); a
+          // project field's option never carries one here, matching `resolveField`'s surfaces.
+          options: field.options.map((option) => ({
+            name: option.name,
+            ...(field.location === 'issue_field' && option.description !== undefined ? { description: option.description } : {}),
+          })),
+        }),
   };
 }
 
@@ -57,6 +66,68 @@ describe('diffSchema', () => {
     expect(diffSchema(spec, live)).toEqual([
       { kind: 'option_missing', field: 'status', fieldName: 'Status', option: 'watch', optionName: 'Watch' },
     ]);
+  });
+
+  it('option_description_mismatch — a declared organization issue-field option whose live description is null', () => {
+    const live = cleanLive();
+    const priority = live.issueFields.find((field) => field.name === 'Priority')!;
+    const p0 = priority.options!.find((option) => option.name === 'P0')!;
+    const expected = p0.description!;
+    delete (p0 as { description?: string }).description;
+    expect(diffSchema(spec, live)).toEqual([
+      { kind: 'option_description_mismatch', field: 'priority', fieldName: 'Priority', option: 'p0', optionName: 'P0', expected, actual: null },
+    ]);
+  });
+
+  it('option_description_mismatch — a declared organization issue-field option whose live description differs', () => {
+    const live = cleanLive();
+    const priority = live.issueFields.find((field) => field.name === 'Priority')!;
+    const p0 = priority.options!.find((option) => option.name === 'P0')!;
+    const expected = p0.description!;
+    p0.description = 'a different description entirely';
+    expect(diffSchema(spec, live)).toEqual([
+      {
+        kind: 'option_description_mismatch',
+        field: 'priority',
+        fieldName: 'Priority',
+        option: 'p0',
+        optionName: 'P0',
+        expected,
+        actual: 'a different description entirely',
+      },
+    ]);
+  });
+
+  it('matching organization issue-field option descriptions raise no finding', () => {
+    // cleanLive() already carries every declared description verbatim (galanov-and-co/gco-devkit#463).
+    expect(diffSchema(spec, cleanLive())).toEqual([]);
+  });
+
+  it('an undeclared option description is never compared, even when live carries one', () => {
+    const undeclared = mutatedSchema((raw) => {
+      const priority = raw.fields.find((field) => field['key'] === 'priority')!;
+      const p0 = (priority.options as Array<Record<string, unknown>>).find((option) => option['key'] === 'p0')!;
+      delete p0['description'];
+    });
+    const live: Required<LiveStore> = {
+      ...cleanLive(),
+      issueFields: undeclared.fields
+        .filter((field) => field.location === 'issue_field')
+        .map((field) => ({
+          name: field.name,
+          dataType: field.type.toUpperCase(),
+          ...(field.options === undefined
+            ? {}
+            : {
+                options: field.options.map((option) => ({
+                  name: option.name,
+                  description:
+                    option.key === 'p0' ? 'a live description the schema never declared' : (option.description as string),
+                })),
+              }),
+        })),
+    };
+    expect(diffSchema(undeclared, live)).toEqual([]);
   });
 
   it('option_extra — an exact field carrying an undeclared option', () => {

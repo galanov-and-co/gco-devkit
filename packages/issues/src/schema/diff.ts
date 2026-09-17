@@ -7,7 +7,7 @@
 // the organization's issue fields and no labels (RFC §13), so it passes those two and gets
 // no label findings, rather than a false "every label is missing".
 //
-// `diffSchema` raises SEVEN FINDING CLASSES and no eighth; pending mode adds `removed` and
+// `diffSchema` raises EIGHT FINDING CLASSES and no ninth; pending mode adds `removed` and
 // `key_changed`, which need the base schema and so never come out of `diffSchema`. There is NO
 // undeclared-label finding: a label nothing declares is not drift (D18), so a repository's own
 // labels are its business — which is why a removed label is judged against the base, in
@@ -20,7 +20,7 @@ export interface LiveField {
   name: string;
   /** GitHub's `dataType`: `SINGLE_SELECT`, `DATE`, … and, for system fields, `TITLE`, `ASSIGNEES`, … */
   dataType: string;
-  options?: Array<{ name: string }>;
+  options?: Array<{ name: string; description?: string }>;
 }
 
 /** One scoped repository's labels. */
@@ -54,6 +54,12 @@ export type Finding =
   | { kind: 'unresolved'; surface: 'project_field' | 'issue_field' | 'issue_type'; key: string; name: string }
   | { kind: 'option_missing'; field: string; fieldName: string; option: string; optionName: string }
   | { kind: 'option_extra'; field: string; fieldName: string; optionName: string }
+  /**
+   * Organization issue fields only (galanov-and-co/gco-devkit#463): the live option's description does not
+   * match what the schema declares. Never raised when the schema leaves an option's
+   * description undeclared — an undeclared description is not compared.
+   */
+  | { kind: 'option_description_mismatch'; field: string; fieldName: string; option: string; optionName: string; expected: string; actual: string | null }
   | { kind: 'label_missing'; label: string; labelName: string; repository: string }
   | { kind: 'undeclared_project_field'; name: string; dataType: string }
   | { kind: 'undeclared_issue_field'; name: string; dataType: string }
@@ -84,6 +90,7 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'unresolved',
   'option_missing',
   'option_extra',
+  'option_description_mismatch',
   'label_missing',
   'undeclared_project_field',
   'undeclared_issue_field',
@@ -138,6 +145,28 @@ function fieldFindings(spec: IssueSchema, live: LiveStore): Finding[] {
     for (const name of liveOptions) {
       if (!declared.has(name)) {
         findings.push({ kind: 'option_extra', field: field.key, fieldName: field.name, optionName: name });
+      }
+    }
+    // Descriptions: organization issue fields only (galanov-and-co/gco-devkit#463) — a project-field option's
+    // description is not read here. Compared only where the schema declares one; an option
+    // the schema leaves undeclared, or one absent live (already an `option_missing`), is
+    // never judged on its description.
+    if (field.location === 'issue_field') {
+      for (const option of field.options) {
+        if (option.description === undefined) continue;
+        const liveOption = (found.options ?? []).find((candidate) => candidate.name === option.name);
+        if (liveOption === undefined) continue;
+        if (liveOption.description !== option.description) {
+          findings.push({
+            kind: 'option_description_mismatch',
+            field: field.key,
+            fieldName: field.name,
+            option: option.key,
+            optionName: option.name,
+            expected: option.description,
+            actual: liveOption.description ?? null,
+          });
+        }
       }
     }
   }
