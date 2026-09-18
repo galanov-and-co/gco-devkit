@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.1.0...create-gco-app-v4.1.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* **create-gco-app:** never pass --apply when previewing the issue schema ([#462](https://github.com/galanov-and-co/gco-devkit/issues/462)) ([25a0085](https://github.com/galanov-and-co/gco-devkit/commit/25a008594f945c850fbda6a4b71da99b01f17b40))
+* **deps:** bump otel/sdk and devalue to clear OSV advisories ([#470](https://github.com/galanov-and-co/gco-devkit/issues/470)) ([1ad20fe](https://github.com/galanov-and-co/gco-devkit/commit/1ad20fe95303d6f470d9db435df936773472730f))
+* **issues,create-gco-app:** correct two stale comments found in the Phase 4 and 7 reviews ([#467](https://github.com/galanov-and-co/gco-devkit/issues/467)) ([6783a95](https://github.com/galanov-and-co/gco-devkit/commit/6783a95786dd1b0e3ec28fa788bd92a7016d27fd))
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.0.0...create-gco-app-v4.1.0) (2026-09-16)
 
 
