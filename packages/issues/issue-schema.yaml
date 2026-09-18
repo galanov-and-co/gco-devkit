@@ -93,7 +93,7 @@ fields:
       - name: P1
         key: p1
         color: GRAY
-        description: Severe but latent, or a control that does not exist where the portfolio believes it does — or the operator's explicit call
+        description: Severe but latent, or a control that is not where the portfolio believes — or the operator's call
         written_by: [set --priority, capture --priority --incident]
       - name: P2
         key: p2
