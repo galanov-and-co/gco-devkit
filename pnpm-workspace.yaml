@@ -3,6 +3,16 @@ packages:
   - "packages/*"
   - "tools/*"
 
+# GHSA-9rgm-9g3h-6x36: devalue is a transitive dependency of svelte@5.56.8, which
+# already declares devalue ^5.8.1 (5.9.2 is in range), but `pnpm update -r devalue`
+# re-resolves it as a no-op - pnpm will not move a transitive whose parent range
+# has not changed. Pinned exact, not a floor, per portfolio/rules/tech-stack.md's
+# "pin every exemption to an exact version": this exempts the bytes reviewed for
+# the advisory, not the package name in perpetuity. Remove once svelte (or a
+# future direct dependent) declares >=5.9.2 on its own.
+overrides:
+  devalue: 5.9.2
+
 allowBuilds:
   esbuild: true
   ffmpeg-static: true
