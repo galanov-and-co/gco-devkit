@@ -50,6 +50,14 @@ const DRIFT: Array<[string, (store: Store) => void, RegExp]> = [
     /option_extra: `Priority` option `P4` — schema: not declared · live: present/,
   ],
   [
+    'option_description_mismatch',
+    (store) => {
+      const p0 = store.issueFields.find((field) => field.name === 'Priority')!.options!.find((option) => option.name === 'P0')!;
+      p0.description = null;
+    },
+    /option_description_mismatch: `Priority` option `P0` — schema: "Live exposure or portfolio-wide stoppage, now — or the operator's explicit call" · live: absent/,
+  ],
+  [
     'label_missing',
     (store) => {
       store.repositories[2]!.labels = store.repositories[2]!.labels.filter((label) => label !== 'bot');

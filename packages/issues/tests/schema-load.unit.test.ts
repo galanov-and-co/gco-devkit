@@ -53,10 +53,7 @@ describe('the shipped issue-schema.yaml', () => {
     const priority = loadSchema().fields.find((field) => field.key === 'priority');
     expect(priority?.options?.map((option) => [option.key, option.description])).toEqual([
       ['p0', "Live exposure or portfolio-wide stoppage, now — or the operator's explicit call"],
-      [
-        'p1',
-        "Severe but latent, or a control that does not exist where the portfolio believes it does — or the operator's explicit call",
-      ],
+      ['p1', "Severe but latent, or a control that is not where the portfolio believes — or the operator's call"],
       ['p2', 'Real friction or single-repo correctness'],
       ['p3', 'Correct to record; acting now buys little'],
     ]);
