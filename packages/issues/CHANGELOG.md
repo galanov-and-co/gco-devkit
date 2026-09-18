@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.1](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.0...issues-v3.1.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* discharge the work-tracking plan's gco-devkit review findings ([#447](https://github.com/galanov-and-co/gco-devkit/issues/447)) ([7e202b5](https://github.com/galanov-and-co/gco-devkit/commit/7e202b54368ef6f1def15c5761dd19e2c6d0f616))
+* **issues,create-gco-app:** correct two stale comments found in the Phase 4 and 7 reviews ([#467](https://github.com/galanov-and-co/gco-devkit/issues/467)) ([6783a95](https://github.com/galanov-and-co/gco-devkit/commit/6783a95786dd1b0e3ec28fa788bd92a7016d27fd))
+* **issues:** compare organization issue-field option descriptions ([#468](https://github.com/galanov-and-co/gco-devkit/issues/468)) ([de2c65c](https://github.com/galanov-and-co/gco-devkit/commit/de2c65c195519624696ff219c68c3f69dc2c427a))
+* **issues:** lower the value-copy batch size to the measured-safe 20 ([#451](https://github.com/galanov-and-co/gco-devkit/issues/451)) ([391c192](https://github.com/galanov-and-co/gco-devkit/commit/391c1922057b7cc3f67b6ef180f875d2fbb29a9f))
+* **issues:** shorten Priority P1's description to GitHub's 100-character cap ([#469](https://github.com/galanov-and-co/gco-devkit/issues/469)) ([b9da0f0](https://github.com/galanov-and-co/gco-devkit/commit/b9da0f0397e36e1348b7cd88e501d215e6e70cce))
+* Lighthouse host-class band becomes a warning; issues set names a schema skew ([#440](https://github.com/galanov-and-co/gco-devkit/issues/440)) ([2dbe51d](https://github.com/galanov-and-co/gco-devkit/commit/2dbe51dbefb48cc8974c69e3db409ebf29eacd0f))
+
 ## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.0.0...issues-v3.1.0) (2026-09-16)
 
 
