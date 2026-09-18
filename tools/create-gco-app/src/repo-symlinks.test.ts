@@ -16,6 +16,10 @@ describe('tracked symlinks', () => {
       .filter((line) => line.startsWith('120000 '))
       .map((line) => line.split('\t')[1] ?? '');
 
+    // Non-empty on purpose: the repository root carries `CLAUDE.md`, so an empty list means the
+    // parse broke, and the assertion below would pass on nothing.
+    expect(links.length).toBeGreaterThan(0);
+
     const dangling = links.filter((link) => !existsSync(path.join(repoRoot, link)));
     expect(dangling).toEqual([]);
   });
