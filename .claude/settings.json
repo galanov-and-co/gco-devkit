@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this repo so gco-wiki-mcp and the on-disk fallback resolve: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"Call orient() first.\"'"
+            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this repo so gco-wiki-mcp resolves: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"Call orient() first.\"'"
           }
         ]
       },
