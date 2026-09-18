@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this project so gco-wiki-mcp and the on-disk fallback resolve: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"REQUIRED: Call orient() NOW before doing anything else. Do NOT skip this step. Do NOT start working without calling orient() first.\"'"
+            "command": "sh -c 'if [ ! -d ../gco-wiki ]; then echo \"WARNING: ../gco-wiki checkout not found. Clone it beside this project so gco-wiki-mcp resolves: git clone https://github.com/galanov-and-co/gco-wiki ../gco-wiki\"; fi; echo \"Call orient() first.\"'"
           }
         ]
       },
@@ -26,17 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'REQUIRED: Context was compacted. Call orient() NOW to reload the portfolio model and the retrieval protocol, then ask() again for the task in hand. Do NOT continue without re-orienting first.'"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Reminder: if you changed anything, ensure it aligns with the corpus rules and relevant how-tos. If alignment is already verified, proceed. If not, call ask() describing what you changed and naming the members it touched, read whatever the answer named but did not return whole, and verify compliance before finishing.'"
+            "command": "echo 'Context compacted: call orient() again, then ask() for the task in hand.'"
           }
         ]
       }
