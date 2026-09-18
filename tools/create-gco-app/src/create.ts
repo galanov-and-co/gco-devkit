@@ -256,6 +256,12 @@ async function scaffoldRoot(
       await copyFile(srcPath, destPath);
     }
   }
+
+  // CLAUDE.md → AGENTS.md is created here, not shipped as a template symlink. AGENTS.md is
+  // rendered from `AGENTS.md.eta`, so a symlink in the template tree has no target there, and
+  // GitHub's action downloader refuses a repository carrying a dangling symlink — which broke
+  // every `gco-devkit@v1` action consumer (gco-devkit#476).
+  await symlink('AGENTS.md', path.join(targetDir, 'CLAUDE.md'));
 }
 
 // ─── Initial config files (assembled, not from templates) ────────────────────
