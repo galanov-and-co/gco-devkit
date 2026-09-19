@@ -24,7 +24,7 @@ catalog:
   '@galanov-and-co/config-playwright': ^2.0.1
   '@galanov-and-co/config-prettier': ^2.0.1
   '@galanov-and-co/config-typescript': ^2.0.1
-  '@galanov-and-co/create-worktree': ^2.0.1
+  '@galanov-and-co/create-worktree': ^2.1.0
   '@galanov-and-co/d1-migrate': ^2.0.1
   '@galanov-and-co/eslint-rules': ^2.1.0
   '@galanov-and-co/i18n': ^2.0.0
