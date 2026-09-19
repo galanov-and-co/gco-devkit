@@ -2,7 +2,7 @@
   "name": "@galanov-and-co/create-worktree",
   "version": "2.0.1",
   "type": "module",
-  "description": "Create a git worktree with local .env files copied over and optional IntelliJ launch",
+  "description": "Create a git worktree on a branch cut from origin/main, with local .env files copied over",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -25,11 +25,15 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit",
-    "quality:local": "pnpm lint:tsc && pnpm build"
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test": "pnpm test:unit"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
-    "typescript": "^6.0.0"
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0"
   }
 }
