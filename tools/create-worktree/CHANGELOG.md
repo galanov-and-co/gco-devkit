@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-worktree-v2.0.1...create-worktree-v2.1.0) (2026-09-19)
+
+
+### Features
+
+* **create-worktree:** cut new branches from origin/main with no upstream ([#478](https://github.com/galanov-and-co/gco-devkit/issues/478)) ([2263316](https://github.com/galanov-and-co/gco-devkit/commit/2263316bebda623067dea139c6d093ff6f9fb532))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-worktree-v1.0.0...create-worktree-v2.0.1) (2026-07-18)
 
 
