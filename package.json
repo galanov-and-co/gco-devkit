@@ -20,7 +20,8 @@
     "issues:log": "pnpm exec issues log",
     "issues:add": "pnpm exec issues add",
     "issues:link": "pnpm exec issues link",
-    "issues:list": "pnpm exec issues list"
+    "issues:list": "pnpm exec issues list",
+    "worktree": "pnpm exec create-worktree"
   },
   "packageManager": "pnpm@11.1.2+sha512.415a1cc25974731e75455c1468371be74c5aa5fb7621b50d4056d222451609f11412f23fd602e6169f1e060466641f798597e1be961a10688836a67b16569499",
   "engines": {
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.0.0",
     "@commitlint/config-conventional": "^21.0.0",
+    "@galanov-and-co/create-worktree": "workspace:*",
     "@galanov-and-co/issues": "workspace:*",
     "lefthook": "^2.1.6"
   }
