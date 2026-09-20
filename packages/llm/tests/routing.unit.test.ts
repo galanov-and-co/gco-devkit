@@ -45,7 +45,7 @@ describe('routing', () => {
     expect(first?.priority).toBe(second?.priority);
   });
 
-  it('every row reproduces the RFC §16 table verbatim', () => {
+  it('every row reproduces the RFC §16 table verbatim except retrieval (owner decision, gco-wiki#350)', () => {
     expect(TABLE).toMatchObject({
       orchestration: {
         claude: { model: 'fable', effort: 'high', priority: 0 },
@@ -80,8 +80,8 @@ describe('routing', () => {
         codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
       },
       retrieval: {
-        claude: { model: 'opus', effort: 'low', priority: 1 },
-        codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+        claude: { model: 'haiku', effort: 'xhigh', priority: 1 },
+        codex: { model: 'gpt-5.6-luna', effort: 'high', priority: 0 },
       },
     });
   });
