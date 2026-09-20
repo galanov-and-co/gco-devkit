@@ -26,7 +26,7 @@
 
 import { join, relative } from 'node:path';
 import { gte, satisfies } from 'semver';
-import { extractVersionsFromLockfile } from './lockfile.js';
+import { extractResolutions } from './lockfile.js';
 import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
 import { armRollback, disarmRollback } from './rollback.js';
 import { parseMinVersion, parseOverrideKey } from './specifier.js';
@@ -157,7 +157,11 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
         report.errors.push(
           'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
             'judged, and at least one source was skipped rather than empty. A vacuous pass is ' +
-            'not a pass; see the section notes above for which source was skipped and why.',
+            'not a pass. Every skipped entry is printed above with its reason: read them, and ' +
+            'retire or keep each suppression by hand — check the parent that needed it, or the ' +
+            'advisory it cites, and delete the entry if the condition in its comment has fired. ' +
+            'This run has told you what it could not judge; it has not told you the entries are ' +
+            'still needed.',
         );
       }
     }
@@ -301,24 +305,39 @@ function checkOverrides(
   for (const { key, specifier, minVersion, selector } of judgeable) {
     const packageName = selector.name;
     const resolved = new Set<string>();
+    const referenced = new Set<string>();
     for (const content of lockContents) {
-      for (const v of extractVersionsFromLockfile(content, packageName)) resolved.add(v);
+      const found = extractResolutions(content, packageName);
+      for (const v of found.versions) resolved.add(v);
+      for (const r of found.references) referenced.add(r);
     }
     const versions = [...resolved].sort();
+    const references = [...referenced].sort();
     const below = versions.filter((v) => !gte(v, minVersion));
     const listed = versions.join(', ') || 'none';
 
-    // The two verdicts below are decided WITHOUT knowing which edges the key
-    // reaches, so they hold for every selector kind:
+    // The two verdicts below do not depend on which edges the key reaches, so
+    // they hold for every selector kind:
     //
     //  - nothing resolves the name at all: the override reaches nothing,
     //    whatever it selects.
     //  - every resolution is already at or above the floor: the override is
     //    holding nothing up, whichever of those edges it claims.
     //
-    // Both are also the only removable verdicts, which is what makes `--apply`
-    // safe for a key whose matching this tool cannot decide.
-    if (versions.length === 0) {
+    // They DO depend on the lockfile answering "what does this name resolve
+    // to", and it does not always answer in versions. A git or tarball or
+    // `file:` resolution has no version to compare against a floor, and
+    // reading its absence as "resolves nowhere" is how `--apply` deleted a live
+    // override: a tree declaring `"js-yaml": "github:nodeca/js-yaml#4.1.0"`
+    // under `'js-yaml': '4.3.1'` resolves registry 4.3.1, and the probe — which
+    // removes the override — resolves the git tarball, whose lockfile key
+    // carries no version. Both removable verdicts are withheld whenever such a
+    // reference is present. NEEDED is not: a version inside the key range and
+    // below the floor proves the override fires, whatever else the name also
+    // resolves to.
+    const gradeable = references.length === 0;
+
+    if (gradeable && versions.length === 0) {
       results.push({
         key,
         specifier,
@@ -328,7 +347,7 @@ function checkOverrides(
       report.removable.overrides.push(key);
       continue;
     }
-    if (below.length === 0) {
+    if (gradeable && below.length === 0) {
       results.push({
         key,
         specifier,
@@ -354,7 +373,11 @@ function checkOverrides(
     // declared ranges for workspace importers alone.
     const matching = selector.kind === 'name-range' ? below.filter((v) => satisfies(v, selector.range)) : below;
 
-    if (selector.kind === 'bare' || (selector.kind === 'name-range' && matching.length > 0)) {
+    // `matching.length > 0` is redundant for a gradeable tree — the two arms
+    // above have already returned when nothing is below the floor — and is not
+    // redundant when a reference withheld them: there, a bare key can reach
+    // this line with nothing below the floor to cite.
+    if (matching.length > 0 && (selector.kind === 'bare' || selector.kind === 'name-range')) {
       const scope = selector.kind === 'bare' ? '' : ` inside the key range ${selector.range}`;
       results.push({
         key,
@@ -370,12 +393,30 @@ function checkOverrides(
     // range, which is not in the lockfile for a transitive edge — so the honest
     // answer is that the tool cannot tell, and the entry is never offered to
     // `--apply`. This is the cell gco-devkit#342 reported as a confident NEEDED.
-    const why =
-      selector.kind === 'name-range'
-        ? `no resolution of ${packageName} inside the key range ${selector.range} is below ${minVersion} ` +
-          `(below the floor, but outside the range: ${below.join(', ')}), and pnpm matches the key ` +
-          "against the dependent's DECLARED range, which a lockfile does not record for a transitive edge"
-        : selector.reason;
+    //
+    // A reference takes precedence over the key's own reason: it is the thing
+    // that stopped the removable arms from being asked, so it is the thing a
+    // reader has to act on.
+    let why: string;
+    if (!gradeable) {
+      why =
+        `${packageName} resolves to a reference the lockfile records no version for ` +
+        `(${references.join(', ')})${versions.length > 0 ? `, alongside ${listed}` : ''}, so there is ` +
+        'nothing to compare against the floor and an override redirecting it would be live';
+    } else if (selector.kind === 'name-range') {
+      why =
+        `no resolution of ${packageName} inside the key range ${selector.range} is below ${minVersion} ` +
+        `(below the floor, but outside the range: ${below.join(', ')}), and pnpm matches the key ` +
+        "against the dependent's DECLARED range, which a lockfile does not record for a transitive edge";
+    } else if (selector.kind === 'opaque') {
+      why = selector.reason;
+    } else {
+      // Unreachable: a bare key over a gradeable tree is answered by NOT USED,
+      // STALE or NEEDED above. Written as a message rather than a throw so that
+      // a future arm cannot turn a logic slip into a crash in a tool whose job
+      // is to be trustworthy about what it does not know.
+      why = `${packageName} resolves ${listed}, and a bare key reaches every edge of the name`;
+    }
     results.push({
       key,
       specifier,

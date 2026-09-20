@@ -7,6 +7,7 @@
  * override, stale allowance, still-needed allowance — are the point.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { runCheck } from '../src/check.js';
 import { printReport } from '../src/report.js';
@@ -771,7 +772,7 @@ describe('gco-devkit#342 — arm 1: NEEDED only for a version inside the key ran
   });
 });
 
-describe('gco-devkit#342 — arm 2 and NOT USED stay key-independent', () => {
+describe('gco-devkit#342 — arm 2 and NOT USED do not depend on the key', () => {
   it('reports STALE when every resolution is at or above the floor, whatever the key selects', () => {
     for (const key of ['js-yaml', 'js-yaml@4.3.0', 'js-yaml@latest', 'js-yaml@', 'orval@8>js-yaml']) {
       const { entry, outcome } = gradeKey(key, LOCKFILE_ALL_ABOVE_FLOOR);
@@ -891,5 +892,145 @@ describe('gco-devkit#342 — `checked` is "an entry reached a verdict", not "the
 
     expect(outcome.exitCode).toBe(1);
     expect(outcome.report.removable.overrides).toEqual(['minimist@1.2.5']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Review of #484 — the lockfile does not always answer in versions
+// ---------------------------------------------------------------------------
+
+/**
+ * These lockfiles are not hand-written. Each is the verbatim output of a real
+ * `pnpm install --lockfile-only` (pnpm 11.15.1) run against a two-package
+ * workspace with NO overrides — which is exactly the probe lockfile the tool
+ * grades against — and is committed beside this file so the provenance of the
+ * shape survives the test.
+ */
+function fixtureLock(name: string): string {
+  return readFileSync(new URL(`fixtures/${name}.probe-lock.yaml`, import.meta.url), 'utf8');
+}
+
+describe('#484 review — a name resolved by git, tarball or file: is not an unused name', () => {
+  /**
+   * `packages/app` declares `"js-yaml": "github:nodeca/js-yaml#4.1.0"`. The
+   * probe lockfile keys it
+   * `js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/<sha>` and
+   * carries no version in the key, so the version scan finds nothing and every
+   * key — bare included — read as NOT USED and was deleted by `--apply`.
+   *
+   * The override is load-bearing: measured with it in place, `js-yaml`
+   * resolves to registry 4.3.1; with it removed, the tree falls back to the git
+   * tarball at 4.1.0.
+   */
+  it('skips a bare key whose only resolution is a git tarball, instead of calling it unused', () => {
+    const { entry, outcome } = gradeKey('js-yaml', fixtureLock('git-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.verdict).not.toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('names the reference, so the reader can see what it has to judge by hand', () => {
+    const { entry } = gradeKey('js-yaml', fixtureLock('git-dep'));
+
+    expect(entry?.detail).toContain('codeload.github.com');
+    expect(entry?.detail).toContain('no version');
+  });
+
+  it('skips a version-keyed selector over the same tree', () => {
+    const { entry, outcome } = gradeKey('js-yaml@^4', fixtureLock('git-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('withholds STALE too, not only NOT USED, when a reference is present', () => {
+    // A tree resolving 4.3.2 (at or above the floor) AND a git reference: the
+    // STALE arm reads "everything is above the floor", but the reference could
+    // be anything at all. It is not a removable verdict any more.
+    const lock = `${fixtureLock('git-dep')}\n  js-yaml@4.3.2:\n    resolution: {integrity: sha512-bbb}\n`;
+    const { entry, outcome } = gradeKey('js-yaml', lock);
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('still reports NEEDED when a gradeable version proves the override fires', () => {
+    // A reference withholds the two REMOVABLE arms. It does not withhold
+    // NEEDED: 3.15.2 sits inside the key range and below the floor, which
+    // proves the override fires on that edge whatever the git edge does.
+    const lock = fixtureLock('two-edges').replace(
+      '  js-yaml@4.3.2:',
+      '  js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/deadbeef:\n    resolution: {gitHosted: true}\n  js-yaml@4.3.2:',
+    );
+    const { entry, outcome } = gradeKey('js-yaml@^3.13.1', lock);
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('keeps NOT USED for a name that genuinely resolves to nothing at all', () => {
+    // The control: the same fixture, a name no line mentions. Without this the
+    // test above passes for a tool that never says NOT USED.
+    const { entry, outcome } = gradeKey('minimist', fixtureLock('git-dep'), '1.2.8');
+
+    expect(entry?.verdict).toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual(['minimist']);
+  });
+
+  it('does not mistake an `overrides:` block line for a resolution', () => {
+    // A lockfile's own `overrides:` block holds `js-yaml@^4: 4.3.1`, which
+    // starts with `js-yaml@` and is not a resolution. A probe lockfile has none
+    // — the probe strips them — but the reader must not depend on that.
+    const lock = ['lockfileVersion: 9.0', 'overrides:', '  js-yaml@^4: 4.3.1', 'packages:'].join('\n');
+    const { entry, outcome } = gradeKey('js-yaml', lock);
+
+    expect(entry?.verdict).toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual(['js-yaml']);
+  });
+});
+
+describe('#484 review — the pnpm-generated fixtures grade as the enumeration says', () => {
+  it('row 3, the ticket cell, over a real probe lockfile', () => {
+    const { entry, outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 4, the discriminator, over a real probe lockfile', () => {
+    const { entry } = gradeKey('js-yaml@3.14.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+  });
+
+  it('row 6, the deletion case, over a real probe lockfile', () => {
+    const { entry, outcome } = gradeKey('js-yaml@>=3.0.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it("row 12, gco-iam's scoped version-keyed shape, over a real probe lockfile", () => {
+    // The lockfile quotes a scoped key — `'@opentelemetry/core@2.6.1':` — and
+    // suffixes it with a peer context in `snapshots:`. Both are read.
+    const { entry } = gradeKey('@opentelemetry/core@2', fixtureLock('otel-scoped'), '^2.8.0');
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('2.6.1 inside the key range 2');
+  });
+});
+
+describe('#484 review — the vacuous-pass error names the remedy', () => {
+  it('tells the reader what to do rather than only that it could not judge', () => {
+    const { outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
+    const error = outcome.report.errors.join('\n');
+
+    expect(outcome.exitCode).toBe(2);
+    expect(error).toContain('retire or keep each suppression by hand');
+    expect(error).toContain('has not told you the entries are still needed');
   });
 });

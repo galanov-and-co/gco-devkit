@@ -138,6 +138,18 @@ describe('parseOverrideKey — the `>` the old reducer got wrong (gco-devkit#342
     });
   });
 
+  it('does not treat a `>` straight after a pipe as the delimiter', () => {
+    // The `|` half of `/[^ |@]>/` on its own. The case above has a SPACE
+    // between the pipe and the `>`, so it is the space arm that carries it and
+    // a parser written `/[^ @]>/` passes it — measured: that mutant survived
+    // the suite this test was added to.
+    expect(parseOverrideKey('js-yaml@<3||>=4')).toEqual({
+      kind: 'name-range',
+      name: 'js-yaml',
+      range: '<3||>=4',
+    });
+  });
+
   it('finds the delimiter after a parent range that itself contains `>`', () => {
     // `a@>=1>b`: the first `>` follows an `@` and is part of the range; the
     // second follows `1` and is the real delimiter.
@@ -191,6 +203,15 @@ describe('parseOverrideKey — malformed keys stop being silent', () => {
     // plausible name and graded it.
     expect(parseOverrideKey('>js-yaml').kind).toBe('unparseable');
     expect(parseOverrideKey('orval>').kind).toBe('unparseable');
+  });
+
+  it('rejects a parent that is not a valid package name, not only a missing child', () => {
+    // `orval>` above has a null CHILD, so it kills a parser that dropped the
+    // child check while keeping the parent one. Nothing exercised the parent
+    // limb until this case: a parent pnpm would reject, with a child it would
+    // accept. Measured: the mutant that deleted the parent check survived.
+    expect(parseOverrideKey('.hidden>js-yaml').kind).toBe('unparseable');
+    expect(parseOverrideKey('@scope@1>js-yaml').kind).toBe('unparseable');
   });
 
   it('rejects a key whose name is not a valid package name', () => {
