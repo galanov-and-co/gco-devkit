@@ -7,6 +7,7 @@
  * override, stale allowance, still-needed allowance — are the point.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { runCheck } from '../src/check.js';
 import { printReport } from '../src/report.js';
@@ -606,5 +607,469 @@ describe('--apply leaves no lockfile behind in a tree that had none', () => {
     runCheck(ROOT, OPTIONS, io);
 
     expect(io.read('pnpm-lock.yaml')).toBe(recovered);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// gco-devkit#342 — an override is graded on the edges its selector reaches
+// ---------------------------------------------------------------------------
+
+/**
+ * The tree the ticket was reported against, reduced to what decides the
+ * verdicts and reproduced faithfully by a real `pnpm install` in
+ * `scratch/fixture` (see the plan's empirical checks).
+ *
+ * `js-yaml` resolves twice and NEITHER resolution is 4.3.0:
+ *
+ *   @istanbuljs/load-nyc-config@1.1.0  declares ^3.13.1  → 3.15.2
+ *   the app                            declares ^4.3.2   → 4.3.2
+ *
+ * With a 4.3.1 floor, 3.15.2 is below it — and 3.15.2 is the version every
+ * pre-fix verdict in this file's sibling cells was justified by, whatever the
+ * key said.
+ */
+const TICKET_LOCKFILE = [
+  'lockfileVersion: 9.0',
+  'packages:',
+  '  js-yaml@3.15.2:',
+  '    resolution: {integrity: sha512-aaa}',
+  '  js-yaml@4.3.2:',
+  '    resolution: {integrity: sha512-bbb}',
+].join('\n');
+
+/** The same tree after the low edge is gone: every resolution is above the floor. */
+const LOCKFILE_ALL_ABOVE_FLOOR = [
+  'lockfileVersion: 9.0',
+  'packages:',
+  '  js-yaml@4.3.2:',
+  '    resolution: {integrity: sha512-bbb}',
+].join('\n');
+
+const NO_JS_YAML_LOCKFILE = ['lockfileVersion: 9.0', 'packages:', '  argparse@2.0.1:'].join('\n');
+
+/** One override, one key, one lockfile — the smallest thing that renders a cell. */
+function gradeKey(key: string, lockfile = TICKET_LOCKFILE, specifier = '4.3.1') {
+  const workspace = [
+    'packages:',
+    "  - 'packages/*'",
+    '',
+    'overrides:',
+    '  # RETIRE: once the advisory edge is gone.',
+    `  '${key}': '${specifier}'`,
+    '',
+  ].join('\n');
+
+  const io = new FakeIo(ROOT, (yaml, fake) => {
+    if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockfile);
+    return { ok: true } as const;
+  })
+    .seed('pnpm-workspace.yaml', workspace)
+    .seed('package.json', '{"name":"app"}')
+    .seed('pnpm-lock.yaml', lockfile);
+
+  const outcome = runCheck(ROOT, OPTIONS, io);
+  printReport(outcome.report, io);
+  const entry = outcome.report.sections[0]?.entries[0];
+  return { outcome, entry, io, section: outcome.report.sections[0] };
+}
+
+describe('gco-devkit#342 — the reported cell: a version-keyed override is no longer vouched for', () => {
+  it('reports SKIPPED, not NEEDED, when the only version below the floor is outside the key range', () => {
+    // The ticket verbatim: `'js-yaml@4.3.0': '4.3.1'` reported
+    // "NEEDED — without the override js-yaml resolves 3.15.1 < 4.3.1", on
+    // evidence about @istanbuljs/load-nyc-config's js-yaml 3.x — an edge a
+    // 4.3.0-keyed override cannot reach.
+    const { entry } = gradeKey('js-yaml@4.3.0');
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.detail).toContain('undecidable from the lockfile');
+    expect(entry?.detail).toContain('4.3.0');
+  });
+
+  it('says why in words that name the mechanism, not just the verdict', () => {
+    const { entry } = gradeKey('js-yaml@4.3.0');
+
+    expect(entry?.detail).toContain("DECLARED range");
+    expect(entry?.detail).toContain('3.15.2');
+  });
+
+  it('never offers the undecided entry to --apply', () => {
+    const { outcome } = gradeKey('js-yaml@4.3.0');
+
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+});
+
+describe('gco-devkit#342 — the destructive cell: a `>` inside a range is not a parent delimiter', () => {
+  it('reports NEEDED for a key whose range contains `>` and covers the low edge', () => {
+    // `js-yaml@>=3.0.0` parsed to the package name `=3.0.0`, which resolves
+    // nothing, so the tool reported NOT USED and `--apply` deleted a live CVE
+    // floor from pnpm-workspace.yaml, justification comment and all.
+    const { entry } = gradeKey('js-yaml@>=3.0.0');
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+  });
+
+  it('keeps it out of the removable set, so --apply cannot delete it', () => {
+    const { outcome } = gradeKey('js-yaml@>=3.0.0');
+
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('never lets ANY key whose range contains `>` reach NOT USED or removal', () => {
+    for (const key of ['js-yaml@>=3.0.0', 'js-yaml@>=4.3.2', 'js-yaml@>=4.0.0 <4.3.1', 'js-yaml@>4']) {
+      const { entry, outcome } = gradeKey(key);
+      expect({ key, verdict: entry?.verdict }).not.toEqual({ key, verdict: 'NOT USED' });
+      expect({ key, removable: outcome.report.removable.overrides }).toEqual({
+        key,
+        removable: [],
+      });
+    }
+  });
+});
+
+describe('gco-devkit#342 — arm 1: NEEDED only for a version inside the key range', () => {
+  it('fires when the low resolution is inside the key range', () => {
+    const { entry } = gradeKey('js-yaml@^3.13.1');
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(entry?.detail).toContain('^3.13.1');
+  });
+
+  it('cites only the versions inside the range, never one outside it', () => {
+    const { entry } = gradeKey('js-yaml@^3.13.1');
+
+    // 4.3.2 is a resolution of the same name and must not appear as the reason.
+    expect(entry?.detail).toContain('resolves 3.15.2 inside the key range');
+  });
+
+  it('fires for a bare key, which pnpm matches against every edge of the name', () => {
+    const { entry, outcome } = gradeKey('js-yaml');
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('does NOT fire when the key range covers only versions at or above the floor', () => {
+    // pnpm DOES fire this one — on the 4.3.2 edge, as a downgrade to 4.3.1 —
+    // but firing is not the question. Nothing it reaches is below the floor,
+    // and whether it reaches the 3.15.2 edge is the undecidable part.
+    const { entry } = gradeKey('js-yaml@^4.0.0');
+
+    expect(entry?.verdict).toBe('SKIPPED');
+  });
+
+  it('does NOT fire on the reviewer discriminator, where pnpm fires but the lockfile cannot show it', () => {
+    // `js-yaml@3.14.0` fires in real pnpm: ^3.13.1 intersects 3.14.0. No
+    // resolution equals 3.14.0, so the lockfile cannot show it and the honest
+    // answer is SKIPPED — over-cautious, and never a deletion.
+    const { entry, outcome } = gradeKey('js-yaml@3.14.0');
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+});
+
+describe('gco-devkit#342 — arm 2 and NOT USED do not depend on the key', () => {
+  it('reports STALE when every resolution is at or above the floor, whatever the key selects', () => {
+    for (const key of ['js-yaml', 'js-yaml@4.3.0', 'js-yaml@latest', 'js-yaml@', 'orval@8>js-yaml']) {
+      const { entry, outcome } = gradeKey(key, LOCKFILE_ALL_ABOVE_FLOOR);
+      expect({ key, verdict: entry?.verdict }).toEqual({ key, verdict: 'STALE' });
+      expect(outcome.report.removable.overrides).toEqual([key]);
+    }
+  });
+
+  it('reports NOT USED when the name resolves nowhere at all, whatever the key selects', () => {
+    for (const key of ['js-yaml', 'js-yaml@4.3.0', 'js-yaml@>=3.0.0', 'orval@8>js-yaml']) {
+      const { entry, outcome } = gradeKey(key, NO_JS_YAML_LOCKFILE);
+      expect({ key, verdict: entry?.verdict }).toEqual({ key, verdict: 'NOT USED' });
+      expect(outcome.report.removable.overrides).toEqual([key]);
+    }
+  });
+});
+
+describe('gco-devkit#342 — keys whose matching this tool does not claim to decide', () => {
+  it('skips a convergence key, naming the form', () => {
+    const { entry } = gradeKey('js-yaml@');
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.detail).toContain('convergence');
+  });
+
+  it('skips a key range that is not semver, naming the string-equality arm', () => {
+    // pnpm's isIntersectingRange falls back to string equality against the
+    // dependent's declared specifier, which the lockfile does not record.
+    for (const key of ['js-yaml@latest', 'js-yaml@npm:@scoped/js-yaml@4.3.1']) {
+      const { entry, outcome } = gradeKey(key);
+      expect({ key, verdict: entry?.verdict }).toEqual({ key, verdict: 'SKIPPED' });
+      expect(entry?.detail).toContain('string equality');
+      expect(outcome.report.removable.overrides).toEqual([]);
+    }
+  });
+
+  it('skips a parent-scoped key, naming the parent', () => {
+    const { entry } = gradeKey('orval@8.23.0>js-yaml');
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.detail).toContain('orval');
+  });
+
+  it('skips a malformed key instead of turning it into a name that matches nothing', () => {
+    for (const key of ['>js-yaml', 'orval>']) {
+      const { entry, outcome } = gradeKey(key);
+      expect({ key, verdict: entry?.verdict }).toEqual({ key, verdict: 'SKIPPED' });
+      expect(entry?.detail).toContain('cannot be parsed');
+      expect(outcome.report.removable.overrides).toEqual([]);
+    }
+  });
+});
+
+describe('gco-devkit#342 — `checked` is "an entry reached a verdict", not "the probe ran"', () => {
+  it('leaves the section unchecked when every entry was skipped AFTER the probe', () => {
+    const { section } = gradeKey('js-yaml@4.3.0');
+
+    expect(section?.checked).toBe(false);
+    expect(section?.empty).not.toBe(true);
+  });
+
+  it('exits 2 on an all-skipped run rather than passing vacuously', () => {
+    // Before this change `checkOverrides` returned a constant `checked: true`
+    // once the probe had run, which was accidentally right while every skip
+    // happened BEFORE the probe. The undecidable skip is decided after it.
+    const { outcome } = gradeKey('js-yaml@4.3.0');
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('nothing was checked');
+  });
+
+  it('marks the section checked, and does not exit 2, as soon as ONE entry is decided', () => {
+    const workspace = [
+      'packages:',
+      "  - 'packages/*'",
+      '',
+      'overrides:',
+      "  'js-yaml@4.3.0': '4.3.1'",
+      "  'js-yaml@>=3.0.0': '4.3.1'",
+      '',
+    ].join('\n');
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', TICKET_LOCKFILE);
+      return { ok: true } as const;
+    })
+      .seed('pnpm-workspace.yaml', workspace)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', TICKET_LOCKFILE);
+
+    const outcome = runCheck(ROOT, OPTIONS, io);
+
+    expect(outcome.report.sections[0]?.checked).toBe(true);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report.errors).toEqual([]);
+  });
+
+  it('still exits 1 on a mixed run that found something removable', () => {
+    const workspace = [
+      'packages:',
+      "  - 'packages/*'",
+      '',
+      'overrides:',
+      "  'js-yaml@4.3.0': '4.3.1'",
+      "  'minimist@1.2.5': '1.2.8'",
+      '',
+    ].join('\n');
+    const lockfile = `${TICKET_LOCKFILE}\n  minimist@1.2.8:\n`;
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockfile);
+      return { ok: true } as const;
+    })
+      .seed('pnpm-workspace.yaml', workspace)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', lockfile);
+
+    const outcome = runCheck(ROOT, OPTIONS, io);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report.removable.overrides).toEqual(['minimist@1.2.5']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Review of #484 — the lockfile does not always answer in versions
+// ---------------------------------------------------------------------------
+
+/**
+ * These lockfiles are not hand-written. Each is the verbatim output of a real
+ * `pnpm install --lockfile-only` (pnpm 11.15.1) run against a two-package
+ * workspace with NO overrides — which is exactly the probe lockfile the tool
+ * grades against — and is committed beside this file so the provenance of the
+ * shape survives the test.
+ */
+function fixtureLock(name: string): string {
+  return readFileSync(new URL(`fixtures/${name}.probe-lock.yaml`, import.meta.url), 'utf8');
+}
+
+describe('#484 review — a name resolved by git, tarball or file: is not an unused name', () => {
+  /**
+   * `packages/app` declares `"js-yaml": "github:nodeca/js-yaml#4.1.0"`. The
+   * probe lockfile keys it
+   * `js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/<sha>` and
+   * carries no version in the key, so the version scan finds nothing and every
+   * key — bare included — read as NOT USED and was deleted by `--apply`.
+   *
+   * The override is load-bearing: measured with it in place, `js-yaml`
+   * resolves to registry 4.3.1; with it removed, the tree falls back to the git
+   * tarball at 4.1.0.
+   */
+  it('skips a bare key whose only resolution is a git tarball, instead of calling it unused', () => {
+    const { entry, outcome } = gradeKey('js-yaml', fixtureLock('git-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.verdict).not.toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('names the reference, so the reader can see what it has to judge by hand', () => {
+    const { entry } = gradeKey('js-yaml', fixtureLock('git-dep'));
+
+    expect(entry?.detail).toContain('codeload.github.com');
+    expect(entry?.detail).toContain('no version');
+  });
+
+  it('skips a version-keyed selector over the same tree', () => {
+    const { entry, outcome } = gradeKey('js-yaml@^4', fixtureLock('git-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('withholds STALE too, not only NOT USED, when a reference is present', () => {
+    // A tree resolving 4.3.2 (at or above the floor) AND a git reference: the
+    // STALE arm reads "everything is above the floor", but the reference could
+    // be anything at all. It is not a removable verdict any more.
+    const lock = `${fixtureLock('git-dep')}\n  js-yaml@4.3.2:\n    resolution: {integrity: sha512-bbb}\n`;
+    const { entry, outcome } = gradeKey('js-yaml', lock);
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('still reports NEEDED when a gradeable version proves the override fires', () => {
+    // A reference withholds the two REMOVABLE arms. It does not withhold
+    // NEEDED: 3.15.2 sits inside the key range and below the floor, which
+    // proves the override fires on that edge whatever the git edge does.
+    const lock = fixtureLock('two-edges').replace(
+      '  js-yaml@4.3.2:',
+      '  js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/deadbeef:\n    resolution: {gitHosted: true}\n  js-yaml@4.3.2:',
+    );
+    const { entry, outcome } = gradeKey('js-yaml@^3.13.1', lock);
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('keeps NOT USED for a name that genuinely resolves to nothing at all', () => {
+    // The control: the same fixture, a name no line mentions. Without this the
+    // test above passes for a tool that never says NOT USED.
+    const { entry, outcome } = gradeKey('minimist', fixtureLock('git-dep'), '1.2.8');
+
+    expect(entry?.verdict).toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual(['minimist']);
+  });
+
+  it('does not mistake an `overrides:` block line for a resolution', () => {
+    // A lockfile's own `overrides:` block holds `js-yaml@^4: 4.3.1`, which
+    // starts with `js-yaml@` and is not a resolution. A probe lockfile has none
+    // — the probe strips them — but the reader must not depend on that.
+    const lock = ['lockfileVersion: 9.0', 'overrides:', '  js-yaml@^4: 4.3.1', 'packages:'].join('\n');
+    const { entry, outcome } = gradeKey('js-yaml', lock);
+
+    expect(entry?.verdict).toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual(['js-yaml']);
+  });
+});
+
+describe('#484 review — the pnpm-generated fixtures grade as the enumeration says', () => {
+  it('row 3, the ticket cell, over a real probe lockfile', () => {
+    const { entry, outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 4, the discriminator, over a real probe lockfile', () => {
+    const { entry } = gradeKey('js-yaml@3.14.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+  });
+
+  it('row 6, the deletion case, over a real probe lockfile', () => {
+    const { entry, outcome } = gradeKey('js-yaml@>=3.0.0', fixtureLock('two-edges'));
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('3.15.2');
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it("row 12, gco-iam's scoped version-keyed shape, over a real probe lockfile", () => {
+    // The lockfile quotes a scoped key — `'@opentelemetry/core@2.6.1':` — and
+    // suffixes it with a peer context in `snapshots:`. Both are read.
+    const { entry } = gradeKey('@opentelemetry/core@2', fixtureLock('otel-scoped'), '^2.8.0');
+
+    expect(entry?.verdict).toBe('NEEDED');
+    expect(entry?.detail).toContain('2.6.1 inside the key range 2');
+  });
+});
+
+describe('#484 review — the vacuous-pass error names the remedy', () => {
+  it('tells the reader what to do rather than only that it could not judge', () => {
+    const { outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
+    const error = outcome.report.errors.join('\n');
+
+    expect(outcome.exitCode).toBe(2);
+    expect(error).toContain('retire or keep each suppression by hand');
+    expect(error).toContain('has not told you the entries are still needed');
+  });
+});
+
+describe('#484 cycle 2 — a `file:` resolution, and a reference named once', () => {
+  /**
+   * `packages/app` declares `"js-yaml": "file:../../vendor/js-yaml"`. The probe
+   * lockfile keys it `js-yaml@file:vendor/js-yaml` — no version — under both
+   * `packages:` and `snapshots:`, the second with an inline-map tail (`: {}`)
+   * because the vendored package has no dependencies.
+   *
+   * Without `file:` in the reference class this grades as NOT USED and is
+   * removable: measured, dropping it leaves the rest of the suite green.
+   */
+  it('skips a name whose only resolution is a `file:` directory', () => {
+    const { entry, outcome } = gradeKey('js-yaml', fixtureLock('file-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+    expect(entry?.detail).toContain('file:vendor/js-yaml');
+  });
+
+  it('names that reference once, not once per lockfile section', () => {
+    // `packages:` gives `file:vendor/js-yaml:` and `snapshots:` gives
+    // `file:vendor/js-yaml: {}`. Trimming only the bare colon left two strings
+    // in the set and printed
+    // `(file:vendor/js-yaml, file:vendor/js-yaml: {})`.
+    const { entry } = gradeKey('js-yaml', fixtureLock('file-dep'));
+    const detail = entry?.detail ?? '';
+
+    expect(detail.split('file:vendor/js-yaml')).toHaveLength(2);
+    expect(detail).not.toContain('{}');
+  });
+
+  it('leaves a `https://` reference its own colon while trimming the key one', () => {
+    const { entry } = gradeKey('js-yaml', fixtureLock('git-dep'));
+    const detail = entry?.detail ?? '';
+
+    expect(detail).toContain('(https://codeload.github.com/');
+    expect(detail.split('https://codeload.github.com/')).toHaveLength(2);
   });
 });

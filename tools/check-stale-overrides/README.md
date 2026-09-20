@@ -29,6 +29,81 @@ entry — it is never silent.
 It lives inside a TypeScript test file, which this tool neither reads nor could
 read. The boundary test polices it from the derivation itself.
 
+## An override key is a selector, and not every selector can be judged here
+
+A pnpm override key is not a package name. `js-yaml@4.3.0`, `js-yaml@>=3.0.0`,
+`js-yaml@`, `orval@8.23.0>js-yaml` are four different selectors, and pnpm decides
+which edges each one reaches by intersecting the key's range with the **range the
+dependent declared** — never with the version that edge resolved to
+(`isIntersectingRange`, pnpm 11.15.1 `dist/pnpm.mjs:173737`).
+
+A lockfile records declared ranges for workspace importers only; for a transitive
+edge `snapshots:` holds resolved versions alone. So the quantity pnpm decides on
+is **absent from the evidence this tool holds**, and the tool grades only the
+cells where a sound answer exists:
+
+| Key form | Verdict |
+|---|---|
+| `js-yaml` (bare, scoped or not) | judged against every edge of the name, which a bare key reaches |
+| `js-yaml@^3.13.1` where a resolved version **inside that range** is below the floor | `NEEDED` — that version sits inside some edge's declared range and inside the key range, so the ranges intersect and the override fires there |
+| any key whose name resolves **nowhere**, and every resolution is a version | `NOT USED`, removable |
+| any key whose name resolves **only at or above the floor**, and every resolution is a version | `STALE`, removable |
+| any key whose name resolves to a **reference with no version** — git, tarball, `file:` | `SKIPPED`, never removable. See below |
+| every other `name@range` key — including `js-yaml@4.3.0` when nothing resolves at 4.3.0 | `SKIPPED`, with the reason. Never removable |
+| `js-yaml@` (convergence) | `SKIPPED` — matches on the declared range alone |
+| `js-yaml@latest`, `js-yaml@npm:…` (range is not semver) | `SKIPPED` — pnpm can only match these by string equality against a declared specifier |
+| `parent>child`, `parent@ver>child` | `SKIPPED` — the lockfile does not record which parent declared an edge |
+| a malformed key (`>child`, `parent>`, a name pnpm would reject) | `SKIPPED` — previously it silently became a name that matched nothing |
+
+**`NEEDED` is a claim the lockfile can be wrong about.** It reads a resolution
+inside the key range as proof that the key intersects that edge's declared
+range. That holds when the declared range is a semver range. When it is not —
+`"js-yaml": "npm:js-yaml@3.14.0"` — pnpm can match only by string equality, so
+the override does **not** fire, and the tool still prints `NEEDED`. Measured: an
+install carrying `'js-yaml@^3': '4.3.1'` over that manifest still resolves
+3.14.0. This is an over-confident `NEEDED`, never a deletion — an entry is kept
+that could have gone — and closing it needs the same declared-specifier read as
+the row above.
+
+`SKIPPED` is the point, not a gap: a control that vouches for a suppression it
+cannot see is worse than one that says so. A skipped entry is printed with its
+reason, is never offered to `--apply`, and — if **nothing** in the run reached a
+verdict — makes the run exit `2` rather than pass vacuously.
+
+### Not every resolution is a version
+
+A lockfile key is `<name>@<reference>`, and the reference is a version only
+sometimes. Measured, one real `pnpm install --lockfile-only` per declared form
+(pnpm 11.15.1, `lockfileVersion: '9.0'`):
+
+| declared in the manifest | `packages:` key | graded? |
+|---|---|---|
+| `^4.3.2` — registry range | `js-yaml@4.3.2` | yes |
+| `https://…/minimist-1.2.5.tgz` — registry tarball | `minimist@1.2.5`, normalised | yes |
+| `npm:js-yaml@3.14.0` — alias | `js-yaml@3.14.0` | yes |
+| `github:nodeca/js-yaml#4.1.0` | `js-yaml@https://codeload.github.com/…` | **no — `SKIPPED`** |
+| `file:../../local-lib` | `local-lib@file:local-lib` | **no — `SKIPPED`** |
+| `link:../../local-lib` | **no `packages:` entry at all** | **no — reads as `NOT USED`** |
+
+The last three carry no version to compare against a floor. Reading their
+absence as "the name resolves nowhere" is not a cosmetic error: a tree declaring
+`"js-yaml": "github:nodeca/js-yaml#4.1.0"` under `'js-yaml': '4.3.1'` resolves
+registry 4.3.1, so the override is load-bearing, and `--apply` deleted it —
+bare key and version-keyed key alike. Both removable verdicts are now withheld
+whenever such a reference is present, and the reference is printed.
+
+**`link:` and `workspace:` remain a hole**, stated rather than hidden: they leave
+no `packages:` entry, so a name resolved *only* that way still reads as
+`NOT USED`. Reading declared specifiers out of the lockfile's `importers:`
+section would close it for direct dependencies and is a follow-up.
+
+**The premise behind `STALE`.** Both removable verdicts read an override as a
+**floor**: the entry is stale once nothing resolves below it. An override written
+to *hold a dependency down* — a cap, a pin to an older line — is therefore reported
+`STALE` as soon as the tree resolves higher, which is precisely when the cap is
+doing its job. That is unchanged behaviour, and the portfolio writes only floors;
+it is recorded here so the reading is deliberate rather than assumed.
+
 ## Usage
 
 ```bash
@@ -117,3 +192,14 @@ made the verdict path itself unreliable: `parseMinVersion` matched `>=` only, so
 every exact pin was dropped unjudged, and the override key was fed to the lockfile
 search whole (`js-yaml@4.3.0`), which matches nothing — so a live override
 reported `NOT USED`, and `--apply` deletes what it calls unused.
+
+#191 fixed that by reducing every key to its package name, which is what
+[gco-devkit#342](https://github.com/galanov-and-co/gco-devkit/issues/342) is: the
+reduction throws away the range and the parent, the two things that decide which
+edges an override reaches, so an entry was graded on evidence about edges its
+selector cannot touch — `'js-yaml@4.3.0': '4.3.1'` reported `NEEDED` forever on a
+`js-yaml@3.x` edge, and could never be retired by this control. The same three
+lines read any `>` as the parent delimiter, so `js-yaml@>=3.0.0` parsed to the
+package name `=3.0.0`, matched nothing, reported `NOT USED`, and `--apply` deleted
+a live CVE floor with its justification comment. The key is now parsed with pnpm's
+own grammar and graded per the table above.

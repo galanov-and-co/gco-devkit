@@ -25,11 +25,12 @@
  */
 
 import { join, relative } from 'node:path';
-import { gte } from 'semver';
-import { extractVersionsFromLockfile } from './lockfile.js';
+import { gte, satisfies } from 'semver';
+import { extractResolutions } from './lockfile.js';
 import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
 import { armRollback, disarmRollback } from './rollback.js';
-import { overrideKeyToPackageName, parseMinVersion } from './specifier.js';
+import { parseMinVersion, parseOverrideKey } from './specifier.js';
+import type { OverrideSelector } from './specifier.js';
 import type { CheckOptions, CheckReport, EntryResult, Io, SectionResult } from './types.js';
 import {
   parseWorkspaceFile,
@@ -156,7 +157,11 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
         report.errors.push(
           'nothing was checked — no override, no armed peer allowance and no Renovate cap was ' +
             'judged, and at least one source was skipped rather than empty. A vacuous pass is ' +
-            'not a pass; see the section notes above for which source was skipped and why.',
+            'not a pass. Every skipped entry is printed above with its reason: read them, and ' +
+            'retire or keep each suppression by hand — check the parent that needed it, or the ' +
+            'advisory it cites, and delete the entry if the condition in its comment has fired. ' +
+            'This run has told you what it could not judge; it has not told you the entries are ' +
+            'still needed.',
         );
       }
     }
@@ -237,7 +242,14 @@ function checkOverrides(
   }
 
   const results: EntryResult[] = [];
-  const judgeable: { key: string; specifier: string; minVersion: string }[] = [];
+  const judgeable: {
+    key: string;
+    specifier: string;
+    minVersion: string;
+    // Never `unparseable`: an entry with no target name is skipped above, which
+    // is what lets every branch below read `selector.name` without a guard.
+    selector: Exclude<OverrideSelector, { kind: 'unparseable' }>;
+  }[] = [];
 
   for (const [key, specifier] of entries) {
     const minVersion = parseMinVersion(specifier);
@@ -250,7 +262,20 @@ function checkOverrides(
       });
       continue;
     }
-    judgeable.push({ key, specifier, minVersion });
+    const selector = parseOverrideKey(key);
+    if (selector.kind === 'unparseable') {
+      // Before gco-devkit#342 a malformed key silently became a package name
+      // that matched nothing, so it took the NOT USED path and `--apply`
+      // deleted it. There is no name here to judge anything against.
+      results.push({
+        key,
+        specifier,
+        verdict: 'SKIPPED',
+        detail: `the key cannot be parsed as a pnpm override selector — ${selector.reason}`,
+      });
+      continue;
+    }
+    judgeable.push({ key, specifier, minVersion, selector });
   }
 
   if (judgeable.length === 0) {
@@ -277,17 +302,42 @@ function checkOverrides(
   }
   const lockContents = present.map((f) => io.readFile(f));
 
-  for (const { key, specifier, minVersion } of judgeable) {
-    const packageName = overrideKeyToPackageName(key);
+  for (const { key, specifier, minVersion, selector } of judgeable) {
+    const packageName = selector.name;
     const resolved = new Set<string>();
+    const referenced = new Set<string>();
     for (const content of lockContents) {
-      for (const v of extractVersionsFromLockfile(content, packageName)) resolved.add(v);
+      const found = extractResolutions(content, packageName);
+      for (const v of found.versions) resolved.add(v);
+      for (const r of found.references) referenced.add(r);
     }
     const versions = [...resolved].sort();
+    const references = [...referenced].sort();
     const below = versions.filter((v) => !gte(v, minVersion));
     const listed = versions.join(', ') || 'none';
 
-    if (versions.length === 0) {
+    // The two verdicts below do not depend on which edges the key reaches, so
+    // they hold for every selector kind:
+    //
+    //  - nothing resolves the name at all: the override reaches nothing,
+    //    whatever it selects.
+    //  - every resolution is already at or above the floor: the override is
+    //    holding nothing up, whichever of those edges it claims.
+    //
+    // They DO depend on the lockfile answering "what does this name resolve
+    // to", and it does not always answer in versions. A git or tarball or
+    // `file:` resolution has no version to compare against a floor, and
+    // reading its absence as "resolves nowhere" is how `--apply` deleted a live
+    // override: a tree declaring `"js-yaml": "github:nodeca/js-yaml#4.1.0"`
+    // under `'js-yaml': '4.3.1'` resolves registry 4.3.1, and the probe — which
+    // removes the override — resolves the git tarball, whose lockfile key
+    // carries no version. Both removable verdicts are withheld whenever such a
+    // reference is present. NEEDED is not: a version inside the key range and
+    // below the floor proves the override fires, whatever else the name also
+    // resolves to.
+    const gradeable = references.length === 0;
+
+    if (gradeable && versions.length === 0) {
       results.push({
         key,
         specifier,
@@ -295,7 +345,9 @@ function checkOverrides(
         detail: `no dependency resolves ${packageName} — the override reaches nothing`,
       });
       report.removable.overrides.push(key);
-    } else if (below.length === 0) {
+      continue;
+    }
+    if (gradeable && below.length === 0) {
       results.push({
         key,
         specifier,
@@ -303,17 +355,89 @@ function checkOverrides(
         detail: `without the override ${packageName} resolves ${listed}, all >= ${minVersion} — it suppresses nothing`,
       });
       report.removable.overrides.push(key);
-    } else {
+      continue;
+    }
+
+    // Something resolves below the floor. Whether THIS key reaches it is the
+    // question gco-devkit#342 is about, and only two selector kinds answer it.
+    //
+    // A bare key carries no range, so pnpm's `!range1` arm matches every edge
+    // of the name (dist/pnpm.mjs:173737) — including the one below the floor.
+    //
+    // A `name@RANGE` key matches an edge when RANGE intersects that edge's
+    // DECLARED range. A resolved version `v` lies inside its own edge's
+    // declared range by construction; when `v` also lies inside RANGE the two
+    // ranges share `v`, so they intersect and the override fires on an edge
+    // sitting at `v`, below the floor. That inference needs no declared range —
+    // which is what makes it the only one available, because a lockfile records
+    // declared ranges for workspace importers alone.
+    const matching = selector.kind === 'name-range' ? below.filter((v) => satisfies(v, selector.range)) : below;
+
+    // `matching.length > 0` is redundant for a gradeable tree — the two arms
+    // above have already returned when nothing is below the floor — and is not
+    // redundant when a reference withheld them: there, a bare key can reach
+    // this line with nothing below the floor to cite.
+    if (matching.length > 0 && (selector.kind === 'bare' || selector.kind === 'name-range')) {
+      const scope = selector.kind === 'bare' ? '' : ` inside the key range ${selector.range}`;
       results.push({
         key,
         specifier,
         verdict: 'NEEDED',
-        detail: `without the override ${packageName} resolves ${below.join(', ')} < ${minVersion} (all: ${listed})`,
+        detail: `without the override ${packageName} resolves ${matching.join(', ')}${scope} < ${minVersion} (all: ${listed})`,
       });
+      continue;
     }
+
+    // Everything else: the name resolves below the floor, but nothing this key
+    // is known to reach does. pnpm decides that on the dependent's declared
+    // range, which is not in the lockfile for a transitive edge — so the honest
+    // answer is that the tool cannot tell, and the entry is never offered to
+    // `--apply`. This is the cell gco-devkit#342 reported as a confident NEEDED.
+    //
+    // A reference takes precedence over the key's own reason: it is the thing
+    // that stopped the removable arms from being asked, so it is the thing a
+    // reader has to act on.
+    let why: string;
+    if (!gradeable) {
+      why =
+        `${packageName} resolves to a reference the lockfile records no version for ` +
+        `(${references.join(', ')})${versions.length > 0 ? `, alongside ${listed}` : ''}, so there is ` +
+        'nothing to compare against the floor and an override redirecting it would be live';
+    } else if (selector.kind === 'name-range') {
+      why =
+        `no resolution of ${packageName} inside the key range ${selector.range} is below ${minVersion} ` +
+        `(below the floor, but outside the range: ${below.join(', ')}), and pnpm matches the key ` +
+        "against the dependent's DECLARED range, which a lockfile does not record for a transitive edge";
+    } else if (selector.kind === 'opaque') {
+      why = selector.reason;
+    } else {
+      // Unreachable: a bare key over a gradeable tree is answered by NOT USED,
+      // STALE or NEEDED above. Written as a message rather than a throw so that
+      // a future arm cannot turn a logic slip into a crash in a tool whose job
+      // is to be trustworthy about what it does not know.
+      why = `${packageName} resolves ${listed}, and a bare key reaches every edge of the name`;
+    }
+    results.push({
+      key,
+      specifier,
+      verdict: 'SKIPPED',
+      detail: `undecidable from the lockfile — ${why}; neither vouched for nor offered for removal`,
+    });
   }
 
-  return { title, checked: true, entries: results };
+  // `checked` is "at least one entry reached a verdict", not "the probe ran".
+  // Before gco-devkit#342 every skip happened BEFORE the probe, so returning a
+  // constant `true` here was accidentally right; the undecidable skip is
+  // decided AFTER it, and a run that skipped everything must still read as a
+  // section that checked nothing — which is what makes it exit 2 rather than
+  // pass vacuously.
+  const decided = results.some((entry) => entry.verdict !== 'SKIPPED');
+  return {
+    title,
+    checked: decided,
+    note: decided ? undefined : 'no entry could be decided from the lockfile',
+    entries: results,
+  };
 }
 
 // ---------------------------------------------------------------------------

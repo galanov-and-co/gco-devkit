@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  packages/app:
+    dependencies:
+      js-yaml:
+        specifier: file:../../vendor/js-yaml
+        version: file:vendor/js-yaml
+
+packages:
+
+  js-yaml@file:vendor/js-yaml:
+    resolution: {directory: vendor/js-yaml, type: directory}
+
+snapshots:
+
+  js-yaml@file:vendor/js-yaml: {}
