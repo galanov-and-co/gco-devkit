@@ -18,9 +18,12 @@ interface Row {
 }
 
 /**
- * The runtime RFC §16 category table, verbatim. `satisfies Record<Category, Row>`
- * makes it total at compile time: a `Category` with no row here is a type error,
- * not a runtime gap.
+ * The runtime RFC §16 category table, verbatim. The `retrieval` row was
+ * repointed by owner decision on 2026-09-20, measured in gco-wiki's ask
+ * calibration (galanov-and-co/gco-wiki#350), to luna · medium · 0 (codex) and
+ * haiku · high · 1 (claude); the RFC row changed with it.
+ * `satisfies Record<Category, Row>` makes the table total at compile time: a
+ * `Category` with no row here is a type error, not a runtime gap.
  */
 export const TABLE = {
   orchestration: {
@@ -56,8 +59,8 @@ export const TABLE = {
     codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
   },
   retrieval: {
-    claude: { model: 'opus', effort: 'low', priority: 1 },
-    codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+    claude: { model: 'haiku', effort: 'high', priority: 1 },
+    codex: { model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
   },
 } satisfies Record<Category, Row>;
 

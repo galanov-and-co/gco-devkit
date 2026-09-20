@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.2.0...llm-v0.3.0) (2026-09-20)
+
+
+### Features
+
+* **llm:** retrieval row — luna medium primary, haiku high fallback ([#482](https://github.com/galanov-and-co/gco-devkit/issues/482)) ([cde2983](https://github.com/galanov-and-co/gco-devkit/commit/cde298364cfbac26b8998245e9e4c082b5b45a98))
+
 ## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.1.1...llm-v0.2.0) (2026-09-16)
 
 
