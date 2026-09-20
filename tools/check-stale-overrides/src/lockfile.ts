@@ -89,8 +89,13 @@ export function extractResolutions(content: string, packageName: string): Resolu
 
     if (REFERENCE_RE.test(rest)) {
       // Trim the YAML key's trailing punctuation so the reason reads as a
-      // reference rather than a fragment of the file.
-      references.add(rest.replace(/[:,]\s*$/, '').replace(/['"]$/, ''));
+      // reference rather than a fragment of the file. The same reference
+      // appears under both `packages:` (`…/js-yaml:`) and `snapshots:`
+      // (`…/js-yaml: {}` for a leaf), and the inline-map tail has to come off
+      // too or the set holds the one reference twice and the report prints it
+      // twice. The `:` is anchored at the end, so a `https://` reference keeps
+      // its own colon.
+      references.add(rest.replace(/['"]?\s*:\s*(?:\{[^}]*\})?\s*$/, ''));
     }
   }
 

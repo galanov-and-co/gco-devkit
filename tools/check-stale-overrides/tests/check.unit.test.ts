@@ -1034,3 +1034,42 @@ describe('#484 review — the vacuous-pass error names the remedy', () => {
     expect(error).toContain('has not told you the entries are still needed');
   });
 });
+
+describe('#484 cycle 2 — a `file:` resolution, and a reference named once', () => {
+  /**
+   * `packages/app` declares `"js-yaml": "file:../../vendor/js-yaml"`. The probe
+   * lockfile keys it `js-yaml@file:vendor/js-yaml` — no version — under both
+   * `packages:` and `snapshots:`, the second with an inline-map tail (`: {}`)
+   * because the vendored package has no dependencies.
+   *
+   * Without `file:` in the reference class this grades as NOT USED and is
+   * removable: measured, dropping it leaves the rest of the suite green.
+   */
+  it('skips a name whose only resolution is a `file:` directory', () => {
+    const { entry, outcome } = gradeKey('js-yaml', fixtureLock('file-dep'));
+
+    expect(entry?.verdict).toBe('SKIPPED');
+    expect(outcome.report.removable.overrides).toEqual([]);
+    expect(entry?.detail).toContain('file:vendor/js-yaml');
+  });
+
+  it('names that reference once, not once per lockfile section', () => {
+    // `packages:` gives `file:vendor/js-yaml:` and `snapshots:` gives
+    // `file:vendor/js-yaml: {}`. Trimming only the bare colon left two strings
+    // in the set and printed
+    // `(file:vendor/js-yaml, file:vendor/js-yaml: {})`.
+    const { entry } = gradeKey('js-yaml', fixtureLock('file-dep'));
+    const detail = entry?.detail ?? '';
+
+    expect(detail.split('file:vendor/js-yaml')).toHaveLength(2);
+    expect(detail).not.toContain('{}');
+  });
+
+  it('leaves a `https://` reference its own colon while trimming the key one', () => {
+    const { entry } = gradeKey('js-yaml', fixtureLock('git-dep'));
+    const detail = entry?.detail ?? '';
+
+    expect(detail).toContain('(https://codeload.github.com/');
+    expect(detail.split('https://codeload.github.com/')).toHaveLength(2);
+  });
+});
