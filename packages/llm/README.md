@@ -87,7 +87,7 @@ pnpm add @galanov-and-co/llm
 import { prompt, classifyError, models } from '@galanov-and-co/llm';
 
 const [best] = models('retrieval'); // the lowest-priority cell, provider attached
-// { model: 'gpt-5.6-luna', effort: 'high', priority: 0, provider: 'codex' }
+// { model: 'gpt-5.6-luna', effort: 'medium', priority: 0, provider: 'codex' }
 
 for await (const event of prompt({
   provider: best.provider,
@@ -184,7 +184,7 @@ open-ended.
 | high-intelligence     | opus · high · 0    | gpt-5.6-sol · high · 0    |
 | medium-intelligence   | opus · medium · 0  | gpt-5.6-sol · medium · 0  |
 | basic-intelligence    | opus · low · 1     | gpt-5.6-luna · max · 0    |
-| retrieval             | haiku · xhigh · 1  | gpt-5.6-luna · high · 0   |
+| retrieval             | haiku · high · 1   | gpt-5.6-luna · medium · 0 |
 
 Each cell reads `model · effort · priority`. `models(category)` returns both vendors' cells for a
 row sorted by priority ascending (lowest runs first); a tie is returned in table order (claude's

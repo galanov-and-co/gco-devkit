@@ -80,8 +80,8 @@ describe('routing', () => {
         codex: { model: 'gpt-5.6-luna', effort: 'max', priority: 0 },
       },
       retrieval: {
-        claude: { model: 'haiku', effort: 'xhigh', priority: 1 },
-        codex: { model: 'gpt-5.6-luna', effort: 'high', priority: 0 },
+        claude: { model: 'haiku', effort: 'high', priority: 1 },
+        codex: { model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
       },
     });
   });
