@@ -18,10 +18,10 @@ interface Row {
 }
 
 /**
- * The runtime RFC §16 category table, verbatim except for `retrieval`: that
- * row was repointed by owner decision on 2026-09-20, measured in gco-wiki's
- * ask calibration (galanov-and-co/gco-wiki#350), to luna · medium · 0 (codex)
- * and haiku · high · 1 (claude) — the RFC text has not caught up yet.
+ * The runtime RFC §16 category table, verbatim. The `retrieval` row was
+ * repointed by owner decision on 2026-09-20, measured in gco-wiki's ask
+ * calibration (galanov-and-co/gco-wiki#350), to luna · medium · 0 (codex) and
+ * haiku · high · 1 (claude); the RFC row changed with it.
  * `satisfies Record<Category, Row>` makes the table total at compile time: a
  * `Category` with no row here is a type error, not a runtime gap.
  */
