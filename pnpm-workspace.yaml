@@ -3,6 +3,36 @@ packages:
   - "packages/*"
   - "tools/*"
 
+# The dependency-maturity gate, required HERE by portfolio/rules/tech-stack.md §4 —
+# `.npmrc`'s `min-release-age` binds npm and npx only and gates no pnpm resolution.
+# This repository declared it in neither place, and that did not mean ungated: pnpm 11
+# applies `minimum-release-age` at 24 hours from its own defaults, so resolutions here
+# were held to a day rather than to the portfolio's week, silently, while
+# `pnpm config get minimumReleaseAge` answered `undefined`. Measured at pnpm 11.1.2
+# against candidates aged 18.8 h / 42.9 h / 186.7 h: with nothing declared the 42.9 h
+# one resolved; at the value below, the 186.7 h one does.
+#
+# The unit is MINUTES: 10080 = 7 days. Declaring it explicitly also turns on
+# `minimumReleaseAgeStrict`, which is the point — a held-back version becomes a failure
+# instead of a quiet downgrade. Under it, express every catalog and dependency entry as
+# a FLOOR (`^x.y.z`): an exact pin on a version inside the window hard-fails with
+# ERR_PNPM_NO_MATURE_MATCHING_VERSION.
+minimumReleaseAge: 10080
+
+# The first-party scope, globbed rather than pinned per release (§4). The cooldown ages
+# code nobody here has read; a `@galanov-and-co/*` package is reviewed and gated in its
+# own repository before it publishes, so a cooldown on one delays a reviewed artefact and
+# ages nothing. The GLOB is what makes this safe: `@galanov-and-co` is an npm org scope,
+# which the registry publisher-locks, so nobody else can publish into it. A
+# community-open PREFIX would not qualify, and every OTHER exemption is pinned to an
+# exact version instead.
+#
+# Widening this list is a security waiver governed by portfolio/rules/mobile/security.md
+# §5. If you arrived here from ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to make
+# the offending entry a floor, not to add a line below.
+minimumReleaseAgeExclude:
+  - "@galanov-and-co/*"
+
 # GHSA-9rgm-9g3h-6x36: devalue is a transitive dependency of svelte@5.56.8, which
 # already declares devalue ^5.8.1 (5.9.2 is in range), but `pnpm update -r devalue`
 # re-resolves it as a no-op - pnpm will not move a transitive whose parent range
