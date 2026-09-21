@@ -1551,6 +1551,38 @@ export async function mutateMobileBuild(
 }
 
 /**
+ * mobile `build` (`expo export`) ← the Tailwind token entry dropped OUT of the
+ * module graph: delete the root layout's `import '../global.css';`.
+ *
+ * This is the gco-devkit#215 defect, reinstated. `metro.config.js` still
+ * declares `withUniwindConfig({ cssEntryFile: './src/global.css' })`, so the
+ * export keeps working — it exits 0 and emits a Hermes bundle exactly as
+ * before. What changes is the bundle's CONTENTS: no token value from
+ * `global.css` reaches it, and `src/uniwind-types.d.ts` is never generated.
+ *
+ * So the negative that consumes this mutation must NOT assert a non-zero exit.
+ * Silence at exit 0 IS the defect; asserting the bundle no longer carries the
+ * tokens is the only thing that separates a working styling pipeline from an
+ * inert one.
+ *
+ * `patchFile` throws on a no-op, so this fails loudly if the template ever
+ * stops emitting the import rather than silently mutating nothing.
+ */
+export async function mutateMobileTokenEntryImport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const layout = path.join(
+    projectDir,
+    mobileDir(name),
+    'src/app/_layout.tsx',
+  );
+  await patchFile(layout, (content) =>
+    content.replace("import '../global.css';\n", ''),
+  );
+}
+
+/**
  * mobile `lint:code` (thin-route import restriction) ← a route file that imports
  * a FORBIDDEN deep module path. The mobile ESLint config's `no-restricted-imports`
  * block (eslint.config.mjs.eta section 6 — error-level, scoped to "src/app/**")

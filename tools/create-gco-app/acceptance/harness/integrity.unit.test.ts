@@ -225,10 +225,15 @@ const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   'yarn-debug.*',
   'yarn-error.*',
   '.pnpm-debug.log*',
-  // Documented as regenerated "on each Metro build" (`metro.config.js`,
-  // `uniwind-env.d.ts`), and `expo export` under `t3-mobile-checks` does run
-  // Metro against the SHARED scaffold — yet the run emits no such file, so it
-  // stays protected. Do not downgrade this to "no check runs Metro": one does.
+  // Regenerated "on each Metro build" (`metro.config.js`, `uniwind-env.d.ts`),
+  // and `expo export` under `t3-mobile-checks` runs Metro against the SHARED
+  // scaffold. This entry used to be documented as protecting a file the run was
+  // observed NOT to emit; that observation was itself the gco-devkit#215
+  // defect — the root layout did not import `src/global.css`, so Uniwind's
+  // Metro plugin never processed the token entry and never wrote its typings.
+  // With the import restored the export DOES emit this file (measured: 248 B),
+  // so the exclusion is now load-bearing rather than precautionary. Removing it
+  // reddens every mobile T3 run on the integrity digest.
   'src/uniwind-types.d.ts',
   // `deps:overrides:check` DOES write these — `check-stale-overrides` copies
   // pnpm-workspace.yaml and the lockfiles aside before its probe — but only

@@ -21,6 +21,13 @@ import '@formatjs/intl-listformat/locale-data/<%= localeDataTag %>.js';
 // time-zone data rather than relying on platform ICU data.
 import '@formatjs/intl-datetimeformat/add-golden-tz.js';
 
+// The Tailwind token entry. Metro's `withUniwindConfig({ cssEntryFile })` tells
+// Uniwind WHERE the tokens live; this import is what puts them in the bundle's
+// module graph (mobile/styling.md §1). Without it the bundle carries no token
+// values at all and `src/uniwind-types.d.ts` is never generated — `expo export`
+// still exits 0 and prints nothing, so the failure is silent by construction.
+import '../global.css';
+
 import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
