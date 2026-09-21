@@ -991,6 +991,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    // The Tailwind token entry's presence in the bundle's module graph
+    // (gco-devkit#215). `laterInstances: false`: the property is the root
+    // layout's import of `src/global.css`, emitted identically from one
+    // template against one `global.css` — a second mobile instance has no
+    // per-instance property here.
+    { key: 'build:token-graph:p3', check: 'build', laterInstances: false },
   ],
 };
 

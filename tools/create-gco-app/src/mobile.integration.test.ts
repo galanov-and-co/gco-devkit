@@ -1207,12 +1207,68 @@ describe('mobile workflows — rendering', () => {
     );
     expect(deploy.jobs?.['deploy']?.with?.['publish-ota']).toBe('${{ inputs.publish-ota }}');
     expect(deploy.jobs?.['deploy']?.secrets).toBe('inherit');
-    // SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG — they travel as inputs fed
-    // from repo `vars.*`, never as secrets (portfolio/rules/secrets.md §2).
+    // SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG — they travel as inputs
+    // read from `vars.*`, never as secrets (portfolio/rules/secrets.md §2).
+    // `vars.*` resolves an ORGANIZATION variable as readily as a repository
+    // one, which is why only the header's instruction was ever wrong (#259)
+    // and this expression is correct for both planes.
     expect(deploy.jobs?.['deploy']?.with?.['sentry-org']).toBe('${{ vars.SENTRY_ORG }}');
     expect(deploy.jobs?.['deploy']?.with?.['sentry-project']).toBe(
       '${{ vars.SENTRY_PROJECT }}',
     );
+  });
+
+  it('deploy header never directs a repository SENTRY_ORG (gco-devkit#259)', async () => {
+    // A repo-level value SHADOWS the organization one of the same name, and the
+    // shadowed value keeps working — rotate-once-propagate breaks with nothing
+    // reporting it (portfolio/rules/secrets.md §3). The header used to tell the
+    // operator to create exactly that variable. Nothing in the `with:` block
+    // could catch it: `${{ vars.SENTRY_ORG }}` is correct either way. So this
+    // guards the INSTRUCTION, which is the only artifact the defect lived in.
+    const raw = await readText(
+      path.join(dir, '.github', 'workflows', 'mobile-deploy.yml'),
+    );
+    const header = raw.split('\n').filter((l) => l.startsWith('#'));
+    /**
+     * The header's bullet for one variable — its line plus its continuations,
+     * unwrapped into one string. The prose wraps mid-sentence, so matching the
+     * raw lines would make every assertion below hostage to where the wrap
+     * falls.
+     */
+    const blockFor = (variable: string): string => {
+      // A bullet opens at exactly three spaces of indent; its continuation
+      // lines are indented under the name, and the block ends at the next
+      // bullet or the first blank comment line.
+      const start = header.findIndex((l) =>
+        new RegExp(`^#\\s{3}${variable}\\s`).test(l),
+      );
+      expect(start, `the header has no bullet for ${variable}`).toBeGreaterThan(
+        -1,
+      );
+      const rest = header.slice(start + 1);
+      const end = rest.findIndex((l) => /^#\s{3}\S/.test(l) || /^#\s*$/.test(l));
+      return [header[start]!, ...(end === -1 ? rest : rest.slice(0, end))]
+        .map((l) => l.replace(/^#\s*/, ''))
+        .join(' ')
+        .replace(/\s+/g, ' ');
+    };
+    // "Settings → Secrets and variables" is how this header tells an operator
+    // to set something ON THIS REPO. SENTRY_PROJECT is per-product and must
+    // carry it — which also proves the marker below is not matching nothing.
+    const projectBullet = blockFor('SENTRY_PROJECT');
+    expect(projectBullet).toContain('PER-PRODUCT');
+    expect(projectBullet).toContain('Settings → Secrets and variables');
+
+    const orgBullet = blockFor('SENTRY_ORG');
+    expect(orgBullet).toContain('SHARED');
+    expect(
+      orgBullet,
+      'the mobile deploy header directs the operator to set SENTRY_ORG on ' +
+        'this repository; a repo variable shadows the organization one and ' +
+        'silently defeats rotate-once-propagate (secrets.md §3, #259)',
+    ).not.toContain('Settings → Secrets and variables');
+    expect(orgBullet).toContain('already an ORGANIZATION variable');
+    expect(orgBullet).toContain('Do NOT create a repository variable');
   });
 
   it('E2E is nightly + manual, non-blocking', async () => {
