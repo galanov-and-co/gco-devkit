@@ -100,7 +100,7 @@ catalog:
   '@sveltejs/vite-plugin-svelte': ^7.2.0
   '@tailwindcss/vite': ^4.2.4
   '@tanstack/react-query': ^5.101.2
-  '@testing-library/jest-dom': ^6.9.1
+  '@testing-library/jest-dom': ^7.0.0
   '@testing-library/react': ^16.3.2
   '@testing-library/svelte': ^5.4.2
   '@testing-library/user-event': ^14.6.1
@@ -295,7 +295,7 @@ catalogs:
     # default catalog in name only.
     jest: '^29.7.0'
     '@types/jest': '^29.5.0'
-    '@testing-library/react-native': '^13.3.3'
+    '@testing-library/react-native': '^14.0.0'
     # NOT Expo-owned: `jest-expo`'s non-optional peer is the CARET `^0.86.3`; it
     # is absent from `bundledNativeModules.json` and from expo's own
     # dependencies; and `@react-native/*` is React Native's namespace, not
