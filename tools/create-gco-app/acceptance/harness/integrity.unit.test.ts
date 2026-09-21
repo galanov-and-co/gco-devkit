@@ -25,6 +25,7 @@ import {
   finishIntegrityCheck,
   formatProtectedSetViolations,
   EXCLUDED_DIR_TAILS,
+  EXCLUDED_FILE_TAILS,
   isExcludedDir,
   isExcludedFile,
   isProtectedPath,
@@ -99,6 +100,38 @@ describe('isProtectedPath — what the contract guards', () => {
     expect(isExcludedFile('tsconfig.tsbuildinfo')).toBe(true);
     expect(isExcludedFile('pnpm-debug.log')).toBe(true);
     expect(isExcludedFile('schema.ts')).toBe(false);
+  });
+
+  it('excludes the uniwind typings by path tail, not by basename', () => {
+    expect(isExcludedFile('mobile/rider/src/uniwind-types.d.ts')).toBe(true);
+    expect(isExcludedFile('src/uniwind-types.d.ts')).toBe(true);
+    // The tail anchors: the same basename anywhere else stays protected, which
+    // a basename entry would not do.
+    expect(isExcludedFile('mobile/rider/uniwind-types.d.ts')).toBe(false);
+    expect(isExcludedFile('mobile/rider/src/types/uniwind-types.d.ts')).toBe(
+      false,
+    );
+    expect(isProtectedPath('mobile/rider/src/uniwind-types.d.ts')).toBe(false);
+    expect(isProtectedPath('mobile/rider/src/uniwind-env.d.ts')).toBe(true);
+  });
+
+  it('anchors the file tail at a segment boundary and at the END', () => {
+    // Three ways the matcher could be written that all keep the test above
+    // green, and each of them unprotects a real file:
+    //  - `endsWith(tail)` with no `/`: `notsrc/` is not `src/`.
+    expect(isExcludedFile('mobile/rider/notsrc/uniwind-types.d.ts')).toBe(false);
+    expect(isExcludedFile('mobile/rider/xsrc/uniwind-types.d.ts')).toBe(false);
+    //  - `includes(tail)`: the tail must end the path, so neither a sibling
+    //    whose name merely STARTS with it nor anything nested under a
+    //    directory of that name is swept up.
+    expect(isExcludedFile('mobile/rider/src/uniwind-types.d.ts.bak')).toBe(
+      false,
+    );
+    expect(isExcludedFile('mobile/rider/src/uniwind-types.d.ts/keep.ts')).toBe(
+      false,
+    );
+    //  - a prefix rather than a tail: the tail is not the whole path's start.
+    expect(isExcludedFile('src/uniwind-types.d.tsx')).toBe(false);
   });
 });
 
@@ -225,11 +258,15 @@ const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   'yarn-debug.*',
   'yarn-error.*',
   '.pnpm-debug.log*',
-  // Documented as regenerated "on each Metro build" (`metro.config.js`,
-  // `uniwind-env.d.ts`), and `expo export` under `t3-mobile-checks` does run
-  // Metro against the SHARED scaffold — yet the run emits no such file, so it
-  // stays protected. Do not downgrade this to "no check runs Metro": one does.
-  'src/uniwind-types.d.ts',
+  // `src/uniwind-types.d.ts` is deliberately ABSENT: it is EXCLUDED in
+  // `integrity.ts`, as a file TAIL, because a check does write it. It used to
+  // sit here, documented as a file the mobile `build` positive was observed not
+  // to emit — but that observation was itself the gco-devkit#215 defect: the
+  // root layout did not import `src/global.css`, so Uniwind's Metro plugin
+  // never processed the token entry and never wrote its typings. With the
+  // import restored, `expo export` emits it (measured: 248 B) into the SHARED
+  // scaffold, and the read-only contract failed teardown until it was excluded.
+  //
   // `deps:overrides:check` DOES write these — `check-stale-overrides` copies
   // pnpm-workspace.yaml and the lockfiles aside before its probe — but only
   // inside the probe window, and it removes them again on every exit path,
@@ -402,6 +439,48 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       await hitsFor('src/paraglide'),
       'a template now SHIPS src/paraglide; it is excluded on the premise that ' +
         'only the Paraglide compiler creates it, which no longer holds',
+    ).toEqual([]);
+  });
+
+  it('pins the FILE tails and proves no template ships one', async () => {
+    // A file tail unprotects exactly one path shape per entry, so the list is
+    // pinned whole: widening it with a committed source (`src/global.css`,
+    // `src/app/_layout.tsx` — both real files one directory apart from the
+    // entry below) would otherwise leave every other test in this file green
+    // while the shared scaffold stopped guarding them.
+    expect(
+      EXCLUDED_FILE_TAILS,
+      'a file tail was added or changed — each one silently unprotects that ' +
+        'path in every shared scaffold, so it belongs in review',
+    ).toEqual(['src/uniwind-types.d.ts']);
+
+    // And the premise every entry rests on: the templates SHIP no such file,
+    // so the exclusion can only ever mask an `added`, never a `changed` to
+    // committed content. (The dir-tail sibling above makes the same claim for
+    // its own category.)
+    const shipped: string[] = [];
+    async function walk(dir: string): Promise<void> {
+      for (const e of await readdir(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          // The claim is about what the templates SHIP. A developer's tree
+          // grows `templates/**/node_modules` from running a template-level
+          // test by hand; vendored files are nobody's committed source, and
+          // walking them would cost minutes.
+          if (e.name !== 'node_modules' && e.name !== '.git') await walk(abs);
+          continue;
+        }
+        const rel = path.relative(TEMPLATES_DIR, abs);
+        if (EXCLUDED_FILE_TAILS.some((t) => rel === t || rel.endsWith(`/${t}`))) {
+          shipped.push(rel);
+        }
+      }
+    }
+    await walk(TEMPLATES_DIR);
+    expect(
+      shipped,
+      'a template now SHIPS a file matching an EXCLUDED_FILE_TAILS entry; the ' +
+        'exclusion would hide edits to committed content, not just codegen',
     ).toEqual([]);
   });
 });
