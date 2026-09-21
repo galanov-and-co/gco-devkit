@@ -68,7 +68,7 @@ import { STRING_COVERAGE_ALLOWLIST } from './string-coverage-allowlist.ts';
 import { scanPseudoDocuments } from './string-coverage-scan.ts';
 import { coverage, formatReport, validateAllowlist } from './string-coverage.ts';
 import { isPseudoLocale } from '../../src/i18n/locale-choices.ts';
-import { COMPONENT_ROOT } from '../../src/locale-router.ts';
+import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { detectFrontendMode } from '../frontend-mode.ts';
 
 const LABEL = 'i18n:string-coverage';

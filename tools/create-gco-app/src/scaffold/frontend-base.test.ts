@@ -47,6 +47,48 @@ const FRONTEND_TEMPLATE_DIR = path.join(
 const ROOT_TEMPLATE_DIR = path.join(PACKAGE_ROOT, 'templates', 'root');
 
 /**
+ * Every top-level export a module declares, in source order — `'default'` for
+ * the default export, the binding name for a named one.
+ *
+ * This exists because workerd grades the Worker ENTRY module by its export map:
+ * it registers every named export as an entrypoint and refuses one that is not
+ * a function or an `ExportedHandler`, which is a START-UP failure no build,
+ * typecheck or `astro preview` can see (gco-devkit#197). The question is
+ * therefore "which names does this module export", not "does it contain this
+ * string" — so the assertion is a whole-array `toEqual`, and a named export
+ * nobody anticipated fails it.
+ *
+ * Deliberately a line scanner over the rendered source rather than a parser:
+ * these two templates are a handful of lines each and carry no re-export or
+ * conditional export forms. It fails CLOSED — a shape it does not recognise
+ * yields no name, so an assertion expecting one goes red rather than passing
+ * vacuously. The `component-root` case below is its positive control: that
+ * module's one named export must come back, or this scanner is blind and both
+ * assertions are worthless.
+ */
+function topLevelExportNames(source: string): string[] {
+  const names: string[] = [];
+  for (const line of source.split('\n')) {
+    const named = /^export\s+(?:declare\s+)?(?:async\s+)?(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/.exec(
+      line,
+    );
+    if (named?.[1] !== undefined) {
+      names.push(named[1]);
+      continue;
+    }
+    if (/^export\s+default\b/.test(line)) {
+      names.push('default');
+      continue;
+    }
+    // `export { a, b }` / `export * from …` — named exports in a form this
+    // scanner does not resolve. Record the raw line so the assertion fails
+    // loudly instead of reporting an export-free module.
+    if (/^export\b/.test(line)) names.push(line.trim());
+  }
+  return names;
+}
+
+/**
  * Root templates whose render differs between a one-frontend and a two-frontend
  * graph because they ENUMERATE the graph — a second frontend is one more entry
  * in a list — not because they follow the Astro base.
@@ -299,21 +341,39 @@ describe('frontend base — locale router mounts only at the component root', ()
     expect(rendered).not.toContain('/main/');
   });
 
-  it('renders the Worker entry with the same exact component root', async () => {
-    const templatePath = path.join(FRONTEND_TEMPLATE_DIR, 'src/locale-router.ts.eta');
+  it('renders the component root constant with the same exact value', async () => {
+    const templatePath = path.join(
+      FRONTEND_TEMPLATE_DIR,
+      'src/i18n/component-root.ts.eta',
+    );
     const sole = await renderTemplate(templatePath, contextFor([MAIN]));
     const multi = await renderTemplate(templatePath, contextFor([MAIN, ADMIN]));
 
-    // The root is now a NAMED export the router reads, because a test driving
-    // this entry point has to ask for the one address it negotiates at — and a
-    // probe that hardcoded `/` passes on a sole frontend while negotiating
-    // nothing on a multi-frontend one. Assert the export AND that the router is
-    // wired to it, or the constant could be right while the router used another.
+    // The root is a NAMED export, because a test driving the Worker entry has to
+    // ask for the one address it negotiates at — and a probe that hardcoded `/`
+    // passes on a sole frontend while negotiating nothing on a multi-frontend
+    // one. It lives in its OWN module rather than beside the handler: workerd
+    // registers every named export of the entry module as an entrypoint and
+    // rejects one that is not a function or an `ExportedHandler`, so a constant
+    // exported there stops the Worker STARTING (gco-devkit#197).
+    expect(topLevelExportNames(sole)).toEqual(['COMPONENT_ROOT']);
     expect(sole).toContain("export const COMPONENT_ROOT = '/'");
     expect(multi).toContain("export const COMPONENT_ROOT = '/main/'");
-    expect(sole).toContain('componentRoot: COMPONENT_ROOT');
-    expect(multi).toContain('componentRoot: COMPONENT_ROOT');
-    expect(multi).toContain('export default createLocaleRouter');
+  });
+
+  it('renders a Worker entry whose only export is the default handler', async () => {
+    // The regression guard for gco-devkit#197. `toEqual` on the whole export
+    // set, not a `not.toContain` on one name: any named export at all is the
+    // defect, whatever it is called.
+    const entry = await renderTemplate(
+      path.join(FRONTEND_TEMPLATE_DIR, 'src/locale-router.ts'),
+      contextFor([MAIN, ADMIN]),
+    );
+
+    expect(topLevelExportNames(entry)).toEqual(['default']);
+    expect(entry).toContain('componentRoot: COMPONENT_ROOT');
+    expect(entry).toContain("from './i18n/component-root.ts'");
+    expect(entry).toContain('export default createLocaleRouter');
   });
 
   it('renders both mode templates at the named root for a multi-frontend project', async () => {

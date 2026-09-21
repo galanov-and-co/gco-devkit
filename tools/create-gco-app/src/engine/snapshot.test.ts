@@ -212,7 +212,7 @@ describe('frontend component templates', () => {
 
   it('renders lint-safe locale and SEO imports plus array syntax', async () => {
     const localeRouter = await renderTemplate(
-      path.join(TEMPLATES_DIR, 'components/frontend/src/locale-router.ts.eta'),
+      path.join(TEMPLATES_DIR, 'components/frontend/src/locale-router.ts'),
       fixtureContext,
     );
     const seoUnit = await renderTemplate(
@@ -224,6 +224,8 @@ describe('frontend component templates', () => {
       fixtureContext,
     );
 
+    expect(localeRouter.indexOf("from './i18n/component-root.ts'"))
+      .toBeLessThan(localeRouter.indexOf("from './i18n/locale-router.ts'"));
     expect(localeRouter.indexOf("from './i18n/locale-router.ts'"))
       .toBeLessThan(localeRouter.indexOf("from './i18n/locales.ts'"));
     expect(seoUnit.indexOf("from '../../src/i18n/seo-thresholds.ts'"))

@@ -38,7 +38,8 @@ import { describe, expect, it } from 'vitest';
 
 import { LOCALE_COOKIE_NAME } from './locale-preference.ts';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from './locales.ts';
-import router, { COMPONENT_ROOT } from '../locale-router.ts';
+import router from '../locale-router.ts';
+import { COMPONENT_ROOT } from './component-root.ts';
 
 /** The fixed pseudo-locale tag, as a probe. Never derived from the declaration. */
 const PSEUDO_TAG = 'en-XA';

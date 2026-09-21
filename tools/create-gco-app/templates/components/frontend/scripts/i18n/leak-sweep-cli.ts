@@ -38,7 +38,7 @@ import process from 'node:process';
 import { catalogEvidence, scanDist } from './leak-sweep-scan.ts';
 import { formatReport, sweep } from './leak-sweep.ts';
 import { MANIFEST_FILENAME, planFor, readDeclaration } from './pseudo-catalog.ts';
-import { COMPONENT_ROOT } from '../../src/locale-router.ts';
+import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { detectFrontendMode } from '../frontend-mode.ts';
 
 const LABEL = 'i18n:leak-sweep';
