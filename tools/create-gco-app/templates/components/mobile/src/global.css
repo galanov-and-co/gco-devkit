@@ -9,8 +9,13 @@
  * the baked-in gluestack components and hand-written utility classes resolve
  * against the same tokens with no mapping layer (styling.md §2/§3).
  *
- * Metro wires this file via `withUniwindConfig({ cssEntryFile })` in
- * metro.config.js — it is NOT imported by app code.
+ * Metro points Uniwind at this file via `withUniwindConfig({ cssEntryFile })` in
+ * metro.config.js, and the root layout (`src/app/_layout.tsx`) IMPORTS it. Both
+ * are required and neither substitutes for the other: `cssEntryFile` says where
+ * the tokens live, the import is what puts them in the bundle's module graph
+ * (mobile/styling.md §1). Drop the import and `expo export` still exits 0 with a
+ * bundle carrying no token values and no regenerated `src/uniwind-types.d.ts` —
+ * styling is inert and nothing reports it.
  *
  * These are the TEMPLATE's working DEFAULTS so a freshly scaffolded app renders.
  * A project replaces the values in its own design pass — the visual values live

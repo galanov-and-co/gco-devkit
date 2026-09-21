@@ -1,7 +1,19 @@
-@import 'tailwindcss';
+/* `source(none)` turns OFF Tailwind v4's automatic project-root detection, so
+   the `@source` below is the whole scan. Without it the root scan also reaches
+   `scripts/**`, `tests/**` and dotfiles, and every utility-looking string in the
+   build tooling becomes a real rule in the shipped stylesheet — dead CSS that
+   grows with the repo, not with the site. */
+@import 'tailwindcss' source(none);
 
-/* Explicitly scan these files for Tailwind utility usage (enables tree-shaking) */
-@source './src/**/*.{astro,svelte,tsx,ts,jsx,js,mdx}';
+/* Explicitly scan these files for Tailwind utility usage (enables tree-shaking).
+   THE GLOB IS RELATIVE TO THIS FILE, not to the project root: this file lives in
+   `src/styles/`, so `../` is `src/`. A `./src/**` spelling here names
+   `src/styles/src/**`, which does not exist — it scans nothing, and with
+   `source(none)` beside it the stylesheet ships with no utilities at all.
+   Keep `.svelte` in the list so utilities used only inside Svelte islands are
+   scanned and not tree-shaken away, and `.md`/`.html` so content collections and
+   raw HTML partials under `src/` keep the utilities they name. */
+@source '../**/*.{astro,svelte,tsx,ts,jsx,js,md,mdx,html}';
 
 /* Design tokens - single source of truth for colors, spacing, typography, etc.
    Available as: Tailwind utilities (bg-primary), CSS variables (var(--color-primary)), and via theme() function */

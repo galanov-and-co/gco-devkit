@@ -18,6 +18,7 @@ const CREATE_FLAGS = [
   '--postgres',
   '--no-install',
   '--no-git',
+  '--no-seed-wiki',
 ];
 const DEV_SUBCOMMANDS = ['use-local-deps', 'use-published-deps'];
 const USE_LOCAL_DEPS_FLAGS = ['--devkit-path', '--dry-run', '--force'];

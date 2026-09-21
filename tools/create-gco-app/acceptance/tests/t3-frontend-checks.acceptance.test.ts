@@ -212,6 +212,45 @@ async function countSvelteSources(dir: string): Promise<number> {
   return count;
 }
 
+/**
+ * Concatenate every stylesheet Astro emitted under `dist/`.
+ *
+ * The bundled stylesheet's filename carries a content hash (`_astro/*.css`), so
+ * it cannot be named; and a build may legitimately emit more than one. Reading
+ * all of them and joining keeps the assertion about what the SITE ships rather
+ * than about one file's name.
+ */
+async function emittedCss(distDir: string): Promise<string> {
+  let entries;
+  try {
+    entries = await readdir(distDir, { withFileTypes: true });
+  } catch {
+    return '';
+  }
+
+  let css = '';
+  for (const entry of entries) {
+    const absolute = path.join(distDir, entry.name);
+    if (entry.isDirectory()) css += await emittedCss(absolute);
+    else if (entry.isFile() && entry.name.endsWith('.css')) {
+      css += await readFile(absolute, 'utf-8');
+    }
+  }
+  return css;
+}
+
+/**
+ * The emitted-CSS selector for a probe utility.
+ *
+ * Tailwind escapes the bracket pair in an arbitrary-value utility, so the class
+ * `mt-[17px]` is the selector `.mt-\[17px\]`. Asserting on the raw class string
+ * would match the utility's own name wherever it appears (a source map, a
+ * comment) instead of a real rule.
+ */
+function probeSelector(utility: string): string {
+  return `.${utility.replace(/[[\]]/g, (bracket) => `\\${bracket}`)}`;
+}
+
 /** Run a frontend `package.json` script; never throws. */
 function feScript(
   scaffold: GeneratedScaffold,
@@ -441,6 +480,104 @@ function frontendChecks(
         `frontend ${name} build must FAIL on a build-breaking import`,
       ).not.toBe(0);
     }, 12 * 60_000);
+
+    // ── tailwind scan boundary ───────────────────────────────────────────
+    /**
+     * The emitted stylesheet contains the utilities the SITE uses, and nothing
+     * from the build tooling beside it (gco-devkit#217).
+     *
+     * Tailwind v4 scans the project root automatically unless the stylesheet
+     * says otherwise, so `scripts/`, `tests/` and every dotfile feed the scan
+     * and every utility-looking string in them becomes a real rule in the
+     * shipped CSS. Nothing downstream notices: the build succeeds, the page
+     * renders, the budget absorbs it, and the dead CSS grows with the repo
+     * rather than with the site.
+     *
+     * The correction has TWO halves — `source(none)` to switch the root scan
+     * off, and an `@source` glob that actually resolves (Tailwind resolves it
+     * relative to the CSS FILE) — and only a runtime reading of the emitted CSS
+     * can tell the fixed pair apart from a stylesheet that now scans nothing.
+     * Hence the live-utility assertion below and the differential negative.
+     */
+    rows('tailwind-scan:p2').skipIf(gate.skip)(
+      'tailwind — the emitted stylesheet keeps the utilities the site uses [Phase 2]',
+      async () => {
+        const scaffold = getScaffold();
+        await ensureBuilt();
+        const css = await emittedCss(path.join(feDir(scaffold), 'dist'));
+
+        // §6.4 no-op proof: a stylesheet that emitted nothing would satisfy
+        // every absence claim in the negative row below, so the positive row
+        // is what establishes that this build emits utilities at all.
+        expect(
+          css.length,
+          `frontend ${name} emitted no CSS at all under dist/`,
+        ).toBeGreaterThan(0);
+        expect(
+          css.includes('.btn-primary'),
+          `frontend ${name} stylesheet lost .btn-primary — the scan is bounded to nothing`,
+        ).toBe(true);
+      },
+      12 * 60_000,
+    );
+
+    rows('tailwind-scan:p3').skipIf(gate.skip)(
+      'tailwind — a utility written in build tooling never reaches the stylesheet [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const css = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateFrontendTailwindScanProbes(copy, name);
+            const feRoot = path.join(copy, frontendDir(name));
+            const result = await runCommand('pnpm', ['run', 'build'], {
+              cwd: feRoot,
+              timeout: 8 * 60_000,
+            });
+            expect(
+              result.exitCode,
+              `frontend ${name} build failed with the scan probes planted:\n` +
+                result.output.slice(-2500),
+            ).toBe(0);
+            return emittedCss(path.join(feRoot, 'dist'));
+          },
+          { label: `fe-${name}-tailwind-scan-neg`, excludeNodeModules: false },
+        );
+
+        const inTooling = probeSelector(mutations.TAILWIND_SCAN_PROBES.buildTooling);
+
+        // The control arm, one entry per extension the glob declares. One probe
+        // in per extension, one out, from ONE build: without the present-claims
+        // the absence claim below passes on a build that emitted nothing, and
+        // without one per extension the row reads the glob's BASE while its
+        // extension LIST — where `.md` and `.html` silently fell out once — goes
+        // ungated (gco-devkit#217).
+        const sourceArm: readonly (readonly [string, string])[] = [
+          ['src/t3-tailwind-scan-probe.ts', mutations.TAILWIND_SCAN_PROBES.pageSource],
+          ['src/t3-tailwind-scan-probe.md', mutations.TAILWIND_SCAN_PROBES.pageMarkdown],
+          ['src/t3-tailwind-scan-probe.html', mutations.TAILWIND_SCAN_PROBES.pageHtml],
+        ];
+        // A loop over a derived set is vacuous when the set is empty; pin its size.
+        expect(sourceArm).toHaveLength(3);
+
+        for (const [probeFile, utility] of sourceArm) {
+          const selector = probeSelector(utility);
+          expect(
+            css.includes(selector),
+            `frontend ${name} stylesheet is missing ${selector}, planted in ${probeFile} — ` +
+              "the Tailwind @source glob does not scan that file's extension, so a " +
+              'utility named only there is dropped from the shipped stylesheet',
+          ).toBe(true);
+        }
+
+        expect(
+          css.includes(inTooling),
+          `frontend ${name} stylesheet contains ${inTooling}, planted under scripts/ — ` +
+            'the Tailwind scan still reaches build tooling',
+        ).toBe(false);
+      },
+      14 * 60_000,
+    );
 
     // ── format:check ─────────────────────────────────────────────────────
     rows('format:check:p2').skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {

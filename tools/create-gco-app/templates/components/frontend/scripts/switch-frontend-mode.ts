@@ -13,7 +13,7 @@
  *  3. Swap frontend-mode.ts re-export
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Create wrangler.toml from the mode-specific Eta-rendered template (then substitute project defaults)
- *  6. Create/remove public/.assetsignore
+ *  6. Drop the previous build's mode artifacts, then create/remove public/.assetsignore
  *  7. Update package.json preview/deploy scripts
  */
 
@@ -22,6 +22,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { renderWranglerTomlTemplate } from './wrangler-template.ts';
 
 // ---------------------------------------------------------------------------
@@ -417,8 +418,21 @@ async function switchWranglerToml(mode: Mode): Promise<void> {
   await fs.writeFile(wranglerPath, wranglerToml, 'utf8');
 }
 
-/** Step 6: Create or remove public/.assetsignore. */
+/**
+ * Step 6: Drop the outgoing mode's build artifacts, then create or remove
+ * public/.assetsignore.
+ *
+ * The removal runs first and in both directions: a switch invalidates the
+ * previous build, and a stale `.wrangler/deploy/config.json` left by an SSR
+ * build stops `wrangler dev` starting in static mode even though the static
+ * build succeeded. See `./mode-artifacts.ts`.
+ */
 async function switchAssetsIgnore(mode: Mode): Promise<void> {
+  const removed = await removeStaleModeArtifacts(FRONTEND_ROOT);
+  if (removed.length > 0) {
+    console.log(`[6/7] Removing stale build artifacts: ${removed.join(', ')}`);
+  }
+
   const assetsIgnorePath = path.join(FRONTEND_ROOT, 'public/.assetsignore');
   if (mode === 'ssr') {
     console.log('[6/7] Creating public/.assetsignore');

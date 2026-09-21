@@ -30,6 +30,12 @@ interface RunCliOptions {
   cwd?: string;
   /** Timeout in milliseconds */
   timeout?: number;
+  /**
+   * Environment entries to set on the child ON TOP of the sanitized copy.
+   * The only current use is `GCO_WIKI_PATH`, pointed at a temp corpus the test
+   * owns — never at anything outside the test's own temp dir.
+   */
+  env?: Record<string, string>;
 }
 
 /**
@@ -38,12 +44,14 @@ interface RunCliOptions {
  * Never throws on non-zero exit — callers assert on exitCode.
  */
 async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResult> {
-  const { cwd = tmpdir(), timeout = 60_000 } = opts;
+  const { cwd = tmpdir(), timeout = 60_000, env } = opts;
 
   // Isolation: the spawned `create` inherits our env; strip GCO_WIKI_PATH so its
-  // wiki-seed step can never write into the developer's real corpus.
-  const childEnv = { ...process.env };
-  delete childEnv['GCO_WIKI_PATH'];
+  // wiki-seed step can never write into the developer's real corpus. A test that
+  // needs the variable sets it back through `opts.env`, always to a corpus it
+  // created under its own temp dir.
+  const childEnv = { ...process.env, ...(env ?? {}) };
+  if (env?.['GCO_WIKI_PATH'] === undefined) delete childEnv['GCO_WIKI_PATH'];
 
   return new Promise((resolve) => {
     let resolvedExitCode: number | null = null;
@@ -221,6 +229,87 @@ describe('6.3 create — frontend-only minimal project', () => {
 
     const projectDir = path.join(tmpDir, 'fe-only');
     expect(await fileExists(path.join(projectDir, 'compose.edge.yaml'))).toBe(false);
+  });
+});
+
+// ─── create — wiki seeding (gco-devkit#227) ──────────────────────────────────
+// These are the CLI-level guards for the resolution order and the opt-out. They
+// build every corpus they touch under the test's own temp dir; `runCLI` strips
+// GCO_WIKI_PATH unless a test sets it, and the walk-up from a `/var/folders/...`
+// temp dir reaches no real checkout.
+
+describe('create — wiki seeding resolution and opt-out', () => {
+  /** Create `<root>/gco-wiki/wiki` and return the checkout root. */
+  async function makeCorpus(root: string): Promise<string> {
+    const checkout = path.join(root, 'gco-wiki');
+    await mkdir(path.join(checkout, 'wiki'), { recursive: true });
+    return checkout;
+  }
+
+  const CREATE_ARGS = [
+    '--org', 'test-org',
+    '--domain', 'test.dev',
+    '--frontend', 'main',
+    '--no-install', '--no-git',
+  ];
+
+  it('seeds the walk-up checkout when GCO_WIKI_PATH is unset', async () => {
+    const checkout = await makeCorpus(tmpDir);
+
+    const { exitCode, stderr } = await runCLI(
+      ['create', 'seeded-proj', ...CREATE_ARGS],
+      { cwd: tmpDir },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    expect(await readText(path.join(checkout, 'wiki', 'seeded-proj', '_about.md'))).toBe(
+      '---\ndescription: "Project scaffolded by create-gco-app: the seeded-proj section of the GCO wiki corpus."\n---\n',
+    );
+  });
+
+  it('seeds the GCO_WIKI_PATH checkout and leaves the walk-up one untouched', async () => {
+    const walkup = await makeCorpus(tmpDir);
+    const envRoot = path.join(tmpDir, 'elsewhere');
+    const envCheckout = await makeCorpus(envRoot);
+
+    const { exitCode, stderr } = await runCLI(
+      ['create', 'env-proj', ...CREATE_ARGS],
+      { cwd: tmpDir, env: { GCO_WIKI_PATH: envCheckout } },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    expect(await dirExists(path.join(envCheckout, 'wiki', 'env-proj'))).toBe(true);
+    expect(await dirExists(path.join(walkup, 'wiki', 'env-proj'))).toBe(false);
+    expect(await readdir(path.join(walkup, 'wiki'))).toEqual([]);
+  });
+
+  it('writes nothing and says so under --no-seed-wiki', async () => {
+    const checkout = await makeCorpus(tmpDir);
+
+    const { exitCode, stdout, stderr } = await runCLI(
+      ['create', 'unseeded-proj', ...CREATE_ARGS, '--no-seed-wiki'],
+      { cwd: tmpDir },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    expect(await readdir(path.join(checkout, 'wiki'))).toEqual([]);
+    expect(stdout).toContain(
+      'Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.',
+    );
+  });
+
+  it('refuses to seed anywhere when GCO_WIKI_PATH is set but unresolvable', async () => {
+    const walkup = await makeCorpus(tmpDir);
+    const bogus = path.join(tmpDir, 'not-a-corpus');
+
+    const { exitCode, stdout, stderr } = await runCLI(
+      ['create', 'rejected-proj', ...CREATE_ARGS],
+      { cwd: tmpDir, env: { GCO_WIKI_PATH: bogus } },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    expect(await readdir(path.join(walkup, 'wiki'))).toEqual([]);
+    expect(stdout).toContain(`GCO_WIKI_PATH is set to ${bogus}, which is not a gco-wiki checkout`);
   });
 });
 

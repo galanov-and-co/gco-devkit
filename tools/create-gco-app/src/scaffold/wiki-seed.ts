@@ -63,39 +63,63 @@ function isDir(p: string): boolean {
 }
 
 /**
+ * How a `gco-wiki` checkout was resolved — or why it was not.
+ *
+ * `env-rejected` is a distinct outcome from `none` on purpose: the operator
+ * answered and the answer did not resolve. Collapsing the two would put the
+ * seeder back where gco-devkit#227 found it, writing somewhere the caller did
+ * not name without saying so.
+ */
+export type WikiCheckoutResolution =
+  | { source: 'env'; checkout: string }
+  | { source: 'walk-up'; checkout: string }
+  | { source: 'env-rejected'; checkout: null; envPath: string }
+  | { source: 'none'; checkout: null };
+
+/**
  * Resolve a reachable `gco-wiki` checkout for the project at `targetDir`.
  *
- * Resolution order mirrors the MCP server's `resolveCorpusRoot`
- * (`wiki-mcp/src/lib/docs-scanner.ts`) — walk-up FIRST, then `GCO_WIKI_PATH` —
- * so the seeder writes to the same checkout the server will read from:
- *   1. Workspace walk-up: from the project's parent dir upward, the first
+ * Resolution order mirrors the MCP server's corpus-root resolution
+ * (`portfolio/overview/ai/local-dev-mcp.md`) — the EXPLICIT answer first, then
+ * implicit discovery, "with no silent fallback past either":
+ *   1. `GCO_WIKI_PATH` — either the checkout root (contains `wiki/`) or the
+ *      corpus dir (`.../wiki`) itself. An empty value is not an answer and is
+ *      treated as unset. Set but unresolvable is REFUSED (`env-rejected`), never
+ *      a fall-through to step 2: the server treats the same case as a startup
+ *      error naming the bad path, and a seeder that silently wrote elsewhere
+ *      instead is exactly the defect gco-devkit#227 reported.
+ *   2. Workspace walk-up: from the project's parent dir upward, the first
  *      ancestor with a `gco-wiki/wiki/` corpus wins (the `~/Code/gco/` layout,
  *      where `gco-wiki` sits beside each project).
- *   2. `GCO_WIKI_PATH` — either the checkout root (contains `wiki/`) or the
- *      corpus dir (`.../wiki`) itself.
  *
- * Returns the checkout root (the dir that contains `wiki/`), or null.
+ * Until gco-devkit#227 this ran walk-up first, citing the server as precedent.
+ * The server does the opposite, so `GCO_WIKI_PATH` could not redirect the write.
  */
-export function findWikiCheckout(targetDir: string): string | null {
+export function findWikiCheckout(targetDir: string): WikiCheckoutResolution {
+  // 1. GCO_WIKI_PATH — the explicit answer, so it wins.
+  const envPath = process.env['GCO_WIKI_PATH'];
+  if (envPath !== undefined && envPath.length > 0) {
+    const abs = path.resolve(envPath);
+    if (isDir(path.join(abs, 'wiki'))) return { source: 'env', checkout: abs };
+    if (path.basename(abs) === 'wiki' && isDir(abs)) {
+      return { source: 'env', checkout: path.dirname(abs) };
+    }
+    return { source: 'env-rejected', checkout: null, envPath };
+  }
+
+  // 2. Walk up to the filesystem root looking for a sibling `gco-wiki` checkout.
   let dir = path.dirname(path.resolve(targetDir));
-  // 1. Walk up to the filesystem root looking for a sibling `gco-wiki` checkout.
   for (;;) {
     const candidate = path.join(dir, 'gco-wiki');
-    if (isDir(path.join(candidate, 'wiki'))) return candidate;
+    if (isDir(path.join(candidate, 'wiki'))) {
+      return { source: 'walk-up', checkout: candidate };
+    }
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
 
-  // 2. GCO_WIKI_PATH fallback.
-  const envPath = process.env['GCO_WIKI_PATH'];
-  if (envPath && envPath.length > 0) {
-    const abs = path.resolve(envPath);
-    if (isDir(path.join(abs, 'wiki'))) return abs;
-    if (path.basename(abs) === 'wiki' && isDir(abs)) return path.dirname(abs);
-  }
-
-  return null;
+  return { source: 'none', checkout: null };
 }
 
 /** Render the validator-passing stub overview doc for a project section. */
@@ -158,6 +182,22 @@ export function seedWikiSection(checkout: string, name: string): string {
   return docPath;
 }
 
+/**
+ * Refusal surfaced when `GCO_WIKI_PATH` is set but names neither a checkout
+ * holding `wiki/` nor a corpus directory. It names the rejected path, because
+ * the whole failure mode this replaces was the tool going somewhere else
+ * without saying which path it ignored.
+ */
+export function wikiEnvPathRejection(envPath: string): string {
+  return [
+    `GCO_WIKI_PATH is set to ${envPath}, which is not a gco-wiki checkout`,
+    '(no `wiki/` directory there) and is not a corpus directory itself — the',
+    'wiki section was not seeded. Point it at a checkout holding `wiki/`, or at',
+    'the `wiki/` directory itself, or unset it to search for a checkout beside',
+    'the project.',
+  ].join('\n');
+}
+
 /** Clone instructions surfaced when no `gco-wiki` checkout is reachable. */
 export function wikiSetupInstructions(targetDir: string): string {
   const workspaceRoot = path.dirname(path.resolve(targetDir));
@@ -180,14 +220,22 @@ export function wikiSetupInstructions(targetDir: string): string {
  * abort a project that is already fully scaffolded.
  */
 export function seedProjectWiki(options: SeedWikiOptions): SeedWikiResult {
-  const checkout = findWikiCheckout(options.targetDir);
-  if (!checkout) {
+  const resolution = findWikiCheckout(options.targetDir);
+  if (resolution.source === 'env-rejected') {
+    return {
+      seeded: false,
+      checkout: null,
+      instructions: wikiEnvPathRejection(resolution.envPath),
+    };
+  }
+  if (resolution.source === 'none') {
     return {
       seeded: false,
       checkout: null,
       instructions: wikiSetupInstructions(options.targetDir),
     };
   }
+  const checkout = resolution.checkout;
   try {
     const docPath = seedWikiSection(checkout, options.name);
     return { seeded: true, checkout, docPath };

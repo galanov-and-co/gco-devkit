@@ -88,6 +88,29 @@ export function liveProcessGroupPids(): readonly number[] {
 }
 
 /**
+ * Enrol a process group this module did not spawn, so the reapers above cover
+ * it too.
+ *
+ * `runCommand` owns every child it starts, but a LONG-RUNNING server — the
+ * `wrangler dev` boot probe in `worker-boot.ts` — cannot go through it: that
+ * helper resolves on `'close'`, and a server that never closes would only ever
+ * come back as a timeout. Such a child kills itself in a `finally`, which is
+ * enough for the happy path and for a failed assertion, and is exactly nothing
+ * on SIGINT, on a vitest crash, or on an OOM. Registering it here is what stops
+ * an aborted run from leaving a Worker holding a port.
+ *
+ * Pair every call with `untrackProcessGroup`. Both are idempotent.
+ */
+export function trackProcessGroup(pid: number): void {
+  liveGroupLeaders.add(pid);
+}
+
+/** Forget a group enrolled by `trackProcessGroup` (idempotent). */
+export function untrackProcessGroup(pid: number): void {
+  liveGroupLeaders.delete(pid);
+}
+
+/**
  * Reap on SIGINT/SIGTERM, then re-raise so the normal shutdown still happens.
  *
  * `detached` insulates children from a terminal Ctrl-C (they are in a different

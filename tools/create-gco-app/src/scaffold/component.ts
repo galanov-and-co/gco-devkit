@@ -257,7 +257,7 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
   'public/robots.txt.eta',
   'src/config/templates/wrangler.static.template.toml.eta',
   'src/config/templates/wrangler.template.toml.eta',
-  'src/locale-router.ts.eta',
+  'src/i18n/component-root.ts.eta',
   'tests/vrt/home.vrt.test.ts.eta',
   'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];

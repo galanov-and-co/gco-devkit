@@ -57,6 +57,10 @@ export {
   type GenerateOptions,
 } from './generate.js';
 
+// Worker start-up probe — the only tier that grades an entry module's export
+// map, which no build-time gate can see (gco-devkit#197).
+export { bootWorker, type WorkerBootResult, type WorkerBootOptions } from './worker-boot.js';
+
 // Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
   Tier,
@@ -99,8 +103,6 @@ export {
   type VerifiableEntry,
 } from './integrity.js';
 
-// §6.1 / §6.8 — Phase-1 local-deps linking fixup (pnpm 11 overrides location).
-export { mirrorOverridesToWorkspace } from './local-deps.js';
 
 // §6.2 / §6.4 — T2 (install + typecheck) "did real work" helpers.
 export {

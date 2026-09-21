@@ -31,7 +31,7 @@ import {
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
 import { git } from './git.js';
-import { isFile } from './t2.js';
+import { isDirectory, isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
 /** Throw a uniform "scaffold no longer emits X" error for a missing target. */
@@ -512,6 +512,120 @@ export async function mutateFrontendBuild(
 }
 
 /**
+ * The utility classes the Tailwind scan-boundary fixture plants, one per file
+ * the scan must or must not reach.
+ *
+ * Arbitrary arbitrary-value utilities on purpose: nothing in the starter uses a
+ * `13px`/`17px`/`19px`/`23px` top margin, so no selector here can reach the
+ * stylesheet by any route except the scan that found the file it was written
+ * into.
+ */
+export const TAILWIND_SCAN_PROBES = {
+  /** Written under `scripts/` — build tooling. Must NOT reach the stylesheet. */
+  buildTooling: 'mt-[13px]',
+  /** Written under `src/` as `.ts` — real page source. MUST reach the stylesheet. */
+  pageSource: 'mt-[17px]',
+  /** Written under `src/` as `.md` — a content document. MUST reach the stylesheet. */
+  pageMarkdown: 'mt-[19px]',
+  /** Written under `src/` as `.html` — a raw partial. MUST reach the stylesheet. */
+  pageHtml: 'mt-[23px]',
+} as const;
+
+/**
+ * FE Tailwind scan boundary ← one probe utility in build tooling and one in page
+ * source (gco-devkit#217).
+ *
+ * This is a DIFFERENTIAL fixture, not a one-sided negative. Asserting only that
+ * the build-tooling probe is absent passes on a build that emitted nothing at
+ * all — a broken stylesheet, a failed build, a stale `dist/` — so the page-source
+ * probe is planted in the same copy and the same build, and it must be PRESENT.
+ * One selector in, one out, from one build: that pair is what distinguishes "the
+ * scan is bounded" from "the scan is dead".
+ *
+ * The `src/` probes go in plain files rather than pages: they prove the glob
+ * covers the extension list it declares, and they need no component to render.
+ * There is one per extension whose loss is silent — `.ts` for module source,
+ * `.md` for a content document and `.html` for a raw partial. One probe per
+ * extension is what makes the row read the glob's LIST rather than its base:
+ * a `.ts`-only fixture is satisfied by a glob whose extension list is `ts`
+ * alone and says nothing about the `md` and `html` entries, which is exactly
+ * how a content collection loses its utilities behind a green build
+ * (gco-devkit#217).
+ */
+export async function mutateFrontendTailwindScanProbes(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const root = path.join(projectDir, frontendDir(name));
+  const scriptsProbe = path.join(root, 'scripts', 't3-tailwind-scan-probe.ts');
+  const sourceProbe = path.join(root, 'src', 't3-tailwind-scan-probe.ts');
+  const markdownProbe = path.join(root, 'src', 't3-tailwind-scan-probe.md');
+  const htmlProbe = path.join(root, 'src', 't3-tailwind-scan-probe.html');
+
+  // `scripts/` and `src/` both ship in every frontend scaffold; if either has
+  // moved, the fixture is aimed at nothing and must be re-aimed rather than
+  // silently creating a new tree.
+  if (!(await isDirectory(path.join(root, 'scripts')))) missing(path.join(root, 'scripts'));
+  if (!(await isDirectory(path.join(root, 'src')))) missing(path.join(root, 'src'));
+
+  await writeFile(
+    scriptsProbe,
+    '// T3 Phase-3 fixture — a utility-looking string in BUILD TOOLING.\n' +
+      `export const T3_BUILD_TOOLING_PROBE = '${TAILWIND_SCAN_PROBES.buildTooling}';\n`,
+    'utf-8',
+  );
+  await writeFile(
+    sourceProbe,
+    '// T3 Phase-3 fixture — a utility-looking string in PAGE SOURCE.\n' +
+      `export const T3_PAGE_SOURCE_PROBE = '${TAILWIND_SCAN_PROBES.pageSource}';\n`,
+    'utf-8',
+  );
+  await writeFile(
+    markdownProbe,
+    '<!-- T3 Phase-3 fixture — a utility in a MARKDOWN content document. -->\n' +
+      `Probe: <span class="${TAILWIND_SCAN_PROBES.pageMarkdown}">markdown</span>\n`,
+    'utf-8',
+  );
+  await writeFile(
+    htmlProbe,
+    '<!-- T3 Phase-3 fixture — a utility in a RAW HTML partial. -->\n' +
+      `<div class="${TAILWIND_SCAN_PROBES.pageHtml}">html</div>\n`,
+    'utf-8',
+  );
+}
+
+/**
+ * The exact refusal workerd emits when a Worker entry module carries a named
+ * export that is neither a function nor an `ExportedHandler` (gco-devkit#197).
+ *
+ * Every named export on the entry is registered as an entrypoint, so a plain
+ * constant is a startup error, not a warning. Asserting this sentence — and not
+ * merely "the Worker did not start" — is what stops a busy port, a missing
+ * `dist/` or any other unrelated breakage standing in for the defect.
+ */
+export const WORKER_ENTRY_NON_HANDLER_REFUSAL =
+  "Incorrect type for map entry 'COMPONENT_ROOT': the provided value is not of type 'function or ExportedHandler'";
+
+/**
+ * FE Worker boot ← a named non-handler export put back on the entry module
+ * (gco-devkit#197).
+ *
+ * The fix moved `COMPONENT_ROOT` off `src/locale-router.ts` and into its own
+ * module; this mutation puts a constant of that name back on the entry, which
+ * is the pre-fix shape exactly. A build, `tsc`, `astro preview` and
+ * `quality:local` all stay green on it — only booting the runtime refuses.
+ */
+export async function mutateFrontendWorkerEntryNamedExport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await appendOrThrow(
+    path.join(projectDir, frontendDir(name), 'src/locale-router.ts'),
+    `\nexport const COMPONENT_ROOT = '/${name}/';\n`,
+  );
+}
+
+/**
  * FE `format:check` ← a mis-indented file. `prettier --check` fails on any file
  * whose formatting differs. We badly-indent an existing source file.
  */
@@ -981,8 +1095,8 @@ export const COPYLEFT_PROBE = {
  * `resolution.integrity` value is never verified by the scanner.
  *
  * Deliberately NOT `pnpm install --lockfile-only`: the shared scaffolds resolve
- * first-party packages through `link:` overrides mirrored into
- * `pnpm-workspace.yaml` (`harness/local-deps.ts`), and `withMutatedCopy` works
+ * first-party packages through `link:` overrides in
+ * `pnpm-workspace.yaml` (written by `dev use-local-deps`), and `withMutatedCopy` works
  * on a fresh path, so a re-resolve would have to re-establish those links and
  * reach the private registry under its 7-day `minimumReleaseAge` gate. A
  * textual injection needs neither registry auth nor the added runtime.
@@ -1547,6 +1661,38 @@ export async function mutateMobileBuild(
     index,
     '\n// T3 Phase-3 negative — build-breaking import (unresolvable module).\n' +
       "import './this-module-does-not-exist';\n",
+  );
+}
+
+/**
+ * mobile `build` (`expo export`) ← the Tailwind token entry dropped OUT of the
+ * module graph: delete the root layout's `import '../global.css';`.
+ *
+ * This is the gco-devkit#215 defect, reinstated. `metro.config.js` still
+ * declares `withUniwindConfig({ cssEntryFile: './src/global.css' })`, so the
+ * export keeps working — it exits 0 and emits a Hermes bundle exactly as
+ * before. What changes is the bundle's CONTENTS: no token value from
+ * `global.css` reaches it, and `src/uniwind-types.d.ts` is never generated.
+ *
+ * So the negative that consumes this mutation must NOT assert a non-zero exit.
+ * Silence at exit 0 IS the defect; asserting the bundle no longer carries the
+ * tokens is the only thing that separates a working styling pipeline from an
+ * inert one.
+ *
+ * `patchFile` throws on a no-op, so this fails loudly if the template ever
+ * stops emitting the import rather than silently mutating nothing.
+ */
+export async function mutateMobileTokenEntryImport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const layout = path.join(
+    projectDir,
+    mobileDir(name),
+    'src/app/_layout.tsx',
+  );
+  await patchFile(layout, (content) =>
+    content.replace("import '../global.css';\n", ''),
   );
 }
 

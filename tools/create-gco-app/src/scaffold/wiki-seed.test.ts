@@ -57,44 +57,80 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
+/** Build an isolated `gco-wiki` checkout that is NOT on any project's ancestor path. */
+async function makeIsolatedCheckout(): Promise<string> {
+  const isolated = path.join(
+    tmpdir(),
+    `cga-wiki-env-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  tempDirs.push(isolated);
+  const checkout = path.join(isolated, 'gco-wiki');
+  await mkdir(path.join(checkout, 'wiki'), { recursive: true });
+  return checkout;
+}
+
+/**
+ * Resolution order (gco-devkit#227). Every cell of `GCO_WIKI_PATH` × walk-up is
+ * asserted here, and each assertion compares the WHOLE resolution object rather
+ * than one field, so a change that keeps `checkout` and loses `source` fails.
+ *
+ * The ordering matches `portfolio/overview/ai/local-dev-mcp.md`'s corpus-root
+ * resolution — the explicit answer wins, and a given-but-wrong explicit answer
+ * is refused rather than falling through to implicit discovery.
+ */
 describe('findWikiCheckout', () => {
-  it('resolves a sibling gco-wiki checkout via walk-up', async () => {
+  it('resolves a sibling gco-wiki checkout via walk-up when the env var is unset', async () => {
     const { projectDir } = await makeWorkspace(true);
-    const checkout = findWikiCheckout(projectDir);
-    expect(checkout).toBe(path.join(path.dirname(projectDir), 'gco-wiki'));
+    expect(findWikiCheckout(projectDir)).toEqual({
+      source: 'walk-up',
+      checkout: path.join(path.dirname(projectDir), 'gco-wiki'),
+    });
   });
 
-  it('returns null when no checkout is reachable', async () => {
+  it('resolves nothing when neither the env var nor a walk-up checkout answers', async () => {
     const { projectDir } = await makeWorkspace(false);
-    expect(findWikiCheckout(projectDir)).toBeNull();
+    expect(findWikiCheckout(projectDir)).toEqual({ source: 'none', checkout: null });
   });
 
   it('honours GCO_WIKI_PATH when no walk-up checkout exists', async () => {
     const { projectDir } = await makeWorkspace(false); // no sibling gco-wiki
-    // A checkout that is NOT on the project's ancestor path.
-    const isolated = path.join(
-      tmpdir(),
-      `cga-wiki-env-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    );
-    tempDirs.push(isolated);
-    const checkout = path.join(isolated, 'gco-wiki');
-    await mkdir(path.join(checkout, 'wiki'), { recursive: true });
+    const checkout = await makeIsolatedCheckout();
     process.env['GCO_WIKI_PATH'] = checkout;
-    expect(findWikiCheckout(projectDir)).toBe(checkout);
+    expect(findWikiCheckout(projectDir)).toEqual({ source: 'env', checkout });
   });
 
-  it('prefers the walk-up checkout over GCO_WIKI_PATH (server precedence)', async () => {
-    const { projectDir, corpusRoot } = await makeWorkspace(true); // sibling exists
-    const walkup = path.dirname(corpusRoot);
-    // Point GCO_WIKI_PATH at a DIFFERENT, isolated checkout.
-    const other = path.join(
-      tmpdir(),
-      `cga-wiki-other-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    );
-    tempDirs.push(other);
-    await mkdir(path.join(other, 'gco-wiki', 'wiki'), { recursive: true });
-    process.env['GCO_WIKI_PATH'] = path.join(other, 'gco-wiki');
-    expect(findWikiCheckout(projectDir)).toBe(walkup); // walk-up wins
+  it('prefers GCO_WIKI_PATH over the walk-up checkout (explicit beats implicit)', async () => {
+    const { projectDir } = await makeWorkspace(true); // sibling exists too
+    const checkout = await makeIsolatedCheckout();
+    process.env['GCO_WIKI_PATH'] = checkout;
+    expect(findWikiCheckout(projectDir)).toEqual({ source: 'env', checkout });
+  });
+
+  it('accepts a GCO_WIKI_PATH naming the corpus dir itself, over the walk-up checkout', async () => {
+    const { projectDir } = await makeWorkspace(true); // sibling exists too
+    const checkout = await makeIsolatedCheckout();
+    process.env['GCO_WIKI_PATH'] = path.join(checkout, 'wiki');
+    expect(findWikiCheckout(projectDir)).toEqual({ source: 'env', checkout });
+  });
+
+  it('treats an empty GCO_WIKI_PATH as unset and falls back to the walk-up', async () => {
+    const { projectDir } = await makeWorkspace(true);
+    process.env['GCO_WIKI_PATH'] = '';
+    expect(findWikiCheckout(projectDir)).toEqual({
+      source: 'walk-up',
+      checkout: path.join(path.dirname(projectDir), 'gco-wiki'),
+    });
+  });
+
+  it('refuses a GCO_WIKI_PATH that is not corpus-shaped instead of falling through to the walk-up', async () => {
+    const { projectDir } = await makeWorkspace(true); // a walk-up corpus IS reachable
+    const bogus = path.join(tmpdir(), `cga-wiki-bogus-${Date.now()}`);
+    process.env['GCO_WIKI_PATH'] = bogus;
+    expect(findWikiCheckout(projectDir)).toEqual({
+      source: 'env-rejected',
+      checkout: null,
+      envPath: bogus,
+    });
   });
 });
 
@@ -206,6 +242,50 @@ describe('seedProjectWiki', () => {
     expect(result.seeded).toBe(false);
     expect(result.checkout).toBeNull();
     expect(result.instructions).toMatch(/git clone .*gco-wiki/);
+  });
+
+  it('seeds the GCO_WIKI_PATH checkout, not the walk-up one (gco-devkit#227)', async () => {
+    const { projectDir, corpusRoot } = await makeWorkspace(true); // walk-up corpus exists
+    const envCheckout = await makeIsolatedCheckout();
+    process.env['GCO_WIKI_PATH'] = envCheckout;
+
+    const result = seedProjectWiki({
+      targetDir: projectDir,
+      name: path.basename(projectDir),
+    });
+
+    expect(result.seeded).toBe(true);
+    expect(result.checkout).toBe(envCheckout);
+    expect(result.docPath).toBe(
+      path.join(envCheckout, 'wiki', 'my-proj', 'overview', 'overview.md'),
+    );
+    // The walk-up corpus is left completely untouched — the whole point of #227.
+    expect(await exists(path.join(corpusRoot, 'my-proj'))).toBe(false);
+  });
+
+  it('refuses to seed anywhere when GCO_WIKI_PATH is set but unresolvable', async () => {
+    const { projectDir, corpusRoot } = await makeWorkspace(true); // walk-up corpus exists
+    const bogus = path.join(tmpdir(), `cga-wiki-bogus-${Date.now()}`);
+    process.env['GCO_WIKI_PATH'] = bogus;
+
+    const result = seedProjectWiki({
+      targetDir: projectDir,
+      name: path.basename(projectDir),
+    });
+
+    expect(result.seeded).toBe(false);
+    expect(result.checkout).toBeNull();
+    expect(result.instructions).toBe(
+      [
+        `GCO_WIKI_PATH is set to ${bogus}, which is not a gco-wiki checkout`,
+        '(no `wiki/` directory there) and is not a corpus directory itself — the',
+        'wiki section was not seeded. Point it at a checkout holding `wiki/`, or at',
+        'the `wiki/` directory itself, or unset it to search for a checkout beside',
+        'the project.',
+      ].join('\n'),
+    );
+    // Nothing fell through to the walk-up corpus.
+    expect(await exists(path.join(corpusRoot, 'my-proj'))).toBe(false);
   });
 
   it('downgrades a seed write failure on a found checkout to a warning (never throws)', async () => {

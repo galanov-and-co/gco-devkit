@@ -88,11 +88,25 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
 /**
  * Build the pre-commit hook commands for a mobile (Expo/React Native)
  * component. Mirrors the worker shape — a TS package with the same fast
- * checks — with two platform divergences: the glob is `**​/*.{ts,tsx}` (RN
- * source is JSX and nests under `app/`, `modules/`, `theme/`, …, not a flat
- * `src/*.ts`), and there is NO pre-push hook (native builds / Maestro E2E are
- * far too heavy for hooks and can't even run locally in seconds — design
- * §5.10).
+ * checks — with two platform divergences: the glob is rooted at the component
+ * dir rather than at `<component>/src` (RN source is JSX and nests under
+ * `app/`, `modules/`, `theme/`, …, and there are first-class sources at the
+ * component root: `app.config.ts`, `env.d.ts`, `expo-env.d.ts`), and there is
+ * NO pre-push hook (native builds / Maestro E2E are far too heavy for hooks and
+ * can't even run locally in seconds — design §5.10).
+ *
+ * ONE `*`, NEVER `**` (gco-devkit#485). The scaffolded `lefthook.yml` sets
+ * `glob_matcher: gobwas`, and lefthook compiles patterns with
+ * `glob.Compile(pattern)` — no separator argument — so `*` matches any run of
+ * characters INCLUDING `/`, i.e. any depth including zero. `**` is the same
+ * "match anything" too, but the literal slash that follows it in a
+ * `<dir>` + doublestar + `/<pattern>` glob then requires at least one real
+ * directory. Measured under lefthook 2.1.10, the old mobile glob
+ * handed the hook only the nested files and silently
+ * dropped `mobile/app/app.config.ts` — every facet-root source file skipped
+ * prettier, eslint, tsc and the unit tests at pre-commit. The single-`*` form is
+ * a strict superset, and it is what every frontend/worker hook below already
+ * uses and what `lefthook.yml.eta`'s own header prescribes.
  */
 function buildMobileHooks(component: Component): Record<string, unknown> {
   const p = component.path;
@@ -101,24 +115,24 @@ function buildMobileHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/**/*.{ts,tsx}`,
+      glob: `${p}/*.{ts,tsx}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/**/*.{ts,tsx}`,
+      glob: `${p}/*.{ts,tsx}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-lint-tsc`]: {
       root: p,
-      glob: `${p}/**/*.{ts,tsx}`,
+      glob: `${p}/*.{ts,tsx}`,
       run: 'pnpm lint:tsc',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/**/*.{ts,tsx}`,
+      glob: `${p}/*.{ts,tsx}`,
       run: 'pnpm test:unit',
     },
   };
@@ -130,7 +144,9 @@ function buildMobileHooks(component: Component): Record<string, unknown> {
  * Go has no per-component pre-commit hooks — `make quality`
  * (fmt-check / lint / openapi-codegen-check / test-cover / build) is heavy, so
  * it runs at pre-push, gated by a glob so it fires only when this specific Go
- * component's `*.go` files are in the push. `root:` scopes `make` to the
+ * component's `*.go` files are in the push. One `*`, never a doublestar, for
+ * the reason spelled out on `buildMobileHooks`: the old `server/api` glob
+ * skipped a package-root `main.go` outright (gco-devkit#485). `root:` scopes `make` to the
  * component directory, mirroring how the frontend/worker hooks scope `run`.
  */
 function buildGoPrePushHooks(component: Component): Record<string, unknown> {
@@ -140,7 +156,7 @@ function buildGoPrePushHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-quality`]: {
       root: p,
-      glob: `${p}/**/*.go`,
+      glob: `${p}/*.go`,
       run: 'make quality',
     },
   };

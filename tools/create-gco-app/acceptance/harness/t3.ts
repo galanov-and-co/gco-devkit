@@ -890,6 +890,13 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
   frontend: [
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    // The Tailwind scan boundary (gco-devkit#217). Both rows read the CSS the
+    // build EMITS, so they run the `build` check. `laterInstances: false` on
+    // both: `src/styles/global.css` ships verbatim to every frontend and the
+    // glob it declares is relative to that file, so a second instance scans the
+    // same shape against the same stylesheet.
+    { key: 'tailwind-scan:p2', check: 'build', laterInstances: false },
+    { key: 'tailwind-scan:p3', check: 'build', laterInstances: false },
     { key: 'format:check:p2', check: 'format:check', laterInstances: false },
     { key: 'format:check:p3', check: 'format:check', laterInstances: false },
     { key: 'lint:css:p2', check: 'lint:css', laterInstances: false },
@@ -991,6 +998,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    // The Tailwind token entry's presence in the bundle's module graph
+    // (gco-devkit#215). `laterInstances: false`: the property is the root
+    // layout's import of `src/global.css`, emitted identically from one
+    // template against one `global.css` — a second mobile instance has no
+    // per-instance property here.
+    { key: 'build:token-graph:p3', check: 'build', laterInstances: false },
   ],
 };
 

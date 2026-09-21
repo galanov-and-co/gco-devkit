@@ -909,7 +909,7 @@ describe('add go payments', () => {
     const doc = parseYaml(content) as LefthookDoc;
     expect(doc['pre-push'].commands['payments-quality']).toEqual({
       root: 'server/payments',
-      glob: 'server/payments/**/*.go',
+      glob: 'server/payments/*.go',
       run: 'make quality',
     });
   });
