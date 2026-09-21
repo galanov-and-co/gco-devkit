@@ -12,11 +12,25 @@ name: Mobile - Deploy
 #
 # Binaries build on EAS infrastructure (§5.12) — the reusable needs the
 # EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets, both shared org secrets reached via
-# `secrets: inherit`. SENTRY_ORG / SENTRY_PROJECT are PUBLIC CONFIG
-# (portfolio/rules/secrets.md §2), so they travel as INPUTS fed from repo `vars.*` —
-# set `SENTRY_ORG` and `SENTRY_PROJECT` under Settings → Secrets and variables →
-# Actions → Variables. Production store submission uses EAS Submit
-# (--auto-submit).
+# `secrets: inherit`.
+#
+# SENTRY_ORG and SENTRY_PROJECT are both PUBLIC CONFIG
+# (portfolio/rules/secrets.md §2) and both travel as INPUTS below, but they sit
+# on DIFFERENT planes (§1) — the plane follows the VALUE, not the name:
+#
+#   SENTRY_ORG      — SHARED. One Sentry org for the whole portfolio, so it is
+#                     already an ORGANIZATION variable and `${{ vars.SENTRY_ORG }}`
+#                     resolves it with nothing to set here. Do NOT create a
+#                     repository variable of that name: a repo-level value
+#                     SHADOWS the organization one, the shadowed value keeps
+#                     working, and rotate-once-propagate silently breaks with
+#                     nothing reporting it (§3, one-store rule). Deleting the
+#                     repo variable is the backout.
+#   SENTRY_PROJECT  — PER-PRODUCT. One Sentry project per app, so this one IS
+#                     yours to set: Settings → Secrets and variables → Actions →
+#                     Variables.
+#
+# Production store submission uses EAS Submit (--auto-submit).
 
 on:
   workflow_dispatch:
