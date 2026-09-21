@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import {
   findConsumerRoot,
+  resolveConsumerRoot,
   useLocalDeps,
   usePublishedDeps,
 } from '../dev/deps.js';
@@ -24,11 +25,11 @@ export function registerDev(program: Command): void {
     .command('use-local-deps')
     .description('Point @galanov-and-co/* dependencies at a local gco-devkit checkout')
     .option('--devkit-path <path>', 'Path to the local gco-devkit checkout')
-    .option('--dry-run', 'Print the planned changes without writing package.json')
-    .option('--force', 'Replace existing @galanov-and-co/* pnpm overrides')
+    .option('--dry-run', 'Print the planned changes without writing pnpm-workspace.yaml')
+    .option('--force', 'Replace existing @galanov-and-co/* overrides')
     .action(async (opts: UseLocalDepsCliOptions) => {
       try {
-        const consumerRoot = await findConsumerRoot(process.cwd());
+        const consumer = await resolveConsumerRoot(process.cwd());
         const devkitPath = opts.devkitPath ?? process.env['GCO_DEVKIT_PATH'];
 
         if (!devkitPath) {
@@ -38,10 +39,11 @@ export function registerDev(program: Command): void {
         }
 
         const result = await useLocalDeps({
-          consumerRoot,
+          consumerRoot: consumer.root,
           devkitRoot: devkitPath,
           dryRun: opts.dryRun ?? false,
           force: opts.force ?? false,
+          consumerRootSource: consumer.source,
         });
 
         const verb = opts.dryRun ? 'Would link' : 'Linked';
@@ -58,7 +60,7 @@ export function registerDev(program: Command): void {
   dev
     .command('use-published-deps')
     .description('Remove local @galanov-and-co/* dependency overrides')
-    .option('--dry-run', 'Print the planned changes without writing package.json')
+    .option('--dry-run', 'Print the planned changes without writing any file')
     .action(async (opts: UsePublishedDepsCliOptions) => {
       try {
         const consumerRoot = await findConsumerRoot(process.cwd());

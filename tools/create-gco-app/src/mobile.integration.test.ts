@@ -1083,7 +1083,12 @@ describe('lefthook — mobile pre-commit hooks', () => {
     const commands = doc['pre-commit']?.commands ?? {};
     for (const hook of MOBILE_HOOK_ORDER) {
       expect(commands[hook], `missing hook: ${hook}`).toBeDefined();
-      expect(commands[hook]?.glob).toBe('mobile/app/**/*.{ts,tsx}');
+      // Single `*`, not `**` (gco-devkit#485). lefthook compiles globs with
+      // gobwas and no separator argument, so `*` already matches any depth
+      // INCLUDING zero, while the literal `/` after `**` forces at least one
+      // directory — which silently skipped `mobile/app/app.config.ts` and every
+      // other facet-root source file.
+      expect(commands[hook]?.glob).toBe('mobile/app/*.{ts,tsx}');
       expect(commands[hook]?.root).toBe('mobile/app');
     }
     expect(commands['app-format']?.stage_fixed).toBe(true);

@@ -619,6 +619,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     } else if (wiki.instructions) {
       console.log(wiki.instructions);
     }
+  } else {
+    // Say so. A silent skip is indistinguishable from a silent write, and the
+    // whole of gco-devkit#227 was the tool being quiet about which it did.
+    console.log(
+      'Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.',
+    );
   }
 
   // 10. pnpm install

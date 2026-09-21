@@ -981,8 +981,8 @@ export const COPYLEFT_PROBE = {
  * `resolution.integrity` value is never verified by the scanner.
  *
  * Deliberately NOT `pnpm install --lockfile-only`: the shared scaffolds resolve
- * first-party packages through `link:` overrides mirrored into
- * `pnpm-workspace.yaml` (`harness/local-deps.ts`), and `withMutatedCopy` works
+ * first-party packages through `link:` overrides in
+ * `pnpm-workspace.yaml` (written by `dev use-local-deps`), and `withMutatedCopy` works
  * on a fresh path, so a re-resolve would have to re-establish those links and
  * reach the private registry under its 7-day `minimumReleaseAge` gate. A
  * textual injection needs neither registry auth nor the added runtime.

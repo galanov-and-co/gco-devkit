@@ -32,6 +32,13 @@ export function registerCreate(program: Command): void {
     )
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
+    // gco-devkit#227: the caller's way to refuse the corpus write. `seedWiki`
+    // existed as a programmatic option long before this flag, so a CLI caller
+    // had no way to say no — only `GCO_WIKI_PATH`, which the walk-up outranked.
+    .option(
+      '--no-seed-wiki',
+      'Do not seed the project section into a gco-wiki checkout',
+    )
     .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
       p.intro('create-gco-app — new project');
 
@@ -200,6 +207,7 @@ export function registerCreate(program: Command): void {
           },
           install: opts.install ?? true,
           git: opts.git ?? true,
+          seedWiki: opts.seedWiki ?? true,
         });
 
         spinner.stop(`Project "${projectName}" created at ${targetDir}`);
@@ -255,6 +263,7 @@ interface CliOptions {
   postgres?: string[];
   install?: boolean;
   git?: boolean;
+  seedWiki?: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

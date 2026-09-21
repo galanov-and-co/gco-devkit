@@ -63,11 +63,13 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
+import { posix } from 'node:path';
 import { promisify } from 'node:util';
 import {
   DEVKIT_ROOT,
   cleanupDir,
   countGobwasMatches,
+  gobwasMatch,
   generateViaAdd,
   generateViaCreate,
   getScenario,
@@ -134,6 +136,13 @@ interface LefthookScenarioSpec {
   /** §6.4 floor for glob-bearing commands (the per-glob loop's no-op guard). */
   readonly minGlobHooks: number;
   /**
+   * §6.4 floor for the facet-root coverage loop: the number of files this
+   * scenario is known to place directly in a directory one of its globs names,
+   * and to declare as that glob's business. Zero would make `assertFacetRootFilesCovered`
+   * vacuous, which is precisely the state gco-devkit#485 lived in.
+   */
+  readonly minFacetRootFiles: number;
+  /**
    * Every command name this scenario emits — INCLUDING the glob-less three.
    * Their presence is what proves the comparison below is not silently running
    * over a glob-filtered subset again.
@@ -193,6 +202,7 @@ function splitCommandKey(key: string): [string, string] {
 async function assertLefthookGlobsMatch(
   scaffold: GeneratedScaffold,
   minGlobHooks: number,
+  minFacetRootFiles: number,
 ): Promise<void> {
   const lefthook = await readYamlFile(scaffold.projectDir, 'lefthook.yml');
   const globHooks = collectGlobHooks(lefthook);
@@ -220,6 +230,140 @@ async function assertLefthookGlobsMatch(
     `${scaffold.mode}: ${zeroMatch.length} lefthook glob(s) matched ZERO ` +
       `files — a stale/wrong-depth/single-brace glob:\n  ` +
       zeroMatch.join('\n  '),
+  ).toEqual([]);
+
+  // Matching ≥1 file is not the same as covering the facet root (#485).
+  assertFacetRootFilesCovered(scaffold, globHooks, files, minFacetRootFiles);
+}
+
+/**
+ * Concrete paths at `dir` that a glob's final segment claims, one per extension
+ * it names: `*.{ts,tsx}` yields `<dir>/t1-facet-root-probe.ts` and `.tsx`,
+ * `*.go` yields `<dir>/t1-facet-root-probe.go`. Only the `*` + single brace
+ * group form the scaffolder emits is expanded; anything else yields no probe
+ * and is left to the real-file loop.
+ */
+function facetRootProbes(dir: string, basenamePattern: string): string[] {
+  const match = /^\*\.(?:\{([^{}]+)\}|([A-Za-z0-9]+))$/.exec(basenamePattern);
+  if (!match) return [];
+  const extensions = match[1] !== undefined ? match[1].split(',') : [match[2] ?? ''];
+  return extensions
+    .map((ext) => ext.trim())
+    .filter((ext) => ext.length > 0)
+    .map((ext) => `${dir}/t1-facet-root-probe.${ext}`);
+}
+
+/**
+ * Assert every glob-bearing hook covers the files sitting DIRECTLY in the
+ * directory the glob itself names — the facet root (gco-devkit#485).
+ *
+ * WHY THE "≥1 MATCH" CHECK ABOVE COULD NOT SEE THIS. The old mobile glob
+ * (a doublestar segment before the final one) matched every NESTED `.tsx`
+ * under `mobile/app/`, so the zero-match check was green for the whole life of
+ * the defect while `mobile/app/app.config.ts`, `env.d.ts` and `expo-env.d.ts`
+ * were never handed to prettier, eslint, tsc or the unit tests. A glob can be
+ * wrong without matching nothing: the failure is PARTIAL coverage, and only an
+ * assertion about a specific file class can find it.
+ *
+ * WHAT COUNTS AS "SHOULD BE COVERED", AND WHY IT IS DERIVED FROM THE GLOB.
+ * The candidate directory is the glob's own literal directory prefix, with any
+ * doublestar segment removed: `<facet>` + doublestar + `/*.go` names
+ * `<facet>`, and `frontend/main/src/*.{ts,tsx}` names `frontend/main/src`. The
+ * hook's `root:` is deliberately NOT used — several hooks legitimately scope a
+ * glob BELOW their root (`root: frontend/main`, glob under `src/`), and a
+ * root-derived candidate set would demand they cover `frontend/main/vite.config.ts`,
+ * which they are not meant to. Derived from the glob, the claim is exactly the
+ * one #485 violated: whatever directory a glob names, it must reach the files
+ * lying in it, not only the ones nested underneath.
+ *
+ * A file is a candidate when it lies directly in that directory and its
+ * BASENAME matches the glob's final segment — i.e. the hook already declares
+ * that file kind is its business.
+ *
+ * REAL FILES ARE NOT ENOUGH. A scaffolded Go component has no `.go` file at its
+ * root (only `cmd/`, `modules/`, `pkg/`), so the real-file loop below is empty
+ * for the Go hook and cannot fail: restoring the doublestar in
+ * `buildGoPrePushHooks` left this whole file green. Every hook is therefore ALSO
+ * checked against a SYNTHETIC path at its own directory root, one per extension
+ * its glob names — a file the scaffold does not ship today but that a developer
+ * adding `server/<name>/doc.go` creates tomorrow, and the exact shape the defect
+ * dropped.
+ */
+function assertFacetRootFilesCovered(
+  scaffold: GeneratedScaffold,
+  globHooks: readonly GlobHook[],
+  files: readonly string[],
+  minFacetRootFiles: number,
+): void {
+  const uncovered: string[] = [];
+  const synthetic: string[] = [];
+  let candidates = 0;
+  let probes = 0;
+
+  for (const gh of globHooks) {
+    const lastSlash = gh.glob.lastIndexOf('/');
+    if (lastSlash < 0) continue;
+    const basenamePattern = gh.glob.slice(lastSlash + 1);
+    // The directory the glob names, at depth zero: drop the doublestar
+    // segments whose trailing separator is what forces a nested directory.
+    const dir = gh.glob
+      .slice(0, lastSlash)
+      .split('/')
+      .filter((segment) => segment !== '**')
+      .join('/');
+    if (dir.length === 0) continue;
+
+    for (const file of files) {
+      if (posix.dirname(file) !== dir) continue;
+      if (!gobwasMatch(basenamePattern, posix.basename(file))) continue;
+      candidates += 1;
+      if (!gobwasMatch(gh.glob, file)) {
+        uncovered.push(
+          `${gh.hook}/${gh.command} glob="${gh.glob}" misses ${file}`,
+        );
+      }
+    }
+
+    // The synthetic probes — one per extension the glob's final segment names.
+    for (const probe of facetRootProbes(dir, basenamePattern)) {
+      probes += 1;
+      if (!gobwasMatch(gh.glob, probe)) {
+        synthetic.push(
+          `${gh.hook}/${gh.command} glob="${gh.glob}" would miss ${probe}`,
+        );
+      }
+    }
+  }
+
+  // §6.4 no-op guard for the synthetic half — a glob whose final segment names
+  // no extension contributes no probe, and a scenario where that were true of
+  // every hook would pass the check below having compared nothing.
+  expect(
+    probes,
+    `${scaffold.mode}: no facet-root probe could be derived from any glob`,
+  ).toBeGreaterThanOrEqual(globHooks.length);
+
+  expect(
+    synthetic,
+    `${scaffold.mode}: ${synthetic.length} lefthook glob(s) would skip a file ` +
+      `created directly in the directory they name (gco-devkit#485):\n  ` +
+      synthetic.join('\n  '),
+  ).toEqual([]);
+
+  // §6.4 no-op guard — a scaffold with no root-level source of any hook's own
+  // file kinds would pass the loop above having compared nothing.
+  expect(
+    candidates,
+    `${scaffold.mode}: found no facet-root files to check coverage against — ` +
+      `the assertion below is vacuous`,
+  ).toBeGreaterThanOrEqual(minFacetRootFiles);
+
+  expect(
+    uncovered,
+    `${scaffold.mode}: ${uncovered.length} lefthook glob(s) skip a file lying ` +
+      `directly in the directory they name (gco-devkit#485 — a doublestar ` +
+      `segment before the final one requires at least one directory):\n  ` +
+      uncovered.join('\n  '),
   ).toEqual([]);
 }
 
@@ -314,12 +458,20 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 
     it('create-built — every lefthook glob matches ≥1 scaffold file', async () => {
       expect(created.mode).toBe('create');
-      await assertLefthookGlobsMatch(created, spec.minGlobHooks);
+      await assertLefthookGlobsMatch(
+        created,
+        spec.minGlobHooks,
+        spec.minFacetRootFiles,
+      );
     });
 
     it('add-built — every lefthook glob matches ≥1 scaffold file (D7 drift)', async () => {
       expect(added.mode).toBe('add');
-      await assertLefthookGlobsMatch(added, spec.minGlobHooks);
+      await assertLefthookGlobsMatch(
+        added,
+        spec.minGlobHooks,
+        spec.minFacetRootFiles,
+      );
     });
 
     it('emits `check:guards`, and `quality:local` runs it', async () => {
@@ -384,6 +536,7 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
   registerLefthookScenario({
     slug: 'full-stack',
     minGlobHooks: 10,
+    minFacetRootFiles: 1,
     expectedCommands: [
       'main-format',
       'main-lint-code',
@@ -422,6 +575,7 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
   registerLefthookScenario({
     slug: 'mobile-only',
     minGlobHooks: 4,
+    minFacetRootFiles: 1,
     expectedCommands: [
       'app-format',
       'app-lint-code',
