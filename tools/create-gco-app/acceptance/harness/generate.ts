@@ -31,7 +31,6 @@ import type { Scenario } from '../scenarios.js';
 import { makeScenarioDir, projectDirFor } from './workspace.js';
 import { runCommand } from './exec.js';
 import type { CommandResult } from './exec.js';
-import { mirrorOverridesToWorkspace } from './local-deps.js';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
 import { acceptanceMinimumReleaseAge } from './maturity-gate.js';
 
@@ -199,13 +198,13 @@ async function finalize(
 ): Promise<{ hasLockfile: boolean }> {
   const linkLocal = opts.linkLocalDeps ?? true;
   if (linkLocal) {
+    // `useLocalDeps` writes the `link:` refs straight into the scaffold's
+    // `pnpm-workspace.yaml` `overrides:` — the only place pnpm 11 reads them —
+    // so a T2/T3 `pnpm install` resolves `@galanov-and-co/*` to THIS checkout
+    // (§6.1). Until gco-devkit#483 it wrote them to `package.json` instead and
+    // this step had to mirror them across; `harness/local-deps.ts` is gone with
+    // the defect that forced it.
     await linkDevkit(projectDir);
-    // `useLocalDeps` writes the `link:` refs into `package.json`
-    // `pnpm.overrides`, but the scaffolds pin `pnpm@11`, which only honours an
-    // `overrides:` block in `pnpm-workspace.yaml` at the workspace root. Mirror
-    // them across so a T2/T3 `pnpm install` actually resolves
-    // `@galanov-and-co/*` to THIS checkout (§6.1) — see `local-deps.ts`.
-    await mirrorOverridesToWorkspace(projectDir);
   }
   let hasLockfile = false;
   if (opts.generateLockfile) {

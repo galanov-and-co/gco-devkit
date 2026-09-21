@@ -99,8 +99,6 @@ export {
   type VerifiableEntry,
 } from './integrity.js';
 
-// §6.1 / §6.8 — Phase-1 local-deps linking fixup (pnpm 11 overrides location).
-export { mirrorOverridesToWorkspace } from './local-deps.js';
 
 // §6.2 / §6.4 — T2 (install + typecheck) "did real work" helpers.
 export {
