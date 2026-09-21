@@ -211,14 +211,14 @@ before gco-devkit#483 still carry.
 | Option | Description | Example |
 |---|---|---|
 | `--devkit-path <path>` | Path to the local `gco-devkit` checkout; required unless `GCO_DEVKIT_PATH` is set | `--devkit-path ../gco-devkit` |
-| `--dry-run` | Report the packages that would be linked, writing no file | |
+| `--dry-run` | Report how many packages would be linked, and to which devkit path, writing no file | |
 | `--force` | Replace existing `@galanov-and-co/*` overrides | |
 
 **`use-published-deps` options**
 
 | Option | Description |
 |---|---|
-| `--dry-run` | Report what would be removed, writing no file |
+| `--dry-run` | Report how many packages would be unlinked, writing no file |
 
 After either command, run `pnpm install`.
 
