@@ -34,6 +34,10 @@
  *       - `src/generated` is shipped by NO template — `openapi:codegen` creates
  *         it during the run — so it only ever prevents an `added` entry. It is
  *         committed in a generated PROJECT, which is not the same claim.
+ *       - `src/uniwind-types.d.ts` is the one FILE tail: Metro emits Uniwind's
+ *         generated className typings on every mobile build, so `build` writes
+ *         it into whatever tree it runs in. Gitignored, so it only ever
+ *         prevents an `added` entry.
  *
  * Anything else — `.ts`, `.go`, `.astro`, `package.json`, `pnpm-lock.yaml`,
  * `pnpm-workspace.yaml`, `.github/workflows/**`, drizzle `migrations/` and
@@ -47,11 +51,12 @@
  * that gate exists because `.seo` was missed on the first pass, the one
  * frontend entry written WITHOUT a trailing slash.
  *
- * MATCHING IS BY BASENAME, at any depth — broader than the gitignores, which
- * anchor some entries to a component root (`/ios/`, `/android/`). A committed
- * source directory named `dist`, `bin`, `ios`, `android` or `coverage` would
- * therefore go unprotected. No template ships one; `integrity.unit.test.ts`
- * asserts that, so the gap stays theoretical rather than latent.
+ * MATCHING IS BY BASENAME, at any depth (the path TAILS are the exception —
+ * they anchor) — broader than the gitignores, which anchor some entries to a
+ * component root (`/ios/`, `/android/`). A committed source directory named
+ * `dist`, `bin`, `ios`, `android` or `coverage` would therefore go unprotected.
+ * No template ships one; `integrity.unit.test.ts` asserts that, so the gap
+ * stays theoretical rather than latent.
  */
 
 import { createHash } from 'node:crypto';
@@ -160,6 +165,22 @@ const EXCLUDED_FILE_NAMES: ReadonlySet<string> = new Set([
 /** File-name suffixes pruned wherever they occur (tsc/eslint caches, logs). */
 const EXCLUDED_FILE_SUFFIXES: readonly string[] = ['.log', '.tsbuildinfo'];
 
+/**
+ * Project-relative path TAILS of single FILES that are pruned — gitignored
+ * codegen the suite regenerates in place. Matched like `EXCLUDED_DIR_TAILS`
+ * (whole path, or a `/`-anchored tail), so `mobile/rider/src/uniwind-types.d.ts`
+ * prunes while an unrelated `uniwind-types.d.ts` elsewhere does not. The
+ * basename lists above would prune it at ANY depth, which is the widening this
+ * module's own failure message forbids.
+ */
+const EXCLUDED_FILE_TAILS: readonly string[] = [
+  // Uniwind's generated className typings. `withUniwindConfig({ dtsFile })`
+  // emits it whenever Metro builds the mobile app, so `build` (`expo export`)
+  // writes it into whatever tree it runs in — including the shared scaffold.
+  // Gitignored, authored by nobody.
+  'src/uniwind-types.d.ts',
+];
+
 /** True when a directory at this project-relative POSIX path is pruned. */
 export function isExcludedDir(relPath: string): boolean {
   const name = relPath.slice(relPath.lastIndexOf('/') + 1);
@@ -174,7 +195,12 @@ export function isExcludedDir(relPath: string): boolean {
 export function isExcludedFile(relPath: string): boolean {
   const name = relPath.slice(relPath.lastIndexOf('/') + 1);
   if (EXCLUDED_FILE_NAMES.has(name)) return true;
-  return EXCLUDED_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  if (EXCLUDED_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))) {
+    return true;
+  }
+  return EXCLUDED_FILE_TAILS.some(
+    (tail) => relPath === tail || relPath.endsWith(`/${tail}`),
+  );
 }
 
 /**

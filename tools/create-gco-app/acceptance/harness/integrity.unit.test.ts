@@ -100,6 +100,19 @@ describe('isProtectedPath — what the contract guards', () => {
     expect(isExcludedFile('pnpm-debug.log')).toBe(true);
     expect(isExcludedFile('schema.ts')).toBe(false);
   });
+
+  it('excludes the uniwind typings by path tail, not by basename', () => {
+    expect(isExcludedFile('mobile/rider/src/uniwind-types.d.ts')).toBe(true);
+    expect(isExcludedFile('src/uniwind-types.d.ts')).toBe(true);
+    // The tail anchors: the same basename anywhere else stays protected, which
+    // a basename entry would not do.
+    expect(isExcludedFile('mobile/rider/uniwind-types.d.ts')).toBe(false);
+    expect(isExcludedFile('mobile/rider/src/types/uniwind-types.d.ts')).toBe(
+      false,
+    );
+    expect(isProtectedPath('mobile/rider/src/uniwind-types.d.ts')).toBe(false);
+    expect(isProtectedPath('mobile/rider/src/uniwind-env.d.ts')).toBe(true);
+  });
 });
 
 describe('digestProtectedSet', () => {
@@ -225,16 +238,15 @@ const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   'yarn-debug.*',
   'yarn-error.*',
   '.pnpm-debug.log*',
-  // Regenerated "on each Metro build" (`metro.config.js`, `uniwind-env.d.ts`),
-  // and `expo export` under `t3-mobile-checks` runs Metro against the SHARED
-  // scaffold. This entry used to be documented as protecting a file the run was
-  // observed NOT to emit; that observation was itself the gco-devkit#215
-  // defect — the root layout did not import `src/global.css`, so Uniwind's
-  // Metro plugin never processed the token entry and never wrote its typings.
-  // With the import restored the export DOES emit this file (measured: 248 B),
-  // so the exclusion is now load-bearing rather than precautionary. Removing it
-  // reddens every mobile T3 run on the integrity digest.
-  'src/uniwind-types.d.ts',
+  // `src/uniwind-types.d.ts` is deliberately ABSENT: it is EXCLUDED in
+  // `integrity.ts`, as a file TAIL, because a check does write it. It used to
+  // sit here, documented as a file the mobile `build` positive was observed not
+  // to emit — but that observation was itself the gco-devkit#215 defect: the
+  // root layout did not import `src/global.css`, so Uniwind's Metro plugin
+  // never processed the token entry and never wrote its typings. With the
+  // import restored, `expo export` emits it (measured: 248 B) into the SHARED
+  // scaffold, and the read-only contract failed teardown until it was excluded.
+  //
   // `deps:overrides:check` DOES write these — `check-stale-overrides` copies
   // pnpm-workspace.yaml and the lockfiles aside before its probe — but only
   // inside the probe window, and it removes them again on every exit path,
