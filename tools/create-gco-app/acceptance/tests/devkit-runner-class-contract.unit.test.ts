@@ -3,7 +3,7 @@
  *
  * Every reusable owns each job's Light, General, Medium or literal-hosted route;
  * no reusable interface or current/generated caller may select a runner. The
- * exact 32-job fleet map and hosted-only inventory below are copied from
+ * exact 33-job fleet map and hosted-only inventory below are copied from
  * target-runner-topology.md and checked against every local direct job.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process
@@ -70,9 +70,9 @@ const FLEET_ROUTE_CONTRACT = new Map<string, RunnerRoute>([
   ["gco-e2e-ci.yml#e2e_tests", "MEDIUM"],
   ["gco-go-ci.yml#quality", "MEDIUM"],
   ["gco-go-ci.yml#docker-build", "GENERAL"],
-  ["devkit-ci.yml#ci", "GENERAL"],
+  ["devkit-ci.yml#ci", "MEDIUM"],
   ["devkit-ci.yml#renovate-config", "LIGHT"],
-  ["devkit-ci.yml#expo-doctor-canary", "GENERAL"],
+  ["devkit-ci.yml#expo-doctor-canary", "MEDIUM"],
   ["gco-infra/.github/workflows/ci.yml#quality", "LIGHT"],
   ["gco-iam/.github/workflows/utils-ci.yml#quality", "GENERAL"],
 ]);
