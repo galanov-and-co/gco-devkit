@@ -1095,8 +1095,8 @@ export const COPYLEFT_PROBE = {
  * `resolution.integrity` value is never verified by the scanner.
  *
  * Deliberately NOT `pnpm install --lockfile-only`: the shared scaffolds resolve
- * first-party packages through `link:` overrides mirrored into
- * `pnpm-workspace.yaml` (`harness/local-deps.ts`), and `withMutatedCopy` works
+ * first-party packages through `link:` overrides in
+ * `pnpm-workspace.yaml` (written by `dev use-local-deps`), and `withMutatedCopy` works
  * on a fresh path, so a re-resolve would have to re-establish those links and
  * reach the private registry under its 7-day `minimumReleaseAge` gate. A
  * textual injection needs neither registry auth nor the added runtime.
@@ -1661,6 +1661,38 @@ export async function mutateMobileBuild(
     index,
     '\n// T3 Phase-3 negative — build-breaking import (unresolvable module).\n' +
       "import './this-module-does-not-exist';\n",
+  );
+}
+
+/**
+ * mobile `build` (`expo export`) ← the Tailwind token entry dropped OUT of the
+ * module graph: delete the root layout's `import '../global.css';`.
+ *
+ * This is the gco-devkit#215 defect, reinstated. `metro.config.js` still
+ * declares `withUniwindConfig({ cssEntryFile: './src/global.css' })`, so the
+ * export keeps working — it exits 0 and emits a Hermes bundle exactly as
+ * before. What changes is the bundle's CONTENTS: no token value from
+ * `global.css` reaches it, and `src/uniwind-types.d.ts` is never generated.
+ *
+ * So the negative that consumes this mutation must NOT assert a non-zero exit.
+ * Silence at exit 0 IS the defect; asserting the bundle no longer carries the
+ * tokens is the only thing that separates a working styling pipeline from an
+ * inert one.
+ *
+ * `patchFile` throws on a no-op, so this fails loudly if the template ever
+ * stops emitting the import rather than silently mutating nothing.
+ */
+export async function mutateMobileTokenEntryImport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const layout = path.join(
+    projectDir,
+    mobileDir(name),
+    'src/app/_layout.tsx',
+  );
+  await patchFile(layout, (content) =>
+    content.replace("import '../global.css';\n", ''),
   );
 }
 

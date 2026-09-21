@@ -15,7 +15,8 @@ permissions:
 jobs:
   ci:
     name: Build & Test
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    # Full scaffolder installs require Medium; General also dispatches to Light.
+    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -245,12 +246,11 @@ jobs:
   # sequence — a canary that cannot be seen failing is not a canary.
   expo-doctor-canary:
     name: expo-doctor semantics canary
-    # runner-class: fleet-general — routed like `Build & Test` above and for the same
-    #   reasons. It consumes the PACKAGES_READ_TOKEN organisation secret to install a
-    #   scaffolded project, and it does a full Expo install, so it wants the general
-    #   tier rather than the light one. It writes nothing: `permissions: contents: read`
+    # runner-class: fleet-medium — full Expo installs require Medium, like Build & Test.
+    #   General can dispatch to Light. It consumes PACKAGES_READ_TOKEN to install a
+    #   scaffolded project. It writes nothing: `permissions: contents: read`
     #   and no write-scoped built-in token, so DE-13's hosted-only rule does not reach it.
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read

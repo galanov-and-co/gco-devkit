@@ -96,7 +96,7 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 10 flags for "--"', async () => {
+  it('emits all 11 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
@@ -109,6 +109,7 @@ describe('computeCompletions — create', () => {
       '--postgres',
       '--no-install',
       '--no-git',
+      '--no-seed-wiki',
     ]);
   });
 
@@ -116,10 +117,11 @@ describe('computeCompletions — create', () => {
     expect(await computeCompletions(['create', '--o'])).toEqual(['--org']);
   });
 
-  it('filters by --no → --no-install, --no-git', async () => {
+  it('filters by --no → --no-install, --no-git, --no-seed-wiki', async () => {
     expect(await computeCompletions(['create', '--no'])).toEqual([
       '--no-install',
       '--no-git',
+      '--no-seed-wiki',
     ]);
   });
 
@@ -322,6 +324,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--postgres',
       '--no-install',
       '--no-git',
+      '--no-seed-wiki',
     ]);
   });
 

@@ -900,7 +900,8 @@ const HOOKS: readonly HookSpec[] = [
     kind: 'pre-push',
     description: 'go make quality',
     fixture: {
-      // Glob is `server/api/**/*.go` (matches `_test.go` too). We add a new
+      // Glob is `server/api/*.go` — one `*`, matching any depth including the
+      // package root, and `_test.go` too (gco-devkit#485). We add a new
       // `_test.go` under `modules/health/` so `CLEAN_GO`'s helper is exercised
       // by its co-located `Test*`, keeping the `unused` linter satisfied.
       matching: 'server/api/modules/health/t3_probe_test.go',
@@ -988,7 +989,9 @@ const HOOKS: readonly HookSpec[] = [
 /**
  * The 4 mobile pre-commit hooks (`src/scaffold/project-files/lefthook.ts` —
  * `buildMobileHooks`) for the `mobile-only` scenario's single instance (`app`).
- * Glob is `mobile/app/**` + `*.{ts,tsx}` (any depth); `-format`/`-lint-code` are
+ * Glob is `mobile/app/*.{ts,tsx}` — one `*`, which under `glob_matcher: gobwas`
+ * matches any depth INCLUDING the facet root (gco-devkit#485);
+ * `-format`/`-lint-code` are
  * the two `stage_fixed: true` autofix hooks, `-lint-tsc`/`-test-unit` run the
  * whole-project `pnpm lint:tsc` / `pnpm test:unit`. The project-wide `gco-doctor`
  * (pre-push) + `commitlint` (commit-msg) hooks are already covered by the
@@ -1047,8 +1050,8 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
     description: 'mobile jest (test:unit)',
     fixture: {
       // `pnpm test:unit` runs Jest over `*.unit.test.{ts,tsx}`; a failing test
-      // file makes the run fail. The glob (`mobile/app/**/*.{ts,tsx}`) matches
-      // under `tests/`.
+      // file makes the run fail. The glob (`mobile/app/*.{ts,tsx}`) matches
+      // under `tests/` — gobwas `*` crosses separators.
       matching: 'mobile/app/tests/t3-unit-probe.unit.test.ts',
       cleanContent: PASSING_UNIT_TEST_JEST,
       violatingContent: FAILING_UNIT_TEST_JEST,
