@@ -187,10 +187,14 @@ const gate = requireCapabilities('node', 'pnpm');
  *
  * Both are pinned deliberately, and neither alone is enough:
  *
- *  - `--muted-foreground` is a token NAME. It appears in `global.css` and in
- *    comments in `src/app/index.tsx` — but a comment is stripped by the Metro
- *    transform long before Hermes, so its presence in the BUNDLE attributes to
- *    the stylesheet.
+ *  - `--muted-foreground` is a token NAME, and `global.css` is the ONLY file in
+ *    the mobile template that contains that exact string (measured:
+ *    `grep -rn -e '--muted-foreground' templates/components/mobile` hits
+ *    `src/global.css` three times and nothing else). `src/app/index.tsx` does
+ *    carry `text-muted-foreground` — in a comment AND in two live `className`
+ *    strings, which DO reach the bundle — but the leading `--` means the token
+ *    name is not a substring of the utility class, so a hit on it attributes to
+ *    the stylesheet and to nothing else.
  *  - `231 0 11` is the `destructive` light-scheme channel triplet, a token
  *    VALUE that exists in no source file but `global.css`. A pipeline that
  *    carried the names while dropping the values would pass on the name alone.
@@ -761,7 +765,7 @@ function mobileChecks(
       'build — a bundle without the token entry keeps exiting 0 [Phase 3]',
       async () => {
         const scaffold = getScaffold();
-        const { exitCode, tokens } = await withMutatedCopy(
+        const { exitCode, bundles, tokens } = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
             await mutations.mutateMobileTokenEntryImport(copy, name);
@@ -806,6 +810,18 @@ function mobileChecks(
           `mobile ${name} expo export must still exit 0 without the token ` +
             'entry import — the whole point of #215 is that nothing reports',
         ).toBe(0);
+        // §6.4 no-op proof, and it is load-bearing HERE in a way it is not in a
+        // normal negative: every assertion below is an ABSENCE. `readdir` on a
+        // missing directory falls back to `[]`, `readBundleTokens([])` then
+        // returns `[]`, and each `includes` is false — so a row that read
+        // ZERO bundles passes while the tokens are sitting in the bundle it
+        // never opened. Pin that a Hermes bundle was really read first.
+        expect(
+          bundles.some((f) => f.endsWith('.hbc')),
+          `mobile ${name} export emitted no Hermes bundle under ` +
+            '`_expo/static/js/ios` — the token assertions below would hold ' +
+            'vacuously against a bundle list that was never read (§6.4)',
+        ).toBe(true);
         for (const token of GLOBAL_CSS_ONLY_TOKENS) {
           expect(
             tokens.includes(token),

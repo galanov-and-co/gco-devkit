@@ -25,7 +25,7 @@ name: Mobile - Deploy
 #                     SHADOWS the organization one, the shadowed value keeps
 #                     working, and rotate-once-propagate silently breaks with
 #                     nothing reporting it (§3, one-store rule). Deleting the
-#                     repo variable is the backout.
+#                     repo variable is the remedy.
 #   SENTRY_PROJECT  — PER-PRODUCT. One Sentry project per app, so this one IS
 #                     yours to set: Settings → Secrets and variables → Actions →
 #                     Variables.

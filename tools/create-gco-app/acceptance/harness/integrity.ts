@@ -173,7 +173,7 @@ const EXCLUDED_FILE_SUFFIXES: readonly string[] = ['.log', '.tsbuildinfo'];
  * basename lists above would prune it at ANY depth, which is the widening this
  * module's own failure message forbids.
  */
-const EXCLUDED_FILE_TAILS: readonly string[] = [
+export const EXCLUDED_FILE_TAILS: readonly string[] = [
   // Uniwind's generated className typings. `withUniwindConfig({ dtsFile })`
   // emits it whenever Metro builds the mobile app, so `build` (`expo export`)
   // writes it into whatever tree it runs in — including the shared scaffold.
