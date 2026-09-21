@@ -31,7 +31,7 @@ import {
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
 import { git } from './git.js';
-import { isFile } from './t2.js';
+import { isDirectory, isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
 
 /** Throw a uniform "scaffold no longer emits X" error for a missing target. */
@@ -508,6 +508,62 @@ export async function mutateFrontendBuild(
     seo,
     "\n// T3 Phase-3 negative — build-breaking import.\n" +
       "import '../this-module-does-not-exist.js';\n",
+  );
+}
+
+/**
+ * The two utility classes the Tailwind scan-boundary fixture plants.
+ *
+ * Arbitrary arbitrary-value utilities on purpose: nothing in the starter uses a
+ * `13px`/`17px` top margin, so neither selector can reach the stylesheet by any
+ * route except the scan that found the file it was written into.
+ */
+export const TAILWIND_SCAN_PROBES = {
+  /** Written under `scripts/` — build tooling. Must NOT reach the stylesheet. */
+  buildTooling: 'mt-[13px]',
+  /** Written under `src/` — real page source. MUST reach the stylesheet. */
+  pageSource: 'mt-[17px]',
+} as const;
+
+/**
+ * FE Tailwind scan boundary ← one probe utility in build tooling and one in page
+ * source (gco-devkit#217).
+ *
+ * This is a DIFFERENTIAL fixture, not a one-sided negative. Asserting only that
+ * the build-tooling probe is absent passes on a build that emitted nothing at
+ * all — a broken stylesheet, a failed build, a stale `dist/` — so the page-source
+ * probe is planted in the same copy and the same build, and it must be PRESENT.
+ * One selector in, one out, from one build: that pair is what distinguishes "the
+ * scan is bounded" from "the scan is dead".
+ *
+ * The `src/` probe goes in a `.ts` module rather than a page: it proves the glob
+ * covers the extension list it declares, and it needs no component to render.
+ */
+export async function mutateFrontendTailwindScanProbes(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const root = path.join(projectDir, frontendDir(name));
+  const scriptsProbe = path.join(root, 'scripts', 't3-tailwind-scan-probe.ts');
+  const sourceProbe = path.join(root, 'src', 't3-tailwind-scan-probe.ts');
+
+  // `scripts/` and `src/` both ship in every frontend scaffold; if either has
+  // moved, the fixture is aimed at nothing and must be re-aimed rather than
+  // silently creating a new tree.
+  if (!(await isDirectory(path.join(root, 'scripts')))) missing(path.join(root, 'scripts'));
+  if (!(await isDirectory(path.join(root, 'src')))) missing(path.join(root, 'src'));
+
+  await writeFile(
+    scriptsProbe,
+    '// T3 Phase-3 fixture — a utility-looking string in BUILD TOOLING.\n' +
+      `export const T3_BUILD_TOOLING_PROBE = '${TAILWIND_SCAN_PROBES.buildTooling}';\n`,
+    'utf-8',
+  );
+  await writeFile(
+    sourceProbe,
+    '// T3 Phase-3 fixture — a utility-looking string in PAGE SOURCE.\n' +
+      `export const T3_PAGE_SOURCE_PROBE = '${TAILWIND_SCAN_PROBES.pageSource}';\n`,
+    'utf-8',
   );
 }
 
