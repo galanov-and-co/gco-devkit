@@ -544,16 +544,32 @@ function frontendChecks(
           { label: `fe-${name}-tailwind-scan-neg`, excludeNodeModules: false },
         );
 
-        const inSource = probeSelector(mutations.TAILWIND_SCAN_PROBES.pageSource);
         const inTooling = probeSelector(mutations.TAILWIND_SCAN_PROBES.buildTooling);
 
-        // The control arm. One probe in, one out, from ONE build: without this
-        // the absence claim below passes on a build that emitted nothing.
-        expect(
-          css.includes(inSource),
-          `frontend ${name} stylesheet is missing ${inSource}, planted under src/ — ` +
-            'the scan reaches no page source, so the absence assertion proves nothing',
-        ).toBe(true);
+        // The control arm, one entry per extension the glob declares. One probe
+        // in per extension, one out, from ONE build: without the present-claims
+        // the absence claim below passes on a build that emitted nothing, and
+        // without one per extension the row reads the glob's BASE while its
+        // extension LIST — where `.md` and `.html` silently fell out once — goes
+        // ungated (gco-devkit#217).
+        const sourceArm: readonly (readonly [string, string])[] = [
+          ['src/t3-tailwind-scan-probe.ts', mutations.TAILWIND_SCAN_PROBES.pageSource],
+          ['src/t3-tailwind-scan-probe.md', mutations.TAILWIND_SCAN_PROBES.pageMarkdown],
+          ['src/t3-tailwind-scan-probe.html', mutations.TAILWIND_SCAN_PROBES.pageHtml],
+        ];
+        // A loop over a derived set is vacuous when the set is empty; pin its size.
+        expect(sourceArm).toHaveLength(3);
+
+        for (const [probeFile, utility] of sourceArm) {
+          const selector = probeSelector(utility);
+          expect(
+            css.includes(selector),
+            `frontend ${name} stylesheet is missing ${selector}, planted in ${probeFile} — ` +
+              "the Tailwind @source glob does not scan that file's extension, so a " +
+              'utility named only there is dropped from the shipped stylesheet',
+          ).toBe(true);
+        }
+
         expect(
           css.includes(inTooling),
           `frontend ${name} stylesheet contains ${inTooling}, planted under scripts/ — ` +

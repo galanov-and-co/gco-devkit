@@ -512,17 +512,23 @@ export async function mutateFrontendBuild(
 }
 
 /**
- * The two utility classes the Tailwind scan-boundary fixture plants.
+ * The utility classes the Tailwind scan-boundary fixture plants, one per file
+ * the scan must or must not reach.
  *
  * Arbitrary arbitrary-value utilities on purpose: nothing in the starter uses a
- * `13px`/`17px` top margin, so neither selector can reach the stylesheet by any
- * route except the scan that found the file it was written into.
+ * `13px`/`17px`/`19px`/`23px` top margin, so no selector here can reach the
+ * stylesheet by any route except the scan that found the file it was written
+ * into.
  */
 export const TAILWIND_SCAN_PROBES = {
   /** Written under `scripts/` — build tooling. Must NOT reach the stylesheet. */
   buildTooling: 'mt-[13px]',
-  /** Written under `src/` — real page source. MUST reach the stylesheet. */
+  /** Written under `src/` as `.ts` — real page source. MUST reach the stylesheet. */
   pageSource: 'mt-[17px]',
+  /** Written under `src/` as `.md` — a content document. MUST reach the stylesheet. */
+  pageMarkdown: 'mt-[19px]',
+  /** Written under `src/` as `.html` — a raw partial. MUST reach the stylesheet. */
+  pageHtml: 'mt-[23px]',
 } as const;
 
 /**
@@ -536,8 +542,15 @@ export const TAILWIND_SCAN_PROBES = {
  * One selector in, one out, from one build: that pair is what distinguishes "the
  * scan is bounded" from "the scan is dead".
  *
- * The `src/` probe goes in a `.ts` module rather than a page: it proves the glob
- * covers the extension list it declares, and it needs no component to render.
+ * The `src/` probes go in plain files rather than pages: they prove the glob
+ * covers the extension list it declares, and they need no component to render.
+ * There is one per extension whose loss is silent — `.ts` for module source,
+ * `.md` for a content document and `.html` for a raw partial. One probe per
+ * extension is what makes the row read the glob's LIST rather than its base:
+ * a `.ts`-only fixture is satisfied by a glob whose extension list is `ts`
+ * alone and says nothing about the `md` and `html` entries, which is exactly
+ * how a content collection loses its utilities behind a green build
+ * (gco-devkit#217).
  */
 export async function mutateFrontendTailwindScanProbes(
   projectDir: string,
@@ -546,6 +559,8 @@ export async function mutateFrontendTailwindScanProbes(
   const root = path.join(projectDir, frontendDir(name));
   const scriptsProbe = path.join(root, 'scripts', 't3-tailwind-scan-probe.ts');
   const sourceProbe = path.join(root, 'src', 't3-tailwind-scan-probe.ts');
+  const markdownProbe = path.join(root, 'src', 't3-tailwind-scan-probe.md');
+  const htmlProbe = path.join(root, 'src', 't3-tailwind-scan-probe.html');
 
   // `scripts/` and `src/` both ship in every frontend scaffold; if either has
   // moved, the fixture is aimed at nothing and must be re-aimed rather than
@@ -563,6 +578,18 @@ export async function mutateFrontendTailwindScanProbes(
     sourceProbe,
     '// T3 Phase-3 fixture — a utility-looking string in PAGE SOURCE.\n' +
       `export const T3_PAGE_SOURCE_PROBE = '${TAILWIND_SCAN_PROBES.pageSource}';\n`,
+    'utf-8',
+  );
+  await writeFile(
+    markdownProbe,
+    '<!-- T3 Phase-3 fixture — a utility in a MARKDOWN content document. -->\n' +
+      `Probe: <span class="${TAILWIND_SCAN_PROBES.pageMarkdown}">markdown</span>\n`,
+    'utf-8',
+  );
+  await writeFile(
+    htmlProbe,
+    '<!-- T3 Phase-3 fixture — a utility in a RAW HTML partial. -->\n' +
+      `<div class="${TAILWIND_SCAN_PROBES.pageHtml}">html</div>\n`,
     'utf-8',
   );
 }
