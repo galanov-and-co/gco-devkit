@@ -49,10 +49,26 @@ export function localeRedirect(
     defaultLocale: options.defaultLocale,
   });
 
+  // The query string rides along. The component root is the address campaign
+  // links, referrals and shared deep links land on, so dropping `url.search`
+  // here silently discards the parameters that were the point of the link —
+  // and the visitor still gets a page, which is what kept it unnoticed.
+  //
+  // Assigned rather than interpolated: `new URL('/de/' + url.search, origin)`
+  // re-parses the search as part of the path, and `url.search` is already the
+  // exact, encoded text the client sent. An absent query is `''`, so the target
+  // is byte-identical to the previous behaviour when there is nothing to carry.
+  //
+  // A fragment is not handled because it cannot be: browsers never transmit one
+  // to the origin, and they re-apply the original fragment to the redirect
+  // target themselves.
+  const target = new URL(`${options.componentRoot}${locale}/`, url.origin);
+  target.search = url.search;
+
   return new Response(null, {
     status: 302,
     headers: {
-      Location: new URL(`${options.componentRoot}${locale}/`, url.origin).toString(),
+      Location: target.toString(),
       'Cache-Control': 'no-store',
       Vary: 'Accept-Language, Cookie',
     },

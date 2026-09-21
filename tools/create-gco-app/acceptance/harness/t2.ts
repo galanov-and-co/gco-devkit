@@ -98,3 +98,12 @@ export async function isFile(p: string): Promise<boolean> {
     return false;
   }
 }
+
+/** True when `p` is an existing directory. */
+export async function isDirectory(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}

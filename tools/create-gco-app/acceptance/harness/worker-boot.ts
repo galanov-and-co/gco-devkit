@@ -1,0 +1,183 @@
+/**
+ * Boot a scaffolded frontend's static-mode Worker under a real `wrangler dev`
+ * and make one request against it.
+ *
+ * WHY THIS TIER EXISTS. A Worker's entry module has a START-UP contract that no
+ * build-time gate can grade: workerd registers every named export of the entry
+ * module as an entrypoint and refuses one that is not a function or an
+ * `ExportedHandler`. `astro build`, `tsc`, `quality:local` and `astro preview`
+ * all pass over a module that violates it — static-mode preview serves assets
+ * and runs no Worker at all — so the failure surfaces first on deploy, with the
+ * site root down (gco-devkit#197). The only instrument that sees it is a
+ * runtime that actually starts the Worker.
+ *
+ * `wrangler dev` runs LOCAL (workerd, `--ip 127.0.0.1`): no Cloudflare
+ * credentials, no account, no deploy, no network. The scaffold retains
+ * `wrangler` as a devDependency in both modes, and `pnpm mode:static` has
+ * already written the `wrangler.toml` this reads.
+ *
+ * THE RESULT DISTINGUISHES THREE OUTCOMES, deliberately. A boot probe with a
+ * two-way result ("did I get a response?") cannot tell "the Worker refused to
+ * start" from "the Worker started and the request failed" from "the port was
+ * never listening because the probe itself is broken" — and a negative row that
+ * accepts any of the three passes on a defect it never provoked. So `started`
+ * is set ONLY by observing wrangler's own readiness line for the port this
+ * probe chose, and `response` is present only when a request actually
+ * completed.
+ */
+
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+
+import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
+
+/** What a boot attempt produced. */
+export interface WorkerBootResult {
+  /**
+   * True only when wrangler printed its readiness line for the chosen port.
+   *
+   * This is the non-vacuity guard for the positive row: without it a probe that
+   * never started anything, and a probe whose fetch happened to reach some
+   * other listener, both read as success.
+   */
+  readonly started: boolean;
+  /** Combined stdout+stderr from the `wrangler dev` process, in emission order. */
+  readonly output: string;
+  /** The response to `requestPath`, present only when a request completed. */
+  readonly response?: {
+    readonly status: number;
+    /** Lower-cased header names → values. */
+    readonly headers: Readonly<Record<string, string>>;
+  };
+  /** The loopback port this attempt used — for failure messages. */
+  readonly port: number;
+}
+
+export interface WorkerBootOptions {
+  /** The frontend component directory holding `wrangler.toml` and `dist/`. */
+  readonly cwd: string;
+  /**
+   * Path to request once the Worker is up, e.g. `/main/?utm_source=x`.
+   * Omit to assert on start-up alone (the negative row).
+   */
+  readonly requestPath?: string;
+  /** How long to wait for readiness or for a start-up failure. Default 120s. */
+  readonly readyTimeoutMs?: number;
+}
+
+/** wrangler's own start-up failure banner. */
+const FAILED_TO_START = 'The Workers runtime failed to start';
+
+/**
+ * Ask the OS for a free loopback port.
+ *
+ * A hardcoded port makes two acceptance files that both boot a Worker collide
+ * under vitest's parallel files, and the collision reads as "the Worker failed
+ * to start". The bind-then-close race is real but tiny, and losing it produces
+ * a loud `EADDRINUSE` in `output` rather than a wrong verdict.
+ */
+async function freeLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (address === null || typeof address === 'string') {
+        server.close();
+        reject(new Error('could not resolve an ephemeral loopback port'));
+        return;
+      }
+      const { port } = address;
+      server.close(() => {
+        resolve(port);
+      });
+    });
+  });
+}
+
+export async function bootWorker(
+  options: WorkerBootOptions,
+): Promise<WorkerBootResult> {
+  const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
+  const port = await freeLoopbackPort();
+  const ready = `Ready on http://127.0.0.1:${port}`;
+
+  const child = spawn(
+    'pnpm',
+    ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
+    {
+      cwd: options.cwd,
+      // `CI` keeps wrangler non-interactive; the metrics opt-out keeps the boot
+      // off the network, which is what makes this row runnable on a sealed
+      // runner.
+      env: {
+        ...process.env,
+        CI: '1',
+        WRANGLER_SEND_METRICS: 'false',
+        CLOUDFLARE_API_TOKEN: '',
+      },
+      shell: false,
+      detached: true,
+    },
+  );
+
+  const { pid } = child;
+  if (pid !== undefined) trackProcessGroup(pid);
+
+  let output = '';
+  let started = false;
+
+  try {
+    started = await new Promise<boolean>((resolve, reject) => {
+      const settle = (value: boolean): void => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => {
+        resolve(false);
+      }, readyTimeoutMs);
+
+      const absorb = (chunk: Buffer): void => {
+        output += chunk.toString('utf-8');
+        if (output.includes(ready)) settle(true);
+        else if (output.includes(FAILED_TO_START)) settle(false);
+      };
+
+      child.stdout?.on('data', absorb);
+      child.stderr?.on('data', absorb);
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(
+          new Error(`failed to spawn wrangler dev in ${options.cwd}: ${err.message}`),
+        );
+      });
+      // A wrangler that exits before either marker appears is a failure to
+      // start too — and without this the probe would sit until the timeout.
+      child.on('close', () => {
+        settle(output.includes(ready));
+      });
+    });
+
+    if (!started || options.requestPath === undefined) {
+      return { started, output, port };
+    }
+
+    const res = await fetch(`http://127.0.0.1:${port}${options.requestPath}`, {
+      // The negotiated 302 IS the subject; following it would assert on the
+      // page the redirect lands on and never on the `Location` it emitted.
+      redirect: 'manual',
+    });
+    const headers: Record<string, string> = {};
+    for (const [name, value] of res.headers) headers[name.toLowerCase()] = value;
+    await res.arrayBuffer();
+
+    return { started, output, port, response: { status: res.status, headers } };
+  } finally {
+    if (pid !== undefined) {
+      killProcessGroup(pid);
+      untrackProcessGroup(pid);
+    } else {
+      child.kill('SIGKILL');
+    }
+  }
+}

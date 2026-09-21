@@ -26,10 +26,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  bootWorker,
   cleanupDir,
   frontendDir,
   generateViaCreate,
   getScenario,
+  mutations,
   requireTier,
   runCommand,
   Tier,
@@ -583,7 +585,101 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
         { label: "two-locale-routing-negative", excludeNodeModules: false },
       );
     },
-    55 * 60_000,
+    75 * 60_000,
+  );
+
+  // ─── The Worker actually STARTS, and its 302 keeps the query ────────────
+  //
+  // Its OWN `it`, and it pays for its own mode round-trip rather than
+  // inheriting the case above. Appended to that case, these assertions sat
+  // behind the hydration leg — a known pre-existing red (gco-devkit#311) — and
+  // so never executed at all: the whole suite stayed green with the
+  // `removeStaleModeArtifacts` call deleted from the production script.
+  it.skipIf(gate.skip)(
+    `the static-mode Worker boots after an SSR round-trip and keeps the query string on its 302 (${gate.reason})`,
+    async () => {
+      const cwd = frontendPath(scaffold, "main");
+
+      // The round-trip is not scene-setting: SSR mode writes
+      // `.wrangler/deploy/config.json`, a redirect to `dist/server/`, and
+      // gco-devkit#497 is that switching back to static left it behind — so
+      // `wrangler dev` refuses on a path the static build never produces.
+      // Booting only from a fresh static scaffold would never provoke it.
+      await runOrThrow(cwd, "pnpm", ["run", "mode:ssr"], "main mode:ssr");
+      await build(scaffold.projectDir, "main");
+      await runOrThrow(cwd, "pnpm", ["run", "mode:static"], "main mode:static");
+      await build(scaffold.projectDir, "main");
+
+      // Every other row in this file is a build-time artifact assertion, and
+      // that is exactly the blind spot gco-devkit#197 lived in: a static-mode
+      // scaffold whose entry module exports a constant passes `astro build`,
+      // `tsc`, `quality:local` and `astro preview` — preview serves assets and
+      // runs no Worker — and dies on deploy with the site root down. This row
+      // boots the real runtime.
+      //
+      // `main` is the right frontend to boot: its component root is `/main/`,
+      // so a router wired to a hardcoded `/` fails here, while the same probe
+      // on a sole-frontend scaffold would pass.
+      const booted = await bootWorker({
+        cwd,
+        requestPath: "/main/?utm_source=x&gclid=abc",
+      });
+      // Non-vacuity: the readiness line for THIS probe's port was observed, so
+      // a run that never started a Worker — or reached someone else's — is red
+      // rather than silently green.
+      expect(
+        booted.started,
+        `wrangler dev did not start the static-mode Worker:\n${booted.output.slice(-3000)}`,
+      ).toBe(true);
+      expect(booted.response?.status).toBe(302);
+      // Whole header values, not substrings. The query string is the subject of
+      // gco-devkit#230: the negotiated redirect built `Location` from origin,
+      // component root and locale only, so every attribution and deep-link
+      // parameter was dropped at the site root.
+      expect(booted.response?.headers["location"]).toBe(
+        `http://127.0.0.1:${booted.port}/main/en/?utm_source=x&gclid=abc`,
+      );
+      expect(booted.response?.headers["cache-control"]).toBe("no-store");
+      expect(booted.response?.headers["vary"]).toBe("Accept-Language, Cookie");
+
+      // Phase 3 — the negative. Put a named non-handler export back on the
+      // entry module and the SAME boot must fail, with workerd's own words.
+      // Asserting the message and not merely "did not start" is what stops an
+      // unrelated breakage (a missing dist, a busy port) standing in for the
+      // defect this row exists to provoke.
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (projectDir) => {
+          const copy = path.join(projectDir, frontendDir("main"));
+          const mutatedBoot = await bootWorker({
+            cwd: copy,
+            requestPath: "/main/",
+          });
+          // Control: the copy boots BEFORE the mutation. Without it a copy that
+          // cannot boot for any reason at all would satisfy the assertion below.
+          expect(
+            mutatedBoot.started,
+            `the unmutated copy did not boot, so the negative proves nothing:\n${mutatedBoot.output.slice(-3000)}`,
+          ).toBe(true);
+
+          await mutations.mutateFrontendWorkerEntryNamedExport(
+            projectDir,
+            "main",
+          );
+          const broken = await bootWorker({ cwd: copy });
+          expect(
+            broken.started,
+            `a named non-handler export on the Worker entry still started:\n${broken.output.slice(-3000)}`,
+          ).toBe(false);
+          expect(
+            broken.output,
+            `boot failed for some other reason:\n${broken.output.slice(-3000)}`,
+          ).toContain(mutations.WORKER_ENTRY_NON_HANDLER_REFUSAL);
+        },
+        { label: "worker-entry-export-negative", excludeNodeModules: false },
+      );
+    },
+    75 * 60_000,
   );
 });
 

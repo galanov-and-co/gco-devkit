@@ -115,7 +115,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/src/i18n/pseudo-negotiation.unit.test.ts':
     'imports the two deployed negotiation entry points — `src/middleware.ts` needs ' +
     'the `astro:middleware` alias and generated `@/paraglide/server.js`, and ' +
-    '`src/locale-router.ts` is scaffolder-rendered',
+    '`src/locale-router.ts` reaches scaffolder-rendered modules ' +
+    '(`src/i18n/component-root.ts`, `src/i18n/locales.ts`)',
   'templates/components/frontend/src/i18n/catalog-parity.unit.test.ts':
     'reads scaffolder-rendered locales and message catalogs from the generated project `messages/` tree',
   'templates/components/frontend/src/i18n/markup-message.react.unit.test.tsx':

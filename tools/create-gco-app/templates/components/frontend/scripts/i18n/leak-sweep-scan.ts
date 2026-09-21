@@ -148,7 +148,7 @@ export function routeForFile(file: string): string {
  * sweep fails permanently while reporting the pseudo page's own `lang` as a
  * leak. That was a real defect; `basePath` is what closes it.
  *
- * `basePath` is `COMPONENT_ROOT` from `src/locale-router.ts` — `/` or `/<name>/`
+ * `basePath` is `COMPONENT_ROOT` from `src/i18n/component-root.ts` — `/` or `/<name>/`
  * — the same scaffolder-rendered value Astro's `base` and Wrangler's routes use.
  */
 export function isPseudoRoute(file: string, pseudoTag: string, basePath: string): boolean {
