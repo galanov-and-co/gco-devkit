@@ -568,6 +568,37 @@ export async function mutateFrontendTailwindScanProbes(
 }
 
 /**
+ * The exact refusal workerd emits when a Worker entry module carries a named
+ * export that is neither a function nor an `ExportedHandler` (gco-devkit#197).
+ *
+ * Every named export on the entry is registered as an entrypoint, so a plain
+ * constant is a startup error, not a warning. Asserting this sentence — and not
+ * merely "the Worker did not start" — is what stops a busy port, a missing
+ * `dist/` or any other unrelated breakage standing in for the defect.
+ */
+export const WORKER_ENTRY_NON_HANDLER_REFUSAL =
+  "Incorrect type for map entry 'COMPONENT_ROOT': the provided value is not of type 'function or ExportedHandler'";
+
+/**
+ * FE Worker boot ← a named non-handler export put back on the entry module
+ * (gco-devkit#197).
+ *
+ * The fix moved `COMPONENT_ROOT` off `src/locale-router.ts` and into its own
+ * module; this mutation puts a constant of that name back on the entry, which
+ * is the pre-fix shape exactly. A build, `tsc`, `astro preview` and
+ * `quality:local` all stay green on it — only booting the runtime refuses.
+ */
+export async function mutateFrontendWorkerEntryNamedExport(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await appendOrThrow(
+    path.join(projectDir, frontendDir(name), 'src/locale-router.ts'),
+    `\nexport const COMPONENT_ROOT = '/${name}/';\n`,
+  );
+}
+
+/**
  * FE `format:check` ← a mis-indented file. `prettier --check` fails on any file
  * whose formatting differs. We badly-indent an existing source file.
  */
