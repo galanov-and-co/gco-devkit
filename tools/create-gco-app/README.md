@@ -30,6 +30,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--postgres <name>` | Add a Postgres database (repeatable) | `--postgres core` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
+| `--no-seed-wiki` | Do not seed the project section into a `gco-wiki` checkout | |
 
 **Examples**
 
@@ -69,7 +70,8 @@ pnpm scaffold:dev --published
 ```
 
 Generates ignored output in `.scaffolded-dev-app/`. Default components: `frontend:main,worker:api,go:api,d1:main`.
-By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through `pnpm.overrides`.
+By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through the `overrides:`
+block of the generated `pnpm-workspace.yaml`.
 Use `--published` to keep registry-backed dependency behavior for release parity checks.
 
 | Option | Description |
@@ -198,22 +200,25 @@ npx @galanov-and-co/create-gco-app dev use-local-deps --devkit-path ../gco-devki
 npx @galanov-and-co/create-gco-app dev use-published-deps
 ```
 
-`use-local-deps` validates the devkit checkout and writes `pnpm.overrides` entries for `@galanov-and-co/*` packages.
-`use-published-deps` removes those internal overrides while preserving unrelated overrides.
+`use-local-deps` validates the devkit checkout and writes `link:` entries for the `@galanov-and-co/*` packages into the
+`overrides:` block of the consumer's `pnpm-workspace.yaml` — the only place pnpm 11 reads overrides from.
+`use-published-deps` removes those internal overrides while preserving unrelated overrides. It cleans both
+`pnpm-workspace.yaml` and the legacy `pnpm.overrides` block in `package.json`, which projects that ran the command
+before gco-devkit#483 still carry.
 
 **`use-local-deps` options**
 
 | Option | Description | Example |
 |---|---|---|
 | `--devkit-path <path>` | Path to the local `gco-devkit` checkout; required unless `GCO_DEVKIT_PATH` is set | `--devkit-path ../gco-devkit` |
-| `--dry-run` | Print the planned changes without writing `package.json` | |
-| `--force` | Replace existing `@galanov-and-co/*` `pnpm.overrides` entries | |
+| `--dry-run` | Report the packages that would be linked, writing no file | |
+| `--force` | Replace existing `@galanov-and-co/*` overrides | |
 
 **`use-published-deps` options**
 
 | Option | Description |
 |---|---|
-| `--dry-run` | Print the planned changes without writing `package.json` |
+| `--dry-run` | Report what would be removed, writing no file |
 
 After either command, run `pnpm install`.
 

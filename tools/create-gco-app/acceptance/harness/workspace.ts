@@ -212,8 +212,8 @@ export function copyStats(): CopyStats {
  *
  * The path is REALPATH-resolved: on macOS `os.tmpdir()` returns a path under
  * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`).
- * Phase 1's `useLocalDeps` writes `pnpm.overrides` as `link:` paths RELATIVE to
- * the project dir; pnpm later resolves those links against the project's REAL
+ * Phase 1's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
+ * `link:` paths RELATIVE to the project dir; pnpm later resolves those links against the project's REAL
  * path. If the suite root keeps the symlinked form, every `link:` resolves one
  * directory off and the T2 install silently falls back to the published
  * `@galanov-and-co/*` packages instead of THIS checkout — defeating the whole

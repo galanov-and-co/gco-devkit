@@ -20,6 +20,8 @@ COMMANDS
       --postgres <name>      Add Postgres database (repeatable)
       --no-install           Skip pnpm install
       --no-git               Skip git init
+      --no-seed-wiki         Do not seed the project section into a
+                             gco-wiki checkout
 
   add <verb> <arg1> [arg2]
     Add a component, database, schema, or binding to an existing project.

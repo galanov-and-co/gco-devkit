@@ -68,9 +68,9 @@ export interface GeneratedScaffold {
 
 export interface GenerateOptions {
   /**
-   * When true, link the current devkit checkout into the scaffold's
-   * `pnpm.overrides` so T2/T3 installs resolve `@galanov-and-co/*` to THIS
-   * code. Default true — the whole point of the suite (§6.1). Disable only for
+   * When true, link the current devkit checkout into the `overrides:` block of
+   * the scaffold's `pnpm-workspace.yaml` — the only place pnpm 11 reads them —
+   * so T2/T3 installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite (§6.1). Disable only for
    * a deliberate published-deps test.
    */
   linkLocalDeps?: boolean;
@@ -356,20 +356,21 @@ export async function generateViaCli(
     ...componentFlags(scenario),
     '--no-install',
     '--no-git',
+    // The CLI equivalent of the programmatic `seedWiki: false` the other two
+    // entry points pass. It is what actually closes the hole: blanking
+    // `GCO_WIKI_PATH` alone means "unset", and an unset env var is exactly the
+    // case `findWikiCheckout` (`src/scaffold/wiki-seed.ts`) answers with a
+    // workspace WALK-UP — so under a `$TMPDIR` with a `gco-wiki` ancestor the
+    // suite would seed a real corpus. The flag refuses the write outright
+    // (gco-devkit#485's sibling, gco-devkit#227).
+    '--no-seed-wiki',
   ];
 
   const result: CommandResult = await runCommand(TSX_BIN, args, {
     cwd: scenarioDir,
     timeout: 3 * 60_000,
-    // The CLI has no `--no-seed-wiki` flag, so the programmatic
-    // `seedWiki: false` the other two entry points pass is unavailable here.
-    // Blanking `GCO_WIKI_PATH` mirrors `src/cli.e2e.test.ts` — but it is a
-    // PARTIAL guard, not an equivalent: `findWikiCheckout`
-    // (`src/scaffold/wiki-seed.ts`) tries a workspace WALK-UP first and only
-    // then reads the env var, so this closes the env branch alone. Under a
-    // TMPDIR with a `gco-wiki` ancestor the walk-up would still seed the real
-    // corpus. Currently latent — nothing under `acceptance/` calls this — and
-    // closing it properly needs a CLI flag, which is scaffolder surface.
+    // Blanked as well, so the run cannot depend on the developer's environment
+    // either way — `--no-seed-wiki` is the guard, this is belt and braces.
     env: { GCO_WIKI_PATH: '' },
   });
   if (result.exitCode !== 0) {

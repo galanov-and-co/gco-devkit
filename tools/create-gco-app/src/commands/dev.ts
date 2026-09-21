@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import {
   findConsumerRoot,
+  resolveConsumerRoot,
   useLocalDeps,
   usePublishedDeps,
 } from '../dev/deps.js';
@@ -28,7 +29,7 @@ export function registerDev(program: Command): void {
     .option('--force', 'Replace existing @galanov-and-co/* overrides')
     .action(async (opts: UseLocalDepsCliOptions) => {
       try {
-        const consumerRoot = await findConsumerRoot(process.cwd());
+        const consumer = await resolveConsumerRoot(process.cwd());
         const devkitPath = opts.devkitPath ?? process.env['GCO_DEVKIT_PATH'];
 
         if (!devkitPath) {
@@ -38,10 +39,11 @@ export function registerDev(program: Command): void {
         }
 
         const result = await useLocalDeps({
-          consumerRoot,
+          consumerRoot: consumer.root,
           devkitRoot: devkitPath,
           dryRun: opts.dryRun ?? false,
           force: opts.force ?? false,
+          consumerRootSource: consumer.source,
         });
 
         const verb = opts.dryRun ? 'Would link' : 'Linked';

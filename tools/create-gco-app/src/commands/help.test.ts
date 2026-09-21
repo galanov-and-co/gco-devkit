@@ -52,6 +52,9 @@ describe('HELP_TEXT content', () => {
       '--postgres',
       '--no-install',
       '--no-git',
+      // gco-devkit#227 — a flag whose whole purpose is a discoverable refusal
+      // is useless on a surface that does not list it.
+      '--no-seed-wiki',
     ];
     for (const flag of flags) {
       expect(HELP_TEXT).toContain(flag);

@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   discoverDevkitPackages,
   findConsumerRoot,
+  resolveConsumerRoot,
   useLocalDeps,
   usePublishedDeps,
 } from './deps.js';
@@ -69,6 +70,36 @@ describe('dev dependency helpers', () => {
     await writeJson(path.join(nestedDir, 'package.json'), { name: '@worker/api' });
 
     await expect(findConsumerRoot(nestedDir)).resolves.toBe(consumerRoot);
+  });
+
+  it('reports the spec file as the source when it found one', async () => {
+    const consumerRoot = await createConsumerProject();
+
+    await expect(resolveConsumerRoot(consumerRoot)).resolves.toEqual({
+      root: consumerRoot,
+      source: 'spec',
+    });
+  });
+
+  /**
+   * With no `.gco.spec.json` anywhere, the search keeps climbing and answers
+   * with the HIGHEST ancestor holding a `package.json` — which on a developer's
+   * machine can be the home directory. That resolution predates this change;
+   * what is new is that `useLocalDeps` now CREATES `pnpm-workspace.yaml`, so
+   * the fallback could turn such a directory into a pnpm workspace root.
+   */
+  it('falls back to the highest ancestor package.json, and says so', async () => {
+    const parent = await createTempDir();
+    const ancestor = path.join(parent, 'ancestor');
+    const nested = path.join(ancestor, 'nested');
+    await mkdir(nested, { recursive: true });
+    await writeJson(path.join(ancestor, 'package.json'), { name: 'ancestor' });
+    await writeJson(path.join(nested, 'package.json'), { name: 'nested' });
+
+    await expect(resolveConsumerRoot(nested)).resolves.toEqual({
+      root: ancestor,
+      source: 'package-json-fallback',
+    });
   });
 });
 
@@ -179,6 +210,104 @@ describe('useLocalDeps — writes to pnpm-workspace.yaml (gco-devkit#483)', () =
     expect(overrides['@galanov-and-co/workers-logging']).toBe(
       `link:${relativeTo(consumerRoot, devkitRoot, 'packages/workers-logging')}`,
     );
+  });
+
+  /**
+   * The `--force` case that the "replaces internal overrides" test above cannot
+   * reach: an internal entry the devkit does NOT provide. `overrides.set()`
+   * overwrites a name the devkit also carries either way, so only a name the
+   * write loop never touches can show that the REMOVAL loop ran. Without it, a
+   * project keeps a `link:` to a package that has since left the devkit.
+   */
+  it('drops an internal override the devkit no longer provides, under --force', async () => {
+    const consumerRoot = await createConsumerProject({
+      workspace:
+        `${COMMENTED_WORKSPACE}\noverrides:\n` +
+        `  esbuild: '>=0.25.0'\n` +
+        `  '@galanov-and-co/gone-package': 'link:../gco-devkit/packages/gone'\n`,
+    });
+    const devkitRoot = await createFixtureDevkit();
+
+    await useLocalDeps({ consumerRoot, devkitRoot, force: true });
+
+    expect(await readWorkspaceOverrides(consumerRoot)).toEqual({
+      esbuild: '>=0.25.0',
+      '@galanov-and-co/config-typescript': `link:${relativeTo(consumerRoot, devkitRoot, 'configs/typescript')}`,
+      '@galanov-and-co/create-gco-app': `link:${relativeTo(consumerRoot, devkitRoot, 'tools/create-gco-app')}`,
+      '@galanov-and-co/workers-logging': `link:${relativeTo(consumerRoot, devkitRoot, 'packages/workers-logging')}`,
+    });
+  });
+
+  /**
+   * A consumer's workspace file that does not parse is a state the tool must
+   * refuse in, not write over: `parseDocument` returns a document with errors
+   * and an empty-ish tree, so writing it back would DELETE the operator's file
+   * contents. The whole message is asserted, including the path it names.
+   */
+  /**
+   * The blast radius of the fallback above. Creating a workspace file at a root
+   * nothing identified as a gco project is not a link — it declares that
+   * directory a pnpm workspace root, and pnpm then treats everything under it
+   * as workspace members. Refuse, and name what to do instead.
+   */
+  it('refuses to create a workspace file at a root found only by the fallback', async () => {
+    const consumerRoot = await createConsumerProject({ workspace: null });
+    const devkitRoot = await createFixtureDevkit();
+
+    const error = await useLocalDeps({
+      consumerRoot,
+      devkitRoot,
+      consumerRootSource: 'package-json-fallback',
+    }).catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      [
+        `${consumerRoot} has no pnpm-workspace.yaml, and it was found by ` +
+          'climbing to the highest package.json rather than by a .gco.spec.json.',
+        'Creating one there would declare that directory a pnpm workspace root.',
+        'Run this from inside a generated gco project, or create ' +
+          'pnpm-workspace.yaml yourself first.',
+      ].join('\n'),
+    );
+    await expect(
+      readText(consumerRoot, 'pnpm-workspace.yaml'),
+    ).rejects.toThrow(/ENOENT/);
+  });
+
+  it('writes to an existing workspace file even at a fallback root', async () => {
+    const consumerRoot = await createConsumerProject();
+    const devkitRoot = await createFixtureDevkit();
+
+    await useLocalDeps({
+      consumerRoot,
+      devkitRoot,
+      consumerRootSource: 'package-json-fallback',
+    });
+
+    expect(Object.keys(await readWorkspaceOverrides(consumerRoot))).toEqual([
+      '@galanov-and-co/config-typescript',
+      '@galanov-and-co/create-gco-app',
+      '@galanov-and-co/workers-logging',
+    ]);
+  });
+
+  it('refuses on an unparseable workspace file and writes nothing', async () => {
+    const invalid = 'packages:\n  - [unclosed\n';
+    const consumerRoot = await createConsumerProject({ workspace: invalid });
+    const devkitRoot = await createFixtureDevkit();
+
+    const error = await useLocalDeps({ consumerRoot, devkitRoot }).catch(
+      (err: unknown) => err,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      `${path.join(consumerRoot, 'pnpm-workspace.yaml')} is not valid YAML — ` +
+        'Flow sequence in block collection must be sufficiently indented and ' +
+        'end with a ] at line 3, column 1:\n\n  - [unclosed\n\n^\n',
+    );
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(invalid);
   });
 
   it('writes neither file under --dry-run', async () => {
@@ -292,6 +421,25 @@ describe('usePublishedDeps — cleans both locations (gco-devkit#483)', () => {
     expect(result.removed).toEqual([]);
     expect(await readText(consumerRoot, 'package.json')).toBe(before.pkg);
     expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(before.ws);
+  });
+
+  /**
+   * "Wrote nothing" and "rewrote the same bytes" are indistinguishable on a
+   * fixture that `toString()` reproduces exactly — which is every well-formed
+   * file. This fixture ends WITHOUT a trailing newline, a byte the serializer
+   * always adds, so a write that should not have happened changes the file and
+   * the assertion below fails. The `overrides:` map is present and holds a
+   * non-internal entry only: the removal half reaches the map, finds nothing of
+   * its own, and must leave the document alone.
+   */
+  it('does not rewrite the workspace file when it removes nothing from it', async () => {
+    const untouchable = `${COMMENTED_WORKSPACE}\noverrides:\n  esbuild: '>=0.25.0'`;
+    const consumerRoot = await createConsumerProject({ workspace: untouchable });
+
+    const result = await usePublishedDeps({ consumerRoot });
+
+    expect(result.removed).toEqual([]);
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(untouchable);
   });
 
   it('writes neither file under --dry-run', async () => {

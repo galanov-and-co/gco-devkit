@@ -237,6 +237,23 @@ async function assertLefthookGlobsMatch(
 }
 
 /**
+ * Concrete paths at `dir` that a glob's final segment claims, one per extension
+ * it names: `*.{ts,tsx}` yields `<dir>/t1-facet-root-probe.ts` and `.tsx`,
+ * `*.go` yields `<dir>/t1-facet-root-probe.go`. Only the `*` + single brace
+ * group form the scaffolder emits is expanded; anything else yields no probe
+ * and is left to the real-file loop.
+ */
+function facetRootProbes(dir: string, basenamePattern: string): string[] {
+  const match = /^\*\.(?:\{([^{}]+)\}|([A-Za-z0-9]+))$/.exec(basenamePattern);
+  if (!match) return [];
+  const extensions = match[1] !== undefined ? match[1].split(',') : [match[2] ?? ''];
+  return extensions
+    .map((ext) => ext.trim())
+    .filter((ext) => ext.length > 0)
+    .map((ext) => `${dir}/t1-facet-root-probe.${ext}`);
+}
+
+/**
  * Assert every glob-bearing hook covers the files sitting DIRECTLY in the
  * directory the glob itself names — the facet root (gco-devkit#485).
  *
@@ -262,6 +279,15 @@ async function assertLefthookGlobsMatch(
  * A file is a candidate when it lies directly in that directory and its
  * BASENAME matches the glob's final segment — i.e. the hook already declares
  * that file kind is its business.
+ *
+ * REAL FILES ARE NOT ENOUGH. A scaffolded Go component has no `.go` file at its
+ * root (only `cmd/`, `modules/`, `pkg/`), so the real-file loop below is empty
+ * for the Go hook and cannot fail: restoring the doublestar in
+ * `buildGoPrePushHooks` left this whole file green. Every hook is therefore ALSO
+ * checked against a SYNTHETIC path at its own directory root, one per extension
+ * its glob names — a file the scaffold does not ship today but that a developer
+ * adding `server/<name>/doc.go` creates tomorrow, and the exact shape the defect
+ * dropped.
  */
 function assertFacetRootFilesCovered(
   scaffold: GeneratedScaffold,
@@ -270,7 +296,9 @@ function assertFacetRootFilesCovered(
   minFacetRootFiles: number,
 ): void {
   const uncovered: string[] = [];
+  const synthetic: string[] = [];
   let candidates = 0;
+  let probes = 0;
 
   for (const gh of globHooks) {
     const lastSlash = gh.glob.lastIndexOf('/');
@@ -295,7 +323,32 @@ function assertFacetRootFilesCovered(
         );
       }
     }
+
+    // The synthetic probes — one per extension the glob's final segment names.
+    for (const probe of facetRootProbes(dir, basenamePattern)) {
+      probes += 1;
+      if (!gobwasMatch(gh.glob, probe)) {
+        synthetic.push(
+          `${gh.hook}/${gh.command} glob="${gh.glob}" would miss ${probe}`,
+        );
+      }
+    }
   }
+
+  // §6.4 no-op guard for the synthetic half — a glob whose final segment names
+  // no extension contributes no probe, and a scenario where that were true of
+  // every hook would pass the check below having compared nothing.
+  expect(
+    probes,
+    `${scaffold.mode}: no facet-root probe could be derived from any glob`,
+  ).toBeGreaterThanOrEqual(globHooks.length);
+
+  expect(
+    synthetic,
+    `${scaffold.mode}: ${synthetic.length} lefthook glob(s) would skip a file ` +
+      `created directly in the directory they name (gco-devkit#485):\n  ` +
+      synthetic.join('\n  '),
+  ).toEqual([]);
 
   // §6.4 no-op guard — a scaffold with no root-level source of any hook's own
   // file kinds would pass the loop above having compared nothing.

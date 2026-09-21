@@ -36,6 +36,21 @@ export interface UseLocalDepsOptions {
   devkitRoot: string;
   dryRun?: boolean;
   force?: boolean;
+  /**
+   * How `consumerRoot` was decided. `package-json-fallback` means no
+   * `.gco.spec.json` was found and the search settled on the highest ancestor
+   * carrying a `package.json` — a root nothing identified as a gco project.
+   * Defaults to `spec`, so a programmatic caller that knows its root is
+   * unaffected.
+   */
+  consumerRootSource?: ConsumerRootSource;
+}
+
+export type ConsumerRootSource = 'spec' | 'package-json-fallback';
+
+export interface ConsumerRootResolution {
+  root: string;
+  source: ConsumerRootSource;
 }
 
 export interface UsePublishedDepsOptions {
@@ -57,13 +72,28 @@ export interface UsePublishedDepsResult {
 const DEVKIT_PACKAGE_ROOTS = ['configs', 'packages', 'tools'] as const;
 const INTERNAL_SCOPE = '@galanov-and-co/';
 
+/** The consumer root alone, for callers that do not care how it was found. */
 export async function findConsumerRoot(startDir: string): Promise<string> {
+  return (await resolveConsumerRoot(startDir)).root;
+}
+
+/**
+ * The consumer root AND how it was decided. The distinction matters because the
+ * fallback answers with a directory nothing identified as a gco project — it is
+ * simply the highest ancestor with a `package.json`, which on a developer's
+ * machine can be the home directory. Writing an override into a file that is
+ * already there is one thing; CREATING `pnpm-workspace.yaml` there declares that
+ * directory a pnpm workspace root, so `useLocalDeps` refuses that combination.
+ */
+export async function resolveConsumerRoot(
+  startDir: string,
+): Promise<ConsumerRootResolution> {
   let current = path.resolve(startDir);
   let highestPackageRoot: string | undefined;
 
   while (true) {
     if (await pathExists(path.join(current, SPEC_FILENAME))) {
-      return current;
+      return { root: current, source: 'spec' };
     }
 
     if (await pathExists(path.join(current, 'package.json'))) {
@@ -78,7 +108,7 @@ export async function findConsumerRoot(startDir: string): Promise<string> {
   }
 
   if (highestPackageRoot) {
-    return highestPackageRoot;
+    return { root: highestPackageRoot, source: 'package-json-fallback' };
   }
 
   throw new Error('Could not find a consumer package.json from the current directory.');
@@ -89,12 +119,27 @@ export async function useLocalDeps({
   devkitRoot,
   dryRun = false,
   force = false,
+  consumerRootSource = 'spec',
 }: UseLocalDepsOptions): Promise<UseLocalDepsResult> {
   const resolvedConsumerRoot = path.resolve(consumerRoot);
   const resolvedDevkitRoot = path.resolve(devkitRoot);
   const packages = await discoverDevkitPackages(resolvedDevkitRoot);
 
   const workspacePath = path.join(resolvedConsumerRoot, WORKSPACE_FILENAME);
+  if (
+    consumerRootSource === 'package-json-fallback' &&
+    !(await pathExists(workspacePath))
+  ) {
+    throw new Error(
+      [
+        `${resolvedConsumerRoot} has no ${WORKSPACE_FILENAME}, and it was found by ` +
+          `climbing to the highest package.json rather than by a ${SPEC_FILENAME}.`,
+        `Creating one there would declare that directory a pnpm workspace root.`,
+        'Run this from inside a generated gco project, or create ' +
+          `${WORKSPACE_FILENAME} yourself first.`,
+      ].join('\n'),
+    );
+  }
   const doc = await readWorkspaceDocument(workspacePath);
   const overrides = ensureOverridesMap(doc);
   const existingInternal = overrideKeys(overrides).filter(isInternalPackageName);
