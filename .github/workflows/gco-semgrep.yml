@@ -223,13 +223,34 @@ jobs:
 
       - name: Gate on scan result
         if: always()
+        env:
+          # Through the environment, never interpolated into the body: that is what lets
+          # `devkit-scan-gate-outcomes.unit.test.ts` execute this script verbatim, so the
+          # text under test is the text that runs.
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         run: |
           # Re-assert the outcome of `scan:semgrep` after the presentation steps.
           # The script already gates on ERROR-level findings; this surfaces that as the
           # job's final status (the scan step itself ran with continue-on-error).
-          if [ "${{ steps.scan.outcome }}" != "success" ]; then
-            echo "Semgrep scan reported high severity (ERROR-level) findings."
-            echo "Please review and fix these issues before merging."
-            exit 1
-          fi
-          echo "No high severity security issues found."
+          # Branch on the outcome instead of collapsing every non-success into one cause:
+          # `skipped` means the step body never executed at all — a job-level failure
+          # before it, such as the fleet runner's job-started admission hook refusing the
+          # job — and a step that never ran cannot have reported a finding.
+          case "$SCAN_OUTCOME" in
+            success)
+              echo "No high severity security issues found."
+              ;;
+            failure)
+              echo "::error::Semgrep scan step failed. Either the scan reported high severity (ERROR-level) findings, or the scan could not run. See the Job Summary for which."
+              echo "If it reported findings: review and fix them before merging."
+              exit 1
+              ;;
+            skipped | cancelled)
+              echo "::error::Semgrep scan did not run (scan step outcome: '$SCAN_OUTCOME'). No finding of any severity was measured. Look at why the job stopped before the scan."
+              exit 1
+              ;;
+            *)
+              echo "::error::Semgrep scan step outcome was not recognised: '$SCAN_OUTCOME'. The scan result is unknown, so this gate fails closed."
+              exit 1
+              ;;
+          esac

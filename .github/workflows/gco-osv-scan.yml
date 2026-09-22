@@ -93,17 +93,31 @@ jobs:
 
       - name: Create Job Summary
         if: always()
+        env:
+          # Through the environment, never interpolated into the body: that is what lets
+          # `devkit-scan-gate-outcomes.unit.test.ts` execute this script verbatim, so the
+          # text under test is the text that runs.
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         run: |
           {
             echo "## OSV Dependency Scan — vulnerabilities and licences"
             echo ""
-            if [ "${{ steps.scan.outcome }}" = "success" ]; then
-              echo "No known vulnerabilities and no licence-allowlist violations."
-            else
-              echo "Findings reported — review the scan output below. This covers both"
-              echo "known vulnerabilities and licence-allowlist violations; either one"
-              echo "fails the scan on its own, so check which table is populated."
-            fi
+            case "$SCAN_OUTCOME" in
+              success)
+                echo "No known vulnerabilities and no licence-allowlist violations."
+                ;;
+              failure)
+                echo "The scan step failed. Either findings were reported — known vulnerabilities,"
+                echo "licence-allowlist violations, or both; either one fails the scan on its own, so"
+                echo "check which table is populated below — or the scan could not run."
+                ;;
+              skipped | cancelled)
+                echo "The scan did not run (scan step outcome: '$SCAN_OUTCOME'). Nothing below was measured."
+                ;;
+              *)
+                echo "The scan step outcome was not recognised: '$SCAN_OUTCOME'. The scan result is unknown."
+                ;;
+            esac
             echo ""
             echo '```'
             if [ -f "osv-scan.log" ]; then
@@ -116,13 +130,31 @@ jobs:
 
       - name: Gate on scan result
         if: always()
+        env:
+          # See the summary step above for why the outcome arrives through the
+          # environment rather than as an inline expression.
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         run: |
-          # Re-assert the outcome of `scan:osv` after the summary step.
-          if [ "${{ steps.scan.outcome }}" != "success" ]; then
-            echo "OSV scan reported findings — known vulnerabilities, licence-allowlist"
-            echo "violations, or both. See the Job Summary for which."
-            echo "Remediate a vulnerability, or record a licence decision as a"
-            echo "[[PackageOverrides]] entry in osv-scanner.toml with a reason."
-            exit 1
-          fi
-          echo "No known vulnerabilities and no licence-allowlist violations."
+          # Re-assert the outcome of `scan:osv` after the summary step. Branch on the
+          # outcome instead of collapsing every non-success into one cause: `skipped`
+          # means the step body never executed at all — a job-level failure before it,
+          # such as the fleet runner's job-started admission hook refusing the job — and
+          # a step that never ran cannot have reported a finding.
+          case "$SCAN_OUTCOME" in
+            success)
+              echo "No known vulnerabilities and no licence-allowlist violations."
+              ;;
+            failure)
+              echo "::error::OSV scan step failed. Either the scan reported findings — known vulnerabilities, licence-allowlist violations, or both — or the scan could not run. See the Job Summary for which."
+              echo "If it reported findings: remediate a vulnerability, or record a licence decision as a [[PackageOverrides]] entry in osv-scanner.toml with a reason."
+              exit 1
+              ;;
+            skipped | cancelled)
+              echo "::error::OSV scan did not run (scan step outcome: '$SCAN_OUTCOME'). No vulnerability and no licence violation was measured. Look at why the job stopped before the scan, not at osv-scanner.toml."
+              exit 1
+              ;;
+            *)
+              echo "::error::OSV scan step outcome was not recognised: '$SCAN_OUTCOME'. The scan result is unknown, so this gate fails closed."
+              exit 1
+              ;;
+          esac
