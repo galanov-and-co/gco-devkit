@@ -81,6 +81,38 @@ describe('mutateStaleOverride', () => {
     });
   });
 
+  it('merges into an existing overrides mapping instead of adding a second key', async () => {
+    // THE ACCEPTANCE FIXTURE IS ALWAYS THIS SHAPE. `useLocalDeps` writes one
+    // `link:` override per first-party package into every generated scaffold,
+    // so the mutation never meets a file without an `overrides` key. Appending
+    // produced a duplicate key, pnpm refused the workspace with
+    // `[ERROR] duplicated mapping key`, and the check under test never ran —
+    // while the row's bare `.not.toBe(0)` read pnpm's parse failure as a catch.
+    const dir = await makeProject({ workspace: true });
+    const wsPath = path.join(dir, 'pnpm-workspace.yaml');
+    await writeFile(
+      wsPath,
+      "packages:\n  - 'apps/*'\noverrides:\n  '@galanov-and-co/issues': link:../issues\n",
+      'utf-8',
+    );
+
+    await mutateStaleOverride(dir);
+
+    const text = await readFile(wsPath, 'utf-8');
+    // The parse is the point: a duplicated key is a YAML error, and `parse`
+    // raises it rather than silently keeping one of the two mappings.
+    expect(parse(text)).toEqual({
+      packages: ['apps/*'],
+      overrides: {
+        '@galanov-and-co/issues': 'link:../issues',
+        [STALE_OVERRIDE_NAME]: STALE_OVERRIDE_VERSION,
+      },
+    });
+    // And say so directly, so a future serialiser change cannot make the
+    // assertion above pass on a file pnpm would still reject.
+    expect(text.match(/^overrides:/gm)).toHaveLength(1);
+  });
+
   it('refuses when the project carries no pnpm-workspace.yaml', async () => {
     const dir = await makeProject({ workspace: false });
 

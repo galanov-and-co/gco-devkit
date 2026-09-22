@@ -25,6 +25,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { parseDocument } from 'yaml';
 import {
   buildBudgetBreachingMarkup,
   buildIslandPayloadModule,
@@ -126,6 +127,15 @@ export const STALE_OVERRIDE_VERSION = '99.99.99';
  *
  * Refuses rather than skips when the file is absent: a silent skip hands the
  * row an unmutated copy, which is the same vacuous pass one level up.
+ *
+ * MERGED THROUGH A YAML DOCUMENT, NOT APPENDED. Appending
+ * `\noverrides:\n  name: version\n` is what this used to do, and it is only
+ * correct on a file with no `overrides` key. The acceptance fixture always has
+ * one — `useLocalDeps` writes a `link:` override per first-party package — so
+ * the append produced a SECOND `overrides:` key and pnpm refused the workspace
+ * outright: `[ERROR] duplicated mapping key (288:1)`. The check under test
+ * never ran, and the old row's bare `.not.toBe(0)` counted pnpm's parse failure
+ * as the check catching the injected defect.
  */
 export async function mutateStaleOverride(projectDir: string): Promise<void> {
   const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
@@ -135,12 +145,15 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
         'unmutated and the row would grade a healthy scaffold.',
     );
   }
-  const ws = await readFile(wsPath, 'utf-8');
-  await writeFile(
-    wsPath,
-    `${ws.endsWith('\n') ? ws : ws + '\n'}\noverrides:\n  ${STALE_OVERRIDE_NAME}: ${STALE_OVERRIDE_VERSION}\n`,
-    'utf-8',
-  );
+  const doc = parseDocument(await readFile(wsPath, 'utf-8'));
+  if (doc.errors.length > 0) {
+    throw new Error(
+      `mutateStaleOverride: ${wsPath} does not parse as YAML, so the mutation cannot be ` +
+        `merged into it: ${doc.errors.map((e) => e.message).join('; ')}`,
+    );
+  }
+  doc.setIn(['overrides', STALE_OVERRIDE_NAME], STALE_OVERRIDE_VERSION);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
 /** The cooldown the template ships: 7 days, in minutes. */

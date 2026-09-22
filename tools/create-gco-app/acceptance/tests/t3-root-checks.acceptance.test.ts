@@ -211,28 +211,47 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
           `${result.output.slice(-2000)}`,
       ).not.toBe(2);
 
-      // MEASURED 2026-09-22 against a full-fat `--published` scaffold: a fresh
-      // scaffold exits 1, and every removable verdict is in the
-      // `peerDependencyRules.allowedVersions` half — five allowances the
-      // template ships that suppress nothing (`eslint-plugin-import>eslint`,
-      // `-jsx-a11y>eslint`, `-react>eslint`, `openapi-typescript>typescript`,
-      // `react-native-css-interop>tailwindcss`). That is a template-content
-      // question, tracked separately, so the exit code alone is tolerated —
-      // but ONLY for that half. The `overrides` half of a freshly scaffolded
-      // project must be clean, because the scaffolder emits no `overrides` key
-      // at all; anything reported under that header is the scaffolder emitting
-      // a suppression that suppresses nothing, and it fails the row.
+      // EVERY GRADED OVERRIDE MUST BE THE HARNESS'S OWN, AND NOTHING ELSE.
+      //
+      // MEASURED 2026-09-22 against a full-fat `--published` scaffold: the
+      // scaffolder emits NO `overrides` key at all, and a fresh project exits 1
+      // purely on the `peerDependencyRules.allowedVersions` half — five
+      // allowances the template ships that suppress nothing
+      // (`eslint-plugin-import>eslint`, `-jsx-a11y>eslint`, `-react>eslint`,
+      // `openapi-typescript>typescript`, `react-native-css-interop>tailwindcss`).
+      // That is a template-content question tracked separately, so the exit
+      // code alone is tolerated — but ONLY for that half.
+      //
+      // The scaffold as BUILT is not the scaffold as SHIPPED here: `useLocalDeps`
+      // writes one `link:` override per first-party package into every generated
+      // fixture, which the checker reports as SKIPPED (a `link:` specifier has no
+      // floor to compare against). Those lines are the harness's, so the row
+      // names them and fails on anything else — which is the scaffolder emitting
+      // a suppression that suppresses nothing.
       //
       // This replaces a blanket `console.warn` on any non-zero exit, which
       // tolerated the whole failure surface — including a stale override — on
-      // the strength of a note about CVE-floor overrides the template no
-      // longer emits.
+      // the strength of a note about CVE-floor overrides the template had
+      // stopped emitting.
+      const gradedOverrides = overridesSectionVerdicts(result.output).filter(
+        (line) => !line.startsWith('SKIPPED —') && !line.startsWith('every entry has'),
+      );
+      // Non-vacuity of the filter: the section really did hold the harness's
+      // link overrides, so an empty result below is the template being clean
+      // and not the reader having missed the section entirely.
       expect(
-        overridesSectionVerdicts(result.output),
-        `a freshly scaffolded project reported a verdict under ` +
-          `\`pnpm-workspace.yaml → overrides\`; the template emits no overrides key, so ` +
-          `this is the scaffolder shipping a suppression that suppresses nothing:\n` +
+        overridesSectionVerdicts(result.output).filter((line) =>
+          line.startsWith('@galanov-and-co/'),
+        ).length,
+        `the overrides section held no first-party link override — \`useLocalDeps\` no ` +
+          `longer writes them, so this row is reading the wrong thing:\n` +
           result.output.slice(-2000),
+      ).toBeGreaterThan(0);
+      expect(
+        gradedOverrides.filter((line) => !line.startsWith('@galanov-and-co/')),
+        `a freshly scaffolded project reported an override the scaffolder emitted; the ` +
+          `template emits no overrides key, so this is a suppression that suppresses ` +
+          `nothing:\n${result.output.slice(-2000)}`,
       ).toEqual([]);
     },
     6 * 60_000,
@@ -264,11 +283,18 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         `deps:overrides:check must report the injected override at exit 1 ` +
           `(2 = could not run, and grades nothing):\n${result.output.slice(-2000)}`,
       ).toBe(1);
-      // Pin the finding, so an unrelated staleness elsewhere in the file — the
-      // allowedVersions half legitimately reports some — cannot stand in for
-      // the entry this row injected.
+      // Pin the finding, so nothing else can stand in for the entry this row
+      // injected — not the allowedVersions half, which legitimately reports
+      // staleness of its own, and not the harness's first-party `link:`
+      // overrides, which the checker lists as SKIPPED in the same section.
+      // Everything in that section that is neither is exactly the mutation.
       expect(
-        overridesSectionVerdicts(result.output),
+        overridesSectionVerdicts(result.output).filter(
+          (line) =>
+            !line.startsWith('@galanov-and-co/') &&
+            !line.startsWith('SKIPPED —') &&
+            !line.startsWith('every entry has'),
+        ),
         `the injected override was not the thing reported under ` +
           `\`pnpm-workspace.yaml → overrides\`:\n${result.output.slice(-2000)}`,
       ).toEqual([

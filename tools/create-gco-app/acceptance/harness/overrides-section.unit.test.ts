@@ -52,6 +52,39 @@ describe('overridesSectionVerdicts', () => {
     ]);
   });
 
+  it('keeps link: overrides and the injected entry apart, in order', async () => {
+    // THE SHAPE THE ACCEPTANCE FIXTURE ACTUALLY HAS. `useLocalDeps` writes a
+    // `link:` override per first-party package into every generated scaffold,
+    // and the checker lists those in the same section as SKIPPED. The T3 rows
+    // filter on exactly these prefixes, so the reader has to keep the two
+    // kinds of line distinguishable — captured from a real run against a
+    // `--published` scaffold carrying both, 2026-09-22.
+    const output = await fixture('check-stale-overrides-3.0.0-linked-and-mutated.txt');
+    const section = overridesSectionVerdicts(output);
+
+    expect(section).toEqual([
+      '@galanov-and-co/issues (link:../../../packages/issues)',
+      'SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against',
+      '@galanov-and-co/workers-logging (link:../../../packages/workers-logging)',
+      'SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against',
+      'this-package-is-not-a-real-dependency (99.99.99)',
+      'NOT USED — no dependency resolves this-package-is-not-a-real-dependency — the override reaches nothing',
+    ]);
+
+    // And the filter the rows apply leaves exactly the injected entry.
+    expect(
+      section.filter(
+        (line) =>
+          !line.startsWith('@galanov-and-co/') &&
+          !line.startsWith('SKIPPED —') &&
+          !line.startsWith('every entry has'),
+      ),
+    ).toEqual([
+      'this-package-is-not-a-real-dependency (99.99.99)',
+      'NOT USED — no dependency resolves this-package-is-not-a-real-dependency — the override reaches nothing',
+    ]);
+  });
+
   it('returns nothing when the section is absent entirely', () => {
     expect(overridesSectionVerdicts('some other tool said something\n')).toEqual([]);
   });
