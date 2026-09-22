@@ -1,0 +1,33 @@
+Scope: all 7 workspace projects
+Already up to date
+Done in 2.3s using pnpm v11.1.2
+$ pnpm exec check-stale-overrides
+
+Suppression Staleness Check
+===========================
+
+pnpm-workspace.yaml → overrides
+-------------------------------
+  no `overrides` key in the file — there is no override to go stale
+
+pnpm-workspace.yaml → peerDependencyRules.allowedVersions
+---------------------------------------------------------
+  eslint-plugin-import>eslint (10)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  eslint-plugin-jsx-a11y>eslint (10)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  eslint-plugin-react>eslint (10)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  openapi-typescript>typescript (6)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  react-native-css-interop>tailwindcss (4)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+
+Renovate → packageRules[].allowedVersions
+-----------------------------------------
+  Reported only — `--apply` never rewrites a Renovate cap. Each one is hand-authored policy whose retirement touches the assertion and the how-to step it is paired with.
+  renovate.json packageRules[0] @inlang/paraglide-js (<2.24.0)
+    NEEDED — @inlang/paraglide-js has published 2.25.4; the cap holds it at 2.23.2
+
+Summary: 5 stale, 0 not used, 1 needed, 0 skipped, 0 error
+[ELIFECYCLE] Command failed with exit code 1.

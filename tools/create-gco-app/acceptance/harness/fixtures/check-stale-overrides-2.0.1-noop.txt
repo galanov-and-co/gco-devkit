@@ -1,0 +1,2 @@
+$ pnpm exec check-stale-overrides
+No overrides found in package.json.
