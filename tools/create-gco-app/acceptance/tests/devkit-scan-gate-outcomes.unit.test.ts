@@ -88,10 +88,22 @@ const readStep = async (workflow: string, stepName: string): Promise<GateStep> =
   return { env: step.env ?? {}, run: step.run };
 };
 
-/** The result of executing a `run:` body the way GitHub would. */
+/**
+ * The result of executing a `run:` body the way GitHub would.
+ *
+ * BOTH STREAMS, because the job log is both. A step's stderr lands in the log beside its
+ * stdout, indistinguishable to the reader the message is written for — and `::error::`
+ * annotations are honoured on either. Asserting stdout alone leaves a whole stream
+ * unguarded: a false `OSV scan reported findings` echoed to stderr in the `skipped` arm
+ * reads exactly like the defect this file exists to close, and survived a mutation of
+ * that arm. `stderr` is therefore pinned to `''` on every gate row, and `stdout` to `''`
+ * on every Job Summary row (that step's output belongs in `$GITHUB_STEP_SUMMARY`, not in
+ * the log).
+ */
 interface RunResult {
   readonly code: number;
   readonly stdout: string;
+  readonly stderr: string;
 }
 
 let scratch: string;
@@ -117,14 +129,14 @@ const runBody = async (body: string, env: Record<string, string>): Promise<RunRe
   const script = path.join(scratch, `body-${Math.random().toString(36).slice(2)}.sh`);
   await writeFile(script, body, 'utf8');
   try {
-    const { stdout } = await execFileAsync('bash', ['--noprofile', '--norc', '-e', script], {
+    const { stdout, stderr } = await execFileAsync('bash', ['--noprofile', '--norc', '-e', script], {
       cwd: scratch,
       env: { PATH: process.env['PATH'] ?? '', ...env },
     });
-    return { code: 0, stdout };
+    return { code: 0, stdout, stderr };
   } catch (error) {
-    const failure = error as { code?: number; stdout?: string };
-    return { code: failure.code ?? -1, stdout: failure.stdout ?? '' };
+    const failure = error as { code?: number; stdout?: string; stderr?: string };
+    return { code: failure.code ?? -1, stdout: failure.stdout ?? '', stderr: failure.stderr ?? '' };
   }
 };
 
@@ -275,6 +287,7 @@ describe.each(gates)('$workflow — Gate on scan result', ({ workflow, rows }) =
     const step = await readStep(workflow, 'Gate on scan result');
     const result = await runBody(step.run, { SCAN_OUTCOME: row.outcome });
     expect(result.stdout).toBe(row.stdout);
+    expect(result.stderr).toBe('');
     expect(result.code).toBe(row.code);
   });
 });
@@ -308,6 +321,13 @@ describe('gco-osv-scan.yml — Create Job Summary', () => {
       body:
         "The scan did not run (scan step outcome: 'cancelled'). Nothing below was measured.\n",
     },
+    // Both spellings of the unrecognised cell, matching the gate rows above: `''` is what
+    // an interpolation of a renamed step id yields, `neutral` stands for a value GitHub
+    // might add later.
+    {
+      outcome: '',
+      body: "The scan step outcome was not recognised: ''. The scan result is unknown.\n",
+    },
     {
       outcome: 'neutral',
       body:
@@ -329,6 +349,11 @@ describe('gco-osv-scan.yml — Create Job Summary', () => {
       GITHUB_STEP_SUMMARY: summaryFile,
     });
     expect(result.code).toBe(0);
+    // The whole point of this step is that it writes to the summary FILE. Anything it
+    // puts in the job log instead is a claim nobody asked it to make — the old
+    // "Findings reported" sentence on stdout survived a mutation here.
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('');
     expect(await readFile(summaryFile, 'utf8')).toBe(heading + body + fence);
   });
 });
