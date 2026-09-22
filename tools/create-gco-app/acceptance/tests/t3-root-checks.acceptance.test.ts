@@ -8,7 +8,11 @@
  *                             entry it graded. Negative: a re-added `@expo/*`
  *                             exemption, asserted at EXIT 1 specifically — the
  *                             guard reserves 2 for "could not run".
- *  - `deps:overrides:check` — runs; exit 0. Negative: a stale `pnpm.overrides`.
+ *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
+ *                             it read; never exit 2; the overrides half of a
+ *                             fresh scaffold is empty. Negative: an override in
+ *                             `pnpm-workspace.yaml` that reaches nothing,
+ *                             asserted at EXIT 1 with its verdict pinned.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
@@ -54,6 +58,7 @@ import {
   loadSharedScaffolds,
   mutations,
   negativeCheck,
+  overridesSectionVerdicts,
   parseLicenseViolations,
   requireTier,
   runCommand,
@@ -182,25 +187,72 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         cwd: scaffold.projectDir,
         timeout: 4 * 60_000,
       });
-      // §6.4 — the check must have actually inspected overrides, not no-op'd.
+      // §6.4 NON-VACUITY — and the old form of it is why gco-devkit#501 shipped.
+      // It was `/override/i.test(result.output)`, which the no-op message of
+      // `check-stale-overrides@2` — `No overrides found in package.json.` —
+      // satisfies by itself. The scaffolder's catalog pinned that major for
+      // months; pnpm 11 ignores `pnpm.overrides` in package.json, so every
+      // scaffolded project ran a green check that had inspected nothing, and
+      // this row could not tell. Assert the checker NAMED THE SOURCE IT READ
+      // instead: the 2.x no-op message does not contain this header, and no
+      // wording that reads package.json can produce it.
       expect(
-        /override/i.test(result.output),
-        `deps:overrides:check produced no overrides output — possible no-op`,
-      ).toBe(true);
-      // NOTE (discovered): on a fresh scaffold `check-stale-overrides` flags
-      // the scaffolded version-FLOOR overrides (`esbuild`/`uuid`/`yaml`, kept
-      // as CVE floors) as "stale — resolved without override". That is the
-      // tool valuing "currently redundant" over "deliberate floor"; the
-      // overrides are intentional, so a non-zero exit here is surfaced as a
-      // warning, not a hard failure. The Phase-3 negative below — a genuinely
-      // bogus injected override — is the real guarantee.
-      if (result.exitCode !== 0) {
-        console.warn(
-          `[T3 NOTE] deps:overrides:check is non-zero on a fresh scaffold — ` +
-            `\`check-stale-overrides\` flags the scaffolded CVE-floor ` +
-            `overrides. Output tail:\n` + result.output.slice(-800),
-        );
-      }
+        result.output,
+        `deps:overrides:check never named pnpm-workspace.yaml — it inspected nothing ` +
+          `(the gco-devkit#501 shape):\n${result.output.slice(-2000)}`,
+      ).toContain('pnpm-workspace.yaml → overrides');
+
+      // THE EXIT CODE IS THREE-WAY (0 clean / 1 removable / 2 could-not-run).
+      // 2 is a hard failure here: a fresh scaffold the checker cannot read is
+      // exactly the state this row exists to deny.
+      expect(
+        result.exitCode,
+        `deps:overrides:check COULD NOT RUN against a fresh scaffold:\n` +
+          `${result.output.slice(-2000)}`,
+      ).not.toBe(2);
+
+      // EVERY GRADED OVERRIDE MUST BE THE HARNESS'S OWN, AND NOTHING ELSE.
+      //
+      // MEASURED 2026-09-22 against a full-fat `--published` scaffold: the
+      // scaffolder emits NO `overrides` key at all, and a fresh project exits 1
+      // purely on the `peerDependencyRules.allowedVersions` half — five
+      // allowances the template ships that suppress nothing
+      // (`eslint-plugin-import>eslint`, `-jsx-a11y>eslint`, `-react>eslint`,
+      // `openapi-typescript>typescript`, `react-native-css-interop>tailwindcss`).
+      // That is a template-content question tracked separately, so the exit
+      // code alone is tolerated — but ONLY for that half.
+      //
+      // The scaffold as BUILT is not the scaffold as SHIPPED here: `useLocalDeps`
+      // writes one `link:` override per first-party package into every generated
+      // fixture, which the checker reports as SKIPPED (a `link:` specifier has no
+      // floor to compare against). Those lines are the harness's, so the row
+      // names them and fails on anything else — which is the scaffolder emitting
+      // a suppression that suppresses nothing.
+      //
+      // This replaces a blanket `console.warn` on any non-zero exit, which
+      // tolerated the whole failure surface — including a stale override — on
+      // the strength of a note about CVE-floor overrides the template had
+      // stopped emitting.
+      const gradedOverrides = overridesSectionVerdicts(result.output).filter(
+        (line) => !line.startsWith('SKIPPED —') && !line.startsWith('every entry has'),
+      );
+      // Non-vacuity of the filter: the section really did hold the harness's
+      // link overrides, so an empty result below is the template being clean
+      // and not the reader having missed the section entirely.
+      expect(
+        overridesSectionVerdicts(result.output).filter((line) =>
+          line.startsWith('@galanov-and-co/'),
+        ).length,
+        `the overrides section held no first-party link override — \`useLocalDeps\` no ` +
+          `longer writes them, so this row is reading the wrong thing:\n` +
+          result.output.slice(-2000),
+      ).toBeGreaterThan(0);
+      expect(
+        gradedOverrides.filter((line) => !line.startsWith('@galanov-and-co/')),
+        `a freshly scaffolded project reported an override the scaffolder emitted; the ` +
+          `template emits no overrides key, so this is a suppression that suppresses ` +
+          `nothing:\n${result.output.slice(-2000)}`,
+      ).toEqual([]);
     },
     6 * 60_000,
   );
@@ -219,11 +271,36 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         },
         { label: 'deps-overrides-neg', excludeNodeModules: false },
       );
+      // EXACT CODE, NOT `not.toBe(0)`. The check has a three-way contract and
+      // reserves 2 for "could not run", so a bare non-zero is satisfied by a
+      // checker that never graded the mutation — which is precisely what the
+      // old mutation produced once the pin reached 3.x, because it also wrote
+      // `pnpm.overrides` into package.json and the checker reports that block
+      // as an error (measured: exit 2). 1 is the staleness verdict, and it is
+      // the only code that says the injected defect was seen.
       expect(
         result.exitCode,
-        `deps:overrides:check must FAIL on a stale pnpm.overrides entry:\n` +
-          result.output.slice(-1500),
-      ).not.toBe(0);
+        `deps:overrides:check must report the injected override at exit 1 ` +
+          `(2 = could not run, and grades nothing):\n${result.output.slice(-2000)}`,
+      ).toBe(1);
+      // Pin the finding, so nothing else can stand in for the entry this row
+      // injected — not the allowedVersions half, which legitimately reports
+      // staleness of its own, and not the harness's first-party `link:`
+      // overrides, which the checker lists as SKIPPED in the same section.
+      // Everything in that section that is neither is exactly the mutation.
+      expect(
+        overridesSectionVerdicts(result.output).filter(
+          (line) =>
+            !line.startsWith('@galanov-and-co/') &&
+            !line.startsWith('SKIPPED —') &&
+            !line.startsWith('every entry has'),
+        ),
+        `the injected override was not the thing reported under ` +
+          `\`pnpm-workspace.yaml → overrides\`:\n${result.output.slice(-2000)}`,
+      ).toEqual([
+        `${mutations.STALE_OVERRIDE_NAME} (${mutations.STALE_OVERRIDE_VERSION})`,
+        `NOT USED — no dependency resolves ${mutations.STALE_OVERRIDE_NAME} — the override reaches nothing`,
+      ]);
     },
     8 * 60_000,
   );

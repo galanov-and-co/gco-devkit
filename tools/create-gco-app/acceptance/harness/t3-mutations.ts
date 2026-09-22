@@ -25,6 +25,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { parseDocument } from 'yaml';
 import {
   buildBudgetBreachingMarkup,
   buildIslandPayloadModule,
@@ -100,32 +101,59 @@ async function defaultLocalePageFile(
 
 // ─── root checks ─────────────────────────────────────────────────────────────
 
+/** The bogus override the Phase-3 negative injects: a name nothing depends on. */
+export const STALE_OVERRIDE_NAME = 'this-package-is-not-a-real-dependency';
+/** Its version. Arbitrary — the point is that no dependency resolves the name. */
+export const STALE_OVERRIDE_VERSION = '99.99.99';
+
 /**
- * `deps:overrides:check` ← a stale `pnpm.overrides` entry. `check-stale-overrides`
- * flags an override for a package that no dependency actually needs. We inject a
- * bogus override for a package name nothing depends on, in BOTH the root
- * `package.json` `pnpm.overrides` and `pnpm-workspace.yaml` `overrides:` (pnpm 11
- * reads the workspace one).
+ * `deps:overrides:check` ← an override that reaches nothing, in the one file
+ * pnpm 11 actually reads.
+ *
+ * `pnpm-workspace.yaml` `overrides:` ONLY. This used to write the root
+ * `package.json`'s `pnpm.overrides` as well, on the reasoning that covering both
+ * locations could only help. Under `check-stale-overrides@3` it does the
+ * opposite: that block is itself an error the checker reports —
+ *
+ *   package.json carries `pnpm.overrides` — pnpm 11 reads dependency-resolution
+ *   settings from pnpm-workspace.yaml ONLY and ignores this block, so it
+ *   suppresses nothing while reading as active mitigation.
+ *
+ * — and a run with errors exits **2**, "could not do its job", never reaching
+ * the staleness verdict the row exists to provoke. The row's old bare
+ * `.not.toBe(0)` was satisfied by that 2, so it graded a check that never ran
+ * (gco-devkit#501). Writing only the workspace half keeps the exit code the
+ * row pins (1) a statement about the injected defect.
+ *
+ * Refuses rather than skips when the file is absent: a silent skip hands the
+ * row an unmutated copy, which is the same vacuous pass one level up.
+ *
+ * MERGED THROUGH A YAML DOCUMENT, NOT APPENDED. Appending
+ * `\noverrides:\n  name: version\n` is what this used to do, and it is only
+ * correct on a file with no `overrides` key. The acceptance fixture always has
+ * one — `useLocalDeps` writes a `link:` override per first-party package — so
+ * the append produced a SECOND `overrides:` key and pnpm refused the workspace
+ * outright: `[ERROR] duplicated mapping key (288:1)`. The check under test
+ * never ran, and the old row's bare `.not.toBe(0)` counted pnpm's parse failure
+ * as the check catching the injected defect.
  */
 export async function mutateStaleOverride(projectDir: string): Promise<void> {
-  const pkgPath = path.join(projectDir, 'package.json');
-  await patchFile(pkgPath, (content) => {
-    const pkg = JSON.parse(content) as Record<string, unknown>;
-    const pnpm = (pkg['pnpm'] ??= {}) as Record<string, unknown>;
-    const overrides = (pnpm['overrides'] ??= {}) as Record<string, string>;
-    overrides['this-package-is-not-a-real-dependency'] = '99.99.99';
-    return JSON.stringify(pkg, null, 2) + '\n';
-  });
   const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  if (await isFile(wsPath)) {
-    const ws = await readFile(wsPath, 'utf-8');
-    await writeFile(
-      wsPath,
-      ws +
-        '\noverrides:\n  this-package-is-not-a-real-dependency: 99.99.99\n',
-      'utf-8',
+  if (!(await isFile(wsPath))) {
+    throw new Error(
+      `mutateStaleOverride: ${wsPath} does not exist, so the mutation would leave the copy ` +
+        'unmutated and the row would grade a healthy scaffold.',
     );
   }
+  const doc = parseDocument(await readFile(wsPath, 'utf-8'));
+  if (doc.errors.length > 0) {
+    throw new Error(
+      `mutateStaleOverride: ${wsPath} does not parse as YAML, so the mutation cannot be ` +
+        `merged into it: ${doc.errors.map((e) => e.message).join('; ')}`,
+    );
+  }
+  doc.setIn(['overrides', STALE_OVERRIDE_NAME], STALE_OVERRIDE_VERSION);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
 /** The cooldown the template ships: 7 days, in minutes. */

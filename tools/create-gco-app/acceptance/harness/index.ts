@@ -220,6 +220,7 @@ export {
   countSemgrepScanned,
   countGitleaksCommitsScanned,
   withoutCommandEcho,
+  overridesSectionVerdicts,
   countFilesRecursive,
   isDir,
   readNewestPageWeightReport,

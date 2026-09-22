@@ -1293,3 +1293,43 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
 
   return checks;
 }
+
+// ─── §6.4 no-op proof: deps:overrides:check ──────────────────────────────────
+
+/** The `check-stale-overrides` section header for the overrides half. */
+export const OVERRIDES_SECTION = 'pnpm-workspace.yaml → overrides';
+
+/**
+ * The lines `check-stale-overrides` printed under its `overrides` section — the
+ * entry lines and their verdict lines, trimmed, in order.
+ *
+ * Reading the SECTION rather than the whole output is what lets the T3 rows say
+ * something about the overrides half specifically. The tool grades three sources
+ * in one run (`overrides`, `peerDependencyRules.allowedVersions`, Renovate caps)
+ * and folds them into a single exit code, so an exit-code or whole-output
+ * substring assertion cannot tell which source spoke. That matters here and not
+ * hypothetically: a freshly scaffolded project's allowedVersions half reports
+ * entries of its own (measured 2026-09-22), which would stand in for a missing
+ * finding in the half the row injected into.
+ *
+ * Returns `[]` when the section holds no graded entry. The tool prints exactly
+ * one explanatory `no `overrides` key …` line in that case, and an explanation
+ * is not a verdict.
+ */
+export function overridesSectionVerdicts(output: string): string[] {
+  const lines = withoutCommandEcho(output).split('\n');
+  const start = lines.findIndex((line) => line.trim() === OVERRIDES_SECTION);
+  if (start === -1) return [];
+  const collected: string[] = [];
+  // Skip the header and the `-----` rule under it.
+  for (const raw of lines.slice(start + 2)) {
+    const line = raw.trim();
+    if (line.length === 0) continue;
+    // The next section's header ends this one; so does the summary.
+    if (line.startsWith('Summary:') || line.startsWith('Errors')) break;
+    if (line.includes('→') || /^-{3,}$/.test(line)) break;
+    if (line.startsWith('no `overrides` key')) continue;
+    collected.push(line);
+  }
+  return collected;
+}
