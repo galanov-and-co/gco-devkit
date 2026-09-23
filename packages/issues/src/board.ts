@@ -376,7 +376,7 @@ export function buildItemQuery({
   return (
     `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repo)}) { ` +
     lookups +
-    `issue(number: ${Number(number)}) { id${carried} ${projectItemsSelection()} } } ` +
+    `issue(number: ${Number(number)}) { id${carried} ${projectItemsSelection()} state } } ` +
     `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
   );
 }
@@ -402,9 +402,9 @@ export function buildLinkQuery({
     'query { ' +
     `child: repository(owner: ${graphqlString(child.owner)}, name: ${graphqlString(child.repo)}) { ` +
     `issue(number: ${Number(child.number)}) { ` +
-    `id number parent { number repository { nameWithOwner } } ${projectItemsSelection()} } } ` +
+    `id number parent { number repository { nameWithOwner } } ${projectItemsSelection()} state } } ` +
     `parent: repository(owner: ${graphqlString(parent.owner)}, name: ${graphqlString(parent.repo)}) { ` +
-    `issue(number: ${Number(parent.number)}) { id number ${projectItemsSelection()} } } ` +
+    `issue(number: ${Number(parent.number)}) { id number ${projectItemsSelection()} state } } ` +
     `${extra}${extra.length > 0 ? ' ' : ''}${RATE_LIMIT_SELECTION} }`
   );
 }

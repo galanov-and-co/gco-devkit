@@ -4,7 +4,7 @@
 // | Request | Surface |
 // |---|---|
 // | organization | its node id, its issue fields and its issue types |
-// | project | the project's fields and each single-select's options |
+// | project | the project's fields, each single-select's options, and its built-in workflows' on/off state |
 // | repositories | every repository GitHub does not mark archived: its node id, its labels, and the bot configuration files that name labels |
 // | presets | only when a Renovate config extends a `local>` preset: the preset files, one alias each |
 //
@@ -22,7 +22,7 @@ import { parse as parseYaml } from 'yaml';
 import { RATE_LIMIT_SELECTION } from '../board.js';
 import { runGraphql, type VerbContext } from '../context.js';
 import { graphqlString } from '../gh.js';
-import type { LiveBotLabel, LiveField, LiveRepository, LiveStore } from './diff.js';
+import type { LiveBotLabel, LiveField, LiveRepository, LiveStore, LiveWorkflow } from './diff.js';
 import type { IssueSchema } from './types.js';
 
 /** What the readers return beyond `LiveStore`: the node ids `apply` writes against. */
@@ -33,6 +33,7 @@ export interface LiveSnapshot extends LiveStore {
   issueTypes: Array<{ name: string }>;
   repositories: LiveRepository[];
   botLabels: LiveBotLabel[];
+  workflows: LiveWorkflow[];
   /** Repository name → node id. */
   repositoryIds: Map<string, string>;
   /** Bot configurations that could not be read, one line each. */
@@ -91,7 +92,8 @@ export function buildProjectFieldsQuery({ owner, projectNumber }: { owner: strin
   return (
     `query { organization(login: ${graphqlString(owner)}) { projectV2(number: ${Number(projectNumber)}) { id ` +
     'fields(first: 50) { totalCount nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ' +
-    '... on ProjectV2SingleSelectField { options { id name color description } } } } } } ' +
+    '... on ProjectV2SingleSelectField { options { id name color description } } } } ' +
+    'workflows(first: 50) { totalCount nodes { name enabled } } } } ' +
     `${RATE_LIMIT_SELECTION} }`
   );
 }
@@ -291,8 +293,14 @@ export async function readLiveStore({
 
   const project = await runGraphql({ context, query: buildProjectFieldsQuery({ owner, projectNumber: schema.project.number }) });
   const projectNode = project.ok
-    ? (project.data as { organization?: { projectV2?: { fields?: { totalCount?: number; nodes?: unknown[] } | null } | null } | null })
-        .organization?.projectV2
+    ? (project.data as {
+        organization?: {
+          projectV2?: {
+            fields?: { totalCount?: number; nodes?: unknown[] } | null;
+            workflows?: { totalCount?: number; nodes?: Array<{ name?: string; enabled?: boolean } | null> } | null;
+          } | null;
+        } | null;
+      }).organization?.projectV2
     : null;
   if (projectNode?.fields === null || projectNode?.fields === undefined) {
     return {
@@ -304,7 +312,12 @@ export async function readLiveStore({
     };
   }
   const projectFields = liveFieldsOf(projectNode.fields.nodes);
-  const projectTruncation = truncated('project fields', projectNode.fields.totalCount, projectFields.length);
+  const workflows = (projectNode.workflows?.nodes ?? []).flatMap((node) =>
+    typeof node?.name === 'string' && typeof node.enabled === 'boolean' ? [{ name: node.name, enabled: node.enabled }] : [],
+  );
+  const projectTruncation =
+    truncated('project fields', projectNode.fields.totalCount, projectFields.length) ??
+    truncated('project workflows', projectNode.workflows?.totalCount, workflows.length);
   if (projectTruncation !== null) return { ok: false, message: projectTruncation };
 
   const listed = await runGraphql({ context, query: buildRepositoriesQuery({ owner }) });
@@ -376,6 +389,6 @@ export async function readLiveStore({
 
   return {
     ok: true,
-    live: { organizationId: org.id, projectFields, issueFields, issueTypes, repositories, botLabels, repositoryIds, notes },
+    live: { organizationId: org.id, projectFields, issueFields, issueTypes, repositories, botLabels, workflows, repositoryIds, notes },
   };
 }

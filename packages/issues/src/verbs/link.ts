@@ -9,6 +9,7 @@ import { admit } from './add.js';
 interface LinkEnd {
   id?: string;
   number?: number;
+  state?: string;
   parent?: { number?: number; repository?: { nameWithOwner?: string } | null } | null;
   projectItems?: { nodes?: Array<ItemNode | null> | null } | null;
 }
@@ -109,7 +110,7 @@ export async function link(context: VerbContext): Promise<ExitCode> {
     });
   }
 
-  const admissions: Array<{ issue: IssueRef; issueId: string; existing: FlatItem | null }> = [];
+  const admissions: Array<{ issue: IssueRef; issueId: string; closed: boolean; existing: FlatItem | null }> = [];
   for (const [issue, node] of [
     [child, childNode],
     [parent, parentNode],
@@ -123,7 +124,7 @@ export async function link(context: VerbContext): Promise<ExitCode> {
     if (!membership.ok && membership.reason !== 'not-on-board') {
       return refuse({ log, lines: membership.refusal });
     }
-    admissions.push({ issue, issueId: node.id, existing: membership.ok ? membership.item : null });
+    admissions.push({ issue, issueId: node.id, closed: node.state === 'CLOSED', existing: membership.ok ? membership.item : null });
   }
 
   const written: string[] = [];

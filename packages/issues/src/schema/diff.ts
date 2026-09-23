@@ -7,7 +7,7 @@
 // the organization's issue fields and no labels (RFC §13), so it passes those two and gets
 // no label findings, rather than a false "every label is missing".
 //
-// `diffSchema` raises EIGHT FINDING CLASSES and no ninth; pending mode adds `removed` and
+// `diffSchema` raises ELEVEN FINDING CLASSES and no twelfth; pending mode adds `removed` and
 // `key_changed`, which need the base schema and so never come out of `diffSchema`. There is NO
 // undeclared-label finding: a label nothing declares is not drift (D18), so a repository's own
 // labels are its business — which is why a removed label is judged against the base, in
@@ -37,6 +37,12 @@ export interface LiveBotLabel {
   label: string;
 }
 
+/** One of the project's built-in workflows as the API lists it. */
+export interface LiveWorkflow {
+  name: string;
+  enabled: boolean;
+}
+
 /**
  * The live store, surface by surface. An ABSENT surface is not judged — see the file header.
  * `repositories` is every repository GitHub does not mark archived; the schema's `exclude:`
@@ -48,6 +54,7 @@ export interface LiveStore {
   issueTypes?: Array<{ name: string }>;
   repositories?: LiveRepository[];
   botLabels?: LiveBotLabel[];
+  workflows?: LiveWorkflow[];
 }
 
 export type Finding =
@@ -64,6 +71,9 @@ export type Finding =
   | { kind: 'undeclared_project_field'; name: string; dataType: string }
   | { kind: 'undeclared_issue_field'; name: string; dataType: string }
   | { kind: 'bot_label_missing'; repository: string; source: string; labelName: string }
+  | { kind: 'workflow_enabled_mismatch'; name: string; expected: boolean; actual: boolean }
+  | { kind: 'workflow_missing'; name: string; expected: boolean }
+  | { kind: 'workflow_undeclared'; name: string; enabled: boolean }
   /**
    * Pending mode only: a declaration the base has and the branch drops, while the store still
    * carries it. An option's `key` is `<field key>/<option key>`; a label names every
@@ -95,6 +105,9 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'undeclared_project_field',
   'undeclared_issue_field',
   'bot_label_missing',
+  'workflow_enabled_mismatch',
+  'workflow_missing',
+  'workflow_undeclared',
   'removed',
   'key_changed',
 ];
@@ -228,6 +241,25 @@ function botLabelFindings(live: LiveStore): Finding[] {
   });
 }
 
+/** The built-in workflows against the `workflows:` block, by name. */
+function workflowFindings(spec: IssueSchema, live: LiveStore): Finding[] {
+  if (live.workflows === undefined) return [];
+  const byName = new Map(live.workflows.map((workflow) => [workflow.name, workflow.enabled]));
+  const declared = new Set(spec.workflows.map((workflow) => workflow.name));
+  return [
+    ...spec.workflows.flatMap((workflow): Finding[] => {
+      const actual = byName.get(workflow.name);
+      if (actual === undefined) return [{ kind: 'workflow_missing', name: workflow.name, expected: workflow.enabled }];
+      return actual === workflow.enabled
+        ? []
+        : [{ kind: 'workflow_enabled_mismatch', name: workflow.name, expected: workflow.enabled, actual }];
+    }),
+    ...live.workflows
+      .filter((workflow) => !declared.has(workflow.name))
+      .map((workflow): Finding => ({ kind: 'workflow_undeclared', name: workflow.name, enabled: workflow.enabled })),
+  ];
+}
+
 /** Compare the declaration with the live store. An empty array is a match. */
 export function diffSchema(spec: IssueSchema, live: LiveStore): Finding[] {
   const findings = [
@@ -236,6 +268,7 @@ export function diffSchema(spec: IssueSchema, live: LiveStore): Finding[] {
     ...labelFindings(spec, live),
     ...undeclaredFindings(spec, live),
     ...botLabelFindings(live),
+    ...workflowFindings(spec, live),
   ];
   return FINDING_KINDS.flatMap((kind) => findings.filter((finding) => finding.kind === kind));
 }
@@ -248,12 +281,12 @@ export function diffSchema(spec: IssueSchema, live: LiveStore): Finding[] {
 //
 // | The branch, relative to its base | Pending mode |
 // |---|---|
-// | adds a field, option, issue type or label | its absence from the store is tolerated |
+// | adds a field, option, issue type, label or workflow | its absence from the store is tolerated |
 // | moves a field to the other `location` and changes nothing else | its absence at the new location, and the old object still standing, are tolerated |
 // | removes a declaration the store still carries | a `removed` finding |
 // | removes a declaration the store no longer carries | consistent: no finding |
 // | changes a field's `key` while its `name` and `location` stay the same | a `key_changed` finding naming both keys |
-// | renames, retypes, or changes an option set | never tolerated |
+// | renames, retypes, or changes an option set, or a workflow's `enabled` | never tolerated |
 //
 // A relocation IGNORES `pinned_to`, which only an issue field carries: plan step 4.3 moves
 // `Priority`, `Effort` and `Groomed` to `location: issue_field` with `pinned_to` in the same
@@ -272,6 +305,8 @@ export interface PendingAdditions {
   options: Set<string>;
   issueTypes: Set<string>;
   labels: Set<string>;
+  /** Workflow names: a workflow has no key, and its name is what the API lists. */
+  workflows: Set<string>;
   /** Field key → where it was and what it was called at base, for a pure relocation. */
   relocations: Map<string, { from: SchemaField['location']; name: string }>;
 }
@@ -289,6 +324,7 @@ export function pendingAdditions({ base, branch }: { base: IssueSchema; branch: 
     options: new Set(),
     issueTypes: new Set(),
     labels: new Set(),
+    workflows: new Set(),
     relocations: new Map(),
   };
   for (const field of branch.fields) {
@@ -306,6 +342,8 @@ export function pendingAdditions({ base, branch }: { base: IssueSchema; branch: 
   for (const type of branch.issueTypes) if (!baseTypes.has(type.key)) additions.issueTypes.add(type.key);
   const baseLabels = new Set(base.labels.map((label) => label.key));
   for (const label of branch.labels) if (!baseLabels.has(label.key)) additions.labels.add(label.key);
+  const baseWorkflows = new Set(base.workflows.map((workflow) => workflow.name));
+  for (const workflow of branch.workflows) if (!baseWorkflows.has(workflow.name)) additions.workflows.add(workflow.name);
   return additions;
 }
 
@@ -331,6 +369,8 @@ export function isPendingAddition(finding: Finding, additions: PendingAdditions)
       return isRelocationLeftover(additions, { from: 'project_field', name: finding.name });
     case 'undeclared_issue_field':
       return isRelocationLeftover(additions, { from: 'issue_field', name: finding.name });
+    case 'workflow_missing':
+      return additions.workflows.has(finding.name);
     default:
       // An extra option, a missing bot label, a removal, a key change: never an addition.
       // None is tolerated in either mode.

@@ -152,6 +152,7 @@ interface RawSchema {
   fields: RawField[];
   issue_types: RawIssueType[];
   labels: RawLabel[];
+  workflows?: Record<string, boolean>;
 }
 
 function optional<K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> {
@@ -213,6 +214,7 @@ function normalise(raw: RawSchema): IssueSchema {
         verify: 'exists',
       }),
     ),
+    workflows: Object.entries(raw.workflows ?? {}).map(([name, enabled]) => ({ name, enabled })),
   };
 }
 

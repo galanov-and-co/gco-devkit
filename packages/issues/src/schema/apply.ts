@@ -9,6 +9,7 @@
 // | `unresolved` project field or issue type | reports it; apply creates neither |
 // | `option_extra`, `undeclared_*` | reports it; apply never removes, renames or reorders |
 // | `bot_label_missing` | reports it; a bot's labels are not the schema's to create |
+// | `workflow_*` | reports it; a workflow is configured in the web UI only, and no mutation enables one |
 //
 // AN OPTION ADD IS REFUSED ON BOTH SURFACES. Neither has an additive mutation:
 // `updateIssueField` takes the whole option list, and `updateProjectV2Field` replaces a
@@ -125,6 +126,20 @@ export function planApply({
           `${finding.repository}: \`${finding.labelName}\`, named by ${finding.source}, does not exist; ` +
             'apply creates only declared labels',
         );
+        break;
+      case 'workflow_enabled_mismatch':
+        plan.reported.push(
+          `project workflow \`${finding.name}\` is ${finding.actual ? 'on' : 'off'}, declared ${finding.expected ? 'on' : 'off'}; ` +
+            "apply never changes a workflow — set it on the project's Workflows page",
+        );
+        break;
+      case 'workflow_missing':
+        plan.reported.push(
+          `project workflow \`${finding.name}\` is not listed; apply never configures a workflow — configure it on the project's Workflows page`,
+        );
+        break;
+      case 'workflow_undeclared':
+        plan.reported.push(`project workflow \`${finding.name}\` is undeclared; apply never changes a workflow`);
         break;
     }
   }

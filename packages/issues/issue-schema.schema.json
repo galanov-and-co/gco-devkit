@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/galanov-and-co/gco-devkit/packages/issues/issue-schema.schema.json",
   "title": "GCO issue schema",
-  "description": "The work store's declaration: fields, options, issue types and labels, each with a kebab-case key, its roles and its writers. `uniqueKeys` is a keyword the package's loader registers: every item of the array carries a distinct `key`, counting derived keys the loader re-checks after derivation.",
+  "description": "The work store's declaration: fields, options, issue types and labels, each with a kebab-case key, its roles and its writers, and the project's built-in workflows with whether each is on. `uniqueKeys` is a keyword the package's loader registers: every item of the array carries a distinct `key`, counting derived keys the loader re-checks after derivation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "organization", "project", "fields", "issue_types", "labels"],
@@ -32,6 +32,12 @@
       "type": "array",
       "uniqueKeys": true,
       "items": { "$ref": "#/definitions/label" }
+    },
+    "workflows": {
+      "description": "Built-in project workflow name → whether it is on. Optional, so a base schema written before the block existed still loads.",
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": { "type": "boolean" }
     }
   },
   "definitions": {

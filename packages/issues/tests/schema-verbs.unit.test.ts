@@ -92,7 +92,9 @@ describe('schema verify', () => {
     const { code, text, calls } = await runSchema(['schema', 'verify'], cleanStore());
     expect(code).toBe(EXIT_OK);
     expect(text).toContain('match — the store is what the schema declares.');
-    expect(calls).toHaveLength(3);
+    // Three schema surfaces, plus one page of project items for the status-drift check
+    // (galanov-and-co/gco-portfolio#151); a drift-free board costs no timeline read.
+    expect(calls).toHaveLength(4);
     expect(mutations(calls)).toEqual([]);
   });
 
@@ -177,7 +179,7 @@ describe('schema verify', () => {
     store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["dependencies", "bot", "renovate"] }';
     const { code, text, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5); // the three surfaces, the preset, one page of items
     expect(text).toContain(
       'bot_label_missing: gco-portfolio label `renovate` — named by: renovate.json → local>galanov-and-co/gco-devkit//configs/renovate/default · live: absent',
     );
@@ -204,7 +206,7 @@ describe('schema verify', () => {
     store.repositories[2]!.files = { renovatercJson: '{ "addLabels": ["from-rc-json"] }' };
     const { code, text, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4); // the three surfaces and one page of items: the config files ride the repositories request
     expect(text).toContain('bot_label_missing: gco-portfolio label `from-yaml` — named by: .github/dependabot.yaml');
     expect(text).toContain('bot_label_missing: gco-wiki label `from-json5` — named by: renovate.json5');
     expect(text).toContain('bot_label_missing: gco-wiki label `from-rc` — named by: .renovaterc');
@@ -262,15 +264,18 @@ describe('schema verify --pending <base-ref>', () => {
   });
 
   it('exits 1 on a removal, which pending never tolerates', async () => {
-    const file = schemaFile(schemaText((raw) => {
-      const status = rawStatus(raw);
-      status.options = status.options.filter((option) => option['key'] !== 'done');
-    }));
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
+    // Every shipped Status option is now read by code (`Done` is the terminal pick since
+    // galanov-and-co/gco-portfolio#151), so the base declares the option the branch removes,
+    // and the store carries it: the same removal, of a different option.
+    const store = cleanStore();
+    store.projectFields.find((field) => field.name === 'Status')!.options!.push({ id: 'opt_in_review', name: 'In Review' });
+    const { code, text } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], store, {
+      base: schemaText((raw) => {
+        rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
+      }),
     });
     expect(code).toBe(EXIT_REFUSED);
-    expect(text).toContain('option_extra: `Status` option `Done`');
+    expect(text).toContain('option_extra: `Status` option `In Review`');
   });
 
   it('exits 1 on a removed label still live, naming where it stands', async () => {

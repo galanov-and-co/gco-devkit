@@ -61,7 +61,7 @@ pnpm exec issues install-scripts
 | `ready --all [--limit N]` | Promotes up to N groomed items (default 20) from `Inbox`, in canonical order, and reports what is left. |
 | `start --issue <ref>` | Moves the issue to `Status=In Progress`, but only if it is groomed and `Ready`. |
 | `log --issue <ref> --message <m>` | Posts a phase-boundary comment. It fails soft: a network failure warns and exits `0`. |
-| `add --issue <ref>` | Puts an existing issue on the board at `Inbox`, or seeds a missing status. |
+| `add --issue <ref>` | Puts an existing issue on the board, or seeds a missing status: `Inbox` for an open issue, `Done` for a closed one. |
 | `link --issue <ref> --parent <ref>` | Makes the issue a sub-issue of the parent. It never re-homes a child that already has a parent. |
 | `list --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]` | Lists the items carrying every named role and none of the `--not` roles, in canonical order (default limit 20), through `query()`. |
 | `install-scripts [--check]` | Writes the script block, as described in Install. |
@@ -90,8 +90,9 @@ atomic, so it can fail after some have landed:
   missing.
 - `set --priority`, `park` and `reject` write fields, remove the label, post the rationale and then
   move or close the issue, in that order, and stop at the first failure.
-- `add` and `link` add an issue to the board before seeding its `Status`; `link` also adds either
-  end before hanging the child under the parent.
+- `add` and `link` add an issue to the board before seeding its `Status` — `Done` when the issue is
+  closed, `Inbox` when it is open; `link` also adds either end before hanging the child under the
+  parent.
 - `ready --all` sends promotions in batches. A failure reports how many items were promoted before
   it, names every item that was refused and why, and sends no later batch.
 
@@ -146,10 +147,24 @@ No verb holds a display string: `ready` refuses to write over any option carryin
 `schema verify` and `schema apply` are maintenance and CI commands. Run them as
 `pnpm exec issues schema …`; they get no `issues:*` script. Both read the live store with one
 request per surface: the organization's issue fields and issue types, the project's fields and
-options, and the labels and bot configuration files (`.github/dependabot.yml` or `.yaml`,
+options and its built-in workflows, and the labels and bot configuration files (`.github/dependabot.yml` or `.yaml`,
 `renovate.json`, `renovate.json5`, `.github/renovate.json`, `.renovaterc`, `.renovaterc.json`, the
 release-please config) of every repository GitHub does not mark archived. Reading a bot configuration needs Contents read on every repository. A listing that comes
 back truncated, or without a `totalCount`, is refused rather than diffed.
+
+`schema verify` also reads every project item, archived included, and checks each issue's `Status`
+against its state (galanov-and-co/gco-portfolio#151). A closed issue must sit at `Done`; an open
+issue must not. Each drifted item costs one timeline read for its last `Status` write:
+
+```text
+<repo>#<n>: CLOSED at <status|none>, expected Done (closed <closedAt>; Status last written by <login> at <ts>) — remedy: reopen, then re-close with the same reason
+<repo>#<n>: OPEN at Done (Status last written by <login> at <ts>) — remedy: set Ready by hand
+```
+
+GitHub records the timeline event minutes after the write, so an item whose event has not arrived
+yet prints `Status last written by: actor not yet recorded` in its place. An open issue with no
+`Status` is counted, not drift. Pull requests and draft items are counted and skipped. The check
+reads only; it never writes a `Status`.
 
 - `--schema <path>` verifies or applies that file instead of the bundled one.
 - `schema verify --pending <base-ref>` reads the base's schema with `git show <base-ref>:./<file>`,
@@ -178,6 +193,11 @@ back truncated, or without a `totalCount`, is refused rather than diffed.
 | `bot_label_missing` | A label a bot configuration names does not exist in that repository |
 | `removed` | `--pending` only: the file drops a declaration the base has, and the store still carries it |
 | `key_changed` | `--pending` only: a base field's `key` changed while its `name` and `location` did not |
+| `workflow_enabled_mismatch` | A declared built-in project workflow is on where the schema says off, or the reverse |
+| `workflow_missing` / `workflow_undeclared` | A declared workflow the API does not list, or a listed one the schema does not declare |
+
+The API lists only the workflows configured on the project's Workflows page, and only the web UI
+changes them: apply reports a workflow finding and never touches it.
 
 A label nothing declares is not a finding.
 
@@ -193,8 +213,8 @@ and after creations have landed.
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
-| `schema verify` | the store matches | drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated |
-| `schema verify --pending <ref>` | nothing is absent except what the file adds or relocates, and nothing it removes is still live | any other drift | as above |
+| `schema verify` | the store matches and no item's `Status` drifted | schema drift or status drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated |
+| `schema verify --pending <ref>` | nothing is absent except what the file adds or relocates, and nothing it removes is still live; status drift is printed, not failed | any other schema drift | as above, or an item's content could not be read |
 | `schema apply` | the plan closes every finding | the plan leaves a refused or reported finding | as above |
 | `schema apply --apply` | every planned creation landed, and nothing was refused or reported | a refused or reported finding remains, whether or not creations landed | as above, or a creation failed (the report says what landed; a re-run skips what exists) |
 

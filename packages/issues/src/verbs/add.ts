@@ -7,14 +7,20 @@ import { buildAddItemMutation } from '../mutations.js';
 import { fieldName, statusPick } from '../schema/vocabulary.js';
 
 /**
- * Put one issue on the board at `Inbox`, or seed `Inbox` on a board item carrying no status,
- * or report the status it already has. What `add` does once the board has been read, and
- * what `link` does for each end it finds off the board.
+ * Put one issue on the board, or seed a status on a board item carrying none, or report the
+ * status it already has. What `add` does once the board has been read, and what `link` does
+ * for each end it finds off the board.
+ *
+ * THE SEED FOLLOWS THE ISSUE'S STATE: `Inbox` for an open issue, `Done` for a closed one. A
+ * closed issue has already had its close, so `Item closed` will never fire for it again, and
+ * an `Inbox` seed would leave it contradicting its issue for good
+ * (galanov-and-co/gco-portfolio#151).
  */
 export async function admit({
   context,
   issue,
   issueId,
+  closed,
   existing,
   itemText,
   written = [],
@@ -22,6 +28,8 @@ export async function admit({
   context: VerbContext;
   issue: IssueRef;
   issueId: string;
+  /** Whether the issue is closed: it is seeded at the terminal status, not the entry state. */
+  closed: boolean;
   existing: FlatItem | null;
   itemText: readonly string[];
   /**
@@ -32,7 +40,8 @@ export async function admit({
 }): Promise<ExitCode> {
   const { log, schema } = context;
   const statusField = fieldName(schema, 'status');
-  const entry = statusPick(schema, { role: 'entry-state' }).name;
+  const entry = statusPick(schema, { role: closed ? 'terminal' : 'entry-state' }).name;
+  const why = closed ? ' — the issue is closed.' : '';
 
   if (existing !== null) {
     const priorStatus = String(readItemField(existing, statusField) ?? '');
@@ -44,7 +53,7 @@ export async function admit({
     // view can see. Seed it without adding it a second time.
     const seeded = await writeField({ context, target: { itemId: String(existing.id), issueId }, key: 'status', value: entry });
     if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
-    log(`${issue.label} was on the board with no ${statusField}; seeded ${entry}. It is ungroomed.`);
+    log(`${issue.label} was on the board with no ${statusField}; seeded ${entry}${closed ? why : '. It is ungroomed.'}`);
     written.push(`${issue.label}: ${statusField} = ${entry}`);
     return EXIT_OK;
   }
@@ -85,15 +94,19 @@ export async function admit({
   if (!seeded.ok) return failLoud({ log, message: seeded.message, item: itemText, written });
   written.push(`${issue.label}: ${statusField} = ${entry}`);
 
-  log(`${issue.label}: added at ${statusField}=${entry}. It is ungroomed until ${fieldName(schema, 'groomed')} is stamped.`);
+  log(
+    closed
+      ? `${issue.label}: added at ${statusField}=${entry}${why}`
+      : `${issue.label}: added at ${statusField}=${entry}. It is ungroomed until ${fieldName(schema, 'groomed')} is stamped.`,
+  );
   return EXIT_OK;
 }
 
 /**
  * Add an existing issue to the project — the accepted gap for issues filed in the web UI.
  *
- * Seeds `Status=Inbox` only when the item has none, so re-running this on an issue that is
- * already being worked cannot knock it back to Inbox.
+ * Seeds a status only when the item has none — `Inbox`, or `Done` for a closed issue — so
+ * re-running this on an issue that is already being worked cannot knock it back to Inbox.
  *
  * RESOLVE BEFORE ADDING, and the order is the whole point. The add is a WRITE, while every
  * refusal is knowable only from a READ. Adding first put the refusal after the write it
@@ -118,6 +131,7 @@ export async function add(context: VerbContext): Promise<ExitCode> {
     context,
     issue,
     issueId: found.ok ? found.issueId : String(found.issueId),
+    closed: found.ok ? found.issueClosed : found.issueClosed === true,
     existing: found.ok ? found.item : null,
     itemText,
   });

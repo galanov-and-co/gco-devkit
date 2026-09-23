@@ -39,6 +39,9 @@ function cleanLive(): Required<LiveStore> {
     issueTypes: spec.issueTypes.map((type) => ({ name: type.name })),
     repositories: ['gco-wiki', 'sofuji'].map((name) => ({ name, labels: spec.labels.map((label) => label.name) })),
     botLabels: [{ repository: 'gco-wiki', source: '.github/release-please-config.json', label: 'bot' }],
+    // Derived from the schema, as every surface here is: this file tests the diff, and
+    // tests/schema-board-sync.unit.test.ts tests the shipped declaration against a literal.
+    workflows: spec.workflows.map((workflow) => ({ ...workflow })),
   };
 }
 
@@ -270,17 +273,30 @@ describe('pending mode (D17)', () => {
     live.issueFields = [...live.issueFields, { name: 'Customer', dataType: 'TEXT' }];
     return live;
   };
+  // The same holds for Status options: since galanov-and-co/gco-portfolio#151 `Done` is the
+  // terminal pick, so every shipped option is one a verb or the verify reads. The option these
+  // tests remove is declared in a base of their own, and the live store carries it to match —
+  // the removal shape the tests assert is unchanged, only the option removed is.
+  const removableOption = { name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] };
+  const baseWithRemovableOption = (): ReturnType<typeof loadSchema> =>
+    mutatedSchema((raw) => void rawStatus(raw).options.push({ ...removableOption }));
+  const withLiveOption = (live: LiveStore): LiveStore => {
+    const status = live.projectFields?.find((field) => field.name === 'Status');
+    status!.options = [...status!.options!, { name: 'In Review' }];
+    return live;
+  };
 
   it('never tolerates a removal', () => {
-    const branch = mutatedSchema((raw) => {
-      const status = rawStatus(raw);
-      status.options = status.options.filter((option) => option['key'] !== 'done');
+    const base = mutatedSchema((raw) => {
+      raw.fields.push({ ...removable });
+      rawStatus(raw).options.push({ ...removableOption });
     });
-    const findings = diffSchema(branch, liveWithRemovable());
-    const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base: baseWithRemovable(), branch }) });
+    const branch = loadSchema();
+    const findings = diffSchema(branch, withLiveOption(liveWithRemovable()));
+    const { drift, tolerated } = partitionPending({ findings, additions: pendingAdditions({ base, branch }) });
     expect(tolerated).toEqual([]);
     expect(drift).toEqual([
-      { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Done' },
+      { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'In Review' },
       { kind: 'undeclared_issue_field', name: 'Customer', dataType: 'TEXT' },
     ]);
   });
@@ -310,26 +326,15 @@ describe('pending mode (D17)', () => {
     });
 
     it('a removed option still live is reported', () => {
-      const branch = mutatedSchema((raw) => {
-        const status = rawStatus(raw);
-        status.options = status.options.filter((option) => option['key'] !== 'done');
-      });
-      const { drift } = diffPending({ base, branch, live: cleanLive() });
+      const { drift } = diffPending({ base: baseWithRemovableOption(), branch: loadSchema(), live: withLiveOption(cleanLive()) });
       expect(drift).toEqual([
-        { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'Done' },
-        { kind: 'removed', surface: 'option', key: 'status/done', name: 'Status: Done' },
+        { kind: 'option_extra', field: 'status', fieldName: 'Status', optionName: 'In Review' },
+        { kind: 'removed', surface: 'option', key: 'status/in-review', name: 'Status: In Review' },
       ]);
     });
 
     it('a removed option already deleted from the store is consistent, not a finding', () => {
-      const branch = mutatedSchema((raw) => {
-        const status = rawStatus(raw);
-        status.options = status.options.filter((option) => option['key'] !== 'done');
-      });
-      const live = cleanLive();
-      const status = live.projectFields.find((field) => field.name === 'Status');
-      status!.options = status!.options!.filter((option) => option.name !== 'Done');
-      expect(diffPending({ base, branch, live })).toEqual({ drift: [], tolerated: [] });
+      expect(diffPending({ base: baseWithRemovableOption(), branch: loadSchema(), live: cleanLive() })).toEqual({ drift: [], tolerated: [] });
     });
 
     it('a removed issue type still live is reported', () => {
