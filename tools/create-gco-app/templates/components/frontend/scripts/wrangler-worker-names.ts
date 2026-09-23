@@ -157,18 +157,16 @@ export async function loadWorkerNameReader(frontendRoot: string): Promise<Worker
   };
 }
 
-/** Every spelling wrangler may use for the file's path, longest first. */
+/**
+ * Every spelling wrangler may use for the file's path, longest first. wrangler
+ * names the path it was given, relative to the working directory, without
+ * resolving symlinks.
+ */
 function pathSpellings(configPath: string): string[] {
   const absolute = path.resolve(configPath);
-  const spellings = new Set([absolute, path.relative(process.cwd(), absolute)]);
-  try {
-    const real = fs.realpathSync(absolute);
-    spellings.add(real);
-    spellings.add(path.relative(process.cwd(), real));
-  } catch {
-    // An unreadable path has no real spelling to add.
-  }
-  return [...spellings].filter(Boolean).sort((a, b) => b.length - a.length);
+  return [absolute, path.relative(process.cwd(), absolute)]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
 }
 
 function maskPath(message: string, configPath: string, label: string): string {
