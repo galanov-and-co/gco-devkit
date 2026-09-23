@@ -41,11 +41,15 @@ export default defineConfig([
     // alongside `local` — otherwise a future `import/*`/`promise/*` rule here errors.
     plugins: { ...sourceBase.plugins, local },
     rules: {
-      // eslint-plugin-import@2.x is incompatible with ESLint 10's sourceCode API:
-      // its import/order fixer calls both `getTokenOrCommentBefore` (via
-      // `fixOutOfOrder`) and `getTokenOrCommentAfter` (via `fixNewLineAfterImport`),
-      // and ESLint 10 removed both. Disable until plugin is upgraded.
+      // Import ordering stays off for this package's own sources. Under
+      // config-eslint 2.x the rule comes from eslint-plugin-import@2.x, whose
+      // fixer calls `getTokenOrCommentBefore/After`, which ESLint 10 removed.
+      // config-eslint 3 moves it to the eslint-plugin-import-x namespace, so
+      // both keys are set until the scaffold moves to 3 (gco-devkit#213); an
+      // `off` for an unregistered plugin is accepted, so the second key is
+      // inert under 2.x. Re-enabling the rule here is separate follow-up work.
       "import/order": "off",
+      "import-x/order": "off",
       // Importing a *.test.* module executes it, re-registering its suites into
       // the importer and silently inflating the suite (the d689005 bug). Forbid
       // it. Both globs are required: the bare specifier and the .test.js ESM form.

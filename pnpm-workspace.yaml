@@ -39,6 +39,9 @@ allowBuilds:
   # postinstall of any package not listed here, so without this entry the
   # devDependency alone leaves `lefthook install` unrun and the hooks absent.
   lefthook: true
+  # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
+  # this native resolver; its postinstall checks for the platform binding.
+  unrs-resolver: true
 
 catalog:
   # DECLARATIVE TODAY - this entry binds nothing yet. No package.json in this repo
