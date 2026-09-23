@@ -210,14 +210,31 @@ function labelled(map: Record<string, string>, labels: Record<string, string>): 
   return out;
 }
 
+function lefthookReport(output: string, guard: string): LefthookReport {
+  const lines = output.split('\n').map((line) => line.replace(/^[\s│┃]+/, '').trimEnd());
+  if (lines.some((line) => line.startsWith(`${guard} (skip)`))) return 'skipped';
+  if (lines.some((line) => line.startsWith(`✓ ${guard} (`))) return 'passed';
+  if (lines.some((line) => line.startsWith(`✗ ${guard} (`))) return 'failed';
+  return 'absent';
+}
+
 function bannerEmitted(output: string, banner: string): boolean {
   return output.split('\n').some((line) => line.trim() === banner);
 }
 
 // ─── the cells ───────────────────────────────────────────────────────────────
 
+/**
+ * What lefthook's own summary reports for the guard: `✓ <guard>` (ran, passed),
+ * `✗ <guard>` (ran, failed), `<guard> (skip) …` (never ran), or no line at all.
+ * `fired` alone cannot tell a feature-branch guard that ran and passed from one
+ * lefthook skipped — both print no banner and exit 0.
+ */
+type LefthookReport = 'passed' | 'failed' | 'skipped' | 'absent';
+
 interface Verdict {
   readonly fired: boolean;
+  readonly lefthook: LefthookReport;
   readonly exitCode: number | null;
   readonly refsAfter: Record<string, string>;
 }
@@ -244,6 +261,7 @@ const SEEDED = { 'feat/x': 'seed', main: 'seed' } as const;
 
 const refused = (refsAfter: Record<string, string>): Verdict => ({
   fired: true,
+  lefthook: 'failed',
   exitCode: 1,
   refsAfter,
 });
@@ -338,7 +356,7 @@ const CELLS: readonly Cell[] = [
     kind: 'push',
     arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '-c', 'feat/y'), await commitFile(fx), {}),
     act: ['push', '-u', 'origin', 'feat/y'],
-    expected: { fired: false, exitCode: 0, refsAfter: { 'feat/x': 'seed', 'feat/y': 'head', main: 'seed' } },
+    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/x': 'seed', 'feat/y': 'head', main: 'seed' } },
   },
   {
     id: 'C11',
@@ -346,7 +364,7 @@ const CELLS: readonly Cell[] = [
     kind: 'push',
     arrange: (fx) => (setup(fx.clone, 'switch', '-q', '-c', 'feat/y'), {}),
     act: ['push', 'origin', '--delete', 'feat/x'],
-    expected: { fired: false, exitCode: 0, refsAfter: { main: 'seed' } },
+    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { main: 'seed' } },
   },
   {
     id: 'C12',
@@ -354,7 +372,7 @@ const CELLS: readonly Cell[] = [
     kind: 'push',
     arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '-c', 'feat/y'), await commitFile(fx), {}),
     act: ['push', 'origin', 'HEAD:main'],
-    expected: { fired: false, exitCode: 0, refsAfter: { 'feat/x': 'seed', main: 'head' } },
+    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/x': 'seed', main: 'head' } },
   },
   {
     id: 'D1',
@@ -362,7 +380,7 @@ const CELLS: readonly Cell[] = [
     kind: 'push',
     arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '--detach'), await commitFile(fx), {}),
     act: ['push', 'origin', 'HEAD:refs/heads/feat/d'],
-    expected: { fired: false, exitCode: 0, refsAfter: { 'feat/d': 'head', 'feat/x': 'seed', main: 'seed' } },
+    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/d': 'head', 'feat/x': 'seed', main: 'seed' } },
   },
   {
     id: 'P1',
@@ -399,6 +417,7 @@ async function runCell(config: string, cell: Cell): Promise<Verdict> {
     cell.kind === 'push' ? refs(fx.remote, 'refs/heads') : refs(fx.clone, 'refs/heads/main');
   const verdict: Verdict = {
     fired: bannerEmitted(output, banner),
+    lefthook: lefthookReport(output, cell.kind === 'push' ? 'prevent-push-to-main' : 'prevent-commit-to-main'),
     exitCode: result.status,
     refsAfter: labelled(after, labels),
   };

@@ -1685,8 +1685,10 @@ function registerGlobbedHookTests(
 }
 
 /**
- * Globless pre-push hook (`gco-doctor`). No glob → always fires; NO-OP-SAFE
- * doesn't apply.
+ * Globless pre-push hook (`gco-doctor`). No glob does NOT mean it always
+ * fires: a glob-less pre-push command is still skipped when the push-file set
+ * (`git diff HEAD @{push}`, existing files only) is empty — see
+ * gco-portfolio#82. NO-OP-SAFE doesn't apply.
  *
  *  - FIRES: a `lefthook run pre-push --command gco-doctor --verbose` mentions
  *    the hook in its output (proving lefthook tried to execute it).
