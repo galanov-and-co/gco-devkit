@@ -141,6 +141,11 @@ export function planApply({
       case 'workflow_undeclared':
         plan.reported.push(`project workflow \`${finding.name}\` is undeclared; apply never changes a workflow`);
         break;
+      case 'workflow_duplicate':
+        plan.reported.push(
+          `project workflow \`${finding.name}\` is listed ${finding.count} times; apply never changes a workflow — remove the duplicate on the project's Workflows page`,
+        );
+        break;
     }
   }
   return plan;

@@ -5,14 +5,14 @@
 //
 // | Command | 0 | 1 | 2 |
 // |---|---|---|---|
-// | `verify` | the store matches, and no item's Status contradicts its issue | drift, both sides printed, or a status-drift line | could not run: the schema did not load, `gh` or `git` failed, or a listing was partial |
+// | `verify` | the store matches, and no item's Status contradicts its issue | drift, both sides printed, or a status-drift line | could not run: the schema did not load, `gh` or `git` failed, a listing was partial, or a drifted item's history could not be read |
 // | `verify --pending <ref>` | nothing but the branch's own additions and relocations is absent, and no removal is still live; status drift is printed and tolerated | any other drift | as above |
+// | `apply` (dry run) | the plan was printed, and it closes every finding | the plan leaves a refused or reported finding | as above |
+// | `apply --apply` | every planned creation landed, and nothing was refused or reported | every planned creation landed, but a refused or reported finding remains | as above, or a creation failed |
 //
 // STATUS DRIFT IS TOLERATED UNDER `--pending` ONLY: a pull request can neither cause nor fix
 // an item's Status, so failing it there would block unrelated work. Workflow drift is store
 // drift like any other and is never tolerated for being on a pull request.
-// | `apply` (dry run) | the plan was printed, and it closes every finding | the plan leaves a refused or reported finding | as above |
-// | `apply --apply` | every planned creation landed, and nothing was refused or reported | every planned creation landed, but a refused or reported finding remains | as above, or a creation failed |
 
 import path from 'node:path';
 
@@ -59,6 +59,8 @@ export function describeFinding(finding: Finding): string {
       return `workflow_missing: project workflow \`${finding.name}\` — schema: declared (enabled: ${finding.expected}) · live: absent`;
     case 'workflow_undeclared':
       return `workflow_undeclared: project workflow \`${finding.name}\` (enabled: ${finding.enabled}) — schema: not declared · live: present`;
+    case 'workflow_duplicate':
+      return `workflow_duplicate: project workflow \`${finding.name}\` — schema: declared once · live: listed ${finding.count} times`;
     case 'removed':
       return (
         `removed: ${finding.surface.replace('_', ' ')} \`${finding.name}\` — base: declared · branch: not declared · live: present` +

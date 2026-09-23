@@ -6,7 +6,7 @@
 # a workflow for it, and a repository created tomorrow is covered the next morning with no
 # file in it. The surfaces it reads are the organization's issue fields and issue types,
 # project 6's fields, their options and its built-in workflows, every project item's Status
-# against its issue's state (with the last Status event of each drifted item's timeline), and
+# against its issue's state (with each drifted item's Status history on its timeline), and
 # every non-archived repository's labels.
 #
 # ─── Two credentials, and they are not interchangeable ────────────────────────────────

@@ -7,7 +7,7 @@
 // the organization's issue fields and no labels (RFC §13), so it passes those two and gets
 // no label findings, rather than a false "every label is missing".
 //
-// `diffSchema` raises ELEVEN FINDING CLASSES and no twelfth; pending mode adds `removed` and
+// `diffSchema` raises TWELVE FINDING CLASSES and no thirteenth; pending mode adds `removed` and
 // `key_changed`, which need the base schema and so never come out of `diffSchema`. There is NO
 // undeclared-label finding: a label nothing declares is not drift (D18), so a repository's own
 // labels are its business — which is why a removed label is judged against the base, in
@@ -74,6 +74,7 @@ export type Finding =
   | { kind: 'workflow_enabled_mismatch'; name: string; expected: boolean; actual: boolean }
   | { kind: 'workflow_missing'; name: string; expected: boolean }
   | { kind: 'workflow_undeclared'; name: string; enabled: boolean }
+  | { kind: 'workflow_duplicate'; name: string; count: number }
   /**
    * Pending mode only: a declaration the base has and the branch drops, while the store still
    * carries it. An option's `key` is `<field key>/<option key>`; a label names every
@@ -108,6 +109,7 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'workflow_enabled_mismatch',
   'workflow_missing',
   'workflow_undeclared',
+  'workflow_duplicate',
   'removed',
   'key_changed',
 ];
@@ -241,9 +243,15 @@ function botLabelFindings(live: LiveStore): Finding[] {
   });
 }
 
-/** The built-in workflows against the `workflows:` block, by name. */
+/**
+ * The built-in workflows against the `workflows:` block, by name. A name the API lists more than
+ * once is its own finding: keyed by name, the copies would collapse into whichever was read last.
+ */
 function workflowFindings(spec: IssueSchema, live: LiveStore): Finding[] {
   if (live.workflows === undefined) return [];
+  const counts = new Map<string, number>();
+  for (const workflow of live.workflows) counts.set(workflow.name, (counts.get(workflow.name) ?? 0) + 1);
+  const duplicates = [...counts].flatMap(([name, count]): Finding[] => (count > 1 ? [{ kind: 'workflow_duplicate', name, count }] : []));
   const byName = new Map(live.workflows.map((workflow) => [workflow.name, workflow.enabled]));
   const declared = new Set(spec.workflows.map((workflow) => workflow.name));
   return [
@@ -255,8 +263,9 @@ function workflowFindings(spec: IssueSchema, live: LiveStore): Finding[] {
         : [{ kind: 'workflow_enabled_mismatch', name: workflow.name, expected: workflow.enabled, actual }];
     }),
     ...live.workflows
-      .filter((workflow) => !declared.has(workflow.name))
+      .filter((workflow, index) => !declared.has(workflow.name) && live.workflows?.findIndex((other) => other.name === workflow.name) === index)
       .map((workflow): Finding => ({ kind: 'workflow_undeclared', name: workflow.name, enabled: workflow.enabled })),
+    ...duplicates,
   ];
 }
 

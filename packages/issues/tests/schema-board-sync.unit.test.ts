@@ -107,6 +107,21 @@ describe('schema verify: the built-in workflows', () => {
     );
   });
 
+  it('reports a workflow the API lists twice, in verify and in apply, and writes nothing', async () => {
+    const store = cleanStore();
+    store.workflows.push({ name: 'Item closed', enabled: true });
+    const verified = await runSchema(['schema', 'verify'], store);
+    expect(verified.code).toBe(EXIT_REFUSED);
+    expect(verified.lines).toContain('  drift — 1 finding(s):');
+    expect(verified.lines).toContain('    workflow_duplicate: project workflow `Item closed` — schema: declared once · live: listed 2 times');
+    const applied = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(applied.code).toBe(EXIT_REFUSED);
+    expect(applied.lines).toContain(
+      "    project workflow `Item closed` is listed 2 times; apply never changes a workflow — remove the duplicate on the project's Workflows page",
+    );
+    expect(mutations(applied.calls)).toEqual([]);
+  });
+
   it.each([
     ['listed 7 of 51', 51, 'issues schema: project workflows listed 7 of 51. A partial listing cannot show an object is absent,'],
     ['no totalCount', null, 'issues schema: project workflows came back without a totalCount, so it cannot be shown to be complete.'],
@@ -178,11 +193,13 @@ const CLOSED_AT = '2026-09-23T15:23:13Z';
 describe('schema verify: status drift', () => {
   it('reports a closed item left at In Progress with its last Status writer and the remedy, and fails', async () => {
     const store = cleanStore();
-    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress' }));
+    // The newest project-6 event wrote the current Status at the value's `updatedAt` — the
+    // boundary of "at or after" — so it names the writer.
+    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T15:40:00Z' }));
     store.events['gco-portfolio#152'] = [
-      { createdAt: '2026-09-23T15:23:15Z', actor: 'github-project-automation', project: 6 },
-      { createdAt: '2026-09-23T16:00:00Z', actor: 'someone-else', project: 7 },
-      { createdAt: '2026-09-23T15:40:00Z', actor: 'agalanov-n', project: 6 },
+      { createdAt: '2026-09-23T15:23:15Z', status: 'Done', actor: 'github-project-automation', project: 6 },
+      { createdAt: '2026-09-23T16:00:00Z', status: 'Done', actor: 'someone-else', project: 7 },
+      { createdAt: '2026-09-23T15:40:00Z', status: 'In Progress', actor: 'agalanov-n', project: 6 },
     ];
     const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
@@ -197,7 +214,8 @@ describe('schema verify: status drift', () => {
   it('reports a closed item with no Status at all', async () => {
     const store = cleanStore();
     store.items.push(issue({ number: 153, state: 'CLOSED', closedAt: CLOSED_AT, status: null }));
-    store.events['gco-portfolio#153'] = [{ createdAt: '2026-09-23T15:00:00Z', actor: 'agalanov-n', project: 6 }];
+    // No Status means no field value and so no `updatedAt`: the event is matched on its status alone.
+    store.events['gco-portfolio#153'] = [{ createdAt: '2026-09-23T15:00:00Z', status: '', actor: 'agalanov-n', project: 6 }];
     const { code, lines } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
     expect(lines).toContain(
@@ -210,20 +228,106 @@ describe('schema verify: status drift', () => {
     // Timeline project events arrive 20 min or more after the write (plan amendment
     // 2026-09-23): the item already reads the new Status, its timeline has no event for it.
     const store = cleanStore();
-    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress' }));
-    store.events['gco-portfolio#152'] = [{ createdAt: '2026-09-23T16:00:00Z', actor: 'someone-else', project: 7 }];
+    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T15:45:00Z' }));
+    store.events['gco-portfolio#152'] = [{ createdAt: '2026-09-23T16:00:00Z', status: 'In Progress', actor: 'someone-else', project: 7 }];
     const { code, lines } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
     expect(lines).toContain(
       '    gco-portfolio#152: CLOSED at In Progress, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by: actor not yet recorded (Status set 2026-09-23T15:45:00Z)) — remedy: reopen, then re-close with the same reason',
+    );
+  });
+
+  it('names no writer when only an earlier write has reached the timeline (Y as read live at 15:51Z)', async () => {
+    // Review M1: the capture's Inbox seed is recorded, the writes after it are not. The newest
+    // recorded event wrote a different Status, so it cannot be the write that caused the drift.
+    const store = cleanStore();
+    store.items.push(
+      issue({ number: 152, state: 'CLOSED', closedAt: '2026-09-23T15:30:28Z', status: 'In Progress', statusUpdatedAt: '2026-09-23T17:00:00Z' }),
+    );
+    store.events['gco-portfolio#152'] = [{ createdAt: '2026-09-23T15:23:03Z', status: 'Inbox', actor: 'agalanov-n', project: 6 }];
+    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(lines.filter((line) => line.includes('#152'))).toEqual([
+      '    gco-portfolio#152: CLOSED at In Progress, expected Done (closed 2026-09-23T15:30:28Z; ' +
+        'Status last written by: actor not yet recorded (Status set 2026-09-23T17:00:00Z)) — remedy: reopen, then re-close with the same reason',
+    ]);
+  });
+
+  it('names no writer when the newest event wrote the same Status before the value last changed', async () => {
+    // A same-Status rewrite whose event has not arrived (measured live 2026-09-23: gco-portfolio#46).
+    const store = cleanStore();
+    store.items.push(issue({ number: 7, repo: 'gco-devkit', status: 'Done', statusUpdatedAt: '2026-09-23T14:44:08Z' }));
+    store.events['gco-devkit#7'] = [{ createdAt: '2026-09-23T14:44:07Z', status: 'Done', actor: 'github-project-automation', project: 6 }];
+    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(lines.filter((line) => line.includes('#7:'))).toEqual([
+      '    gco-devkit#7: OPEN at Done (Status last written by: actor not yet recorded (Status set 2026-09-23T14:44:08Z)) — remedy: set Ready by hand',
+    ]);
+  });
+
+  it('names no writer for a cleared Status whose clearing event has not arrived', async () => {
+    // No value means no `updatedAt`, so the status comparison is the only guard: the newest
+    // recorded event wrote Done, and the write that cleared it is still in the lag.
+    const store = cleanStore();
+    store.items.push(issue({ number: 154, state: 'CLOSED', closedAt: CLOSED_AT, status: null }));
+    store.events['gco-portfolio#154'] = [{ createdAt: '2026-09-23T15:23:15Z', status: 'Done', actor: 'github-project-automation', project: 6 }];
+    const { lines } = await runSchema(['schema', 'verify'], store);
+    expect(lines.filter((line) => line.includes('#154'))).toEqual([
+      '    gco-portfolio#154: CLOSED at none, expected Done (closed 2026-09-23T15:23:13Z; ' +
         'Status last written by: actor not yet recorded) — remedy: reopen, then re-close with the same reason',
+    ]);
+  });
+
+  it('names no writer for an event newer than the item read that wrote a different Status', async () => {
+    // A write landing between the item read and the history read: its event is recorded, and
+    // it is not the write the item read saw.
+    const store = cleanStore();
+    store.items.push(issue({ number: 155, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T16:00:00Z' }));
+    store.events['gco-portfolio#155'] = [{ createdAt: '2026-09-23T16:05:00Z', status: 'Done', actor: 'github-project-automation', project: 6 }];
+    const { lines } = await runSchema(['schema', 'verify'], store);
+    expect(lines.filter((line) => line.includes('#155'))).toEqual([
+      '    gco-portfolio#155: CLOSED at In Progress, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by: actor not yet recorded (Status set 2026-09-23T16:00:00Z)) — remedy: reopen, then re-close with the same reason',
+    ]);
+  });
+
+  it('picks the newest project event by time, not by its place in the reply', async () => {
+    const store = cleanStore();
+    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T16:10:00Z' }));
+    store.events['gco-portfolio#152'] = [
+      { createdAt: '2026-09-23T16:10:00Z', status: 'In Progress', actor: 'agalanov-n', project: 6 },
+      { createdAt: '2026-09-23T15:23:15Z', status: 'Done', actor: 'github-project-automation', project: 6 },
+    ];
+    const { lines } = await runSchema(['schema', 'verify'], store);
+    expect(lines.filter((line) => line.includes('#152'))).toEqual([
+      '    gco-portfolio#152: CLOSED at In Progress, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by agalanov-n at 2026-09-23T16:10:00Z) — remedy: reopen, then re-close with the same reason',
+    ]);
+  });
+
+  it('keeps the owner of an issue from outside the organization, in the line and in its history read', async () => {
+    const store = cleanStore();
+    store.items.push({
+      id: 'PVTI_other', type: 'ISSUE', owner: 'other-org', repo: 'tool', number: 5, state: 'CLOSED', closedAt: CLOSED_AT, status: 'Ready',
+      statusUpdatedAt: '2026-09-23T10:00:00Z',
+    });
+    store.events['other-org/tool#5'] = [{ createdAt: '2026-09-23T10:00:00Z', status: 'Ready', actor: 'someone', project: 6 }];
+    const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(lines.filter((line) => line.includes('#5:'))).toEqual([
+      '    other-org/tool#5: CLOSED at Ready, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by someone at 2026-09-23T10:00:00Z) — remedy: reopen, then re-close with the same reason',
+    ]);
+    expect(calls.find((call) => call.query.includes('timelineItems('))?.query).toContain(
+      'i0: repository(owner: "other-org", name: "tool") { issue(number: 5) {',
     );
   });
 
   it('reports an open item at Done with the remedy of setting Ready by hand', async () => {
     const store = cleanStore();
-    store.items.push(issue({ number: 7, repo: 'gco-devkit', status: 'Done' }));
-    store.events['gco-devkit#7'] = [{ createdAt: '2026-09-20T09:00:00Z', actor: 'agalanov-n', project: 6 }];
+    store.items.push(issue({ number: 7, repo: 'gco-devkit', status: 'Done', statusUpdatedAt: '2026-09-20T09:00:00Z' }));
+    store.events['gco-devkit#7'] = [{ createdAt: '2026-09-20T09:00:00Z', status: 'Done', actor: 'agalanov-n', project: 6 }];
     const { code, lines } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
     expect(lines).toContain(
@@ -264,7 +368,7 @@ describe('schema verify: status drift', () => {
     for (let number = 300; number < 360; number += 1) {
       store.items.push(issue({ number, state: 'CLOSED', closedAt: CLOSED_AT, status: 'Ready' }));
     }
-    store.events['gco-portfolio#359'] = [{ createdAt: '2026-09-23T15:40:00Z', actor: 'agalanov-n', project: 6 }];
+    store.events['gco-portfolio#359'] = [{ createdAt: '2026-09-23T15:40:00Z', status: 'Ready', actor: 'agalanov-n', project: 6 }];
     const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
     const histories = calls.filter((call) => call.query.includes('timelineItems('));
@@ -306,6 +410,16 @@ describe('schema verify: status drift', () => {
     expect(pages[0]?.query).toContain('items(first: 100, archivedStates: [ARCHIVED, NOT_ARCHIVED]) {');
     expect(pages[1]?.query).toContain('items(first: 100, archivedStates: [ARCHIVED, NOT_ARCHIVED], after: "100") {');
     expect(lines).toContain('  status: 153 issue item(s) checked, 1 drifted; 0 open with no status (not drift); 0 pull request or draft item(s) skipped.');
+  });
+
+  it('exits 2 when the item scan does not finish within the page limit, reporting no status verdict', async () => {
+    const store = cleanStore();
+    store.endlessItems = true;
+    const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(lines).toContain('issues schema: the project item scan did not finish within 50 pages.');
+    expect(calls.filter((call) => call.query.includes('items(first: 100'))).toHaveLength(50);
+    expect(lines.some((entry) => entry.startsWith('  status:'))).toBe(false);
   });
 
   it.each([

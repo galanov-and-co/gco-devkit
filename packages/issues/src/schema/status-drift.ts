@@ -17,13 +17,27 @@
 // up to `totalCount`, and an issue item whose content the token cannot read fails the run
 // rather than being skipped — an item nobody could read is not an item shown to be in sync.
 //
-// THE LAST WRITER LAGS. The drifted items' timelines are read for their last
+// THE LAST WRITER LAGS. The drifted items' timelines are read for their newest
 // `ProjectV2ItemStatusChangedEvent` on this project, up to `HISTORY_BATCH` issues aliased into
 // one request, so a mass drift costs ⌈D/50⌉ calls and not D. GitHub records those events 20 min
-// or more after the write (measured 2026-09-23), so an item whose event has not arrived still
-// prints, saying so.
+// or more after the write (measured 2026-09-23), and an EARLIER event may have arrived while the
+// write that caused the drift has not. So the newest event names the writer only when it wrote
+// the item's current Status (`''` for none) at or after the value's `updatedAt`; otherwise the
+// line says the actor is not yet recorded and when the Status was set. Measured live on
+// 2026-09-23 over 300 items: where the newest event matches the current Status, its `createdAt`
+// is 0–2 s after the value's `updatedAt`, never before.
+//
+// | Newest project event | Current Status | Line |
+// |---|---|---|
+// | none | any | `actor not yet recorded (Status set <updatedAt>)` |
+// | wrote another Status | any | as above |
+// | wrote this Status, before `updatedAt` | set | as above |
+// | wrote this Status, at or after `updatedAt` | set | `by <login> at <createdAt>` |
+// | wrote `''` | none (no value, so no `updatedAt`) | `by <login> at <createdAt>` |
+//
+// The scan is capped at `SCAN_PAGE_LIMIT` pages, as every board scan is, and refuses past it.
 
-import { RATE_LIMIT_SELECTION } from '../board.js';
+import { RATE_LIMIT_SELECTION, SCAN_PAGE_LIMIT } from '../board.js';
 import { runGraphql, type VerbContext } from '../context.js';
 import { graphqlString } from '../gh.js';
 import type { IssueSchema } from './types.js';
@@ -39,17 +53,21 @@ export const HISTORY_BATCH = 50;
 export interface BoardItem {
   id: string;
   type: string;
-  /** `null` for a pull request, a draft, or content the token cannot read. */
-  issue: { repository: string; number: number; state: string; closedAt: string | null } | null;
+  /** `null` for a pull request or a draft. */
+  issue: { owner: string; repository: string; number: number; state: string; closedAt: string | null } | null;
   status: string | null;
+  /** The Status value's `updatedAt`; `null` when the item carries no Status. */
+  statusUpdatedAt: string | null;
 }
 
 export interface DriftedItem {
   ref: string;
+  owner: string;
   repository: string;
   number: number;
   state: 'CLOSED' | 'OPEN';
   status: string | null;
+  statusUpdatedAt: string | null;
   closedAt: string | null;
 }
 
@@ -79,25 +97,23 @@ export function buildItemsStatusQuery({
   return (
     `query { organization(login: ${graphqlString(owner)}) { projectV2(number: ${Number(projectNumber)}) { ` +
     `items(first: ${PAGE}, archivedStates: [ARCHIVED, NOT_ARCHIVED]${cursor}) { totalCount pageInfo { hasNextPage endCursor } ` +
-    'nodes { id type content { __typename ... on Issue { number state closedAt repository { name } } } ' +
-    `status: fieldValueByName(name: ${graphqlString(statusField)}) { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } ` +
+    'nodes { id type content { __typename ... on Issue { number state closedAt repository { nameWithOwner } } } ' +
+    `status: fieldValueByName(name: ${graphqlString(statusField)}) { ... on ProjectV2ItemFieldSingleSelectValue { name updatedAt } } } } } } ` +
     `${RATE_LIMIT_SELECTION} }`
   );
 }
 
 /** One request reading each issue's Status events, aliased `i<index>` in the order given. */
 export function buildStatusEventsQuery({
-  owner,
   issues,
 }: {
-  owner: string;
-  issues: ReadonlyArray<{ repository: string; number: number }>;
+  issues: ReadonlyArray<{ owner: string; repository: string; number: number }>;
 }): string {
   const aliases = issues.map(
-    ({ repository, number }, index) =>
+    ({ owner, repository, number }, index) =>
       `i${index}: repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repository)}) { issue(number: ${Number(number)}) { ` +
       'timelineItems(last: 100, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes { ' +
-      '... on ProjectV2ItemStatusChangedEvent { createdAt actor { login } project { number } } } } } } ',
+      '... on ProjectV2ItemStatusChangedEvent { createdAt status actor { login } project { number } } } } } } ',
   );
   return `query { ${aliases.join('')}${RATE_LIMIT_SELECTION} }`;
 }
@@ -112,11 +128,12 @@ export function classifyStatus({ schema, items }: { schema: IssueSchema; items: 
       continue;
     }
     report.checked += 1;
-    const { repository, number, state, closedAt } = item.issue;
+    const { owner, repository, number, state, closedAt } = item.issue;
     const drifted =
       (state === 'CLOSED' && item.status !== terminal) || (state === 'OPEN' && item.status === terminal);
     if (drifted) {
-      report.drifted.push({ ref: `${repository}#${number}`, repository, number, state, status: item.status, closedAt });
+      const ref = owner === schema.organization ? `${repository}#${number}` : `${owner}/${repository}#${number}`;
+      report.drifted.push({ ref, owner, repository, number, state, status: item.status, statusUpdatedAt: item.statusUpdatedAt, closedAt });
     } else if (state === 'OPEN' && item.status === null) {
       report.openWithoutStatus += 1;
     }
@@ -124,7 +141,7 @@ export function classifyStatus({ schema, items }: { schema: IssueSchema; items: 
   return report;
 }
 
-/** The last Status write on this project, as the timeline has recorded it so far. */
+/** The write that set the item's current Status, once the timeline has recorded it. */
 export interface LastWrite {
   actor: string;
   at: string;
@@ -141,8 +158,9 @@ export function describeDrift({
   lastWrite: LastWrite | null;
 }): string {
   const terminal = statusPick(schema, { role: 'terminal' }).name;
+  const set = item.statusUpdatedAt === null ? '' : ` (Status set ${item.statusUpdatedAt})`;
   const writer =
-    lastWrite === null ? 'Status last written by: actor not yet recorded' : `Status last written by ${lastWrite.actor} at ${lastWrite.at}`;
+    lastWrite === null ? `Status last written by: actor not yet recorded${set}` : `Status last written by ${lastWrite.actor} at ${lastWrite.at}`;
   if (item.state === 'CLOSED') {
     return (
       `${item.ref}: CLOSED at ${item.status ?? 'none'}, expected ${terminal} (closed ${item.closedAt ?? 'unknown'}; ${writer}) ` +
@@ -158,8 +176,8 @@ type ItemsPage = {
   nodes?: Array<{
     id?: string;
     type?: string;
-    content?: { __typename?: string; number?: number; state?: string; closedAt?: string | null; repository?: { name?: string } | null } | null;
-    status?: { name?: string } | null;
+    content?: { __typename?: string; number?: number; state?: string; closedAt?: string | null; repository?: { nameWithOwner?: string } | null } | null;
+    status?: { name?: string; updatedAt?: string } | null;
   } | null>;
 };
 
@@ -171,7 +189,8 @@ async function readItems({ context, schema }: { context: VerbContext; schema: Is
   const items: BoardItem[] = [];
   let after: string | null = null;
   let total: number | undefined;
-  for (;;) {
+  let finished = false;
+  for (let pageNumber = 0; pageNumber < SCAN_PAGE_LIMIT; pageNumber += 1) {
     const answered = await runGraphql({
       context,
       query: buildItemsStatusQuery({ owner, projectNumber: schema.project.number, statusField: fieldName(schema, 'status'), after }),
@@ -190,7 +209,9 @@ async function readItems({ context, schema }: { context: VerbContext; schema: Is
       if (node.type !== 'PULL_REQUEST' && node.type !== 'DRAFT_ISSUE' && !isIssue) {
         return { ok: false, message: [`issues schema: project item ${node.id} (${node.type}) came back with no readable content, so its Status cannot be checked.`] };
       }
-      if (isIssue && (content?.__typename !== 'Issue' || typeof content.number !== 'number' || typeof content.state !== 'string' || typeof content.repository?.name !== 'string')) {
+      const nameWithOwner = content?.repository?.nameWithOwner;
+      const slash = typeof nameWithOwner === 'string' ? nameWithOwner.indexOf('/') : -1;
+      if (isIssue && (content?.__typename !== 'Issue' || typeof content.number !== 'number' || typeof content.state !== 'string' || slash <= 0)) {
         return { ok: false, message: [`issues schema: project item ${node.id} (${node.type}) came back with no readable content, so its Status cannot be checked.`] };
       }
       items.push({
@@ -199,18 +220,26 @@ async function readItems({ context, schema }: { context: VerbContext; schema: Is
         issue:
           isIssue && content !== null && content !== undefined
             ? {
-                repository: String(content.repository?.name),
+                owner: String(nameWithOwner).slice(0, slash),
+                repository: String(nameWithOwner).slice(slash + 1),
                 number: Number(content.number),
                 state: String(content.state),
                 closedAt: content.closedAt ?? null,
               }
             : null,
         status: typeof node.status?.name === 'string' ? node.status.name : null,
+        statusUpdatedAt: typeof node.status?.name === 'string' && typeof node.status.updatedAt === 'string' ? node.status.updatedAt : null,
       });
     }
     const next = page.pageInfo?.hasNextPage === true ? page.pageInfo.endCursor : null;
-    if (typeof next !== 'string' || next.length === 0) break;
+    if (typeof next !== 'string' || next.length === 0) {
+      finished = true;
+      break;
+    }
     after = next;
+  }
+  if (!finished) {
+    return { ok: false, message: [`issues schema: the project item scan did not finish within ${SCAN_PAGE_LIMIT} pages.`] };
   }
   if (typeof total !== 'number') {
     return {
@@ -233,16 +262,23 @@ async function readItems({ context, schema }: { context: VerbContext; schema: Is
   return { ok: true, items };
 }
 
-type EventNode = { createdAt?: string; actor?: { login?: string } | null; project?: { number?: number } | null } | null;
+type EventNode = { createdAt?: string; status?: string | null; actor?: { login?: string } | null; project?: { number?: number } | null } | null;
 
-/** The last Status write on this project that the timeline has recorded, for each item, or null. */
+/** Whether this event is the write that set the item's current Status (see the header table). */
+function wroteCurrent({ item, event }: { item: DriftedItem; event: NonNullable<EventNode> }): boolean {
+  if ((event.status ?? '') !== (item.status ?? '')) return false;
+  if (item.statusUpdatedAt === null) return true;
+  return Date.parse(String(event.createdAt)) >= Date.parse(item.statusUpdatedAt);
+}
+
+/** The write that set each item's current Status, where the timeline has recorded it, or null. */
 async function lastWrites({ context, schema, items }: { context: VerbContext; schema: IssueSchema; items: readonly DriftedItem[] }): Promise<
   { ok: true; writes: Array<LastWrite | null> } | { ok: false; message: string[] }
 > {
   const writes: Array<LastWrite | null> = [];
   for (let start = 0; start < items.length; start += HISTORY_BATCH) {
     const batch = items.slice(start, start + HISTORY_BATCH);
-    const answered = await runGraphql({ context, query: buildStatusEventsQuery({ owner: schema.organization, issues: batch }) });
+    const answered = await runGraphql({ context, query: buildStatusEventsQuery({ issues: batch }) });
     const data = answered.ok ? (answered.data as Record<string, { issue?: { timelineItems?: { nodes?: EventNode[] } | null } | null } | null>) : {};
     for (const [index, item] of batch.entries()) {
       const nodes = data[`i${index}`]?.issue?.timelineItems?.nodes;
@@ -253,13 +289,13 @@ async function lastWrites({ context, schema, items }: { context: VerbContext; sc
         .flatMap((node) => (node?.project?.number === schema.project.number && typeof node.createdAt === 'string' ? [node] : []))
         .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
         .at(-1);
-      writes.push(last === undefined ? null : { actor: last.actor?.login ?? 'an unknown actor', at: String(last.createdAt) });
+      writes.push(last !== undefined && wroteCurrent({ item, event: last }) ? { actor: last.actor?.login ?? 'an unknown actor', at: String(last.createdAt) } : null);
     }
   }
   return { ok: true, writes };
 }
 
-/** Read every item, judge it, and read the last writer of each drifted one. */
+/** Read every item, judge it, and read the writer of each drifted one's current Status. */
 export async function readStatusDrift({ context, schema }: { context: VerbContext; schema: IssueSchema }): Promise<StatusRead> {
   const listed = await readItems({ context, schema });
   if (!listed.ok) return listed;

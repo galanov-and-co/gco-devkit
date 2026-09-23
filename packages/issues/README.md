@@ -154,16 +154,20 @@ back truncated, or without a `totalCount`, is refused rather than diffed.
 
 `schema verify` also reads every project item, archived included, and checks each issue's `Status`
 against its state (galanov-and-co/gco-portfolio#151). A closed issue must sit at `Done`; an open
-issue must not. The drifted items' timelines are read, 50 to a request, for each one's last `Status`
-write:
+issue must not. The scan stops at 50 pages of 100 items and exits 2 past them. The drifted items'
+timelines are read, 50 to a request, for the write that set each one's current `Status`:
 
 ```text
 <repo>#<n>: CLOSED at <status|none>, expected Done (closed <closedAt>; Status last written by <login> at <ts>) — remedy: reopen, then re-close with the same reason
 <repo>#<n>: OPEN at Done (Status last written by <login> at <ts>) — remedy: set Ready by hand
 ```
 
-GitHub records the timeline event minutes after the write, so an item whose event has not arrived
-yet prints `Status last written by: actor not yet recorded` in its place. An open issue with no
+`<repo>#<n>` becomes `<owner>/<repo>#<n>` for an issue outside the organization. GitHub records a
+timeline event 20 minutes or more after the write, and an earlier event can arrive while the one that
+caused the drift has not. So a writer is named only when the newest event wrote the item's current
+`Status` at or after the value's `updatedAt`, or wrote `''` for an item with no `Status`. Otherwise
+the line prints `Status last written by: actor not yet recorded (Status set <updatedAt>)` in its
+place, without the parenthesis for an item with no `Status`. An open issue with no
 `Status` is counted, not drift. Pull requests and draft items are counted and skipped. The check
 reads only; it never writes a `Status`.
 
@@ -196,6 +200,7 @@ reads only; it never writes a `Status`.
 | `key_changed` | `--pending` only: a base field's `key` changed while its `name` and `location` did not |
 | `workflow_enabled_mismatch` | A declared built-in project workflow is on where the schema says off, or the reverse |
 | `workflow_missing` / `workflow_undeclared` | A declared workflow the API does not list, or a listed one the schema does not declare |
+| `workflow_duplicate` | The API lists one workflow name more than once |
 
 The API lists only the workflows configured on the project's Workflows page, and only the web UI
 changes them: apply reports a workflow finding and never touches it.
@@ -214,7 +219,7 @@ and after creations have landed.
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
-| `schema verify` | the store matches and no item's `Status` drifted | schema drift or status drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated |
+| `schema verify` | the store matches and no item's `Status` drifted | schema drift or status drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated, the item scan passed 50 pages, or a drifted item's history could not be read |
 | `schema verify --pending <ref>` | nothing is absent except what the file adds or relocates, and nothing it removes is still live; status drift is printed, not failed | any other schema drift | as above, or an item's content could not be read |
 | `schema apply` | the plan closes every finding | the plan leaves a refused or reported finding | as above |
 | `schema apply --apply` | every planned creation landed, and nothing was refused or reported | a refused or reported finding remains, whether or not creations landed | as above, or a creation failed (the report says what landed; a re-run skips what exists) |

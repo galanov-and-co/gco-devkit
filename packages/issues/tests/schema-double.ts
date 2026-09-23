@@ -22,11 +22,15 @@ export interface StoreItem {
   type: 'ISSUE' | 'PULL_REQUEST' | 'DRAFT_ISSUE' | 'REDACTED';
   isArchived?: boolean;
   repo?: string;
+  /** The repository's owner; the organization when absent. */
+  owner?: string;
   number?: number;
   state?: 'OPEN' | 'CLOSED';
   closedAt?: string | null;
   /** The Status option's name; `null` or absent for an item carrying none. */
   status?: string | null;
+  /** The Status field value's `updatedAt`; omitted from the reply when absent. */
+  statusUpdatedAt?: string;
   /** `content: null` — an issue item whose content the token cannot read. */
   unreadable?: boolean;
 }
@@ -34,6 +38,8 @@ export interface StoreItem {
 /** One `ProjectV2ItemStatusChangedEvent` on an issue's timeline, oldest first. */
 export interface StoreEvent {
   createdAt: string;
+  /** The Status name the event wrote; `''` for a cleared Status. */
+  status: string;
   actor: string | null;
   project: number;
 }
@@ -66,8 +72,10 @@ export interface Store {
   workflows: Array<{ name: string; enabled: boolean }>;
   /** The project's items, in board order; the double pages them 100 at a time. */
   items: StoreItem[];
+  /** Every items page says it has a next one, as a cursor that never ends. */
+  endlessItems?: boolean;
   /**
-   * Status events by `<repo>#<number>`; an issue absent here has none on its timeline, and
+   * Status events by `<repo>#<number>` (`<owner>/<repo>#<number>` outside the organization); an issue absent here has none on its timeline, and
    * `null` answers its alias with no issue, as a history the token cannot read.
    */
   events: Record<string, StoreEvent[] | null>;
@@ -159,7 +167,7 @@ function totalCount(override: number | null | undefined, length: number): { tota
 }
 
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
-const HISTORY_ALIAS = /(i\d+): repository\(owner: "[^"]+", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
+const HISTORY_ALIAS = /(i\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
 
 function answer(call: Call, store: Store): Partial<GhResult> {
   const { query } = call;
@@ -197,7 +205,10 @@ function answer(call: Call, store: Store): Partial<GhResult> {
         projectV2: {
           items: {
             ...totalCount(store.totals?.items, store.items.length),
-            pageInfo: { hasNextPage: end < store.items.length, endCursor: page.length === 0 ? null : String(end) },
+            pageInfo:
+              store.endlessItems === true
+                ? { hasNextPage: true, endCursor: String(start + 100) }
+                : { hasNextPage: end < store.items.length, endCursor: page.length === 0 ? null : String(end) },
             nodes: page.map((item) => ({
               id: item.id,
               isArchived: item.isArchived ?? false,
@@ -211,10 +222,19 @@ function answer(call: Call, store: Store): Partial<GhResult> {
                         number: item.number,
                         state: item.state,
                         closedAt: item.closedAt ?? null,
-                        repository: { name: item.repo },
+                        repository: { nameWithOwner: `${item.owner ?? 'galanov-and-co'}/${item.repo}` },
                       }
                     : { __typename: item.type === 'PULL_REQUEST' ? 'PullRequest' : 'DraftIssue' },
-              status: item.status === undefined || item.status === null ? null : { name: item.status },
+              status:
+                item.status === undefined || item.status === null
+                  ? null
+                  : {
+                      name: item.status,
+                      // Answered only when selected, so a query that stops asking is caught.
+                      ...(item.statusUpdatedAt === undefined || !/ProjectV2ItemFieldSingleSelectValue \{[^}]*\bupdatedAt\b/.test(query)
+                        ? {}
+                        : { updatedAt: item.statusUpdatedAt }),
+                    },
             })),
           },
         },
@@ -223,8 +243,8 @@ function answer(call: Call, store: Store): Partial<GhResult> {
   }
   if (query.includes('timelineItems(')) {
     const data: Record<string, unknown> = {};
-    for (const [, alias = '', repo = '', number = ''] of query.matchAll(HISTORY_ALIAS)) {
-      const events = store.events[`${repo}#${number}`];
+    for (const [, alias = '', owner = '', repo = '', number = ''] of query.matchAll(HISTORY_ALIAS)) {
+      const events = store.events[owner === 'galanov-and-co' ? `${repo}#${number}` : `${owner}/${repo}#${number}`];
       data[alias] =
         events === null
           ? { issue: null }
@@ -233,6 +253,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
                 timelineItems: {
                   nodes: (events ?? []).map((event) => ({
                     createdAt: event.createdAt,
+                    ...(/ProjectV2ItemStatusChangedEvent \{[^}]*\bstatus\b/.test(query) ? { status: event.status } : {}),
                     actor: event.actor === null ? null : { login: event.actor },
                     project: { number: event.project },
                   })),
