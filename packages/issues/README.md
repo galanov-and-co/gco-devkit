@@ -163,8 +163,8 @@ timelines are read, 50 to a request, for the write that set each one's current `
 ```
 
 `<repo>#<n>` becomes `<owner>/<repo>#<n>` for an issue outside the organization. GitHub records a
-timeline event after a lag of at least ~2 h (measured 2026-09-23 16:54Z) and still open, and an earlier event can arrive while the one that
-caused the drift has not. So a writer is named only when the newest event wrote the item's current
+timeline event after a lag of at least ~2 h (measured 2026-09-23 16:54Z; no upper bound measured),
+and an earlier event can arrive while the one that caused the drift has not. So a writer is named only when the newest event wrote the item's current
 `Status` at or after the value's `updatedAt`, or wrote `''` for an item with no `Status`. Otherwise
 the line prints `Status last written by: actor not yet recorded (Status set <updatedAt>)` in its
 place, without the parenthesis for an item with no `Status`. An open issue with no

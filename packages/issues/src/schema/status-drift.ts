@@ -20,8 +20,8 @@
 // THE LAST WRITER LAGS. The drifted items' timelines are read for their newest
 // `ProjectV2ItemStatusChangedEvent` on this project, up to `HISTORY_BATCH` issues aliased into
 // one request, so a mass drift costs ⌈D/50⌉ calls and not D. GitHub records those events after a
-// lag of at least ~2 h (measured 2026-09-23 16:54Z) and still open, and an EARLIER event may have arrived while the
-// write that caused the drift has not. So the newest event names the writer only when it wrote
+// lag of at least ~2 h (measured 2026-09-23 16:54Z; no upper bound measured), and an EARLIER
+// event may have arrived while the write that caused the drift has not. So the newest event names the writer only when it wrote
 // the item's current Status (`''` for none) at or after the value's `updatedAt`; otherwise the
 // line says the actor is not yet recorded and when the Status was set. Measured live on
 // 2026-09-23 over the first 300 items, the last 10 events of each: of the 295 whose newest event
