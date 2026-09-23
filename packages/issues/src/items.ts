@@ -48,6 +48,8 @@ export type Refusal = {
   refusal: string[];
   /** The issue's node id, when the issue exists — what `add` puts on the board. */
   issueId?: string;
+  /** Whether that issue is closed — what `add` seeds its Status by. */
+  issueClosed?: boolean;
 };
 export type ItemRefusalReason =
   | 'no-repository'
@@ -61,6 +63,8 @@ export interface ItemFound {
   item: FlatItem;
   /** The issue's node id — what a comment, a close or a label write addresses. */
   issueId: string;
+  /** Whether the issue is closed. */
+  issueClosed: boolean;
   /**
    * Each label the caller NAMED, mapped to its node id in that repository — `null` when the
    * repository carries no such label. Empty when the caller named none.
@@ -75,6 +79,7 @@ interface ItemReply {
     | ({
         issue?: {
           id?: string;
+          state?: string;
           labels?: { nodes?: Array<{ name?: string } | null> | null } | null;
           projectItems?: { nodes?: Array<ItemNode | null> | null } | null;
         } | null;
@@ -216,7 +221,7 @@ export async function fetchProjectItem({
     owner: context.owner,
   });
   if (!membership.ok) {
-    return typeof node.id === 'string' ? { ...membership, issueId: node.id } : membership;
+    return typeof node.id === 'string' ? { ...membership, issueId: node.id, issueClosed: node.state === 'CLOSED' } : membership;
   }
   const labelIds: Record<string, string | null> = {};
   for (const [index, name] of labels.entries()) {
@@ -227,6 +232,7 @@ export async function fetchProjectItem({
     ok: true,
     item: membership.item,
     issueId: String(node.id ?? ''),
+    issueClosed: node.state === 'CLOSED',
     labelIds,
     issueLabels: (node.labels?.nodes ?? []).flatMap((label) => (typeof label?.name === 'string' ? [label.name] : [])),
   };

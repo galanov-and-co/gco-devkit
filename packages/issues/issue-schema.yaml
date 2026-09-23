@@ -19,7 +19,8 @@
 #
 # Writers are a verb this package exports (with its flags, e.g. `set --priority`), `hand`
 # (the project or issue UI) or `github` (automation outside this package — the project's
-# closure workflow, and the bots whose configuration applies a label). `[]` is "no writer".
+# built-in `Item closed` and `Item reopened` workflows, and the bots whose configuration
+# applies a label). `[]` is "no writer".
 # A write no verb provides is a new verb, never a new writer value.
 
 version: 1
@@ -41,12 +42,12 @@ fields:
         key: inbox
         color: GRAY
         roles: [entry-state]
-        written_by: [capture, add, link] # `add` and `link` only when the item carries no status
+        written_by: [capture, add, link] # `add`/`link`: an OPEN issue carrying no status; a closed one gets Done
       - name: Ready
         key: ready
         color: BLUE
         roles: [startable] # the state `start` accepts, whoever calls it
-        written_by: [ready, hand] # `start` refuses anything else and says to move it on the board
+        written_by: [ready, hand, github] # github: `Item reopened`. `start` refuses anything else and says to move it on the board
       - name: In Progress
         key: in-progress
         color: YELLOW
@@ -64,7 +65,7 @@ fields:
         key: done
         color: GREEN
         roles: [post-promotion, terminal]
-        written_by: [github] # the project's built-in closure workflow — never a verb
+        written_by: [github, add, link] # github: `Item closed`; `add`/`link` only admitting an already-closed issue
 
   # THE THREE GROOMING FIELDS ARE FACTS ABOUT THE ISSUE, not about its place on a board:
   # impact, size, and *has been judged* are true of the item wherever it is viewed. They live
@@ -238,3 +239,21 @@ labels:
     applied_by: [github] # release-please
     removed_by: []
     verify: exists
+
+# The project's built-in workflows, by the name its Workflows page shows, and whether each is
+# on. They are configured in the web UI only — the one workflow mutation deletes — so
+# `schema apply` reports a difference and never changes a workflow.
+#
+# The API lists only the workflows that have been configured: these seven of the eleven the
+# UI shows. The other four — Auto-add to project, Auto-archive items, Code changes requested,
+# Code review approved — are taken to be never configured, an INFERENCE from the listed count
+# rising by one when `Item reopened` was first configured. A change to one of them is unseen
+# until it is configured and listed.
+workflows:
+  Item closed: true # writes Done
+  Item reopened: true # writes Ready
+  Pull request merged: true
+  Auto-close issue: true
+  Pull request linked to issue: false # an open release PR links its closed issues, and this rewrote Done to In Progress
+  Item added to project: false # `add`/`link` seed Status themselves
+  Auto-add sub-issues to project: false # admits items at an empty Status

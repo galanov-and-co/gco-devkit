@@ -5,7 +5,9 @@
 # repository from the outside on the GCO App's installation token. No member repo carries
 # a workflow for it, and a repository created tomorrow is covered the next morning with no
 # file in it. The surfaces it reads are the organization's issue fields and issue types,
-# project 6's fields and their options, and every non-archived repository's labels.
+# project 6's fields, their options and its built-in workflows, every project item's Status
+# against its issue's state (with each drifted item's Status history on its timeline), and
+# every non-archived repository's labels.
 #
 # ─── Two credentials, and they are not interchangeable ────────────────────────────────
 #

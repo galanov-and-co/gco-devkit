@@ -5,10 +5,14 @@
 //
 // | Command | 0 | 1 | 2 |
 // |---|---|---|---|
-// | `verify` | the store matches | drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed |
-// | `verify --pending <ref>` | nothing but the branch's own additions and relocations is absent, and no removal is still live | any other drift | as above |
+// | `verify` | the store matches, and no item's Status contradicts its issue | drift, both sides printed, or a status-drift line | could not run: the schema did not load, `gh` or `git` failed, a listing was partial, or a drifted item's history could not be read |
+// | `verify --pending <ref>` | nothing but the branch's own additions and relocations is absent, and no removal is still live; status drift is printed and tolerated | any other drift | as above |
 // | `apply` (dry run) | the plan was printed, and it closes every finding | the plan leaves a refused or reported finding | as above |
 // | `apply --apply` | every planned creation landed, and nothing was refused or reported | every planned creation landed, but a refused or reported finding remains | as above, or a creation failed |
+//
+// STATUS DRIFT IS TOLERATED UNDER `--pending` ONLY: a pull request can neither cause nor fix
+// an item's Status, so failing it there would block unrelated work. Workflow drift is store
+// drift like any other and is never tolerated for being on a pull request.
 
 import path from 'node:path';
 
@@ -19,6 +23,7 @@ import { describeAction, executeApply, planApply } from '../schema/apply.js';
 import { diffPending, diffSchema, type Finding } from '../schema/diff.js';
 import { loadSchema, parseSchema, SCHEMA_PATH, SchemaError } from '../schema/load.js';
 import { readLiveStore } from '../schema/read-live.js';
+import { readStatusDrift } from '../schema/status-drift.js';
 import type { IssueSchema } from '../schema/types.js';
 
 export const SCHEMA_SUBCOMMANDS = ['verify', 'apply'] as const;
@@ -45,6 +50,17 @@ export function describeFinding(finding: Finding): string {
       return `undeclared_issue_field: \`${finding.name}\` (${finding.dataType}) — schema: not declared · live: present`;
     case 'bot_label_missing':
       return `bot_label_missing: ${finding.repository} label \`${finding.labelName}\` — named by: ${finding.source} · live: absent`;
+    case 'workflow_enabled_mismatch':
+      return (
+        `workflow_enabled_mismatch: project workflow \`${finding.name}\` — ` +
+        `schema: enabled: ${finding.expected} · live: enabled: ${finding.actual}`
+      );
+    case 'workflow_missing':
+      return `workflow_missing: project workflow \`${finding.name}\` — schema: declared (enabled: ${finding.expected}) · live: absent`;
+    case 'workflow_undeclared':
+      return `workflow_undeclared: project workflow \`${finding.name}\` (enabled: ${finding.enabled}) — schema: not declared · live: present`;
+    case 'workflow_duplicate':
+      return `workflow_duplicate: project workflow \`${finding.name}\` — schema: declared once · live: listed ${finding.count} times`;
     case 'removed':
       return (
         `removed: ${finding.surface.replace('_', ' ')} \`${finding.name}\` — base: declared · branch: not declared · live: present` +
@@ -143,11 +159,28 @@ async function verify(context: VerbContext): Promise<ExitCode> {
   for (const finding of tolerated) log(`  pending (this branch adds or moves it): ${describeFinding(finding)}`);
   if (drift.length === 0) {
     log('  match — the store is what the schema declares.');
-    return EXIT_OK;
+  } else {
+    log(`  drift — ${drift.length} finding(s):`);
+    for (const finding of drift) log(`    ${describeFinding(finding)}`);
   }
-  log(`  drift — ${drift.length} finding(s):`);
-  for (const finding of drift) log(`    ${describeFinding(finding)}`);
-  return EXIT_REFUSED;
+
+  const status = await readStatusDrift({ context, schema: spec });
+  if (!status.ok) {
+    for (const line of status.message) log(line);
+    return EXIT_CANNOT_RUN;
+  }
+  const { report } = status;
+  log(
+    `  status: ${report.checked} issue item(s) checked, ${report.drifted.length} drifted; ` +
+      `${report.openWithoutStatus} open with no status (not drift); ${report.skipped} pull request or draft item(s) skipped.`,
+  );
+  for (const line of status.lines) log(`    ${line}`);
+  if (base !== null && report.drifted.length > 0) {
+    log('  status drift is reported, not failed, under --pending: a pull request can neither cause nor fix it.');
+  }
+
+  if (drift.length > 0) return EXIT_REFUSED;
+  return base === null && report.drifted.length > 0 ? EXIT_REFUSED : EXIT_OK;
 }
 
 async function apply(context: VerbContext): Promise<ExitCode> {

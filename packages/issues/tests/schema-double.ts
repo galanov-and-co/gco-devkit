@@ -16,6 +16,48 @@ export interface StoreRepository {
   files?: Record<string, string>;
 }
 
+/** One project item as the status-drift read sees it. */
+export interface StoreItem {
+  id: string;
+  type: 'ISSUE' | 'PULL_REQUEST' | 'DRAFT_ISSUE' | 'REDACTED';
+  isArchived?: boolean;
+  repo?: string;
+  /** The repository's owner; the organization when absent. */
+  owner?: string;
+  number?: number;
+  state?: 'OPEN' | 'CLOSED';
+  closedAt?: string | null;
+  /** The Status option's name; `null` or absent for an item carrying none. */
+  status?: string | null;
+  /** The Status field value's `updatedAt`; omitted from the reply when absent. */
+  statusUpdatedAt?: string;
+  /** `content: null` — an issue item whose content the token cannot read. */
+  unreadable?: boolean;
+}
+
+/** One `ProjectV2ItemStatusChangedEvent` on an issue's timeline, oldest first. */
+export interface StoreEvent {
+  createdAt: string;
+  /** The Status name the event wrote; `''` for a cleared Status. */
+  status: string;
+  actor: string | null;
+  project: number;
+}
+
+/**
+ * The project's built-in workflows as the API listed them on 2026-09-23 (`totalCount` 7) — a
+ * literal, not derived from the schema, so a clean store tests the shipped declaration.
+ */
+export const LIVE_WORKFLOWS: ReadonlyArray<{ name: string; enabled: boolean }> = [
+  { name: 'Auto-add sub-issues to project', enabled: false },
+  { name: 'Auto-close issue', enabled: true },
+  { name: 'Item added to project', enabled: false },
+  { name: 'Item closed', enabled: true },
+  { name: 'Item reopened', enabled: true },
+  { name: 'Pull request linked to issue', enabled: false },
+  { name: 'Pull request merged', enabled: true },
+];
+
 export interface Store {
   projectFields: Array<{ __typename: string; id: string; name: string; dataType: string; options?: Array<{ id: string; name: string }> }>;
   issueFields: Array<{
@@ -27,6 +69,16 @@ export interface Store {
   }>;
   issueTypes: string[];
   repositories: StoreRepository[];
+  workflows: Array<{ name: string; enabled: boolean }>;
+  /** The project's items, in board order; the double pages them 100 at a time. */
+  items: StoreItem[];
+  /** Every items page says it has a next one, as a cursor that never ends. */
+  endlessItems?: boolean;
+  /**
+   * Status events by `<repo>#<number>` (`<owner>/<repo>#<number>` outside the organization); an issue absent here has none on its timeline, and
+   * `null` answers its alias with no issue, as a history the token cannot read.
+   */
+  events: Record<string, StoreEvent[] | null>;
   /** Preset files by `owner/repo/path`. */
   presets: Record<string, string>;
   /**
@@ -39,6 +91,8 @@ export interface Store {
     issueTypes?: number | null;
     projectFields?: number | null;
     labels?: Record<string, number | null>;
+    workflows?: number | null;
+    items?: number | null;
   };
   /** Aliases of creation mutations GitHub refuses. */
   refuseCreate?: (call: string) => boolean;
@@ -92,6 +146,12 @@ export function cleanStore(): Store {
       })),
     issueTypes: schema.issueTypes.map((type) => type.name),
     repositories: PORTFOLIO.map((name) => ({ name, labels: schema.labels.map((label) => label.name) })),
+    workflows: LIVE_WORKFLOWS.map((workflow) => ({ ...workflow })),
+    items: [
+      { id: 'PVTI_open', type: 'ISSUE', repo: 'gco-portfolio', number: 1, state: 'OPEN', closedAt: null, status: 'Ready' },
+      { id: 'PVTI_closed', type: 'ISSUE', repo: 'gco-wiki', number: 2, state: 'CLOSED', closedAt: '2026-09-01T10:00:00Z', status: 'Done' },
+    ],
+    events: {},
     presets: {},
   };
 }
@@ -107,6 +167,7 @@ function totalCount(override: number | null | undefined, length: number): { tota
 }
 
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
+const HISTORY_ALIAS = /(i\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
 
 function answer(call: Call, store: Store): Partial<GhResult> {
   const { query } = call;
@@ -134,12 +195,83 @@ function answer(call: Call, store: Store): Partial<GhResult> {
       },
     });
   }
+  if (query.includes('items(first:')) {
+    const after = /after: "(\d+)"/.exec(query)?.[1];
+    const start = after === undefined ? 0 : Number(after);
+    const page = store.items.slice(start, start + 100);
+    const end = start + page.length;
+    return reply({
+      organization: {
+        projectV2: {
+          items: {
+            ...totalCount(store.totals?.items, store.items.length),
+            pageInfo:
+              store.endlessItems === true
+                ? { hasNextPage: true, endCursor: String(start + 100) }
+                : { hasNextPage: end < store.items.length, endCursor: page.length === 0 ? null : String(end) },
+            nodes: page.map((item) => ({
+              id: item.id,
+              isArchived: item.isArchived ?? false,
+              type: item.type,
+              content:
+                item.unreadable === true || item.type === 'REDACTED'
+                  ? null
+                  : item.type === 'ISSUE'
+                    ? {
+                        __typename: 'Issue',
+                        number: item.number,
+                        state: item.state,
+                        closedAt: item.closedAt ?? null,
+                        repository: { nameWithOwner: `${item.owner ?? 'galanov-and-co'}/${item.repo}` },
+                      }
+                    : { __typename: item.type === 'PULL_REQUEST' ? 'PullRequest' : 'DraftIssue' },
+              status:
+                item.status === undefined || item.status === null
+                  ? null
+                  : {
+                      name: item.status,
+                      // Answered only when selected, so a query that stops asking is caught.
+                      ...(item.statusUpdatedAt === undefined || !/ProjectV2ItemFieldSingleSelectValue \{[^}]*\bupdatedAt\b/.test(query)
+                        ? {}
+                        : { updatedAt: item.statusUpdatedAt }),
+                    },
+            })),
+          },
+        },
+      },
+    });
+  }
+  if (query.includes('timelineItems(')) {
+    const data: Record<string, unknown> = {};
+    for (const [, alias = '', owner = '', repo = '', number = ''] of query.matchAll(HISTORY_ALIAS)) {
+      const events = store.events[owner === 'galanov-and-co' ? `${repo}#${number}` : `${owner}/${repo}#${number}`];
+      data[alias] =
+        events === null
+          ? { issue: null }
+          : {
+              issue: {
+                timelineItems: {
+                  nodes: (events ?? []).map((event) => ({
+                    createdAt: event.createdAt,
+                    ...(/ProjectV2ItemStatusChangedEvent \{[^}]*\bstatus\b/.test(query) ? { status: event.status } : {}),
+                    actor: event.actor === null ? null : { login: event.actor },
+                    project: { number: event.project },
+                  })),
+                },
+              },
+            };
+    }
+    return reply(data);
+  }
   if (query.includes('projectV2(number:')) {
     return reply({
       organization: {
         projectV2: {
           id: 'PVT_project',
           fields: { ...totalCount(store.totals?.projectFields, store.projectFields.length), nodes: store.projectFields },
+          ...(query.includes('workflows(first:')
+            ? { workflows: { ...totalCount(store.totals?.workflows, store.workflows.length), nodes: store.workflows } }
+            : {}),
         },
       },
     });

@@ -56,11 +56,14 @@ export type StatusPick = { role: Role } | { writtenBy: string } | { key: string 
 
 /**
  * The picks this package's verbs make on `Status`, each of which must resolve to exactly one
- * option: the state `capture`, `add` and `link` seed; the state `ready` writes and `start`
- * accepts; what `start` and `park` write; and `Blocked`, which `ready` warns about clearing.
+ * option: the state `capture`, `add` and `link` seed for an open issue; the terminal state
+ * `add` and `link` seed for a closed one, and `schema verify` expects of every closed item;
+ * the state `ready` writes and `start` accepts; what `start` and `park` write; and `Blocked`,
+ * which `ready` warns about clearing.
  */
 export const CODE_STATUS_PICKS: readonly StatusPick[] = [
   { role: 'entry-state' },
+  { role: 'terminal' },
   { role: 'startable' },
   { writtenBy: 'start' },
   { writtenBy: 'park' },

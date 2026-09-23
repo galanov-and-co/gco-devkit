@@ -67,6 +67,29 @@ describe('issues add', () => {
     expect(fieldWrites(calls)[0]?.optionId).toBe('opt_inbox');
   });
 
+  it('admits a CLOSED issue off the board at Status=Done, never Inbox', async () => {
+    // An issue closed before it reached the board: Item closed has already fired, so nothing
+    // else will ever move it off an Inbox seed (galanov-and-co/gco-portfolio#151, S8).
+    const { code, calls, lines } = await run(['add', '--issue', 'gco-wiki#99'], { closedIssues: ['gco-wiki#99'] });
+    expect(code).toBe(EXIT_OK);
+    expect(callsTo(calls, 'addProjectV2ItemById')).toHaveLength(1);
+    expect(fieldWrites(calls)).toEqual([
+      { alias: null, itemId: 'PVTI_new', fieldId: 'PVTSSF_status', optionId: 'opt_done', date: null, surface: 'project' },
+    ]);
+    expect(lines).toContain('gco-wiki#99: added at Status=Done — the issue is closed.');
+  });
+
+  it('seeds Done, not Inbox, on a CLOSED issue already on the board with no Status', async () => {
+    const { code, calls, lines } = await run(['add', '--issue', 'gco-portfolio#3'], {
+      item: [makeNode({ fields: { Status: undefined } })],
+      closedIssues: ['gco-portfolio#3'],
+    });
+    expect(code).toBe(EXIT_OK);
+    expect(callsTo(calls, 'addProjectV2ItemById')).toEqual([]);
+    expect(fieldWrites(calls).map((write) => write.optionId)).toEqual(['opt_done']);
+    expect(lines).toContain('gco-portfolio#3 was on the board with no Status; seeded Done — the issue is closed.');
+  });
+
   it('fails loud rather than crashing when the add returns no item id', async () => {
     const { code, text } = await run(['add', '--issue', 'gco-wiki#99'], { addedItemId: null });
     expect(code).toBe(EXIT_CANNOT_RUN);
@@ -136,6 +159,14 @@ describe('issues link', () => {
     expect(text).toMatch(/ungroomed until Groomed is stamped/);
     expect(callsTo(calls, 'addProjectV2ItemById')).toHaveLength(1);
     expect(callsTo(calls, 'addSubIssue')).toHaveLength(1);
+  });
+
+  it('adds a CLOSED end at Done and an open end at Inbox', async () => {
+    const { code, calls, lines } = await run(link, { nodes: [], closedIssues: ['gco-portfolio#79'] });
+    expect(code).toBe(EXIT_OK);
+    expect(fieldWrites(calls).map((write) => write.optionId)).toEqual(['opt_done', 'opt_inbox']);
+    expect(lines).toContain('gco-portfolio#79: added at Status=Done — the issue is closed.');
+    expect(lines).toContain('gco-portfolio#81: added at Status=Inbox. It is ungroomed until Groomed is stamped.');
   });
 
   it('decides an archived end before writing anything for the other', async () => {

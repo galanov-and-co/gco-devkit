@@ -231,6 +231,24 @@ describe('the call budget', () => {
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 
+  it('schema verify stays inside its budget: four reads, a page per 100 items and ⌈D/50⌉ history reads', async () => {
+    const store = cleanStore();
+    store.repositories[0]!.files = { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"] }' };
+    store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": [] }';
+    // 60 drifted items among 152: two item pages, and two history reads of up to 50.
+    for (let number = 300; number < 360; number += 1) {
+      store.items.push({ id: `PVTI_${number}`, type: 'ISSUE', repo: 'gco-portfolio', number, state: 'CLOSED', closedAt: '2026-09-23T15:23:13Z', status: 'Ready' });
+    }
+    for (let number = 400; number < 490; number += 1) {
+      store.items.push({ id: `PVTI_${number}`, type: 'ISSUE', repo: 'gco-portfolio', number, state: 'OPEN', closedAt: null, status: 'Ready' });
+    }
+    const { code, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(overBudget({ verb: 'schema', calls, boardPages: 2, batches: 2 })).toEqual([]);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(8);
+    expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
+  });
+
   it('list on the search read stays inside its search budget and spends no graphql call', async () => {
     const schema = mutatedSchema((raw) => {
       raw.fields.push({ name: 'Approved', key: 'approved', location: 'issue_field', type: 'date', verify: 'exists', roles: ['human-gated'], written_by: [] });

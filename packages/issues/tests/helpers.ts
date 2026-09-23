@@ -309,6 +309,11 @@ export interface Board {
   triageLabel?: boolean;
   /** Label names the repository does NOT carry: `label(name:)` answers null for each. */
   missingLabels?: readonly string[];
+  /**
+   * The issues that are CLOSED, as `repo#N`; every other issue is OPEN. Answered only when
+   * the document selects the issue's `state`, as GitHub does.
+   */
+  closedIssues?: readonly string[];
   /** The label names the located ISSUE carries. Default: none. */
   issueLabels?: readonly string[];
   /** The resolver's reply; `null` for a project this token cannot read. */
@@ -327,6 +332,12 @@ export interface Board {
   refuseMutation?: readonly string[];
   /** Answer any call before the double does; `undefined` falls through. */
   fail?: (call: Call) => Partial<GhResult> | undefined;
+}
+
+/** An issue's `state`, only when the document selects it. */
+function stateOf({ board, query, repo, number }: { board: Board; query: string; repo: string; number: number }): { state?: string } {
+  if (!/\bstate\b/.test(query)) return {};
+  return { state: (board.closedIssues ?? []).includes(`${repo}#${number}`) ? 'CLOSED' : 'OPEN' };
 }
 
 function reply(data: unknown, code = 0): Partial<GhResult> {
@@ -551,6 +562,7 @@ function answer(call: Call, board: Board): Partial<GhResult> {
             : {
                 id: issueId(String(repo), numeric),
                 number: numeric,
+                ...stateOf({ board, query, repo: String(repo), number: numeric }),
                 ...(role === 'child' ? { parent: board.childParent ?? null } : {}),
                 projectItems,
               },
@@ -578,7 +590,12 @@ function answer(call: Call, board: Board): Partial<GhResult> {
     return queryReply({
       repository: {
         ...lookups,
-        issue: { id: issueId(String(matched?.[2]), Number(matched?.[3])), ...carried, projectItems: { nodes: found } },
+        issue: {
+          id: issueId(String(matched?.[2]), Number(matched?.[3])),
+          ...carried,
+          ...stateOf({ board, query, repo: String(matched?.[2]), number: Number(matched?.[3]) }),
+          projectItems: { nodes: found },
+        },
       },
     });
   }

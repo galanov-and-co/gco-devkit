@@ -105,6 +105,12 @@ export interface SchemaLabel {
   verify: 'exists';
 }
 
+/** One of the project's built-in workflows, by the name its Workflows page shows. */
+export interface SchemaWorkflow {
+  name: string;
+  enabled: boolean;
+}
+
 /** `issue-schema.yaml`, validated, with every key derived and every list defaulted. */
 export interface IssueSchema {
   version: 1;
@@ -113,4 +119,6 @@ export interface IssueSchema {
   fields: SchemaField[];
   issueTypes: SchemaIssueType[];
   labels: SchemaLabel[];
+  /** In declared order; empty when the schema declares no `workflows:` block. */
+  workflows: SchemaWorkflow[];
 }
