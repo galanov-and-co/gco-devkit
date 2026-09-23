@@ -36,9 +36,11 @@ const THREE_TARGETS = {
 let reader: WorkerNameReader;
 let root: string;
 
+// Importing wrangler takes 1–2 s alone and passed vitest's 10 s hook default
+// under a loaded parallel run; the budget is for the import, not the reads.
 beforeAll(async () => {
   reader = await loadWorkerNameReader(FRONTEND_ROOT);
-});
+}, 60_000);
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'wrangler-worker-names-'));
