@@ -501,29 +501,17 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         /^Checked (\d+) override\(s\) in region\(s\) baseline, hand-authored against (\d+) fired line\(s\); \d+ generated first-party exempt \(over-emitted by design\)\.\n$/.exec(
           all.stdout,
         );
-      const stale = [...all.stderr.matchAll(/^ {2}(\S+) \[([a-z-]+)\] — /gm)].map((m) => ({
-        name: m[1],
-        region: m[2],
-      }));
       expect({ code: all.code, stdout: counts !== null }, all.stdout + all.stderr).toEqual({
         code: 1,
         stdout: true,
       });
       expect(Number(counts?.[2]), 'the scan log fired no override line at all').toBeGreaterThan(0);
-      expect(stale.length, all.stderr).toBeGreaterThan(0);
-      expect(stale.length, 'every baseline entry went unfired').toBeLessThan(Number(counts?.[1]));
-      expect(
-        stale.filter((entry) => entry.region !== 'baseline'),
-        'a fresh scaffold has no hand-authored entry to be stale',
-      ).toEqual([]);
+      // Measured on this scenario (2026-09-24): `ffmpeg-static` is the one baseline entry
+      // `full-multi-stack` does not install. A template change that adds or drops a
+      // baseline entry, or a scenario change that installs it, moves this line.
       expect(all.stderr).toBe(
-        `\n${stale.length} override(s) fired nothing:\n\n` +
-          stale
-            .map(
-              (entry) =>
-                `  ${entry.name} [baseline] — no matching line; misspelled or no longer in the graph\n`,
-            )
-            .join('') +
+        '\n1 override(s) fired nothing:\n\n' +
+          '  ffmpeg-static [baseline] — no matching line; misspelled or no longer in the graph\n' +
           '\nAn override that suppresses nothing is stale policy. Correct the name or delete the entry.\n',
       );
     },
