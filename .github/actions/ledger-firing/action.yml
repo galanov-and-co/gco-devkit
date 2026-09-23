@@ -88,6 +88,21 @@ runs:
           echo "::error title=Ledger firing::region 'baseline' proves the scaffolder template's own baseline block, never a consumer's ledger. Pass 'hand-authored' for a generated ledger or 'all' for a hand-maintained one."
           exit 1
         fi
+        # Refuse the two missing inputs here, naming the fix: the tool's own text for them is
+        # a bare usage line or ENOENT. None of these messages echoes the caller's value, so
+        # no input text reaches a workflow command.
+        if [ -z "$LOG" ]; then
+          echo "::error title=Ledger firing::the log input is empty. Pass the path, relative to the job workspace, of the file the scan step wrote its output to."
+          exit 1
+        fi
+        if [ ! -f ./osv-scanner.toml ]; then
+          echo "::error title=Ledger firing::no osv-scanner.toml at the workspace root. This action always reads ./osv-scanner.toml from the job's working directory, whatever a caller's config-path input names, so the ledger must sit at the repository root."
+          exit 1
+        fi
+        if [ ! -f "$LOG" ]; then
+          echo "::error title=Ledger firing::the file the log input names does not exist. Pass the path, relative to the job workspace, of the file the scan step wrote its output to (gco-osv-scan.yml writes osv-scan.log)."
+          exit 1
+        fi
         # The tool names the regions it checked in its empty-region line, so the expected
         # line is built from the region passed, never from a fixed one.
         case "$REGION" in
