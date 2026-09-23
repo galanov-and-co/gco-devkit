@@ -225,7 +225,7 @@ describe('schema verify: status drift', () => {
   });
 
   it('still prints the line when the timeline has not recorded the Status write yet', async () => {
-    // Timeline project events arrive 20 min or more after the write (plan amendment
+    // Timeline project events arrive after a lag of at least ~2 h, still open when measured (plan amendment
     // 2026-09-23): the item already reads the new Status, its timeline has no event for it.
     const store = cleanStore();
     store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T15:45:00Z' }));

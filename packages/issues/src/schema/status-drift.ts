@@ -19,13 +19,15 @@
 //
 // THE LAST WRITER LAGS. The drifted items' timelines are read for their newest
 // `ProjectV2ItemStatusChangedEvent` on this project, up to `HISTORY_BATCH` issues aliased into
-// one request, so a mass drift costs ⌈D/50⌉ calls and not D. GitHub records those events 20 min
-// or more after the write (measured 2026-09-23), and an EARLIER event may have arrived while the
+// one request, so a mass drift costs ⌈D/50⌉ calls and not D. GitHub records those events after a
+// lag of at least ~2 h (measured 2026-09-23 16:54Z) and still open, and an EARLIER event may have arrived while the
 // write that caused the drift has not. So the newest event names the writer only when it wrote
 // the item's current Status (`''` for none) at or after the value's `updatedAt`; otherwise the
 // line says the actor is not yet recorded and when the Status was set. Measured live on
-// 2026-09-23 over 300 items: where the newest event matches the current Status, its `createdAt`
-// is 0–2 s after the value's `updatedAt`, never before.
+// 2026-09-23 over the first 300 items, the last 10 events of each: of the 295 whose newest event
+// matches the current Status, 294 are within 0–2 s after the value's `updatedAt`; the one
+// exception, gco-portfolio#46, is the same Status written again with its event not yet
+// recorded — the case the at-or-after bound names nobody for.
 //
 // | Newest project event | Current Status | Line |
 // |---|---|---|
