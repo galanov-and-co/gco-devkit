@@ -1,4 +1,6 @@
 #!/usr/bin/env tsx
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { AccessibilityTester } from './accessibility-tester.ts';
 import { ConfigLoadError, ConfigManager } from './config-manager.ts';
 import { ReportGenerator } from './report-generator.ts';
@@ -69,7 +71,11 @@ async function run(): Promise<number> {
   return reportGenerator.getExitCode(report);
 }
 
-async function main(): Promise<void> {
+/**
+ * Run the check, then stop the server.
+ * @returns the process exit code; the entrypoint below exits with it.
+ */
+export async function main(): Promise<number> {
   let exitCode = 1;
 
   try {
@@ -90,7 +96,7 @@ async function main(): Promise<void> {
   }
 
   await shutdown();
-  process.exit(exitCode);
+  return exitCode;
 }
 
 // Handle process interruption with structured logging
@@ -100,15 +106,32 @@ function handleSignal(signal: 'SIGINT' | 'SIGTERM'): void {
   void shutdown().finally(() => process.exit(0));
 }
 
-process.on('SIGINT', () => handleSignal('SIGINT'));
-process.on('SIGTERM', () => handleSignal('SIGTERM'));
+/**
+ * True when this file is the script being run (`pnpm a11y`), false when a unit
+ * test imports `main`. Both sides are resolved to their real path: Node's ESM
+ * loader realpaths `import.meta.url` but not `argv[1]`, and on macOS the temp
+ * directory is reached through the `/var` → `/private/var` symlink. Comparing
+ * them unresolved would make `pnpm a11y` there exit 0 having checked nothing.
+ */
+function isEntrypoint(): boolean {
+  const script = process.argv[1];
+  return script !== undefined && import.meta.url === pathToFileURL(realpathSync(script)).href;
+}
 
-main().catch((error: unknown) => {
-  console.error(
-    'Unhandled error in main process',
-    {},
-    error instanceof Error ? error : new Error(String(error)),
+if (isEntrypoint()) {
+  process.on('SIGINT', () => handleSignal('SIGINT'));
+  process.on('SIGTERM', () => handleSignal('SIGTERM'));
+
+  main().then(
+    (exitCode) => process.exit(exitCode),
+    (error: unknown) => {
+      console.error(
+        'Unhandled error in main process',
+        {},
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      console.error(error);
+      process.exit(1);
+    },
   );
-  console.error(error);
-  process.exit(1);
-});
+}
