@@ -6,12 +6,14 @@ import type { Linter } from 'eslint';
 
 /**
  * Base JavaScript configuration for config files and scripts.
- * Includes JS recommendations and import ordering.
+ * Includes JS recommendations and import ordering through eslint-plugin-import-x
+ * (registered as `import-x`; rules `import-x/order`, `import-x/no-unresolved`).
  */
 export const baseJsConfig: Linter.Config;
 
 /**
- * TypeScript type-checked configuration with Promise plugin and import ordering.
+ * TypeScript type-checked configuration with Promise plugin and import ordering
+ * through eslint-plugin-import-x (registered as `import-x`).
  * Projects must provide languageOptions.parserOptions with projectService and globals.
  */
 export const baseTsConfig: Linter.Config;
