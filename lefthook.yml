@@ -22,6 +22,9 @@ pre-commit:
     # and on pre-push whenever `git diff HEAD @{push}` names no existing file — an empty or
     # deletion-only commit, a branch deletion or creation from an in-sync `main`. `files:`
     # makes the set `lefthook.yml`; `: {files}` substitutes it, so the set is never empty.
+    # It relies on lefthook's early return once a file template substituted anything (v2.1.10
+    # `internal/run/controller/command/build_command.go` line 47); gco-devkit's
+    # `branch-guards-file-set.unit.test.ts` goes red if an upgrade changes that.
     # Both lines are required, and `pnpm check:guards` fails without either.
     prevent-commit-to-main:
       files: echo lefthook.yml

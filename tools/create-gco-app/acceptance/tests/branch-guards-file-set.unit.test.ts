@@ -43,7 +43,7 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -65,8 +65,10 @@ const CELL_TIMEOUT = 120_000;
 // ─── the lefthook binary, resolved as the package resolves it ────────────────
 
 function resolveLefthookBinary(): string {
+  // Realpath first: `node_modules/lefthook` is a pnpm symlink, and the platform package
+  // is a sibling only of its real location — where `get-exe.js` itself resolves from.
   const requireFromLefthook = createRequire(
-    path.join(DEVKIT_ROOT, 'node_modules/lefthook/package.json'),
+    realpathSync(path.join(DEVKIT_ROOT, 'node_modules/lefthook/package.json')),
   );
   const os = ['win32', 'cygwin'].includes(process.platform) ? 'windows' : process.platform;
   const ext = os === 'windows' ? '.exe' : '';
