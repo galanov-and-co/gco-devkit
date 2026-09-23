@@ -31,6 +31,25 @@ name: Reusable Mobile E2E (Android)
 # regenerated every run, so this job needs no keystore, no secret and no signing
 # config. This is NOT production signing — EAS owns that for store builds
 # (`gco-mobile-deploy.yml`) and is untouched by this file.
+#
+# THE API HOST IS A BUILD INPUT, BECAUSE A RELEASE BUNDLE FREEZES IT (gco-portfolio#98).
+# Metro inlines every `EXPO_PUBLIC_*` value into the bundle at build time, and this job
+# had no channel for one — so every caller's APK carried the app's LOCAL default
+# (`http://localhost/api` in the scaffold's `src/utils/env.ts`), and every flow that signs
+# in was pointed at the emulator's own loopback. `api-base-url` is that channel:
+#   - EMPTY means UNSET, never `''`. An empty `EXPO_PUBLIC_*` inlines `''`, which the
+#     app's `??` fallback does not catch, and a relative base URL cannot build the
+#     `Request` the API client needs. So nothing is exported, and a warning says the APK
+#     uses the app's own default.
+#   - SET must be an `https://` base URL of plain ASCII host, optional port and path
+#     characters, with no trailing slash. `https` because a release manifest permits no
+#     cleartext traffic, so an `http://` host builds and then fails at the first call;
+#     ASCII because nothing else is needed and anything else (quotes, `$`, whitespace,
+#     newlines) could reshape `$GITHUB_ENV`.
+#   - The value is then looked for in the built APK's bundle before an emulator boots.
+#     That is a SUBSTRING check: it proves the value is in the bundle, not that the app
+#     reads it, and it passes vacuously for a value the app's default bundle already
+#     contains. Its control is building once without the input and seeing the value absent.
 
 on:
   workflow_call:
@@ -62,6 +81,11 @@ on:
         # Do not hand-sync this: android-api-level.test.ts derives targetSdk from the
         # pinned RN package and fails when this default drifts from it.
         default: '36'
+      api-base-url:
+        description: "The app's API base URL, built into the APK as EXPO_PUBLIC_API_BASE_URL (https://host[:port][/path], no trailing slash). Empty leaves it unset, so the app's own default applies — see the header."
+        required: false
+        type: string
+        default: ''
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -221,6 +245,28 @@ jobs:
       - name: Setup Gradle (with cache)
         uses: gradle/actions/setup-gradle@v6
 
+      # gco-portfolio#98 — see the header. Before prebuild, so `app.config.ts` and the
+      # Gradle bundling task both see the same environment. The input reaches the script
+      # only through `env:`, and `LC_ALL=C` keeps the character ranges ASCII.
+      - name: Configure the API base URL
+        working-directory: ${{ github.workspace }}
+        env:
+          API_BASE_URL: ${{ inputs.api-base-url }}
+          LC_ALL: C
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "::warning::No api-base-url input: EXPO_PUBLIC_API_BASE_URL is left unset, so this APK is built against the app's own default API base URL. Pass api-base-url from the caller to point the flows at a deployed backend."
+            exit 0
+          fi
+          pattern='^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$'
+          if ! [[ "$API_BASE_URL" =~ $pattern ]]; then
+            printf 'api-base-url received: %q\n' "$API_BASE_URL"
+            echo "::error::api-base-url must be an https:// base URL made of ASCII host, optional port and path characters, with no trailing slash, query, fragment, credentials or whitespace. Nothing was exported."
+            exit 1
+          fi
+          echo "EXPO_PUBLIC_API_BASE_URL=$API_BASE_URL" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_API_BASE_URL=$API_BASE_URL exported for the build."
+
       - name: Prebuild Android project (Continuous Native Generation)
         working-directory: ${{ inputs.component-path }}
         run: pnpm exec expo prebuild --platform android --no-install
@@ -257,6 +303,32 @@ jobs:
             exit 1
           }
           echo "index.android.bundle is present — the app carries its own JS."
+
+      # gco-portfolio#98 — the value the Configure step exported must be IN the bundle, or the
+      # flows run against whatever the app defaulted to. Extract to a file, then grep the
+      # file: `unzip -p … | grep -q` under GitHub's `-o pipefail` reports "not found" on a
+      # real multi-megabyte bundle — grep exits at the first match and unzip dies of SIGPIPE.
+      # The entry name comes from `env:` so this step's `run:` never names the bundle file,
+      # which is how the #294 check above is told apart from it.
+      - name: Verify the APK carries the API base URL
+        working-directory: ${{ inputs.component-path }}
+        env:
+          BUNDLE_ENTRY: assets/index.android.bundle
+        run: |
+          if [ -z "${EXPO_PUBLIC_API_BASE_URL:-}" ]; then
+            echo "EXPO_PUBLIC_API_BASE_URL is unset (no api-base-url input), so there is no value to look for."
+            exit 0
+          fi
+          bundle="$RUNNER_TEMP/api-base-url-check.bundle"
+          unzip -p "$APK_PATH" "$BUNDLE_ENTRY" > "$bundle"
+          if grep -a -q -F -- "$EXPO_PUBLIC_API_BASE_URL" "$bundle"; then
+            rm -f "$bundle"
+            echo "$BUNDLE_ENTRY carries $EXPO_PUBLIC_API_BASE_URL."
+          else
+            rm -f "$bundle"
+            echo "::error::EXPO_PUBLIC_API_BASE_URL is set to $EXPO_PUBLIC_API_BASE_URL, but $BUNDLE_ENTRY in the APK does not contain it, so the app was not built against it. Check that the app reads EXPO_PUBLIC_API_BASE_URL (gco-portfolio#98)."
+            exit 1
+          fi
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
