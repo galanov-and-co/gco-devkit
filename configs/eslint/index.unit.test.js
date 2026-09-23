@@ -1,7 +1,7 @@
 /**
- * Import ordering must report and fix on the ESLint the package peers, and no
- * exported config may carry a rule key whose plugin it does not register
- * (gco-devkit#213). Run with `node --test`.
+ * Import ordering must report and fix on the ESLint the package peers, with its
+ * options intact, and no exported lint config may carry a rule key whose plugin it
+ * does not register (gco-devkit#213). Run with `node --test`.
  */
 
 import assert from 'node:assert/strict';
@@ -88,11 +88,50 @@ test('(c) the fixer reorders the block', async () => {
   assert.deepStrictEqual(result.output, FIXED_SOURCE);
 });
 
+// Same-group pairs out of alphabetical order: the builtins pin `alphabetize`, and
+// `./Zed.js` above `./alpha.js` pins `caseInsensitive` (case-sensitive order puts `Z` first).
+const ALPHA_MESSAGES = [
+  {
+    ruleId: 'import-x/order',
+    line: 2,
+    column: 1,
+    message: '`node:fs` import should occur before import of `node:path`',
+  },
+  {
+    ruleId: 'import-x/order',
+    line: 5,
+    column: 1,
+    message: '`./alpha.js` import should occur before import of `./Zed.js`',
+  },
+];
+
+const ALPHA_FIXED_SOURCE =
+  "import fs from 'node:fs';\nimport path from 'node:path';\n\nimport { a } from './alpha.js';\nimport { z } from './Zed.js';\n\nexport { a, fs, path, z };\n";
+
+test('(e) baseJsConfig reports same-group imports out of case-insensitive order', async () => {
+  const [result] = await lintFixture(eslintFor(baseJsConfig), 'alpha.js');
+  assert.deepStrictEqual(shape(result.messages), ALPHA_MESSAGES);
+});
+
+test('(f) the fixer alphabetizes within a group', async () => {
+  const [result] = await lintFixture(
+    eslintFor(baseJsConfig, { fix: true }),
+    'alpha.js',
+  );
+  assert.deepStrictEqual(result.output, ALPHA_FIXED_SOURCE);
+});
+
+// prettierConfig is exported but excluded: eslint-config-prettier only sets rules
+// `off`, deliberately across plugins it does not register, and ESLint accepts an
+// `off` key for an unregistered plugin.
 const EXPORTED = {
   baseJsConfig: [baseJsConfig, 'order.js'],
   baseTsConfig: [baseTsConfig, 'order.ts'],
   'createTsConfig()': [createTsConfig({}, FIXTURES), 'order.ts'],
-  'createTestConfig()': [createTestConfig(localPlugin, {}, FIXTURES), 'order.ts'],
+  'createTestConfig()': [
+    createTestConfig(localPlugin, {}, FIXTURES),
+    'order.ts',
+  ],
 };
 
 test('(d) no exported config names a rule of a plugin it does not register', async () => {
@@ -110,7 +149,9 @@ test('(d) no exported config names a rule of a plugin it does not register', asy
     const registered = Object.keys(resolved.plugins ?? {});
     orphans[name] = Object.keys(resolved.rules)
       .filter((rule) => rule.includes('/'))
-      .filter((rule) => !registered.includes(rule.slice(0, rule.lastIndexOf('/'))));
+      .filter(
+        (rule) => !registered.includes(rule.slice(0, rule.lastIndexOf('/'))),
+      );
   }
   assert.deepStrictEqual(orphans, {
     baseJsConfig: [],

@@ -65,7 +65,15 @@ out-of-order import pair aborted the whole run. The rule options are unchanged; 
    `import/order: 'off'` is silently accepted and does nothing, so `import-x/order` stays on. A stale non-`off`
    value fails the run with `could not find plugin "import"`. A stale directive is reported as
    `Definition for rule 'import/order' was not found`, and the finding it suppressed reports again.
-2. **Swap the devDependency:** remove `eslint-plugin-import`, add `eslint-plugin-import-x` (`^4.17.1`).
+2. **Swap the devDependency:** remove `eslint-plugin-import`, add `eslint-plugin-import-x` (`^4.17.1`). On pnpm 11,
+   also allow the build of its native resolver, or the install fails with `ERR_PNPM_IGNORED_BUILDS`:
+
+   ```yaml
+   # pnpm-workspace.yaml
+   allowBuilds:
+     unrs-resolver: true
+   ```
+
 3. **Expo and other consumers that inherited an `import/resolver` setting** (for example from
    `eslint-config-expo`): import-x does not read `import/*` settings, so `@/` path-alias imports stop being
    classified as internal. Add the setting to the TypeScript block:
@@ -76,6 +84,7 @@ out-of-order import pair aborted the whole run. The rule options are unchanged; 
 
    Measured on an Expo app: with this setting, and its one `import/order` directive renamed, the findings are
    unchanged (0 before, 0 after).
+
 4. **A local import-x workaround** (a config that registers its own `eslint-plugin-import-x` as `import-x`):
    delete it. Registering the same installed copy again is accepted, but a second copy of the package fails the
    run with:
