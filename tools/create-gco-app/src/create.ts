@@ -364,6 +364,10 @@ async function writeInitialConfigs(
     $schema:
       'https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json',
     packages: {},
+    // Release-please applies this label as it opens each release pull request, which is
+    // how that pull request passes the scaffolded `Issue Reference` check
+    // (`portfolio/rules/work-tracking.md` §6). Without it, every release fails the check.
+    'extra-label': 'bot',
     'changelog-sections': [
       { type: 'feat', section: 'Features' },
       { type: 'fix', section: 'Bug Fixes' },

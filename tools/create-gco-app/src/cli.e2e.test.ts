@@ -5,7 +5,7 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
-import { mkdir, rm, readFile, stat, readdir } from 'node:fs/promises';
+import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
@@ -433,6 +433,38 @@ describe('6.6 add — worker to existing project', () => {
     expect(await fileExists(path.join(projectDir, 'lefthook.yml')), 'lefthook.yml').toBe(true);
     const lefthookContent = await readText(path.join(projectDir, 'lefthook.yml'));
     expect(lefthookContent).toContain('notifications-format');
+  });
+});
+
+describe('6.6 add — owner extra-label lacking bot', () => {
+  it('keeps the value and prints the whole warning on stderr', async () => {
+    const createResult = await runCLI(
+      [
+        'create', 'label-project',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-install', '--no-git',
+      ],
+      { cwd: tmpDir },
+    );
+    expect(createResult.exitCode, `create failed: ${createResult.stderr}`).toBe(0);
+
+    const projectDir = path.join(tmpDir, 'label-project');
+    const configPath = path.join(projectDir, '.github', 'release-please-config.json');
+    const config = await readJson(configPath) as Record<string, unknown>;
+    config['extra-label'] = 'release';
+    await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+
+    const addResult = await runCLI(['add', 'worker', 'notifications'], { cwd: projectDir });
+
+    expect(addResult.exitCode, `add failed: ${addResult.stderr}`).toBe(0);
+    expect(addResult.stderr.split('\n')).toContain(
+      'release-please-config.json sets "extra-label": "release", which does not include "bot": ' +
+        'every release pull request in this repository will fail the required Issue Reference ' +
+        'check. Add "bot" to extra-label.',
+    );
+    expect(((await readJson(configPath)) as Record<string, unknown>)['extra-label']).toBe('release');
   });
 });
 

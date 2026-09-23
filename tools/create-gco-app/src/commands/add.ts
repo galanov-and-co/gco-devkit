@@ -145,6 +145,12 @@ export function registerAdd(program: Command): void {
             const notice = formatUnboundNotice([result.ambiguouslyUnbound]);
             console.warn(`\n${notice.join('\n')}`);
           }
+
+          // An owner-written release-please `extra-label` lacking `bot` is kept as
+          // written; say what it costs, once, on every `add` until it is fixed.
+          if (result.releaseLabelWarning) {
+            console.warn(`\n${result.releaseLabelWarning}`);
+          }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);

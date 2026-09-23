@@ -140,7 +140,7 @@ describe('add frontend main', () => {
   });
 
   it('updates release-please-config.json', async () => {
-    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
     const configPath = path.join(tmpDir, '.github', 'release-please-config.json');
     expect(await fileExists(configPath)).toBe(true);
@@ -149,6 +149,77 @@ describe('add frontend main', () => {
     const packages = config['packages'] as Record<string, unknown>;
     expect(packages['frontend/main']).toBeDefined();
     expect((packages['frontend/main'] as Record<string, string>)['release-type']).toBe('node');
+    // No config existed, so `updateReleasePlease` created it — and must give it the label
+    // every release pull request needs to pass the `Issue Reference` check.
+    expect(config['extra-label']).toBe('bot');
+    expect(result.releaseLabelWarning).toBe(null);
+  });
+
+  it('gives a pre-existing config with no extra-label the bot label', async () => {
+    // A project scaffolded before the label existed: packages, and no `extra-label`.
+    const configPath = path.join(tmpDir, '.github', 'release-please-config.json');
+    await mkdir(path.dirname(configPath), { recursive: true });
+    await writeFile(
+      configPath,
+      JSON.stringify({ packages: { 'edge/workers/api': { 'release-type': 'node', component: 'worker-api' } } }, null, 2) + '\n',
+      'utf-8',
+    );
+
+    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const config = await readJson(configPath) as Record<string, unknown>;
+    expect(config['extra-label']).toBe('bot');
+    expect(Object.keys(config['packages'] as Record<string, unknown>).sort()).toEqual([
+      'edge/workers/api',
+      'frontend/main',
+    ]);
+    expect(result.releaseLabelWarning).toBe(null);
+  });
+
+  it('leaves an owner-written extra-label that lacks bot alone, and warns', async () => {
+    const configPath = path.join(tmpDir, '.github', 'release-please-config.json');
+    await mkdir(path.dirname(configPath), { recursive: true });
+    await writeFile(
+      configPath,
+      JSON.stringify({ 'extra-label': 'release', packages: {} }, null, 2) + '\n',
+      'utf-8',
+    );
+
+    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const config = await readJson(configPath) as Record<string, unknown>;
+    expect(config['extra-label']).toBe('release');
+    expect(Object.keys(config['packages'] as Record<string, unknown>)).toEqual(['frontend/main']);
+    expect(result.releaseLabelWarning).toBe(
+      'release-please-config.json sets "extra-label": "release", which does not include "bot": ' +
+        'every release pull request in this repository will fail the required Issue Reference ' +
+        'check. Add "bot" to extra-label.',
+    );
+  });
+
+  it('emits the Issue Reference caller', async () => {
+    const result = await addComponent('frontend', 'main', { projectRoot: tmpDir });
+
+    const relPath = path.join('.github', 'workflows', 'issue-reference.yml');
+    expect(result.workflowFiles).toContain(relPath);
+    const caller = parseYaml(await readText(path.join(tmpDir, relPath))) as Record<string, unknown>;
+    expect({
+      on: caller['on'],
+      permissions: caller['permissions'],
+      jobs: caller['jobs'],
+    }).toEqual({
+      on: {
+        pull_request: {
+          types: ['opened', 'edited', 'reopened', 'synchronize', 'labeled', 'unlabeled'],
+        },
+      },
+      permissions: { contents: 'read' },
+      jobs: {
+        'issue-reference': {
+          uses: 'galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1',
+        },
+      },
+    });
   });
 
   it('updates .release-please-manifest.json', async () => {

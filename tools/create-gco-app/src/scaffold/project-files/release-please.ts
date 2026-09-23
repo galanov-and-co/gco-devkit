@@ -21,13 +21,42 @@ function componentId(component: Component): string {
   return `${component.type}-${component.name}`;
 }
 
+/** The label release-please applies, and the `Issue Reference` check accepts. */
+const BOT_LABEL = 'bot';
+
 /**
- * Add the component to `release-please-config.json`.
+ * Whether a comma-separated release-please `extra-label` includes the bot label, matched
+ * trimmed and case-insensitively, as the `Issue Reference` check reads labels.
+ */
+function includesBotLabel(value: string): boolean {
+  return value.split(',').some((label) => label.trim().toLowerCase() === BOT_LABEL);
+}
+
+/** What an owner-written `extra-label` lacking the bot label costs, or `null` if it has it. */
+function releaseLabelWarning(value: unknown): string | null {
+  const cost =
+    'every release pull request in this repository will fail the required Issue Reference check.';
+  const prefix = `release-please-config.json sets "extra-label": ${JSON.stringify(value)}`;
+  if (typeof value !== 'string') {
+    return `${prefix}, which is not a comma-separated string: ${cost} ` +
+      `Set extra-label to a string that includes "${BOT_LABEL}".`;
+  }
+  if (includesBotLabel(value)) return null;
+  return `${prefix}, which does not include "${BOT_LABEL}": ${cost} Add "${BOT_LABEL}" to extra-label.`;
+}
+
+/**
+ * Add the component to `release-please-config.json`, and give the config the `bot`
+ * `extra-label` when it has none.
+ *
+ * Every scaffold ships the `Issue Reference` caller, which a release pull request passes
+ * only by carrying `bot`. A value the owner wrote is never rewritten: when it lacks `bot`,
+ * the returned string says so, for `add` to print. Returns `null` otherwise.
  */
 export async function updateReleasePlease(
   projectRoot: string,
   component: Component,
-): Promise<void> {
+): Promise<string | null> {
 
   const githubDir = path.join(projectRoot, '.github');
   const configPath = path.join(githubDir, 'release-please-config.json');
@@ -45,15 +74,28 @@ export async function updateReleasePlease(
 
   config.packages ??= {};
 
+  let changed = !existsSync(configPath);
+  let warning: string | null = null;
+  if (config['extra-label'] === undefined) {
+    config['extra-label'] = BOT_LABEL;
+    changed = true;
+  } else {
+    warning = releaseLabelWarning(config['extra-label']);
+  }
+
   // Don't add duplicates
-  if (config.packages[component.path]) return;
+  if (!config.packages[component.path]) {
+    config.packages[component.path] = {
+      'release-type': releaseTypeFor(component.type),
+      component: componentId(component),
+    };
+    changed = true;
+  }
 
-  config.packages[component.path] = {
-    'release-type': releaseTypeFor(component.type),
-    component: componentId(component),
-  };
-
-  await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  if (changed) {
+    await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  }
+  return warning;
 }
 
 /**

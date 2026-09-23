@@ -30,6 +30,24 @@ afterAll(() => {
   else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
 });
 
+/**
+ * The parsed `on`, `permissions` and `jobs` of the scaffolded `issue-reference.yml` — the
+ * same three keys every live portfolio caller carries.
+ */
+const EXPECTED_ISSUE_REFERENCE_CALLER = {
+  on: {
+    pull_request: {
+      types: ['opened', 'edited', 'reopened', 'synchronize', 'labeled', 'unlabeled'],
+    },
+  },
+  permissions: { contents: 'read' },
+  jobs: {
+    'issue-reference': {
+      uses: 'galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1',
+    },
+  },
+};
+
 async function fileExists(filePath: string): Promise<boolean> {
   try {
     await stat(filePath);
@@ -250,6 +268,27 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain("if: github.event_name == 'workflow_dispatch'");
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
+
+    // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
+    // context or whether the check re-runs, compared whole: the job id is half the
+    // `issue-reference / Issue Reference` context, and a `types:` list missing `edited` or
+    // `labeled` never re-runs the check after its remedy is applied.
+    const issueReference = parseYaml(
+      await readText(path.join(workflowsDir, 'issue-reference.yml')),
+    ) as Record<string, unknown>;
+    expect({
+      on: issueReference['on'],
+      permissions: issueReference['permissions'],
+      jobs: issueReference['jobs'],
+    }).toEqual(EXPECTED_ISSUE_REFERENCE_CALLER);
+
+    // With no component, `updateReleasePlease` never runs, so this is the `create`
+    // literal alone. Release-please applies the label as it opens each release pull
+    // request; without it every one of them fails the caller above.
+    const releasePlease = (await readJson(
+      path.join(targetDir, '.github', 'release-please-config.json'),
+    )) as Record<string, unknown>;
+    expect(releasePlease['extra-label']).toBe('bot');
   });
 
   it('creates type-qualified component workflow files', async () => {
@@ -554,6 +593,8 @@ describe('createProject — full create (all component types)', () => {
     expect(packages['frontend/main']).toBeDefined();
     expect(config['tag-separator']).toBe('-');
     expect(config['include-component-in-tag']).toBe(true);
+    // The literal, carried through `updateReleasePlease` for the frontend.
+    expect(config['extra-label']).toBe('bot');
   });
 
   it('release-please-manifest.json contains component version', async () => {
