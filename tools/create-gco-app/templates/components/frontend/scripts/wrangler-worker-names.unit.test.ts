@@ -1,0 +1,299 @@
+// @vitest-environment node
+//
+// wrangler bundles esbuild, which refuses jsdom's TextEncoder at import; the
+// switch runs it under plain Node, and so does this test.
+
+import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  CANARY_NAMES,
+  checkReaderCanary,
+  compareWorkerNames,
+  ConfigRejectedError,
+  loadWorkerNameReader,
+  readWorkerNames,
+  ReaderUnavailableError,
+  type WorkerNameReader,
+} from './wrangler-worker-names.ts';
+
+const FRONTEND_ROOT = path.resolve(import.meta.dirname, '..');
+
+const HEAD = 'main = "x.ts"\ncompatibility_date = "2026-01-01"\n';
+const TEMPLATE_SHAPE =
+  `name = "top"\n${HEAD}` +
+  '[env.staging]\nname = "top-staging"\n' +
+  '[env.production]\nname = "top"\n';
+const THREE_TARGETS = {
+  topLevel: 'top',
+  env: { staging: 'top-staging', production: 'top' },
+};
+
+let reader: WorkerNameReader;
+let root: string;
+
+beforeAll(async () => {
+  reader = await loadWorkerNameReader(FRONTEND_ROOT);
+});
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'wrangler-worker-names-'));
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+async function write(text: string, dir = 'case'): Promise<string> {
+  const file = path.join(root, dir, 'wrangler.toml');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text, 'utf8');
+  return file;
+}
+
+function rejection(run: () => unknown): ConfigRejectedError {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof ConfigRejectedError) return error;
+    throw error;
+  }
+  throw new Error('expected a ConfigRejectedError, got none');
+}
+
+describe('readWorkerNames against the installed wrangler', () => {
+  it('(a) reads the template shape', async () => {
+    expect(readWorkerNames(reader, await write(TEMPLATE_SHAPE), 'wrangler.toml')).toEqual(
+      THREE_TARGETS,
+    );
+  });
+
+  it('(b) never grades [[…]] array tables as Worker names', async () => {
+    const text =
+      TEMPLATE_SHAPE +
+      '[[durable_objects.bindings]]\nname = "A"\nclass_name = "A"\n' +
+      '[[durable_objects.bindings]]\nname = "B"\nclass_name = "B"\n' +
+      '[[workflows]]\nname = "wf"\nbinding = "WF"\nclass_name = "WF"\n';
+    expect(readWorkerNames(reader, await write(text), 'wrangler.toml')).toEqual(THREE_TARGETS);
+  });
+
+  it('(c) reads an env name written as a dotted key at the top level', async () => {
+    const text = `name = "top"\nenv.staging.name = "dotted"\n${HEAD}`;
+    expect(readWorkerNames(reader, await write(text), 'wrangler.toml')).toEqual({
+      topLevel: 'top',
+      env: { staging: 'dotted' },
+    });
+  });
+
+  it('(d) reads quoted table and key names', async () => {
+    const text = `name = "top"\n${HEAD}["env"."staging"]\n"name" = "q"\n`;
+    expect(readWorkerNames(reader, await write(text), 'wrangler.toml')).toEqual({
+      topLevel: 'top',
+      env: { staging: 'q' },
+    });
+  });
+
+  it('(e) ignores a decoy [env.*] block inside a multi-line string', async () => {
+    const text =
+      `name = "top"\n${HEAD}` +
+      '[vars]\nNOTE = """\n[env.decoy]\nname = "decoy"\n"""\n' +
+      '[env.staging]\nname = "real"\n';
+    expect(readWorkerNames(reader, await write(text), 'wrangler.toml')).toEqual({
+      topLevel: 'top',
+      env: { staging: 'real' },
+    });
+  });
+
+  it("(f) gives an env without a name wrangler's own <top>-<env> default", async () => {
+    const text = `name = "top"\n${HEAD}[env.staging]\n`;
+    expect(readWorkerNames(reader, await write(text), 'wrangler.toml')).toEqual({
+      topLevel: 'top',
+      env: { staging: 'top-staging' },
+    });
+  });
+
+  it("(g) rejects invalid TOML with wrangler's whole message", async () => {
+    const file = await write('name = "a\n');
+    expect(rejection(() => readWorkerNames(reader, file, 'wrangler.toml')).message).toBe(
+      'Invalid TOML document: only letter, numbers, dashes and underscores are allowed in keys',
+    );
+  });
+
+  it('(h) reads an env only from a file that declares it', async () => {
+    const withPreview = await write(
+      `${TEMPLATE_SHAPE}[env.preview]\nname = "acme-preview"\n`,
+      'with',
+    );
+    const without = await write(TEMPLATE_SHAPE, 'without');
+    expect(readWorkerNames(reader, withPreview, 'wrangler.toml')).toEqual({
+      topLevel: 'top',
+      env: { staging: 'top-staging', production: 'top', preview: 'acme-preview' },
+    });
+    expect(readWorkerNames(reader, without, 'wrangler.toml')).toEqual(THREE_TARGETS);
+  });
+
+  it('(i) rejects a validation failure with both lines, the path masked by the label', async () => {
+    const file = await write(`name = 5\n${HEAD}`);
+    expect(
+      rejection(() => readWorkerNames(reader, file, 'src/config/templates/x.toml (rendered)'))
+        .message,
+    ).toBe(
+      'Processing src/config/templates/x.toml (rendered) configuration:\n' +
+        '  - Expected "name" to be of type string, alphanumeric and lowercase with dashes only but got 5.',
+    );
+  });
+
+  it('(j) reads a file carrying an unexpected field without writing to stderr', async () => {
+    const file = await write(TEMPLATE_SHAPE.replace('[env.staging]', 'bogus_field = 1\n[env.staging]'));
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+      written.push(args.join(' '));
+    });
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      written.push(args.join(' '));
+    });
+
+    // Positive control: without hideWarnings wrangler does warn on this file,
+    // so an empty capture below is the reader suppressing it, not a deaf spy.
+    const wrangler = (await import(
+      pathToFileURL(createRequire(path.join(FRONTEND_ROOT, 'package.json')).resolve('wrangler'))
+        .href
+    )) as { unstable_readConfig: (args: { config: string }) => unknown };
+    wrangler.unstable_readConfig({ config: file });
+    expect(written.join('')).toContain('Unexpected fields found in top-level field: "bogus_field"');
+    written.length = 0;
+
+    expect(readWorkerNames(reader, file, 'wrangler.toml')).toEqual(THREE_TARGETS);
+    expect(written).toEqual([]);
+  });
+});
+
+describe('the canary and compareWorkerNames', () => {
+  it('(k) the installed wrangler answers the canary', async () => {
+    expect(await checkReaderCanary(reader, path.join(root, 'canary'))).toBeUndefined();
+    expect(CANARY_NAMES).toEqual({
+      topLevel: 'gco-canary',
+      env: { staging: 'gco-canary-staging', production: 'gco-canary-production' },
+    });
+  });
+
+  const fake = (
+    name: WorkerNameReader['name'],
+    envKeys: WorkerNameReader['envKeys'] = reader.envKeys,
+  ): WorkerNameReader => ({ version: '9.9.9', envKeys, name });
+
+  async function compare(r: WorkerNameReader, current = TEMPLATE_SHAPE) {
+    return compareWorkerNames({
+      reader: r,
+      nextText: TEMPLATE_SHAPE,
+      nextLabel: 'src/config/templates/wrangler.template.toml (rendered)',
+      currentPath: await write(current, 'current'),
+      tmpDir: path.join(root, 'scratch'),
+    });
+  }
+
+  it('(k) a reader answering undefined names is a reader fault, not "unchanged"', async () => {
+    expect(await compare(fake(() => undefined))).toEqual({
+      kind: 'reader-fault',
+      expected: CANARY_NAMES,
+      actual: {
+        topLevel: undefined,
+        env: { staging: undefined, production: undefined },
+      },
+      version: '9.9.9',
+    });
+  });
+
+  it('(k) a reader that throws on the canary is a reader fault', async () => {
+    const result = await compare(
+      fake(() => {
+        throw new Error('boom');
+      }),
+    );
+    expect(result).toEqual({
+      kind: 'reader-fault',
+      expected: CANARY_NAMES,
+      error: 'boom',
+      version: '9.9.9',
+    });
+  });
+
+  it('(k) a throw only for the next file is next-rejected, with its label', async () => {
+    const result = await compare(
+      fake((configPath, env) => {
+        if (configPath.includes(`${path.sep}next${path.sep}`)) {
+          throw new Error(`Processing ${configPath} configuration:\n  - bad`);
+        }
+        return reader.name(configPath, env);
+      }),
+    );
+    expect(result).toEqual({
+      kind: 'next-rejected',
+      message:
+        'Processing src/config/templates/wrangler.template.toml (rendered) configuration:\n  - bad',
+    });
+  });
+
+  it('(k) a throw only for the current file is current-rejected', async () => {
+    const result = await compare(
+      fake((configPath, env) => {
+        if (configPath.includes(`${path.sep}current${path.sep}`)) {
+          throw new Error('bad current');
+        }
+        return reader.name(configPath, env);
+      }),
+    );
+    expect(result).toEqual({ kind: 'current-rejected', message: 'bad current' });
+  });
+
+  it('compares both files through the real reader', async () => {
+    const current = `name = "acme-web"\n${HEAD}[env.preview]\nname = "acme-preview"\n`;
+    expect(await compare(reader, current)).toEqual({
+      kind: 'compared',
+      current: { topLevel: 'acme-web', env: { preview: 'acme-preview' } },
+      next: THREE_TARGETS,
+    });
+  });
+
+  it('removes nothing it did not write: the current file is left as it was', async () => {
+    const result = await compare(reader);
+    expect(result.kind).toBe('compared');
+    expect(await fs.readFile(path.join(root, 'current', 'wrangler.toml'), 'utf8')).toBe(
+      TEMPLATE_SHAPE,
+    );
+  });
+});
+
+describe('loadWorkerNameReader', () => {
+  it('(l) refuses a root with no wrangler of its own, despite the NODE_PATH fallback', async () => {
+    await fs.writeFile(path.join(root, 'package.json'), '{"name":"x"}\n', 'utf8');
+    // Positive control: this runner is launched through a pnpm bin shim, which
+    // exports NODE_PATH with the store's hoisted modules, so Node's own
+    // resolution DOES find a wrangler from the empty root. The reader must not.
+    expect(process.env['NODE_PATH'], 'run through a pnpm bin shim').toContain(
+      `${path.sep}.pnpm${path.sep}node_modules`,
+    );
+    expect(createRequire(path.join(root, 'package.json')).resolve('wrangler')).toContain(
+      `${path.sep}wrangler${path.sep}`,
+    );
+    await expect(loadWorkerNameReader(root)).rejects.toEqual(
+      new ReaderUnavailableError('"wrangler" does not resolve'),
+    );
+  });
+
+  it('reports the installed version', () => {
+    const pkg = createRequire(path.join(FRONTEND_ROOT, 'package.json'))(
+      'wrangler/package.json',
+    ) as { version: string };
+    expect(reader.version).toBe(pkg.version);
+  });
+});

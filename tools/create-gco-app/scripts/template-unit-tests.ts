@@ -96,6 +96,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/scripts/frontend-mode.unit.test.ts':
     'it imports `switch-frontend-mode.ts` — the only other writer of the file it ' +
     'parses — and that module imports `execa`, a generated-project dependency',
+  'templates/components/frontend/scripts/wrangler-worker-names.unit.test.ts':
+    'imports `wrangler`, a generated-project dependency, and reads Worker names with it',
   'templates/components/frontend/scripts/performance/assert-page-weight-budgets.unit.test.ts':
     'imports `jsdom`, and its subject imports `es-module-lexer`',
   'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
