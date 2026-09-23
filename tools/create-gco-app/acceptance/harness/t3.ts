@@ -755,6 +755,8 @@ export interface A11yReport {
     readonly passed: boolean;
   };
   readonly scannedPages: readonly { readonly url: string; readonly httpStatus: number }[];
+  /** One entry per violated axe rule, across every scanned page. */
+  readonly violations: readonly { readonly id: string }[];
 }
 
 /**
@@ -920,6 +922,10 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test:integration:p3', check: 'test:integration', laterInstances: false },
     { key: 'a11y:p2', check: 'a11y', laterInstances: false },
     { key: 'a11y:p3', check: 'a11y', laterInstances: false },
+    // foundation.md §9's 44px touch-target floor, carried by `.axe.json`'s
+    // `checks` block. `laterInstances: false`: `.axe.json` renders the same
+    // `checks` for every frontend, and the tester is copied verbatim.
+    { key: 'a11y:target-size:p3', check: 'a11y', laterInstances: false },
     { key: 'seo:check:p2', check: 'seo:check', laterInstances: false },
     { key: 'seo:check:p3', check: 'seo:check', laterInstances: false },
     { key: 'performance:page-weight:p2', check: 'performance:page-weight', laterInstances: false },

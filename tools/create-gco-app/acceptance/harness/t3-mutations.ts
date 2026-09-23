@@ -827,6 +827,34 @@ export async function mutateFrontendA11y(
 }
 
 /**
+ * FE `a11y` ← three stacked 40px buttons — above axe's own 24px `target-size`
+ * minimum, below foundation.md's 44px floor, so only the `.axe.json` `checks`
+ * block can fail them.
+ *
+ * The wrapper is a flex column placed directly in `<main>`: flex children are
+ * blockified, so axe evaluates them. A control whose nearest block ancestor
+ * holds any other non-empty text (including the `<style>`/`<script>` Astro
+ * injects beside an island) is treated as inline and never evaluated. Each
+ * button carries text so `button-name` does not fire alongside.
+ */
+export async function mutateFrontendA11yTargetSize(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const button = (n: number): string =>
+    `<button type="button" class="btn" style="min-height:0;height:40px">Option ${n}</button>`;
+  await patchFile(page, (content) =>
+    content.replace(
+      '<main class="mx-auto max-w-4xl p-8">',
+      '<main class="mx-auto max-w-4xl p-8">\n    <div class="flex flex-col">' +
+        [1, 2, 3].map(button).join('') +
+        '</div>',
+    ),
+  );
+}
+
+/**
  * FE `seo:check` ← break a `<title>` / meta tag. The SEO validator flags a
  * placeholder/too-short title. We replace the index page title with a
  * placeholder pattern the validator rejects (`untitled`).
