@@ -150,10 +150,11 @@ export class AccessibilityTester {
       if (rules || checks) {
         axeBuilder = axeBuilder.options({
           ...(rules ? { rules } : {}),
-          // axe reads `options.checks` at run time (`getCheckOption`), but its
-          // `RunOptions` type does not declare the key.
+          // axe reads `options.checks` at run time (`getCheckOption`); its
+          // `RunOptions` type does not declare the key, and a spread is not
+          // checked for excess properties.
           ...(checks ? { checks } : {}),
-        } as Parameters<typeof axeBuilder.options>[0]);
+        });
       }
 
       if (this.config?.axe?.tags?.length) {

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as ConfigManagerModule from './config-manager.js';
+
 const mockLoadConfig = vi.fn<() => Promise<unknown>>();
 const mockCreateReportDirectory = vi.fn<() => Promise<string>>();
 const mockCheckExistingServer = vi.fn<() => Promise<unknown>>();
@@ -10,7 +12,7 @@ const mockVerifyBrowserAvailable = vi.fn<() => Promise<void>>();
 // `ConfigLoadError` stays real: `main` tells a load failure from any other
 // error by `instanceof`, so a stand-in class would test nothing.
 vi.mock('./config-manager.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./config-manager.js')>();
+  const actual = await importOriginal<typeof ConfigManagerModule>();
   class ConfigManager {
     loadConfig = mockLoadConfig;
     createReportDirectory = mockCreateReportDirectory;
@@ -39,8 +41,8 @@ describe('check-accessibility main', () => {
     vi.resetModules();
     vi.clearAllMocks();
     mockCleanup.mockResolvedValue(undefined);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -61,7 +63,7 @@ describe('check-accessibility main', () => {
     async (_shape, message) => {
       const { ConfigLoadError } = await import('./config-manager.js');
       mockLoadConfig.mockRejectedValue(new ConfigLoadError(message));
-      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
       const { main } = await import('./check-accessibility.js');
       const exitCode = await main();
@@ -79,7 +81,7 @@ describe('check-accessibility main', () => {
   it('an error that is not a load failure still exits 1 through the general handler', async () => {
     const failure = new Error('disk full');
     mockLoadConfig.mockRejectedValue(failure);
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const { main } = await import('./check-accessibility.js');
     const exitCode = await main();

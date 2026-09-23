@@ -1,6 +1,7 @@
 #!/usr/bin/env tsx
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+
 import { AccessibilityTester } from './accessibility-tester.ts';
 import { ConfigLoadError, ConfigManager } from './config-manager.ts';
 import { ReportGenerator } from './report-generator.ts';
@@ -122,9 +123,9 @@ if (isEntrypoint()) {
   process.on('SIGINT', () => handleSignal('SIGINT'));
   process.on('SIGTERM', () => handleSignal('SIGTERM'));
 
-  main().then(
-    (exitCode) => process.exit(exitCode),
-    (error: unknown) => {
+  main()
+    .then((exitCode) => process.exit(exitCode))
+    .catch((error: unknown) => {
       console.error(
         'Unhandled error in main process',
         {},
@@ -132,6 +133,5 @@ if (isEntrypoint()) {
       );
       console.error(error);
       process.exit(1);
-    },
-  );
+    });
 }
