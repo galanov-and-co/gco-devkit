@@ -32,6 +32,9 @@ describe('parseSwitchArgs', () => {
     [['ssr'], { mode: 'ssr', retargetWorkers: false }],
     [['ssr', '--retarget-workers'], { mode: 'ssr', retargetWorkers: true }],
     [['--retarget-workers', 'static'], { mode: 'static', retargetWorkers: true }],
+    // `pnpm mode:ssr -- --retarget-workers`: pnpm passes the separator through.
+    [['ssr', '--', '--retarget-workers'], { mode: 'ssr', retargetWorkers: true }],
+    [['--', 'static'], { mode: 'static', retargetWorkers: false }],
   ])('parses %j', (argv, expected) => {
     expect(parseSwitchArgs(argv)).toEqual(expected);
   });

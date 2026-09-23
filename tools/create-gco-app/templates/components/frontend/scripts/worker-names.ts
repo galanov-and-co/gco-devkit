@@ -65,6 +65,10 @@ export function parseSwitchArgs(argv: readonly string[]): {
   let modeArg: string | undefined;
   let retargetWorkers = false;
   for (const arg of argv) {
+    if (arg === '--') {
+      // `pnpm mode:ssr -- --retarget-workers` passes the separator through.
+      continue;
+    }
     if (arg === RETARGET_FLAG) {
       retargetWorkers = true;
     } else if (modeArg === undefined && !arg.startsWith('--')) {
