@@ -1222,6 +1222,37 @@ describe('gco-devkit#488 — a cap or hold-down override is never offered to --a
     expect(outcome.report.removable.overrides).toEqual([]);
   });
 
+  it('reads EVERY baseline lockfile — a cap visible only in frontend/pnpm-lock.yaml', () => {
+    // `lockCandidates` is [pnpm-lock.yaml, frontend/pnpm-lock.yaml], and the
+    // baseline must be collected from all of them. The mutant this kills is
+    // `baselinePresent.map(readFile)` → `[readFile(baselinePresent[0])]`:
+    // reading the root lockfile alone, the held-down 3.15.2 is invisible, the
+    // guard is false, and the cap in the frontend tree is offered to `--apply`.
+    const workspace = capWorkspace('js-yaml', '<4');
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      const withOverrides = yaml.includes('overrides:');
+      fake.seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
+      fake.seed(
+        'frontend/pnpm-lock.yaml',
+        lockOf(withOverrides ? 'js-yaml@3.15.2' : 'js-yaml@4.3.2'),
+      );
+      return { ok: true };
+    })
+      .seed('pnpm-workspace.yaml', workspace)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'))
+      .seed('frontend/pnpm-lock.yaml', lockOf('js-yaml@3.15.2'));
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'held down, not held up — with the override js-yaml resolves 3.15.2, 4.3.2; without it, ' +
+        '4.3.2. An override that LOWERS what a name resolves to is a cap or hold-down, not a ' +
+        'floor, so it is neither unused nor stale; retire it by the condition in its comment',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
   it('row 1 — `--apply` leaves the cap and its RETIRE comment byte for byte', () => {
     const workspace = capWorkspace('js-yaml', '<4');
     const io = capIo(workspace, lockOf('js-yaml@3.15.2'), lockOf('js-yaml@4.3.2'));
@@ -1314,8 +1345,45 @@ describe('gco-devkit#488 — the two lockfiles disagree about whether the name i
     expect(byKey.get('js-yaml')?.detail).toBe(
       'with the overrides in place nothing resolves js-yaml, and without them js-yaml resolves ' +
         '4.3.2 — the two lockfiles disagree about whether the name is in the tree, so neither ' +
-        'removable verdict is available. A semver override cannot remove its own name; another ' +
-        'override in the same file moved it (see the README on cross-override masking)',
+        'removable verdict is available (see the README on cross-override masking)',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('attributes the disagreement to nothing — the evidence names no culprit', () => {
+    // The detail holds two whole-tree resolutions and no attribution, so it
+    // must not say which override moved the name. Asserted directly, because
+    // the sentence it used to carry read as established fact.
+    const io = capIo(capWorkspace('js-yaml', '4.3.2'), lockOf('other@1.0.0'), lockOf('js-yaml@4.3.2'));
+    const { byKey } = entriesOf(io);
+    const detail = byKey.get('js-yaml')?.detail ?? '';
+
+    expect(detail).not.toContain('another override');
+    expect(detail).not.toContain('cannot remove its own name');
+  });
+
+  it('row 9 — a probe-side reference wins over the guard, and the guard never masks it', () => {
+    // Both withholdings apply here: the probe resolves js-yaml to a git tarball
+    // AND the baseline resolves it lower than the probe does. The `gradeable`
+    // limb runs first, so the reader is told about the reference — the thing
+    // that stopped the removable arms being asked at all.
+    //
+    // This is the mutant `if (gradeable && withheld !== null` →
+    // `if (withheld !== null`: without `gradeable` the guard answers first and
+    // the reference disappears from the report.
+    const io = capIo(
+      capWorkspace('js-yaml', '4.3.2'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2', 'js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/refs'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'undecidable from the lockfile — js-yaml resolves to a reference the lockfile records no ' +
+        'version for (https://codeload.github.com/nodeca/js-yaml/tar.gz/refs), alongside 4.3.2, ' +
+        'so there is nothing to compare against the floor and an override redirecting it would ' +
+        'be live; neither vouched for nor offered for removal',
     );
     expect(outcome.report.removable.overrides).toEqual([]);
   });

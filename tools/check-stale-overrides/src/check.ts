@@ -532,15 +532,14 @@ function withholdRemovable(
   }
 
   if (baseline.versions.length === 0 && versions.length > 0) {
-    // Deliberately states the observation and not a cause: a semver override on
-    // a name cannot remove that name from the tree, so the disagreement comes
-    // from somewhere this function cannot see — another override in the same
-    // file, which is the cross-override masking limit the README records.
+    // States the observation and NO cause. Which override moved the name is not
+    // something this function can see — it holds two whole-tree resolutions and
+    // no attribution — so the detail points the reader at the README's
+    // cross-override masking section instead of naming a culprit.
     return (
       `with the overrides in place nothing resolves ${packageName}, and without them ` +
       `${packageName} resolves ${listed} — the two lockfiles disagree about whether the name ` +
-      'is in the tree, so neither removable verdict is available. A semver override cannot ' +
-      'remove its own name; another override in the same file moved it (see the README on ' +
+      'is in the tree, so neither removable verdict is available (see the README on ' +
       'cross-override masking)'
     );
   }
