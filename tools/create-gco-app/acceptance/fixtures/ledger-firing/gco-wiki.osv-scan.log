@@ -1,0 +1,37 @@
+Scanning dir ./
+Starting filesystem walk for root: /
+Scanned /src/pnpm-lock.yaml file and found 439 packages
+End status: 271 dirs visited, 1220 inodes visited, 1 Extract calls, 782.896167ms elapsed, 782.896417ms wall time
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-darwin-arm64/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-darwin-x64/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-linux-arm64/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-linux-arm64-musl/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-linux-x64/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-linux-x64-musl/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-win32-arm64/0.3.272
+ignoring license for package npm/@anthropic-ai/claude-agent-sdk-win32-x64/0.3.272
+ignoring license for package npm/@galanov-and-co/config-eslint/1.0.0
+ignoring license for package npm/@galanov-and-co/config-prettier/1.0.0
+ignoring license for package npm/@galanov-and-co/config-typescript/1.0.0
+ignoring license for package npm/@galanov-and-co/create-worktree/2.1.0
+ignoring license for package npm/@galanov-and-co/issues/3.1.0
+ignoring license for package npm/@galanov-and-co/llm/0.3.0
+ignoring license for package npm/caniuse-lite/1.0.30001806
+
+Total 0 packages affected by 0 known vulnerabilities (0 Critical, 0 High, 0 Medium, 0 Low, 0 Unknown) from 0 ecosystems.
+0 vulnerabilities can be fixed.
+
++---------------+-------------------------+
+| LICENSE       | NO. OF PACKAGE VERSIONS |
++---------------+-------------------------+
+| MIT           |                     356 |
+| ISC           |                      19 |
+| Apache-2.0    |                      17 |
+| MPL-2.0       |                      12 |
+| BSD-2-Clause  |                       8 |
+| BSD-3-Clause  |                       8 |
+| 0BSD          |                       1 |
+| BlueOak-1.0.0 |                       1 |
+| Unlicense     |                       1 |
++---------------+-------------------------+

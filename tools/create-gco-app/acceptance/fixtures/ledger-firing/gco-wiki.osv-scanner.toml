@@ -1,0 +1,287 @@
+# OSV-Scanner configuration for gco-wiki itself.
+#
+# Consumed by `pnpm scan:osv`, which passes `--config=./osv-scanner.toml`.
+# This file must exist — osv-scanner errors when the configured config path is
+# missing.
+#
+# The scan reports two independent classes of finding, and this file is the
+# documented home for exceptions to both:
+#
+#   - vulnerabilities  -> `[[IgnoredVulns]]`
+#   - licence-allowlist violations -> `[[PackageOverrides]]`
+#
+# The allowlist itself is NOT configurable here — osv-scanner has no allowlist
+# section. It is the `--licenses="…"` string on `scan:osv` in package.json, and
+# it is portfolio-wide policy: never narrow it to make a local scan pass. See
+# `wiki/portfolio/rules/devops/licenses.md`.
+#
+# Two properties shape every `[[PackageOverrides]]` entry: `name` is
+# exact-match (globs and prefixes match nothing), and omitting `version`
+# matches every resolved version.
+#
+# Dates are UNQUOTED RFC 3339 timestamps. A quoted date makes osv-scanner
+# reject this whole file, so every override in it silently stops applying.
+#
+# gco-wiki is not scaffolded, so the region below is a HAND-MAINTAINED MIRROR of
+# `tools/create-gco-app/templates/root/osv-scanner.toml.eta` in gco-devkit.
+# There is no propagation channel in either direction: a template change lands
+# here only because someone brings it.
+
+# --- BEGIN template-managed overrides (generated first-party + baseline; do not hand-edit) ---
+#
+# Mirrored from the scaffolder template. Change the template first, then bring
+# the change here — never the other way round, or the two ledgers diverge with
+# nothing to detect it.
+#
+# NOTHING IN THIS REGION CARRIES `effectiveUntil`, including exceptions that
+# genuinely could lapse. An expiry is a prompt to re-examine an exception, and
+# it is only honest when whoever hits it can act on it. Here they cannot: this
+# region is not this repo's to author, and there is no channel that pulls a
+# corrected template into an already-scaffolded project.
+#
+# `effectiveUntil` belongs BELOW the closing marker, on hand-authored entries,
+# where the repo owning the exception can act when it lapses.
+#
+# TWO REGIONS, TWO PROOFS, AND WHY THIS MIRROR IS NOT A VERBATIM COPY.
+# The first-party block is mirrored WHOLE — all 14 catalog entries, exactly as
+# the template renders them — because it is over-emitted by design and is proven
+# by name-set equality against the scaffold catalog, not by firing. gco-wiki
+# resolves its three first-party devDependencies from the registry, so those
+# three fire and the other eleven stay inert. Both outcomes are correct.
+#
+# The baseline third-party entries are proven the opposite way — every one must
+# fire its line — so this repo mirrors only those the gco-wiki graph actually
+# trips. A baseline entry copied in for a package this repo does not install
+# would fire nothing and read as active policy forever. Verify with
+# `--region all`, never `--region hand-authored`: the hand-authored region here
+# is empty and a region with no entries is a vacuous pass, which
+# `check-override-firing` rejects.
+
+# First-party packages. These publish to a private GitHub Packages registry,
+# which deps.dev does not index, so osv-scanner resolves every one of them as
+# UNKNOWN. No `license` field on our side changes that — it reads the lockfile
+# and queries deps.dev, never local node_modules. Structurally permanent: this
+# can never resolve. Their own dependencies are unaffected — this repo's
+# lockfile resolves them and they are scanned like any other package.
+
+[[PackageOverrides]]
+name = "@galanov-and-co/capture-animation"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/check-stale-overrides"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-eslint"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-playwright"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-prettier"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-typescript"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/create-worktree"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/d1-migrate"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/eslint-rules"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/gco-doctor"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/issues"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/openapi-toolkit"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/postgres-migrate"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/start-stack"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/workers-logging"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+# Baseline third-party entries — the subset of the template's baseline block
+# that the gco-wiki graph actually trips. The licence below was read from the
+# package rather than taken from the scan report.
+
+# Data packages. CC-BY licences on datasets rather than code: consuming the
+# data imposes attribution, not source obligations, and the packages are build
+# inputs that never reach a bundle as licensed content. Nothing about these can
+# ever resolve: the licence is correct as reported, so these are permanent even
+# by the standard that would otherwise argue for an expiry.
+
+[[PackageOverrides]]
+name = "caniuse-lite"
+license.ignore = true
+reason = "CC-BY-4.0 on the browser-support dataset, not on code. Correctly reported; browserslist reads it at build time and it ships no licensed content."
+
+# --- END template-managed overrides. Hand-authored entries below. ---
+
+# Repo-specific exceptions go here, below the marker. Both classes of entry
+# are hand-authored in this region, and every `[[PackageOverrides]]` entry here
+# is expected to fire a visible line on the scan that adds it — `ignoring
+# license for package …` or `overriding license for package … with <spdx>`. An
+# entry that fires nothing is stale or misspelled: fix it or delete it.
+#
+# Licence exception (see `wiki/portfolio/rules/devops/licenses.md` §4 for the shape):
+#
+# [[PackageOverrides]]
+# name = "some-package"               # exact match; omit `version` to cover all
+# license.ignore = true               # or: license.override = ["MIT"]
+# reason = "Why this licence is acceptable here, naming the specific cause."
+# effectiveUntil = 2027-01-31T00:00:00Z  # only where the exception can lapse
+#
+# Vulnerability exception. Keep ignores rare, scoped, and time-bound:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"          # OSV / GHSA / CVE identifier to ignore
+# ignoreUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
+# reason = "Why this vulnerability is acceptable to ignore for now."
+
+# @galanov-and-co/llm — first-party, and therefore the same structurally
+# permanent UNKNOWN as every entry in the first-party block above: it publishes
+# to a private GitHub Packages registry, which deps.dev does not index, and
+# osv-scanner reads the lockfile and queries deps.dev rather than local
+# node_modules, so no `license` field on our side can ever resolve it.
+#
+# IT SITS BELOW THE BOUNDARY, not in that block, because that block is a
+# hand-maintained MIRROR of the scaffolder's first-party catalog
+# (tools/create-gco-app/templates/root/osv-scanner.toml.eta in gco-devkit) and
+# the catalog does not carry this package: it was published for Phase 7 of
+# devkit/planning/2026/08/20260828-wiki-context-retrieval and gco-wiki is its
+# first consumer. Adding it above the marker would be hand-editing a mirrored
+# region — the one thing `licenses.md` §6 forbids there — and would silently
+# diverge the two ledgers. When the template's catalog gains the package, this
+# entry moves up into the mirror and leaves this region.
+#
+# gco-devkit needs no equivalent entry: it owns the package, so it resolves as a
+# workspace link, and osv-scanner skips linked packages entirely.
+#
+# No `effectiveUntil`: a private registry is not a metadata gap that a later
+# release fills.
+
+[[PackageOverrides]]
+name = "@galanov-and-co/llm"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there. Not yet in the scaffolder's first-party catalog that the template-managed block above mirrors — gco-wiki is its first consumer (Phase 7, devkit/planning/2026/08/20260828-wiki-context-retrieval)."
+
+# @anthropic-ai/claude-agent-sdk and its eight per-platform optional-dependency
+# binaries (@anthropic-ai/claude-agent-sdk-<platform>), reached from this repo's
+# own root package.json as
+#
+#   @galanov-and-co/gco-wiki-mcp -> @galanov-and-co/llm -> @anthropic-ai/claude-agent-sdk
+#
+# `@galanov-and-co/llm` is the retrieval backend the `ask` tool runs on (Phase 7
+# of devkit/planning/2026/08/20260828-wiki-context-retrieval, decision D13:
+# `ask` calls the Claude cell and only that cell), and the SDK is that backend's
+# required dependency — the package's Claude backend calls its `query()`. So the
+# edge is a runtime dependency of the server this repo publishes, not a build or
+# test convenience: without these entries the licence gate fails every scan of a
+# tree that can actually serve an `ask`.
+#
+# RE-AUTHORED, NOT MIRRORED. gco-devkit carries nine entries of the same shape
+# for the same packages, but its reason names ITS dependency edge
+# (packages/llm's own package.json, where the SDK is a direct dependency).
+# `licenses.md` §6 requires a reason true of the repo the entry sits in, and
+# both ledgers are hand-maintained, so the provenance above is this repo's and
+# the entries live below the boundary marker where a repo may author its own.
+#
+# `license.ignore = true`, never `license.override`: the SDK's package.json
+# declares `"license": "SEE LICENSE IN README.md"`, and the licence it points at
+# is Anthropic's own "all rights reserved, use subject to our Legal Agreements"
+# text. That is a genuinely non-standard, vendor-ToS-bound licence the vendor
+# chose deliberately — there is no SPDX identifier to override it to, and
+# nothing here is a metadata gap waiting to be filled.
+#
+# No `effectiveUntil` on any of the nine (`licenses.md` §5): a review date is
+# only honest when the thing reviewed can change, and Anthropic ties the SDK's
+# use to its own service terms by design rather than by omission. Re-derive if a
+# future major version changes the licence field, not on a calendar.
+#
+# `version` is omitted throughout, per §4: the licence is the vendor's and holds
+# for every version this repo could resolve, so pinning one would silently stop
+# suppressing on the next bump.
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk"
+license.ignore = true
+reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" licence (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound licence, not a metadata gap. Reached as a required dependency of @galanov-and-co/llm, the retrieval backend the wiki-mcp `ask` tool runs on (Phase 7, devkit/planning/2026/08/20260828-wiki-context-retrieval)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-darwin-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-darwin-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-arm64-musl"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-linux-x64-musl"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-win32-arm64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."
+
+[[PackageOverrides]]
+name = "@anthropic-ai/claude-agent-sdk-win32-x64"
+license.ignore = true
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, on the same @galanov-and-co/llm edge; same vendor licence (see that entry above)."

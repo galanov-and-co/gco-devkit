@@ -1,0 +1,263 @@
+# OSV-Scanner configuration for gco-iam.
+#
+# Consumed by `pnpm scan:osv` and by the `Multipackage - Security Scan`
+# workflow, both of which pass `--config=./osv-scanner.toml`. This file must
+# exist — osv-scanner errors when the configured config path is missing.
+#
+# The scan reports two independent classes of finding, and this file is the
+# documented home for exceptions to both:
+#
+#   - vulnerabilities  -> `[[IgnoredVulns]]`
+#   - licence-allowlist violations -> `[[PackageOverrides]]`
+#
+# The allowlist itself is NOT configurable here — osv-scanner has no allowlist
+# section. It is the `--licenses="…"` string on `scan:osv` in package.json, and
+# it is portfolio-wide policy: never narrow it to make a local scan pass. See
+# `portfolio/rules/devops/licenses.md` in the gco-wiki corpus.
+#
+# Two properties shape every `[[PackageOverrides]]` entry: `name` is
+# exact-match (globs and prefixes match nothing), and omitting `version`
+# matches every resolved version.
+#
+# Dates are UNQUOTED RFC 3339 timestamps. A quoted date makes osv-scanner
+# reject this whole file, so every override in it silently stops applying.
+#
+# gco-iam was scaffolded, but there is no scaffold-propagation channel —
+# `create-gco-app update` does not exist — so this file was hand-migrated from
+# `tools/create-gco-app/templates/root/osv-scanner.toml.eta` in gco-devkit and
+# is HAND-MAINTAINED from here on. Under `portfolio/rules/devops/licenses.md` §6
+# that makes it a hand-maintained ledger: verify it with
+# `check-override-firing --region all`, never `--region hand-authored`.
+
+# --- BEGIN template-managed overrides (generated first-party + baseline; do not hand-edit) ---
+#
+# Mirrored from the scaffolder template. Change the template first, then bring
+# the change here — never the other way round, or the two ledgers diverge with
+# nothing to detect it.
+#
+# NOTHING IN THIS REGION CARRIES `effectiveUntil`, including the exceptions
+# below that genuinely could lapse. An expiry is a prompt to re-examine an
+# exception, and it is only honest when whoever hits it can act on it. Here they
+# cannot: this region is not this repo's to author, and there is no channel that
+# pulls a corrected template into an already-scaffolded project. A date would
+# take every project ever scaffolded from this template red on the same day, for
+# a question only the devkit maintainer can answer.
+#
+# `effectiveUntil` belongs BELOW the closing marker, on hand-authored entries,
+# where the repo owning the exception can act when it lapses.
+#
+# TWO REGIONS, TWO PROOFS, AND WHY THIS MIRROR IS NOT A VERBATIM COPY.
+# The first-party block is mirrored WHOLE — all 15 catalog entries, exactly as
+# the template renders them — because it is over-emitted by design and is proven
+# by name-set equality against the scaffold catalog, not by firing. gco-iam
+# installs 9 of the 15; the other 6 correctly fire nothing, which is why the
+# firing check exempts this block in every region mode.
+#
+# The baseline third-party entries are proven the opposite way — every one must
+# fire its line — so this repo mirrors only those the gco-iam graph actually
+# trips. A baseline entry copied in for a package this repo does not install
+# would fire nothing and read as active policy forever, which is the exact
+# staleness `check-override-firing` exists to catch. Deliberately NOT mirrored:
+# the nine @sentry/cli entries (no mobile component), `exit` (not in the graph),
+# and `stdlib` / `github.com/opencontainers/go-digest` (no Go lockfile here).
+# `ffmpeg-static` is also absent from this region on purpose — see the note on
+# it below the closing marker.
+
+# First-party packages. These publish to a private GitHub Packages registry,
+# which deps.dev does not index, so osv-scanner resolves every one of them as
+# UNKNOWN. No `license` field on our side changes that — it reads the lockfile
+# and queries deps.dev, never local node_modules. Structurally permanent: this
+# can never resolve. Their own dependencies are unaffected — this repo's
+# lockfile resolves them and they are scanned like any other package.
+
+[[PackageOverrides]]
+name = "@galanov-and-co/capture-animation"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/check-stale-overrides"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-eslint"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-playwright"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-prettier"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/config-typescript"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/create-worktree"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/d1-migrate"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/eslint-rules"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/gco-doctor"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/i18n"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/issues"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/openapi-toolkit"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/postgres-migrate"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/start-stack"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/workers-logging"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+# Baseline third-party entries — the subset of the template's baseline block
+# that the gco-iam graph actually trips. Each licence below was read from the
+# package rather than taken from the scan report.
+
+# Data packages. CC-BY licences on datasets rather than code: consuming the
+# data imposes attribution, not source obligations, and the packages are build
+# inputs that never reach a bundle as licensed content. Nothing about these can
+# ever resolve: the licence is correct as reported, so these are permanent even
+# by the standard that would otherwise argue for an expiry. Resolved here at two
+# versions (via browserslist and via doiuse); `version` is omitted so one entry
+# covers both.
+
+[[PackageOverrides]]
+name = "caniuse-lite"
+license.ignore = true
+reason = "CC-BY-4.0 on the browser-support dataset, not on code. Correctly reported; browserslist reads it at build time and it ships no licensed content."
+
+# Metadata gaps. Each of these carries a real, allowlisted licence in its own
+# LICENSE file but declares it through npm's deprecated `licenses` array
+# instead of the `license` field, which deps.dev does not read — so the scan
+# reports UNKNOWN. `license.override` records the identifier that was read from
+# the package. A republish or a deps.dev correction would make these
+# unnecessary, and the entry stops firing when it does.
+
+[[PackageOverrides]]
+name = "parse-cache-control"
+license.override = ["BSD-3-Clause"]
+reason = "BSD-3-Clause per its bundled LICENSE (the hapi/Walmart three-clause text), declared through npm's deprecated `licenses` array as a bare 'BSD' so deps.dev reports UNKNOWN."
+
+[[PackageOverrides]]
+name = "svg-tags"
+license.override = ["MIT"]
+reason = "MIT per its bundled LICENSE, declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN."
+
+# --- END template-managed overrides. Hand-authored entries below. ---
+
+# Repo-specific exceptions. Every `[[PackageOverrides]]` entry here is expected
+# to fire a visible line on the scan that adds it — `ignoring license for
+# package …` or `overriding license for package … with <spdx>`. An entry that
+# fires nothing is stale or misspelled: fix it or delete it.
+#
+# Because this ledger is hand-maintained, the baseline half above is held to the
+# same standard — verify the whole file with `check-override-firing --region all`.
+
+# Metadata gaps on packages gco-iam pulls in itself, none of which the scaffold
+# template covers. Unlike the two baseline gaps above, these three declare no
+# licence in package.json at all — no `license` field and no deprecated
+# `licenses` array — so deps.dev has nothing to index and reports UNKNOWN. Each
+# identifier below was read from the LICENSE file shipped inside the PUBLISHED
+# TARBALL (`npm pack <name>@<version>`), not from the upstream repository.
+# Upstream can fix any of these with a single republish, which is why they carry
+# an expiry.
+#
+# The `decko`, `stickyfill` and `url-template` entries that used to sit here were
+# removed rather than retained: all three reached gco-iam only through `redoc`,
+# which left the graph when `@galanov-and-co/openapi-toolkit` moved 2.0.2 -> 2.0.3
+# and brought `@redocly/cli` 2.45.0 (2.30.3 depended on `redoc`, 2.45.0 does not).
+# They now fire no line and `check-override-firing --region all` reports them
+# stale, which is exactly the signal the boundary exists to produce.
+
+[[PackageOverrides]]
+name = "@better-fetch/fetch"
+license.override = ["MIT"]
+reason = "MIT per the LICENSE file bundled in the published package (MIT text, Copyright Bereket Engida). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a transitive of better-auth, the IAM worker's auth library."
+effectiveUntil = 2027-07-31T00:00:00Z
+
+[[PackageOverrides]]
+name = "@inlang/plugin-message-format"
+license.override = ["MIT"]
+reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack @inlang/plugin-message-format@4.4.1`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a direct devDependency of the frontend — it is the inlang message-format plugin the paraglide i18n compile step reads."
+effectiveUntil = 2027-07-31T00:00:00Z
+
+[[PackageOverrides]]
+name = "sqlite-wasm-kysely"
+license.override = ["MIT"]
+reason = "MIT per the LICENSE file inside the published tarball (verified with `npm pack sqlite-wasm-kysely@0.3.0`: `package/LICENSE`, the MIT text, Copyright (c) 2024 Opral US Inc.). Its package.json declares no `license` field and no `licenses` array, so deps.dev holds no identifier and the scan reports UNKNOWN. Reaches gco-iam as a transitive of @inlang/sdk and @lix-js/sdk, under @inlang/paraglide-js in the frontend."
+effectiveUntil = 2027-07-31T00:00:00Z
+
+# Copyleft on a build-time binary. The scaffolder template carries an
+# ffmpeg-static entry too, but this one is deliberately NOT a mirror of it: in a
+# scaffolded project ffmpeg-static arrives as a peer of
+# @galanov-and-co/capture-animation, which this repo does not install at all.
+# Here it is a direct devDependency of the `utils` workspace (^5.2.0), declared
+# and used by gco-iam's own code — so the exception rests on this repo's facts
+# and belongs to this repo. Sitting below the boundary is what lets it carry an
+# expiry, which is a consequence of the placement, not the reason for it.
+#
+# `utils/capture-animation.ts` imports ffmpeg-static purely to locate the
+# binary and runs it with execFileSync — a separate process, never linked. It
+# is reachable only through the root `capture:animation` script, a local
+# development tool for recording animation captures; no frontend build, worker
+# bundle, or deployed artifact references it. That non-distribution argument is
+# the whole exception, and it is void the moment anything bundles or ships the
+# binary — hence the expiry, which forces the argument to be re-made rather than
+# assumed.
+
+[[PackageOverrides]]
+name = "ffmpeg-static"
+license.ignore = true
+reason = "GPL-3.0-or-later prebuilt ffmpeg binaries, correctly reported. Direct devDependency of the `utils` workspace, used only by utils/capture-animation.ts, which invokes the binary as a separate process via execFileSync for local animation captures; it is never linked into or shipped with any frontend build, worker bundle, or deployed artifact, so no distribution obligation is triggered. Void if anything bundles it."
+effectiveUntil = 2027-07-31T00:00:00Z
+
+# Vulnerability exceptions. Keep ignores rare, scoped, and time-bound.
+
+[[IgnoredVulns]]
+# GHSA-52f5-9888-hmc6: tmp package - Race condition in tmp
+# Reason: Low severity (CVSS 2.5), dev dependency only via @lhci/cli
+# Impact: Lighthouse CI tool, not production code
+# Review date: 2025-08-31
+id = "GHSA-52f5-9888-hmc6"
+reason = "Dev dependency via Lighthouse CI - low risk for build-time tool"
