@@ -33,6 +33,17 @@ pre-commit:
     # readable inside the container. That case is not hypothetical: a git worktree's
     # `.git` is a file holding an absolute path into the main repo, and without the
     # common-gitdir bind-mount the scan exits 0 having scanned nothing.
+    #
+    # The SECOND way it exits 0 having scanned nothing is the commit shape. For
+    # `git commit -a` and `git commit <path>` git builds a temporary index and names
+    # it through `GIT_INDEX_FILE`; `docker run` forwards no environment, so before
+    # gco-devkit#500 the in-container git read the committed `.git/index` and five
+    # commit forms landed credentials. The script now forwards that path — and
+    # canonicalises it with `pwd -P` first, because git names the index by `$PWD`:
+    # in a checkout reached through a symlink (`~/Code -> /Volumes/…`) the raw
+    # spelling exists on the host and not in the container, which turns a CLEAN
+    # commit into a refusal. Both halves are pinned by
+    # `tools/create-gco-app/src/secret-scan-invocation.test.ts`.
     secret-scan:
       run: pnpm scan:secrets:staged
 

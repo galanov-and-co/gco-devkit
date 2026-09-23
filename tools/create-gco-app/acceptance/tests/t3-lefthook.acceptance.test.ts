@@ -77,7 +77,13 @@
  * the portfolio secret-scanning work will read exactly this paragraph:
  *
  *  - `secret-scan > BLOCKS` — a real `git commit` carrying the scan-contract §6
- *    credential fixture, blocked by the glob-less pre-commit hook.
+ *    credential fixture, blocked by the glob-less pre-commit hook. TWO legs since
+ *    gco-devkit#500, and the pair is the coverage: one stages with `git add`, the
+ *    other uses `git commit -a`. Those are different code paths inside git — `-a`
+ *    builds a temporary index and names it through `GIT_INDEX_FILE` — and the
+ *    hook was blind to the second one while every gate here stayed green. Vary
+ *    the SHAPE of the commit, not only the payload and the hook. Neither leg can
+ *    see the symlinked-cwd cell of that fix; the leg's own comment says why.
  *  - `prevent-commit-to-main > blocks-on-main` / `no-op-on-branch`
  *  - `prevent-push-to-main > blocks-on-main` / `no-op-on-branch`
  *
@@ -2154,6 +2160,121 @@ function registerGloblessPreCommitTests(
       ).toBe(false);
     },
     14 * 60_000,
+  );
+
+  /**
+   * THE SAME CREDENTIAL, THE OTHER COMMIT SHAPE — gco-devkit#500.
+   *
+   * The leg above stages with `git add` and commits. That is one of the two ways
+   * a commit reaches this hook, and for five years it was the only one the suite
+   * ever drove. The other is `git commit -a` (and `git commit <path>`, and
+   * `--amend`), where git does NOT touch `.git/index`: it builds a TEMPORARY
+   * index and names it to the hook through `GIT_INDEX_FILE`. `docker run`
+   * forwards no environment, so the in-container git read the committed index,
+   * found nothing staged, and gitleaks reported `scanned ~0 bytes (0)` ·
+   * `no leaks found` · exit 0. Measured before the fix: five of seven credential
+   * cells landed, and every gate in this repository stayed green throughout.
+   *
+   * The axis that mattered was the SHAPE of the commit, not the hook, the payload
+   * or the glob — none of which this file was short of. That is why this leg
+   * exists and why it changes exactly one thing from the leg above.
+   *
+   * WHAT THIS LEG CANNOT SEE, and do not read it as covering: the symlinked-cwd
+   * half of the same fix. Git names the temporary index by `$PWD`, so a checkout
+   * reached through a symlink yields a path that exists on the host and not
+   * inside the container — which makes a naive fix refuse CLEAN commits. This
+   * scaffold lives under `os.tmpdir()` (`/var/folders/…`, itself a symlink to
+   * `/private/var`), but node's `spawn({ cwd })` does not rewrite `PWD`, so git
+   * falls back to `getcwd()` and names the realpath. The cell is therefore
+   * unreachable from this harness and is covered only by the manual matrix in
+   * `devkit/planning/2026/09/20260923-staged-scan-index-file/plan.md`.
+   *
+   * NO RULE-ID ASSERTION, and that is measured rather than overlooked. The pinned
+   * invocation runs `gitleaks git --staged . --redact --no-color --no-banner`,
+   * which emits three lines — commits scanned, bytes scanned, `leaks found: N` —
+   * and no per-finding block, so no `RuleID` reaches this output. Asserting one
+   * would mean adding `-v` to the script every repository runs at every commit.
+   * `leaks found: [1-9]` plus the could-not-run exclusions below is what this
+   * output can carry.
+   */
+  it.skipIf(gate.skip)(
+    'BLOCKS a real `git commit -a` — the shape that never touches .git/index',
+    async () => {
+      const worktree = getWorktree();
+      const secret = mutations.generateSecretFixture();
+
+      // The file must already be TRACKED and clean-committed: `git commit -a`
+      // stages modifications to tracked files and nothing else, so an untracked
+      // probe would make this leg pass with an empty diff — vacuous in exactly
+      // the way the defect was.
+      await writeWorktreeFile(
+        worktree,
+        PROBE,
+        '# t3 secret-scan probe — carries no credential.\n',
+      );
+      await gitStage(worktree, [PROBE]);
+      const baseline = await gitCommit(
+        worktree,
+        'test: track the t3 secret-scan probe',
+        10 * 60_000,
+      );
+      expect(
+        baseline.exitCode,
+        `the clean baseline commit must LAND — the -a leg needs a tracked, ` +
+          `unmodified probe to modify:\n${baseline.output.slice(-2000)}`,
+      ).toBe(0);
+
+      await writeWorktreeFile(
+        worktree,
+        PROBE,
+        mutations.secretProbeContent(secret),
+      );
+
+      // NOT `gitStage` — the whole point is that nothing calls `git add`.
+      const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      const commit = await git(
+        worktree,
+        ['commit', '-a', '-m', 'test: attempt a -a commit of a t3 secret-scan fixture'],
+        10 * 60_000,
+      );
+      expect(
+        commit.exitCode,
+        `${spec.name} should have BLOCKED a \`git commit -a\` carrying a ` +
+          `credential:\n${commit.output.slice(-2000)}`,
+      ).not.toBe(0);
+
+      const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      expect(after, `HEAD moved despite the hook "blocking"`).toBe(before);
+
+      // Same anti-vacuity split as the leg above: the script is fail-CLOSED, so a
+      // non-zero exit alone cannot tell a DETECTION from an abort — and with this
+      // change there are now two aborts it could be (the repository pre-flight,
+      // and the new index-readability assertion). Name the detection, reject both.
+      const emitted = withoutCommandEcho(commit.output);
+      expect(
+        emitted,
+        `the \`-a\` commit must have been blocked by a DETECTION, not by either ` +
+          `fail-closed assertion aborting:\n${emitted.slice(-2000)}`,
+      ).toMatch(/leaks found: [1-9]/);
+      for (const needle of [
+        'the scan did not run',
+        'ERR_PNPM_NO_SCRIPT',
+        'Command "',
+      ]) {
+        expect(
+          emitted,
+          `${spec.name} \`-a\` BLOCKS output must NOT contain ${JSON.stringify(needle)} — ` +
+            `that is a could-not-run exit, not a detection:\n${emitted.slice(-1500)}`,
+        ).not.toContain(needle);
+      }
+
+      expect(
+        commit.output.includes(secret),
+        `${spec.name} printed the matched credential verbatim — --redact is ` +
+          `not in effect`,
+      ).toBe(false);
+    },
+    16 * 60_000,
   );
 }
 
