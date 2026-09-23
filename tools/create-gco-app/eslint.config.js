@@ -41,13 +41,13 @@ export default defineConfig([
     // alongside `local` — otherwise a future `import/*`/`promise/*` rule here errors.
     plugins: { ...sourceBase.plugins, local },
     rules: {
-      // Import ordering stays off for this package's own sources. Under
-      // config-eslint 2.x the rule comes from eslint-plugin-import@2.x, whose
-      // fixer calls `getTokenOrCommentBefore/After`, which ESLint 10 removed.
-      // config-eslint 3 moves it to the eslint-plugin-import-x namespace, so
-      // both keys are set until the scaffold moves to 3 (gco-devkit#213); an
-      // `off` for an unregistered plugin is accepted, so the second key is
-      // inert under 2.x. Re-enabling the rule here is separate follow-up work.
+      // Defensive and inert today: this `rules` object REPLACES the shared
+      // config's rules (it does not spread `sourceBase.rules`), so no ordering
+      // rule reaches these sources with or without the two keys below. They
+      // keep ordering off if the block ever merges the shared rules: config-
+      // eslint 2.x orders via eslint-plugin-import (whose fixer ESLint 10
+      // breaks), 3.x via eslint-plugin-import-x (gco-devkit#213). An `off` for
+      // a plugin that is not registered is accepted, so neither key errors.
       "import/order": "off",
       "import-x/order": "off",
       // Importing a *.test.* module executes it, re-registering its suites into
