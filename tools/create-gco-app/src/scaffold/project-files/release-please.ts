@@ -25,14 +25,24 @@ function componentId(component: Component): string {
 const BOT_LABEL = 'bot';
 
 /**
- * Whether a release-please `extra-label` value includes the bot label. The value is a
- * comma-separated list; anything that is not a string includes nothing.
+ * Whether a comma-separated release-please `extra-label` includes the bot label, matched
+ * trimmed and case-insensitively, as the `Issue Reference` check reads labels.
  */
-function includesBotLabel(value: unknown): boolean {
-  return (
-    typeof value === 'string' &&
-    value.split(',').some((label) => label.trim() === BOT_LABEL)
-  );
+function includesBotLabel(value: string): boolean {
+  return value.split(',').some((label) => label.trim().toLowerCase() === BOT_LABEL);
+}
+
+/** What an owner-written `extra-label` lacking the bot label costs, or `null` if it has it. */
+function releaseLabelWarning(value: unknown): string | null {
+  const cost =
+    'every release pull request in this repository will fail the required Issue Reference check.';
+  const prefix = `release-please-config.json sets "extra-label": ${JSON.stringify(value)}`;
+  if (typeof value !== 'string') {
+    return `${prefix}, which is not a comma-separated string: ${cost} ` +
+      `Set extra-label to a string that includes "${BOT_LABEL}".`;
+  }
+  if (includesBotLabel(value)) return null;
+  return `${prefix}, which does not include "${BOT_LABEL}": ${cost} Add "${BOT_LABEL}" to extra-label.`;
 }
 
 /**
@@ -69,11 +79,8 @@ export async function updateReleasePlease(
   if (config['extra-label'] === undefined) {
     config['extra-label'] = BOT_LABEL;
     changed = true;
-  } else if (!includesBotLabel(config['extra-label'])) {
-    warning =
-      `release-please-config.json sets "extra-label": ${JSON.stringify(config['extra-label'])}, ` +
-      `which does not include "${BOT_LABEL}": every release pull request in this repository ` +
-      `will fail the required Issue Reference check. Add "${BOT_LABEL}" to extra-label.`;
+  } else {
+    warning = releaseLabelWarning(config['extra-label']);
   }
 
   // Don't add duplicates
