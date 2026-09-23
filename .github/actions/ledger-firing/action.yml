@@ -82,6 +82,29 @@ runs:
         LOG: ${{ inputs.log }}
         REGION: ${{ inputs.region }}
       run: |
-        # DELIBERATELY WRONG (red-first, plan step 1.3): runs the tool, then passes whatever it said.
-        node "$RUNNER_TEMP/gco-ledger-firing/check-override-firing.ts" --config ./osv-scanner.toml --log "$LOG" --region "$REGION" || true
-        exit 0
+        set -euo pipefail
+        dir="${RUNNER_TEMP:?RUNNER_TEMP is unset — this action must run on a GitHub Actions runner}/gco-ledger-firing"
+        if [ "$REGION" = "baseline" ]; then
+          echo "::error title=Ledger firing::region 'baseline' proves the scaffolder template's own baseline block, never a consumer's ledger. Pass 'hand-authored' for a generated ledger or 'all' for a hand-maintained one."
+          exit 1
+        fi
+        # The tool names the regions it checked in its empty-region line, so the expected
+        # line is built from the region passed, never from a fixed one.
+        case "$REGION" in
+          all) checked="baseline, hand-authored" ;;
+          *) checked="$REGION" ;;
+        esac
+        vacuous="No entries in region(s) ${checked} — nothing was checked. A vacuous pass is not a pass."
+        status=0
+        node "$dir/check-override-firing.ts" --config ./osv-scanner.toml --log "$LOG" --region "$REGION" \
+          >"$dir/stdout" 2>"$dir/stderr" || status=$?
+        cat "$dir/stdout" "$dir/stderr" >"$dir/result.log"
+        cat "$dir/stdout"
+        cat "$dir/stderr" >&2
+        # Byte-exact, trailing newline included: `$(cat …)` would strip trailing newlines
+        # and let a longer stderr match.
+        if [ "$status" -eq 1 ] && printf '%s\n' "$vacuous" | cmp -s - "$dir/stderr"; then
+          echo "::notice title=Ledger firing::region(s) ${checked} of osv-scanner.toml hold no [[PackageOverrides]] entry, so there was nothing to check. The first entry added there is checked by the run that adds it."
+          exit 0
+        fi
+        exit "$status"
