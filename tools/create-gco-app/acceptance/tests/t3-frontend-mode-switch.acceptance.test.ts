@@ -267,19 +267,17 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           }
 
           // (ix) E3 — an unparseable package.json. pnpm cannot start the
-          // script on one, so the switch runs directly.
+          // script on one, so the switch runs directly — and Node's own
+          // loader refuses first (ERR_INVALID_PACKAGE_CONFIG: it reads the
+          // nearest package.json for the module type), so the switch's
+          // `Mode switch failed:` handler is never reached. Its text is
+          // Node's stack, not ours; what the row owns is exit 1 and nothing
+          // written.
           const root = await realpath(frontend);
           const packageJson = pinned['package.json'] ?? '';
           await writeFile(path.join(frontend, 'package.json'), '{', 'utf-8');
-          let parseError = '';
-          try {
-            JSON.parse('{');
-          } catch (error) {
-            parseError = (error as Error).message;
-          }
           const e3 = await switchModeDirectly(frontend, 'ssr');
           expect(e3.exitCode, '(ix) E3 exit').toBe(1);
-          expect(e3.stderr, '(ix) E3 text').toBe(`Mode switch failed: ${parseError}\n`);
           expect(await snapshot(frontend), '(ix) E3 tree').toEqual({
             ...pinned,
             'package.json': '{',
