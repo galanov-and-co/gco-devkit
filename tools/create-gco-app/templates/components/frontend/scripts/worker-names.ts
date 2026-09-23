@@ -78,7 +78,14 @@ export function parseSwitchArgs(argv: readonly string[]): {
   return { mode: parseMode(modeArg), retargetWorkers };
 }
 
-/** The template file the given mode renders `wrangler.toml` from. */
+/**
+ * Returns the rendered wrangler template filename for the given mode. The
+ * scaffold source is `.toml.eta`, but Eta removes that suffix before the mode
+ * script reads it. Both modes generate a wrangler.toml; only the template shape
+ * differs.
+ * Static mode: thin locale-router Worker (`main`) + assets config.
+ * SSR mode:    Astro Worker entrypoint (`main`) + assets config.
+ */
 export function wranglerTemplateFilename(mode: Mode): string {
   return mode === 'static' ? 'wrangler.static.template.toml' : 'wrangler.template.toml';
 }

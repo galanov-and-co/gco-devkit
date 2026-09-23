@@ -3,33 +3,56 @@
  *
  * Usage:
  *   tsx scripts/switch-frontend-mode.ts static
- *   tsx scripts/switch-frontend-mode.ts ssr
+ *   tsx scripts/switch-frontend-mode.ts ssr [--retarget-workers]
  *
  * Runs from the `frontend/` directory. All file paths are relative to `frontend/`.
+ *
+ * Preflight, before anything is written:
+ *  0. Render the next wrangler.toml from the mode template. When a wrangler.toml
+ *     already exists, read the Worker names of both files with wrangler's own
+ *     config reader (`./wrangler-worker-names.ts`) and refuse — exit 1, nothing
+ *     changed — if any top-level or `[env.<name>]` name would change, unless
+ *     `--retarget-workers` is passed (`./worker-names.ts` has every message).
+ *     A missing wrangler.toml (a fresh scaffold) has nothing to compare.
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
  *  2. Remove old dependencies
  *  3. Swap frontend-mode.ts re-export
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
- *  5. Create wrangler.toml from the mode-specific Eta-rendered template (then substitute project defaults)
+ *  5. Write the wrangler.toml rendered in the preflight
  *  6. Drop the previous build's mode artifacts, then create/remove public/.assetsignore
  *  7. Update package.json preview/deploy scripts
  */
 
 import { execa } from 'execa';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
+import {
+  decidePreflight,
+  formatReaderUnavailable,
+  parseSwitchArgs,
+  SwitchRefusedError,
+  wranglerTemplateFilename,
+  type Mode,
+} from './worker-names.ts';
 import { renderWranglerTomlTemplate } from './wrangler-template.ts';
+import {
+  compareWorkerNames,
+  loadWorkerNameReader,
+  ReaderUnavailableError,
+} from './wrangler-worker-names.ts';
+
+export { parseMode, wranglerTemplateFilename, type Mode } from './worker-names.ts';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export type Mode = 'static' | 'ssr';
 
 export interface PackageJsonScripts {
   preview?: string;
@@ -59,19 +82,6 @@ const DEFAULT_WORKER_NAME = 'frontend-worker';
 // ---------------------------------------------------------------------------
 // Pure functions (content generation, validation)
 // ---------------------------------------------------------------------------
-
-/**
- * Validates that the given argument is a supported mode.
- * Returns the mode if valid, or throws an error with a usage message.
- */
-export function parseMode(arg: string | undefined): Mode {
-  if (arg === 'static' || arg === 'ssr') {
-    return arg;
-  }
-  throw new Error(
-    `Invalid mode: ${String(arg)}. Expected 'static' or 'ssr'.\nUsage: tsx scripts/switch-frontend-mode.ts <static|ssr>`,
-  );
-}
 
 /**
  * Returns the single-line re-export content for frontend-mode.ts for the given mode.
@@ -139,18 +149,6 @@ export function sanitizeWorkerName(name: string | undefined): string {
 /** Returns a YYYY-MM-DD compatibility date for wrangler.toml. */
 export function formatCompatibilityDate(date: Date): string {
   return date.toISOString().slice(0, 10);
-}
-
-/**
- * Returns the rendered wrangler template filename for the given mode. The
- * scaffold source is `.toml.eta`, but Eta removes that suffix before this mode
- * script reads it. Both modes generate a wrangler.toml; only the template shape
- * differs.
- * Static mode: thin locale-router Worker (`main`) + assets config.
- * SSR mode:    Astro Worker entrypoint (`main`) + assets config.
- */
-export function wranglerTemplateFilename(mode: Mode): string {
-  return mode === 'static' ? 'wrangler.static.template.toml' : 'wrangler.template.toml';
 }
 
 /**
@@ -400,10 +398,11 @@ async function switchOgEndpoint(mode: Mode): Promise<void> {
   await fs.writeFile(targetPath, content, 'utf8');
 }
 
-/** Step 5: Create wrangler.toml from the mode-specific template. */
-async function switchWranglerToml(mode: Mode): Promise<void> {
-  console.log('[5/7] Creating wrangler.toml from template');
-  const wranglerPath = path.join(FRONTEND_ROOT, 'wrangler.toml');
+/**
+ * Preflight: render the next wrangler.toml from the mode-specific template.
+ * Rendered once, before step 1, and written by step 5.
+ */
+async function renderNextWranglerToml(mode: Mode): Promise<{ text: string; packageName: unknown }> {
   const templatePath = path.join(
     FRONTEND_ROOT,
     'src/config/templates',
@@ -414,8 +413,62 @@ async function switchWranglerToml(mode: Mode): Promise<void> {
   const workerName =
     typeof pkg['name'] === 'string' ? sanitizeWorkerName(pkg['name']) : DEFAULT_WORKER_NAME;
   const compatibilityDate = formatCompatibilityDate(new Date());
-  const wranglerToml = renderWranglerTomlTemplate(template, { workerName, compatibilityDate });
-  await fs.writeFile(wranglerPath, wranglerToml, 'utf8');
+  return {
+    text: renderWranglerTomlTemplate(template, { workerName, compatibilityDate }),
+    packageName: pkg['name'],
+  };
+}
+
+/**
+ * Preflight: refuse a switch that would change a Worker name the existing
+ * wrangler.toml deploys to, unless `--retarget-workers` is passed. Throws
+ * `SwitchRefusedError` (exit 1, nothing written) or prints the notice.
+ */
+async function preflightWorkerNames(
+  mode: Mode,
+  retargetWorkers: boolean,
+  next: { text: string; packageName: unknown },
+): Promise<void> {
+  const currentPath = path.join(FRONTEND_ROOT, 'wrangler.toml');
+  if (!existsSync(currentPath)) {
+    return;
+  }
+  let reader;
+  try {
+    reader = await loadWorkerNameReader(FRONTEND_ROOT);
+  } catch (error) {
+    if (error instanceof ReaderUnavailableError) {
+      throw new SwitchRefusedError(formatReaderUnavailable(FRONTEND_ROOT, error.message));
+    }
+    throw error;
+  }
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gco-mode-switch-'));
+  try {
+    const result = await compareWorkerNames({
+      reader,
+      nextText: next.text,
+      nextLabel: `src/config/templates/${wranglerTemplateFilename(mode)} (rendered)`,
+      currentPath,
+      tmpDir,
+    });
+    const decision = decidePreflight(result, {
+      retargetWorkers,
+      mode,
+      packageName: next.packageName,
+    });
+    if ('refusal' in decision) {
+      throw new SwitchRefusedError(decision.refusal);
+    }
+    console.log(decision.notice);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
+/** Step 5: Write the wrangler.toml the preflight rendered. */
+async function switchWranglerToml(wranglerToml: string): Promise<void> {
+  console.log('[5/7] Creating wrangler.toml from template');
+  await fs.writeFile(path.join(FRONTEND_ROOT, 'wrangler.toml'), wranglerToml, 'utf8');
 }
 
 /**
@@ -459,15 +512,17 @@ async function switchPackageJsonScripts(mode: Mode): Promise<void> {
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  const arg = process.argv[2];
-  const mode = parseMode(arg);
+  const { mode, retargetWorkers } = parseSwitchArgs(process.argv.slice(2));
 
   console.log(`Switching frontend to ${mode.toUpperCase()} mode...`);
+
+  const wranglerToml = await renderNextWranglerToml(mode);
+  await preflightWorkerNames(mode, retargetWorkers, wranglerToml);
 
   await switchDependencies(mode);
   await switchFrontendMode(mode);
   await switchOgEndpoint(mode);
-  await switchWranglerToml(mode);
+  await switchWranglerToml(wranglerToml.text);
   await switchAssetsIgnore(mode);
   await switchPackageJsonScripts(mode);
 
@@ -481,7 +536,11 @@ const thisFile = fileURLToPath(import.meta.url);
 const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
 if (thisFile === entryFile) {
   main().catch((error: unknown) => {
-    console.error(`Mode switch failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (error instanceof SwitchRefusedError) {
+      console.error(error.message);
+    } else {
+      console.error(`Mode switch failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     process.exit(1);
   });
 }
