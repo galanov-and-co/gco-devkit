@@ -54,6 +54,12 @@ const NOTICE_HAND =
   '::notice title=Ledger firing::region(s) hand-authored of osv-scanner.toml hold no [[PackageOverrides]] entry, so there was nothing to check. The first entry added there is checked by the run that adds it.\n';
 const BASELINE_REFUSAL =
   "::error title=Ledger firing::region 'baseline' proves the scaffolder template's own baseline block, never a consumer's ledger. Pass 'hand-authored' for a generated ledger or 'all' for a hand-maintained one.\n";
+const EMPTY_LOG_REFUSAL =
+  '::error title=Ledger firing::the log input is empty. Pass the path, relative to the job workspace, of the file the scan step wrote its output to.\n';
+const MISSING_LEDGER_REFUSAL =
+  "::error title=Ledger firing::no osv-scanner.toml at the workspace root. This action always reads ./osv-scanner.toml from the job's working directory, whatever a caller's config-path input names, so the ledger must sit at the repository root.\n";
+const MISSING_LOG_REFUSAL =
+  '::error title=Ledger firing::the file the log input names does not exist. Pass the path, relative to the job workspace, of the file the scan step wrote its output to (gco-osv-scan.yml writes osv-scan.log).\n';
 
 interface Step {
   name?: string;
@@ -291,6 +297,17 @@ describe('ledger-firing — the action as declared', () => {
     expect(atLeast, `pin ${pin.join('.')} is below the catalog minimum ${minimum.join('.')}`).toBe(true);
   });
 
+  it('installs with npm ci, install scripts off, as its one npm command', () => {
+    // `--ignore-scripts` is what keeps an install hook, arriving with a Renovate bump or an
+    // added dependency, from running in the scan job. Nothing else here would notice it
+    // gone: the pinned tree has no hook today, so the install succeeds either way.
+    const npmLines = stepNamed(INSTALL_STEP)
+      .run!.split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /(^|\s)npm\s/.test(line) && !line.startsWith('#'));
+    expect(npmLines).toEqual(['npm ci --ignore-scripts --no-audit --no-fund']);
+  });
+
   it('refuses a lockfile that disagrees with package.json (npm ci, not npm install)', async () => {
     // A copy of the action tree whose manifest pins another version than its lockfile.
     // `npm ci` refuses before installing anything; `npm install` would rewrite the lock.
@@ -372,6 +389,14 @@ describe('ledger-firing — the check, cell by cell', () => {
 
   it('fails the vacuous line when anything else is on stderr', async () => {
     const stderr = VACUOUS_ALL + '(node:1) Warning: something a future Node prints\n';
+    const run = await check(ledger({}), await fixture('gco-wiki.osv-scan.log'), 'all', stubTemp, {
+      STUB_STDERR: stderr,
+    });
+    expect(run).toEqual({ code: 1, stdout: '', stderr });
+  });
+
+  it('fails the vacuous line followed by a blank line (compared byte for byte)', async () => {
+    const stderr = VACUOUS_ALL + '\n';
     const run = await check(ledger({}), await fixture('gco-wiki.osv-scan.log'), 'all', stubTemp, {
       STUB_STDERR: stderr,
     });
@@ -482,5 +507,38 @@ describe('ledger-firing — the check, cell by cell', () => {
   it('passes an explicitly empty region to the tool, which refuses it', async () => {
     const run = await check(await fixture('gco-wiki.osv-scanner.toml'), await fixture('gco-wiki.osv-scan.log'), '');
     expect(run).toEqual({ code: 1, stdout: '', stderr: 'Unknown region: \n' });
+  });
+
+  it('refuses an empty log input, naming what to pass, without running the tool', async () => {
+    const run = await check(await fixture('gco-wiki.osv-scanner.toml'), await fixture('gco-wiki.osv-scan.log'), 'all', runnerTemp, {
+      LOG: '',
+    });
+    expect(run).toEqual({ code: 1, stdout: EMPTY_LOG_REFUSAL, stderr: '' });
+    expect(existsSync(path.join(runnerTemp, 'gco-ledger-firing', 'result.log'))).toBe(false);
+  });
+
+  it('refuses a workspace with no osv-scanner.toml at its root, naming where the ledger must be', async () => {
+    const dir = await mkdtemp(path.join(scratch, 'ws-no-ledger-'));
+    await writeFile(path.join(dir, 'osv-scan.log'), await fixture('gco-wiki.osv-scan.log'), 'utf8');
+    // A ledger one level down is the shape a caller's `config-path` would describe; the
+    // action does not read it.
+    await mkdir(path.join(dir, 'config'));
+    await writeFile(path.join(dir, 'config', 'osv-scanner.toml'), await fixture('gco-wiki.osv-scanner.toml'), 'utf8');
+    const run = await runBody(stepNamed(CHECK_STEP).run!, dir, {
+      RUNNER_TEMP: runnerTemp,
+      GITHUB_ACTION_PATH: ACTION_DIR,
+      LOG: 'osv-scan.log',
+      REGION: 'all',
+    });
+    expect(run).toEqual({ code: 1, stdout: MISSING_LEDGER_REFUSAL, stderr: '' });
+    expect(existsSync(path.join(runnerTemp, 'gco-ledger-firing', 'result.log'))).toBe(false);
+  });
+
+  it('refuses a log input naming a file that does not exist, without running the tool', async () => {
+    const run = await check(await fixture('gco-wiki.osv-scanner.toml'), await fixture('gco-wiki.osv-scan.log'), 'all', runnerTemp, {
+      LOG: 'osv-scan.txt',
+    });
+    expect(run).toEqual({ code: 1, stdout: MISSING_LOG_REFUSAL, stderr: '' });
+    expect(existsSync(path.join(runnerTemp, 'gco-ledger-firing', 'result.log'))).toBe(false);
   });
 });
