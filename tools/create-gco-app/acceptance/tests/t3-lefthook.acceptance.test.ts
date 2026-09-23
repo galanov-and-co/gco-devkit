@@ -317,8 +317,10 @@ interface HookSpec {
   };
   /**
    * For globless pre-push hooks (`gco-doctor`): the hook is presumed to BLOCK
-   * a fresh-scaffold push (placeholders unreplaced). FIRES is implicit (no
-   * glob → always runs); NO-OP-SAFE is not applicable.
+   * a fresh-scaffold push (placeholders unreplaced). FIRES is asserted, not
+   * implied: a glob-less pre-push command is still SKIPPED when the push-file
+   * set (`git diff HEAD @{push}`, existing files only) is empty — see
+   * gco-portfolio#82. NO-OP-SAFE is not applicable.
    */
   readonly globlessPrePush?: boolean;
   /**
@@ -1696,7 +1698,7 @@ function registerGloblessPrePushTests(
   spec: HookSpec,
 ): void {
   it.skipIf(gate.skip)(
-    'FIRES — lefthook invokes the hook (no glob; always runs)',
+    'FIRES — lefthook invokes the hook on a push that adds files (no glob; still skipped on an empty push-file set)',
     async () => {
       const worktree = getWorktree();
       // `gco-doctor` exits non-zero on a fresh scaffold (un-replaced
@@ -2047,7 +2049,7 @@ function registerGloblessPreCommitTests(
   const PROBE = 'docs/t3-secret-scan-probe.txt';
 
   it.skipIf(gate.skip)(
-    'FIRES on a clean staged file (no glob; always runs)',
+    'FIRES on a clean staged file (no glob; still skipped on an empty staged set)',
     async () => {
       const worktree = getWorktree();
       await writeWorktreeFile(

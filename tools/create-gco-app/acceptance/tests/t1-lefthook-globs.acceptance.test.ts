@@ -94,10 +94,11 @@ const execFileAsync = promisify(execFile);
  * disabled for that repository's whole life — the hole `check:guards` was
  * written to close, re-opened one level down in the scaffolder.
  *
- * WHY IT IS READ AND NOT HARDCODED. A literal here would be a SIXTH copy of the
- * same 241 bytes, and the test would only ever compare the template against its
- * own twin: move the canonical in the four repos without touching the template
- * and the assertion stays green, which is the exact failure it exists to catch.
+ * WHY IT IS READ AND NOT HARDCODED. A literal here would be one more copy of the
+ * script every member repository carries, and the test would only ever compare
+ * the template against its own twin: move the canonical in the member repos
+ * without touching the template and the assertion stays green, which is the
+ * exact failure it exists to catch.
  * That is the shape already tracked in the backlog for the Renovate guard, which
  * hardcodes gco-infra's linter tags and cannot check them because gco-infra has
  * no test runner. devkit CAN check its own, so it does.
@@ -485,7 +486,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       const scripts = pkg.scripts ?? {};
 
       // Compared against devkit's own script, so the template cannot silently
-      // drift away from the canonical the four repos share.
+      // drift away from the canonical the member repos share.
       expect(scripts['check:guards']).toBe(await canonicalCheckGuards());
       expect(scripts['quality:local']).toContain('pnpm check:guards');
     });
