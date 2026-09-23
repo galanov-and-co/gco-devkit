@@ -37,9 +37,9 @@ import type { ComparisonResult, WorkerNames } from './worker-names.ts';
 export interface WorkerNameReader {
   readonly version: string;
   /** The keys of the file's own raw `env` table. */
-  envKeys(configPath: string): string[];
+  readonly envKeys: (configPath: string) => string[];
   /** The effective name for the top level (`env` omitted) or one env. */
-  name(configPath: string, env?: string): unknown;
+  readonly name: (configPath: string, env?: string) => unknown;
 }
 
 /** wrangler cannot be loaded from the frontend root: an install fault. */
