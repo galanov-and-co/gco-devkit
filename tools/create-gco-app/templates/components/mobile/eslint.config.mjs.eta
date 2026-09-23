@@ -93,9 +93,15 @@ export default defineConfig([
   },
 
   // 3. Shared strict type-aware TypeScript config (owns import + @typescript-eslint)
+  //    The internal-regex setting classifies `@/` imports as internal, the
+  //    classification expo's TypeScript import resolver gives them today.
+  //    config-eslint 3 orders imports through eslint-plugin-import-x, which
+  //    ignores expo's `import/*` settings; eslint-plugin-import ignores this
+  //    one, so it is inert until then.
   {
     ...createTsConfig({ ...globals.browser }, import.meta.dirname),
     files: ['**/*.{ts,tsx}'],
+    settings: { 'import-x/internal-regex': '^@/' },
   },
 
   // 4. jsx-a11y accessibility rules
@@ -118,10 +124,12 @@ export default defineConfig([
 
   // React Native Intl polyfills have a required side-effect order: the
   // `@galanov-and-co` entry must run before its @formatjs dependencies, which
-  // intentionally conflicts with alphabetical import/order (see _layout.tsx).
+  // intentionally conflicts with alphabetical import ordering (see _layout.tsx).
+  // Both namespaces are switched off: config-eslint 2.x orders through
+  // eslint-plugin-import, 3.x through eslint-plugin-import-x.
   {
     files: ['src/app/_layout.tsx'],
-    rules: { 'import/order': 'off' },
+    rules: { 'import/order': 'off', 'import-x/order': 'off' },
   },
 
   // 6. Thin route files (src/app/**) — expo-router routes are a composition
