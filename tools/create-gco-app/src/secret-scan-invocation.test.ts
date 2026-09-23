@@ -31,11 +31,20 @@ const safeDirectoryArguments =
  * empty, in-container git treats the index as absent and reports every tracked
  * file deleted — a diff with no added lines, and so nothing for the scanner to
  * find. `:-` rather than `-` is what excludes that.
+ *
+ * Stopping the chain is necessary but not sufficient: `security-scanning.md` §1
+ * requires a wrapper that cannot scan to SAY so. A bare `&&` break leaves the
+ * caller only `cd: …: No such file or directory` on exit 1 — a shell diagnostic
+ * that names no scan. Hence the explicit host-side message.
  */
+const indexDirectoryAssertion =
+  '|| { echo "scan:secrets:staged: the scan did not run - ' +
+  'the index directory does not exist" >&2; exit 1; }';
 const indexResolution =
   'GL_INDEX="${GIT_INDEX_FILE:-$(git rev-parse --path-format=absolute --git-dir)/index}" && ' +
-  'GL_DIR="$(cd "$(dirname "$GL_INDEX")" && pwd -P)" && ' +
-  'GL_INDEX="$GL_DIR/$(basename "$GL_INDEX")"';
+  'GL_DIR="$(cd "$(dirname "$GL_INDEX")" && pwd -P)" ' +
+  indexDirectoryAssertion +
+  ' && GL_INDEX="$GL_DIR/$(basename "$GL_INDEX")"';
 
 /**
  * What the container is told, and the assertion that it can actually read it.
@@ -111,6 +120,21 @@ describe('Git-mode secret-scan invocation', () => {
     const scripts = await scanScriptsFromTemplate();
 
     expect(scripts['scan:secrets:staged']).toBe(stagedScript);
+  });
+
+  // The whole-value pin above is the contract; this one exists so a future red
+  // NAMES the property that broke instead of printing two 974-character strings.
+  // Each element is a separate defect if it goes missing:
+  it.each([
+    ['the empty-safe default for an unset index', '${GIT_INDEX_FILE:-'],
+    ['the canonicalisation, in its own assignment', 'GL_DIR="$(cd "$(dirname "$GL_INDEX")" && pwd -P)"'],
+    ['the missing-directory refusal, with its message', indexDirectoryAssertion],
+    ['the in-container readability assertion', indexReadableAssertion],
+    ['the forwarded canonical path', forwardedIndexArgument],
+  ])('keeps %s', async (_property, element) => {
+    const scripts = await scanScriptsFromTemplate();
+
+    expect(scripts['scan:secrets:staged']).toContain(element);
   });
 
   it('never forwards the raw GIT_INDEX_FILE spelling, and leaves history mode alone', async () => {
