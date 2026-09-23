@@ -58,6 +58,15 @@ async function write(text: string, dir = 'case'): Promise<string> {
   return file;
 }
 
+/** The frontend's wrangler, imported directly: an oracle independent of the reader. */
+async function wranglerItself(): Promise<{
+  unstable_readConfig: (args: { config: string }) => unknown;
+}> {
+  return (await import(
+    pathToFileURL(createRequire(path.join(FRONTEND_ROOT, 'package.json')).resolve('wrangler')).href
+  )) as { unstable_readConfig: (args: { config: string }) => unknown };
+}
+
 function rejection(run: () => unknown): ConfigRejectedError {
   try {
     run();
@@ -121,8 +130,18 @@ describe('readWorkerNames against the installed wrangler', () => {
 
   it("(g) rejects invalid TOML with wrangler's whole message", async () => {
     const file = await write('name = "a\n');
+    // wrangler's TOML wording differs between releases (4.132 and 4.137 word
+    // this one differently), so the expected text is wrangler's own for the
+    // same file. It carries no path, so no masking applies.
+    let wranglerMessage: unknown;
+    try {
+      (await wranglerItself()).unstable_readConfig({ config: file });
+    } catch (error) {
+      wranglerMessage = (error as Error).message;
+    }
+    expect(typeof wranglerMessage, 'wrangler itself rejects the file').toBe('string');
     expect(rejection(() => readWorkerNames(reader, file, 'wrangler.toml')).message).toBe(
-      'Invalid TOML document: only letter, numbers, dashes and underscores are allowed in keys',
+      wranglerMessage,
     );
   });
 
@@ -168,11 +187,7 @@ describe('readWorkerNames against the installed wrangler', () => {
 
     // Positive control: without hideWarnings wrangler does warn on this file,
     // so an empty capture below is the reader suppressing it, not a deaf spy.
-    const wrangler = (await import(
-      pathToFileURL(createRequire(path.join(FRONTEND_ROOT, 'package.json')).resolve('wrangler'))
-        .href
-    )) as { unstable_readConfig: (args: { config: string }) => unknown };
-    wrangler.unstable_readConfig({ config: file });
+    (await wranglerItself()).unstable_readConfig({ config: file });
     expect(written.join('')).toContain('Unexpected fields found in top-level field: "bogus_field"');
     written.length = 0;
 
