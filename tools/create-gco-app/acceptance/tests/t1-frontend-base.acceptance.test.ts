@@ -123,10 +123,25 @@ async function assertFrontendBase(
 
   const axe = JSON.parse(await read(scaffold, frontend.dir, '.axe.json')) as {
     urls: { path: string }[];
+    axe: unknown;
   };
   expect(axe.urls.map((u) => u.path), `${label}: .axe.json scan path`).toEqual([
     localeServing,
   ]);
+  // The whole block, because the 44px touch-target floor lives in `checks`:
+  // `target-size` at 44 with the `target-offset` spacing rescue off is the only
+  // thing that makes axe gate foundation.md's floor rather than its own 24px.
+  expect(axe.axe, `${label}: .axe.json axe block`).toEqual({
+    timeout: 15000,
+    loadDelay: 3000,
+    concurrency: 3,
+    tags: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice', 'ACT'],
+    checks: {
+      'target-size': { options: { minSize: 44 } },
+      'target-offset': { enabled: false },
+    },
+    exclude: ['.sr-only', '[data-test-ignore-a11y]', "[aria-hidden='true']"],
+  });
 
   const lighthouse = await read(scaffold, frontend.dir, '.lighthouserc.cjs');
   expect(lighthouse, `${label}: lighthouse collect URL`).toContain(

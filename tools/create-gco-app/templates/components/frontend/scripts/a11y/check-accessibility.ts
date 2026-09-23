@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 import { AccessibilityTester } from './accessibility-tester.ts';
-import { ConfigManager } from './config-manager.ts';
+import { ConfigLoadError, ConfigManager } from './config-manager.ts';
 import { ReportGenerator } from './report-generator.ts';
 import { ServerManager } from './server-manager.ts';
 
@@ -31,7 +31,9 @@ async function run(): Promise<number> {
 
   const configManager = new ConfigManager(import.meta.url);
 
-  // Load configuration and ensure the report directory exists
+  // Load configuration and ensure the report directory exists. A missing,
+  // malformed or schema-invalid `.axe.json` throws `ConfigLoadError` here,
+  // before any server starts — see `main`.
   console.info('Loading configuration...');
   const config = await configManager.loadConfig();
   const reportDir = await configManager.createReportDirectory();
@@ -73,12 +75,17 @@ async function main(): Promise<void> {
   try {
     exitCode = await run();
   } catch (error) {
-    console.error(
-      'Accessibility check failed',
-      {},
-      error instanceof Error ? error : new Error(String(error)),
-    );
-    console.error('❌ Accessibility check failed:', error);
+    if (error instanceof ConfigLoadError) {
+      // The message names the file and the cause; a stack adds nothing.
+      console.error(`❌ ${error.message}`);
+    } else {
+      console.error(
+        'Accessibility check failed',
+        {},
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      console.error('❌ Accessibility check failed:', error);
+    }
     exitCode = 1;
   }
 

@@ -3,8 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockAnalyze = vi.fn();
 const mockWithTags = vi.fn();
 const mockExclude = vi.fn();
+const mockOptions = vi.fn();
 
 const createAxeBuilderChain = () => ({
+  options: mockOptions,
   withTags: mockWithTags,
   exclude: mockExclude,
   analyze: mockAnalyze,
@@ -88,6 +90,7 @@ describe('AccessibilityTester', () => {
     mockBrowserClose.mockResolvedValue(undefined);
 
     mockWithTags.mockReturnValue(createAxeBuilderChain());
+    mockOptions.mockReturnValue(createAxeBuilderChain());
     mockExclude.mockReturnValue(createAxeBuilderChain());
     mockAnalyze.mockResolvedValue(createAxeResults([]));
   });
@@ -263,6 +266,81 @@ describe('AccessibilityTester', () => {
       await tester.runAxeCheck(['http://localhost:4321/']);
 
       expect(mockWithTags).toHaveBeenCalledWith(['wcag2a', 'wcag2aa']);
+    });
+
+    /**
+     * `AxeBuilder#options` REPLACES the builder's whole option object, and
+     * `withTags` only sets `runOnly` on it — so `options` after `withTags`
+     * silently discards the tag set, and with it `target-size` (which is
+     * `enabled: false` unless a tag selects it) and `color-contrast-enhanced`.
+     * The order is the contract, not a detail.
+     */
+    it('passes rules and checks to axe as run options BEFORE the tag set', async () => {
+      const config: AccessibilityConfig = {
+        urls: [],
+        axe: {
+          tags: ['wcag22aa'],
+          rules: { 'color-contrast-enhanced': { enabled: false } },
+          checks: {
+            'target-size': { options: { minSize: 44 } },
+            'target-offset': { enabled: false },
+          },
+        },
+      };
+      tester = new AccessibilityTester(config);
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(mockOptions).toHaveBeenCalledTimes(1);
+      expect(mockOptions.mock.calls[0]).toEqual([
+        {
+          rules: { 'color-contrast-enhanced': { enabled: false } },
+          checks: {
+            'target-size': { options: { minSize: 44 } },
+            'target-offset': { enabled: false },
+          },
+        },
+      ]);
+      expect(mockWithTags).toHaveBeenCalledTimes(1);
+      expect(mockOptions.mock.invocationCallOrder[0]).toBeLessThan(
+        mockWithTags.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('passes checks alone when no rules are configured', async () => {
+      const config: AccessibilityConfig = {
+        urls: [],
+        axe: { tags: ['wcag22aa'], checks: { 'target-size': { options: { minSize: 44 } } } },
+      };
+      tester = new AccessibilityTester(config);
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(mockOptions.mock.calls).toEqual([
+        [{ checks: { 'target-size': { options: { minSize: 44 } } } }],
+      ]);
+    });
+
+    it('passes rules alone when no checks are configured', async () => {
+      const config: AccessibilityConfig = {
+        urls: [],
+        axe: { tags: ['wcag22aa'], rules: { region: { enabled: false } } },
+      };
+      tester = new AccessibilityTester(config);
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(mockOptions.mock.calls).toEqual([[{ rules: { region: { enabled: false } } }]]);
+    });
+
+    it('does not call options when neither rules nor checks is configured', async () => {
+      const config: AccessibilityConfig = { urls: [], axe: { tags: ['wcag2a'] } };
+      tester = new AccessibilityTester(config);
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(mockOptions).not.toHaveBeenCalled();
+      expect(mockWithTags).toHaveBeenCalledTimes(1);
     });
 
     it('should apply exclude selectors from config', async () => {

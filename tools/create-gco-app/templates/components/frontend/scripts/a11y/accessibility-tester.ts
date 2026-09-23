@@ -141,6 +141,21 @@ export class AccessibilityTester {
 
       let axeBuilder = new AxeBuilder({ page });
 
+      // BEFORE `withTags`: `AxeBuilder#options` replaces the builder's whole
+      // option object, and `withTags` only sets `runOnly` on it. The other
+      // order discards the tag set — and with it every rule only a tag
+      // selects, `target-size` and `color-contrast-enhanced` among them.
+      const rules = this.config?.axe?.rules;
+      const checks = this.config?.axe?.checks;
+      if (rules || checks) {
+        axeBuilder = axeBuilder.options({
+          ...(rules ? { rules } : {}),
+          // axe reads `options.checks` at run time (`getCheckOption`), but its
+          // `RunOptions` type does not declare the key.
+          ...(checks ? { checks } : {}),
+        } as Parameters<typeof axeBuilder.options>[0]);
+      }
+
       if (this.config?.axe?.tags?.length) {
         axeBuilder = axeBuilder.withTags(this.config.axe.tags);
       }
