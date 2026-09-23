@@ -141,10 +141,9 @@ function oldNames(changes: readonly WorkerNameChange[]): string {
 
 /** E11: nothing changes. Lists the current file's named targets. */
 export function formatWorkerNamesUnchanged(current: WorkerNames): string {
-  const named = [
-    ['top-level', current.topLevel],
-    ...Object.entries(current.env),
-  ].filter((entry): entry is [string, string] => entry[1] !== undefined);
+  const named = [['top-level', current.topLevel], ...Object.entries(current.env)].filter(
+    (entry): entry is [string, string] => entry[1] !== undefined,
+  );
   return `[0/7] Worker names unchanged: ${named.map(([target, name]) => `${target}=${name}`).join(', ')}`;
 }
 

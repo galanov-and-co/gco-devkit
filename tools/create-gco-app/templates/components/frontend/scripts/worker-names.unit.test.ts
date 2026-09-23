@@ -300,15 +300,15 @@ describe('decidePreflight', () => {
   });
 
   it('E8: a rejected current file refuses without the flag', () => {
-    expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(false))).toEqual(
-      { refusal: formatCurrentRejected('bad') },
-    );
+    expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(false))).toEqual({
+      refusal: formatCurrentRejected('bad'),
+    });
   });
 
   it('E9: a rejected current file is overwritten with the flag', () => {
-    expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(true))).toEqual(
-      { notice: formatCurrentRejectedOverwrite() },
-    );
+    expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(true))).toEqual({
+      notice: formatCurrentRejectedOverwrite(),
+    });
   });
 
   it.each([false, true])('E11: unchanged names continue, flag=%s', (retargetWorkers) => {

@@ -539,7 +539,9 @@ if (thisFile === entryFile) {
     if (error instanceof SwitchRefusedError) {
       console.error(error.message);
     } else {
-      console.error(`Mode switch failed: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `Mode switch failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
     process.exit(1);
   });

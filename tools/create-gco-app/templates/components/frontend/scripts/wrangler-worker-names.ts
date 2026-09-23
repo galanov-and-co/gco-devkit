@@ -125,7 +125,9 @@ export async function loadWorkerNameReader(frontendRoot: string): Promise<Worker
   try {
     wrangler = (await import(pathToFileURL(entry).href)) as Record<string, unknown>;
   } catch (error) {
-    throw new ReaderUnavailableError(`importing wrangler threw: ${messageOf(error).split('\n')[0]}`);
+    throw new ReaderUnavailableError(
+      `importing wrangler threw: ${messageOf(error).split('\n')[0]}`,
+    );
   }
   const readRawConfig = wrangler['experimental_readRawConfig'];
   const readConfig = wrangler['unstable_readConfig'];

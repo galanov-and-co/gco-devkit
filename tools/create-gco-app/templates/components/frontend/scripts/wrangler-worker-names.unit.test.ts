@@ -149,7 +149,9 @@ describe('readWorkerNames against the installed wrangler', () => {
   });
 
   it('(j) reads a file carrying an unexpected field without writing to stderr', async () => {
-    const file = await write(TEMPLATE_SHAPE.replace('[env.staging]', 'bogus_field = 1\n[env.staging]'));
+    const file = await write(
+      TEMPLATE_SHAPE.replace('[env.staging]', 'bogus_field = 1\n[env.staging]'),
+    );
     const written: string[] = [];
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
       written.push(String(chunk));
