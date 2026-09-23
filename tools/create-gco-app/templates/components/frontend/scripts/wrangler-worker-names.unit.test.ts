@@ -3,6 +3,8 @@
 // wrangler bundles esbuild, which refuses jsdom's TextEncoder at import; the
 // switch runs it under plain Node, and so does this test.
 
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -66,6 +68,53 @@ async function wranglerItself(): Promise<{
     pathToFileURL(createRequire(path.join(FRONTEND_ROOT, 'package.json')).resolve('wrangler')).href
   )) as { unstable_readConfig: (args: { config: string }) => unknown };
 }
+
+/** A frontend root whose `node_modules/wrangler` is `index.mjs` with this source. */
+async function fakeWrangler(dir: string, source: string): Promise<void> {
+  const pkg = path.join(root, dir, 'node_modules', 'wrangler');
+  await fs.mkdir(pkg, { recursive: true });
+  await fs.writeFile(path.join(root, dir, 'package.json'), '{"name":"x"}\n', 'utf8');
+  await fs.writeFile(
+    path.join(pkg, 'package.json'),
+    '{"name":"wrangler","version":"0.0.0-fake","exports":"./index.mjs"}\n',
+    'utf8',
+  );
+  await fs.writeFile(path.join(pkg, 'index.mjs'), source, 'utf8');
+}
+
+/** The first `node_modules/.pnpm/node_modules` walking up that holds a wrangler. */
+function hoistedModulesWithWrangler(from: string): string | undefined {
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const hoisted = path.join(dir, 'node_modules', '.pnpm', 'node_modules');
+    if (existsSync(path.join(hoisted, 'wrangler', 'package.json'))) return hoisted;
+    if (dir === path.dirname(dir)) return undefined;
+  }
+}
+
+const MODULE_URL = pathToFileURL(path.join(import.meta.dirname, 'wrangler-worker-names.ts')).href;
+
+/** Run by (l) in a child: resolve wrangler from an empty root both ways. */
+const L_CHILD = `
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const root = process.env.L_ROOT;
+fs.mkdirSync(root, { recursive: true });
+fs.writeFileSync(path.join(root, 'package.json'), '{"name":"x"}');
+let nodeResolves = false;
+try {
+  createRequire(path.join(root, 'package.json')).resolve('wrangler');
+  nodeResolves = true;
+} catch {}
+const { loadWorkerNameReader } = await import(process.env.L_MODULE);
+let rejection = null;
+try {
+  await loadWorkerNameReader(root);
+} catch (error) {
+  rejection = { name: error.name, message: error.message };
+}
+process.stdout.write(JSON.stringify({ nodeResolves, rejection }));
+`;
 
 function rejection(run: () => unknown): ConfigRejectedError {
   try {
@@ -274,6 +323,27 @@ describe('the canary and compareWorkerNames', () => {
     expect(result).toEqual({ kind: 'current-rejected', message: 'bad current' });
   });
 
+  it('(k) when both files are rejected, the template fault wins: next-rejected', async () => {
+    // Read the other way round, a rejected current file would be reported
+    // first, and --retarget-workers (E9) would write a template wrangler rejects.
+    const result = await compare(
+      fake((configPath, env) => {
+        if (configPath.includes(`${path.sep}next${path.sep}`)) {
+          throw new Error(`Processing ${configPath} configuration:\n  - bad next`);
+        }
+        if (configPath.includes(`${path.sep}current${path.sep}`)) {
+          throw new Error('bad current');
+        }
+        return reader.name(configPath, env);
+      }),
+    );
+    expect(result).toEqual({
+      kind: 'next-rejected',
+      message:
+        'Processing src/config/templates/wrangler.template.toml (rendered) configuration:\n  - bad next',
+    });
+  });
+
   it('compares both files through the real reader', async () => {
     const current = `name = "acme-web"\n${HEAD}[env.preview]\nname = "acme-preview"\n`;
     expect(await compare(reader, current)).toEqual({
@@ -293,19 +363,41 @@ describe('the canary and compareWorkerNames', () => {
 });
 
 describe('loadWorkerNameReader', () => {
-  it('(l) refuses a root with no wrangler of its own, despite the NODE_PATH fallback', async () => {
-    await fs.writeFile(path.join(root, 'package.json'), '{"name":"x"}\n', 'utf8');
-    // Positive control: this runner is launched through a pnpm bin shim, which
-    // exports NODE_PATH with the store's hoisted modules, so Node's own
-    // resolution DOES find a wrangler from the empty root. The reader must not.
-    expect(process.env['NODE_PATH'], 'run through a pnpm bin shim').toContain(
-      `${path.sep}.pnpm${path.sep}node_modules`,
+  it('(l) refuses a root with no wrangler of its own, despite a NODE_PATH that resolves one', () => {
+    // pnpm's bin shims export NODE_PATH with the store's hoisted modules, and
+    // Node falls back to it. The child is given that NODE_PATH explicitly, so
+    // the case does not depend on how this runner was started.
+    const hoisted = hoistedModulesWithWrangler(FRONTEND_ROOT);
+    expect(hoisted, 'a hoisted node_modules/.pnpm/node_modules holding wrangler').toBeDefined();
+    const empty = path.join(root, 'empty');
+    const child = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', L_CHILD],
+      {
+        cwd: FRONTEND_ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, NODE_PATH: hoisted, L_ROOT: empty, L_MODULE: MODULE_URL },
+      },
     );
-    expect(createRequire(path.join(root, 'package.json')).resolve('wrangler')).toContain(
-      `${path.sep}wrangler${path.sep}`,
+    expect(child.status, child.stderr).toBe(0);
+    expect(JSON.parse(child.stdout)).toEqual({
+      // Positive control: Node's own resolution does find a wrangler from the empty root.
+      nodeResolves: true,
+      rejection: { name: 'ReaderUnavailableError', message: '"wrangler" does not resolve' },
+    });
+  });
+
+  it('(l) E6: a wrangler without one of the two exports', async () => {
+    await fakeWrangler('exports-one', 'export function experimental_readRawConfig() {}\n');
+    await expect(loadWorkerNameReader(path.join(root, 'exports-one'))).rejects.toEqual(
+      new ReaderUnavailableError('wrangler has no function export "unstable_readConfig"'),
     );
-    await expect(loadWorkerNameReader(root)).rejects.toEqual(
-      new ReaderUnavailableError('"wrangler" does not resolve'),
+  });
+
+  it('(l) E6: a wrangler whose import throws, first line only', async () => {
+    await fakeWrangler('throws', 'throw new Error("broken build\\nsecond line");\n');
+    await expect(loadWorkerNameReader(path.join(root, 'throws'))).rejects.toEqual(
+      new ReaderUnavailableError('importing wrangler threw: broken build'),
     );
   });
 
