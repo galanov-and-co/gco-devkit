@@ -17,9 +17,10 @@
 // up to `totalCount`, and an issue item whose content the token cannot read fails the run
 // rather than being skipped — an item nobody could read is not an item shown to be in sync.
 //
-// THE LAST WRITER LAGS. Each drifted item costs one timeline read for its last
-// `ProjectV2ItemStatusChangedEvent` on this project. GitHub records those events 20 min or
-// more after the write (measured 2026-09-23), so an item whose event has not arrived still
+// THE LAST WRITER LAGS. The drifted items' timelines are read for their last
+// `ProjectV2ItemStatusChangedEvent` on this project, up to `HISTORY_BATCH` issues aliased into
+// one request, so a mass drift costs ⌈D/50⌉ calls and not D. GitHub records those events 20 min
+// or more after the write (measured 2026-09-23), so an item whose event has not arrived still
 // prints, saying so.
 
 import { RATE_LIMIT_SELECTION } from '../board.js';
@@ -30,6 +31,9 @@ import { fieldName, statusPick } from './vocabulary.js';
 
 /** A connection page: GitHub's maximum. */
 const PAGE = 100;
+
+/** Drifted issues whose timelines one request reads, as aliases `i0`…`i49`. */
+export const HISTORY_BATCH = 50;
 
 /** One project item, as the drift check reads it. */
 export interface BoardItem {
@@ -81,13 +85,21 @@ export function buildItemsStatusQuery({
   );
 }
 
-export function buildStatusEventsQuery({ owner, repository, number }: { owner: string; repository: string; number: number }): string {
-  return (
-    `query { repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repository)}) { issue(number: ${Number(number)}) { ` +
-    'timelineItems(last: 100, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes { ' +
-    '... on ProjectV2ItemStatusChangedEvent { createdAt actor { login } project { number } } } } } } ' +
-    `${RATE_LIMIT_SELECTION} }`
+/** One request reading each issue's Status events, aliased `i<index>` in the order given. */
+export function buildStatusEventsQuery({
+  owner,
+  issues,
+}: {
+  owner: string;
+  issues: ReadonlyArray<{ repository: string; number: number }>;
+}): string {
+  const aliases = issues.map(
+    ({ repository, number }, index) =>
+      `i${index}: repository(owner: ${graphqlString(owner)}, name: ${graphqlString(repository)}) { issue(number: ${Number(number)}) { ` +
+      'timelineItems(last: 100, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes { ' +
+      '... on ProjectV2ItemStatusChangedEvent { createdAt actor { login } project { number } } } } } } ',
   );
+  return `query { ${aliases.join('')}${RATE_LIMIT_SELECTION} }`;
 }
 
 /** Judge every item. Pure. */
@@ -221,28 +233,30 @@ async function readItems({ context, schema }: { context: VerbContext; schema: Is
   return { ok: true, items };
 }
 
-/** The last Status write on this project that the timeline has recorded, or null. */
-async function lastWrite({ context, schema, item }: { context: VerbContext; schema: IssueSchema; item: DriftedItem }): Promise<
-  { ok: true; write: LastWrite | null } | { ok: false; message: string[] }
+type EventNode = { createdAt?: string; actor?: { login?: string } | null; project?: { number?: number } | null } | null;
+
+/** The last Status write on this project that the timeline has recorded, for each item, or null. */
+async function lastWrites({ context, schema, items }: { context: VerbContext; schema: IssueSchema; items: readonly DriftedItem[] }): Promise<
+  { ok: true; writes: Array<LastWrite | null> } | { ok: false; message: string[] }
 > {
-  const answered = await runGraphql({
-    context,
-    query: buildStatusEventsQuery({ owner: schema.organization, repository: item.repository, number: item.number }),
-  });
-  const nodes = answered.ok
-    ? (answered.data as {
-        repository?: { issue?: { timelineItems?: { nodes?: Array<{ createdAt?: string; actor?: { login?: string } | null; project?: { number?: number } | null } | null> } | null } | null } | null;
-      }).repository?.issue?.timelineItems?.nodes
-    : undefined;
-  if (!Array.isArray(nodes)) {
-    return { ok: false, message: [`issues schema: could not read the Status history of ${item.ref}.`, ...answered.cause] };
+  const writes: Array<LastWrite | null> = [];
+  for (let start = 0; start < items.length; start += HISTORY_BATCH) {
+    const batch = items.slice(start, start + HISTORY_BATCH);
+    const answered = await runGraphql({ context, query: buildStatusEventsQuery({ owner: schema.organization, issues: batch }) });
+    const data = answered.ok ? (answered.data as Record<string, { issue?: { timelineItems?: { nodes?: EventNode[] } | null } | null } | null>) : {};
+    for (const [index, item] of batch.entries()) {
+      const nodes = data[`i${index}`]?.issue?.timelineItems?.nodes;
+      if (!Array.isArray(nodes)) {
+        return { ok: false, message: [`issues schema: could not read the Status history of ${item.ref}.`, ...answered.cause] };
+      }
+      const last = nodes
+        .flatMap((node) => (node?.project?.number === schema.project.number && typeof node.createdAt === 'string' ? [node] : []))
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+        .at(-1);
+      writes.push(last === undefined ? null : { actor: last.actor?.login ?? 'an unknown actor', at: String(last.createdAt) });
+    }
   }
-  const events = nodes
-    .flatMap((node) => (node?.project?.number === schema.project.number && typeof node.createdAt === 'string' ? [node] : []))
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-  const last = events.at(-1);
-  if (last === undefined) return { ok: true, write: null };
-  return { ok: true, write: { actor: last.actor?.login ?? 'an unknown actor', at: String(last.createdAt) } };
+  return { ok: true, writes };
 }
 
 /** Read every item, judge it, and read the last writer of each drifted one. */
@@ -250,11 +264,8 @@ export async function readStatusDrift({ context, schema }: { context: VerbContex
   const listed = await readItems({ context, schema });
   if (!listed.ok) return listed;
   const report = classifyStatus({ schema, items: listed.items });
-  const lines: string[] = [];
-  for (const item of report.drifted) {
-    const written = await lastWrite({ context, schema, item });
-    if (!written.ok) return written;
-    lines.push(describeDrift({ schema, item, lastWrite: written.write }));
-  }
+  const written = await lastWrites({ context, schema, items: report.drifted });
+  if (!written.ok) return written;
+  const lines = report.drifted.map((item, index) => describeDrift({ schema, item, lastWrite: written.writes[index] ?? null }));
   return { ok: true, report, lines };
 }

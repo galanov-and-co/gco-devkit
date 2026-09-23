@@ -259,6 +259,42 @@ describe('schema verify: status drift', () => {
     );
   });
 
+  it('reads the last writer of 60 drifted items in two aliased requests of up to 50', async () => {
+    const store = cleanStore();
+    for (let number = 300; number < 360; number += 1) {
+      store.items.push(issue({ number, state: 'CLOSED', closedAt: CLOSED_AT, status: 'Ready' }));
+    }
+    store.events['gco-portfolio#359'] = [{ createdAt: '2026-09-23T15:40:00Z', actor: 'agalanov-n', project: 6 }];
+    const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    const histories = calls.filter((call) => call.query.includes('timelineItems('));
+    expect(histories).toHaveLength(2);
+    expect(histories[0]?.query).toContain('i0: repository(owner: "galanov-and-co", name: "gco-portfolio") { issue(number: 300) {');
+    expect(histories[0]?.query).toContain('i49: repository(owner: "galanov-and-co", name: "gco-portfolio") { issue(number: 349) {');
+    expect(histories[0]?.query).not.toContain('i50:');
+    expect(histories[1]?.query).toContain('i9: repository(owner: "galanov-and-co", name: "gco-portfolio") { issue(number: 359) {');
+    expect(histories[1]?.query).not.toContain('i10:');
+    expect(lines.filter((line) => line.startsWith('    gco-portfolio#'))).toHaveLength(60);
+    expect(lines).toContain(
+      '    gco-portfolio#300: CLOSED at Ready, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by: actor not yet recorded) — remedy: reopen, then re-close with the same reason',
+    );
+    expect(lines).toContain(
+      '    gco-portfolio#359: CLOSED at Ready, expected Done (closed 2026-09-23T15:23:13Z; ' +
+        'Status last written by agalanov-n at 2026-09-23T15:40:00Z) — remedy: reopen, then re-close with the same reason',
+    );
+  });
+
+  it('exits 2 when a drifted item\'s Status history cannot be read, printing no drift line', async () => {
+    const store = cleanStore();
+    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress' }));
+    store.events['gco-portfolio#152'] = null;
+    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(lines).toContain('issues schema: could not read the Status history of gco-portfolio#152.');
+    expect(lines.some((entry) => entry.includes('#152: CLOSED'))).toBe(false);
+  });
+
   it('pages every item, asking for archived and unarchived items alike', async () => {
     const store = cleanStore();
     for (let number = 100; number < 250; number += 1) store.items.push(issue({ number }));

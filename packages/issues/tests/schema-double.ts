@@ -66,8 +66,11 @@ export interface Store {
   workflows: Array<{ name: string; enabled: boolean }>;
   /** The project's items, in board order; the double pages them 100 at a time. */
   items: StoreItem[];
-  /** Status events by `<repo>#<number>`; an issue absent here has none on its timeline. */
-  events: Record<string, StoreEvent[]>;
+  /**
+   * Status events by `<repo>#<number>`; an issue absent here has none on its timeline, and
+   * `null` answers its alias with no issue, as a history the token cannot read.
+   */
+  events: Record<string, StoreEvent[] | null>;
   /** Preset files by `owner/repo/path`. */
   presets: Record<string, string>;
   /**
@@ -156,6 +159,7 @@ function totalCount(override: number | null | undefined, length: number): { tota
 }
 
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
+const HISTORY_ALIAS = /(i\d+): repository\(owner: "[^"]+", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
 
 function answer(call: Call, store: Store): Partial<GhResult> {
   const { query } = call;
@@ -218,21 +222,25 @@ function answer(call: Call, store: Store): Partial<GhResult> {
     });
   }
   if (query.includes('timelineItems(')) {
-    const [, repo = '', number = ''] = /repository\(owner: "[^"]+", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/.exec(query) ?? [];
-    const events = store.events[`${repo}#${number}`] ?? [];
-    return reply({
-      repository: {
-        issue: {
-          timelineItems: {
-            nodes: events.map((event) => ({
-              createdAt: event.createdAt,
-              actor: event.actor === null ? null : { login: event.actor },
-              project: { number: event.project },
-            })),
-          },
-        },
-      },
-    });
+    const data: Record<string, unknown> = {};
+    for (const [, alias = '', repo = '', number = ''] of query.matchAll(HISTORY_ALIAS)) {
+      const events = store.events[`${repo}#${number}`];
+      data[alias] =
+        events === null
+          ? { issue: null }
+          : {
+              issue: {
+                timelineItems: {
+                  nodes: (events ?? []).map((event) => ({
+                    createdAt: event.createdAt,
+                    actor: event.actor === null ? null : { login: event.actor },
+                    project: { number: event.project },
+                  })),
+                },
+              },
+            };
+    }
+    return reply(data);
   }
   if (query.includes('projectV2(number:')) {
     return reply({

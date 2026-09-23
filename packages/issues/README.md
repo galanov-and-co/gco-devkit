@@ -154,7 +154,8 @@ back truncated, or without a `totalCount`, is refused rather than diffed.
 
 `schema verify` also reads every project item, archived included, and checks each issue's `Status`
 against its state (galanov-and-co/gco-portfolio#151). A closed issue must sit at `Done`; an open
-issue must not. Each drifted item costs one timeline read for its last `Status` write:
+issue must not. The drifted items' timelines are read, 50 to a request, for each one's last `Status`
+write:
 
 ```text
 <repo>#<n>: CLOSED at <status|none>, expected Done (closed <closedAt>; Status last written by <login> at <ts>) — remedy: reopen, then re-close with the same reason
