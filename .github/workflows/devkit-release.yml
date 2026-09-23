@@ -98,7 +98,6 @@ jobs:
     uses: ./.github/workflows/gco-publish-npm.yml
     with:
       path: ${{ matrix.path }}
-    secrets: inherit
 
   publish-docker:
     name: Publish Docker
@@ -111,4 +110,3 @@ jobs:
     uses: ./.github/workflows/gco-publish-docker.yml
     with:
       path: ${{ matrix.path }}
-    secrets: inherit
