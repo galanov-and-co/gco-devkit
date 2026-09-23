@@ -5,8 +5,11 @@ import { z } from 'zod';
 
 import { FILES, VALIDATION } from './constants.js';
 
-// Zod schemas for validation
-const AxeRuleConfigSchema = z.object({
+// Zod schemas for validation. Every object is strict: zod's default strips an
+// unknown key, which turns a misspelt one (`check` for `checks`, `rule` for
+// `rules`, `Axe` for `axe`) into a silent no-op — the setting the project
+// believes it made never reaches axe. A refusal is loud; a strip is not.
+const AxeRuleConfigSchema = z.strictObject({
   enabled: z.boolean(),
 });
 
@@ -23,7 +26,7 @@ const AxeCheckConfigSchema = z.strictObject({
   options: z.record(z.string(), z.unknown()).optional(),
 });
 
-const AxeConfigSchema = z.object({
+const AxeConfigSchema = z.strictObject({
   timeout: z.number().int().positive().optional(),
   loadDelay: z.number().int().min(0).optional(),
   concurrency: z.number().int().positive().optional(),
@@ -33,18 +36,18 @@ const AxeConfigSchema = z.object({
   exclude: z.array(z.string()).optional(),
 });
 
-const ReportingConfigSchema = z.object({
+const ReportingConfigSchema = z.strictObject({
   outputDir: z.string().optional(),
   filename: z.string().optional(),
 });
 
-const UrlConfigSchema = z.object({
+const UrlConfigSchema = z.strictObject({
   path: z.string(),
   name: z.string(),
   file: z.string().optional(),
 });
 
-const AccessibilityConfigSchema = z.object({
+const AccessibilityConfigSchema = z.strictObject({
   urls: z.array(UrlConfigSchema),
   axe: AxeConfigSchema.optional(),
   reporting: ReportingConfigSchema.optional(),

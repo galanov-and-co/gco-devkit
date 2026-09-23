@@ -78,6 +78,50 @@ describe('ConfigManager.loadConfig()', () => {
     );
   });
 
+  /**
+   * One level up from the check entry, the same strip turns a typo into a
+   * silent no-op: `check` for `checks` drops the 44px floor back to axe's
+   * 24px, `rule` for `rules` drops the owner's disable, and `Axe` for `axe`
+   * drops tags and checks together. Every object in the file is strict.
+   */
+  it.each([
+    [
+      'axe.check',
+      { urls: [{ path: '/en/', name: 'Homepage' }], axe: { check: {} } },
+      '✖ Unrecognized key: "check"\n  → at axe',
+    ],
+    [
+      'axe.rule',
+      { urls: [{ path: '/en/', name: 'Homepage' }], axe: { rule: {} } },
+      '✖ Unrecognized key: "rule"\n  → at axe',
+    ],
+    [
+      'top-level Axe',
+      { urls: [{ path: '/en/', name: 'Homepage' }], Axe: {} },
+      '✖ Unrecognized key: "Axe"',
+    ],
+    [
+      'reporting.outputdir',
+      { urls: [{ path: '/en/', name: 'Homepage' }], reporting: { outputdir: '.a11y' } },
+      '✖ Unrecognized key: "outputdir"\n  → at reporting',
+    ],
+    [
+      'urls[0].fiel',
+      { urls: [{ path: '/en/', name: 'Homepage', fiel: 'index.html' }] },
+      '✖ Unrecognized key: "fiel"\n  → at urls[0]',
+    ],
+  ])('rejects the misspelt key %s instead of stripping it', async (_key, config, issue) => {
+    await write(config);
+
+    const error = await manager.loadConfig().then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(ConfigLoadError);
+    expect((error as ConfigLoadError).message).toBe(`Invalid ${axePath}:\n${issue}`);
+  });
+
   it('rejects a schema-invalid config instead of returning null', async () => {
     await write({ urls: 'not-an-array' });
 
