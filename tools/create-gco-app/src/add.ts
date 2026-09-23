@@ -59,11 +59,17 @@ interface AfterAddComponentPayload {
   skipWorkflowRender: boolean;
 }
 
+interface AfterAddResult {
+  workflowFiles: string[];
+  /** `updateReleasePlease`'s warning, or `null`. See `AddComponentResult`. */
+  releaseLabelWarning: string | null;
+}
+
 async function afterAddComponent(
   projectRoot: string,
   payload: AfterAddComponentPayload,
-): Promise<{ workflowFiles: string[] }> {
-  await updateReleasePlease(projectRoot, payload.component);
+): Promise<AfterAddResult> {
+  const releaseLabelWarning = await updateReleasePlease(projectRoot, payload.component);
   await updateReleasePleaseManifest(projectRoot, payload.component);
   // `packages/openapi` is a static root package emitted whenever the project
   // gains an OpenAPI consumer (worker → orval, go → oapi-codegen). The
@@ -92,14 +98,14 @@ async function afterAddComponent(
   const workflowFiles = payload.skipWorkflowRender
     ? []
     : await renderWorkflows(projectRoot, payload.context);
-  return { workflowFiles };
+  return { workflowFiles, releaseLabelWarning };
 }
 
 async function afterAdd(
   projectRoot: string,
   kind: AfterAddKind,
   payload: AfterAddComponentPayload | null,
-): Promise<{ workflowFiles: string[] }> {
+): Promise<AfterAddResult> {
   if (kind === 'component') {
     if (!payload) {
       throw new Error('afterAdd("component", ...) requires a payload');
@@ -109,7 +115,7 @@ async function afterAdd(
   // 'database' and 'schema': no cross-cutting hooks today. The seam is in
   // place so future enrollment (e.g. release-please for D1 schema packages)
   // requires changing only this dispatch.
-  return { workflowFiles: [] };
+  return { workflowFiles: [], releaseLabelWarning: null };
 }
 
 /**
@@ -315,6 +321,13 @@ export interface AddComponentResult {
    * `null` when the component is bound or intentionally stateless.
    */
   ambiguouslyUnbound: AmbiguouslyUnboundComponent | null;
+  /**
+   * Set when the project's `release-please-config.json` carries an owner-written
+   * `extra-label` that lacks `bot`: every release pull request will then fail the
+   * scaffolded `Issue Reference` check. The value is left as written; the `add` CLI
+   * prints this line. `null` otherwise.
+   */
+  releaseLabelWarning: string | null;
 }
 
 /**
@@ -465,7 +478,7 @@ export async function addComponent(
   const hadWorkerOrGoBefore = manifest.spec.components.some(
     (c) => c.type === 'worker' || c.type === 'go',
   );
-  const { workflowFiles } = await afterAdd(projectRoot, 'component', {
+  const { workflowFiles, releaseLabelWarning } = await afterAdd(projectRoot, 'component', {
     component,
     hadWorkerOrGoBefore,
     hasComponentType,
@@ -495,6 +508,7 @@ export async function addComponent(
         : undefined,
     ),
     ambiguouslyUnbound,
+    releaseLabelWarning,
   };
 }
 

@@ -21,13 +21,32 @@ function componentId(component: Component): string {
   return `${component.type}-${component.name}`;
 }
 
+/** The label release-please applies, and the `Issue Reference` check accepts. */
+const BOT_LABEL = 'bot';
+
 /**
- * Add the component to `release-please-config.json`.
+ * Whether a release-please `extra-label` value includes the bot label. The value is a
+ * comma-separated list; anything that is not a string includes nothing.
+ */
+function includesBotLabel(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    value.split(',').some((label) => label.trim() === BOT_LABEL)
+  );
+}
+
+/**
+ * Add the component to `release-please-config.json`, and give the config the `bot`
+ * `extra-label` when it has none.
+ *
+ * Every scaffold ships the `Issue Reference` caller, which a release pull request passes
+ * only by carrying `bot`. A value the owner wrote is never rewritten: when it lacks `bot`,
+ * the returned string says so, for `add` to print. Returns `null` otherwise.
  */
 export async function updateReleasePlease(
   projectRoot: string,
   component: Component,
-): Promise<void> {
+): Promise<string | null> {
 
   const githubDir = path.join(projectRoot, '.github');
   const configPath = path.join(githubDir, 'release-please-config.json');
@@ -45,15 +64,31 @@ export async function updateReleasePlease(
 
   config.packages ??= {};
 
+  let changed = !existsSync(configPath);
+  let warning: string | null = null;
+  if (config['extra-label'] === undefined) {
+    config['extra-label'] = BOT_LABEL;
+    changed = true;
+  } else if (!includesBotLabel(config['extra-label'])) {
+    warning =
+      `release-please-config.json sets "extra-label": ${JSON.stringify(config['extra-label'])}, ` +
+      `which does not include "${BOT_LABEL}": every release pull request in this repository ` +
+      `will fail the required Issue Reference check. Add "${BOT_LABEL}" to extra-label.`;
+  }
+
   // Don't add duplicates
-  if (config.packages[component.path]) return;
+  if (!config.packages[component.path]) {
+    config.packages[component.path] = {
+      'release-type': releaseTypeFor(component.type),
+      component: componentId(component),
+    };
+    changed = true;
+  }
 
-  config.packages[component.path] = {
-    'release-type': releaseTypeFor(component.type),
-    component: componentId(component),
-  };
-
-  await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  if (changed) {
+    await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  }
+  return warning;
 }
 
 /**

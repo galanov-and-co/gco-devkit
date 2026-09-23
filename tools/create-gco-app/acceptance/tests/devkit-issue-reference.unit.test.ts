@@ -855,11 +855,18 @@ describe('caller shape — every caller devkit can see', () => {
    * repositories carry their own callers, out of devkit's reach, so this list only ever
    * grows by a devkit workflow or a scaffolder template.
    *
-   * Adding an entry here is a two-part act: the caller file AND the required-check
-   * registration for the repository it belongs to. A caller whose context is never
-   * required is a check that reports and blocks nothing.
+   * Adding a devkit workflow here is a two-part act: the caller file AND the required-check
+   * registration for gco-devkit. A caller whose context is never required is a check that
+   * reports and blocks nothing.
+   *
+   * A template entry is different: it ships the caller into every scaffolded repository,
+   * and each of those registers the context itself, once it has been observed reporting
+   * (`portfolio/how-to/devops/protect-main.md`). Nothing in devkit can register it for them.
    */
-  const KNOWN_CALLERS: string[] = ['.github/workflows/devkit-issue-reference.yml'];
+  const KNOWN_CALLERS: string[] = [
+    '.github/workflows/devkit-issue-reference.yml',
+    'templates/.github/workflows/common/issue-reference.yml',
+  ];
 
   /** Counts every workflow file the walk visited, so an empty result cannot be a bad path. */
   let visited = 0;

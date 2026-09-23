@@ -1,0 +1,42 @@
+# Issue Reference
+#
+# Thin caller of the shared `gco-issue-reference.yml` reusable in gco-devkit: every pull
+# request names the issue it belongs to, or carries the `no-issue` or `bot` label
+# (`portfolio/rules/work-tracking.md` §6).
+#
+# THE CHECK ITSELF LIVES IN gco-devkit, and this job checks nothing out. A repo-local
+# script would be checked out from the pull request's own head, so a pull request editing
+# the check would be graded by its own edit.
+#
+# THE JOB ID BELOW IS A CROSS-REPO CONTRACT. GitHub composes a reusable-caller check
+# context as `<caller job id> / <reusable job name>`. The job id is `issue-reference` and
+# the reusable's job is named `Issue Reference`, yielding `issue-reference / Issue
+# Reference`. Renaming the job id silently un-requires the check in any ruleset that
+# names it, while the ruleset still looks correct.
+#
+# This file does not make the check required. Register the context for this repository
+# once it has been observed reporting on a pull request
+# (`portfolio/how-to/devops/protect-main.md`).
+#
+# THE `types:` LIST IS LOAD-BEARING, AND ONLY THE CALLER CAN DECLARE IT — `workflow_call`
+# cannot carry `on.pull_request.types`. Without `edited`, adding the missing `Closes` line
+# never re-runs the check and the pull request stays blocked; without `labeled` /
+# `unlabeled`, the `no-issue` escape can be applied and never take effect.
+
+name: Common - Issue Reference
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  # Contract — see the header. `issue-reference` + `Issue Reference` ==
+  # `issue-reference / Issue Reference`.
+  issue-reference:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1
+    # No `secrets: inherit` — gco-issue-reference.yml consumes no secret, and inheriting
+    # into a reusable that consumes none hands it every organization secret for nothing
+    # (portfolio/rules/secrets.md §4).
