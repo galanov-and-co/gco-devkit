@@ -11,14 +11,18 @@
  *
  *  | row    | cell    | what                                                  |
  *  |--------|---------|-------------------------------------------------------|
+ *  | fresh  | E5      | no wrangler.toml: no preflight output, and a frontend |
+ *  |        |         | without wrangler still switches (it is not loaded)    |
  *  | (i)    | E12     | pinned names: refused whole, tree byte-identical      |
- *  | (ii)   | E13     | the flag retargets to the derived names               |
+ *  | (ii)   | E13     | the flag, after pnpm's `--`, retargets to the derived |
+ *  |        |         | names                                                 |
  *  | (iii)  | E11/E12 | from green, a `package.json` rename is refused        |
  *  | (iv)   | E12/E13 | an env only in the current file: refused, then moved  |
  *  | (v)    | E11     | the keep path, with an added env in all three files   |
  *  | (vi)   | E11     | an env only in the templates passes and is written    |
  *  | (vii)  | E8/E9   | wrangler rejects the current file                     |
- *  | (viii) | E10     | wrangler rejects the rendered template, flag or not   |
+ *  | (viii) | E10     | wrangler rejects the rendered template, flag or not,  |
+ *  |        |         | and also when it rejects the current file too        |
  *  | (ix)   | E3/E4   | unparseable `package.json`, missing template          |
  *  | (x)    | E6      | wrangler not installed for the frontend               |
  *
@@ -79,6 +83,16 @@ async function switchModeDirectly(cwd: string, mode: string): Promise<CommandRes
     cwd,
     timeout: SWITCH_TIMEOUT,
   });
+}
+
+/** Every directory up the tree with a `node_modules/wrangler`: where the switch looks. */
+function wranglerReachableFrom(frontend: string): string[] {
+  const reachable: string[] = [];
+  for (let dir = frontend; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, 'node_modules', 'wrangler'))) reachable.push(dir);
+    if (dir === path.dirname(dir)) break;
+  }
+  return reachable;
 }
 
 function succeeded(result: CommandResult, what: string): void {
@@ -198,7 +212,9 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
         scaffold.projectDir,
         async (copy) => {
           const frontend = path.join(copy, frontendDir(FRONTEND));
-          succeeded(await switchMode(frontend, ['mode:static']), 'initial mode:static');
+          const initial = await switchMode(frontend, ['mode:static']);
+          succeeded(initial, 'initial mode:static');
+          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
 
           // (i) E12 — names pinned and committed, as a deployed project has them.
           await pinNames(frontend, {
@@ -260,6 +276,23 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
             );
             expect(await snapshot(frontend), `(viii) ${args.join(' ')} tree`).toEqual(pinned);
           }
+          // (viii) E10 over E9 — both files rejected: the template fault is
+          // reported first, so the flag cannot write a file wrangler rejects.
+          await edit(path.join(frontend, 'wrangler.toml'), topLevelNameFive);
+          const bothRejected = await snapshot(frontend);
+          const both = await switchMode(frontend, ['mode:ssr', '--retarget-workers']);
+          expect(both.exitCode, '(viii) both rejected exit').toBe(1);
+          expect(stderrOf(both), '(viii) both rejected text').toBe(
+            [
+              `Mode switch refused: ${SSR_TEMPLATE} renders a wrangler.toml that wrangler rejects:`,
+              `    Processing ${SSR_TEMPLATE} (rendered) configuration:`,
+              ...NAME_5_LINES.map((line) => `    ${line}`),
+              'Nothing was changed.',
+              '',
+            ].join('\n'),
+          );
+          expect(await snapshot(frontend), '(viii) both rejected tree').toEqual(bothRejected);
+          await writeFile(path.join(frontend, 'wrangler.toml'), pinnedWrangler, 'utf-8');
           for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
             await edit(path.join(frontend, template), (text) =>
               text.replace(/^name = 5$/m, 'name = "{{WORKER_NAME}}"'),
@@ -305,12 +338,10 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           // the tree — the only place the switch looks. (`require.resolve`
           // is no control here: this runner inherits a pnpm-shim NODE_PATH
           // that can resolve a hoisted wrangler from anywhere.)
-          const reachable: string[] = [];
-          for (let dir = frontend; ; dir = path.dirname(dir)) {
-            if (existsSync(path.join(dir, 'node_modules', 'wrangler'))) reachable.push(dir);
-            if (dir === path.dirname(dir)) break;
-          }
-          expect(reachable, '(x) control: a wrangler is still reachable').toEqual([]);
+          expect(
+            wranglerReachableFrom(frontend),
+            '(x) control: a wrangler is still reachable',
+          ).toEqual([]);
           const e6 = await switchModeDirectly(frontend, 'ssr');
           expect(e6.exitCode, '(x) E6 exit').toBe(1);
           expect(e6.stderr, '(x) E6 text').toBe(
@@ -320,8 +351,9 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           await symlink(target, link);
 
           // (ii) E13 — the flag moves the pinned names to the derived ones.
-          const moved = await switchMode(frontend, ['mode:ssr', '--retarget-workers']);
-          succeeded(moved, '(ii) mode:ssr --retarget-workers');
+          // Written the `pnpm run x -- --flag` way: pnpm passes the `--` on.
+          const moved = await switchMode(frontend, ['mode:ssr', '--', '--retarget-workers']);
+          succeeded(moved, '(ii) mode:ssr -- --retarget-workers');
           const notice = [
             '[0/7] Retargeting Workers (--retarget-workers):',
             '  top-level: "acme-web" -> "main"',
@@ -357,7 +389,23 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
         async (copy) => {
           const frontend = path.join(copy, frontendDir(FRONTEND));
           const wrangler = path.join(frontend, 'wrangler.toml');
-          succeeded(await switchMode(frontend, ['mode:static']), 'initial mode:static');
+
+          // E5 — a fresh scaffold has no wrangler.toml: nothing to compare, and
+          // wrangler is not loaded, so a frontend without one still switches.
+          // Run directly, as in (x): `pnpm run` would relink it first.
+          expect(existsSync(wrangler), 'E5: fresh copy has no wrangler.toml').toBe(false);
+          const link = path.join(frontend, 'node_modules', 'wrangler');
+          const target = await readlink(link);
+          await unlink(link);
+          expect(
+            wranglerReachableFrom(frontend),
+            'E5 control: a wrangler is still reachable',
+          ).toEqual([]);
+          const initial = await switchModeDirectly(frontend, 'static');
+          succeeded(initial, 'E5 initial mode:static without wrangler');
+          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
+          expect(await wranglerNames(frontend), 'E5 names').toEqual(DERIVED);
+          if (!existsSync(link)) await symlink(target, link);
 
           // (iii) green control, then the S2 rename.
           const green = await switchMode(frontend, ['mode:ssr']);
