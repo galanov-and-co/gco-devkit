@@ -35,10 +35,13 @@
  * handlers at import time.
  */
 
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 import { parse as parseYaml } from 'yaml';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-mobile-e2e-android.yml');
@@ -47,6 +50,8 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  /** Step-level `env:`. Only literal values are reproduced when a step's script is executed. */
+  env?: Record<string, string>;
   /** `with:` inputs. Only the emulator runner's `script` and the upload's `path` matter here. */
   with?: { script?: string; path?: string };
 }
@@ -56,7 +61,45 @@ interface Job {
   steps?: Step[];
 }
 
+interface WorkflowInput {
+  required?: boolean;
+  type?: string;
+  default?: unknown;
+}
+
 let job: Job;
+let inputs: Record<string, WorkflowInput>;
+
+/** The #294 step's name, which is also what the header comment and the error text call it. */
+const BUNDLE_CHECK_STEP = 'Verify the APK embeds the JS bundle';
+const CONFIGURE_STEP = 'Configure the API base URL';
+const API_URL_CHECK_STEP = 'Verify the APK carries the API base URL';
+
+/**
+ * The #294 bundle check, found by what it IS rather than by the entry name it mentions.
+ *
+ * "The first step whose `run` names `index.android.bundle`" stopped identifying it the
+ * moment a second step had reason to open that entry: delete the #294 check and such a
+ * selector falls through to whatever else names the file, and the guard stays green on a
+ * step that does not check what #294 needs checked. So the step must carry its name, the
+ * `unzip -l` listing, and the error that names #294.
+ */
+function bundleCheckIndex(steps: readonly Step[]): number {
+  return steps.findIndex(
+    (step) =>
+      step.name === BUNDLE_CHECK_STEP &&
+      (step.run ?? '').includes('unzip -l') &&
+      (step.run ?? '').includes('gco-devkit#294'),
+  );
+}
+
+function stepNamed(name: string): Step {
+  const step = (job.steps ?? []).find((candidate) => candidate.name === name);
+  if (step?.run === undefined) {
+    throw new Error(`no step named "${name}" with a run: body in the android-e2e job`);
+  }
+  return step;
+}
 
 /** Every command string the job executes, whatever mechanism carries it. */
 const commands = (): string[] => [
@@ -69,6 +112,9 @@ const commands = (): string[] => [
 beforeAll(async () => {
   const parsed = parseYaml(await readFile(WORKFLOW, 'utf8')) as { jobs?: Record<string, Job> };
   const found = parsed.jobs?.['android-e2e'];
+  inputs =
+    (parsed as { on?: { workflow_call?: { inputs?: Record<string, WorkflowInput> } } }).on
+      ?.workflow_call?.inputs ?? {};
   if (found?.steps === undefined || found.steps.length === 0) {
     throw new Error(`no android-e2e job with steps parsed from ${path.basename(WORKFLOW)}`);
   }
@@ -140,14 +186,15 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
 
   it('verifies the bundle is in the APK before an emulator is booted', () => {
     const steps = job.steps ?? [];
-    const verifyAt = steps.findIndex((step) =>
-      (step.run ?? '').includes('index.android.bundle'),
-    );
+    const verifyAt = bundleCheckIndex(steps);
     const emulatorAt = steps.findIndex((step) =>
       (step.uses ?? '').startsWith('reactivecircus/android-emulator-runner@'),
     );
 
-    expect(verifyAt, 'no step checks the APK for index.android.bundle').toBeGreaterThanOrEqual(0);
+    expect(
+      verifyAt,
+      `no "${BUNDLE_CHECK_STEP}" step lists the APK with unzip -l and names gco-devkit#294`,
+    ).toBeGreaterThanOrEqual(0);
     expect(emulatorAt, 'no android-emulator-runner step found').toBeGreaterThanOrEqual(0);
     expect(
       verifyAt,
@@ -176,9 +223,7 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
     // which is the state this job spent its whole life in. Assert the staged directory is
     // both written and uploaded, keyed on the same env so the two cannot drift apart.
     const staged = job.env?.['MAESTRO_DEBUG_DIR'];
-    const collect = (job.steps ?? []).find((step) =>
-      (step.run ?? '').includes('.maestro/tests'),
-    );
+    const collect = (job.steps ?? []).find((step) => (step.run ?? '').includes('.maestro/tests'));
     const upload = (job.steps ?? []).find((step) =>
       (step.uses ?? '').startsWith('actions/upload-artifact@'),
     );
@@ -203,5 +248,309 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
       'portfolio/rules/mobile/testing.md §1 names `pnpm test:e2e` as the E2E suite; CI ' +
         'invoking Maestro directly lets the two diverge silently',
     ).toMatch(/\bpnpm (run )?test:e2e\b/);
+  });
+});
+
+// ─── api-base-url (gco-portfolio#98) ──────────────────────────────────────────
+//
+// WHAT IS GUARDED. The job builds a Release APK, and Metro inlines `EXPO_PUBLIC_*` values
+// into its bundle at build time. With no channel for one, every caller's APK carried the
+// app's LOCAL default (`http://localhost/api` in the scaffold and in nightale), so every flow
+// that signs in was pointed at the emulator's own loopback. `api-base-url` is that channel:
+// exported as `EXPO_PUBLIC_API_BASE_URL` only when set, refused unless it is an `https://`
+// base URL of plain ASCII, and proved present in the built bundle before an emulator boots.
+//
+// WHY THE SCRIPTS ARE EXECUTED, NOT READ. Both steps are shell. What decides the outcome is
+// how bash evaluates them under the options GitHub runs `run:` with — `bash --noprofile
+// --norc -eo pipefail` — so each case runs the step's own `run:` body, taken from the YAML,
+// that way, with the step's literal `env:` entries reproduced.
+
+let scratch: string;
+
+beforeAll(async () => {
+  scratch = await mkdtemp(path.join(tmpdir(), 'devkit-mobile-e2e-api-base-url-'));
+});
+
+afterAll(async () => {
+  await rm(scratch, { recursive: true, force: true });
+});
+
+let runCount = 0;
+
+interface StepRun {
+  status: number | null;
+  stdout: string;
+  githubEnv: string;
+}
+
+/** The step's `env:` entries that are literal — expressions are supplied by the caller. */
+function literalEnv(step: Step): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(step.env ?? {}).filter(([, value]) => !String(value).includes('${{')),
+  );
+}
+
+async function runStep(
+  step: Step,
+  env: Record<string, string>,
+  body: string = step.run ?? '',
+): Promise<StepRun> {
+  runCount += 1;
+  const dir = path.join(scratch, `run-${runCount}`);
+  await mkdir(dir);
+  const script = path.join(scratch, `run-${runCount}.sh`);
+  const githubEnv = path.join(scratch, `run-${runCount}.env`);
+  await writeFile(script, body);
+  await writeFile(githubEnv, '');
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+    encoding: 'utf8',
+    cwd: scratch,
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      GITHUB_ENV: githubEnv,
+      RUNNER_TEMP: dir,
+      ...literalEnv(step),
+      ...env,
+    },
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    githubEnv: await readFile(githubEnv, 'utf8'),
+  };
+}
+
+/** Lines the runner would read as a workflow command of the given kind. */
+const commandLines = (stdout: string, kind: 'error' | 'warning'): string[] =>
+  stdout.split('\n').filter((line) => line.startsWith(`::${kind}::`));
+
+const REFUSAL =
+  '::error::api-base-url must be an https:// base URL made of ASCII host, optional port and ' +
+  'path characters, with no trailing slash, query, fragment, credentials or whitespace. ' +
+  'Nothing was exported.';
+
+const NO_INPUT_WARNING =
+  '::warning::No api-base-url input: EXPO_PUBLIC_API_BASE_URL is left unset, so this APK is ' +
+  "built against the app's own default API base URL. Pass api-base-url from the caller to " +
+  'point the flows at a deployed backend.';
+
+describe('gco-mobile-e2e-android — api-base-url reaches the release bundle', () => {
+  it('declares api-base-url as an optional string input defaulting to empty', () => {
+    expect(inputs['api-base-url']).toEqual({
+      description: expect.any(String) as unknown,
+      required: false,
+      type: 'string',
+      default: '',
+    });
+  });
+
+  it('passes the input to scripts only through step env, never inside a run: body', () => {
+    const inRun = (job.steps ?? []).filter((step) =>
+      (step.run ?? '').includes('inputs.api-base-url'),
+    );
+    expect(inRun.map((step) => step.name)).toEqual([]);
+    expect(stepNamed(CONFIGURE_STEP).env?.['API_BASE_URL']).toBe('${{ inputs.api-base-url }}');
+  });
+
+  it('keeps the bundle entry name out of the new steps, so the #294 selector cannot fall through', () => {
+    expect(stepNamed(CONFIGURE_STEP).run).not.toContain('index.android.bundle');
+    expect(stepNamed(API_URL_CHECK_STEP).run).not.toContain('index.android.bundle');
+    expect(stepNamed(API_URL_CHECK_STEP).env?.['BUNDLE_ENTRY']).toBe('assets/index.android.bundle');
+  });
+
+  it('finds no #294 check once that step is gone, whatever else opens the bundle', () => {
+    // The mutation the retargeted selector exists for: delete the #294 step and the
+    // selector must come back empty rather than settle on the api-base-url check.
+    const steps = job.steps ?? [];
+    expect(bundleCheckIndex(steps)).toBeGreaterThanOrEqual(0);
+    expect(bundleCheckIndex(steps.filter((step) => step.name !== BUNDLE_CHECK_STEP))).toBe(-1);
+  });
+
+  it('configures before prebuild and verifies after the build and the #294 check, before the emulator', () => {
+    const names = (job.steps ?? []).map((step) => step.name ?? step.uses ?? '');
+    const at = (name: string): number => names.indexOf(name);
+    const emulatorAt = (job.steps ?? []).findIndex((step) =>
+      (step.uses ?? '').startsWith('reactivecircus/android-emulator-runner@'),
+    );
+
+    expect(at(CONFIGURE_STEP)).toBeGreaterThanOrEqual(0);
+    expect(at(CONFIGURE_STEP)).toBeLessThan(
+      at('Prebuild Android project (Continuous Native Generation)'),
+    );
+    expect(at(API_URL_CHECK_STEP)).toBeGreaterThan(at('Build release APK'));
+    expect(at(API_URL_CHECK_STEP)).toBeGreaterThan(at(BUNDLE_CHECK_STEP));
+    expect(at(API_URL_CHECK_STEP)).toBeLessThan(emulatorAt);
+  });
+});
+
+describe('the Configure step, executed as GitHub runs it', () => {
+  it('row 1 — an empty input exports nothing and warns', async () => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: '' });
+    expect(run.status).toBe(0);
+    expect(run.githubEnv).toBe('');
+    expect(commandLines(run.stdout, 'warning')).toEqual([NO_INPUT_WARNING]);
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+  });
+
+  it.each([
+    'https://staging.example.test/api',
+    'https://staging.example.test',
+    'https://staging.example.test:8443/api/v1',
+    'https://10.0.2.2/api',
+    'https://a-b.example.test/a_b.c~d',
+  ])('row 3 — exports %s exactly, and nothing else', async (value) => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: value });
+    expect(run.status).toBe(0);
+    expect(run.githubEnv).toBe(`EXPO_PUBLIC_API_BASE_URL=${value}\n`);
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+    expect(commandLines(run.stdout, 'warning')).toEqual([]);
+  });
+
+  it.each([
+    ['row 5 — no scheme', 'staging.example.test/api'],
+    ['row 5 — relative', '/api'],
+    ['row 6 — cleartext', 'http://staging.example.test/api'],
+    ['row 6 — another scheme', 'ftp://staging.example.test/api'],
+    ['row 7 — embedded newline', 'https://staging.example.test/api\nNODE_OPTIONS=--inspect'],
+    ['row 7 — trailing newline', 'https://staging.example.test/api\n'],
+    ['row 7 — embedded space', 'https://staging.example.test/a pi'],
+    ['row 7 — tab', 'https://staging.example.test/api\t'],
+    ['row 8 — whitespace only', '   '],
+    ['row 9 — double quote', 'https://staging.example.test/"api'],
+    ['row 9 — single quote', "https://staging.example.test/'api"],
+    ['row 9 — backslash', 'https://staging.example.test/\\api'],
+    ['row 9 — dollar', 'https://staging.example.test/$api'],
+    ['row 9 — query', 'https://staging.example.test/api?x=1'],
+    ['row 9 — fragment', 'https://staging.example.test/api#x'],
+    ['row 9 — credentials', 'https://user:pw@staging.example.test/api'],
+    ['row 9 — non-ASCII host', 'https://bücher.example.test/api'],
+    ['row 9 — non-ASCII path', 'https://staging.example.test/äpi'],
+    ['row 10 — trailing slash', 'https://staging.example.test/api/'],
+    ['row 10 — bare-origin trailing slash', 'https://staging.example.test/'],
+    ['host starts with a hyphen', 'https://-staging.example.test/api'],
+    ['host starts with a dot', 'https://.example.test/api'],
+    ['empty host', 'https:///api'],
+    ['empty port', 'https://staging.example.test:/api'],
+  ])('%s — refused, and nothing reaches GITHUB_ENV', async (_row, value) => {
+    const run = await runStep(stepNamed(CONFIGURE_STEP), { API_BASE_URL: value });
+    expect(run.status).toBe(1);
+    expect(run.githubEnv).toBe('');
+    expect(commandLines(run.stdout, 'error')).toEqual([REFUSAL]);
+  });
+});
+
+// ─── A real zip, so the check runs the real `unzip` against a real entry ─────
+
+/** A stored (uncompressed) zip holding the given entries — enough for `unzip -p`. */
+function storedZip(entries: readonly (readonly [string, Buffer])[]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const nameBytes = Buffer.from(name, 'utf8');
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, data);
+    centrals.push(central, nameBytes);
+    offset += local.length + nameBytes.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+const VALUE = 'https://staging.example.test/api';
+/**
+ * Well past any pipe buffer. The real bundle is ~8.7 MB with the URL early in it, and that
+ * shape is what broke `unzip -p … | grep -q` under pipefail: grep exits on the first match,
+ * unzip dies of SIGPIPE writing the rest, and the pipeline reports "not found". A fixture
+ * that fits in one pipe buffer would pass that broken form, so the value is followed by
+ * 1 MiB of bytes that must still be written after the match. grep matches whole lines, so
+ * the value's line ends first, as it does in the real bundle; a value inside a 1 MiB line
+ * makes grep read everything before it can answer, and the broken form passes.
+ */
+const TRAILING = Buffer.alloc(1024 * 1024, 0x61);
+
+async function apkWith(bundle: Buffer): Promise<string> {
+  runCount += 1;
+  const apk = path.join(scratch, `app-${runCount}.apk`);
+  await writeFile(apk, storedZip([['assets/index.android.bundle', bundle]]));
+  return apk;
+}
+
+const bundleWithValue = (): Buffer => Buffer.concat([Buffer.from(`var a="${VALUE}";\n`), TRAILING]);
+const bundleWithoutValue = (): Buffer =>
+  Buffer.concat([Buffer.from('var a="http://localhost/api";\n'), TRAILING]);
+
+const MISSING =
+  `::error::EXPO_PUBLIC_API_BASE_URL is set to ${VALUE}, but assets/index.android.bundle in ` +
+  'the APK does not contain it, so the app was not built against it. Check that the app reads ' +
+  'EXPO_PUBLIC_API_BASE_URL (gco-portfolio#98).';
+
+describe('the API base URL check, executed as GitHub runs it', () => {
+  it('rows 1–2 — with the variable unset there is nothing to verify, and it says so', async () => {
+    const apk = await apkWith(bundleWithoutValue());
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), { APK_PATH: apk });
+    expect(run.status).toBe(0);
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+    expect(run.stdout).toBe(
+      'EXPO_PUBLIC_API_BASE_URL is unset (no api-base-url input), so there is no value to look for.\n',
+    );
+  });
+
+  it('row 3 — passes when the bundle carries the value, with a megabyte after it', async () => {
+    const apk = await apkWith(bundleWithValue());
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), {
+      APK_PATH: apk,
+      EXPO_PUBLIC_API_BASE_URL: VALUE,
+    });
+    expect(commandLines(run.stdout, 'error')).toEqual([]);
+    expect(run.stdout).toBe(`assets/index.android.bundle carries ${VALUE}.\n`);
+    expect(run.status).toBe(0);
+  });
+
+  it('row 4 — fails before the emulator when the bundle does not carry it', async () => {
+    const apk = await apkWith(bundleWithoutValue());
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), {
+      APK_PATH: apk,
+      EXPO_PUBLIC_API_BASE_URL: VALUE,
+    });
+    expect(run.status).toBe(1);
+    expect(commandLines(run.stdout, 'error')).toEqual([MISSING]);
+  });
+
+  it('the fixture is shaped to break a pipe into grep -q, so row 3 means something', async () => {
+    // Non-vacuity control: the form this step must never take reports "not found" on this
+    // very fixture. If the fixture shrank below a pipe buffer, this would go green-for-the-
+    // wrong-reason first, here, rather than silently in row 3.
+    const apk = await apkWith(bundleWithValue());
+    const piped =
+      'unzip -p "$APK_PATH" "$BUNDLE_ENTRY" | grep -a -q -F -- "$EXPO_PUBLIC_API_BASE_URL"\n';
+    const run = await runStep(
+      stepNamed(API_URL_CHECK_STEP),
+      { APK_PATH: apk, EXPO_PUBLIC_API_BASE_URL: VALUE },
+      piped,
+    );
+    expect(run.status).not.toBe(0);
   });
 });
