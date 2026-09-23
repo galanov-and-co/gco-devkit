@@ -12,7 +12,7 @@ condition comes true. This tool is what tells them.
 
 | Source | Verdict comes from | `--apply` |
 |---|---|---|
-| `pnpm-workspace.yaml` → `overrides` | re-resolve with the overrides gone, then read the lockfile: does anything still land below the override's floor? | removes the stale entries |
+| `pnpm-workspace.yaml` → `overrides` | resolve twice — once with the overrides in place, once with them gone — then compare: does anything still land below the override's floor, and does the override move the name *down*? | removes the stale entries |
 | `pnpm-workspace.yaml` → `peerDependencyRules.allowedVersions` | remove one allowance, scrub the lockfile, re-resolve: does the peer check still fail? | removes the stale entries |
 | Renovate `packageRules[].allowedVersions` in `configs/renovate/default.json` or `renovate.json` | the registry: has anything been published that the cap excludes? | never — reported only |
 
@@ -46,8 +46,9 @@ cells where a sound answer exists:
 |---|---|
 | `js-yaml` (bare, scoped or not) | judged against every edge of the name, which a bare key reaches |
 | `js-yaml@^3.13.1` where a resolved version **inside that range** is below the floor | `NEEDED` — that version sits inside some edge's declared range and inside the key range, so the ranges intersect and the override fires there |
-| any key whose name resolves **nowhere**, and every resolution is a version | `NOT USED`, removable |
-| any key whose name resolves **only at or above the floor**, and every resolution is a version | `STALE`, removable |
+| any key whose name resolves **nowhere** in either lockfile, and every resolution is a version | `NOT USED`, removable |
+| any key whose name resolves **only at or above the floor**, and the override does not move it down | `STALE`, removable |
+| any key whose override resolves the name **lower** than the override-free tree does — a cap or hold-down | `SKIPPED`, never removable. See below |
 | any key whose name resolves to a **reference with no version** — git, tarball, `file:` | `SKIPPED`, never removable. See below |
 | every other `name@range` key — including `js-yaml@4.3.0` when nothing resolves at 4.3.0 | `SKIPPED`, with the reason. Never removable |
 | `js-yaml@` (convergence) | `SKIPPED` — matches on the declared range alone |
@@ -97,12 +98,54 @@ no `packages:` entry, so a name resolved *only* that way still reads as
 `NOT USED`. Reading declared specifiers out of the lockfile's `importers:`
 section would close it for direct dependencies and is a follow-up.
 
-**The premise behind `STALE`.** Both removable verdicts read an override as a
-**floor**: the entry is stale once nothing resolves below it. An override written
-to *hold a dependency down* — a cap, a pin to an older line — is therefore reported
-`STALE` as soon as the tree resolves higher, which is precisely when the cap is
-doing its job. That is unchanged behaviour, and the portfolio writes only floors;
-it is recorded here so the reading is deliberate rather than assumed.
+### A cap is not a floor
+
+Both removable verdicts compare resolutions against `semver.minVersion` of the
+override's specifier — the lowest version it admits. That reads the override as a
+**floor**, and for a `'js-yaml': '<4'` cap the floor is `0.0.0`, so nothing is
+ever below it. A cap or hold-down would be reported `STALE` at exactly the moment
+it is doing its job, and `--apply` would delete it and raise the tree.
+
+So the run resolves the workspace **twice**: once with the overrides in place —
+the baseline — and once with them stripped. When any version the baseline
+resolves for the name is below any version the override-free tree resolves, the
+override is holding the package *down*, and both removable verdicts are withheld:
+
+```
+js-yaml (<4)
+  SKIPPED — held down, not held up — with the override js-yaml resolves 3.15.2;
+  without it, 4.3.2. An override that LOWERS what a name resolves to is a cap or
+  hold-down, not a floor, so it is neither unused nor stale; retire it by the
+  condition in its comment
+```
+
+Retiring a cap needs the reason it was written — a CVE, a broken peer, an
+upstream regression — which lives in the comment beside it and in no lockfile. So
+this is a **withholding**, never a verdict: the tool prints both resolutions and
+leaves the judgement to a reader.
+
+The baseline is *resolved*, not read off the lockfile already on disk. That file
+is evidence only when it is current, and a cap written without a lockfile refresh
+would read high — the guard would miss it in the very tree where someone had just
+written the cap.
+
+**Three limits, stated rather than implied:**
+
+- **A run whose only entry is a guarded cap exits `2`, not `1`.** The entry is
+  `SKIPPED`, so nothing in the run reached a verdict, and the standing contract
+  for that is *"nothing was checked … A vacuous pass is not a pass"*. One decided
+  entry anywhere in the run restores the ordinary `0`/`1`.
+- **A cap the tree has not yet risen to is still `STALE` and still removable.**
+  `'js-yaml': '<5'` over a tree at 4.3.2 resolves 4.3.2 either way, so this tool
+  holds no evidence it is a cap at all.
+- **Cross-override masking.** The baseline keeps *every* override and the probe
+  strips *every* override, so the two sides can differ by more than the entry
+  being judged. A floor on `y` whose newer line pulls in `x@4`, beside a cap
+  `'x': '<4'`, makes both sides resolve `x` at 3.x — the guard sees no drop and
+  the cap is graded `STALE`.
+
+The last two are closed by exact per-key grading, which removes one override at a
+time and re-resolves: galanov-and-co/gco-devkit#490.
 
 ## Usage
 
@@ -126,9 +169,11 @@ Exit `2` covers every fail-closed condition: a missing, unreadable or unparseabl
 `pnpm-workspace.yaml` or `package.json`; a `pnpm.overrides` / `pnpm.peerDependencyRules`
 block in the root `package.json`, which **pnpm 11 ignores entirely** so that whatever
 it holds resolves nothing while reading as active mitigation; a probe that failed to
-resolve; a probe that produced no lockfile to judge against; a registry lookup that
-failed; and a run in which nothing was judged **and at least one source was skipped
-rather than empty**. A vacuous pass is not a pass.
+resolve; a probe that produced no lockfile to judge against; **a baseline resolution
+— the one taken with the overrides still in place — that failed or produced no
+lockfile**; a registry lookup that failed; and a run in which nothing was judged
+**and at least one source was skipped rather than empty** (which is what a run whose
+only entry is a guarded cap is). A vacuous pass is not a pass.
 
 ### The empty set is a pass, and it says so
 

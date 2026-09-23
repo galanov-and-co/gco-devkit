@@ -49,6 +49,27 @@ const WORKSPACE = [
   '',
 ].join('\n');
 
+/**
+ * The lockfile the overrides above actually produce: js-yaml forced to 4.3.1 by
+ * `'js-yaml@4.3.0': '4.3.1'`, minimist to 1.2.8 by `'minimist@1.2.5': '1.2.8'`.
+ *
+ * gco-devkit#488 is what makes this a modelled quantity rather than scenery.
+ * Before it, nothing read the with-override tree, so this file only had to
+ * exist; `makeIo` seeded a one-line stand-in that mentioned js-yaml and not
+ * minimist. The cap guard reads it, and under that stand-in minimist was absent
+ * with the overrides and present without them — a disagreement the guard is
+ * right to refuse to grade, over a tree real pnpm never produces. The fixture
+ * is corrected to what `pnpm install --lockfile-only` would write.
+ */
+const LOCKFILE_WITH_OVERRIDES = [
+  'lockfileVersion: 11.0',
+  'packages:',
+  '  js-yaml@4.3.1:',
+  '    resolution: {integrity: sha512-ccc}',
+  '  minimist@1.2.8:',
+  '    resolution: {integrity: sha512-bbb}',
+].join('\n');
+
 /** A lockfile in which js-yaml is still stuck at 4.3.0 and minimist has moved. */
 const LOCKFILE_WITHOUT_OVERRIDES = [
   'lockfileVersion: 11.0',
@@ -63,6 +84,7 @@ const OPTIONS: CheckOptions = { apply: false, skipRegistry: true };
 
 /**
  * The resolver a real pnpm would be:
+ *  - overrides present → js-yaml 4.3.1 / minimist 1.2.8, the forced versions
  *  - overrides gone  → the graph falls back to js-yaml 4.3.0 / minimist 1.2.8
  *  - the tailwindcss allowance gone → the peer check fails (still needed)
  *  - the react allowance gone       → resolution succeeds (suppresses nothing)
@@ -72,6 +94,10 @@ function pnpmLike(yaml: string, io: FakeIo) {
     io.seed('pnpm-lock.yaml', LOCKFILE_WITHOUT_OVERRIDES);
     return { ok: true } as const;
   }
+  // A real `pnpm install --lockfile-only` ALWAYS writes a lockfile, including
+  // on the baseline pass and including in a tree that had none. Modelling that
+  // is what lets the no-lockfile-at-start case below reach a verdict.
+  io.seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
   if (!yaml.includes('react-native-css-interop>tailwindcss')) {
     return {
       ok: false,
@@ -87,7 +113,7 @@ function makeIo(workspace = WORKSPACE, packageJson = '{"name":"app"}'): FakeIo {
   return new FakeIo(ROOT, pnpmLike)
     .seed('pnpm-workspace.yaml', workspace)
     .seed('package.json', packageJson)
-    .seed('pnpm-lock.yaml', 'lockfileVersion: 11.0\npackages:\n  js-yaml@4.3.1:\n');
+    .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
 }
 
 function entriesOf(io: FakeIo, options: CheckOptions = OPTIONS) {
@@ -155,8 +181,13 @@ describe('verdict path (d) — a still-needed allowedVersions entry is not repor
   it('scrubs the lockfile before each allowance probe — an up-to-date one skips peer checking', () => {
     const io = makeIo();
     runCheck(ROOT, OPTIONS, io);
-    // 1 overrides probe + 2 allowance probes.
-    expect(io.resolveCalls).toHaveLength(3);
+    // 1 baseline (gco-devkit#488) + 1 overrides probe + 2 allowance probes.
+    expect(io.resolveCalls).toHaveLength(4);
+    // The baseline is the one that runs over the UNSTRIPPED file; the probe is
+    // the one after it. Asserting the argument, not just the count, is what
+    // stops a future reorder from passing this test silently.
+    expect(io.resolveCalls[0]).toBe(WORKSPACE);
+    expect(io.resolveCalls[1]).not.toContain("'js-yaml@4.3.0'");
   });
 });
 
@@ -208,10 +239,12 @@ describe('the allowedVersions half is visibly skipped when strictPeerDependencie
     expect(outcome.report.removable.allowedVersions).toEqual([]);
   });
 
-  it('does not probe the allowances at all — only the overrides probe runs', () => {
+  it('does not probe the allowances at all — only the baseline and the overrides probe run', () => {
     const io = makeIo(unarmed);
     runCheck(ROOT, OPTIONS, io);
-    expect(io.resolveCalls).toHaveLength(1);
+    // 1 baseline (gco-devkit#488) + 1 overrides probe, and no allowance probe.
+    expect(io.resolveCalls).toHaveLength(2);
+    expect(io.resolveCalls[0]).toBe(unarmed);
   });
 });
 
@@ -422,9 +455,11 @@ describe('an interrupt during the probe restores the tree instead of leaving it 
     let backupsAfterRollback: string[] = [];
 
     const io = new FakeIo(ROOT, (workspaceYaml, fakeIo) => {
-      // The FIRST resolve is the overrides probe — the widest window, with the
-      // whole `overrides` block stripped. Later calls are allowance probes.
-      if (strippedDuringProbe === undefined) {
+      // The overrides probe is the widest window — the whole `overrides` block
+      // is gone. Keyed on THAT, not on being the first call: since
+      // gco-devkit#488 the first resolve is the baseline, which runs over the
+      // untouched file and would make every assertion below vacuous.
+      if (strippedDuringProbe === undefined && !workspaceYaml.includes('overrides:')) {
         strippedDuringProbe = workspaceYaml;
         runArmedRollback(); // exactly what the SIGINT/SIGTERM handler does
         restoredByRollback = fakeIo.read('pnpm-workspace.yaml');
@@ -1071,5 +1106,386 @@ describe('#484 cycle 2 — a `file:` resolution, and a reference named once', ()
 
     expect(detail).toContain('(https://codeload.github.com/');
     expect(detail.split('https://codeload.github.com/')).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// gco-devkit#488 — an override value is not always a floor
+// ---------------------------------------------------------------------------
+
+/**
+ * The cap guard needs the two lockfiles to DISAGREE, which is the one thing the
+ * suite above never builds: `makeIo`'s seeded lockfile and `pnpmLike`'s
+ * override-free one differ only in js-yaml's patch digit. Everything below
+ * drives a resolver whose with-override answer and without-override answer are
+ * chosen per test, because the guard turns on the DIRECTION between them.
+ */
+
+/** A minimal pnpm-workspace.yaml carrying exactly one override. */
+function capWorkspace(key: string, value: string): string {
+  return [
+    'packages:',
+    "  - 'app'",
+    'overrides:',
+    '  # RETIRE: when the upstream fix lands.',
+    `  '${key}': '${value}'`,
+    '',
+  ].join('\n');
+}
+
+/** A lockfile resolving exactly the given `name@reference` keys. */
+function lockOf(...keys: string[]): string {
+  return ['lockfileVersion: 11.0', 'packages:', ...keys.map((k) => `  ${k}:`)].join('\n');
+}
+
+/**
+ * An `Io` whose resolver answers differently with and without the overrides.
+ * `withOverrides` is what the baseline resolution sees; `withoutOverrides` is
+ * what the probe sees.
+ */
+function capIo(workspace: string, withOverrides: string, withoutOverrides: string): FakeIo {
+  return new FakeIo(ROOT, (yaml, io) => {
+    io.seed('pnpm-lock.yaml', yaml.includes('overrides:') ? withOverrides : withoutOverrides);
+    return { ok: true };
+  })
+    .seed('pnpm-workspace.yaml', workspace)
+    .seed('package.json', '{"name":"app"}')
+    .seed('pnpm-lock.yaml', withOverrides);
+}
+
+describe('gco-devkit#488 — a cap or hold-down override is never offered to --apply', () => {
+  const HELD_DOWN =
+    'held down, not held up — with the override js-yaml resolves 3.15.2; without it, 4.3.2. ' +
+    'An override that LOWERS what a name resolves to is a cap or hold-down, not a floor, so it ' +
+    'is neither unused nor stale; retire it by the condition in its comment';
+
+  it('row 1 — a cap (`<4`) is SKIPPED, not STALE, and is not removable', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '<4'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(HELD_DOWN);
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 2 — a hold-down pin (`4.1.0`) is SKIPPED, not STALE', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '4.1.0'),
+      lockOf('js-yaml@4.1.0'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'held down, not held up — with the override js-yaml resolves 4.1.0; without it, 4.3.2. ' +
+        'An override that LOWERS what a name resolves to is a cap or hold-down, not a floor, so ' +
+        'it is neither unused nor stale; retire it by the condition in its comment',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 2a — an opaque `parent>child` cap is guarded too; on 3.0.0 it was STALE and removable', () => {
+    const io = capIo(
+      capWorkspace('app>js-yaml', '<4'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('app>js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('app>js-yaml')?.detail).toBe(HELD_DOWN);
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 2b — a cap beside an UNCAPPED edge of the same name: `some`, never `every`', () => {
+    // The mutant this kills: `every` asks whether EVERY baseline version is
+    // below something in the probe. 4.3.2 is below nothing, so `every` is
+    // false, the guard never fires, and the live cap is offered to `--apply`.
+    const io = capIo(
+      capWorkspace('js-yaml@^3', '<4'),
+      lockOf('js-yaml@3.15.2', 'js-yaml@4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml@^3')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml@^3')?.detail).toBe(
+      'held down, not held up — with the override js-yaml resolves 3.15.2, 4.3.2; without it, ' +
+        '4.3.2. An override that LOWERS what a name resolves to is a cap or hold-down, not a ' +
+        'floor, so it is neither unused nor stale; retire it by the condition in its comment',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('reads EVERY baseline lockfile — a cap visible only in frontend/pnpm-lock.yaml', () => {
+    // `lockCandidates` is [pnpm-lock.yaml, frontend/pnpm-lock.yaml], and the
+    // baseline must be collected from all of them. The mutant this kills is
+    // `baselinePresent.map(readFile)` → `[readFile(baselinePresent[0])]`:
+    // reading the root lockfile alone, the held-down 3.15.2 is invisible, the
+    // guard is false, and the cap in the frontend tree is offered to `--apply`.
+    const workspace = capWorkspace('js-yaml', '<4');
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      const withOverrides = yaml.includes('overrides:');
+      fake.seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
+      fake.seed(
+        'frontend/pnpm-lock.yaml',
+        lockOf(withOverrides ? 'js-yaml@3.15.2' : 'js-yaml@4.3.2'),
+      );
+      return { ok: true };
+    })
+      .seed('pnpm-workspace.yaml', workspace)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'))
+      .seed('frontend/pnpm-lock.yaml', lockOf('js-yaml@3.15.2'));
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'held down, not held up — with the override js-yaml resolves 3.15.2, 4.3.2; without it, ' +
+        '4.3.2. An override that LOWERS what a name resolves to is a cap or hold-down, not a ' +
+        'floor, so it is neither unused nor stale; retire it by the condition in its comment',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 1 — `--apply` leaves the cap and its RETIRE comment byte for byte', () => {
+    const workspace = capWorkspace('js-yaml', '<4');
+    const io = capIo(workspace, lockOf('js-yaml@3.15.2'), lockOf('js-yaml@4.3.2'));
+    runCheck(ROOT, { apply: true, skipRegistry: true }, io);
+
+    expect(io.read('pnpm-workspace.yaml')).toBe(workspace);
+  });
+});
+
+describe('gco-devkit#488 — the cells the guard deliberately leaves alone', () => {
+  it('row 4 — an override equal to the natural resolution stays STALE and removable', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('STALE');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'without the override js-yaml resolves 4.3.2, all >= 4.3.2 — it suppresses nothing',
+    );
+    expect(outcome.report.removable.overrides).toEqual(['js-yaml']);
+  });
+
+  it('row 5 — a name absent from both lockfiles stays NOT USED and removable', () => {
+    const io = capIo(
+      capWorkspace('minimist', '1.2.8'),
+      lockOf('js-yaml@4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('minimist')?.verdict).toBe('NOT USED');
+    expect(byKey.get('minimist')?.detail).toBe(
+      'no dependency resolves minimist — the override reaches nothing',
+    );
+    expect(outcome.report.removable.overrides).toEqual(['minimist']);
+  });
+
+  it('row 12b — a NON-BINDING cap (`<5` over a tree at 4.3.2) stays STALE and removable', () => {
+    // Recorded choice, not an oversight: the two lockfiles agree, so this tool
+    // has no evidence the cap is holding anything down. Exact per-key grading
+    // is galanov-and-co/gco-devkit#490.
+    const io = capIo(
+      capWorkspace('js-yaml', '<5'),
+      lockOf('js-yaml@4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('STALE');
+    expect(outcome.report.removable.overrides).toEqual(['js-yaml']);
+  });
+
+  it('row 3 — a floor override with something below the floor stays NEEDED', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '4.3.2'),
+      lockOf('js-yaml@4.3.2'),
+      lockOf('js-yaml@3.15.2'),
+    );
+    const { byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('NEEDED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'without the override js-yaml resolves 3.15.2 < 4.3.2 (all: 3.15.2)',
+    );
+  });
+});
+
+describe('gco-devkit#488 — the two lockfiles disagree about whether the name is there', () => {
+  it('row 6 — resolved WITH the overrides and nowhere without them is not "unused"', () => {
+    const io = capIo(capWorkspace('js-yaml', '4.3.2'), lockOf('js-yaml@4.3.2'), lockOf('other@1.0.0'));
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'with the override js-yaml resolves 4.3.2, and without it nothing resolves js-yaml at ' +
+        'all — the two lockfiles disagree about whether the name is in the tree, so it cannot ' +
+        'be called unused',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 7 — resolved without the overrides and nowhere with them names no cause it has not shown', () => {
+    const io = capIo(capWorkspace('js-yaml', '4.3.2'), lockOf('other@1.0.0'), lockOf('js-yaml@4.3.2'));
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'with the overrides in place nothing resolves js-yaml, and without them js-yaml resolves ' +
+        '4.3.2 — the two lockfiles disagree about whether the name is in the tree, so neither ' +
+        'removable verdict is available (see the README on cross-override masking)',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('attributes the disagreement to nothing — the evidence names no culprit', () => {
+    // The detail holds two whole-tree resolutions and no attribution, so it
+    // must not say which override moved the name. Asserted directly, because
+    // the sentence it used to carry read as established fact.
+    const io = capIo(capWorkspace('js-yaml', '4.3.2'), lockOf('other@1.0.0'), lockOf('js-yaml@4.3.2'));
+    const { byKey } = entriesOf(io);
+    const detail = byKey.get('js-yaml')?.detail ?? '';
+
+    expect(detail).not.toContain('another override');
+    expect(detail).not.toContain('cannot remove its own name');
+  });
+
+  it('row 9 — a probe-side reference wins over the guard, and the guard never masks it', () => {
+    // Both withholdings apply here: the probe resolves js-yaml to a git tarball
+    // AND the baseline resolves it lower than the probe does. The `gradeable`
+    // limb runs first, so the reader is told about the reference — the thing
+    // that stopped the removable arms being asked at all.
+    //
+    // This is the mutant `if (gradeable && withheld !== null` →
+    // `if (withheld !== null`: without `gradeable` the guard answers first and
+    // the reference disappears from the report.
+    const io = capIo(
+      capWorkspace('js-yaml', '4.3.2'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2', 'js-yaml@https://codeload.github.com/nodeca/js-yaml/tar.gz/refs'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'undecidable from the lockfile — js-yaml resolves to a reference the lockfile records no ' +
+        'version for (https://codeload.github.com/nodeca/js-yaml/tar.gz/refs), alongside 4.3.2, ' +
+        'so there is nothing to compare against the floor and an override redirecting it would ' +
+        'be live; neither vouched for nor offered for removal',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+
+  it('row 8 — a baseline reference with no version withholds both removable arms', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '4.3.2'),
+      lockOf('js-yaml@file:vendor/js-yaml'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('js-yaml')?.detail).toBe(
+      'with the override js-yaml resolves to a reference the lockfile records no version for ' +
+        '(file:vendor/js-yaml), so there is nothing to compare against the 4.3.2 the ' +
+        'override-free tree resolves; neither vouched for nor offered for removal',
+    );
+    expect(outcome.report.removable.overrides).toEqual([]);
+  });
+});
+
+describe('gco-devkit#488 — the baseline resolution fails closed', () => {
+  it('row 14 — a baseline resolution that fails exits 2 and says it was the overridden tree', () => {
+    const io = new FakeIo(ROOT, (yaml) =>
+      yaml.includes('overrides:')
+        ? { ok: false, stderr: 'ERR_PNPM_NO_MATCHING_VERSION  No matching version found' }
+        : { ok: true },
+    )
+      .seed('pnpm-workspace.yaml', capWorkspace('js-yaml', '4.3.2'))
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
+    const outcome = runCheck(ROOT, OPTIONS, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors).toEqual([
+      'failed to re-resolve with the overrides in place:\n' +
+        'ERR_PNPM_NO_MATCHING_VERSION  No matching version found',
+    ]);
+  });
+
+  it('row 15 — a baseline resolution leaving no lockfile exits 2 rather than grading', () => {
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
+      return { ok: true };
+    })
+      .seed('pnpm-workspace.yaml', capWorkspace('js-yaml', '4.3.2'))
+      .seed('package.json', '{"name":"app"}');
+    const outcome = runCheck(ROOT, OPTIONS, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors).toEqual([
+      're-resolving with the overrides in place produced no pnpm lockfile — there is no ' +
+        'evidence of what the overrides currently hold, and an override must never be graded ' +
+        'as a floor without it',
+    ]);
+  });
+
+  it('the tree is restored and no backup is left behind when the baseline fails', () => {
+    const workspace = capWorkspace('js-yaml', '4.3.2');
+    const io = new FakeIo(ROOT, (yaml) =>
+      yaml.includes('overrides:') ? { ok: false, stderr: 'boom' } : { ok: true },
+    )
+      .seed('pnpm-workspace.yaml', workspace)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
+    runCheck(ROOT, OPTIONS, io);
+
+    expect(io.read('pnpm-workspace.yaml')).toBe(workspace);
+    expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+  });
+});
+
+describe('gco-devkit#488 — the exit contract for a run whose only entry is a guarded cap', () => {
+  it('exits 2, not 0: nothing was judged and a source was skipped rather than empty', () => {
+    const io = capIo(
+      capWorkspace('js-yaml', '<4'),
+      lockOf('js-yaml@3.15.2'),
+      lockOf('js-yaml@4.3.2'),
+    );
+    const outcome = runCheck(ROOT, OPTIONS, io);
+
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors).toHaveLength(1);
+    expect(outcome.report.errors[0]).toContain('nothing was checked');
+  });
+
+  it('row 2c — one decided sibling keeps the section checked and the run at exit 1', () => {
+    const workspace = [
+      'packages:',
+      "  - 'app'",
+      'overrides:',
+      "  'js-yaml': '<4'",
+      "  'minimist': '1.2.8'",
+      '',
+    ].join('\n');
+    const io = capIo(workspace, lockOf('js-yaml@3.15.2'), lockOf('js-yaml@4.3.2'));
+    const { outcome, byKey } = entriesOf(io);
+
+    expect(byKey.get('js-yaml')?.verdict).toBe('SKIPPED');
+    expect(byKey.get('minimist')?.verdict).toBe('NOT USED');
+    expect(outcome.report.removable.overrides).toEqual(['minimist']);
+    expect(outcome.exitCode).toBe(1);
   });
 });

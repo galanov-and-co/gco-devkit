@@ -25,7 +25,7 @@
  */
 
 import { join, relative } from 'node:path';
-import { gte, satisfies } from 'semver';
+import { gte, lt, satisfies } from 'semver';
 import { extractResolutions } from './lockfile.js';
 import { extractCaps, judgeCap, RenovateConfigError } from './renovate.js';
 import { armRollback, disarmRollback } from './rollback.js';
@@ -282,6 +282,36 @@ function checkOverrides(
     return { title, checked: false, note: 'every entry has a non-semver specifier', entries: results };
   }
 
+  // Baseline: what the tree resolves WITH the overrides in place. Without it
+  // the only quantity the verdicts have is the override-free resolution, which
+  // makes every override read as a FLOOR — and a cap or hold-down is then
+  // graded STALE at exactly the moment it is doing its job (gco-devkit#488).
+  //
+  // Resolved rather than read off the lockfile already on disk: that file is
+  // evidence only if it is CURRENT. A cap written into pnpm-workspace.yaml
+  // without a lockfile refresh would read high, the guard below would be false,
+  // and `--apply` would delete the cap in the very tree where someone had just
+  // written it.
+  const baselineOutcome = io.resolve(root);
+  if (!baselineOutcome.ok) {
+    throw new FailClosed(
+      `failed to re-resolve with the overrides in place:\n${baselineOutcome.stderr}`,
+    );
+  }
+  const baselinePresent = lockCandidates.filter((f) => io.exists(f));
+  if (baselinePresent.length === 0) {
+    throw new FailClosed(
+      're-resolving with the overrides in place produced no pnpm lockfile — there is no ' +
+        'evidence of what the overrides currently hold, and an override must never be graded ' +
+        'as a floor without it',
+    );
+  }
+  // READ NOW, not after the probe: the probe re-resolves into the SAME paths,
+  // so a read deferred past it returns the probe's content, `baseline` and
+  // `probe` become the same file, the guard below is false for every entry, and
+  // the defect is back with a test suite that still passes.
+  const baselineContents = baselinePresent.map((f) => io.readFile(f));
+
   // Probe: re-resolve with the overrides gone, then read what the graph picks.
   const probe = parseWorkspaceFile(workspaceText);
   stripOverrides(probe.doc);
@@ -304,17 +334,12 @@ function checkOverrides(
 
   for (const { key, specifier, minVersion, selector } of judgeable) {
     const packageName = selector.name;
-    const resolved = new Set<string>();
-    const referenced = new Set<string>();
-    for (const content of lockContents) {
-      const found = extractResolutions(content, packageName);
-      for (const v of found.versions) resolved.add(v);
-      for (const r of found.references) referenced.add(r);
-    }
-    const versions = [...resolved].sort();
-    const references = [...referenced].sort();
+    const { versions, references } = collect(lockContents, packageName);
     const below = versions.filter((v) => !gte(v, minVersion));
     const listed = versions.join(', ') || 'none';
+
+    const baseline = collect(baselineContents, packageName);
+    const withheld = withholdRemovable(packageName, baseline, versions, listed);
 
     // The two verdicts below do not depend on which edges the key reaches, so
     // they hold for every selector kind:
@@ -336,6 +361,14 @@ function checkOverrides(
     // below the floor proves the override fires, whatever else the name also
     // resolves to.
     const gradeable = references.length === 0;
+
+    // The two removable arms are the only ones the baseline gates. NEEDED is
+    // not: a version inside the key range and below the floor proves the
+    // override is holding something up whatever else the baseline shows.
+    if (gradeable && withheld !== null && (versions.length === 0 || below.length === 0)) {
+      results.push({ key, specifier, verdict: 'SKIPPED', detail: withheld });
+      continue;
+    }
 
     if (gradeable && versions.length === 0) {
       results.push({
@@ -438,6 +471,80 @@ function checkOverrides(
     note: decided ? undefined : 'no entry could be decided from the lockfile',
     entries: results,
   };
+}
+
+/** Everything `packageName` resolves to across several lockfiles, sorted. */
+function collect(contents: string[], packageName: string): { versions: string[]; references: string[] } {
+  const versions = new Set<string>();
+  const references = new Set<string>();
+  for (const content of contents) {
+    const found = extractResolutions(content, packageName);
+    for (const v of found.versions) versions.add(v);
+    for (const r of found.references) references.add(r);
+  }
+  return { versions: [...versions].sort(), references: [...references].sort() };
+}
+
+/**
+ * Why the two removable verdicts must be withheld for this name, or `null` when
+ * nothing withholds them.
+ *
+ * `baseline` is the tree WITH the overrides; `versions` is what the
+ * override-free probe resolved. The arms below are the ways those two can
+ * disagree, and every one of them means the floor comparison is answering a
+ * question the evidence does not pose.
+ */
+function withholdRemovable(
+  packageName: string,
+  baseline: { versions: string[]; references: string[] },
+  versions: string[],
+  listed: string,
+): string | null {
+  const baseListed = baseline.versions.join(', ') || 'none';
+
+  if (baseline.references.length > 0) {
+    return (
+      `with the override ${packageName} resolves to a reference the lockfile records no version ` +
+      `for (${baseline.references.join(', ')}), so there is nothing to compare against the ` +
+      `${listed} the override-free tree resolves; neither vouched for nor offered for removal`
+    );
+  }
+
+  // The guard itself. `some` over BOTH sets, not a comparison of maxima: an
+  // override that caps one edge while another edge of the same name resolves
+  // high is still a live cap, and `every` — or `max(baseline) < max(probe)` —
+  // reads it as a floor and hands it to `--apply`.
+  if (baseline.versions.some((b) => versions.some((p) => lt(b, p)))) {
+    return (
+      `held down, not held up — with the override ${packageName} resolves ${baseListed}; ` +
+      `without it, ${listed}. An override that LOWERS what a name resolves to is a cap or ` +
+      'hold-down, not a floor, so it is neither unused nor stale; retire it by the condition ' +
+      'in its comment'
+    );
+  }
+
+  if (baseline.versions.length > 0 && versions.length === 0) {
+    return (
+      `with the override ${packageName} resolves ${baseListed}, and without it nothing resolves ` +
+      `${packageName} at all — the two lockfiles disagree about whether the name is in the ` +
+      'tree, so it cannot be called unused'
+    );
+  }
+
+  if (baseline.versions.length === 0 && versions.length > 0) {
+    // States the observation and NO cause. Which override moved the name is not
+    // something this function can see — it holds two whole-tree resolutions and
+    // no attribution — so the detail points the reader at the README's
+    // cross-override masking section instead of naming a culprit.
+    return (
+      `with the overrides in place nothing resolves ${packageName}, and without them ` +
+      `${packageName} resolves ${listed} — the two lockfiles disagree about whether the name ` +
+      'is in the tree, so neither removable verdict is available (see the README on ' +
+      'cross-override masking)'
+    );
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
