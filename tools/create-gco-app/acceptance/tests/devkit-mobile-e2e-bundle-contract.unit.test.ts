@@ -539,6 +539,20 @@ describe('the API base URL check, executed as GitHub runs it', () => {
     expect(commandLines(run.stdout, 'error')).toEqual([MISSING]);
   });
 
+  it('row 4 — a near-miss host is not the value: the dots match only dots', async () => {
+    // Every accepted value carries dots. Read as a regular expression, each would match any
+    // byte, so a bundle holding a host one character off would pass. The check is literal.
+    const nearMiss = VALUE.replace('staging.example', 'stagingXexample');
+    expect(nearMiss).not.toBe(VALUE);
+    const apk = await apkWith(Buffer.concat([Buffer.from(`var a="${nearMiss}";\n`), TRAILING]));
+    const run = await runStep(stepNamed(API_URL_CHECK_STEP), {
+      APK_PATH: apk,
+      EXPO_PUBLIC_API_BASE_URL: VALUE,
+    });
+    expect(run.status).toBe(1);
+    expect(commandLines(run.stdout, 'error')).toEqual([MISSING]);
+  });
+
   it('the fixture is shaped to break a pipe into grep -q, so row 3 means something', async () => {
     // Non-vacuity control: the form this step must never take reports "not found" on this
     // very fixture. If the fixture shrank below a pipe buffer, this would go green-for-the-
