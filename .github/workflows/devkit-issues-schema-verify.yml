@@ -28,7 +28,10 @@
 # Delivered by `secrets: inherit`: every job in the callee runs on a GitHub-hosted runner
 # and the callee consumes secrets, which is the one case
 # `portfolio/rules/secrets.md` §4 reserves inherit for — and, in that case, forbids an
-# explicit map. `devkit-release.yml` delivers to `gco-publish-npm.yml` the same way.
+# explicit map. Contrast `devkit-release.yml`'s calls into `gco-publish-npm.yml` /
+# `gco-publish-docker.yml`: those reusables declare no `secrets:` block at all, so
+# `secrets: inherit` there was removed (galanov-and-co/gco-devkit#346) — this caller's use
+# of `inherit` is the compliant case, not an instance of the same pattern.
 
 name: Issues Schema Verify
 

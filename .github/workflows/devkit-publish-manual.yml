@@ -39,4 +39,3 @@ jobs:
     uses: ./.github/workflows/gco-publish-npm.yml
     with:
       path: ${{ inputs.path }}
-    secrets: inherit
