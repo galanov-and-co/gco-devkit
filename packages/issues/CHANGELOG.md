@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.2](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.1...issues-v3.1.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **issues:** verify board Status against issue state and declare project workflows ([#520](https://github.com/galanov-and-co/gco-devkit/issues/520)) ([a2e00c7](https://github.com/galanov-and-co/gco-devkit/commit/a2e00c7a6a90d9fe8c3754978bdd3118a354d876))
+
 ## [3.1.1](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.0...issues-v3.1.1) (2026-09-18)
 
 
