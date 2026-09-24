@@ -6,8 +6,11 @@
 #
 # The actual scan is delegated to the project's `scan:osv` script (a Docker-pinned
 # wrapper carrying the allowlist — the single source of truth, byte-identical
-# CI <-> local). This workflow keeps only presentation concerns: capturing the scan
-# output into the GitHub Job Summary.
+# CI <-> local). This workflow adds presentation, gating, and one check of its own: after
+# the scan it runs the `ledger-firing` composite action on the scan's log, which fails
+# when an `osv-scanner.toml` [[PackageOverrides]] entry fired no line. That check needs no
+# registry token and installs no project dependency
+# (portfolio/rules/devops/security-scanning.md §2).
 #
 # `scan:osv` exits non-zero when EITHER class of finding is present, and the exit code
 # does not distinguish them — which is why the summary below points at the output
@@ -23,6 +26,11 @@ on:
         required: false
         type: string
         default: 'osv-scanner.toml'
+      override-region:
+        description: 'Which osv-scanner.toml region must fire (check-override-firing --region): `all` for a hand-maintained ledger, `hand-authored` for a generated one'
+        required: false
+        type: string
+        default: 'all'
 
 permissions:
   contents: read
@@ -91,6 +99,24 @@ jobs:
           # is pure `docker run` and needs no dependencies.
           pnpm --config.verify-deps-before-run=false scan:osv 2>&1 | tee osv-scan.log
 
+      # LEDGER FIRING. An `osv-scanner.toml` override that fires no line suppresses nothing
+      # and reads as live policy forever (portfolio/rules/devops/licenses.md §6). The check
+      # runs on the scan's own log whenever the scan RAN — `failure` included, so a scan that
+      # is red on vulnerabilities still has its ledger proven. A skipped or cancelled scan
+      # left no log to check, and `Gate on scan result` already fails that job.
+      #
+      # `continue-on-error` so the Job Summary is still written; `Gate on ledger firing`
+      # re-asserts the outcome. The action needs no registry token and installs no
+      # project dependency (portfolio/rules/devops/security-scanning.md §2).
+      - name: Check ledger overrides fire
+        id: ledger
+        if: steps.scan.outcome == 'success' || steps.scan.outcome == 'failure'
+        continue-on-error: true
+        uses: galanov-and-co/gco-devkit/.github/actions/ledger-firing@v1
+        with:
+          log: osv-scan.log
+          region: ${{ inputs.override-region }}
+
       - name: Create Job Summary
         if: always()
         env:
@@ -128,6 +154,41 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Add the ledger check to the Job Summary
+        if: always()
+        env:
+          # Through the environment for the same reason as the scan's summary step:
+          # `devkit-osv-ledger-firing.unit.test.ts` executes this body verbatim.
+          LEDGER_OUTCOME: ${{ steps.ledger.outcome }}
+        run: |
+          {
+            echo ""
+            echo "## Licence ledger — every override fired"
+            echo ""
+            case "$LEDGER_OUTCOME" in
+              success)
+                echo "Every checked [[PackageOverrides]] entry fired its line, or the checked region is empty (the step log carries a notice)."
+                ;;
+              failure)
+                echo "The ledger check failed: an override fired nothing, the ledger is malformed, or the check could not run. The tool's output is below."
+                ;;
+              skipped)
+                echo "The ledger check did not run, because the scan did not run. Nothing below was measured."
+                ;;
+              *)
+                echo "The ledger check outcome was not recognised: '$LEDGER_OUTCOME'. The ledger result is unknown."
+                ;;
+            esac
+            echo ""
+            echo '```'
+            if [ -f "${RUNNER_TEMP}/gco-ledger-firing/result.log" ]; then
+              cat "${RUNNER_TEMP}/gco-ledger-firing/result.log"
+            else
+              echo "The check produced no output."
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Gate on scan result
         if: always()
         env:
@@ -155,6 +216,33 @@ jobs:
               ;;
             *)
               echo "::error::OSV scan step outcome was not recognised: '$SCAN_OUTCOME'. The scan result is unknown, so this gate fails closed."
+              exit 1
+              ;;
+          esac
+
+      - name: Gate on ledger firing
+        if: always()
+        env:
+          LEDGER_OUTCOME: ${{ steps.ledger.outcome }}
+        run: |
+          # A separate gate from the scan's, so a job that fails names each cause on its own.
+          # `skipped` passes: the check is skipped when the scan did not run, which
+          # `Gate on scan result` fails with the reason, or when the job was cancelled before
+          # the step, which leaves the job `cancelled`.
+          case "$LEDGER_OUTCOME" in
+            success)
+              echo "Ledger check passed."
+              ;;
+            failure)
+              echo "::error::Licence ledger check failed: an osv-scanner.toml [[PackageOverrides]] entry fired no line, or the check could not run. See the Job Summary for the tool's report."
+              echo "Correct the entry's name or delete it; never narrow override-region to make the check pass."
+              exit 1
+              ;;
+            skipped)
+              echo "Ledger check did not run because the scan did not run; Gate on scan result fails this job."
+              ;;
+            *)
+              echo "::error::Ledger check outcome was not recognised: '$LEDGER_OUTCOME'. The ledger result is unknown, so this gate fails closed."
               exit 1
               ;;
           esac

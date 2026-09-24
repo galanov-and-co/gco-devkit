@@ -23,6 +23,12 @@
  *                             VULNERABILITY half stays positive+no-op only —
  *                             it is bound to the live CVE DB, so any pinned
  *                             negative fixture decays (§6.3).
+ *                             The LEDGER half runs the `ledger-firing` action's
+ *                             own bodies on the scan's log, with the region the
+ *                             scaffold's rendered workflow passes: a fresh
+ *                             ledger passes with its notice, and `all` would
+ *                             fail it. Negative: a stale hand-authored entry,
+ *                             asserted at EXIT 1 with the whole report.
  *  - `scan:secrets:history` — scans the committed graph; >0 commits scanned.
  *                             Negative: a randomised `ghp_` credential COMMITTED
  *                             into the scaffold's history.
@@ -46,9 +52,10 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import {
   countGitleaksCommitsScanned,
   countSemgrepScanned,
@@ -67,6 +74,7 @@ import {
   withoutCommandEcho,
   type GeneratedScaffold,
 } from '../harness/index.js';
+import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
 
 const gate = requireTier(Tier.T3);
 
@@ -85,8 +93,38 @@ function goEnv(): Record<string, string> {
   }
 }
 
+/**
+ * The `override-region` the scaffold's RENDERED osv-scan caller passes to the reusable —
+ * read from the generated file, so the region under test is the one the project ships.
+ */
+async function renderedOverrideRegion(projectDir: string): Promise<unknown> {
+  const caller = parseYaml(
+    await readFile(path.join(projectDir, '.github/workflows/osv-scan.yml'), 'utf8'),
+  ) as { jobs?: Record<string, { with?: Record<string, unknown> }> };
+  return caller.jobs?.['osv-scan']?.with?.['override-region'];
+}
+
+/** The tool's line for an empty checked region, byte for byte. */
+const LEDGER_VACUOUS_HAND_AUTHORED =
+  'No entries in region(s) hand-authored — nothing was checked. A vacuous pass is not a pass.\n';
+/** The action's notice for that line, byte for byte. */
+const LEDGER_NOTICE_HAND_AUTHORED =
+  '::notice title=Ledger firing::region(s) hand-authored of osv-scanner.toml hold no ' +
+  '[[PackageOverrides]] entry, so there was nothing to check. The first entry added there ' +
+  'is checked by the run that adds it.\n';
+/** A package no scaffold installs, so an override naming it can fire no line. */
+const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
+
 describe('T3 — root checks (full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
+  // Installed on first use, not in `beforeAll`: `npm ci` reaches the registry, and only
+  // the two scan:osv rows need it.
+  let ledger: Promise<LedgerFiring> | undefined;
+  const ledgerFiring = (): Promise<LedgerFiring> => (ledger ??= prepareLedgerFiring());
+
+  afterAll(async () => {
+    if (ledger !== undefined) await (await ledger.catch(() => undefined))?.dispose();
+  });
 
   beforeAll(async () => {
     if (gate.skip) return;
@@ -433,8 +471,92 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
           `below cannot attribute anything to its mutation. ` +
           `${describeLicenseOutcome(result)}`,
       ).not.toContain(mutations.COPYLEFT_PROBE.name);
+
+      // LEDGER HALF (gco-devkit#237). CI runs the `ledger-firing` action on this scan's
+      // log with the region the project's own caller passes, so both come from here: the
+      // region from the RENDERED workflow, the log from this run, written outside the
+      // scaffold. The action's `run:` bodies execute verbatim (`harness/ledger-firing.ts`).
+      const region = await renderedOverrideRegion(scaffold.projectDir);
+      expect(region, 'the rendered osv-scan caller must pass a generated ledger\'s region').toBe(
+        'hand-authored',
+      );
+      const firing = await ledgerFiring();
+      const log = await firing.writeLog(result.output);
+
+      // A fresh scaffold's hand-authored region is empty by design, so the check passes
+      // with its notice. Pinned whole: the vacuous line on stderr is the tool's proof that
+      // it parsed THIS ledger's markers and found the region empty.
+      expect(await firing.check({ cwd: scaffold.projectDir, log, region: 'hand-authored' })).toEqual({
+        code: 0,
+        stdout: LEDGER_NOTICE_HAND_AUTHORED,
+        stderr: LEDGER_VACUOUS_HAND_AUTHORED,
+      });
+
+      // Why the template must not pass `all`: the scaffolder emits the baseline half
+      // whatever the project installs, so `all` fails a correct fresh ledger on baseline
+      // entries alone (licenses.md §6). Also the no-op proof for the log: the tool read
+      // fired lines from it, and some baseline entries matched one.
+      const all = await firing.check({ cwd: scaffold.projectDir, log, region: 'all' });
+      const counts =
+        /^Checked (\d+) override\(s\) in region\(s\) baseline, hand-authored against (\d+) fired line\(s\); \d+ generated first-party exempt \(over-emitted by design\)\.\n$/.exec(
+          all.stdout,
+        );
+      expect({ code: all.code, stdout: counts !== null }, all.stdout + all.stderr).toEqual({
+        code: 1,
+        stdout: true,
+      });
+      expect(Number(counts?.[2]), 'the scan log fired no override line at all').toBeGreaterThan(0);
+      // Measured on this scenario (2026-09-24): `ffmpeg-static` is the one baseline entry
+      // `full-multi-stack` does not install. A template change that adds or drops a
+      // baseline entry, or a scenario change that installs it, moves this line.
+      expect(all.stderr).toBe(
+        '\n1 override(s) fired nothing:\n\n' +
+          '  ffmpeg-static [baseline] — no matching line; misspelled or no longer in the graph\n' +
+          '\nAn override that suppresses nothing is stale policy. Correct the name or delete the entry.\n',
+      );
     },
     14 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'scan:osv ledger — FAILS on a hand-authored override that fires no line [Phase 3]',
+    async () => {
+      const region = await renderedOverrideRegion(scaffold.projectDir);
+      expect(region).toBe('hand-authored');
+      const firing = await ledgerFiring();
+      const { scan, run } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          // Below the END marker: the hand-authored region, the one this region checks.
+          await appendFile(
+            path.join(copy, 'osv-scanner.toml'),
+            `\n[[PackageOverrides]]\nname = "${LEDGER_STALE_PROBE}"\nlicense.ignore = true\n` +
+              `reason = "T3 probe: names a package no scaffold installs, so it fires no line."\n`,
+          );
+          const scan = await runCommand('pnpm', ['run', 'scan:osv'], {
+            cwd: copy,
+            timeout: 10 * 60_000,
+          });
+          const log = await firing.writeLog(scan.output);
+          return { scan, run: await firing.check({ cwd: copy, log, region: 'hand-authored' }) };
+        },
+        // As the licence negative: osv-scanner reads lockfiles and never `node_modules`.
+        { label: 'ledger-firing-neg', excludeNodeModules: true },
+      );
+      // The scan must have RUN, or a log with no fired lines would fail any entry.
+      expect(licenseResolutionRan(scan), describeLicenseOutcome(scan)).toBe(true);
+      expect(run.stdout).toMatch(
+        /^Checked 1 override\(s\) in region\(s\) hand-authored against [1-9]\d* fired line\(s\); \d+ generated first-party exempt \(over-emitted by design\), [1-9]\d* baseline NOT CHECKED \(pass --region baseline to include\)\.\n$/,
+      );
+      expect({ code: run.code, stderr: run.stderr }).toEqual({
+        code: 1,
+        stderr:
+          '\n1 override(s) fired nothing:\n\n' +
+          `  ${LEDGER_STALE_PROBE} [hand-authored] — no matching line; misspelled or no longer in the graph\n` +
+          '\nAn override that suppresses nothing is stale policy. Correct the name or delete the entry.\n',
+      });
+    },
+    20 * 60_000,
   );
 
   // ── scan:secrets:history ────────────────────────────────────────────────

@@ -28,3 +28,7 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-osv-scan.yml@v1
     with:
       config-path: osv-scanner.toml
+      # A generated ledger: its baseline half is emitted whole whatever this project
+      # installs, so only the hand-authored region is checked for firing. While that
+      # region is empty the check passes with a notice.
+      override-region: hand-authored
