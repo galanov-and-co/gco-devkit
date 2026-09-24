@@ -566,6 +566,21 @@ export function withoutCommandEcho(output: string): string {
     .join('\n');
 }
 
+/**
+ * At most `max` characters of `output`: its head and its tail, with the count
+ * of characters dropped between them.
+ *
+ * A tail alone loses the start of a run, which is where a Playwright
+ * `webServer` prints why it exited (gco-devkit#311).
+ */
+export function headAndTail(output: string, max: number): string {
+  if (output.length <= max) return output;
+  const head = Math.floor(max / 2);
+  const tail = max - head;
+  const elided = output.length - max;
+  return `${output.slice(0, head)}\n… ${elided} characters elided …\n${output.slice(-tail)}`;
+}
+
 // ─── §6.4 no-op proof: scan:secrets:history ──────────────────────────────────
 
 /**

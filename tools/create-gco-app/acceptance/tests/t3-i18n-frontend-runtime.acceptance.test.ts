@@ -28,9 +28,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   bootWorker,
   cleanupDir,
+  freeLoopbackPort,
   frontendDir,
   generateViaCreate,
   getScenario,
+  headAndTail,
   mutations,
   requireTier,
   runCommand,
@@ -84,7 +86,9 @@ async function runOrThrow(
 ): Promise<string> {
   const result = await runCommand(command, args, { cwd, timeout: 12 * 60_000 });
   if (result.exitCode !== 0) {
-    throw new Error(`${label} failed:\n${result.output.slice(-3000)}`);
+    // Head and tail: a Playwright `webServer` that exits prints why at the
+    // start of the run, which a tail alone cuts off (gco-devkit#311).
+    throw new Error(`${label} failed:\n${headAndTail(result.output, 6000)}`);
   }
   return result.stdout;
 }
@@ -283,6 +287,10 @@ async function assertSecondLocaleHydrates(
   for (const frontend of FRONTENDS) {
     const cwd = frontendPath(scaffold, frontend);
     const probeDir = path.join(cwd, ".t3-i18n-hydration");
+    // A port free now, not a fixed one: a fixed port that an earlier run left
+    // held makes Astro bind the next port while Playwright waits on this one
+    // (gco-devkit#308).
+    const port = await freeLoopbackPort();
     await mkdir(probeDir, { recursive: true });
     await writeFile(
       path.join(probeDir, "locale-hydration.spec.ts"),
@@ -323,7 +331,7 @@ async function assertSecondLocaleHydrates(
       [
         "import { defineConfig } from '@playwright/test';",
         "",
-        "const port = 493" + (frontend === "main" ? "21" : "22") + ";",
+        `const port = ${port};`,
         "export default defineConfig({",
         "  testDir: '.',",
         "  timeout: 120_000,",
@@ -331,9 +339,16 @@ async function assertSecondLocaleHydrates(
         "  use: { baseURL: `http://127.0.0.1:${port}` },",
         "  webServer: {",
         "    cwd: '..',",
-        "    command: `pnpm exec astro preview --host 127.0.0.1 --port ${port}`,",
+        // `--ignore-lock` keeps `astro preview` in the foreground. Without it,
+        // Astro ≥7.2 run under a detected agent (`CLAUDECODE`, via am-i-vibing)
+        // forks a daemon and exits 0, which Playwright reports as "exited
+        // early" and which outlives the run (gco-devkit#311, #308).
+        "    command: `pnpm exec astro preview --ignore-lock --host 127.0.0.1 --port ${port}`,",
         "    url: `http://127.0.0.1:${port}/" + frontend + "/en/`,",
         "    reuseExistingServer: false,",
+        // Astro's own output, so a failed start says why.
+        "    stdout: 'pipe',",
+        "    stderr: 'pipe',",
         "    timeout: 120_000,",
         "  },",
         "});",
@@ -350,7 +365,7 @@ async function assertSecondLocaleHydrates(
         "test",
         "--config=.t3-i18n-hydration/playwright.config.ts",
       ],
-      `${frontend} second-locale hydration`,
+      `${frontend} second-locale hydration (port ${port})`,
     );
   }
 }

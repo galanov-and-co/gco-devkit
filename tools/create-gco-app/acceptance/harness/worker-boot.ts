@@ -75,8 +75,12 @@ const FAILED_TO_START = 'The Workers runtime failed to start';
  * under vitest's parallel files, and the collision reads as "the Worker failed
  * to start". The bind-then-close race is real but tiny, and losing it produces
  * a loud `EADDRINUSE` in `output` rather than a wrong verdict.
+ *
+ * `t3-i18n-frontend-runtime` uses it for `astro preview` too. Astro does not
+ * fail on a taken port: it binds the next one. There, losing the race shows up
+ * as a Playwright `webServer` timeout, with Astro's own URL in the output.
  */
-async function freeLoopbackPort(): Promise<number> {
+export async function freeLoopbackPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);

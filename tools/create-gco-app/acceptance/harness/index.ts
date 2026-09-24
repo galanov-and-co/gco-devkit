@@ -59,7 +59,12 @@ export {
 
 // Worker start-up probe — the only tier that grades an entry module's export
 // map, which no build-time gate can see (gco-devkit#197).
-export { bootWorker, type WorkerBootResult, type WorkerBootOptions } from './worker-boot.js';
+export {
+  bootWorker,
+  freeLoopbackPort,
+  type WorkerBootResult,
+  type WorkerBootOptions,
+} from './worker-boot.js';
 
 // Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
@@ -221,6 +226,7 @@ export {
   countSemgrepScanned,
   countGitleaksCommitsScanned,
   withoutCommandEcho,
+  headAndTail,
   overridesSectionVerdicts,
   countFilesRecursive,
   isDir,

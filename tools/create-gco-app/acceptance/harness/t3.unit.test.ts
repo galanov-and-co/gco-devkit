@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './exec.js';
-import { countPlaywrightTests, countSvelteCheckFiles, playwrightTestFailed } from './t3.js';
+import {
+  countPlaywrightTests,
+  countSvelteCheckFiles,
+  headAndTail,
+  playwrightTestFailed,
+} from './t3.js';
 
 function result(output: string): CommandResult {
   return {
@@ -113,5 +118,26 @@ describe('svelte-check denominator — both output shapes', () => {
 
   it('returns 0 when neither shape carries a count — the no-op signal', () => {
     expect(countSvelteCheckFiles(result('Loading svelte-check in workspace: /x\n'))).toBe(0);
+  });
+});
+
+describe('headAndTail — a failure message keeps both ends of the output', () => {
+  it('returns output within the limit unchanged', () => {
+    expect(headAndTail('short output', 100)).toBe('short output');
+  });
+
+  it('keeps the head, where a webServer names why it exited, and the tail', () => {
+    const output = `HEAD-MARKER ${'x'.repeat(10_000)} TAIL-MARKER`;
+    const kept = headAndTail(output, 1000);
+    expect(kept.startsWith('HEAD-MARKER')).toBe(true);
+    expect(kept.endsWith('TAIL-MARKER')).toBe(true);
+  });
+
+  it('names how much it dropped, and keeps no more than the limit of output', () => {
+    const output = 'a'.repeat(600) + 'b'.repeat(600);
+    const kept = headAndTail(output, 1000);
+    const match = /\n… (\d+) characters elided …\n/.exec(kept);
+    expect(match?.[1]).toBe('200');
+    expect(kept.replace(match?.[0] ?? '', '')).toBe('a'.repeat(500) + 'b'.repeat(500));
   });
 });
