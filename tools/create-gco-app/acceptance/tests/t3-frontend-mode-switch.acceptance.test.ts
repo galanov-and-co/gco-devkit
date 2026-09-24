@@ -1,0 +1,484 @@
+/**
+ * T3 — the frontend mode switch keeps the project's Worker names
+ * (gco-devkit#229).
+ *
+ * `pnpm mode:*` rewrites `wrangler.toml` from the mode template. Before it
+ * writes anything it compares the Worker names of the existing file with the
+ * ones the template would produce, and refuses a change unless
+ * `--retarget-workers` is passed. These rows run that preflight in the real
+ * tool, on `withMutatedCopy` copies of the shared `fullMultiStack` scaffold's
+ * `frontend/main` (the shared scaffold itself is never touched):
+ *
+ *  | row    | cell    | what                                                  |
+ *  |--------|---------|-------------------------------------------------------|
+ *  | fresh  | E5      | no wrangler.toml: no preflight output, and a frontend |
+ *  |        |         | without wrangler still switches (it is not loaded)    |
+ *  | (i)    | E12     | pinned names: refused whole, tree byte-identical      |
+ *  | (ii)   | E13     | the flag, after pnpm's `--`, retargets to the derived |
+ *  |        |         | names                                                 |
+ *  | (iii)  | E11/E12 | from green, a `package.json` rename is refused        |
+ *  | (iv)   | E12/E13 | an env only in the current file: refused, then moved  |
+ *  | (v)    | E11     | the keep path, with an added env in all three files   |
+ *  | (vi)   | E11     | an env only in the templates passes and is written    |
+ *  | (vii)  | E8/E9   | wrangler rejects the current file                     |
+ *  | (viii) | E10     | wrangler rejects the rendered template, flag or not,  |
+ *  |        |         | and also when it rejects the current file too        |
+ *  | (ix)   | E3/E4   | unparseable `package.json`, missing template          |
+ *  | (x)    | E6      | wrangler not installed for the frontend               |
+ *
+ * E7 (a wrangler that answers wrongly) stays at unit level
+ * (`wrangler-worker-names.unit.test.ts`, case (k)): no wrongly-answering
+ * wrangler can be installed in a copy without a test hook. The two-frontend
+ * static → SSR → static round-trip in `t3-i18n-frontend-runtime` is the E11
+ * positive on derived names.
+ *
+ * Every refusal is compared whole against stderr, with pnpm's `$ <command>`
+ * echo removed. "Byte-identical" compares every file the switch writes.
+ */
+
+import { existsSync } from 'node:fs';
+import { readFile, readlink, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  frontendDir,
+  loadSharedScaffolds,
+  requireTier,
+  runCommand,
+  Tier,
+  withMutatedCopy,
+  withoutCommandEcho,
+  type CommandResult,
+  type GeneratedScaffold,
+} from '../harness/index.js';
+
+const gate = requireTier(Tier.T3);
+
+const FRONTEND = 'main';
+const SWITCH_TIMEOUT = 10 * 60_000;
+const TEMPLATES = 'src/config/templates';
+const STATIC_TEMPLATE = `${TEMPLATES}/wrangler.static.template.toml`;
+const SSR_TEMPLATE = `${TEMPLATES}/wrangler.template.toml`;
+const PREVIEW_BLOCK = '\n[env.preview]\nname = "acme-preview"\n';
+const NAME_5_LINES = [
+  '  - Expected "name" to be of type string, alphanumeric and lowercase with dashes only but got 5.',
+];
+
+/** Every file a switch writes, relative to the frontend root. */
+const SWITCH_WRITES = [
+  'wrangler.toml',
+  'package.json',
+  'src/config/frontend-mode.ts',
+  'public/.assetsignore',
+  '../../pnpm-lock.yaml',
+];
+
+async function switchMode(cwd: string, args: string[]): Promise<CommandResult> {
+  return runCommand('pnpm', ['run', ...args], { cwd, timeout: SWITCH_TIMEOUT });
+}
+
+/** The switch run directly, for states in which `pnpm run` cannot start or would relink. */
+async function switchModeDirectly(cwd: string, mode: string): Promise<CommandResult> {
+  return runCommand('./node_modules/.bin/tsx', ['scripts/switch-frontend-mode.ts', mode], {
+    cwd,
+    timeout: SWITCH_TIMEOUT,
+  });
+}
+
+/** Every directory up the tree with a `node_modules/wrangler`: where the switch looks. */
+function wranglerReachableFrom(frontend: string): string[] {
+  const reachable: string[] = [];
+  for (let dir = frontend; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, 'node_modules', 'wrangler'))) reachable.push(dir);
+    if (dir === path.dirname(dir)) break;
+  }
+  return reachable;
+}
+
+function succeeded(result: CommandResult, what: string): void {
+  expect(result.exitCode, `${what} failed:\n${result.output.slice(-4000)}`).toBe(0);
+}
+
+/** The refusal, whole, as the switch prints it to stderr. */
+function stderrOf(result: CommandResult): string {
+  return withoutCommandEcho(result.stderr);
+}
+
+/** Each `[0/7]` line on stdout: the preflight's one-line verdict or notice head. */
+function preflightLines(result: CommandResult): string[] {
+  return result.stdout.split('\n').filter((line) => line.startsWith('[0/7]'));
+}
+
+async function snapshot(frontend: string): Promise<Record<string, string | null>> {
+  const files: Record<string, string | null> = {};
+  for (const file of SWITCH_WRITES) {
+    const full = path.join(frontend, file);
+    files[file] = existsSync(full) ? await readFile(full, 'utf-8') : null;
+  }
+  return files;
+}
+
+/**
+ * The Worker-name target a line leaves the reader in: a `[env.<env>]` header
+ * opens `<env>`, any other header a table with no Worker name (`undefined`).
+ */
+function targetAfter(line: string, current: string | undefined): string | undefined {
+  const header = /^\[(.+)\]\s*$/.exec(line);
+  if (!header) return current;
+  return /^env\.([\w-]+)$/.exec(header[1] ?? '')?.[1];
+}
+
+/** The Worker name of the top level and of each `[env.<name>]` table, in file order. */
+function namesIn(toml: string): Record<string, string> {
+  const names: Record<string, string> = {};
+  let target: string | undefined = 'top-level';
+  for (const line of toml.split('\n')) {
+    target = targetAfter(line, target);
+    const name = /^name = "(.*)"$/.exec(line);
+    if (name && target !== undefined) names[target] = name[1] ?? '';
+  }
+  return names;
+}
+
+async function wranglerNames(frontend: string): Promise<Record<string, string>> {
+  return namesIn(await readFile(path.join(frontend, 'wrangler.toml'), 'utf-8'));
+}
+
+/** Rewrites the Worker names of `wrangler.toml`; asserts every target it names was found. */
+async function pinNames(frontend: string, pins: Record<string, string>): Promise<void> {
+  const file = path.join(frontend, 'wrangler.toml');
+  let target: string | undefined = 'top-level';
+  let rewritten = 0;
+  const lines = (await readFile(file, 'utf-8')).split('\n').map((line) => {
+    target = targetAfter(line, target);
+    const pin = target === undefined ? undefined : pins[target];
+    if (pin !== undefined && /^name = ".*"$/.test(line)) {
+      rewritten += 1;
+      return `name = "${pin}"`;
+    }
+    return line;
+  });
+  expect(rewritten, 'pinNames rewrote one name per target').toBe(Object.keys(pins).length);
+  await writeFile(file, lines.join('\n'), 'utf-8');
+}
+
+async function edit(file: string, change: (text: string) => string): Promise<void> {
+  const before = await readFile(file, 'utf-8');
+  const after = change(before);
+  expect(after, `edit of ${file} changed nothing`).not.toBe(before);
+  await writeFile(file, after, 'utf-8');
+}
+
+/** The top-level `name` line of a template or `wrangler.toml` becomes `name = 5`. */
+function topLevelNameFive(text: string): string {
+  return text.replace(/^name = ".*"$/m, 'name = 5');
+}
+
+function refusal(options: {
+  changes: string[];
+  mode: 'static' | 'ssr';
+  packageName: string;
+  oldNames: string;
+}): string {
+  const template = options.mode === 'static' ? STATIC_TEMPLATE : SSR_TEMPLATE;
+  return [
+    'Mode switch refused: wrangler.toml declares Worker names this switch would change.',
+    ...options.changes,
+    `The new names come from package.json "name" ("${options.packageName}") through ${template}.`,
+    `To keep these deploy targets: write the current names into BOTH ${STATIC_TEMPLATE} and ${SSR_TEMPLATE}, then run the switch again.`,
+    `To move them: pnpm mode:${options.mode} --retarget-workers`,
+    `  The next deploy then creates the new Workers and leaves ${options.oldNames} deployed and serving their last version until you delete them in Cloudflare.`,
+    'Nothing was changed.',
+    '',
+  ].join('\n');
+}
+
+const DERIVED = { 'top-level': 'main', staging: 'main-staging', production: 'main' };
+const UNCHANGED_DERIVED =
+  '[0/7] Worker names unchanged: top-level=main, staging=main-staging, production=main';
+
+describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', () => {
+  let scaffold: GeneratedScaffold;
+
+  beforeAll(async () => {
+    if (gate.skip) return;
+    scaffold = (await loadSharedScaffolds()).fullMultiStack;
+  });
+
+  it.skipIf(gate.skip)(
+    `pinned names: refusals (i), (vii), (viii), (ix), (x) leave the tree byte-identical; the flag retargets (ii), (vii) (${gate.reason})`,
+    async () => {
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const frontend = path.join(copy, frontendDir(FRONTEND));
+          const initial = await switchMode(frontend, ['mode:static']);
+          succeeded(initial, 'initial mode:static');
+          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
+
+          // (i) E12 — names pinned and committed, as a deployed project has them.
+          await pinNames(frontend, {
+            'top-level': 'acme-web',
+            staging: 'acme-web-staging',
+            production: 'acme-web-production',
+          });
+          const pinnedWrangler = await readFile(path.join(frontend, 'wrangler.toml'), 'utf-8');
+          const pinned = await snapshot(frontend);
+          const refused = await switchMode(frontend, ['mode:ssr']);
+          expect(refused.exitCode, '(i) exit').toBe(1);
+          expect(stderrOf(refused), '(i) refusal').toBe(
+            refusal({
+              changes: [
+                '  top-level: "acme-web" -> "main"',
+                '  [env.staging]: "acme-web-staging" -> "main-staging"',
+                '  [env.production]: "acme-web-production" -> "main"',
+              ],
+              mode: 'ssr',
+              packageName: '@frontend/main',
+              oldNames: '"acme-web", "acme-web-staging", "acme-web-production"',
+            }),
+          );
+          expect(await snapshot(frontend), '(i) tree').toEqual(pinned);
+
+          // (vii) E8 — wrangler rejects the current file.
+          await edit(path.join(frontend, 'wrangler.toml'), topLevelNameFive);
+          const rejected = await snapshot(frontend);
+          const e8 = await switchMode(frontend, ['mode:ssr']);
+          expect(e8.exitCode, '(vii) E8 exit').toBe(1);
+          expect(stderrOf(e8), '(vii) E8 text').toBe(
+            [
+              'Mode switch refused: wrangler rejects the existing wrangler.toml, so its Worker names cannot be compared:',
+              '    Processing wrangler.toml configuration:',
+              ...NAME_5_LINES.map((line) => `    ${line}`),
+              'Fix the file, or pass --retarget-workers to overwrite it.',
+              'Nothing was changed.',
+              '',
+            ].join('\n'),
+          );
+          expect(await snapshot(frontend), '(vii) E8 tree').toEqual(rejected);
+          await writeFile(path.join(frontend, 'wrangler.toml'), pinnedWrangler, 'utf-8');
+
+          // (viii) E10 — the rendered template is rejected; the flag does not bypass it.
+          for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
+            await edit(path.join(frontend, template), topLevelNameFive);
+          }
+          for (const args of [['mode:ssr'], ['mode:ssr', '--retarget-workers']]) {
+            const e10 = await switchMode(frontend, args);
+            expect(e10.exitCode, `(viii) ${args.join(' ')} exit`).toBe(1);
+            expect(stderrOf(e10), `(viii) ${args.join(' ')} text`).toBe(
+              [
+                `Mode switch refused: ${SSR_TEMPLATE} renders a wrangler.toml that wrangler rejects:`,
+                `    Processing ${SSR_TEMPLATE} (rendered) configuration:`,
+                ...NAME_5_LINES.map((line) => `    ${line}`),
+                'Nothing was changed.',
+                '',
+              ].join('\n'),
+            );
+            expect(await snapshot(frontend), `(viii) ${args.join(' ')} tree`).toEqual(pinned);
+          }
+          // (viii) E10 over E9 — both files rejected: the template fault is
+          // reported first, so the flag cannot write a file wrangler rejects.
+          await edit(path.join(frontend, 'wrangler.toml'), topLevelNameFive);
+          const bothRejected = await snapshot(frontend);
+          const both = await switchMode(frontend, ['mode:ssr', '--retarget-workers']);
+          expect(both.exitCode, '(viii) both rejected exit').toBe(1);
+          expect(stderrOf(both), '(viii) both rejected text').toBe(
+            [
+              `Mode switch refused: ${SSR_TEMPLATE} renders a wrangler.toml that wrangler rejects:`,
+              `    Processing ${SSR_TEMPLATE} (rendered) configuration:`,
+              ...NAME_5_LINES.map((line) => `    ${line}`),
+              'Nothing was changed.',
+              '',
+            ].join('\n'),
+          );
+          expect(await snapshot(frontend), '(viii) both rejected tree').toEqual(bothRejected);
+          await writeFile(path.join(frontend, 'wrangler.toml'), pinnedWrangler, 'utf-8');
+          for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
+            await edit(path.join(frontend, template), (text) =>
+              text.replace(/^name = 5$/m, 'name = "{{WORKER_NAME}}"'),
+            );
+          }
+
+          // (ix) E3 — an unparseable package.json. pnpm cannot start the
+          // script on one, so the switch runs directly — and Node's own
+          // loader refuses first (ERR_INVALID_PACKAGE_CONFIG: it reads the
+          // nearest package.json for the module type), so the switch's
+          // `Mode switch failed:` handler is never reached. Its text is
+          // Node's stack, not ours; what the row owns is exit 1 and nothing
+          // written.
+          const root = await realpath(frontend);
+          const packageJson = pinned['package.json'] ?? '';
+          await writeFile(path.join(frontend, 'package.json'), '{', 'utf-8');
+          const e3 = await switchModeDirectly(frontend, 'ssr');
+          expect(e3.exitCode, '(ix) E3 exit').toBe(1);
+          expect(await snapshot(frontend), '(ix) E3 tree').toEqual({
+            ...pinned,
+            'package.json': '{',
+          });
+          await writeFile(path.join(frontend, 'package.json'), packageJson, 'utf-8');
+
+          // (ix) E4 — the mode template is missing.
+          const ssrTemplate = await readFile(path.join(frontend, SSR_TEMPLATE), 'utf-8');
+          await rm(path.join(frontend, SSR_TEMPLATE));
+          const e4 = await switchMode(frontend, ['mode:ssr']);
+          expect(e4.exitCode, '(ix) E4 exit').toBe(1);
+          expect(stderrOf(e4), '(ix) E4 text').toBe(
+            `Mode switch failed: ENOENT: no such file or directory, open '${path.join(root, SSR_TEMPLATE)}'\n`,
+          );
+          expect(await snapshot(frontend), '(ix) E4 tree').toEqual(pinned);
+          await writeFile(path.join(frontend, SSR_TEMPLATE), ssrTemplate, 'utf-8');
+
+          // (x) E6 — the frontend has no wrangler of its own. The copy carries
+          // node_modules with its links verbatim, so removing the frontend's
+          // link removes its wrangler. Run directly: `pnpm run` would relink.
+          const link = path.join(frontend, 'node_modules', 'wrangler');
+          const target = await readlink(link);
+          await unlink(link);
+          // Positive control: no `node_modules/wrangler` is left anywhere up
+          // the tree — the only place the switch looks. (`require.resolve`
+          // is no control here: this runner inherits a pnpm-shim NODE_PATH
+          // that can resolve a hoisted wrangler from anywhere.)
+          expect(
+            wranglerReachableFrom(frontend),
+            '(x) control: a wrangler is still reachable',
+          ).toEqual([]);
+          const e6 = await switchModeDirectly(frontend, 'ssr');
+          expect(e6.exitCode, '(x) E6 exit').toBe(1);
+          expect(e6.stderr, '(x) E6 text').toBe(
+            `Mode switch refused: cannot load wrangler's config reader from ${root} ("wrangler" does not resolve). Run pnpm install.\nNothing was changed.\n`,
+          );
+          expect(await snapshot(frontend), '(x) E6 tree').toEqual(pinned);
+          await symlink(target, link);
+
+          // (ii) E13 — the flag moves the pinned names to the derived ones.
+          // Written the `pnpm run x -- --flag` way: pnpm passes the `--` on.
+          const moved = await switchMode(frontend, ['mode:ssr', '--', '--retarget-workers']);
+          succeeded(moved, '(ii) mode:ssr -- --retarget-workers');
+          const notice = [
+            '[0/7] Retargeting Workers (--retarget-workers):',
+            '  top-level: "acme-web" -> "main"',
+            '  [env.staging]: "acme-web-staging" -> "main-staging"',
+            '  [env.production]: "acme-web-production" -> "main"',
+            '  "acme-web", "acme-web-staging", "acme-web-production" stay deployed and serving their last version until you delete them in Cloudflare.',
+          ];
+          const out = moved.stdout.split('\n');
+          const at = out.indexOf(notice[0] ?? '');
+          expect(out.slice(at, at + notice.length), '(ii) notice').toEqual(notice);
+          expect(await wranglerNames(frontend), '(ii) names').toEqual(DERIVED);
+
+          // (vii) E9 — with the flag, a rejected current file is overwritten.
+          await edit(path.join(frontend, 'wrangler.toml'), topLevelNameFive);
+          const e9 = await switchMode(frontend, ['mode:static', '--retarget-workers']);
+          succeeded(e9, '(vii) E9 mode:static --retarget-workers');
+          expect(preflightLines(e9), '(vii) E9 line').toEqual([
+            '[0/7] wrangler rejects the existing wrangler.toml; overwriting it (--retarget-workers).',
+          ]);
+          expect(await wranglerNames(frontend), '(vii) E9 names').toEqual(DERIVED);
+        },
+        { label: 'mode-switch-pinned' },
+      );
+    },
+    40 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    `from green: a rename (iii) and envs declared in one file (iv), (vi) or all three (v) (${gate.reason})`,
+    async () => {
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const frontend = path.join(copy, frontendDir(FRONTEND));
+          const wrangler = path.join(frontend, 'wrangler.toml');
+
+          // E5 — a fresh scaffold has no wrangler.toml: nothing to compare, and
+          // wrangler is not loaded, so a frontend without one still switches.
+          // Run directly, as in (x): `pnpm run` would relink it first.
+          expect(existsSync(wrangler), 'E5: fresh copy has no wrangler.toml').toBe(false);
+          const link = path.join(frontend, 'node_modules', 'wrangler');
+          const target = await readlink(link);
+          await unlink(link);
+          expect(
+            wranglerReachableFrom(frontend),
+            'E5 control: a wrangler is still reachable',
+          ).toEqual([]);
+          const initial = await switchModeDirectly(frontend, 'static');
+          succeeded(initial, 'E5 initial mode:static without wrangler');
+          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
+          expect(await wranglerNames(frontend), 'E5 names').toEqual(DERIVED);
+          if (!existsSync(link)) await symlink(target, link);
+
+          // (iii) green control, then the S2 rename.
+          const green = await switchMode(frontend, ['mode:ssr']);
+          succeeded(green, '(iii) green mode:ssr');
+          expect(preflightLines(green), '(iii) green line').toEqual([UNCHANGED_DERIVED]);
+          const packageJson = await readFile(path.join(frontend, 'package.json'), 'utf-8');
+          await edit(path.join(frontend, 'package.json'), (text) =>
+            text.replace('"name": "@frontend/main"', '"name": "@acme/storefront"'),
+          );
+          const renamed = await snapshot(frontend);
+          const refused = await switchMode(frontend, ['mode:static']);
+          expect(refused.exitCode, '(iii) exit').toBe(1);
+          expect(stderrOf(refused), '(iii) refusal').toBe(
+            refusal({
+              changes: [
+                '  top-level: "main" -> "storefront"',
+                '  [env.staging]: "main-staging" -> "storefront-staging"',
+                '  [env.production]: "main" -> "storefront"',
+              ],
+              mode: 'static',
+              packageName: '@acme/storefront',
+              oldNames: '"main", "main-staging"',
+            }),
+          );
+          expect(await snapshot(frontend), '(iii) tree').toEqual(renamed);
+          await writeFile(path.join(frontend, 'package.json'), packageJson, 'utf-8');
+
+          // (iv) E12 — an env only in the current file is a target the switch would drop.
+          await edit(wrangler, (text) => text + PREVIEW_BLOCK);
+          const withPreview = await snapshot(frontend);
+          const dropped = await switchMode(frontend, ['mode:ssr']);
+          expect(dropped.exitCode, '(iv) exit').toBe(1);
+          expect(stderrOf(dropped), '(iv) refusal').toBe(
+            refusal({
+              changes: ['  [env.preview]: "acme-preview" -> (none)'],
+              mode: 'ssr',
+              packageName: '@frontend/main',
+              oldNames: '"acme-preview"',
+            }),
+          );
+          expect(await snapshot(frontend), '(iv) tree').toEqual(withPreview);
+          // (iv) E13 — the flag drops it.
+          succeeded(
+            await switchMode(frontend, ['mode:ssr', '--retarget-workers']),
+            '(iv) mode:ssr --retarget-workers',
+          );
+          expect(await wranglerNames(frontend), '(iv) names').toEqual(DERIVED);
+
+          // (v) E11 — the keep path: the env in wrangler.toml and both templates.
+          for (const file of ['wrangler.toml', STATIC_TEMPLATE, SSR_TEMPLATE]) {
+            await edit(path.join(frontend, file), (text) => text + PREVIEW_BLOCK);
+          }
+          for (const mode of ['mode:ssr', 'mode:static']) {
+            const kept = await switchMode(frontend, [mode]);
+            succeeded(kept, `(v) ${mode}`);
+            expect(preflightLines(kept), `(v) ${mode} line`).toEqual([
+              `${UNCHANGED_DERIVED}, preview=acme-preview`,
+            ]);
+          }
+
+          // (vi) E11 — an env only in the templates: nothing deployed under it, so it passes.
+          await edit(wrangler, (text) => text.replace(PREVIEW_BLOCK, ''));
+          const added = await switchMode(frontend, ['mode:ssr']);
+          succeeded(added, '(vi) mode:ssr');
+          expect(preflightLines(added), '(vi) line').toEqual([UNCHANGED_DERIVED]);
+          expect(await wranglerNames(frontend), '(vi) names').toEqual({
+            ...DERIVED,
+            preview: 'acme-preview',
+          });
+        },
+        { label: 'mode-switch-green' },
+      );
+    },
+    40 * 60_000,
+  );
+});
