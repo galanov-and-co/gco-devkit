@@ -101,6 +101,7 @@ import {
   SECRET_VALUE_PATTERNS,
   SHARED_SECRETS,
   asRecord,
+  declaredSecretsOf,
   effectivePermissions,
   grantsPackagesRead,
   readsPrivatePackages,
@@ -127,12 +128,13 @@ const SCENARIO_SLUGS = [
 ] as const;
 
 /**
- * Optional secrets a fleet-routed caller must still map, keyed by caller. Row
+ * Optional secrets a caller must still deliver, keyed by caller. Row
  * (d) leg 2 requires only the secrets a callee declares `required`; these are
  * declared optional (`required: false`), yet the scaffold has a value for each,
  * so dropping the line would silently degrade the job. Data, not a scanner:
  * each row names one template caller, the files it emits, its callee and the
- * optional secrets it maps. `PACKAGES_READ_TOKEN` is not listed — (b1) owns it.
+ * optional secrets it must deliver, by an explicit line or by `secrets: inherit`.
+ * `PACKAGES_READ_TOKEN` is not listed — (b1) owns it.
  * ORCHESTRATOR ruling, pending owner confirmation (gco-devkit#558).
  */
 const PINNED_OPTIONAL_MAPPINGS: readonly {
@@ -260,9 +262,7 @@ async function readEmittedWorkflows(
         calleeDeclaresPackagesSecret: await reusableDeclaresPackagesSecret(ref),
         calleeMapsPackagesEnv: await reusableMapsPackagesEnv(ref),
         calleeMayRunSelfHosted: await reusableMayRunSelfHosted(ref),
-        calleeDeclaredSecrets: [
-          ...((await interfaceFor(ref))?.secrets?.entries() ?? []),
-        ].map(([name, spec]) => ({ name, required: spec.required })),
+        calleeDeclaredSecrets: declaredSecretsOf(await interfaceFor(ref)),
       });
     }
 
@@ -354,12 +354,32 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
   });
 
   it('no-op guard — every pinned optional mapping matches a caller job in some scenario', () => {
+    expect(
+      PINNED_OPTIONAL_MAPPINGS.length,
+      'PINNED_OPTIONAL_MAPPINGS is empty — leg 2b of (d) would be vacuous',
+    ).toBeGreaterThan(0);
     for (const pin of PINNED_OPTIONAL_MAPPINGS) {
       expect(
-        pinnedJobs(all(), pin).length,
+        pin.secrets.length,
+        `${pin.caller}: pins no secret — its row in PINNED_OPTIONAL_MAPPINGS guards nothing`,
+      ).toBeGreaterThan(0);
+      const matched = pinnedJobs(all(), pin);
+      expect(
+        matched.length,
         `no scenario emits a ${pin.caller} caller of ${pin.callee} — its pinned ` +
           'optional mapping in (d) would be vacuous',
       ).toBeGreaterThan(0);
+      // Keep the table honest against callee edits: a pinned secret must still
+      // be declared, and optional — a required one is leg 2's, not 2b's.
+      for (const { job } of matched) {
+        for (const name of pin.secrets) {
+          expect(
+            job.calleeDeclaredSecrets.find((s) => s.name === name),
+            `${pin.callee} no longer declares '${name}' as an optional secret — update ` +
+              'PINNED_OPTIONAL_MAPPINGS',
+          ).toEqual({ name, required: false });
+        }
+      }
     }
   });
 
@@ -596,7 +616,7 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       expect(
         inheritedIntoFleet,
         `${slug}: 'secrets: inherit' into a reusable whose job may run on a SELF-HOSTED ` +
-          `runner — map each secret it supplies explicitly instead ` +
+          `runner — map each secret the caller supplies explicitly instead ` +
           `(portfolio/rules/secrets.md §4, portfolio/rules/devops/cicd.md §7): ` +
           `${inheritedIntoFleet.join('; ')}`,
       ).toEqual([]);
@@ -627,10 +647,17 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
 
       // 2b. The pinned OPTIONAL secrets (PINNED_OPTIONAL_MAPPINGS): leg 2 no
       //     longer requires them, so each caller that supplies one is held to it.
+      //     `secrets: inherit` delivers every organization secret, so it counts
+      //     as delivering the pinned one; whether inherit is the RIGHT transport
+      //     for the callee's routes is legs 1 and 3's call, not this one's.
       const pinnedUnmapped = PINNED_OPTIONAL_MAPPINGS.flatMap((pin) =>
         pinnedJobs(workflows.get(slug) ?? [], pin).flatMap(({ file, job }) =>
           pin.secrets
-            .filter((n) => !(job.secrets instanceof Set && job.secrets.has(n)))
+            .filter(
+              (n) =>
+                job.secrets !== 'inherit' &&
+                !(job.secrets instanceof Set && job.secrets.has(n)),
+            )
             .map(
               (n) =>
                 `${file}#${job.jobKey} → ${job.ref}: pinned optional secret '${n}' is not mapped`,

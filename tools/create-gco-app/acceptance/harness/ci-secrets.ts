@@ -21,6 +21,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
+import type { WorkflowCallInterface } from './reusable-contract.js';
 import { jobRoutings } from './runner-class.js';
 import { isDevkitAction, resolveReusable } from './workflows.js';
 
@@ -606,6 +607,20 @@ export async function reusableConsumesSecrets(ref: string): Promise<boolean> {
 export interface DeclaredSecret {
   readonly name: string;
   readonly required: boolean;
+}
+
+/**
+ * The secrets a reusable declares, each with its `required` flag, from its
+ * parsed `on.workflow_call` interface (`extractInterface` / `interfaceFor`).
+ * An unresolved callee or one that declares no secrets gives `[]`.
+ */
+export function declaredSecretsOf(
+  iface: WorkflowCallInterface | undefined,
+): DeclaredSecret[] {
+  return [...(iface?.secrets?.entries() ?? [])].map(([name, spec]) => ({
+    name,
+    required: spec.required,
+  }));
 }
 
 /**

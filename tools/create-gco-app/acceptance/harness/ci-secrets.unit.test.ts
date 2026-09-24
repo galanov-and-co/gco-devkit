@@ -9,7 +9,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { secretsMapProblems } from './ci-secrets.js';
+import { parse as parseYaml } from 'yaml';
+import { declaredSecretsOf, secretsMapProblems } from './ci-secrets.js';
+import { extractInterface } from './reusable-contract.js';
 
 describe('secretsMapProblems', () => {
   it('(i) leaves an OPTIONAL declared secret the caller does not map unreported', () => {
@@ -55,6 +57,46 @@ describe('secretsMapProblems', () => {
         ],
         mapped: new Set(['A', 'B']),
       }),
+    ).toEqual([]);
+  });
+});
+
+describe('declaredSecretsOf', () => {
+  // The path T1 (d) takes: a callee's YAML → `extractInterface` (what
+  // `interfaceFor` runs on the file) → `declaredSecretsOf` → `secretsMapProblems`.
+  const CALLEE = `
+on:
+  workflow_call:
+    secrets:
+      REQUIRED_ONE:
+        required: true
+      OPTIONAL_ONE:
+        required: false
+      DEFAULTED_ONE:
+        description: no required key, so GitHub treats it as optional
+`;
+
+  it('carries each declared secret with its required flag from on.workflow_call.secrets', () => {
+    expect(declaredSecretsOf(extractInterface(parseYaml(CALLEE)))).toEqual([
+      { name: 'REQUIRED_ONE', required: true },
+      { name: 'OPTIONAL_ONE', required: false },
+      { name: 'DEFAULTED_ONE', required: false },
+    ]);
+  });
+
+  it('feeds the map rule: only the required secret is reported when nothing is mapped', () => {
+    expect(
+      secretsMapProblems({
+        declared: declaredSecretsOf(extractInterface(parseYaml(CALLEE))),
+        mapped: new Set(),
+      }),
+    ).toEqual(["declared secret 'REQUIRED_ONE' is not mapped"]);
+  });
+
+  it('gives no secrets for an unresolved callee or one that declares none', () => {
+    expect(declaredSecretsOf(undefined)).toEqual([]);
+    expect(
+      declaredSecretsOf(extractInterface(parseYaml('on:\n  workflow_call: {}\n'))),
     ).toEqual([]);
   });
 });
