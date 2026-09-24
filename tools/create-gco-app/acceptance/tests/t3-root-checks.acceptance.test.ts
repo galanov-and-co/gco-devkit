@@ -785,6 +785,10 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         scaffold.projectDir,
         async (copy) => {
           await replacePlaceholders(copy);
+          // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
+          // 0 is the harness's own (`relaxMaturityGate`). Put the shipped value back so
+          // the row grades the template, as the deps:maturity-gate rows above do.
+          await mutations.restoreShippedMaturityGate(copy);
           return runCommand('pnpm', ['exec', 'gco-doctor'], {
             cwd: copy,
             timeout: 4 * 60_000,
