@@ -56,9 +56,8 @@
 # trips. A baseline entry copied in for a package this repo does not install
 # would fire nothing and read as active policy forever, which is the exact
 # staleness `scripts/check-override-firing.ts` exists to catch. Verify with
-# `--region all`, never `--region hand-authored`: the hand-authored region here
-# is empty and a region with no entries is a vacuous pass, which the checker
-# rejects.
+# `--region all`, never `--region hand-authored`: `hand-authored` skips the
+# baseline half, which this hand-maintained ledger must prove.
 
 # First-party packages. These publish to a private GitHub Packages registry,
 # which deps.dev does not index, so osv-scanner resolves every one of them as

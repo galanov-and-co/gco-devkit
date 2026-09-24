@@ -9,7 +9,8 @@
 # CI <-> local). This workflow adds presentation, gating, and one check of its own: after
 # the scan it runs the `ledger-firing` composite action on the scan's log, which fails
 # when an `osv-scanner.toml` [[PackageOverrides]] entry fired no line. That check needs no
-# token and installs no project dependency (portfolio/rules/devops/security-scanning.md §2).
+# registry token and installs no project dependency
+# (portfolio/rules/devops/security-scanning.md §2).
 #
 # `scan:osv` exits non-zero when EITHER class of finding is present, and the exit code
 # does not distinguish them — which is why the summary below points at the output
@@ -105,8 +106,8 @@ jobs:
       # left no log to check, and `Gate on scan result` already fails that job.
       #
       # `continue-on-error` so the Job Summary is still written; `Gate on ledger firing`
-      # re-asserts the outcome. The action needs no token and installs no project
-      # dependency (portfolio/rules/devops/security-scanning.md §2).
+      # re-asserts the outcome. The action needs no registry token and installs no
+      # project dependency (portfolio/rules/devops/security-scanning.md §2).
       - name: Check ledger overrides fire
         id: ledger
         if: steps.scan.outcome == 'success' || steps.scan.outcome == 'failure'
@@ -225,8 +226,9 @@ jobs:
           LEDGER_OUTCOME: ${{ steps.ledger.outcome }}
         run: |
           # A separate gate from the scan's, so a job that fails names each cause on its own.
-          # `skipped` passes: the check is skipped only when the scan itself did not run, and
-          # `Gate on scan result` already fails that job with the reason.
+          # `skipped` passes: the check is skipped when the scan did not run, which
+          # `Gate on scan result` fails with the reason, or when the job was cancelled before
+          # the step, which leaves the job `cancelled`.
           case "$LEDGER_OUTCOME" in
             success)
               echo "Ledger check passed."
