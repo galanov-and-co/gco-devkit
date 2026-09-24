@@ -172,6 +172,11 @@ export function lefthookRun(
  * glob-matching staged file" behavior — `--force` would defeat it. The FIRES
  * and STAGE_FIXED checks stage a glob-MATCHING file, so the command runs
  * naturally without `--force`.
+ *
+ * The exit code does NOT say whether the command skipped. lefthook ≤2.1.12
+ * exits 0 for a skip and for a misspelt name alike; 2.1.14
+ * (evilmartians/lefthook#1512) exits 1 for both. Read a skip with
+ * {@link lefthookSkipVerdict} and the exit with {@link lefthookNoOpExitAccepted}.
  */
 export function lefthookRunCommand(
   worktree: string,
@@ -184,6 +189,83 @@ export function lefthookRunCommand(
     ['exec', 'lefthook', 'run', hook, '--command', command, '--verbose'],
     { cwd: worktree, timeout },
   );
+}
+
+/**
+ * The reasons lefthook prints when a job's `glob:` leaves it nothing to run.
+ * Which one appears depends on the job and the hook (a pre-push job reports
+ * push files), not on the lefthook version. Any other `(skip)` reason
+ * (`settings`, a `skip:` rule, a merge) is not a glob skip.
+ */
+const GLOB_SKIP_REASONS = [
+  'no files for inspection',
+  'no matching staged files',
+  'no matching push files',
+] as const;
+
+/** Whether a NO-OP-SAFE run shows the named job skipped on its glob. */
+export interface LefthookSkipVerdict {
+  readonly skipped: boolean;
+  /** The glob-skip reason lefthook printed, when it printed one for this job. */
+  readonly reason: (typeof GLOB_SKIP_REASONS)[number] | null;
+}
+
+// SGR colour sequences. lefthook colours its separators even off a TTY.
+const ANSI_SGR = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, 'g');
+
+function stripAnsi(output: string): string {
+  return output.replace(ANSI_SGR, '');
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Did lefthook skip THIS job because its glob matched nothing?
+ *
+ * The skip line is `│  <name> (skip) <reason>`. The match is anchored on both
+ * sides of the name, so a sibling whose name contains it (`main-format-extra`)
+ * does not count, and it requires one of {@link GLOB_SKIP_REASONS}. The #1512
+ * error is not evidence of a skip: a misspelt name prints it with no skip line.
+ * The skip line does not name the hook; {@link lefthookNoOpExitAccepted} does.
+ */
+export function lefthookSkipVerdict(output: string, name: string): LefthookSkipVerdict {
+  const line = new RegExp(
+    `^(?:│)?[ \\t]*${escapeRegExp(name)} \\(skip\\) (${GLOB_SKIP_REASONS.map(escapeRegExp).join('|')})[ \\t]*$`,
+    'mu',
+  ).exec(stripAnsi(output));
+  const reason = (line?.[1] ?? null) as LefthookSkipVerdict['reason'];
+  return { skipped: reason !== null, reason };
+}
+
+/**
+ * The line lefthook 2.1.14 (evilmartians/lefthook#1512) prints, and exits 1 on,
+ * when the job `--command` named only skipped.
+ */
+export function lefthook1512Line(name: string, hook: string): string {
+  return `Error: failed to run the hook: no job matching ${name} found in hook "${hook}"`;
+}
+
+/**
+ * Is a NO-OP-SAFE run's exit what a skip produces? Exit 0 (lefthook ≤2.1.12),
+ * or exit 1 whose ONLY `Error:` line is the #1512 line for this job and hook
+ * (2.1.14). Anything else — another code, a #1512 line naming another job or
+ * hook, or a second error beside it — is a failure, not a skip.
+ */
+export function lefthookNoOpExitAccepted(
+  exitCode: number,
+  output: string,
+  name: string,
+  hook: string,
+): boolean {
+  if (exitCode === 0) return true;
+  if (exitCode !== 1) return false;
+  const errors = stripAnsi(output)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('Error:'));
+  return errors.length === 1 && errors[0] === lefthook1512Line(name, hook);
 }
 
 /** `git add` specific files (relative to the worktree). */
@@ -243,6 +325,93 @@ export async function writeWorktreeFile(
   const abs = path.join(worktree, relPath);
   await mkdir(path.dirname(abs), { recursive: true });
   await writeFile(abs, content, 'utf-8');
+}
+
+/** What {@link withUnpushedCommit} built, for the callback to assert against. */
+export interface UnpushedCommitFixture {
+  /** HEAD before the fixture ran; the upstream sits here, and `finally` returns here. */
+  readonly baseline: string;
+}
+
+/**
+ * Run `probe` with the checked-out branch's upstream at the baseline and ONE
+ * unpushed commit on top of it, carrying exactly `files` — then put the repo back.
+ *
+ * A pre-push job reads the push set, not the index: `git diff HEAD @{push}`.
+ * With no upstream, lefthook falls back to every file in HEAD (`git ls-tree -r`),
+ * so a glob-filtered pre-push job RUNS whatever is staged — that is how the
+ * `api-quality` and `main-page-weight` NO-OP-SAFE rows passed with the job
+ * running (gco-devkit#557). This fixture gives the push set a known content.
+ *
+ * Built without running a hook: the bare origin FETCHES the branch from the
+ * worktree (a push would run the pre-push hook under test), and the commit is
+ * `--no-verify`, like the baseline, because pre-commit hooks are not the subject.
+ * The push set is read back before `probe` runs, and must be exactly `files`.
+ *
+ * The hazard is this commit and upstream surviving into the next row, which
+ * `resetWorktree`'s `reset --hard HEAD` would keep. So `finally` resets the
+ * branch to the baseline, drops the upstream and both refs, and throws if HEAD
+ * did not return. The reset is logged for the run's evidence.
+ */
+export async function withUnpushedCommit<T>(
+  worktree: string,
+  files: Readonly<Record<string, string>>,
+  probe: (fixture: UnpushedCommitFixture) => Promise<T>,
+): Promise<T> {
+  const baseline = (await mustSucceed(git(worktree, ['rev-parse', 'HEAD']))).stdout.trim();
+  const branch = (
+    await mustSucceed(git(worktree, ['symbolic-ref', '--short', 'HEAD']))
+  ).stdout.trim();
+  const bare = (
+    await mustSucceed(git(worktree, ['remote', 'get-url', 'origin']))
+  ).stdout.trim();
+  const tracking = `refs/remotes/origin/${branch}`;
+  try {
+    await mustSucceed(
+      git(bare, ['fetch', worktree, `refs/heads/${branch}:refs/heads/${branch}`]),
+    );
+    await mustSucceed(
+      git(worktree, ['fetch', 'origin', `refs/heads/${branch}:${tracking}`]),
+    );
+    await mustSucceed(
+      git(worktree, ['branch', `--set-upstream-to=origin/${branch}`]),
+    );
+    const paths = Object.keys(files);
+    for (const [relPath, content] of Object.entries(files)) {
+      await writeWorktreeFile(worktree, relPath, content);
+    }
+    await mustSucceed(git(worktree, ['add', '--', ...paths]));
+    await mustSucceed(
+      git(worktree, ['commit', '--no-verify', '-m', 'test: unpushed-commit fixture']),
+    );
+    const pushSet = (
+      await mustSucceed(git(worktree, ['diff', '--name-only', '@{push}', 'HEAD']))
+    ).stdout
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .sort();
+    if (JSON.stringify(pushSet) !== JSON.stringify([...paths].sort())) {
+      throw new Error(
+        `unpushed-commit fixture: the push set is ${JSON.stringify(pushSet)}, ` +
+          `expected exactly ${JSON.stringify([...paths].sort())}`,
+      );
+    }
+    return await probe({ baseline });
+  } finally {
+    await mustSucceed(git(worktree, ['reset', '--hard', baseline]));
+    // Each may be absent if setup failed part-way; the HEAD check is what must hold.
+    await git(worktree, ['branch', '--unset-upstream']);
+    await git(worktree, ['update-ref', '-d', tracking]);
+    await git(bare, ['update-ref', '-d', `refs/heads/${branch}`]);
+    const head = (await mustSucceed(git(worktree, ['rev-parse', 'HEAD']))).stdout.trim();
+    console.log(`[unpushed-commit fixture] reset: HEAD=${head} baseline=${baseline}`);
+    if (head !== baseline) {
+      throw new Error(
+        `unpushed-commit fixture: reset left HEAD at ${head}, not the baseline ${baseline}`,
+      );
+    }
+  }
 }
 
 /**
