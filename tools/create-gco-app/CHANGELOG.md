@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.0...create-gco-app-v4.2.1) (2026-09-24)
+
+
+### Bug Fixes
+
+* **ci:** check licence-ledger firing in the osv reusable ([#542](https://github.com/galanov-and-co/gco-devkit/issues/542)) ([363660f](https://github.com/galanov-and-co/gco-devkit/commit/363660f3d15c5a40ce35582ca67b02ad17b40d35))
+
 ## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.1.1...create-gco-app-v4.2.0) (2026-09-24)
 
 
