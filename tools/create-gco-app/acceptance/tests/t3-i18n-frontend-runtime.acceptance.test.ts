@@ -32,7 +32,7 @@ import {
   frontendDir,
   generateViaCreate,
   getScenario,
-  headAndTail,
+  commandFailureMessage,
   mutations,
   requireTier,
   runCommand,
@@ -84,11 +84,12 @@ async function runOrThrow(
   args: string[],
   label: string,
 ): Promise<string> {
-  const result = await runCommand(command, args, { cwd, timeout: 12 * 60_000 });
+  const timeout = 12 * 60_000;
+  const result = await runCommand(command, args, { cwd, timeout });
   if (result.exitCode !== 0) {
     // Head and tail: a Playwright `webServer` that exits prints why at the
     // start of the run, which a tail alone cuts off (gco-devkit#311).
-    throw new Error(`${label} failed:\n${headAndTail(result.output, 6000)}`);
+    throw new Error(commandFailureMessage(label, result, timeout));
   }
   return result.stdout;
 }

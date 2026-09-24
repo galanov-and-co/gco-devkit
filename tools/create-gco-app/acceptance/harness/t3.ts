@@ -568,17 +568,38 @@ export function withoutCommandEcho(output: string): string {
 
 /**
  * At most `max` characters of `output`: its head and its tail, with the count
- * of characters dropped between them.
+ * of characters dropped between them. A `max` of 0 keeps none of the output.
  *
  * A tail alone loses the start of a run, which is where a Playwright
  * `webServer` prints why it exited (gco-devkit#311).
  */
 export function headAndTail(output: string, max: number): string {
   if (output.length <= max) return output;
-  const head = Math.floor(max / 2);
-  const tail = max - head;
-  const elided = output.length - max;
-  return `${output.slice(0, head)}\n… ${elided} characters elided …\n${output.slice(-tail)}`;
+  const kept = Math.max(0, max);
+  const head = Math.floor(kept / 2);
+  const tail = kept - head;
+  const elided = output.length - kept;
+  const noun = elided === 1 ? 'character' : 'characters';
+  return `${output.slice(0, head)}\n… ${elided} ${noun} elided …\n${output.slice(output.length - tail)}`;
+}
+
+/**
+ * The failure message for a command that exited non-zero: `label`, a note when
+ * the harness killed it at `timeoutMs`, then the head and tail of its output.
+ *
+ * The note matters when the output is empty: a Playwright `webServer` whose
+ * pre-launch probe hangs on a port that accepts and never answers prints
+ * nothing before the harness kills it.
+ */
+export function commandFailureMessage(
+  label: string,
+  result: CommandResult,
+  timeoutMs: number,
+): string {
+  const killed = result.timedOut
+    ? ` (killed after ${Math.round(timeoutMs / 60_000)} min by the harness timeout)`
+    : '';
+  return `${label} failed${killed}:\n${headAndTail(result.output, 6000)}`;
 }
 
 // ─── §6.4 no-op proof: scan:secrets:history ──────────────────────────────────

@@ -3,6 +3,7 @@ import type { CommandResult } from './exec.js';
 import {
   countPlaywrightTests,
   countSvelteCheckFiles,
+  commandFailureMessage,
   headAndTail,
   playwrightTestFailed,
 } from './t3.js';
@@ -139,5 +140,40 @@ describe('headAndTail — a failure message keeps both ends of the output', () =
     const match = /\n… (\d+) characters elided …\n/.exec(kept);
     expect(match?.[1]).toBe('200');
     expect(kept.replace(match?.[0] ?? '', '')).toBe('a'.repeat(500) + 'b'.repeat(500));
+  });
+
+  it('keeps nothing of the output at a limit of 0', () => {
+    expect(headAndTail('0123456789', 0)).toBe('\n… 10 characters elided …\n');
+  });
+
+  it('keeps the last character at a limit of 1, and says "character" for one', () => {
+    expect(headAndTail('0123456789', 1)).toBe('\n… 9 characters elided …\n9');
+    expect(headAndTail('0123456789', 9)).toBe('0123\n… 1 character elided …\n56789');
+  });
+});
+
+describe('commandFailureMessage — a failed command says why', () => {
+  function failed(output: string, timedOut: boolean): CommandResult {
+    return {
+      exitCode: timedOut ? 124 : 1,
+      stdout: '',
+      stderr: output,
+      output,
+      timedOut,
+      command: 'pnpm exec playwright test',
+      cwd: '/tmp/project/frontend/main',
+    };
+  }
+
+  it('names the harness timeout when the command was killed, even with no output', () => {
+    expect(commandFailureMessage('main hydration', failed('', true), 12 * 60_000)).toBe(
+      'main hydration failed (killed after 12 min by the harness timeout):\n',
+    );
+  });
+
+  it('carries the head and tail of the output of a command that exited', () => {
+    expect(commandFailureMessage('main hydration', failed('exited early', false), 12 * 60_000)).toBe(
+      'main hydration failed:\nexited early',
+    );
   });
 });

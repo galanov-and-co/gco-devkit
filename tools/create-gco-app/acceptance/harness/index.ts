@@ -227,6 +227,7 @@ export {
   countGitleaksCommitsScanned,
   withoutCommandEcho,
   headAndTail,
+  commandFailureMessage,
   overridesSectionVerdicts,
   countFilesRecursive,
   isDir,
