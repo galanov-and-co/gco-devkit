@@ -138,10 +138,12 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
   //
   // BOTH PHASES RUN ON A COPY, and the reason is a fixture artefact rather than a
   // property of the check. `relaxMaturityGate` rewrites every throwaway scaffold's
-  // `minimumReleaseAge` to 0 so the suite can install packages published minutes ago;
-  // this check grades exactly that value, so against the scaffold as built it reports
-  // the harness's own doing. `restoreShippedMaturityGate` puts the shipped 10080 back,
-  // and the rows then grade the template rather than the harness.
+  // `minimumReleaseAge` to 0 (by default) so the suite can install packages published
+  // minutes ago; this check grades exactly that value, so against the scaffold as built
+  // it reports the harness's own doing. `restoreShippedMaturityGate` writes the harness
+  // constant 10080 back, equal to the shipped value, and the rows grade the check against
+  // it. The constant overwrites whatever the template emitted, so these rows do not guard
+  // the template's own value: `t1-workspace-maturity-gate` does.
   it.skipIf(gate.skip)(
     `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [Phase 2]`,
     async () => {
@@ -786,8 +788,10 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         async (copy) => {
           await replacePlaceholders(copy);
           // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
-          // 0 is the harness's own (`relaxMaturityGate`). Put the shipped value back so
-          // the row grades the template, as the deps:maturity-gate rows above do.
+          // value is the harness's own (`relaxMaturityGate`, 0 by default). Write the
+          // harness constant back, as the deps:maturity-gate rows above do. It equals the
+          // shipped value, but it overwrites whatever the template emitted, so this row
+          // grades the constant; `t1-workspace-maturity-gate` guards the template's value.
           await mutations.restoreShippedMaturityGate(copy);
           return runCommand('pnpm', ['exec', 'gco-doctor'], {
             cwd: copy,
