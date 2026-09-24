@@ -601,6 +601,35 @@ export async function reusableConsumesSecrets(ref: string): Promise<boolean> {
   consumesCache.set(file, consumes);
   return consumes;
 }
+
+/** One secret a reusable declares under `on.workflow_call.secrets`. */
+export interface DeclaredSecret {
+  readonly name: string;
+  readonly required: boolean;
+}
+
+/**
+ * What is wrong with a caller's explicit `secrets:` map into a reusable, as
+ * messages. Two rules: every name the callee declares `required` is mapped, and
+ * no name the callee does not declare is mapped. A declared OPTIONAL secret the
+ * caller has no value for stays unmapped (`portfolio/rules/secrets.md` §4 —
+ * `gco-e2e-ci.yml`'s `AUTH_SECRET`), so "declared" is not the list to require.
+ */
+export function secretsMapProblems(input: {
+  readonly declared: readonly DeclaredSecret[];
+  readonly mapped: ReadonlySet<string>;
+}): string[] {
+  const { declared, mapped } = input;
+  const names = new Set(declared.map((s) => s.name));
+  const missing = declared
+    .filter((s) => s.required && !mapped.has(s.name))
+    .map((s) => s.name);
+  const extra = [...mapped].filter((n) => !names.has(n));
+  return [
+    ...missing.map((n) => `declared secret '${n}' is not mapped`),
+    ...extra.map((n) => `maps '${n}', which the callee does not declare`),
+  ];
+}
 // ─── Deriving the INSTALLING set from disk ───────────────────────────────────
 
 /**

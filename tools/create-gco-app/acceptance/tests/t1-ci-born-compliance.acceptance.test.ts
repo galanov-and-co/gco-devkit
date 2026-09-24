@@ -49,8 +49,10 @@
  *      the CALLEE's jobs run, not on the caller:
  *        - any job of the callee on a fleet route
  *          (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) may
- *          land on a self-hosted host, so the caller MUST map each declared
- *          secret explicitly, one line per secret, and MUST NOT inherit.
+ *          land on a self-hosted host, so the caller MUST map explicitly, one
+ *          line per secret it supplies — every secret the callee declares
+ *          `required`, and no undeclared one — and MUST NOT inherit. A declared
+ *          optional secret the caller has no value for stays unmapped.
  *          `secrets: inherit` also delivers UNDECLARED organization secrets, and
  *          the callee's `runs-on` bounds nothing — the caller's `secrets:` block
  *          is the only bound.
@@ -110,7 +112,9 @@ import {
   reusableMayRunSelfHosted,
   reusableReadsPackages,
   secretRefs,
+  secretsMapProblems,
   varRefs,
+  type DeclaredSecret,
 } from '../harness/ci-secrets.js';
 import { interfaceFor } from '../harness/reusable-contract.js';
 
@@ -145,8 +149,8 @@ interface ReusableCallerJob {
   readonly calleeMapsPackagesEnv: boolean;
   /** True when ANY job of the TARGET reusable sits on a fleet route. */
   readonly calleeMayRunSelfHosted: boolean;
-  /** Secret names the TARGET reusable declares under `on.workflow_call.secrets`. */
-  readonly calleeDeclaredSecrets: readonly string[];
+  /** Secrets the TARGET reusable declares under `on.workflow_call.secrets`. */
+  readonly calleeDeclaredSecrets: readonly DeclaredSecret[];
 }
 
 /** Everything the five properties are asserted against, per emitted workflow. */
@@ -215,8 +219,8 @@ async function readEmittedWorkflows(
         calleeMapsPackagesEnv: await reusableMapsPackagesEnv(ref),
         calleeMayRunSelfHosted: await reusableMayRunSelfHosted(ref),
         calleeDeclaredSecrets: [
-          ...((await interfaceFor(ref))?.secrets?.keys() ?? []),
-        ],
+          ...((await interfaceFor(ref))?.secrets?.entries() ?? []),
+        ].map(([name, spec]) => ({ name, required: spec.required })),
       });
     }
 
@@ -540,14 +544,17 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       expect(
         inheritedIntoFleet,
         `${slug}: 'secrets: inherit' into a reusable whose job may run on a SELF-HOSTED ` +
-          `runner — map each declared secret explicitly instead ` +
+          `runner — map each secret it supplies explicitly instead ` +
           `(portfolio/rules/secrets.md §4, portfolio/rules/devops/cicd.md §7): ` +
           `${inheritedIntoFleet.join('; ')}`,
       ).toEqual([]);
 
       // 2. A fleet-routed, secret-consuming callee must receive an explicit map
-      //    of EXACTLY the secrets it declares — no undeclared name (GitHub
-      //    rejects those at compile), and none of its declared names dropped.
+      //    that carries every secret it declares `required` and no name it does
+      //    not declare (GitHub rejects those at compile). A declared OPTIONAL
+      //    secret the caller has no value for stays unmapped
+      //    (portfolio/rules/secrets.md §4: `gco-e2e-ci.yml`'s `AUTH_SECRET`).
+      //    Delivery of `PACKAGES_READ_TOKEN`, which is optional, is (b1)'s.
       const fleetMapProblems = jobs
         .filter(({ job }) => job.calleeMayRunSelfHosted && job.calleeConsumesSecrets)
         .flatMap(({ file, job }) => {
@@ -555,14 +562,10 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
           if (!(job.secrets instanceof Set)) {
             return [`${where}: no explicit secrets map (has: ${String(job.secrets)})`];
           }
-          const declared = new Set(job.calleeDeclaredSecrets);
-          const mapped = job.secrets;
-          const missing = [...declared].filter((n) => !mapped.has(n));
-          const extra = [...mapped].filter((n) => !declared.has(n));
-          return [
-            ...missing.map((n) => `${where}: declared secret '${n}' is not mapped`),
-            ...extra.map((n) => `${where}: maps '${n}', which the callee does not declare`),
-          ];
+          return secretsMapProblems({
+            declared: job.calleeDeclaredSecrets,
+            mapped: job.secrets,
+          }).map((problem) => `${where}: ${problem}`);
         });
       expect(
         fleetMapProblems,
