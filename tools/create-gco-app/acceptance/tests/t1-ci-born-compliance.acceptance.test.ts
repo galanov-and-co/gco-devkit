@@ -126,6 +126,48 @@ const SCENARIO_SLUGS = [
   'full-stack',
 ] as const;
 
+/**
+ * Optional secrets a fleet-routed caller must still map, keyed by caller. Row
+ * (d) leg 2 requires only the secrets a callee declares `required`; these are
+ * declared optional (`required: false`), yet the scaffold has a value for each,
+ * so dropping the line would silently degrade the job. Data, not a scanner:
+ * each row names one template caller, the files it emits, its callee and the
+ * optional secrets it maps. `PACKAGES_READ_TOKEN` is not listed — (b1) owns it.
+ * ORCHESTRATOR ruling, pending owner confirmation (gco-devkit#558).
+ */
+const PINNED_OPTIONAL_MAPPINGS: readonly {
+  readonly caller: string;
+  readonly emitted: RegExp;
+  readonly callee: string;
+  readonly secrets: readonly string[];
+}[] = [
+  {
+    caller: 'frontend/ci.yml',
+    emitted: /^frontend-.+-ci\.yml$/,
+    callee: 'gco-frontend-ci.yml',
+    secrets: ['LHCI_GITHUB_APP_TOKEN'],
+  },
+  {
+    caller: 'frontend/psi.yml',
+    emitted: /^frontend-.+-psi\.yml$/,
+    callee: 'gco-frontend-psi.yml',
+    secrets: ['GOOGLE_PSI_API_KEY'],
+  },
+];
+
+/** The caller jobs a pinned row applies to: its emitted file, calling its callee. */
+function pinnedJobs(
+  wfs: readonly EmittedWorkflow[],
+  pin: (typeof PINNED_OPTIONAL_MAPPINGS)[number],
+): { file: string; job: ReusableCallerJob }[] {
+  return wfs
+    .filter((w) => pin.emitted.test(w.file))
+    .flatMap((w) =>
+      w.reusableJobs
+        .filter((j) => j.ref.includes(`/${pin.callee}@`))
+        .map((j) => ({ file: w.file, job: j })),
+    );
+}
 
 // ─── Per-workflow model ──────────────────────────────────────────────────────
 
@@ -307,6 +349,16 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         wfs.filter((w) => w.readsPackages).length,
         `${slug}: no workflow reaches a packages-installing reusable — the ` +
           'packages-read assertion would be vacuous',
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('no-op guard — every pinned optional mapping matches a caller job in some scenario', () => {
+    for (const pin of PINNED_OPTIONAL_MAPPINGS) {
+      expect(
+        pinnedJobs(all(), pin).length,
+        `no scenario emits a ${pin.caller} caller of ${pin.callee} — its pinned ` +
+          'optional mapping in (d) would be vacuous',
       ).toBeGreaterThan(0);
     }
   });
@@ -571,6 +623,24 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         fleetMapProblems,
         `${slug}: fleet-routed caller's secrets map does not match the callee's declared ` +
           `interface: ${fleetMapProblems.join('; ')}`,
+      ).toEqual([]);
+
+      // 2b. The pinned OPTIONAL secrets (PINNED_OPTIONAL_MAPPINGS): leg 2 no
+      //     longer requires them, so each caller that supplies one is held to it.
+      const pinnedUnmapped = PINNED_OPTIONAL_MAPPINGS.flatMap((pin) =>
+        pinnedJobs(workflows.get(slug) ?? [], pin).flatMap(({ file, job }) =>
+          pin.secrets
+            .filter((n) => !(job.secrets instanceof Set && job.secrets.has(n)))
+            .map(
+              (n) =>
+                `${file}#${job.jobKey} → ${job.ref}: pinned optional secret '${n}' is not mapped`,
+            ),
+        ),
+      );
+      expect(
+        pinnedUnmapped,
+        `${slug}: a caller dropped an optional secret it supplies ` +
+          `(PINNED_OPTIONAL_MAPPINGS): ${pinnedUnmapped.join('; ')}`,
       ).toEqual([]);
 
       // 3. An ALL-HOSTED callee that consumes a secret takes `secrets: inherit`,
