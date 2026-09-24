@@ -15,8 +15,21 @@ pre-commit:
     # to stderr, takes the false branch, and exits **0** — reporting GREEN while letting
     # the commit through. A guard that cannot fail is the exact defect this work exists
     # to eliminate.
+    #
+    # `files:` and `: {files}` are what make it run at all (gco-portfolio#82). Lefthook decides
+    # whether to run a command from a file set, not from the branch: a `run:` substituting no
+    # file template is skipped whenever the staged set is empty (`git commit --allow-empty`),
+    # and on pre-push whenever `git diff HEAD @{push}` names no existing file — an empty or
+    # deletion-only commit, a branch deletion or creation from an in-sync `main`. `files:`
+    # makes the set `lefthook.yml`; `: {files}` substitutes it, so the set is never empty.
+    # It relies on lefthook's early return once a file template substituted anything (v2.1.10
+    # `internal/run/controller/command/build_command.go` line 47); gco-devkit's
+    # `branch-guards-file-set.unit.test.ts` goes red if an upgrade changes that.
+    # Both lines are required, and `pnpm check:guards` fails without either.
     prevent-commit-to-main:
+      files: echo lefthook.yml
       run: |
+        : {files}
         branch=$(git branch --show-current)
         if [ "$branch" = "main" ]; then
           echo "prevent-commit-to-main: refusing to commit directly on main"
@@ -65,11 +78,17 @@ pre-push:
   commands:
     # Refuses a push made while `main` is checked out. See prevent-commit-to-main for why
     # this is POSIX `sh` and not a `[[ ]]` form — under dash that exits 0 and guards nothing.
+    # It carries `files:` and `: {files}` for the reason given there too: without them a push
+    # from `main` whose HEAD adds no existing file against its upstream skips this guard
+    # entirely (gco-portfolio#82).
     prevent-push-to-main:
+      files: echo lefthook.yml
       run: |
+        : {files}
         branch=$(git branch --show-current)
         if [ "$branch" = "main" ]; then
           echo "prevent-push-to-main: refusing to push while on main"
           echo "  push from a branch instead:  git switch -c feat/<slug>"
+          echo "  to delete a remote branch, run the push from any other checkout, or:  gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>"
           exit 1
         fi
