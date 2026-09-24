@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.1.1...create-gco-app-v4.2.0) (2026-09-24)
+
+
+### Features
+
+* **create-gco-app:** refuse a frontend mode switch that would retarget Workers ([#537](https://github.com/galanov-and-co/gco-devkit/issues/537)) ([aa5ffbd](https://github.com/galanov-and-co/gco-devkit/commit/aa5ffbddc9e49ebb5aaae389e88c357de0efc786))
+
+
+### Bug Fixes
+
+* **ci:** add the ledger-firing composite action ([#530](https://github.com/galanov-and-co/gco-devkit/issues/530)) ([9706c26](https://github.com/galanov-and-co/gco-devkit/commit/9706c26d8b4f4bdcb4ffa1dcb5baa5a2f6284627))
+* **ci:** branch scan gates on the scan step's outcome ([#508](https://github.com/galanov-and-co/gco-devkit/issues/508)) ([7eb6a33](https://github.com/galanov-and-co/gco-devkit/commit/7eb6a339207b6e9088c430aacab16edd3393bd8e))
+* **create-gco-app:** correct frontend worker, routing and CSS ([bfab173](https://github.com/galanov-and-co/gco-devkit/commit/bfab173a6d343d292b00eaa5c8124e7782664d41))
+* **create-gco-app:** create CLAUDE.md in the scaffolder instead of shipping a dangling symlink ([#477](https://github.com/galanov-and-co/gco-devkit/issues/477)) ([02db033](https://github.com/galanov-and-co/gco-devkit/commit/02db033477130bad94855c93f425e15715b64a55)), closes [#476](https://github.com/galanov-and-co/gco-devkit/issues/476)
+* **create-gco-app:** gate scaffolded touch targets at 44px ([#533](https://github.com/galanov-and-co/gco-devkit/issues/533)) ([100a261](https://github.com/galanov-and-co/gco-devkit/commit/100a261be4b117b3f83801b3ae7e810e3baa602b))
+* **create-gco-app:** pin check-stale-overrides ^3.0.0 and repair the rows that could not catch it ([#509](https://github.com/galanov-and-co/gco-devkit/issues/509)) ([f9f5025](https://github.com/galanov-and-co/gco-devkit/commit/f9f5025d8542e9e702328a7f70890530ef084c95))
+* **create-gco-app:** raise the scaffolded create-worktree floor to ^2.1.0 ([#480](https://github.com/galanov-and-co/gco-devkit/issues/480)) ([c2ea309](https://github.com/galanov-and-co/gco-devkit/commit/c2ea3096b8433bdcf980c5ab9c7503c2b04d02c7))
+* **create-gco-app:** scaffold the Issue Reference caller and bot label ([#522](https://github.com/galanov-and-co/gco-devkit/issues/522)) ([197cfa8](https://github.com/galanov-and-co/gco-devkit/commit/197cfa8a6c03bfcc3224c5716305ad8aeb4217c4))
+* **create-gco-app:** wiki-seed resolution order, facet-root lefthook globs, and local dev deps pnpm 11 reads ([#496](https://github.com/galanov-and-co/gco-devkit/issues/496)) ([127b583](https://github.com/galanov-and-co/gco-devkit/commit/127b583496eebb3b83a6ae402575a1b6e8c3e624))
+* **lefthook:** run the branch guards whatever the file set ([#528](https://github.com/galanov-and-co/gco-devkit/issues/528)) ([d25be31](https://github.com/galanov-and-co/gco-devkit/commit/d25be31289e727177e407d10eba7c0d11ecdf11a))
+* **mobile-e2e:** carry api-base-url into the Android E2E release bundle ([#526](https://github.com/galanov-and-co/gco-devkit/issues/526)) ([204a773](https://github.com/galanov-and-co/gco-devkit/commit/204a773e9a925ac7acd9c881f59526978b6caf73))
+* **scan:** scan the index git hands the pre-commit hook ([#517](https://github.com/galanov-and-co/gco-devkit/issues/517)) ([d784c5a](https://github.com/galanov-and-co/gco-devkit/commit/d784c5ab5b13c4a6d13cabbe7798433049d6a594))
+* **templates:** assert the msw reset, wire the mobile token entry, split the deploy variable planes ([#498](https://github.com/galanov-and-co/gco-devkit/issues/498)) ([29fdebe](https://github.com/galanov-and-co/gco-devkit/commit/29fdebe816876bf2fefec04eb8889403cd67c96b))
+
 ## [4.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.1.0...create-gco-app-v4.1.1) (2026-09-18)
 
 
