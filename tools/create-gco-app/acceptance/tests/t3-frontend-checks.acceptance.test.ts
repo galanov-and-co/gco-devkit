@@ -1862,18 +1862,33 @@ function frontendChecks(
             for (const entry of budgetsByPage) {
               await mutations.setPageWeightBudgetOverride(copy, name, entry);
             }
+            // Delete the earlier legs' reports first, so any report read below
+            // was written by this run. A checker that throws before saving
+            // (a refused budget entry) must not be diagnosed from (b)'s report.
+            const reportDir = path.join(copyFe, '.performance');
+            for (const file of await readdir(reportDir)) {
+              if (file.startsWith('page-weight-') && file.endsWith('.json')) {
+                await rm(path.join(reportDir, file));
+              }
+            }
             const rightKey = await runCheck();
             // Name the failing pages from the report: the output's tail can
             // end on a page that passed.
-            const rightKeyFailures = (await readNewestPageWeightReport(copyFe))
-              .pages.filter((p) => p.violations.length > 0)
-              .map((p) => `${p.pagePath}: ${p.violations.join('; ')}`);
+            let rightKeyFailures: string;
+            try {
+              rightKeyFailures = (await readNewestPageWeightReport(copyFe))
+                .pages.filter((p) => p.violations.length > 0)
+                .map((p) => `${p.pagePath}: ${p.violations.join('; ')}`)
+                .join('\n');
+            } catch {
+              rightKeyFailures = '(no report written by this run)';
+            }
             expect(
               rightKey.exitCode,
               `per-page budgets keyed on every built probe page ` +
                 `(${JSON.stringify(budgetsByPage)} KB) must let the React ` +
                 `island pages pass. Pages over budget:\n` +
-                rightKeyFailures.join('\n') +
+                rightKeyFailures +
                 '\n' +
                 rightKey.output.slice(-2500),
             ).toBe(0);

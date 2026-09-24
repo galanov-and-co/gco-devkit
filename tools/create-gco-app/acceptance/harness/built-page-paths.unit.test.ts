@@ -81,6 +81,14 @@ describe('builtPagePaths', () => {
     expect(await builtPagePaths(fe, 'react-probe')).toEqual([]);
   });
 
+  it('ignores a same-route file that is not HTML', async () => {
+    const fe = await makeFrontend([
+      'main/en/react-probe.json',
+      'main/en/react-probe.webp',
+    ]);
+    expect(await builtPagePaths(fe, 'react-probe')).toEqual([]);
+  });
+
   it('throws when there is no dist/ — the build never ran', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'gco-built-pages-'));
     created.push(dir);

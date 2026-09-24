@@ -792,9 +792,12 @@ export async function readNewestPageWeightReport(
  * path leaves that twin on the `/*` default (gco-devkit#529). Enumerating what
  * was built means a locale added later is keyed too, not silently skipped.
  *
- * A page matches when its URL path's final segment is exactly `route`. Paths
- * are formed the way the page-weight checker's `htmlFileToPagePath` forms them:
- * relative to `dist/`, `/index.html` or `.html` dropped.
+ * A page matches when its URL path's final segment is exactly `route`. For a
+ * non-root page, paths are formed like the page-weight checker's
+ * `htmlFileToPagePath`: relative to `dist/`, `/index.html` or `.html` dropped.
+ * It is not a full re-implementation (the root page, `EXCLUDED_FILES` and
+ * extension case differ). A caller that cross-checks every path against the
+ * checker's report fails closed on any divergence.
  *
  * @param frontendPath - absolute path of the frontend component directory
  * @param route - the page's final URL segment, e.g. `react-probe`
