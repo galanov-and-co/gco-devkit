@@ -1,0 +1,13 @@
+{
+  "name": "gco-ledger-firing",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dependency manifest for the ledger-firing composite action. It installs the one parser create-gco-app's scripts/check-override-firing.ts imports, from public npm, so the check runs in a scan job that holds no registry token and installs no project dependency (portfolio/rules/devops/security-scanning.md §2). Not a workspace package: .github/** is outside gco-devkit's pnpm-workspace.yaml globs. It is npm-managed on purpose, as resolve-locked-tool's is: a committed package.json plus package-lock.json puts smol-toml under Renovate's native npm manager and gives the job an integrity-pinned `npm ci`. `type: module` is load-bearing: without it Node prints a MODULE_TYPELESS_PACKAGE_JSON warning on stderr when it runs the copied .ts, and the action's exact-stderr comparison stops recognising the empty-region line.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "smol-toml": "1.8.0"
+  }
+}

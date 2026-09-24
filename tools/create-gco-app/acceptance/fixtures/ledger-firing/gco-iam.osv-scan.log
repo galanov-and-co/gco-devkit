@@ -1,0 +1,81 @@
+Scanning dir ./
+Starting filesystem walk for root: /
+Scanned /src/pnpm-lock.yaml file and found 1630 packages
+End status: 77 dirs visited, 551 inodes visited, 1 Extract calls, 320.668167ms elapsed, 320.6685ms wall time
+overriding license for package npm/@better-fetch/fetch/1.3.1 with MIT
+ignoring license for package npm/@galanov-and-co/check-stale-overrides/2.0.1
+ignoring license for package npm/@galanov-and-co/config-eslint/2.0.1
+ignoring license for package npm/@galanov-and-co/config-playwright/2.0.1
+ignoring license for package npm/@galanov-and-co/config-prettier/2.0.1
+ignoring license for package npm/@galanov-and-co/config-typescript/2.0.1
+ignoring license for package npm/@galanov-and-co/create-worktree/2.1.0
+ignoring license for package npm/@galanov-and-co/eslint-rules/2.1.0
+ignoring license for package npm/@galanov-and-co/gco-doctor/2.1.0
+ignoring license for package npm/@galanov-and-co/i18n/2.0.1
+ignoring license for package npm/@galanov-and-co/issues/3.1.0
+ignoring license for package npm/@galanov-and-co/openapi-toolkit/2.0.3
+overriding license for package npm/@inlang/plugin-message-format/4.4.1 with MIT
+ignoring license for package npm/caniuse-lite/1.0.30001784
+ignoring license for package npm/ffmpeg-static/5.3.0
+overriding license for package npm/parse-cache-control/1.0.1 with BSD-3-Clause
+overriding license for package npm/sqlite-wasm-kysely/0.3.0 with MIT
+overriding license for package npm/svg-tags/1.0.0 with MIT
+./osv-scanner.toml has unused ignores:
+ - GHSA-52f5-9888-hmc6
+
+Total 19 packages affected by 29 known vulnerabilities (1 Critical, 14 High, 14 Medium, 0 Low, 0 Unknown) from 1 ecosystem.
+27 vulnerabilities can be fixed.
+
++-------------------------------------+------+-----------+--------------------------+---------+---------------+----------------+
+| OSV URL                             | CVSS | ECOSYSTEM | PACKAGE                  | VERSION | FIXED VERSION | SOURCE         |
++-------------------------------------+------+-----------+--------------------------+---------+---------------+----------------+
+| https://osv.dev/GHSA-qxc2-j82w-r537 | 7.8  | npm       | @faker-js/faker          | 10.4.0  | 10.5.0        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-p498-v437-472g | 5.7  | npm       | @humanfs/node            | 0.16.7  | 0.16.8        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-82fw-gwwq-j7x9 | 5.9  | npm       | @vitest/mocker           | 4.1.2   | 4.1.11        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-26w7-cxv4-gfx2 | 9.8  | npm       | astro                    | 7.1.6   | 7.2.8         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-376h-93r7-7g6f | 6.3  | npm       | astro                    | 7.1.6   | 7.2.4         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-w5vr-8v7q-w6rv | 6.6  | npm       | baseline-browser-mapping | 2.10.13 | 2.11.0        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-73wf-gq98-2v4g | 7.5  | npm       | browserslist             | 4.28.2  | 4.28.7        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-c83g-rgw3-j3cx | 7.5  | npm       | browserslist             | 4.28.2  | 4.28.7        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-2wm5-q62r-hmrv | 6.9  | npm       | colord                   | 2.9.3   | 2.9.4         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-9rgm-9g3h-6x36 | 5.3  | npm       | devalue                  | 5.9.0   | 5.9.2         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-7pqw-9j4j-h8q3 | 8.1  | npm       | extract-zip              | 2.0.1   | --            | pnpm-lock.yaml |
+| https://osv.dev/GHSA-jmr9-qjv8-65gv | 8.6  | npm       | extract-zip              | 2.0.1   | --            | pnpm-lock.yaml |
+| https://osv.dev/GHSA-5jgf-p345-68v8 | 7.5  | npm       | fast-uri                 | 3.1.5   | 3.1.6         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-f65p-4m7j-42xc | 7.5  | npm       | fast-uri                 | 3.1.5   | 3.1.6         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-fph4-wmhf-6fwf | 7.5  | npm       | fast-uri                 | 3.1.5   | 3.1.6         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-jqff-g426-hqxp | 7.5  | npm       | fast-uri                 | 3.1.5   | 3.1.6         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-px8p-9vwx-vf98 | 7.5  | npm       | fflate                   | 0.7.4   | 0.7.5         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-crvj-82cr-hjcx | 5.9  | npm       | hono                     | 4.13.0  | 4.13.5        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-g6gw-c38x-mqfc | 5.3  | npm       | hono                     | 4.13.0  | 4.13.5        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-gqvv-2mrq-wpjv | 6.5  | npm       | hono                     | 4.13.0  | 4.13.5        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-2883-xcg3-v3hh | 7.5  | npm       | js-yaml                  | 3.15.1  | 3.15.2        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-2883-xcg3-v3hh | 7.5  | npm       | js-yaml                  | 4.3.1   | 4.3.2         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-w9m9-85wc-3x92 | 4.3  | npm       | postcss-selector-parser  | 7.1.1   | 7.1.3         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-4mjr-xmp4-gh2g | 6.3  | npm       | qs                       | 6.15.3  | 6.16.0        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-x5fp-wj9c-mxmx | 6.3  | npm       | qs                       | 6.15.3  | 6.16.0        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-rgj7-g3m4-5g8c | 8.9  | npm       | sharp                    | 0.35.2  | 0.35.4        | pnpm-lock.yaml |
+| https://osv.dev/GHSA-4vpr-x523-8j87 | 6.1  | npm       | svgo                     | 4.0.2   | 4.1.0         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-w27v-7q3p-w38r | 8.2  | npm       | svgo                     | 4.0.2   | 4.1.0         | pnpm-lock.yaml |
+| https://osv.dev/GHSA-82fw-gwwq-j7x9 | 5.9  | npm       | vitest                   | 4.1.2   | 4.1.11        | pnpm-lock.yaml |
++-------------------------------------+------+-----------+--------------------------+---------+---------------+----------------+
++------------------------------------------+-------------------------+
+| LICENSE                                  | NO. OF PACKAGE VERSIONS |
++------------------------------------------+-------------------------+
+| MIT                                      |                    1292 |
+| Apache-2.0                               |                     116 |
+| ISC                                      |                      66 |
+| MPL-2.0                                  |                      41 |
+| BSD-3-Clause                             |                      34 |
+| BSD-2-Clause                             |                      28 |
+| LGPL-3.0-or-later                        |                      10 |
+| Apache-2.0 OR MIT                        |                       7 |
+| BlueOak-1.0.0                            |                       5 |
+| CC0-1.0                                  |                       5 |
+| MIT-0                                    |                       4 |
+| Apache-2.0 AND LGPL-3.0-or-later         |                       3 |
+| 0BSD                                     |                       2 |
+| CC0-1.0 OR MIT                           |                       2 |
+| Apache-2.0 AND LGPL-3.0-or-later AND MIT |                       1 |
+| Python-2.0                               |                       1 |
++------------------------------------------+-------------------------+

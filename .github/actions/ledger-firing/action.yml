@@ -1,0 +1,125 @@
+name: 'Ledger Firing'
+description: >-
+  Fail when an osv-scanner.toml [[PackageOverrides]] entry fired no "ignoring/overriding
+  license" line in the scan log, by running create-gco-app's check-override-firing against
+  the caller's ledger. Needs no registry token and installs no project dependency.
+
+# WHY THIS EXISTS. An override that fires nothing suppresses nothing: a typo'd name, or a
+# package since removed from the graph. It reads as active licence policy forever while
+# proving nothing, and until this action no CI job ran the check that catches it
+# (gco-devkit#237; `portfolio/rules/devops/licenses.md` §6 requires every hand-authored
+# entry to fire). `gco-osv-scan.yml` calls this after its scan, with the scan's own log.
+#
+# WHY A COMPOSITE ACTION, AND WHY THE SCRIPT IS COPIED OUT OF THIS REPOSITORY. The check is
+# `tools/create-gco-app/scripts/check-override-firing.ts`, and it stays the single source.
+# A composite action can read files from its own repository at the ref its caller pins;
+# GitHub unpacks the whole repository under `_actions/`, so `../../../tools/...` from
+# `$GITHUB_ACTION_PATH` is that file at that ref. The alternative, installing
+# `@galanov-and-co/create-gco-app` from GitHub Packages, needs a registry token in a scan
+# job, which `portfolio/rules/devops/security-scanning.md` §2 forbids. The script imports
+# only node builtins and `smol-toml`, an unscoped public package, so the install below
+# reaches public npm and nothing else.
+#
+# BECAUSE THE SCRIPT LIVES OUTSIDE `.github/actions/**`, `devkit-tag-actions.yml` lists it
+# in its own path filter; without that entry a fix to it would not move `v1`
+# (`devkit/rules/reusable-workflows.md` §7).
+#
+# THE INSTALL GOES TO $RUNNER_TEMP, never the checkout and never `$GITHUB_ACTION_PATH`, for
+# the reasons `resolve-locked-tool/action.yml` measured: the consumer checkout is a pnpm
+# `catalog:` workspace npm cannot install into, and the action path is a runner-cached
+# directory this job does not own. The script is copied beside its `node_modules` because
+# Node's ESM resolver walks up from the importing file and ignores NODE_PATH for `import`.
+#
+# THE ONE CONVERTED FAILURE. The tool exits 1 when the region it was asked to check holds
+# no entries at all ("A vacuous pass is not a pass"). A freshly generated ledger has an
+# empty hand-authored region by construction, so that exit is expected there. It is
+# converted to a `::notice::` and a pass only when stderr is EXACTLY the tool's line for
+# the region passed; anything more or different, a Node warning included, fails. Every
+# other non-zero exit fails the step.
+
+inputs:
+  log:
+    description: 'Path, relative to the job workspace, of the osv-scanner output to check against `./osv-scanner.toml`'
+    required: true
+  region:
+    description: >-
+      Which ledger region must fire: `all` for a hand-maintained ledger, `hand-authored` for
+      a generated one. `baseline` is refused: it proves the scaffolder template, never a
+      consumer's ledger.
+    required: false
+    default: all
+
+runs:
+  using: composite
+  steps:
+    # Pinned, as in `pr-issue-reference`, per cicd.md §5. It runs the copied `.ts` directly
+    # through Node's type stripping. No `cache:` input: there is nothing to cache, and
+    # reusable-workflows §11 keeps Actions caches off the fleet.
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 26.5.0
+
+    - name: Install the ledger parser (outside every checkout)
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir="${RUNNER_TEMP:?RUNNER_TEMP is unset — this action must run on a GitHub Actions runner}/gco-ledger-firing"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        cp "$GITHUB_ACTION_PATH/package.json" "$GITHUB_ACTION_PATH/package-lock.json" "$dir/"
+        cp "$GITHUB_ACTION_PATH/../../../tools/create-gco-app/scripts/check-override-firing.ts" "$dir/"
+        # `cd` first, so npm reads no project `.npmrc` from the consumer checkout. That file
+        # scopes `@galanov-and-co` to GitHub Packages; nothing installed here is scoped.
+        cd "$dir"
+        # `ci`, not `install`: the committed lockfile exactly, with integrity hashes, and a
+        # failure if it disagrees with package.json. No package here has an install hook.
+        npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Check every override fired
+      shell: bash
+      env:
+        LOG: ${{ inputs.log }}
+        REGION: ${{ inputs.region }}
+      run: |
+        set -euo pipefail
+        dir="${RUNNER_TEMP:?RUNNER_TEMP is unset — this action must run on a GitHub Actions runner}/gco-ledger-firing"
+        if [ "$REGION" = "baseline" ]; then
+          echo "::error title=Ledger firing::region 'baseline' proves the scaffolder template's own baseline block, never a consumer's ledger. Pass 'hand-authored' for a generated ledger or 'all' for a hand-maintained one."
+          exit 1
+        fi
+        # Refuse the two missing inputs here, naming the fix: the tool's own text for them is
+        # a bare usage line or ENOENT. None of these messages echoes the caller's value, so
+        # no input text reaches a workflow command.
+        if [ -z "$LOG" ]; then
+          echo "::error title=Ledger firing::the log input is empty. Pass the path, relative to the job workspace, of the file the scan step wrote its output to."
+          exit 1
+        fi
+        if [ ! -f ./osv-scanner.toml ]; then
+          echo "::error title=Ledger firing::no osv-scanner.toml at the workspace root. This action always reads ./osv-scanner.toml from the job's working directory, whatever a caller's config-path input names, so the ledger must sit at the repository root."
+          exit 1
+        fi
+        if [ ! -f "$LOG" ]; then
+          echo "::error title=Ledger firing::the file the log input names does not exist. Pass the path, relative to the job workspace, of the file the scan step wrote its output to (gco-osv-scan.yml writes osv-scan.log)."
+          exit 1
+        fi
+        # The tool names the regions it checked in its empty-region line, so the expected
+        # line is built from the region passed, never from a fixed one.
+        case "$REGION" in
+          all) checked="baseline, hand-authored" ;;
+          *) checked="$REGION" ;;
+        esac
+        vacuous="No entries in region(s) ${checked} — nothing was checked. A vacuous pass is not a pass."
+        status=0
+        node "$dir/check-override-firing.ts" --config ./osv-scanner.toml --log "$LOG" --region "$REGION" \
+          >"$dir/stdout" 2>"$dir/stderr" || status=$?
+        cat "$dir/stdout" "$dir/stderr" >"$dir/result.log"
+        cat "$dir/stdout"
+        cat "$dir/stderr" >&2
+        # Byte-exact, trailing newline included: `$(cat …)` would strip trailing newlines
+        # and let a longer stderr match.
+        if [ "$status" -eq 1 ] && printf '%s\n' "$vacuous" | cmp -s - "$dir/stderr"; then
+          echo "::notice title=Ledger firing::region(s) ${checked} of osv-scanner.toml hold no [[PackageOverrides]] entry, so there was nothing to check. The first entry added there is checked by the run that adds it."
+          exit 0
+        fi
+        exit "$status"
