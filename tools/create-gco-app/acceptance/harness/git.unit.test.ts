@@ -74,6 +74,13 @@ describe('lefthookSkipVerdict', () => {
     );
   });
 
+  it('does not read a skip whose reason carries trailing text', () => {
+    expect(
+      lefthookSkipVerdict(out('│  main-format (skip) no files for inspection (x)'), 'main-format')
+        .skipped,
+    ).toBe(false);
+  });
+
   it('does not read a skip when the job ran', () => {
     expect(
       lefthookSkipVerdict(
@@ -141,6 +148,17 @@ describe('lefthookNoOpExitAccepted', () => {
       lefthookNoOpExitAccepted(
         1,
         out(SKIP_NO_FILES, 'Error: could not load config', ERR_1512('main-format', 'pre-commit')),
+        'main-format',
+        'pre-commit',
+      ),
+    ).toBe(false);
+  });
+
+  it('refuses exit 1 carrying a second error AFTER the #1512 line', () => {
+    expect(
+      lefthookNoOpExitAccepted(
+        1,
+        out(SKIP_NO_FILES, ERR_1512('main-format', 'pre-commit'), 'Error: could not load config'),
         'main-format',
         'pre-commit',
       ),

@@ -168,8 +168,9 @@ export function lefthookRun(
  * `main-lint-code`) without firing its siblings.
  *
  * NOTE: the lefthook 2.x flag is `--command` (singular). `--force` is NOT
- * passed: the §6.5 NO-OP-SAFE check needs lefthook's real "skip when no
- * glob-matching staged file" behavior — `--force` would defeat it. The FIRES
+ * passed: the §6.5 NO-OP-SAFE check needs lefthook's real "skip when nothing
+ * in scope matches the glob" behavior (the staged set for pre-commit, the push
+ * set for pre-push) — `--force` would defeat it. The FIRES
  * and STAGE_FIXED checks stage a glob-MATCHING file, so the command runs
  * naturally without `--force`.
  *
@@ -249,9 +250,12 @@ export function lefthook1512Line(name: string, hook: string): string {
 
 /**
  * Is a NO-OP-SAFE run's exit what a skip produces? Exit 0 (lefthook ≤2.1.12),
- * or exit 1 whose ONLY `Error:` line is the #1512 line for this job and hook
- * (2.1.14). Anything else — another code, a #1512 line naming another job or
- * hook, or a second error beside it — is a failure, not a skip.
+ * or exit 1 whose only line starting `Error:` is the #1512 line for this job
+ * and hook (2.1.14). Anything else — another code, a #1512 line naming another
+ * job or hook, or a second `Error:` line before or after it — is a failure, not
+ * a skip. Only lines starting `Error:` are counted; that is enough because the
+ * caller also requires the job's own glob-skip line, which a job that ran never
+ * prints.
  */
 export function lefthookNoOpExitAccepted(
   exitCode: number,
@@ -350,8 +354,12 @@ export interface UnpushedCommitFixture {
  *
  * The hazard is this commit and upstream surviving into the next row, which
  * `resetWorktree`'s `reset --hard HEAD` would keep. So `finally` resets the
- * branch to the baseline, drops the upstream and both refs, and throws if HEAD
- * did not return. The reset is logged for the run's evidence.
+ * branch to the baseline and puts the upstream, the tracking ref and the bare
+ * ref back to what they were before (deleting any the fixture created), and
+ * fails if HEAD did not return. Every restore step runs even if an earlier one
+ * fails, and a restore failure never hides the probe's own error: it is thrown
+ * only when the probe succeeded, and logged otherwise. The reset is logged for
+ * the run's evidence.
  */
 export async function withUnpushedCommit<T>(
   worktree: string,
@@ -366,13 +374,26 @@ export async function withUnpushedCommit<T>(
     await mustSucceed(git(worktree, ['remote', 'get-url', 'origin']))
   ).stdout.trim();
   const tracking = `refs/remotes/origin/${branch}`;
+  const bareRef = `refs/heads/${branch}`;
+  // What to restore. An absent ref or upstream reads back as null.
+  const readRef = async (repo: string, ref: string): Promise<string | null> => {
+    const r = await git(repo, ['rev-parse', '--verify', '--quiet', ref]);
+    return r.exitCode === 0 ? r.stdout.trim() : null;
+  };
+  const priorTracking = await readRef(worktree, tracking);
+  const priorBare = await readRef(bare, bareRef);
+  const upstreamRead = await git(worktree, [
+    'rev-parse',
+    '--abbrev-ref',
+    '--symbolic-full-name',
+    '@{upstream}',
+  ]);
+  const priorUpstream = upstreamRead.exitCode === 0 ? upstreamRead.stdout.trim() : null;
+
+  let probeFailed = false;
   try {
-    await mustSucceed(
-      git(bare, ['fetch', worktree, `refs/heads/${branch}:refs/heads/${branch}`]),
-    );
-    await mustSucceed(
-      git(worktree, ['fetch', 'origin', `refs/heads/${branch}:${tracking}`]),
-    );
+    await mustSucceed(git(bare, ['fetch', worktree, `${bareRef}:${bareRef}`]));
+    await mustSucceed(git(worktree, ['fetch', 'origin', `${bareRef}:${tracking}`]));
     await mustSucceed(
       git(worktree, ['branch', `--set-upstream-to=origin/${branch}`]),
     );
@@ -398,20 +419,60 @@ export async function withUnpushedCommit<T>(
       );
     }
     return await probe({ baseline });
+  } catch (error) {
+    probeFailed = true;
+    throw error;
   } finally {
-    await mustSucceed(git(worktree, ['reset', '--hard', baseline]));
-    // Each may be absent if setup failed part-way; the HEAD check is what must hold.
-    await git(worktree, ['branch', '--unset-upstream']);
-    await git(worktree, ['update-ref', '-d', tracking]);
-    await git(bare, ['update-ref', '-d', `refs/heads/${branch}`]);
-    const head = (await mustSucceed(git(worktree, ['rev-parse', 'HEAD']))).stdout.trim();
-    console.log(`[unpushed-commit fixture] reset: HEAD=${head} baseline=${baseline}`);
-    if (head !== baseline) {
-      throw new Error(
-        `unpushed-commit fixture: reset left HEAD at ${head}, not the baseline ${baseline}`,
+    const failures: string[] = [];
+    const step = async (what: string, run: Promise<CommandResult>): Promise<void> => {
+      const r = await run;
+      if (r.exitCode !== 0) failures.push(`${what} (exit ${String(r.exitCode)}): ${r.output.trim()}`);
+    };
+    await step('reset --hard baseline', git(worktree, ['reset', '--hard', baseline]));
+    const currentUpstream = await git(worktree, ['config', `branch.${branch}.merge`]);
+    if (priorUpstream !== null) {
+      await step(
+        'restore upstream',
+        git(worktree, ['branch', `--set-upstream-to=${priorUpstream}`]),
       );
+    } else if (currentUpstream.exitCode === 0) {
+      await step('drop upstream', git(worktree, ['branch', '--unset-upstream']));
+    }
+    await step(
+      'restore tracking ref',
+      priorTracking === null
+        ? git(worktree, ['update-ref', '-d', tracking])
+        : git(worktree, ['update-ref', tracking, priorTracking]),
+    );
+    await step(
+      'restore bare ref',
+      priorBare === null
+        ? git(bare, ['update-ref', '-d', bareRef])
+        : git(bare, ['update-ref', bareRef, priorBare]),
+    );
+    const head = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+    console.log(`[unpushed-commit fixture] reset: HEAD=${head} baseline=${baseline}`);
+    if (head !== baseline) failures.push(`HEAD is ${head}, not the baseline ${baseline}`);
+    if (failures.length > 0) {
+      const message = `unpushed-commit fixture: restore failed — ${failures.join('; ')}`;
+      if (probeFailed) console.error(message);
+      // A throw here would replace the probe's own error; only throw when there is none.
+      else throw new Error(message);
     }
   }
+}
+
+/**
+ * The staged set (`git diff --cached --name-only`), sorted. NO-OP-SAFE reads it
+ * back before the run: an empty staged set skips every globbed job with the same
+ * line a non-matching one does, so a failed `git add` would read as a pass.
+ */
+export async function stagedPaths(worktree: string): Promise<string[]> {
+  return (await mustSucceed(git(worktree, ['diff', '--cached', '--name-only']))).stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .sort();
 }
 
 /**

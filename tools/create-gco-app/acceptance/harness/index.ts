@@ -269,6 +269,7 @@ export {
   lefthook1512Line,
   lefthookNoOpExitAccepted,
   withUnpushedCommit,
+  stagedPaths,
   gitStage,
   gitCommit,
   gitPush,

@@ -159,6 +159,7 @@ import {
   requireTier,
   runCommand,
   stagedContent,
+  stagedPaths,
   Tier,
   withoutCommandEcho,
   writeWorktreeFile,
@@ -1282,10 +1283,10 @@ function hookProtocol(mode: GenerationMode): void {
       // Prime openapi codegen so `openapi-codegen-check` (pre-commit) and the
       // `make quality` chain that calls it (`api-quality` pre-push) see
       // populated generated artifacts — without this, `client.ts` is missing
-      // for the cross-component caller→called pair, and both hooks fail in
-      // FIRES + NO-OP-SAFE because lefthook still invokes the command (its
-      // pre-push file source includes baseline-committed `.go` files) and
-      // `make quality` short-circuits on codegen drift. `ensureGoToolsOnPath`
+      // for the cross-component caller→called pair, and every row that RUNS
+      // the command fails because `make quality` short-circuits on codegen
+      // drift: FIRES (under `--force`) for both hooks, and `api-quality`'s
+      // NO-OP-SAFE control, whose unpushed commit touches a `.go` file. `ensureGoToolsOnPath`
       // already added `oapi-codegen`/`sqlc` to `process.env.PATH` for spawned
       // children. Mirrors `t3-ci-execution.acceptance.test.ts:170-188`.
       // Each step's exit code is checked individually: the Fix 14 (commit
@@ -1729,7 +1730,19 @@ function registerGlobbedHookTests(
           fixture.nonMatching,
           fixture.nonMatchingContent,
         );
-        await gitStage(worktree, [fixture.nonMatching]);
+        // An EMPTY staged set skips every globbed job with the same line a
+        // non-matching file does, so a failed `git add` (a gitignored path
+        // exits 1 and stages nothing) would read as a pass. Read the staged set
+        // back before the run, as `withUnpushedCommit` does for the push set.
+        const stage = await gitStage(worktree, [fixture.nonMatching]);
+        expect(
+          stage.exitCode,
+          `git add ${fixture.nonMatching} failed — the row would probe an empty staged set:\n${stage.output}`,
+        ).toBe(0);
+        expect(
+          await stagedPaths(worktree),
+          `the staged set must be exactly the non-matching file before ${spec.name} runs`,
+        ).toEqual([fixture.nonMatching]);
 
         const result = await lefthookRunCommand(
           worktree,
