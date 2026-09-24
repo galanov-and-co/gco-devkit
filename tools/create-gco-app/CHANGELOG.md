@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.1...create-gco-app-v4.2.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold eslint-plugin-import-x with config-eslint 3 ([#551](https://github.com/galanov-and-co/gco-devkit/issues/551)) ([c5dd5b2](https://github.com/galanov-and-co/gco-devkit/commit/c5dd5b24f71c267b38cfb48191e4a8d7b40f7550))
+
 ## [4.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.0...create-gco-app-v4.2.1) (2026-09-24)
 
 
