@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v2.0.1...config-eslint-v3.0.0) (2026-09-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config-eslint:** the peer eslint-plugin-import is replaced by eslint-plugin-import-x ^4.17.1, and the rules are renamed from import/* to import-x/* (import-x/order, import-x/no-unresolved). Consumers rename their import/* overrides and eslint-disable directives; Expo consumers that relied on an import/resolver setting add import-x/internal-regex '^@/'. See the README's Migrating from 2.x.
+
+### Features
+
+* **config-eslint:** order imports through eslint-plugin-import-x ([#540](https://github.com/galanov-and-co/gco-devkit/issues/540)) ([bd9476a](https://github.com/galanov-and-co/gco-devkit/commit/bd9476a91fc9c04eb374d7a40ffce7b7f5e0af86))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v1.0.0...config-eslint-v2.0.1) (2026-07-18)
 
 

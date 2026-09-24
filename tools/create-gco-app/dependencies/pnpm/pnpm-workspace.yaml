@@ -20,7 +20,7 @@ catalog:
   '@formatjs/intl-relativetimeformat': 12.3.13
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^3.0.0
-  '@galanov-and-co/config-eslint': ^2.0.1
+  '@galanov-and-co/config-eslint': ^3.0.0
   '@galanov-and-co/config-playwright': ^2.0.1
   '@galanov-and-co/config-prettier': ^2.0.1
   '@galanov-and-co/config-typescript': ^2.0.1
