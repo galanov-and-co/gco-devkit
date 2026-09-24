@@ -1824,6 +1824,87 @@ export async function mutateMobileColorLiteral(
   );
 }
 
+/** The probe file {@link mutateMobileImportOrderProbe} writes, relative to the app. */
+export const MOBILE_IMPORT_ORDER_PROBE = 'src/utils/t3-import-order-probe.ts';
+
+/**
+ * mobile `lint:code` (`import-x/order` classification) ← a source file whose
+ * `@/` import precedes its `./` import, which is the correct order only while
+ * `@/` is classified `internal`. The mobile ESLint config's
+ * `import-x/internal-regex: '^@/'` setting is what classifies it; expo's
+ * `import/*` resolver settings no longer reach the ordering rule. The file is
+ * otherwise lint-clean, so an `import-x/order` finding on it can only be the
+ * classification.
+ */
+export async function mutateMobileImportOrderProbe(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await writeFile(
+    path.join(projectDir, mobileDir(name), MOBILE_IMPORT_ORDER_PROBE),
+    '// T3 probe: `@/` (internal) above `./` (sibling) is the configured order.\n' +
+      "import { logger } from '@/utils/log';\n" +
+      '\n' +
+      "import { apiBaseUrl } from './env';\n" +
+      '\n' +
+      'export const t3ImportOrderProbe = [logger, apiBaseUrl];\n',
+    'utf-8',
+  );
+}
+
+/**
+ * The control for {@link mutateMobileImportOrderProbe}: delete the mobile ESLint
+ * config's `import-x/internal-regex` setting, so `@/` falls back to `unknown`,
+ * which the configured groups order after `./`.
+ */
+export async function mutateMobileDropInternalRegex(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(
+    path.join(projectDir, mobileDir(name), 'eslint.config.mjs'),
+    (content) => content.replace("    settings: { 'import-x/internal-regex': '^@/' },\n", ''),
+  );
+}
+
+/**
+ * mobile `lint:code` (`_layout.tsx` ordering override) ← two external imports of
+ * the root layout swapped out of alphabetical order. The layout's polyfill
+ * imports must run in side-effect order, so the mobile ESLint config switches
+ * `import-x/order` off for that one file; this swap is what the override hides.
+ */
+export async function mutateMobileLayoutImportSwap(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(
+    path.join(projectDir, mobileDir(name), 'src', 'app', '_layout.tsx'),
+    (content) =>
+      content.replace(
+        "import { Stack } from 'expo-router';\nimport { StatusBar } from 'expo-status-bar';\n",
+        "import { StatusBar } from 'expo-status-bar';\nimport { Stack } from 'expo-router';\n",
+      ),
+  );
+}
+
+/**
+ * The control for {@link mutateMobileLayoutImportSwap}: delete the mobile ESLint
+ * config's `src/app/_layout.tsx` override object, whatever rule keys it holds.
+ */
+export async function mutateMobileDropLayoutOverride(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(
+    path.join(projectDir, mobileDir(name), 'eslint.config.mjs'),
+    (content) =>
+      content.replace(
+        /\n {2}\{\n {4}files: \['src\/app\/_layout\.tsx'\],\n {4}rules: \{[^}]*\},\n {2}\},\n/,
+        '\n',
+      ),
+  );
+}
+
 // ─── Go checks ───────────────────────────────────────────────────────────────
 
 /** Go `fmt-check` ← an unformatted `.go` file (bad indentation gofmt rejects). */

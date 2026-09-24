@@ -19,19 +19,16 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// One group, so no blank line between them: the shared config's `import/order`
+// One group, so no blank line between them: the shared config's `import-x/order`
 // puts `parent`, `sibling` and `index` in a single group.
 import type { LocaleSwitcherProps } from '../types';
 import LocaleSwitcher from './LocaleSwitcher.svelte';
 
 // Every `@/…` import comes LAST, after the block above. `src/paraglide/` is
 // generated and gitignored and `@/` is not taught to the shared resolver, so
-// `import/order` classifies both as unknown, and an unlisted group ranks after
-// every listed one. Getting this wrong does not produce a warning to argue
-// with: eslint-plugin-import 2.32.0 builds its fix out of two `SourceCode`
-// methods ESLint 10 removed, so the rule THROWS instead of reporting and
-// `eslint .` aborts at exit 2 with a TypeError and no report for ANY file —
-// measured on this exact file, twice, from two different arrangements. See
+// `import-x/order` classifies both as unknown, and an unlisted group ranks after
+// every listed one. Any other arrangement is an `import-x/order` warning, which
+// `lint:code`'s `--max-warnings 0` fails. See
 // `../../counter/components/Counter.unit.test.ts` for the full account.
 import { LOCALE_COOKIE_NAME } from '@/i18n/locale-preference.ts';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';

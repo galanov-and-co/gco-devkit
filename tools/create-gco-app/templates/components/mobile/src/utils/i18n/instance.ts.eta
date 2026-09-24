@@ -12,7 +12,7 @@ const localeIdent = (tag) => `catalog_${tag.replace(/[^a-zA-Z0-9]/g, '_')}`;
 // NOTE: an apostrophe anywhere in this block — including in a comment — opens a
 // string Eta never closes, and the parse error it throws points at the BODY.
 const propKey = (tag) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(tag) ? tag : `'${tag}'`);
-// Catalogs are declared in manifest order; import/order sorts the parent group
+// Catalogs are declared in manifest order; import-x/order sorts the parent group
 // alphabetically by SOURCE path and places it AFTER the sibling group, so emit
 // them sorted and last. Sort on the FILENAME, not the bare tag: for a tag that
 // is a prefix of another the two orders differ (pt-BR.json sorts before pt.json,

@@ -12,9 +12,8 @@ import type { ViteUserConfig } from 'vitest/config';
  * `import.meta.dirname` (Node ≥ 20.11) is this file's directory —
  * `tests/helpers/` — so `../../` is the project root. Vite normalizes the
  * `..` segments when it applies the alias. Deriving the paths this way keeps
- * the import block to a single `import type` line: a `node:*` value import
- * here would cross an `import/order` newline group, which the pinned
- * eslint-plugin-import mishandles under ESLint 10.
+ * the import block to a single `import type` line, with no `import-x/order`
+ * group boundary for a `node:*` value import to add.
  */
 const PROJECT_ALIASES = {
   '@': `${import.meta.dirname}/../../src`,

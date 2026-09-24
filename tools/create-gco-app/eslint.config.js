@@ -37,18 +37,14 @@ export default defineConfig([
     ...sourceBase,
     files: ["**/*.ts"],
     ignores: ["src/__tests__/**"],
-    // Merge (not replace) the base plugins so `promise`/`import` stay registered
-    // alongside `local` — otherwise a future `import/*`/`promise/*` rule here errors.
+    // Merge (not replace) the base plugins so `promise`/`import-x` stay registered
+    // alongside `local` — otherwise a future `import-x/*`/`promise/*` rule here errors.
     plugins: { ...sourceBase.plugins, local },
     rules: {
       // Defensive and inert today: this `rules` object REPLACES the shared
       // config's rules (it does not spread `sourceBase.rules`), so no ordering
-      // rule reaches these sources with or without the two keys below. They
-      // keep ordering off if the block ever merges the shared rules: config-
-      // eslint 2.x orders via eslint-plugin-import (whose fixer ESLint 10
-      // breaks), 3.x via eslint-plugin-import-x (gco-devkit#213). An `off` for
-      // a plugin that is not registered is accepted, so neither key errors.
-      "import/order": "off",
+      // rule reaches these sources with or without the key below. It keeps
+      // ordering off if the block ever merges the shared rules.
       "import-x/order": "off",
       // Importing a *.test.* module executes it, re-registering its suites into
       // the importer and silently inflating the suite (the d689005 bug). Forbid

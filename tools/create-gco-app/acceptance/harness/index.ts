@@ -206,6 +206,7 @@ export {
   d1Dir,
   mobileDir,
   countEslintFiles,
+  countEslintRule,
   countStylelintFiles,
   countSvelteCheckFiles,
   countTestsForFile,

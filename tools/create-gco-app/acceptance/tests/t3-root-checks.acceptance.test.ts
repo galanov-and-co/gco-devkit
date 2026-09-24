@@ -253,9 +253,9 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       //
       // MEASURED 2026-09-22 against a full-fat `--published` scaffold: the
       // scaffolder emits NO `overrides` key at all, and a fresh project exits 1
-      // purely on the `peerDependencyRules.allowedVersions` half — five
+      // purely on the `peerDependencyRules.allowedVersions` half — the four
       // allowances the template ships that suppress nothing
-      // (`eslint-plugin-import>eslint`, `-jsx-a11y>eslint`, `-react>eslint`,
+      // (`eslint-plugin-jsx-a11y>eslint`, `eslint-plugin-react>eslint`,
       // `openapi-typescript>typescript`, `react-native-css-interop>tailwindcss`).
       // That is a template-content question tracked separately, so the exit
       // code alone is tolerated — but ONLY for that half.

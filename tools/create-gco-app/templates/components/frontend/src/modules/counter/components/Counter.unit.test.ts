@@ -4,23 +4,12 @@ import { describe, expect, it } from 'vitest';
 import Counter from './Counter.svelte';
 
 // Last on purpose, and it stays last. `src/paraglide/` is generated and
-// gitignored, so `import/order` cannot resolve `@/paraglide/*`, classifies it as
-// unknown, and ranks it BELOW the sibling import — the one place in this
+// gitignored, so `import-x/order` cannot resolve `@/paraglide/*`, classifies it
+// as unknown, and ranks it BELOW the sibling import — the one place in this
 // template where an `@/` alias sorts after a relative one.
 //
-// Moving it up to join the other aliases does not produce a warning to argue
-// with. eslint-plugin-import 2.32.0's `import/order` builds its fix eagerly, at
-// report time, out of two `SourceCode` methods ESLint 10 removed — so the rule
-// throws instead of reporting and `eslint .` aborts at exit 2 with a TypeError,
-// reporting nothing for any file. It does name this file and the rule, but it
-// reads as a broken toolchain rather than an import order.
-//
-// WHICH method appears depends on the arrangement, so grep for both. Measured
-// in an installed scaffold: moving this import up to the internal group throws
-// `getTokenOrCommentBefore` (via `fixOutOfOrder`), while every blank-line
-// variant — no blank line before the sibling, a blank line inside the external
-// group, the import first in the file — throws `getTokenOrCommentAfter` (via
-// `fixNewLineAfterImport`).
+// Moving it up is an `import-x/order` warning, and `lint:code` runs with
+// `--max-warnings 0`, so it fails the gate.
 //
 // The durable fix is teaching the shared resolver that `@/…` is internal; until
 // that lands, this order is load-bearing.

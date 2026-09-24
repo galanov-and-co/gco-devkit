@@ -157,6 +157,7 @@ import { tmpdir } from 'node:os';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   countEslintFiles,
+  countEslintRule,
   countTotalTests,
   extractJson,
   loadSharedScaffolds,
@@ -546,7 +547,7 @@ function mobileChecks(
             `deep module path (thin-route import restriction)`,
         ).not.toBe(0);
         // Pin the specific rule — a bare non-zero could be an unrelated error
-        // (e.g. import/no-unresolved). The failure MUST be the restriction rule.
+        // (e.g. import-x/no-unresolved). The failure MUST be the restriction rule.
         expect(
           result.output,
           `the failure must be the no-restricted-imports rule:\n` +
@@ -584,6 +585,88 @@ function mobileChecks(
         ).toContain('no-restricted-syntax');
       },
       10 * 60_000,
+    );
+
+    /**
+     * Lint one file of a mutated copy with `--format json` and count its
+     * `import-x/order` findings. The file count must be 1, so a crashed or empty
+     * run cannot pass for a clean 0.
+     */
+    async function importOrderFindings(
+      mutate: (copy: string) => Promise<void>,
+      file: string,
+      label: string,
+    ): Promise<number> {
+      const result = await withMutatedCopy(
+        getScaffold().projectDir,
+        async (copy) => {
+          await mutate(copy);
+          return runCommand('pnpm', ['exec', 'eslint', file, '--format', 'json'], {
+            cwd: path.join(copy, mobileDir(name)),
+            timeout: 6 * 60_000,
+          });
+        },
+        { label, excludeNodeModules: false },
+      );
+      expect(
+        countEslintFiles(result),
+        `mobile ${name} eslint must lint exactly ${file}:\n${result.output.slice(-2000)}`,
+      ).toBe(1);
+      return countEslintRule(result, 'import-x/order');
+    }
+
+    rows('lint:code:import-order-internal:p3').skipIf(gate.skip)(
+      'lint:code — `@/` imports order as internal through import-x/internal-regex [Phase 3]',
+      async () => {
+        const probe = mutations.MOBILE_IMPORT_ORDER_PROBE;
+        expect(
+          await importOrderFindings(
+            (copy) => mutations.mutateMobileImportOrderProbe(copy, name),
+            probe,
+            `mobile-${name}-import-order-internal`,
+          ),
+          'an `@/` import above a `./` import is the configured order',
+        ).toBe(0);
+        expect(
+          await importOrderFindings(
+            async (copy) => {
+              await mutations.mutateMobileImportOrderProbe(copy, name);
+              await mutations.mutateMobileDropInternalRegex(copy, name);
+            },
+            probe,
+            `mobile-${name}-import-order-internal-ctl`,
+          ),
+          'control: without the internal-regex setting `@/` is unknown and orders last',
+        ).toBeGreaterThanOrEqual(1);
+      },
+      14 * 60_000,
+    );
+
+    rows('lint:code:import-order-layout:p3').skipIf(gate.skip)(
+      'lint:code — the _layout.tsx override switches import-x/order off [Phase 3]',
+      async () => {
+        const layout = 'src/app/_layout.tsx';
+        expect(
+          await importOrderFindings(
+            (copy) => mutations.mutateMobileLayoutImportSwap(copy, name),
+            layout,
+            `mobile-${name}-import-order-layout`,
+          ),
+          'the override must silence import-x/order in _layout.tsx',
+        ).toBe(0);
+        expect(
+          await importOrderFindings(
+            async (copy) => {
+              await mutations.mutateMobileLayoutImportSwap(copy, name);
+              await mutations.mutateMobileDropLayoutOverride(copy, name);
+            },
+            layout,
+            `mobile-${name}-import-order-layout-ctl`,
+          ),
+          'control: without the override the swapped imports are reported',
+        ).toBeGreaterThanOrEqual(1);
+      },
+      14 * 60_000,
     );
 
     // ── test:unit (Jest, +coverage) ──────────────────────────────────────

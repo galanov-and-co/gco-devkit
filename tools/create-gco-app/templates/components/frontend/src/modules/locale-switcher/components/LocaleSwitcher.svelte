@@ -21,9 +21,8 @@
   import type { LocaleLink, LocaleSwitcherProps } from '../types';
 
   // Last, and it stays last: `src/paraglide/` is generated and gitignored, so
-  // `import/order` cannot resolve it, ranks it below the relative import, and
-  // eslint-plugin-import's fixer THROWS on ESLint 10 rather than reporting —
-  // `eslint .` aborts at exit 2 with a TypeError and no report for any file.
+  // `import-x/order` cannot resolve it and ranks it below the relative import;
+  // any other place is a warning that `lint:code`'s `--max-warnings 0` fails.
   // See `../../counter/components/Counter.unit.test.ts` for the full account.
   import { m } from '@/paraglide/messages.js';
   import { getLocale } from '@/paraglide/runtime.js';

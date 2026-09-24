@@ -1,9 +1,9 @@
 /**
- * The template's generated ESLint 10 setup loads eslint-plugin-import. Its
- * resolver crashes on invalid group transitions in this file. Its generated
- * configuration treats builtins and externals as ONE alphabetical group, then
- * siblings and parents as a second alphabetical group; keep that trigger out
- * of emitted source without claiming to fix the plugin's broader incompatibility.
+ * Pins the import block of the template's `scripts/seo/seo-validation.ts` to the
+ * order the generated ESLint config's `import-x/order` accepts: builtins and
+ * externals as ONE alphabetical group, then siblings and parents as a second.
+ * A violation is a warning, which the scaffold's `lint:code`
+ * (`--max-warnings 0`) fails.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,7 +17,7 @@ const TEMPLATE = path.join(
 );
 
 describe('frontend SEO validation import order', () => {
-  it('keeps the two generated import/order groups alphabetized', async () => {
+  it('keeps the two generated import-x/order groups alphabetized', async () => {
     const source = await readFile(TEMPLATE, 'utf-8');
     const imports = source.match(/^import .*;$/gm)?.slice(0, 6);
 

@@ -25,10 +25,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Sibling before parent, matching `scripts/seo/seo-validation.ts`: `import/order`
-// ranks a `../../src/**` specifier last here, and a violation of it does not
-// report — it CRASHES `eslint .` at exit 2 with a TypeError and no findings at
-// all, for the whole project (eslint-plugin-import 2.32 on ESLint 10).
+// Sibling before parent, matching `scripts/seo/seo-validation.ts`: `import-x/order`
+// ranks a `../../src/**` specifier last here, and a violation of it is a warning
+// that `lint:code`'s `--max-warnings 0` fails.
 import { pseudoLocalizeCatalogJson } from './pseudo-transform.ts';
 import { isPseudoLocale } from '../../src/i18n/locale-choices.ts';
 

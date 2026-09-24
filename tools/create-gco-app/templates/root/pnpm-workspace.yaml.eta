@@ -24,9 +24,9 @@ allowBuilds:
   # when no mobile app is present.
   react-native-reanimated: true
   react-native-worklets: true
-  # Native Rust resolver pulled in transitively by eslint-config-expo's
-  # eslint-plugin-import-x (mobile component type). Harmless/unused when no
-  # mobile app is present.
+  # Native Rust resolver of eslint-plugin-import-x, which
+  # @galanov-and-co/config-eslint orders imports through in every component
+  # (and eslint-config-expo also depends on in a mobile app).
   unrs-resolver: true
   workerd: true
 
