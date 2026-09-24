@@ -71,6 +71,21 @@ export function countEslintFiles(result: CommandResult): number {
 }
 
 /**
+ * Count the messages one rule reported in an `eslint --format json` run, across
+ * every linted file. Pair it with {@link countEslintFiles}: a run that crashed
+ * or linted nothing also reports 0.
+ */
+export function countEslintRule(result: CommandResult, ruleId: string): number {
+  return extractJsonArray(result.output)
+    .flatMap((e) =>
+      e && typeof e === 'object' && Array.isArray((e as { messages?: unknown }).messages)
+        ? ((e as { messages: { ruleId?: unknown }[] }).messages)
+        : [],
+    )
+    .filter((m) => m.ruleId === ruleId).length;
+}
+
+/**
  * Count files a `stylelint --formatter json` run inspected. stylelint's JSON
  * formatter emits `[{ source, warnings, ... }, ...]` — one entry per linted
  * file. The report can arrive on stdout OR stderr depending on the stylelint
@@ -1000,6 +1015,10 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // halving the sole cover for "this app's ESLint composition loads".
     { key: 'lint:code:restricted-import:p3', check: 'lint:code', laterInstances: true },
     { key: 'lint:code:color-literal:p3', check: 'lint:code', laterInstances: false },
+    // `laterInstances: false` on both: the setting and the override are emitted
+    // identically from one template, so a second instance has no property of its own.
+    { key: 'lint:code:import-order-internal:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:import-order-layout:p3', check: 'lint:code', laterInstances: false },
     { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
     { key: 'build:p2', check: 'build', laterInstances: true },

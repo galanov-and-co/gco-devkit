@@ -52,7 +52,7 @@
 <% } -%>
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
-    "eslint-plugin-import": "catalog:",
+    "eslint-plugin-import-x": "catalog:",
     "eslint-plugin-promise": "catalog:",
     "globals": "catalog:",
     "openapi-typescript": "catalog:",

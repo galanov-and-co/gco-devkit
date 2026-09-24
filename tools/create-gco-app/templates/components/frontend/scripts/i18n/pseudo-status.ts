@@ -43,9 +43,8 @@
  */
 
 // Sibling, then `../../src/**`, then `../` — matching `leak-sweep-cli.ts`. The
-// ORDER is load-bearing: a violation of `import/order` does not report here, it
-// CRASHES `eslint .` at exit 2 with a TypeError and no findings at all, for the
-// whole project (eslint-plugin-import 2.32 on ESLint 10).
+// ORDER is load-bearing: any other arrangement is an `import-x/order` warning,
+// and `lint:code` runs with `--max-warnings 0`, so it fails the gate.
 import { MANIFEST_FILENAME, type Declaration } from './pseudo-catalog.ts';
 import { isPseudoLocale } from '../../src/i18n/locale-choices.ts';
 import type { FrontendMode } from '../frontend-mode.ts';

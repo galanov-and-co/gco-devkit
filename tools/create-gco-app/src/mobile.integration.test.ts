@@ -426,7 +426,8 @@ describe('createProject — mobile component', () => {
     // beside it — a defect only a MULTI-COMPONENT scaffold exhibits, which is why
     // it survived here so long.
     expect(devDeps['@eslint/js']).toBe('catalog:mobile');
-    expect(devDeps['eslint-plugin-import']).toBe('catalog:');
+    expect(devDeps['eslint-plugin-import-x']).toBe('catalog:');
+    expect(devDeps['eslint-plugin-import']).toBeUndefined();
     const deps = pkg['dependencies'] as Record<string, string>;
     expect(deps['expo']).toBe('catalog:expo');
     // Uniwind styling stack: the engine is a runtime dep; tailwindcss is the

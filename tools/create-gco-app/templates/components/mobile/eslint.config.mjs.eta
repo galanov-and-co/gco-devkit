@@ -11,15 +11,17 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import globals from 'globals';
 
 // eslint-config-expo registers `import` and `@typescript-eslint` plugin
-// instances that are NOT object-identical to the ones the shared strict config
-// registers (ESM default import vs expo's normalized objects). ESLint flat
-// config throws "Cannot redefine plugin" when one name maps to two different
-// objects. The shared config is the strict-TS authority, so the shared config
-// is made the SOLE registrant of those two namespaces: we strip both the plugin
-// keys AND every rule that references them from expo's config objects (an
-// orphaned `import/*` rule with no `import` plugin in scope is itself a load
-// error). `react-hooks` is single-instance and expo-only, so it is left
-// un-re-registered. Design §5.2.
+// instances. `@typescript-eslint` is NOT object-identical to the one the shared
+// strict config registers (ESM default import vs expo's normalized object), and
+// ESLint flat config throws "Cannot redefine plugin" when one name maps to two
+// different objects; the shared config is the strict-TS authority, so it is
+// made the SOLE registrant of that namespace. The shared config registers
+// `import-x`, not `import`, so expo's `import` no longer collides; it stays
+// stripped so the project keeps the rule set it has always had. Both the plugin
+// keys AND every rule that references them are stripped from expo's config
+// objects (an orphaned `import/*` rule with no `import` plugin in scope is
+// itself a load error). `react-hooks` is single-instance and expo-only, so it
+// is left un-re-registered. Design §5.2.
 const OWNED_NAMESPACES = ['import', '@typescript-eslint'];
 
 function ruleNamespace(ruleName) {
@@ -92,12 +94,10 @@ export default defineConfig([
     },
   },
 
-  // 3. Shared strict type-aware TypeScript config (owns import + @typescript-eslint)
-  //    The internal-regex setting classifies `@/` imports as internal, the
-  //    classification expo's TypeScript import resolver gives them today.
-  //    config-eslint 3 orders imports through eslint-plugin-import-x, which
-  //    ignores expo's `import/*` settings; eslint-plugin-import ignores this
-  //    one, so it is inert until then.
+  // 3. Shared strict type-aware TypeScript config (owns import-x + @typescript-eslint)
+  //    The internal-regex setting classifies `@/` imports as internal.
+  //    eslint-plugin-import-x ignores expo's `import/*` resolver settings, so
+  //    without it `@/` imports are `unknown` and order after `./` imports.
   {
     ...createTsConfig({ ...globals.browser }, import.meta.dirname),
     files: ['**/*.{ts,tsx}'],
@@ -125,11 +125,9 @@ export default defineConfig([
   // React Native Intl polyfills have a required side-effect order: the
   // `@galanov-and-co` entry must run before its @formatjs dependencies, which
   // intentionally conflicts with alphabetical import ordering (see _layout.tsx).
-  // Both namespaces are switched off: config-eslint 2.x orders through
-  // eslint-plugin-import, 3.x through eslint-plugin-import-x.
   {
     files: ['src/app/_layout.tsx'],
-    rules: { 'import/order': 'off', 'import-x/order': 'off' },
+    rules: { 'import-x/order': 'off' },
   },
 
   // 6. Thin route files (src/app/**) — expo-router routes are a composition

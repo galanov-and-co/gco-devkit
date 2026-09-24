@@ -71,7 +71,7 @@ export interface GoRequire {
  * document instead of re-running this template. The file's `allowBuilds` block
  * already resolves the same problem the same way, listing the React Native
  * native builds unconditionally and saying they are harmless without a mobile
- * app. So all five allowances ship into every project, mobile or not: emitting
+ * app. So all four allowances ship into every project, mobile or not: emitting
  * the mobile one everywhere is inert (`allowedVersions` matches on
  * `<consumer>><peer>`, and `react-native-css-interop` is absent from a project
  * with no mobile app), while emitting it conditionally would put the same data
@@ -97,19 +97,12 @@ export interface PeerAllowance {
  */
 export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
   {
-    selector: 'eslint-plugin-import>eslint',
+    selector: 'eslint-plugin-jsx-a11y>eslint',
     allowed: '10',
     mobileOnly: false,
     reason:
       'the default catalog sits on ESLint 10 ahead of its plugin ecosystem; ' +
-      'eslint-plugin-import@2.32.0 is the newest published and still peers ESLint 9.',
-    expiry: 'retire when eslint-plugin-import publishes a release peering eslint 10.',
-  },
-  {
-    selector: 'eslint-plugin-jsx-a11y>eslint',
-    allowed: '10',
-    mobileOnly: false,
-    reason: 'same ESLint 10 lead; eslint-plugin-jsx-a11y@6.10.2 is the newest published.',
+      'eslint-plugin-jsx-a11y@6.10.2 is the newest published and still peers ESLint 9.',
     expiry: 'retire when eslint-plugin-jsx-a11y publishes a release peering eslint 10.',
   },
   {

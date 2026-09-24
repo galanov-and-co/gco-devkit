@@ -252,6 +252,21 @@ packages used by devkit tooling. It overlaps with the template catalog on a few 
 (`typescript`, `prettier`, `vitest`, `@types/node`, `@playwright/test`). When bumping a major
 version in the template catalog, also update the root catalog for any package that appears there.
 
+## Upgrading
+
+`add` writes the new component's `package.json` against the catalog your project already has.
+When a release moves the catalog, bring your project's `pnpm-workspace.yaml` up to date first.
+
+### Projects created with create-gco-app 4.2.1 or earlier
+
+Before running `add`, edit the default `catalog:` in your project's `pnpm-workspace.yaml`:
+
+1. Add `eslint-plugin-import-x: ^4.17.1`. Without it, the install fails with
+   `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`.
+2. Bump `@galanov-and-co/config-eslint` to `^3.0.0`. Without it, the new component lints with
+   config-eslint 2, which crashes on ESLint 10. The rest of the move to 3.x is in the config-eslint
+   README's "Migrating from 2.x".
+
 ## Template Variables
 
 The following variables are available in `.eta` template files:
