@@ -38,6 +38,7 @@ import {
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
+  playwrightFailures,
   playwrightTestFailed,
   prepareLiveStack,
   requireCapabilities,
@@ -47,6 +48,7 @@ import {
   stopLiveStack,
   Tier,
   withMutatedCopy,
+  type CommandResult,
   type GeneratedScaffold,
 } from '../harness/index.js';
 
@@ -103,6 +105,28 @@ async function waitForBrokenWorkerToStart(
     'worker-api did not begin serving HTTP after its negative rebuild:\n' +
       lastOutput.slice(-2000),
   );
+}
+
+/**
+ * The failure message of a live smoke run: every unexpected Playwright test by
+ * title, project and first error line, then the stream that carries the
+ * diagnosis. Under `--reporter=json` stdout is one long report line, so its
+ * tail names nothing (update-acceptance-suite.md, "Don't tail the combined
+ * stream"); stderr gets the tail instead. When no unexpected test is named, the
+ * report is missing or says nothing, so stdout's head and tail go in too.
+ */
+function smokeFailureMessage(heading: string, result: CommandResult): string {
+  const failures = playwrightFailures(result);
+  const named =
+    failures.length > 0
+      ? failures.map((f) => `  - ${f.title} [${f.project}]: ${f.error}`).join('\n')
+      : '  (no unexpected test named by a Playwright report)';
+  const stderr = result.stderr.trim() === '' ? '(empty)' : result.stderr.slice(-3000);
+  const stdout =
+    failures.length > 0
+      ? ''
+      : `\nstdout (head):\n${result.stdout.slice(0, 1500)}\nstdout (tail):\n${result.stdout.slice(-1500)}`;
+  return `${heading}\nunexpected Playwright tests:\n${named}\nstderr (tail):\n${stderr}${stdout}`;
 }
 
 describe('T3 — e2e package checks (full-multi-stack) [T3]', () => {
@@ -292,14 +316,10 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
           timeout: 10 * 60_000,
         },
       );
-      expect(
-        result.exitCode,
-        'live smoke run failed:\n' + result.output.slice(-3000),
-      ).toBe(0);
+      expect(result.exitCode, smokeFailureMessage('live smoke run failed:', result)).toBe(0);
       expect(
         countPlaywrightTests(result),
-        'live smoke run executed 0 @smoke tests. Tail of playwright ' +
-          'output:\n' + result.output.slice(-3000),
+        smokeFailureMessage('live smoke run executed 0 @smoke tests.', result),
       ).toBeGreaterThan(0);
     },
     14 * 60_000,
@@ -363,13 +383,17 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
       );
       expect(
         result.exitCode,
-        'live smoke run must FAIL when the worker /health endpoint is ' +
-        'broken:\n' + result.output.slice(-3000),
+        smokeFailureMessage(
+          'live smoke run must FAIL when the worker /health endpoint is broken:',
+          result,
+        ),
       ).not.toBe(0);
       expect(
         playwrightTestFailed(result, 'worker health endpoint responds @smoke'),
-        'the worker health smoke test must be the failing Playwright spec:\n' +
-          result.output.slice(-3000),
+        smokeFailureMessage(
+          'the worker health smoke test must be the failing Playwright spec:',
+          result,
+        ),
       ).toBe(true);
     },
     18 * 60_000,

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './exec.js';
 import {
@@ -5,6 +7,7 @@ import {
   countSvelteCheckFiles,
   commandFailureMessage,
   headAndTail,
+  playwrightFailures,
   playwrightTestFailed,
 } from './t3.js';
 
@@ -85,6 +88,83 @@ describe('Playwright JSON no-op proofs', () => {
         'worker health endpoint responds @smoke',
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * `playwrightFailures` names each unexpected test for the live smoke row's
+ * failure message (gco-devkit#552). The fixture is REAL Playwright 1.61.1
+ * `--reporter=json` stdout from that row on 2026-09-24, run against the
+ * full-multi-stack live stack; only the temp-dir and node path prefixes were
+ * rewritten. It holds two unexpected tests (the frontend home probe on both
+ * projects) beside four expected ones.
+ */
+describe('playwrightFailures', () => {
+  const captured = readFileSync(
+    path.join(import.meta.dirname, 'fixtures', 'playwright-1.x-smoke-two-failures.txt'),
+    'utf-8',
+  );
+
+  function report(tests: unknown[]): string {
+    return (
+      '[global-setup] base: http://localhost:3000\n' +
+      JSON.stringify({
+        config: { version: '1.61.1' },
+        suites: [{ title: 'smoke.e2e.test.ts', specs: [{ title: 'probe @smoke', tests }] }],
+        errors: [],
+        stats: { expected: 0, unexpected: 1 },
+      })
+    );
+  }
+
+  it('names both unexpected tests of the captured report, with project and first error line', () => {
+    expect(playwrightFailures({ ...result(captured), stdout: captured, stderr: '' })).toEqual([
+      {
+        title: 'frontend home page responds @smoke',
+        project: 'chromium-desktop',
+        error: 'Error: expect(locator).toBeVisible() failed',
+      },
+      {
+        title: 'frontend home page responds @smoke',
+        project: 'chromium-mobile',
+        error: 'Error: expect(locator).toBeVisible() failed',
+      },
+    ]);
+  });
+
+  it('leaves out expected, flaky and skipped tests', () => {
+    const output = report([
+      { projectName: 'desktop', status: 'expected', results: [{ status: 'passed' }] },
+      {
+        projectName: 'desktop',
+        status: 'flaky',
+        results: [{ status: 'failed', error: { message: 'Error: first try' } }, { status: 'passed' }],
+      },
+      { projectName: 'mobile', status: 'skipped', results: [{ status: 'skipped' }] },
+    ]);
+    expect(playwrightFailures(result(output))).toEqual([]);
+  });
+
+  it('takes the last attempt, and says so when it carries no error message', () => {
+    const output = report([
+      {
+        projectName: 'mobile',
+        status: 'unexpected',
+        results: [
+          { status: 'failed', error: { message: 'Error: first attempt' } },
+          { status: 'timedOut', error: { message: '\n\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m\n' } },
+        ],
+      },
+      { projectName: 'desktop', status: 'unexpected', results: [{ status: 'interrupted' }] },
+    ]);
+    expect(playwrightFailures(result(output))).toEqual([
+      { title: 'probe @smoke', project: 'mobile', error: 'Test timeout of 60000ms exceeded.' },
+      { title: 'probe @smoke', project: 'desktop', error: '(no error message)' },
+    ]);
+  });
+
+  it('returns nothing when no Playwright report parses', () => {
+    expect(playwrightFailures(result('Error: global setup failed\n{"docker":"x"}'))).toEqual([]);
   });
 });
 

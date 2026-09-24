@@ -646,6 +646,12 @@ export async function stopLiveStack(
       'down',
       '-v',
       '--remove-orphans',
+      // The project name carries the PID, so every run builds its own images.
+      // Without this, one e2e live-stack run left 8 `acceptance-*` images
+      // (~9 GB) behind (gco-devkit#552). `local` removes only the images this
+      // project built, never a pulled base image.
+      '--rmi',
+      'local',
       '--timeout',
       '10',
     ],

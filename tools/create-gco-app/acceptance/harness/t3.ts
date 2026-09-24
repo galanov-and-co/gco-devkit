@@ -312,6 +312,73 @@ export function playwrightTestFailed(
   return walkSuites((parsed as { suites?: unknown }).suites);
 }
 
+/** One unexpected test from a Playwright JSON report. */
+export interface PlaywrightFailure {
+  readonly title: string;
+  /** The Playwright project (browser/device) the test ran under. */
+  readonly project: string;
+  /** First non-empty line of the last attempt's error, ANSI stripped. */
+  readonly error: string;
+}
+
+/**
+ * Name every unexpected test in a Playwright JSON report: title, project and
+ * the first line of its last attempt's error. The live smoke row puts these in
+ * its failure message, because the report is one long line and a tail of the
+ * stream never reaches the failure (gco-devkit#552). Tests Playwright counts as
+ * expected, flaky or skipped are left out: they do not fail the run. Returns
+ * `[]` when no Playwright report parses.
+ */
+export function playwrightFailures(result: CommandResult): PlaywrightFailure[] {
+  const parsed = extractPlaywrightReport(result.output);
+  if (!parsed) return [];
+  const failures: PlaywrightFailure[] = [];
+  const firstLine = (message: unknown): string => {
+    if (typeof message !== 'string') return '(no error message)';
+    const line = message
+      .replace(/\u001b\[[0-9;]*m/g, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.length > 0);
+    return line ?? '(no error message)';
+  };
+  const walkSuites = (suites: unknown): void => {
+    if (!Array.isArray(suites)) return;
+    for (const suite of suites) {
+      if (!suite || typeof suite !== 'object') continue;
+      const specs = (suite as { specs?: unknown }).specs;
+      if (Array.isArray(specs)) {
+        for (const spec of specs) {
+          if (!spec || typeof spec !== 'object') continue;
+          const specTitle = (spec as { title?: unknown }).title;
+          const title = typeof specTitle === 'string' ? specTitle : '(untitled)';
+          const tests = (spec as { tests?: unknown }).tests;
+          if (!Array.isArray(tests)) continue;
+          for (const test of tests) {
+            if (!test || typeof test !== 'object') continue;
+            if ((test as { status?: unknown }).status !== 'unexpected') continue;
+            const results = (test as { results?: unknown }).results;
+            const last: unknown = Array.isArray(results) ? results.at(-1) : undefined;
+            const error =
+              last && typeof last === 'object'
+                ? (last as { error?: { message?: unknown } }).error?.message
+                : undefined;
+            const project = (test as { projectName?: unknown }).projectName;
+            failures.push({
+              title,
+              project: typeof project === 'string' ? project : '(no project)',
+              error: firstLine(error),
+            });
+          }
+        }
+      }
+      walkSuites((suite as { suites?: unknown }).suites);
+    }
+  };
+  walkSuites(parsed['suites']);
+  return failures;
+}
+
 /**
  * Find Playwright's report in mixed command output. Docker/Corepack can print
  * JSON of their own before Playwright does, so generic "first JSON object"
