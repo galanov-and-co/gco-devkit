@@ -8,7 +8,7 @@
 
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
-import importPlugin from 'eslint-plugin-import';
+import importX from 'eslint-plugin-import-x';
 import promise from 'eslint-plugin-promise';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -23,10 +23,10 @@ export const baseJsConfig = {
   languageOptions: {
     globals: { ...globals.node },
   },
-  plugins: { import: importPlugin },
+  plugins: { 'import-x': importX },
   rules: {
-    'import/no-unresolved': 'off',
-    'import/order': [
+    'import-x/no-unresolved': 'off',
+    'import-x/order': [
       'warn',
       {
         'newlines-between': 'always',
@@ -58,7 +58,7 @@ export const baseTsConfig = {
   ],
   plugins: {
     promise,
-    import: importPlugin,
+    'import-x': importX,
   },
   rules: {
     // Type hygiene
@@ -71,8 +71,8 @@ export const baseTsConfig = {
     ...promise.configs.recommended.rules,
 
     // Import ordering
-    'import/no-unresolved': 'off',
-    'import/order': [
+    'import-x/no-unresolved': 'off',
+    'import-x/order': [
       'warn',
       {
         'newlines-between': 'always',
