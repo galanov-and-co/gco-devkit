@@ -125,4 +125,8 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `@testing-library/react` and generated @/paraglide/messages.js, so it needs the generated project runtime',
   'templates/components/frontend/src/i18n/format.unit.test.ts':
     'imports `@galanov-and-co/i18n`, which is a generated frontend runtime dependency and is intentionally not installed in devkit',
+  'templates/components/frontend/scripts/a11y/config-manager.unit.test.ts':
+    'its subject `config-manager.ts` imports `zod`, a generated frontend runtime dependency',
+  'templates/components/frontend/scripts/a11y/check-accessibility.unit.test.ts':
+    'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated frontend runtime dependency',
 };

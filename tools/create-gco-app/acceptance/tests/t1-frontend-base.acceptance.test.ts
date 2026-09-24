@@ -122,11 +122,39 @@ async function assertFrontendBase(
   );
 
   const axe = JSON.parse(await read(scaffold, frontend.dir, '.axe.json')) as {
-    urls: { path: string }[];
+    urls: unknown;
+    axe: unknown;
+    reporting: unknown;
   };
-  expect(axe.urls.map((u) => u.path), `${label}: .axe.json scan path`).toEqual([
-    localeServing,
+  // `scripts/a11y/config-manager.ts` refuses any key its strict schema does
+  // not declare, so the rendered file is pinned whole: an undeclared key here
+  // would make every scaffolded `pnpm a11y` exit 1 on load.
+  expect(Object.keys(axe), `${label}: .axe.json top-level keys`).toEqual([
+    'urls',
+    'axe',
+    'reporting',
   ]);
+  expect(axe.urls, `${label}: .axe.json scan path`).toEqual([
+    { path: localeServing, name: 'Homepage' },
+  ]);
+  expect(axe.reporting, `${label}: .axe.json reporting`).toEqual({
+    outputDir: '.a11y',
+    filename: 'accessibility-report',
+  });
+  // The whole block, because the 44px touch-target floor lives in `checks`:
+  // `target-size` at 44 with the `target-offset` spacing rescue off is the only
+  // thing that makes axe gate foundation.md's floor rather than its own 24px.
+  expect(axe.axe, `${label}: .axe.json axe block`).toEqual({
+    timeout: 15000,
+    loadDelay: 3000,
+    concurrency: 3,
+    tags: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice', 'ACT'],
+    checks: {
+      'target-size': { options: { minSize: 44 } },
+      'target-offset': { enabled: false },
+    },
+    exclude: ['.sr-only', '[data-test-ignore-a11y]', "[aria-hidden='true']"],
+  });
 
   const lighthouse = await read(scaffold, frontend.dir, '.lighthouserc.cjs');
   expect(lighthouse, `${label}: lighthouse collect URL`).toContain(

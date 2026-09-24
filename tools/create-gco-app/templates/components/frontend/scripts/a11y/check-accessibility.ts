@@ -1,6 +1,9 @@
 #!/usr/bin/env tsx
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
 import { AccessibilityTester } from './accessibility-tester.ts';
-import { ConfigManager } from './config-manager.ts';
+import { ConfigLoadError, ConfigManager } from './config-manager.ts';
 import { ReportGenerator } from './report-generator.ts';
 import { ServerManager } from './server-manager.ts';
 
@@ -31,7 +34,9 @@ async function run(): Promise<number> {
 
   const configManager = new ConfigManager(import.meta.url);
 
-  // Load configuration and ensure the report directory exists
+  // Load configuration and ensure the report directory exists. A missing,
+  // malformed or schema-invalid `.axe.json` throws `ConfigLoadError` here,
+  // before any server starts — see `main`.
   console.info('Loading configuration...');
   const config = await configManager.loadConfig();
   const reportDir = await configManager.createReportDirectory();
@@ -67,23 +72,32 @@ async function run(): Promise<number> {
   return reportGenerator.getExitCode(report);
 }
 
-async function main(): Promise<void> {
+/**
+ * Run the check, then stop the server.
+ * @returns the process exit code; the entrypoint below exits with it.
+ */
+export async function main(): Promise<number> {
   let exitCode = 1;
 
   try {
     exitCode = await run();
   } catch (error) {
-    console.error(
-      'Accessibility check failed',
-      {},
-      error instanceof Error ? error : new Error(String(error)),
-    );
-    console.error('❌ Accessibility check failed:', error);
+    if (error instanceof ConfigLoadError) {
+      // The message names the file and the cause; a stack adds nothing.
+      console.error(`❌ ${error.message}`);
+    } else {
+      console.error(
+        'Accessibility check failed',
+        {},
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      console.error('❌ Accessibility check failed:', error);
+    }
     exitCode = 1;
   }
 
   await shutdown();
-  process.exit(exitCode);
+  return exitCode;
 }
 
 // Handle process interruption with structured logging
@@ -93,15 +107,31 @@ function handleSignal(signal: 'SIGINT' | 'SIGTERM'): void {
   void shutdown().finally(() => process.exit(0));
 }
 
-process.on('SIGINT', () => handleSignal('SIGINT'));
-process.on('SIGTERM', () => handleSignal('SIGTERM'));
+/**
+ * True when this file is the script being run (`pnpm a11y`), false when a unit
+ * test imports `main`. Both sides are resolved to their real path: Node's ESM
+ * loader realpaths `import.meta.url` but not `argv[1]`, and on macOS the temp
+ * directory is reached through the `/var` → `/private/var` symlink. Comparing
+ * them unresolved would make `pnpm a11y` there exit 0 having checked nothing.
+ */
+function isEntrypoint(): boolean {
+  const script = process.argv[1];
+  return script !== undefined && import.meta.url === pathToFileURL(realpathSync(script)).href;
+}
 
-main().catch((error: unknown) => {
-  console.error(
-    'Unhandled error in main process',
-    {},
-    error instanceof Error ? error : new Error(String(error)),
-  );
-  console.error(error);
-  process.exit(1);
-});
+if (isEntrypoint()) {
+  process.on('SIGINT', () => handleSignal('SIGINT'));
+  process.on('SIGTERM', () => handleSignal('SIGTERM'));
+
+  main()
+    .then((exitCode) => process.exit(exitCode))
+    .catch((error: unknown) => {
+      console.error(
+        'Unhandled error in main process',
+        {},
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      console.error(error);
+      process.exit(1);
+    });
+}

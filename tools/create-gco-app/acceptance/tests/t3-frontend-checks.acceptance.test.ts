@@ -22,9 +22,10 @@
  *  | test:unit (arch fitness)  | FITNESS-FILE tests > 0       | shared→modules    |
  *  |                           | (file-attributed, green)     | `.svelte` import  |
  *  | test:integration          | tests > 0                    | failing test      |
- *  | a11y                      | REPORT: pages scanned > 0,   | `<img>` no alt    |
- *  |                           | all served 200; NO preview   |                   |
- *  |                           | daemon left listening        |                   |
+ *  | a11y                      | REPORT: pages scanned > 0,   | `<img>` no alt;   |
+ *  |                           | all served 200; NO preview   | stacked 40px      |
+ *  |                           | daemon left listening        | buttons (REPORT:  |
+ *  |                           |                              | `target-size`)    |
  *  | seo:check                 | runs                         | break a <title>   |
  *  | i18n:string-coverage      | REPORT counts on the DEFAULT | drop the endonym  |
  *  |   (default one-market)    | shape: 1 user-facing locale, | entry's `requires`|
@@ -124,7 +125,7 @@
  * per-page BUDGET-KEY property above stays covered.
  */
 
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -1245,6 +1246,54 @@ function frontendChecks(
           /image-alt|alternative text|alt/i.test(result.output),
           `the failure must name the missing-alt violation`,
         ).toBe(true);
+      },
+      18 * 60_000,
+    );
+
+    rows('a11y:target-size:p3').skipIf(gate.skip)(
+      'a11y — fails on stacked 40px buttons at the 44px floor [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        await killPreviewPort();
+        const { result, violationIds } = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const fe = path.join(copy, frontendDir(name));
+            await mutations.mutateFrontendA11yTargetSize(copy, name);
+            // The copy carries the shared scaffold's reports; only a report
+            // this run writes may answer the question below.
+            await rm(path.join(fe, '.a11y'), { recursive: true, force: true });
+            const built = await runCommand('pnpm', ['run', 'build'], {
+              cwd: fe,
+              timeout: 8 * 60_000,
+            });
+            if (built.exitCode !== 0) {
+              throw new Error('a11y-target-size-neg build failed:\n' + built.output);
+            }
+            const run = await runCommand('pnpm', ['run', 'a11y'], {
+              cwd: fe,
+              timeout: 10 * 60_000,
+            });
+            const report = await readNewestA11yReport(fe);
+            return { result: run, violationIds: report.violations.map((v) => v.id) };
+          },
+          { label: `fe-${name}-a11y-target-size-neg`, excludeNodeModules: false },
+        );
+        await killPreviewPort();
+        expect(
+          result.exitCode,
+          `frontend ${name} a11y must FAIL on stacked 40px buttons:\n` +
+            result.output.slice(-2500),
+        ).toBe(1);
+        // Attributed from the REPORT, as the whole rule set: the unmutated page
+        // has no violations, so `target-size` must be the only one. 40px clears
+        // axe's own 24px minimum, so `target-size` here proves the `.axe.json`
+        // `checks` block reached axe — and reached it BEFORE `withTags`: passed
+        // after, `options` discards the tag set and `target-size` never runs.
+        expect(
+          violationIds,
+          `the failure must be target-size at the 44px floor`,
+        ).toEqual(['target-size']);
       },
       18 * 60_000,
     );
