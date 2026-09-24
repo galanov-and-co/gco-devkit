@@ -21,6 +21,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
+import type { WorkflowCallInterface } from './reusable-contract.js';
 import { jobRoutings } from './runner-class.js';
 import { isDevkitAction, resolveReusable } from './workflows.js';
 
@@ -600,6 +601,49 @@ export async function reusableConsumesSecrets(ref: string): Promise<boolean> {
   }
   consumesCache.set(file, consumes);
   return consumes;
+}
+
+/** One secret a reusable declares under `on.workflow_call.secrets`. */
+export interface DeclaredSecret {
+  readonly name: string;
+  readonly required: boolean;
+}
+
+/**
+ * The secrets a reusable declares, each with its `required` flag, from its
+ * parsed `on.workflow_call` interface (`extractInterface` / `interfaceFor`).
+ * An unresolved callee or one that declares no secrets gives `[]`.
+ */
+export function declaredSecretsOf(
+  iface: WorkflowCallInterface | undefined,
+): DeclaredSecret[] {
+  return [...(iface?.secrets?.entries() ?? [])].map(([name, spec]) => ({
+    name,
+    required: spec.required,
+  }));
+}
+
+/**
+ * What is wrong with a caller's explicit `secrets:` map into a reusable, as
+ * messages. Two rules: every name the callee declares `required` is mapped, and
+ * no name the callee does not declare is mapped. A declared OPTIONAL secret the
+ * caller has no value for stays unmapped (`portfolio/rules/secrets.md` §4 —
+ * `gco-e2e-ci.yml`'s `AUTH_SECRET`), so "declared" is not the list to require.
+ */
+export function secretsMapProblems(input: {
+  readonly declared: readonly DeclaredSecret[];
+  readonly mapped: ReadonlySet<string>;
+}): string[] {
+  const { declared, mapped } = input;
+  const names = new Set(declared.map((s) => s.name));
+  const missing = declared
+    .filter((s) => s.required && !mapped.has(s.name))
+    .map((s) => s.name);
+  const extra = [...mapped].filter((n) => !names.has(n));
+  return [
+    ...missing.map((n) => `declared secret '${n}' is not mapped`),
+    ...extra.map((n) => `maps '${n}', which the callee does not declare`),
+  ];
 }
 // ─── Deriving the INSTALLING set from disk ───────────────────────────────────
 

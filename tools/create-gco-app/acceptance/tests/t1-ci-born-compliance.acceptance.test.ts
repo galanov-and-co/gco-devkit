@@ -49,8 +49,10 @@
  *      the CALLEE's jobs run, not on the caller:
  *        - any job of the callee on a fleet route
  *          (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) may
- *          land on a self-hosted host, so the caller MUST map each declared
- *          secret explicitly, one line per secret, and MUST NOT inherit.
+ *          land on a self-hosted host, so the caller MUST map explicitly, one
+ *          line per secret it supplies — every secret the callee declares
+ *          `required`, and no undeclared one — and MUST NOT inherit. A declared
+ *          optional secret the caller has no value for stays unmapped.
  *          `secrets: inherit` also delivers UNDECLARED organization secrets, and
  *          the callee's `runs-on` bounds nothing — the caller's `secrets:` block
  *          is the only bound.
@@ -99,6 +101,7 @@ import {
   SECRET_VALUE_PATTERNS,
   SHARED_SECRETS,
   asRecord,
+  declaredSecretsOf,
   effectivePermissions,
   grantsPackagesRead,
   readsPrivatePackages,
@@ -110,7 +113,9 @@ import {
   reusableMayRunSelfHosted,
   reusableReadsPackages,
   secretRefs,
+  secretsMapProblems,
   varRefs,
+  type DeclaredSecret,
 } from '../harness/ci-secrets.js';
 import { interfaceFor } from '../harness/reusable-contract.js';
 
@@ -122,6 +127,49 @@ const SCENARIO_SLUGS = [
   'full-stack',
 ] as const;
 
+/**
+ * Optional secrets a caller must still deliver, keyed by caller. Row
+ * (d) leg 2 requires only the secrets a callee declares `required`; these are
+ * declared optional (`required: false`), yet the scaffold has a value for each,
+ * so dropping the line would silently degrade the job. Data, not a scanner:
+ * each row names one template caller, the files it emits, its callee and the
+ * optional secrets it must deliver, by an explicit line or by `secrets: inherit`.
+ * `PACKAGES_READ_TOKEN` is not listed — (b1) owns it.
+ * ORCHESTRATOR ruling, pending owner confirmation (gco-devkit#558).
+ */
+const PINNED_OPTIONAL_MAPPINGS: readonly {
+  readonly caller: string;
+  readonly emitted: RegExp;
+  readonly callee: string;
+  readonly secrets: readonly string[];
+}[] = [
+  {
+    caller: 'frontend/ci.yml',
+    emitted: /^frontend-.+-ci\.yml$/,
+    callee: 'gco-frontend-ci.yml',
+    secrets: ['LHCI_GITHUB_APP_TOKEN'],
+  },
+  {
+    caller: 'frontend/psi.yml',
+    emitted: /^frontend-.+-psi\.yml$/,
+    callee: 'gco-frontend-psi.yml',
+    secrets: ['GOOGLE_PSI_API_KEY'],
+  },
+];
+
+/** The caller jobs a pinned row applies to: its emitted file, calling its callee. */
+function pinnedJobs(
+  wfs: readonly EmittedWorkflow[],
+  pin: (typeof PINNED_OPTIONAL_MAPPINGS)[number],
+): { file: string; job: ReusableCallerJob }[] {
+  return wfs
+    .filter((w) => pin.emitted.test(w.file))
+    .flatMap((w) =>
+      w.reusableJobs
+        .filter((j) => j.ref.includes(`/${pin.callee}@`))
+        .map((j) => ({ file: w.file, job: j })),
+    );
+}
 
 // ─── Per-workflow model ──────────────────────────────────────────────────────
 
@@ -145,8 +193,8 @@ interface ReusableCallerJob {
   readonly calleeMapsPackagesEnv: boolean;
   /** True when ANY job of the TARGET reusable sits on a fleet route. */
   readonly calleeMayRunSelfHosted: boolean;
-  /** Secret names the TARGET reusable declares under `on.workflow_call.secrets`. */
-  readonly calleeDeclaredSecrets: readonly string[];
+  /** Secrets the TARGET reusable declares under `on.workflow_call.secrets`. */
+  readonly calleeDeclaredSecrets: readonly DeclaredSecret[];
 }
 
 /** Everything the five properties are asserted against, per emitted workflow. */
@@ -214,9 +262,7 @@ async function readEmittedWorkflows(
         calleeDeclaresPackagesSecret: await reusableDeclaresPackagesSecret(ref),
         calleeMapsPackagesEnv: await reusableMapsPackagesEnv(ref),
         calleeMayRunSelfHosted: await reusableMayRunSelfHosted(ref),
-        calleeDeclaredSecrets: [
-          ...((await interfaceFor(ref))?.secrets?.keys() ?? []),
-        ],
+        calleeDeclaredSecrets: declaredSecretsOf(await interfaceFor(ref)),
       });
     }
 
@@ -304,6 +350,36 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
         `${slug}: no workflow reaches a packages-installing reusable — the ` +
           'packages-read assertion would be vacuous',
       ).toBeGreaterThan(0);
+    }
+  });
+
+  it('no-op guard — every pinned optional mapping matches a caller job in some scenario', () => {
+    expect(
+      PINNED_OPTIONAL_MAPPINGS.length,
+      'PINNED_OPTIONAL_MAPPINGS is empty — leg 2b of (d) would be vacuous',
+    ).toBeGreaterThan(0);
+    for (const pin of PINNED_OPTIONAL_MAPPINGS) {
+      expect(
+        pin.secrets.length,
+        `${pin.caller}: pins no secret — its row in PINNED_OPTIONAL_MAPPINGS guards nothing`,
+      ).toBeGreaterThan(0);
+      const matched = pinnedJobs(all(), pin);
+      expect(
+        matched.length,
+        `no scenario emits a ${pin.caller} caller of ${pin.callee} — its pinned ` +
+          'optional mapping in (d) would be vacuous',
+      ).toBeGreaterThan(0);
+      // Keep the table honest against callee edits: a pinned secret must still
+      // be declared, and optional — a required one is leg 2's, not 2b's.
+      for (const { job } of matched) {
+        for (const name of pin.secrets) {
+          expect(
+            job.calleeDeclaredSecrets.find((s) => s.name === name),
+            `${pin.callee} no longer declares '${name}' as an optional secret — update ` +
+              'PINNED_OPTIONAL_MAPPINGS',
+          ).toEqual({ name, required: false });
+        }
+      }
     }
   });
 
@@ -540,14 +616,17 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
       expect(
         inheritedIntoFleet,
         `${slug}: 'secrets: inherit' into a reusable whose job may run on a SELF-HOSTED ` +
-          `runner — map each declared secret explicitly instead ` +
+          `runner — map each secret the caller supplies explicitly instead ` +
           `(portfolio/rules/secrets.md §4, portfolio/rules/devops/cicd.md §7): ` +
           `${inheritedIntoFleet.join('; ')}`,
       ).toEqual([]);
 
       // 2. A fleet-routed, secret-consuming callee must receive an explicit map
-      //    of EXACTLY the secrets it declares — no undeclared name (GitHub
-      //    rejects those at compile), and none of its declared names dropped.
+      //    that carries every secret it declares `required` and no name it does
+      //    not declare (GitHub rejects those at compile). A declared OPTIONAL
+      //    secret the caller has no value for stays unmapped
+      //    (portfolio/rules/secrets.md §4: `gco-e2e-ci.yml`'s `AUTH_SECRET`).
+      //    Delivery of `PACKAGES_READ_TOKEN`, which is optional, is (b1)'s.
       const fleetMapProblems = jobs
         .filter(({ job }) => job.calleeMayRunSelfHosted && job.calleeConsumesSecrets)
         .flatMap(({ file, job }) => {
@@ -555,19 +634,40 @@ describe('T1 — scaffolded CI is born compliant with the secrets convention [T1
           if (!(job.secrets instanceof Set)) {
             return [`${where}: no explicit secrets map (has: ${String(job.secrets)})`];
           }
-          const declared = new Set(job.calleeDeclaredSecrets);
-          const mapped = job.secrets;
-          const missing = [...declared].filter((n) => !mapped.has(n));
-          const extra = [...mapped].filter((n) => !declared.has(n));
-          return [
-            ...missing.map((n) => `${where}: declared secret '${n}' is not mapped`),
-            ...extra.map((n) => `${where}: maps '${n}', which the callee does not declare`),
-          ];
+          return secretsMapProblems({
+            declared: job.calleeDeclaredSecrets,
+            mapped: job.secrets,
+          }).map((problem) => `${where}: ${problem}`);
         });
       expect(
         fleetMapProblems,
         `${slug}: fleet-routed caller's secrets map does not match the callee's declared ` +
           `interface: ${fleetMapProblems.join('; ')}`,
+      ).toEqual([]);
+
+      // 2b. The pinned OPTIONAL secrets (PINNED_OPTIONAL_MAPPINGS): leg 2 no
+      //     longer requires them, so each caller that supplies one is held to it.
+      //     `secrets: inherit` delivers every organization secret, so it counts
+      //     as delivering the pinned one; whether inherit is the RIGHT transport
+      //     for the callee's routes is legs 1 and 3's call, not this one's.
+      const pinnedUnmapped = PINNED_OPTIONAL_MAPPINGS.flatMap((pin) =>
+        pinnedJobs(workflows.get(slug) ?? [], pin).flatMap(({ file, job }) =>
+          pin.secrets
+            .filter(
+              (n) =>
+                job.secrets !== 'inherit' &&
+                !(job.secrets instanceof Set && job.secrets.has(n)),
+            )
+            .map(
+              (n) =>
+                `${file}#${job.jobKey} → ${job.ref}: pinned optional secret '${n}' is not mapped`,
+            ),
+        ),
+      );
+      expect(
+        pinnedUnmapped,
+        `${slug}: a caller dropped an optional secret it supplies ` +
+          `(PINNED_OPTIONAL_MAPPINGS): ${pinnedUnmapped.join('; ')}`,
       ).toEqual([]);
 
       // 3. An ALL-HOSTED callee that consumes a secret takes `secrets: inherit`,
