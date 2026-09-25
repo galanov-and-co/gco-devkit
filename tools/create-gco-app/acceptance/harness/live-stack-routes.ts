@@ -138,7 +138,8 @@ export async function waitForRoutedHealth(
   if (failed.length > 0) {
     throw new Error(
       `live-stack: routed health paths did not answer 2xx through Traefik at ${baseUrl} ` +
-        `within ${timeoutMs} ms, plus up to one ${requestTimeoutMs} ms request per path, ` +
+        `within ${timeoutMs + requestTimeoutMs} ms (a ${timeoutMs} ms deadline, checked after each ` +
+        `request of up to ${requestTimeoutMs} ms) ` +
         `after \`docker compose up --wait\`:\n  ${failed.join('\n  ')}`,
     );
   }

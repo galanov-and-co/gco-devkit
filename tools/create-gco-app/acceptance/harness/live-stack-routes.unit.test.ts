@@ -133,7 +133,7 @@ describe('waitForRoutedHealth', () => {
         timeoutMs: 1_000,
         intervalMs: 250,
       }),
-    ).rejects.toThrow(/within 1000 ms[\s\S]*\/api\/api\/health: 5 attempt\(s\), last answer 404$/);
+    ).rejects.toThrow(/within 6000 ms \(a 1000 ms deadline, checked after each request of up to 5000 ms\)[\s\S]*\/api\/api\/health: 5 attempt\(s\), last answer 404$/);
   });
 
   it('does not name a path that did answer in the timeout message', async () => {

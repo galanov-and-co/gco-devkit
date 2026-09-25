@@ -13,7 +13,10 @@
  *  - `modes/static.ts` declares no `ssr` key at all.
  *
  * The rendered sources are read as TypeScript syntax trees, not grepped: the
- * comments around these blocks name `ssr.optimizeDeps` themselves.
+ * comments around these blocks name `ssr.optimizeDeps` themselves. A key the
+ * walker cannot read (shorthand `{ ssr }`, a key computed from an expression)
+ * fails the test instead of passing it; `['ssr']` is read as `ssr`. `astro.config.ts` renders
+ * differently for one and for two frontends, so it is read in both shapes.
  */
 
 import path from 'node:path';
@@ -36,19 +39,48 @@ const soleFrontend = {
   hasComponentType: { frontend: true },
 };
 
-async function render(relative: string): Promise<ts.SourceFile> {
-  const source = await renderTemplate(path.join(FRONTEND_TEMPLATE_DIR, relative), soleFrontend);
+const twoFrontends = {
+  ...soleFrontend,
+  components: [
+    { name: 'main', type: 'frontend' as const, path: 'frontend/main' },
+    { name: 'admin', type: 'frontend' as const, path: 'frontend/admin' },
+  ],
+};
+
+const SHAPES = [
+  ['one frontend', soleFrontend],
+  ['two frontends', twoFrontends],
+] as const;
+
+async function render(relative: string, context = soleFrontend): Promise<ts.SourceFile> {
+  const source = await renderTemplate(path.join(FRONTEND_TEMPLATE_DIR, relative), context);
   return ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
 function propertyName(node: ts.PropertyAssignment): string | undefined {
-  return ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : undefined;
+  if (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) return node.name.text;
+  if (ts.isComputedPropertyName(node.name) && ts.isStringLiteralLike(node.name.expression)) {
+    return node.name.expression.text;
+  }
+  return undefined;
 }
 
 /** Every `name: { … }` property assignment in the file, at any depth. */
 function objectProperties(file: ts.SourceFile, name: string): ts.ObjectLiteralExpression[] {
   const found: ts.ObjectLiteralExpression[] = [];
   const visit = (node: ts.Node): void => {
+    expect(
+      ts.isShorthandPropertyAssignment(node) && node.name.text === name,
+      `${file.fileName}: shorthand \`{ ${name} }\` hides its value from this test; write \`${name}: { … }\``,
+    ).toBe(false);
+    // `['ssr']` is read as `ssr` (`propertyName`); a key computed from an
+    // expression could be `ssr` and cannot be read, so it fails.
+    expect(
+      ts.isPropertyAssignment(node) &&
+        ts.isComputedPropertyName(node.name) &&
+        !ts.isStringLiteralLike(node.name.expression),
+      `${file.fileName}: computed key \`${ts.isPropertyAssignment(node) ? node.name.getText() : ''}\` hides its name from this test`,
+    ).toBe(false);
     if (ts.isPropertyAssignment(node) && propertyName(node) === name) {
       expect(
         ts.isObjectLiteralExpression(node.initializer),
@@ -84,8 +116,8 @@ function ssrIncludes(file: ts.SourceFile): (string[] | undefined)[] {
 }
 
 describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment only [gco-devkit#552]', () => {
-  it('astro.config.ts declares no ssr.optimizeDeps, and still declares the client include', async () => {
-    const config = await render('astro.config.ts.eta');
+  it.each(SHAPES)('astro.config.ts (%s) declares no ssr.optimizeDeps, and still declares the client include', async (_shape, context) => {
+    const config = await render('astro.config.ts.eta', context);
     expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
     // Positive control: the walker finds an `optimizeDeps` block in this file.
     expect(objectProperties(config, 'optimizeDeps').map((o) => member(o, 'include')?.getText())).toEqual([
