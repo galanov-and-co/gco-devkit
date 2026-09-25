@@ -62,9 +62,10 @@ pre-commit:
     # or `.git/HEAD` git has just replaced as the old, unopenable file for about a
     # second, and the in-container git then reads an empty index: gitleaks scanned
     # nothing and a staged credential landed (gco-devkit#570). The script therefore
-    # hashes HEAD's oid and the index entries on the host, waits (at most 5 s) until
-    # the container computes the same identity, and refuses on any git read error
-    # gitleaks prints — it exits 0 on one.
+    # hashes HEAD's oid and the index entries on the host, copies the index into the
+    # container's own /tmp until the copy carries the same identity (50 attempts,
+    # 0.1 s apart: about 5 s), scans that copy, never the shared file, and refuses
+    # on any git read error gitleaks prints — it exits 0 on one.
     secret-scan:
       run: pnpm scan:secrets:staged
 

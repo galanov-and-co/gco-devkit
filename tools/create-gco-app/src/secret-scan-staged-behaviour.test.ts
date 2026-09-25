@@ -30,7 +30,14 @@ import { renderTemplate } from './engine/template.js';
  *
  * A stale view is simulated where the container would meet it: a harness hook
  * runs after the host step handed `docker` its arguments and before the body
- * starts, and swaps the file under the forwarded path.
+ * starts, and swaps the file under the forwarded path. A scanner hook runs
+ * inside the `gitleaks` shim before its `git diff`: an index writer that lands
+ * after the identity matched (cell (i)), or a scanner that answers in a shape
+ * the body must still judge (cells (j), (k)).
+ *
+ * The body runs under the host's `/bin/sh` with the host's `grep`, `mktemp` and
+ * `sleep`; the image's busybox is exercised only by the Docker legs in
+ * `t3-lefthook.acceptance.test.ts`.
  */
 
 const REFUSAL = /^scan:secrets:staged: the scan did not run - (.+)$/gm;
@@ -39,6 +46,7 @@ const MESSAGE = {
   gitRead: 'git could not read the repository inside the container',
   emptyIdentity: 'no staged-state identity reached the container',
   host: 'the index git handed the hook was not readable on the host',
+  snapshot: 'no private copy of the index could be made inside the container',
 } as const;
 const BRANCH = 'work';
 // Every stale cell runs the whole 50 x 0.1 s budget before it refuses.
@@ -86,9 +94,10 @@ const run = spawnSync(entrypoint, argv.slice(i + 1), { cwd, env, stdio: 'inherit
 process.exit(run.status ?? 98);
 `;
 
-function gitleaksShim(scannerMarker: string, diffFile: string, fixture: string): string {
+function gitleaksShim(scannerMarker: string, diffFile: string, fixture: string, scannerHook: string): string {
   return `#!/bin/sh
 printf '%s\\n' "$*" > '${scannerMarker}'
+if [ -f '${scannerHook}' ]; then . '${scannerHook}'; fi
 err=$(git diff --cached 2>&1 >'${diffFile}'); ec=$?
 if [ "$ec" -ne 0 ] || [ -n "$err" ]; then
   printf '%s\\n' "$err" | sed 's/^/6:00AM ERR [git] /' >&2
@@ -110,7 +119,9 @@ interface Sandbox {
   fixture: string;
   containerMarker: string;
   scannerMarker: string;
+  scannerHook: string;
   dockerBin: string;
+  containerBin: string;
   containerPath: string;
 }
 
@@ -121,6 +132,8 @@ interface CellOptions {
   hook?: string;
   /** Rendered `-e` names withheld from the body (cell (e) only). */
   dropEnv?: string[];
+  /** Sourced by the `gitleaks` shim before its `git diff`. */
+  scannerHook?: string;
 }
 
 interface Outcome {
@@ -182,7 +195,9 @@ function makeSandbox({ unborn = false, stageFixture = true } = {}): Sandbox {
     fixture: `FIXTURE-${randomUUID()}`,
     containerMarker: path.join(root, 'container-ran'),
     scannerMarker: path.join(root, 'scanner-ran'),
+    scannerHook: path.join(root, 'scanner-hook'),
     dockerBin,
+    containerBin,
     containerPath: [containerBin, gitDirectory, '/usr/bin', '/bin'].join(':'),
   };
 
@@ -194,7 +209,7 @@ function makeSandbox({ unborn = false, stageFixture = true } = {}): Sandbox {
   chmodSync(path.join(dockerBin, 'docker'), 0o755);
   writeFileSync(
     path.join(containerBin, 'gitleaks'),
-    gitleaksShim(sandbox.scannerMarker, path.join(root, 'diff'), sandbox.fixture),
+    gitleaksShim(sandbox.scannerMarker, path.join(root, 'diff'), sandbox.fixture, sandbox.scannerHook),
   );
   chmodSync(path.join(containerBin, 'gitleaks'), 0o755);
 
@@ -213,6 +228,7 @@ function makeSandbox({ unborn = false, stageFixture = true } = {}): Sandbox {
 }
 
 function runStaged(sandbox: Sandbox, options: CellOptions = {}): Outcome {
+  if (options.scannerHook !== undefined) writeFileSync(sandbox.scannerHook, options.scannerHook);
   const shimOptions = {
     containerPath: sandbox.containerPath,
     containerMarker: sandbox.containerMarker,
@@ -351,6 +367,48 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     },
     CELL_TIMEOUT,
   );
+
+  it.each([
+    ['swaps the pre-add index in', (sandbox: Sandbox) => `cp ${q(sandbox.preAddIndex)} ${q(path.join(sandbox.repo, '.git/index'))}`],
+    // What Docker Desktop's stale view hands git after a rename: ENOENT, which
+    // git reads as an empty index without an error.
+    ['removes the index', (sandbox: Sandbox) => `rm ${q(path.join(sandbox.repo, '.git/index'))}`],
+  ])(
+    '(i) an index writer that %s after the identity matched still leaves the staged fixture scanned',
+    (_name, writer) => {
+      const sandbox = makeSandbox();
+
+      expectScanned(runStaged(sandbox, { scannerHook: `${writer(sandbox)}\n` }), { leaks: true });
+    },
+    CELL_TIMEOUT,
+  );
+
+  it('(j) a scanner that exits 2 blocks the commit with its own status', () => {
+    const sandbox = makeSandbox({ stageFixture: false });
+    const outcome = runStaged(sandbox, { scannerHook: "echo '6:00AM WRN unexpected' >&2; exit 2\n" });
+
+    expect(outcome.refusals, outcome.stderr).toEqual([]);
+    expect(outcome.scannerRan, outcome.stderr).toBe(true);
+    expect(outcome.status, outcome.stderr).toBe(2);
+  });
+
+  it('(k) a bare git `fatal:` line in the scanner output is refused, whatever the scanner exits', () => {
+    const sandbox = makeSandbox({ stageFixture: false });
+    const outcome = runStaged(sandbox, {
+      scannerHook: "echo 'fatal: unable to read tree' >&2; echo '6:00AM INF no leaks found' >&2; exit 0\n",
+    });
+
+    expectRefused(outcome, MESSAGE.gitRead, { scannerRan: true });
+  });
+
+  it('(l) no private copy of the index is refused before the scanner runs', () => {
+    const sandbox = makeSandbox();
+    const mktemp = path.join(sandbox.containerBin, 'mktemp');
+    writeFileSync(mktemp, "#!/bin/sh\necho 'mktemp: No space left on device' >&2\nexit 1\n");
+    chmodSync(mktemp, 0o755);
+
+    expectRefused(runStaged(sandbox), MESSAGE.snapshot);
+  });
 
   it(
     '(h) a root commit (HEAD unborn on both sides) scans the staged fixture',

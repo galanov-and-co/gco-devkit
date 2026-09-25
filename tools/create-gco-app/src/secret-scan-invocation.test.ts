@@ -97,16 +97,25 @@ const hostStep =
 const forwardedIdentityArgument = '-e GL_STATE_ID="$GL_STATE_ID"';
 
 /**
- * In the container: refuse an identity that never arrived, then wait — at most
- * 50 x 0.1 s — until the repository is readable AND the container's own identity
- * equals the host's. The view heals in about 0.7 s (measured, 7 retries, 4/4).
- * Exhausted, the message names which limb failed.
+ * In the container: refuse an identity that never arrived, then wait — 50
+ * attempts, 0.1 s apart — until the repository is readable AND a private copy of
+ * the forwarded index carries the host's identity. The view heals in about 0.7 s
+ * (measured, 7 retries, 4/4). Exhausted, the message names which limb failed.
+ *
+ * The copy, not the forwarded path, is what the identity is taken from and what
+ * gitleaks reads: an index writer (`git status`, an editor's) that renames a new
+ * index in after the match re-opens the stale view under gitleaks' own read, and
+ * the scan passed a staged credential on 3 of 42 commits measured that way. A
+ * copy in the container's own `/tmp` has no second read to go stale.
  */
 const emptyIdentityAssertion =
   '[ -n "$GL_STATE_ID" ] || { echo "scan:secrets:staged: the scan did not run - ' +
   'no staged-state identity reached the container" >&2; exit 1; }';
+const snapshotStep =
+  'GL_IDX="$(mktemp)" || { echo "scan:secrets:staged: the scan did not run - ' +
+  'no private copy of the index could be made inside the container" >&2; exit 1; }';
 const containerIdentity =
-  '"$({ git rev-parse -q --verify HEAD; git ls-files -s -z; } 2>/dev/null | ' +
+  '"$({ git rev-parse -q --verify HEAD; GIT_INDEX_FILE="$GL_IDX" git ls-files -s -z; } 2>/dev/null | ' +
   'git hash-object --no-filters --stdin)"';
 const repositoryUnreadableMessage =
   'echo "scan:secrets:staged: the scan did not run - ' +
@@ -115,9 +124,9 @@ const indexNotSeenMessage =
   'echo "scan:secrets:staged: the scan did not run - ' +
   'the container did not see the index git handed the hook" >&2; exit 1;';
 const boundedWait =
-  'n=0; until git rev-parse --git-dir >/dev/null 2>&1 && [ ' +
+  'n=0; until git rev-parse --git-dir >/dev/null 2>&1 && cp "$GIT_INDEX_FILE" "$GL_IDX" 2>/dev/null && [ ' +
   containerIdentity +
-  ' = "$GL_STATE_ID" ]; do n=$((n+1)); [ "$n" -le 50 ] || { ' +
+  ' = "$GL_STATE_ID" ]; do n=$((n+1)); [ "$n" -le 50 ] || { rm -f "$GL_IDX"; ' +
   'git rev-parse --git-dir >/dev/null 2>&1 || { ' +
   repositoryUnreadableMessage +
   ' }; ' +
@@ -135,8 +144,10 @@ const gitReadAssertion =
   'if printf "%s\\n" "$GL_OUT" | grep -qE "(^| )ERR |fatal:"; then ' +
   'echo "scan:secrets:staged: the scan did not run - ' +
   'git could not read the repository inside the container" >&2; exit 1; fi';
+const scanOfTheCopy = 'GL_OUT="$(GIT_INDEX_FILE="$GL_IDX" gitleaks git --staged . --redact --no-color --no-banner 2>&1)"';
 const scanAndCheck =
-  'GL_OUT="$(gitleaks git --staged . --redact --no-color --no-banner 2>&1)"; GL_EC=$?; ' +
+  scanOfTheCopy +
+  '; GL_EC=$?; rm -f "$GL_IDX"; ' +
   'printf "%s\\n" "$GL_OUT" >&2; ' +
   gitReadAssertion +
   '; exit "$GL_EC"';
@@ -146,7 +157,7 @@ const scanAndCheck =
  * substrings. Ordering is part of the contract here: the host identity must be
  * taken BEFORE `docker run`, both `-e` forwards must sit inside its argument
  * list, and in the container the empty-identity refusal comes first, then the
- * bounded wait, then the scan and its error check.
+ * private copy, then the bounded wait, then the scan and its error check.
  */
 const stagedScript =
   'GL_GITDIR="$(git rev-parse --path-format=absolute --git-common-dir)" && ' +
@@ -162,6 +173,8 @@ const stagedScript =
   ' --entrypoint sh ghcr.io/gitleaks/gitleaks:v8.30.1 -c ' +
   "'" +
   emptyIdentityAssertion +
+  '; ' +
+  snapshotStep +
   '; ' +
   boundedWait +
   '; ' +
@@ -215,7 +228,9 @@ describe('Git-mode secret-scan invocation', () => {
     ['the host-unreadable refusal, with its message', hostUnreadableAssertion],
     ['the forwarded staged-state identity', forwardedIdentityArgument],
     ['the empty-identity refusal, with its message', emptyIdentityAssertion],
+    ['the private copy of the index, with its refusal', snapshotStep],
     ['the bounded wait for the container to see the staged state', boundedWait],
+    ['the scan of the copy, never of the forwarded path', scanOfTheCopy],
     ['the git-read-error refusal, with its message', gitReadAssertion],
   ])('keeps %s', async (_property, element) => {
     const scripts = await scanScriptsFromTemplate();
