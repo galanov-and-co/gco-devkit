@@ -1,0 +1,108 @@
+/**
+ * Where the frontend template declares vite's `ssr.optimizeDeps` (gco-devkit#552).
+ *
+ * The SSR-environment include lives in the SSR Workers mode fragment and
+ * nowhere else:
+ *
+ *  - In the shared `astro.config.ts` it reaches static mode too, where, from
+ *    Astro 7.3.3 alongside `@astrojs/svelte`, `astro dev` answers every page
+ *    with 500. Only the T3 rows (`t3-frontend-modes`, the e2e smoke) run
+ *    `astro dev`, and CI runs no acceptance tier, so this file is the PR gate.
+ *  - In `modes/ssr-workers.ts` it pre-bundles what the workerd dev server
+ *    would otherwise discover mid-request; that file says which and why.
+ *  - `modes/static.ts` declares no `ssr` key at all.
+ *
+ * The rendered sources are read as TypeScript syntax trees, not grepped: the
+ * comments around these blocks name `ssr.optimizeDeps` themselves.
+ */
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { renderTemplate } from '../engine/template.js';
+import { fixtureContext } from '../engine/template-fixture.js';
+
+const FRONTEND_TEMPLATE_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../templates/components/frontend',
+);
+
+const soleFrontend = {
+  ...fixtureContext,
+  componentName: 'main',
+  componentPath: 'frontend/main',
+  components: [{ name: 'main', type: 'frontend' as const, path: 'frontend/main' }],
+  hasComponentType: { frontend: true },
+};
+
+async function render(relative: string): Promise<ts.SourceFile> {
+  const source = await renderTemplate(path.join(FRONTEND_TEMPLATE_DIR, relative), soleFrontend);
+  return ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
+function propertyName(node: ts.PropertyAssignment): string | undefined {
+  return ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : undefined;
+}
+
+/** Every `name: { … }` property assignment in the file, at any depth. */
+function objectProperties(file: ts.SourceFile, name: string): ts.ObjectLiteralExpression[] {
+  const found: ts.ObjectLiteralExpression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAssignment(node) && propertyName(node) === name) {
+      expect(
+        ts.isObjectLiteralExpression(node.initializer),
+        `${file.fileName}: \`${name}\` is not an object literal`,
+      ).toBe(true);
+      found.push(node.initializer as ts.ObjectLiteralExpression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function member(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
+  const property = object.properties.find(
+    (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && propertyName(p) === name,
+  );
+  return property?.initializer;
+}
+
+/** The string elements of `ssr.optimizeDeps.include`, one list per `ssr` block. */
+function ssrIncludes(file: ts.SourceFile): (string[] | undefined)[] {
+  return objectProperties(file, 'ssr').map((ssr) => {
+    const optimizeDeps = member(ssr, 'optimizeDeps');
+    if (optimizeDeps === undefined) return undefined;
+    expect(ts.isObjectLiteralExpression(optimizeDeps)).toBe(true);
+    const include = member(optimizeDeps as ts.ObjectLiteralExpression, 'include');
+    expect(include !== undefined && ts.isArrayLiteralExpression(include)).toBe(true);
+    return (include as ts.ArrayLiteralExpression).elements.map((element) =>
+      ts.isStringLiteral(element) ? element.text : element.getText(),
+    );
+  });
+}
+
+describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment only [gco-devkit#552]', () => {
+  it('astro.config.ts declares no ssr.optimizeDeps, and still declares the client include', async () => {
+    const config = await render('astro.config.ts.eta');
+    expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
+    // Positive control: the walker finds an `optimizeDeps` block in this file.
+    expect(objectProperties(config, 'optimizeDeps').map((o) => member(o, 'include')?.getText())).toEqual([
+      "['astro-seo']",
+    ]);
+  });
+
+  it('modes/ssr-workers.ts pre-bundles astro-seo and the paraglide URLPattern polyfill', async () => {
+    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([
+      ['astro-seo', '@inlang/paraglide-js/urlpattern-polyfill'],
+    ]);
+  });
+
+  it('modes/static.ts declares no ssr key', async () => {
+    const fragment = await render('src/config/modes/static.ts');
+    expect(objectProperties(fragment, 'ssr')).toEqual([]);
+    // Positive control: the walker finds the fragment's `vite` block.
+    expect(objectProperties(fragment, 'vite')).toHaveLength(1);
+  });
+});
