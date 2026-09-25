@@ -67,14 +67,19 @@ describe('the workflows block', () => {
 });
 
 describe('schema verify: the built-in workflows', () => {
-  it('matches the live workflow set the shipped schema declares, and reads it in the project request', async () => {
+  it('matches the live workflow set the shipped schema declares, reading it in a request apart from the fields', async () => {
     const { code, lines, calls } = await runSchema(['schema', 'verify'], cleanStore());
     expect(code).toBe(EXIT_OK);
     expect(lines).toContain('  match — the store is what the schema declares.');
     expect(lines).toContain(CLEAN_STATUS);
-    const project = calls.filter((call) => call.query.includes('fields(first: 50)'));
-    expect(project).toHaveLength(1);
-    expect(project[0]?.query).toContain('workflows(first: 50) { totalCount nodes { name enabled } }');
+    // galanov-and-co/gco-devkit#577: one request carrying both let a refused `workflows` null
+    // the whole project node, fields included.
+    const fields = calls.filter((call) => call.query.includes('projectV2(number: 6) { id fields(first: 50)'));
+    const workflows = calls.filter((call) => call.query.includes('workflows(first: 50) { totalCount nodes { name enabled } }'));
+    expect(fields).toHaveLength(1);
+    expect(workflows).toHaveLength(1);
+    expect(fields[0]?.query).not.toContain('workflows(');
+    expect(workflows[0]?.query).not.toContain('fields(');
   });
 
   it('fails on `Pull request linked to issue` switched back on, naming it', async () => {
@@ -131,6 +136,79 @@ describe('schema verify: the built-in workflows', () => {
     const { code, lines } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(lines).toContain(line);
+  });
+
+  // galanov-and-co/gco-devkit#577 — the daily run's token, Projects: read, is refused the
+  // workflows (run 36104789964). A refusal is exit 2 in every mode, never a match: a read that
+  // did not happen cannot show the workflows agree (galanov-and-co/gco-devkit#392).
+  const REFUSED = 'You do not have permission to access workflows';
+  const REFUSAL_LINES = [
+    'issues schema: could not read the built-in workflows of project galanov-and-co/6, so nothing was compared.',
+    '  An App installation token needs Projects: write to read them; GitHub refuses them under Projects: read.',
+    `  GitHub: ${REFUSED}`,
+    '  `gh` exited 1.',
+  ];
+  const withoutWorkflows = (): string =>
+    schemaText((raw) => {
+      delete raw['workflows'];
+    });
+
+  it.each([
+    ['verify, strict', (): string[] => ['schema', 'verify']],
+    ['verify, strict, no workflows block', (): string[] => ['schema', 'verify', '--schema', schemaFile(withoutWorkflows())]],
+    ['verify --pending', (): string[] => ['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main']],
+    ['apply, dry run', (): string[] => ['schema', 'apply']],
+    ['apply --apply', (): string[] => ['schema', 'apply', '--apply']],
+  ])('exits 2 on a refused workflows read (%s), naming the workflows, the permission and GitHub\'s cause', async (_what, argv) => {
+    const store = cleanStore();
+    store.refuseWorkflows = REFUSED;
+    const { code, lines, calls } = await runSchema(argv(), store, { base: schemaText() });
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(lines).toEqual(REFUSAL_LINES);
+    // The fields were read on their own request, and came back.
+    expect(calls.filter((call) => call.query.includes('fields(first: 50)'))).toHaveLength(1);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  it('exits 2 when the workflows come back null with no error, saying GitHub gave no cause', async () => {
+    const store = cleanStore();
+    store.fail = (call) =>
+      call.query.includes('workflows(first:')
+        ? { code: 0, stdout: JSON.stringify({ data: { organization: { projectV2: null }, rateLimit: { cost: 1, remaining: 4_000 } } }) }
+        : undefined;
+    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(lines).toEqual([
+      REFUSAL_LINES[0],
+      REFUSAL_LINES[1],
+      '  GitHub returned no workflows and gave no cause.',
+    ]);
+  });
+
+  it('reads an empty workflow listing as every declared workflow missing, not as a match', async () => {
+    const store = cleanStore();
+    store.workflows = [];
+    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(lines).toContain('  drift — 7 finding(s):');
+    expect(lines).toContain('    workflow_missing: project workflow `Item closed` — schema: declared (enabled: true) · live: absent');
+  });
+
+  it('matches an empty workflow listing against a schema that declares no workflows block', async () => {
+    const store = cleanStore();
+    store.workflows = [];
+    const { code, lines } = await runSchema(['schema', 'verify', '--schema', schemaFile(withoutWorkflows())], store);
+    expect(code).toBe(EXIT_OK);
+    expect(lines).toContain('  match — the store is what the schema declares.');
+  });
+
+  it('still reads the workflows when the schema declares no workflows block: every live one is undeclared', async () => {
+    const { code, lines } = await runSchema(['schema', 'verify', '--schema', schemaFile(withoutWorkflows())], cleanStore());
+    expect(code).toBe(EXIT_REFUSED);
+    expect(lines).toContain('  drift — 7 finding(s):');
+    expect(lines).toContain(
+      '    workflow_undeclared: project workflow `Pull request merged` (enabled: true) — schema: not declared · live: present',
+    );
   });
 
   it('schema apply reports a workflow difference and never writes one', async () => {

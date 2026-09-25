@@ -4,13 +4,20 @@
 // | Request | Surface |
 // |---|---|
 // | organization | its node id, its issue fields and its issue types |
-// | project | the project's fields, each single-select's options, and its built-in workflows' on/off state |
+// | project fields | the project's fields and each single-select's options |
+// | project workflows | its built-in workflows' on/off state |
 // | repositories | every repository GitHub does not mark archived: its node id, its labels, and the bot configuration files that name labels |
 // | presets | only when a Renovate config extends a `local>` preset: the preset files, one alias each |
 //
 // A LISTING THAT DID NOT COME BACK WHOLE IS NOT READ. Every connection is checked against its
 // `totalCount`; a truncated one fails the read (exit 2) rather than reporting "missing" for
 // whatever sat past the page — an absence from a partial listing is not an absence.
+//
+// THE PROJECT IS READ IN TWO REQUESTS (galanov-and-co/gco-devkit#577). `ProjectV2.workflows` is
+// NON_NULL, so when GitHub refuses it — as it does an App token holding Projects: read — the
+// refusal nulls the whole `projectV2` node, and in one request with the fields it took them
+// too, reporting a workflows refusal as an unreadable project. Apart, each refusal names the
+// surface it hit. Either one still fails the read: a surface not read shows nothing agrees.
 //
 // A BOT CONFIGURATION THAT DOES NOT PARSE is not store drift, so it does not fail the read; it
 // is returned as a note the CLI prints, because a config nobody can read names labels nobody
@@ -92,7 +99,15 @@ export function buildProjectFieldsQuery({ owner, projectNumber }: { owner: strin
   return (
     `query { organization(login: ${graphqlString(owner)}) { projectV2(number: ${Number(projectNumber)}) { id ` +
     'fields(first: 50) { totalCount nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ' +
-    '... on ProjectV2SingleSelectField { options { id name color description } } } } ' +
+    '... on ProjectV2SingleSelectField { options { id name color description } } } } } } ' +
+    `${RATE_LIMIT_SELECTION} }`
+  );
+}
+
+/** The project's built-in workflows, on their own: see the file header. */
+export function buildProjectWorkflowsQuery({ owner, projectNumber }: { owner: string; projectNumber: number }): string {
+  return (
+    `query { organization(login: ${graphqlString(owner)}) { projectV2(number: ${Number(projectNumber)}) { ` +
     'workflows(first: 50) { totalCount nodes { name enabled } } } } ' +
     `${RATE_LIMIT_SELECTION} }`
   );
@@ -291,34 +306,48 @@ export async function readLiveStore({
     truncated('organization issue types', org.issueTypes.totalCount, issueTypes.length);
   if (orgTruncation !== null) return { ok: false, message: orgTruncation };
 
+  const projectName = `project ${owner}/${schema.project.number}`;
+  /** GitHub's cause, or a line saying it gave none — never a guess at one. */
+  const causeOr = (cause: string[], what: string): string[] => (cause.length > 0 ? cause : [`  GitHub returned no ${what} and gave no cause.`]);
+
   const project = await runGraphql({ context, query: buildProjectFieldsQuery({ owner, projectNumber: schema.project.number }) });
-  const projectNode = project.ok
-    ? (project.data as {
-        organization?: {
-          projectV2?: {
-            fields?: { totalCount?: number; nodes?: unknown[] } | null;
-            workflows?: { totalCount?: number; nodes?: Array<{ name?: string; enabled?: boolean } | null> } | null;
-          } | null;
-        } | null;
-      }).organization?.projectV2
+  const fieldsConnection = project.ok
+    ? (project.data as { organization?: { projectV2?: { fields?: { totalCount?: number; nodes?: unknown[] } | null } | null } | null })
+        .organization?.projectV2?.fields
     : null;
-  if (projectNode?.fields === null || projectNode?.fields === undefined) {
+  if (fieldsConnection === null || fieldsConnection === undefined) {
+    return {
+      ok: false,
+      message: [`issues schema: could not read the fields of ${projectName}, so nothing was compared.`, ...causeOr(project.cause, 'project fields')],
+    };
+  }
+  const projectFields = liveFieldsOf(fieldsConnection.nodes);
+  const fieldTruncation = truncated('project fields', fieldsConnection.totalCount, projectFields.length);
+  if (fieldTruncation !== null) return { ok: false, message: fieldTruncation };
+
+  const listedWorkflows = await runGraphql({ context, query: buildProjectWorkflowsQuery({ owner, projectNumber: schema.project.number }) });
+  const workflowsConnection = listedWorkflows.ok
+    ? (listedWorkflows.data as {
+        organization?: {
+          projectV2?: { workflows?: { totalCount?: number; nodes?: Array<{ name?: string; enabled?: boolean } | null> } | null } | null;
+        } | null;
+      }).organization?.projectV2?.workflows
+    : null;
+  if (workflowsConnection === null || workflowsConnection === undefined) {
     return {
       ok: false,
       message: [
-        `issues schema: could not read project ${owner}/${schema.project.number} — the token most likely lacks project read.`,
-        ...project.cause,
+        `issues schema: could not read the built-in workflows of ${projectName}, so nothing was compared.`,
+        '  An App installation token needs Projects: write to read them; GitHub refuses them under Projects: read.',
+        ...causeOr(listedWorkflows.cause, 'workflows'),
       ],
     };
   }
-  const projectFields = liveFieldsOf(projectNode.fields.nodes);
-  const workflows = (projectNode.workflows?.nodes ?? []).flatMap((node) =>
+  const workflows = (workflowsConnection.nodes ?? []).flatMap((node) =>
     typeof node?.name === 'string' && typeof node.enabled === 'boolean' ? [{ name: node.name, enabled: node.enabled }] : [],
   );
-  const projectTruncation =
-    truncated('project fields', projectNode.fields.totalCount, projectFields.length) ??
-    truncated('project workflows', projectNode.workflows?.totalCount, workflows.length);
-  if (projectTruncation !== null) return { ok: false, message: projectTruncation };
+  const workflowTruncation = truncated('project workflows', workflowsConnection.totalCount, workflows.length);
+  if (workflowTruncation !== null) return { ok: false, message: workflowTruncation };
 
   const listed = await runGraphql({ context, query: buildRepositoriesQuery({ owner }) });
   const connection = listed.ok

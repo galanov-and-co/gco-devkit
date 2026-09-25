@@ -96,6 +96,13 @@ export interface Store {
   };
   /** Aliases of creation mutations GitHub refuses. */
   refuseCreate?: (call: string) => boolean;
+  /**
+   * Refuse any request selecting the project's `workflows` with this message, in GitHub's own
+   * shape (run 36104789964, an App token holding Projects: read): `ProjectV2.workflows` is
+   * NON_NULL, so the refusal nulls the WHOLE `projectV2` node — its `fields` too, when the same
+   * request selected them.
+   */
+  refuseWorkflows?: string;
   /** Answer any call first; `undefined` falls through. */
   fail?: (call: Call) => Partial<GhResult> | undefined;
 }
@@ -264,11 +271,24 @@ function answer(call: Call, store: Store): Partial<GhResult> {
     return reply(data);
   }
   if (query.includes('projectV2(number:')) {
+    if (query.includes('workflows(first:') && store.refuseWorkflows !== undefined) {
+      return {
+        code: 1,
+        stdout: JSON.stringify({
+          data: { organization: { projectV2: null }, rateLimit: { cost: 1, remaining: 4_000 } },
+          errors: [{ type: 'FORBIDDEN', path: ['organization', 'projectV2', 'workflows'], message: store.refuseWorkflows }],
+        }),
+        stderr: `gh: ${store.refuseWorkflows}`,
+      };
+    }
+    // Each connection is answered only when selected, so a request that stops asking is caught.
     return reply({
       organization: {
         projectV2: {
           id: 'PVT_project',
-          fields: { ...totalCount(store.totals?.projectFields, store.projectFields.length), nodes: store.projectFields },
+          ...(query.includes('fields(first:')
+            ? { fields: { ...totalCount(store.totals?.projectFields, store.projectFields.length), nodes: store.projectFields } }
+            : {}),
           ...(query.includes('workflows(first:')
             ? { workflows: { ...totalCount(store.totals?.workflows, store.workflows.length), nodes: store.workflows } }
             : {}),
