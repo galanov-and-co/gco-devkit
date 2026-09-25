@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.3](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.2...issues-v3.1.3) (2026-09-25)
+
+
+### Bug Fixes
+
+* **issues:** read the project's workflows on their own and give the verify token Projects write ([#578](https://github.com/galanov-and-co/gco-devkit/issues/578)) ([06e2e19](https://github.com/galanov-and-co/gco-devkit/commit/06e2e19c8fdd402c295d29dce9621488a1c2fa34))
+
 ## [3.1.2](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.1...issues-v3.1.2) (2026-09-24)
 
 
