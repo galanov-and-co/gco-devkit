@@ -130,6 +130,7 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -2474,27 +2475,38 @@ function registerGloblessPreCommitTests(
   );
 
   it.skipIf(gate.skip)(
-    'Leg D — REFUSES when git cannot read a staged object after the identity matched',
+    'Leg D — REFUSES when git cannot read an object the staged diff needs after the identity matched',
     async () => {
       await withMutatedCopy(
         getWorktree(),
         async (copy) => {
+          // The unreadable object is HEAD's copy of the probe, the diff's preimage.
+          // git diff may take a blob from the work tree instead of the object store,
+          // but only the index entry's blob and only when the file's stat matches
+          // it, which a native-Linux bind mount can give the container. No work-tree
+          // file holds the preimage, so every host has to read the object. Removing
+          // the staged blob would need the work-tree file gone as well, and that is
+          // an unstaged change: lefthook's `git stash create` then fails on the
+          // missing object before the scan runs.
+          await writeWorktreeFile(copy, PROBE, `# t3 secret-scan probe, clean, ${randomUUID()}\n`);
+          await gitStage(copy, [PROBE]);
+          const baseline = await gitCommit(copy, 'test: track the t3 secret-scan probe', 10 * 60_000);
+          expect(baseline.exitCode, `the clean baseline commit must LAND:\n${baseline.output.slice(-2000)}`).toBe(0);
+          const preimage = (await git(copy, ['rev-parse', `HEAD:${PROBE}`])).stdout.trim();
+
           const secret = mutations.generateSecretFixture();
           await writeWorktreeFile(copy, PROBE, mutations.secretProbeContent(secret));
           await gitStage(copy, [PROBE]);
-          const blob = (await git(copy, ['rev-parse', `:${PROBE}`])).stdout.trim();
-          const object = path.join(copy, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
-          await rm(object);
-          // The work-tree file stays: removing it is an unstaged change, and
-          // lefthook's `git stash create` then fails on the missing object before
-          // the scan runs. Inside the container the file's stat does not match
-          // the index entry (measured on Docker Desktop), so git reads the blob.
+          await rm(path.join(copy, '.git', 'objects', preimage.slice(0, 2), preimage.slice(2)));
 
           const before = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
           const commit = await gitCommit(copy, 'test: attempt a commit with an unreadable blob', 10 * 60_000);
           const emitted = withoutCommandEcho(commit.output);
           expect(commit.exitCode, `the commit must be refused:\n${emitted.slice(-2000)}`).not.toBe(0);
-          expect((await git(copy, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+          // A commit that lands exits non-zero here too: its summary diffs against
+          // the removed preimage. HEAD and the refusal are what tell them apart.
+          const after = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
+          expect(after, `HEAD moved:\n${emitted.slice(-2000)}`).toBe(before);
           expect(
             stagedScanRefusals(emitted),
             `${spec.name} must refuse on the git read error gitleaks exits 0 on:\n${emitted.slice(-2000)}`,

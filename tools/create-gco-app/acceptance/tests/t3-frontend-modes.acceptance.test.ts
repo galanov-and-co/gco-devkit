@@ -41,6 +41,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  commandFailureMessage,
   frontendDir,
   isTestRunnerEnv,
   loadSharedScaffolds,
@@ -61,10 +62,9 @@ const FRONTEND = 'main';
 const ROW_TIMEOUT = 40 * 60_000;
 
 async function runOrThrow(cwd: string, args: string[], label: string): Promise<void> {
-  const result = await runCommand('pnpm', args, { cwd, timeout: 12 * 60_000, unsetEnv: isTestRunnerEnv });
-  if (result.exitCode !== 0) {
-    throw new Error(`${label} exited ${result.exitCode}:\n${result.output.slice(-4000)}`);
-  }
+  const timeout = 12 * 60_000;
+  const result = await runCommand('pnpm', args, { cwd, timeout, unsetEnv: isTestRunnerEnv });
+  if (result.exitCode !== 0) throw new Error(commandFailureMessage(label, result, timeout));
 }
 
 /** The declared locales, read from the rendered `LOCALES` export. */
