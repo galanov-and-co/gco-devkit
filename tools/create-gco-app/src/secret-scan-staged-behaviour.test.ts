@@ -336,7 +336,9 @@ describe('scan:secrets:staged, run against the staged state git handed the hook'
     expect(existsSync(object)).toBe(true);
     rmSync(object);
     // git diff reuses a work-tree file whose stat matches the index entry instead
-    // of reading the blob, so the staged copy is the only one left to read.
+    // of reading the blob, so the staged copy is the only one left to read. The
+    // Docker leg (t3-lefthook Leg D) cannot remove the file under lefthook, so it
+    // removes HEAD's blob instead, which no work-tree file can stand in for.
     rmSync(path.join(sandbox.repo, 'secret.txt'));
 
     expectRefused(runStaged(sandbox), MESSAGE.gitRead, { scannerRan: true });
