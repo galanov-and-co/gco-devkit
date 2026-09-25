@@ -31,6 +31,8 @@ import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
+import { routedHealthPaths, waitForRoutedHealth, type RouteWait } from './live-stack-routes.js';
+
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
 async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
   try {
@@ -518,6 +520,8 @@ export async function prepareLiveStack(projectDir: string): Promise<PreparedLive
 export interface StartedLiveStack {
   /** The docker-compose project name (`-p`); pass to `stopLiveStack`. */
   readonly projectName: string;
+  /** What the routed-health poll saw for each path after `up --wait`. */
+  readonly routes: readonly RouteWait[];
 }
 
 /**
@@ -540,10 +544,18 @@ export function liveStackProjectName(projectDir: string): string {
  *
  * `projectName` is unique per invocation (`acceptance-<dirname>-<pid>`) so
  * parallel CI runs do not collide on container names.
+ *
+ * `up --wait` returning is not the stack being reachable: Traefik adds a
+ * healthchecked service's router only after the healthy event, and a request
+ * in between gets Traefik's 404 (gco-devkit#552). So this then polls every
+ * routed health path in `compose.yaml` through Traefik until each answers
+ * 2xx, and throws naming the paths that did not within `routeTimeoutMs`.
+ * Traefik listens on `HOST_PORT` (default 3000), as the compose file and
+ * the e2e package's global setup both read it.
  */
 export async function startLiveStack(
   projectDir: string,
-  opts: { timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
   const timeoutMs = opts.timeoutMs ?? 10 * 60_000;
@@ -622,7 +634,26 @@ export async function startLiveStack(
         formatDiagnostic('migration logs --tail 200', logs, 12_000),
     );
   }
-  return { projectName };
+  const paths = routedHealthPaths(await readFile(path.join(projectDir, 'compose.yaml'), 'utf-8'));
+  if (paths.length === 0) {
+    // Every live-stack scenario routes a healthchecked service. An empty set
+    // means the derivation no longer reads this compose file, and waiting on
+    // nothing would bring the race back without a word.
+    throw new Error(
+      `live-stack: no Traefik-routed service with an HTTP healthcheck found in ${projectDir}/compose.yaml; ` +
+        'cannot wait for routes before the smoke run',
+    );
+  }
+  // Unset or empty means the compose default, as `${HOST_PORT:-3000}` reads it.
+  // Compose also reads `HOST_PORT` from the project's `.env`, which this does
+  // not; no scaffold writes one (`.env.example` has it commented out). If one
+  // ever did, the poll would time out naming every path, not pass.
+  const hostPortEnv = process.env['HOST_PORT'];
+  const hostPort = hostPortEnv === undefined || hostPortEnv === '' ? '3000' : hostPortEnv;
+  const routes = await waitForRoutedHealth(`http://localhost:${hostPort}`, paths, {
+    timeoutMs: opts.routeTimeoutMs ?? 60_000,
+  });
+  return { projectName, routes };
 }
 
 /**
@@ -646,6 +677,12 @@ export async function stopLiveStack(
       'down',
       '-v',
       '--remove-orphans',
+      // The project name carries the PID, so every run builds its own images.
+      // Without this, one e2e live-stack run left 8 `acceptance-*` images
+      // (~9 GB) behind (gco-devkit#552). `local` removes only the images this
+      // project built, never a pulled base image.
+      '--rmi',
+      'local',
       '--timeout',
       '10',
     ],

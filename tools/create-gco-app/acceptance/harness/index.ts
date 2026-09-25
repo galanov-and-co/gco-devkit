@@ -65,6 +65,16 @@ export {
   type WorkerBootResult,
   type WorkerBootOptions,
 } from './worker-boot.js';
+export {
+  RELOAD_MARKERS,
+  isTestRunnerEnv,
+  optimizedDependencies,
+  readPage,
+  serveAndFetch,
+  type ServeOptions,
+  type ServeResult,
+  type ServedRoute,
+} from './frontend-serve.js';
 
 // Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
@@ -217,6 +227,7 @@ export {
   countTestsForFile,
   golangciLintRan,
   countPlaywrightTests,
+  playwrightFailures,
   playwrightTestFailed,
   parseLicenseViolations,
   licenseResolutionRan,
@@ -250,6 +261,7 @@ export {
   type RowRegistrar,
   type T3Check,
   type LicenseViolation,
+  type PlaywrightFailure,
 } from './t3.js';
 
 // §6.3 — Phase-3 negative-fixture mutations for the T3 tier.
@@ -301,6 +313,13 @@ export {
   type PreparedLiveStack,
   type StartedLiveStack,
 } from './live-stack.js';
+
+export {
+  routedHealthPaths,
+  waitForRoutedHealth,
+  type RouteWait,
+  type WaitForRoutesOptions,
+} from './live-stack-routes.js';
 
 export {
   ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,

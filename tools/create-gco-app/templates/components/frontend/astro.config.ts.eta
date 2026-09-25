@@ -222,15 +222,10 @@ export default defineConfig({
       optimizeDeps: {
         // Vite's dependency scanner skips .astro frontmatter, so npm packages
         // imported only in .astro files are discovered mid-request. This triggers
-        // re-optimization and a workerd program reload that corrupts React state.
-        // Pre-include in both client and SSR environments to cover static and
-        // SSR Workers modes.
+        // re-optimization and a program reload. Pre-include them for the client
+        // in every mode. The SSR-environment include lives in
+        // `src/config/modes/ssr-workers.ts` only; that file says why.
         include: ['astro-seo'],
-      },
-      ssr: {
-        optimizeDeps: {
-          include: ['astro-seo'],
-        },
       },
       plugins: [
         // The message runtime. Paraglide is a COMPILER: this plugin reads

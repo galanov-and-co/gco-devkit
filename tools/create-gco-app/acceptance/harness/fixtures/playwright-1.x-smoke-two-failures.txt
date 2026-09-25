@@ -1,0 +1,373 @@
+◇ injected env (0) from ../.env // tip: ◈ secrets for agents [www.dotenvx.com]
+[global-setup] base: http://localhost:3000
+{
+  "config": {
+    "argv": [
+      "/usr/local/bin/node",
+      "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/node_modules/@playwright/test/cli.js",
+      "test",
+      "--config=playwright.config.ts",
+      "--grep",
+      "@smoke",
+      "--reporter=json"
+    ],
+    "configFile": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/playwright.config.ts",
+    "rootDir": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/playwright.global-setup.ts",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "testType": "full-stack-e2e",
+      "browser": "chromium",
+      "actualWorkers": 2
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "testType": "full-stack-e2e",
+          "browser": "chromium",
+          "actualWorkers": 2
+        },
+        "id": "chromium-desktop",
+        "name": "chromium-desktop",
+        "testDir": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.e2e.test.ts"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "testType": "full-stack-e2e",
+          "browser": "chromium",
+          "actualWorkers": 2
+        },
+        "id": "chromium-mobile",
+        "name": "chromium-mobile",
+        "testDir": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.e2e.test.ts"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.61.1",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "smoke.e2e.test.ts",
+      "file": "smoke.e2e.test.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "frontend home page responds @smoke",
+          "ok": false,
+          "tags": [
+            "smoke"
+          ],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-desktop",
+              "projectName": "chromium-desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 15918,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61",
+                    "location": {
+                      "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                      "column": 61,
+                      "line": 5
+                    },
+                    "snippet": "  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                        "column": 61,
+                        "line": 5
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:32.687Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/test-failed-1.png"
+                    },
+                    {
+                      "name": "video",
+                      "contentType": "video/webm",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/video.webm"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-desktop/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                    "column": 61,
+                    "line": 5
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-mobile",
+              "projectName": "chromium-mobile",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 15799,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61",
+                    "location": {
+                      "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                      "column": 61,
+                      "line": 5
+                    },
+                    "snippet": "  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                        "column": 61,
+                        "line": 5
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('heading', { name: 'main' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('heading', { name: 'main' })\u001b[22m\n\n\n  3 | test('frontend home page responds @smoke', async ({ page }) => {\n  4 |   await page.goto('/main/en/');\n> 5 |   await expect(page.getByRole('heading', { name: 'main' })).toBeVisible();\n    |                                                             ^\n  6 | });\n  7 |\n  8 | test('backend health endpoint responds @smoke', async ({ request }) => {\n    at /tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts:5:61"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:32.932Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/test-failed-1.png"
+                    },
+                    {
+                      "name": "video",
+                      "contentType": "video/webm",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/video.webm"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/.e2e/test-artifacts/smoke.e2e-frontend-home-page-responds-smoke-chromium-mobile/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/tmp/cga-acceptance-XXXXXX/e2e-live-stack-XXXXXX/acceptance-app/e2e/smoke.e2e.test.ts",
+                    "column": 61,
+                    "line": 5
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "59e3f197739136b0b019-af2649356c0aad9122c4",
+          "file": "smoke.e2e.test.ts",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "title": "backend health endpoint responds @smoke",
+          "ok": true,
+          "tags": [
+            "smoke"
+          ],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-desktop",
+              "projectName": "chromium-desktop",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 30,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:32.674Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-mobile",
+              "projectName": "chromium-mobile",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 22,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:49.133Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "59e3f197739136b0b019-eb35eaa16bf3281b35be",
+          "file": "smoke.e2e.test.ts",
+          "line": 8,
+          "column": 1
+        },
+        {
+          "title": "worker health endpoint responds @smoke",
+          "ok": true,
+          "tags": [
+            "smoke"
+          ],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-desktop",
+              "projectName": "chromium-desktop",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 12,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:32.718Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium-mobile",
+              "projectName": "chromium-mobile",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 22,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-24T20:30:49.237Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "59e3f197739136b0b019-772f087bd8f02b8a5dfa",
+          "file": "smoke.e2e.test.ts",
+          "line": 16,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-09-24T20:30:32.454Z",
+    "duration": 16823.472,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 2,
+    "flaky": 0
+  }
+}
