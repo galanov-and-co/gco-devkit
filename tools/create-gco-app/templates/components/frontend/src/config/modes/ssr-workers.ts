@@ -25,6 +25,20 @@ export const modeConfig: ModeConfig = {
       // Its WASM imports (yoga, resvg) use static ESM `import` syntax designed
       // for the Cloudflare Workers runtime and cannot be resolved by Node.js.
       noExternal: ['workers-og'],
+      // Pre-bundle `astro-seo` for the workerd SSR environment. Imported only
+      // from .astro frontmatter, it is otherwise discovered mid-request, and the
+      // re-optimization reloads the workerd program and corrupts React state.
+      //
+      // This include belongs to this mode only. In static mode Node runs SSR
+      // and externalizes `astro-seo`, so nothing is re-optimized. From Astro
+      // 7.3.3, which creates the dev request handler at server start,
+      // `ssr.optimizeDeps.include` naming a resolvable package alongside
+      // `@astrojs/svelte` makes `astro dev` answer every page with 500
+      // "Unexpectedly unable to find a component instance for route".
+      // SSR Workers mode serves 200 with it.
+      optimizeDeps: {
+        include: ['astro-seo'],
+      },
     },
   },
 };
