@@ -200,19 +200,22 @@ describe('gco-issues-schema-verify — the reusable', () => {
       'permission-organization-projects',
     ]);
 
-    // `contents`, `issue_types` and `organization_projects` stay READ in BOTH modes.
-    // `contents` is only ever used to read bot configuration files — and it must stay present,
-    // because without it those reads return null, `bot_label_missing` silently stops checking,
-    // and verify reports a match it did not establish. Nothing creates an issue type.
+    // `contents` and `issue_types` stay READ in BOTH modes. `contents` is only ever used to
+    // read bot configuration files — and it must stay present, because without it those reads
+    // return null, `bot_label_missing` silently stops checking, and verify reports a match it
+    // did not establish. Nothing creates an issue type.
     //
-    // `organization_projects` is READ rather than gated on `inputs.apply` because apply makes
-    // NO project mutation at all: `ApplyAction` in `packages/issues/src/schema/apply.ts` has
-    // exactly `create_label` and `create_issue_field`, and an option add is refused on both
-    // surfaces. A constant is asserted, not merely "not write", because a gate here would be a
-    // conditional escalation for a creation that does not exist — invisible in every green run.
+    // `organization_projects` is WRITE in BOTH modes, a constant rather than gated on
+    // `inputs.apply`, because what needs it is a READ every mode makes: GitHub refuses the
+    // project's built-in workflows under read (run 36104789964, galanov-and-co/gco-devkit#577)
+    // and has no separate App permission for them. Apply still makes NO project mutation:
+    // `ApplyAction` in `packages/issues/src/schema/apply.ts` has exactly `create_label` and
+    // `create_issue_field`, and an option add is refused on both surfaces. Asserted as a
+    // constant so a gate on `apply` — which would drop the workflows read from every verify
+    // run — fails here rather than on the next morning's run.
     expect(granted['permission-contents']).toBe('read');
     expect(granted['permission-issue-types']).toBe('read');
-    expect(granted['permission-organization-projects']).toBe('read');
+    expect(granted['permission-organization-projects']).toBe('write');
 
     // The two write-capable ones — one per creation apply actually makes — are each gated on
     // `inputs.apply`, so a scheduled or pull-request run cannot hold a token that could write
