@@ -2411,6 +2411,10 @@ function registerGloblessPreCommitTests(
   // the way the two rows above were first seen red: a scan container, then git
   // rewrites the file, then an immediate commit.
   //
+  // No background amplifier: a container `stat`-ing those files in a loop was
+  // measured to keep the view FRESH (shipped script 0/20 reproductions with it,
+  // 18/20 without), so the legs rely on the scan containers' own lookups.
+  //
   // The legs pin no rule id (see the `-a` leg's header: none reaches this
   // output) and read `withoutCommandEcho(...)` for every `did not run` check,
   // because the echoed script body carries every refusal string.
@@ -2419,9 +2423,7 @@ function registerGloblessPreCommitTests(
     'Leg A — BLOCKS a credential re-staged on the path a scan container just read (5 cycles)',
     async () => {
       const worktree = getWorktree();
-      const cycles = await withStaleViewAmplifier(worktree, () =>
-        staleIndexCredentialCycles(worktree, spec.name, STALE_VIEW_CYCLES),
-      );
+      const cycles = await staleIndexCredentialCycles(worktree, spec.name, STALE_VIEW_CYCLES);
       expect(cycles, 'Leg A ran fewer cycles than planned').toBe(STALE_VIEW_CYCLES);
     },
     20 * 60_000,
@@ -2433,9 +2435,7 @@ function registerGloblessPreCommitTests(
       const worktree = getWorktree();
       const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
       try {
-        const cycles = await withStaleViewAmplifier(worktree, () =>
-          staleHeadCleanCycles(worktree, WORK_BRANCH, STALE_VIEW_CYCLES),
-        );
+        const cycles = await staleHeadCleanCycles(worktree, WORK_BRANCH, STALE_VIEW_CYCLES);
         expect(cycles, 'Leg B ran fewer cycles than planned').toBe(STALE_VIEW_CYCLES);
       } finally {
         // `resetWorktree` resets to HEAD, not to a baseline: drop the landed commits.
@@ -2463,12 +2463,8 @@ function registerGloblessPreCommitTests(
             /\/\.git\/worktrees\/[^/]+$/,
           );
 
-          const credential = await withStaleViewAmplifier(linked, () =>
-            staleIndexCredentialCycles(linked, spec.name, 1),
-          );
-          const clean = await withStaleViewAmplifier(linked, () =>
-            staleHeadCleanCycles(linked, branch, 1),
-          );
+          const credential = await staleIndexCredentialCycles(linked, spec.name, 1);
+          const clean = await staleHeadCleanCycles(linked, branch, 1);
           expect([credential, clean], 'Leg C ran fewer cycles than planned').toEqual([1, 1]);
         },
         { label: 'secret-scan-linked-worktree' },
@@ -2489,9 +2485,10 @@ function registerGloblessPreCommitTests(
           const blob = (await git(copy, ['rev-parse', `:${PROBE}`])).stdout.trim();
           const object = path.join(copy, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
           await rm(object);
-          // git diff reuses a work-tree file whose stat matches the index entry
-          // instead of reading the blob; remove it so only the blob can serve.
-          await rm(path.join(copy, PROBE));
+          // The work-tree file stays: removing it is an unstaged change, and
+          // lefthook's `git stash create` then fails on the missing object before
+          // the scan runs. Inside the container the file's stat does not match
+          // the index entry (measured on Docker Desktop), so git reads the blob.
 
           const before = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
           const commit = await gitCommit(copy, 'test: attempt a commit with an unreadable blob', 10 * 60_000);
@@ -2512,39 +2509,6 @@ function registerGloblessPreCommitTests(
 
 /** Cycles per stale-view leg (6b.2). */
 const STALE_VIEW_CYCLES = 5;
-
-/**
- * The background `stat` loop that keeps the container's view of `.git/index`,
- * `.git/HEAD` and the branch ref warm, because the stale view needs an earlier
- * container lookup. ADOPTED ONLY ON MEASUREMENT (acceptance-suite-green plan,
- * 6b.2): see `STALE_VIEW_AMPLIFIER_ADOPTED`.
- */
-const STALE_VIEW_AMPLIFIER_ADOPTED = false;
-
-async function withStaleViewAmplifier<T>(checkout: string, body: () => Promise<T>): Promise<T> {
-  if (!STALE_VIEW_AMPLIFIER_ADOPTED) return body();
-  const common = (await git(checkout, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).stdout.trim();
-  const gitDir = (await git(checkout, ['rev-parse', '--absolute-git-dir'])).stdout.trim();
-  const ref = (await git(checkout, ['symbolic-ref', '-q', 'HEAD'])).stdout.trim();
-  const started = await runCommand(
-    'docker',
-    [
-      'run', '-d', '--rm', '-v', `${checkout}:/src`, '-v', `${common}:${common}:ro`,
-      '--entrypoint', 'sh', 'ghcr.io/gitleaks/gitleaks:v8.30.1', '-c',
-      `while :; do stat ${gitDir}/index ${gitDir}/HEAD ${common}/${ref} >/dev/null 2>&1; sleep 0.05; done`,
-    ],
-    { cwd: checkout, timeout: 2 * 60_000 },
-  );
-  expect(started.exitCode, `the stat amplifier did not start:\n${started.output}`).toBe(0);
-  const id = started.stdout.trim();
-  try {
-    return await body();
-  } finally {
-    await runCommand('docker', ['rm', '-f', id], { cwd: checkout, timeout: 60_000 });
-    const left = await runCommand('docker', ['ps', '-q', '--filter', `id=${id}`], { cwd: checkout, timeout: 60_000 });
-    expect(left.stdout.trim(), 'the stat amplifier outlived its leg').toBe('');
-  }
-}
 
 /** Every `scan:secrets:staged` refusal reason in the (echo-stripped) output. */
 function stagedScanRefusals(emitted: string): string[] {
