@@ -277,7 +277,9 @@ jobs:
           # built-in workflows under read ("You do not have permission to access workflows",
           # run 36104789964; galanov-and-co/gco-devkit#577) and has no separate App permission
           # for them, and verify compares them since 3.1.2 (galanov-and-co/gco-portfolio#151).
-          # The pinned CLI never mutates a project: an option add is REFUSED on both surfaces
+          # The two subcommands this job runs, `schema verify` and `schema apply`, never
+          # mutate a project (the same CLI's issue verbs do add items and set their fields):
+          # an option add is REFUSED on both surfaces
           # (the only mutation replaces the whole option list — galanov-and-co/gco-portfolio#36),
           # `ApplyAction` has only `create_label` and `create_issue_field`, and `src/schema/`
           # names `ProjectV2` only inside read selections. THE TOKEN'S REACH IS WIDER THAN THAT
