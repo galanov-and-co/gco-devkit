@@ -277,10 +277,15 @@ jobs:
           # built-in workflows under read ("You do not have permission to access workflows",
           # run 36104789964; galanov-and-co/gco-devkit#577) and has no separate App permission
           # for them, and verify compares them since 3.1.2 (galanov-and-co/gco-portfolio#151).
-          # Nothing here mutates the project: an option add is REFUSED on both surfaces (the
-          # only mutation replaces the whole option list — galanov-and-co/gco-portfolio#36),
+          # The pinned CLI never mutates a project: an option add is REFUSED on both surfaces
+          # (the only mutation replaces the whole option list — galanov-and-co/gco-portfolio#36),
           # `ApplyAction` has only `create_label` and `create_issue_field`, and `src/schema/`
-          # names `ProjectV2` only inside read selections. `issue_types` is read in both
+          # names `ProjectV2` only inside read selections. THE TOKEN'S REACH IS WIDER THAN THAT
+          # CODE: write on EVERY organization project, on EVERY run — scheduled, pull request
+          # and dispatch — held as `GH_TOKEN` by a `pnpm dlx` process whose dependency tree
+          # resolves at run time, so a compromised dependency could edit or delete any project.
+          # The owner approved that reach (2026-09-25) for the measured reason above: GitHub
+          # offers no narrower grant that reads the workflows. `issue_types` is read in both
           # modes — nothing creates one.
           permission-organization-projects: write
           permission-issue-types: read
@@ -323,8 +328,10 @@ jobs:
           exit "$code"
 
       # Dispatch-only, and additive by construction: `schema apply --apply` creates a missing
-      # label, organization issue field or single-select option and never renames, deletes or
-      # reorders. Mutation stays a deliberate act with a name on it.
+      # label or organization issue field (with its options) and never renames, deletes or
+      # reorders. A missing single-select option is REFUSED, not created — the only mutation
+      # replaces the whole option list (`packages/issues/src/schema/apply.ts`). Mutation stays a
+      # deliberate act with a name on it.
       - name: schema apply
         if: ${{ inputs.apply }}
         env:

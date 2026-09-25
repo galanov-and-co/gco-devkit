@@ -172,7 +172,7 @@ describe('gco-issues-schema-verify — the reusable', () => {
     expect(body).toContain('--schema packages/issues/issue-schema.yaml');
   });
 
-  it('pins the permission set step 3.2 measured, and gates every write on `apply`', async () => {
+  it('pins the permission set step 3.2 measured, gates both creation permissions on `apply`, and holds Projects write as the one constant write', async () => {
     const jobs = asRecord(asRecord(await doc(REUSABLE))?.['jobs']) ?? {};
     const steps = asRecord(jobs['verify'])?.['steps'];
     expect(Array.isArray(steps)).toBe(true);
@@ -217,10 +217,13 @@ describe('gco-issues-schema-verify — the reusable', () => {
     expect(granted['permission-issue-types']).toBe('read');
     expect(granted['permission-organization-projects']).toBe('write');
 
-    // The two write-capable ones — one per creation apply actually makes — are each gated on
-    // `inputs.apply`, so a scheduled or pull-request run cannot hold a token that could write
-    // even if something later called the CLI differently. An unconditional `write` here would
-    // be invisible in every green run, which is exactly why it is asserted rather than reviewed.
+    // The two CREATION permissions — one per creation apply actually makes — are each gated on
+    // `inputs.apply`, so a scheduled or pull-request run cannot hold a token that could create
+    // a label or an issue field even if something later called the CLI differently. Every run
+    // DOES hold one write: `organization_projects`, asserted as a constant above, which is a
+    // read requirement and the only constant write. An unconditional `write` on either of
+    // these two would be invisible in every green run, which is exactly why it is asserted
+    // rather than reviewed.
     for (const key of ['permission-issues', 'permission-issue-fields']) {
       expect(granted[key], `${key} must be gated on inputs.apply, got '${granted[key]}'`).toMatch(
         /^\$\{\{\s*inputs\.apply\s*&&\s*'write'\s*\|\|\s*'read'\s*\}\}$/,
