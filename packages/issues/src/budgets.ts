@@ -100,10 +100,11 @@ function budget(
  *   It is budgeted like every other path so that adding a per-write read here fails CI rather
  *   than quietly doubling a run that has no undo — `migrate.unit.test.ts` holds that assertion.
  * - `install-scripts` — no `gh` call at all.
- * - `schema` — the organization read, the project read, the repositories read and the Renovate
- *   presets read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations, and for `verify`, a
- *   page per 100 project items (`scanPages`) and ⌈D/50⌉ aliased timeline reads for D drifted
- *   items (`batches`).
+ * - `schema` — the organization read, the project's fields read and its workflows read (two
+ *   requests, galanov-and-co/gco-devkit#577), the repositories read and the Renovate presets
+ *   read; plus, for `apply --apply`, ⌈N/50⌉ aliased creations, and for `verify`, a page per
+ *   100 project items (`scanPages`) and ⌈D/50⌉ aliased timeline reads for D drifted items
+ *   (`batches`).
  */
 export const BUDGETS = {
   capture: budget({ graphql: 5, search: 1 }),
@@ -118,7 +119,7 @@ export const BUDGETS = {
   list: budget({ search: 10 }, { scanPages: true }),
   migrate: budget({}, { perBatch: true, perBatchCalls: 2 }),
   'install-scripts': budget({}),
-  schema: budget({ graphql: 4 }, { scanPages: true, perBatch: true }),
+  schema: budget({ graphql: 5 }, { scanPages: true, perBatch: true }),
 } as const satisfies Record<string, VerbBudget>;
 
 export type BudgetedVerb = keyof typeof BUDGETS;

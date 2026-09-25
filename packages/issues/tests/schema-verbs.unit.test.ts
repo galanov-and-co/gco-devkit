@@ -7,9 +7,9 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
 import { parseSchema, SchemaError } from '../src/schema/load.js';
-import { mutations } from './helpers.js';
+import { mutations, refusedReply } from './helpers.js';
 import { cleanStore, runSchema, type Store } from './schema-double.js';
 import { rawStatus, schemaText } from './schema-fixtures.js';
 
@@ -92,9 +92,11 @@ describe('schema verify', () => {
     const { code, text, calls } = await runSchema(['schema', 'verify'], cleanStore());
     expect(code).toBe(EXIT_OK);
     expect(text).toContain('match — the store is what the schema declares.');
-    // Three schema surfaces, plus one page of project items for the status-drift check
-    // (galanov-and-co/gco-portfolio#151); a drift-free board costs no timeline read.
-    expect(calls).toHaveLength(4);
+    // Three schema surfaces — the project's in two requests, its fields apart from its built-in
+    // workflows (galanov-and-co/gco-devkit#577) — plus one page of project items for the
+    // status-drift check (galanov-and-co/gco-portfolio#151); a drift-free board costs no
+    // timeline read.
+    expect(calls).toHaveLength(5);
     expect(mutations(calls)).toEqual([]);
   });
 
@@ -114,6 +116,34 @@ describe('schema verify', () => {
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(text).toContain('could not read organization galanov-and-co');
     expect(text).toContain('gh: HTTP 401: Bad credentials');
+  });
+
+  // galanov-and-co/gco-devkit#577: the project read's refusal carries GitHub's cause and asserts
+  // no permission it did not establish — "Could not resolve" is also what a wrong number says.
+  it.each([
+    [
+      'GitHub refuses it',
+      (): Partial<GhResult> =>
+        refusedReply({ organization: { projectV2: null } }, [{ path: 'organization', message: 'Could not resolve to a ProjectV2 with the number 6.' }]),
+      ['  GitHub: Could not resolve to a ProjectV2 with the number 6.', '  `gh` exited 1.'],
+    ],
+    [
+      'it comes back null with no error',
+      (): Partial<GhResult> => ({ code: 0, stdout: JSON.stringify({ data: { organization: { projectV2: null } } }) }),
+      ['  GitHub returned no project fields and gave no cause.'],
+    ],
+    [
+      'gh returns no data',
+      (): Partial<GhResult> => ({ code: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' }),
+      ['  `gh` exited 1.', '    gh: HTTP 502: Bad Gateway'],
+    ],
+  ])('exits 2 on a project fields read where %s, with GitHub\'s cause and no guessed permission', async (_what, answer, cause) => {
+    const store = cleanStore();
+    store.fail = (call) => (call.query.includes('fields(first: 50)') ? answer() : undefined);
+    const { code, lines, calls } = await runSchema(['schema', 'verify'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(lines).toEqual(['issues schema: could not read the fields of project galanov-and-co/6, so nothing was compared.', ...cause]);
+    expect(calls.some((call) => call.query.includes('workflows('))).toBe(false);
   });
 
   it('exits 2 on a truncated listing rather than calling what sat past the page missing', async () => {
@@ -179,7 +209,7 @@ describe('schema verify', () => {
     store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": ["dependencies", "bot", "renovate"] }';
     const { code, text, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toHaveLength(5); // the three surfaces, the preset, one page of items
+    expect(calls).toHaveLength(6); // the three surfaces (the project's in two requests), the preset, one page of items
     expect(text).toContain(
       'bot_label_missing: gco-portfolio label `renovate` — named by: renovate.json → local>galanov-and-co/gco-devkit//configs/renovate/default · live: absent',
     );
@@ -206,7 +236,7 @@ describe('schema verify', () => {
     store.repositories[2]!.files = { renovatercJson: '{ "addLabels": ["from-rc-json"] }' };
     const { code, text, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toHaveLength(4); // the three surfaces and one page of items: the config files ride the repositories request
+    expect(calls).toHaveLength(5); // the three surfaces (the project's in two requests) and one page of items: the config files ride the repositories request
     expect(text).toContain('bot_label_missing: gco-portfolio label `from-yaml` — named by: .github/dependabot.yaml');
     expect(text).toContain('bot_label_missing: gco-wiki label `from-json5` — named by: renovate.json5');
     expect(text).toContain('bot_label_missing: gco-wiki label `from-rc` — named by: .renovaterc');

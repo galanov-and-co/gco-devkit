@@ -212,7 +212,7 @@ describe('the call budget', () => {
     expect(readFileSync(path.join(sandbox, 'package.json'), 'utf8')).toContain('issues:capture');
   });
 
-  it('schema apply --apply stays inside its budget: four reads and ⌈N/50⌉ creations', async () => {
+  it('schema apply --apply stays inside its budget: five reads and ⌈N/50⌉ creations', async () => {
     const store = cleanStore();
     store.repositories = Array.from({ length: 24 }, (_, index) => ({
       name: `repo-${index}`,
@@ -225,13 +225,13 @@ describe('the call budget', () => {
     // a reported finding is never a clean exit.
     expect(code).toBe(EXIT_REFUSED);
     // 24 repositories × the seven labels = 168 creations, batched at 50: four mutations
-    // beside the four reads.
+    // beside the five reads.
     expect(overBudget({ verb: 'schema', calls, batches: 4 })).toEqual([]);
-    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(8);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(9);
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 
-  it('schema verify stays inside its budget: four reads, a page per 100 items and ⌈D/50⌉ history reads', async () => {
+  it('schema verify stays inside its budget: five reads, a page per 100 items and ⌈D/50⌉ history reads', async () => {
     const store = cleanStore();
     store.repositories[0]!.files = { renovate: '{ "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"] }' };
     store.presets['galanov-and-co/gco-devkit/configs/renovate/default.json'] = '{ "labels": [] }';
@@ -245,7 +245,7 @@ describe('the call budget', () => {
     const { code, calls } = await runSchema(['schema', 'verify'], store);
     expect(code).toBe(EXIT_REFUSED);
     expect(overBudget({ verb: 'schema', calls, boardPages: 2, batches: 2 })).toEqual([]);
-    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(8);
+    expect(calls.filter((call) => call.pool === 'graphql')).toHaveLength(9);
     expect(calls.filter((call) => call.pool !== 'graphql')).toEqual([]);
   });
 

@@ -93,6 +93,8 @@ export interface GraphqlError {
   message: string;
   /** The first `path` element: the root field or alias the error belongs to. */
   field: string | null;
+  /** GitHub's error `type` — `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, … — when it gave one. */
+  type?: string;
 }
 
 /**
@@ -120,7 +122,8 @@ function readErrors(parsed: unknown): GraphqlError[] {
     if (typeof message !== 'string') return [];
     const path = (entry as { path?: unknown }).path;
     const first = Array.isArray(path) ? (path as unknown[])[0] : undefined;
-    return [{ message, field: typeof first === 'string' ? first : null }];
+    const type = (entry as { type?: unknown }).type;
+    return [{ message, field: typeof first === 'string' ? first : null, ...(typeof type === 'string' ? { type } : {}) }];
   });
 }
 

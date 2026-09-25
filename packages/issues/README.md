@@ -147,9 +147,11 @@ No verb holds a display string: `ready` refuses to write over any option carryin
 `schema verify` and `schema apply` are maintenance and CI commands. Run them as
 `pnpm exec issues schema …`; they get no `issues:*` script. Both read the live store with one
 request per surface: the organization's issue fields and issue types, the project's fields and
-options and its built-in workflows, and the labels and bot configuration files (`.github/dependabot.yml` or `.yaml`,
+options, the project's built-in workflows (a request of their own), and the labels and bot configuration files (`.github/dependabot.yml` or `.yaml`,
 `renovate.json`, `renovate.json5`, `.github/renovate.json`, `.renovaterc`, `.renovaterc.json`, the
-release-please config) of every repository GitHub does not mark archived. Reading a bot configuration needs Contents read on every repository. A listing that comes
+release-please config) of every repository GitHub does not mark archived. Reading a bot configuration needs Contents read on every repository. Reading the project's
+built-in workflows with an App installation token needs Projects **write**: GitHub refuses them under
+Projects read, and the read exits 2 naming them. A listing that comes
 back truncated, or without a `totalCount`, is refused rather than diffed.
 
 `schema verify` also reads every project item, archived included, and checks each issue's `Status`
