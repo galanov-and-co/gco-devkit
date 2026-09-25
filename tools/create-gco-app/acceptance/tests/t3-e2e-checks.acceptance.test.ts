@@ -50,6 +50,7 @@ import {
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
+  type StartedLiveStack,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
@@ -266,6 +267,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
   let scaffold: GeneratedScaffold;
   let workspaceCopy: string;
   let liveProject: string | undefined;
+  let started: StartedLiveStack | undefined;
   const liveStackTimeoutMs = acceptanceLiveStackTimeoutMs();
 
   beforeAll(async () => {
@@ -285,7 +287,10 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
     // stack even if `startLiveStack` throws.
     liveProject = liveStackProjectName(scaffold.projectDir);
     await prepareLiveStack(scaffold.projectDir);
-    await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
+    started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
+    // What the routed-health poll absorbed: a `404` here is a request the
+    // smoke run would otherwise have sent before Traefik routed the service.
+    console.log(`[live-stack] routes ready: ${JSON.stringify(started.routes)}`);
   }, liveStackTimeoutMs + ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS);
 
   afterAll(async () => {
@@ -300,6 +305,16 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
   it.skipIf(skip)(
     `test:e2e:smoke — live run probes the stack [Phase 2] (${skipReason ?? ''})`,
     async () => {
+      // The poll is what keeps the first probe out of Traefik's unrouted
+      // window, so pin what it waited on: the full-multi-stack shape's two go
+      // services and two workers. A partial set passes `startLiveStack`, whose
+      // own guard only refuses an empty one.
+      expect(started?.routes.map((route) => route.path)).toEqual([
+        '/api/api/health',
+        '/api/worker/health',
+        '/edge/api/health',
+        '/edge/edge/health',
+      ]);
       const result = await runCommand(
         'pnpm',
         [

@@ -305,6 +305,13 @@ export {
 } from './live-stack.js';
 
 export {
+  routedHealthPaths,
+  waitForRoutedHealth,
+  type RouteWait,
+  type WaitForRoutesOptions,
+} from './live-stack-routes.js';
+
+export {
   ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,
   ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
   acceptanceLiveStackTimeoutMs,
