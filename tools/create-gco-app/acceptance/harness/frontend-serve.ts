@@ -23,8 +23,27 @@ import { spawn } from 'node:child_process';
 import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
 import { freeLoopbackPort } from './worker-boot.js';
 
-/** vite's log lines for a dependency re-optimization that reloads the program. */
-export const RELOAD_MARKERS = /new dependencies optimized|optimized dependencies changed|program reload/;
+/**
+ * vite's log lines for a dependency re-optimization that reloads the program.
+ * Vite 8 names the package in `dependency optimized: <pkg>` and not in the
+ * other two lines.
+ */
+export const RELOAD_MARKERS =
+  /dependency optimized:|new dependencies optimized|optimized dependencies changed|program reload/;
+
+/**
+ * The packages vite re-optimized after the server started, in log order: Vite
+ * 8's `dependency optimized: <pkg>` and the plural `new dependencies optimized:
+ * <a>, <b>`. Reads plain and JSON (`CI=1`) log lines alike.
+ */
+export function optimizedDependencies(output: string): string[] {
+  return [...output.matchAll(/(?:dependency|new dependencies) optimized: ([^"\n]+)/g)].flatMap((match) =>
+    (match[1] ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter((name) => name !== ''),
+  );
+}
 
 /** What one route answered. */
 export interface ServedRoute {
@@ -76,14 +95,21 @@ export function readPage(html: string): { lang: string | undefined; h1: string |
 }
 
 /**
- * The runner's environment without vitest's own variables. Astro's dev server
- * plugin returns before it registers its request handler when `VITEST` is set
- * (`astro/dist/vite-plugin-astro-server/plugin.js`, 7.3.5), so `astro dev`
- * started from a test worker answers every page with connect's
- * `Cannot GET` 404.
+ * The variables a vitest worker adds to its environment, which a user's shell
+ * does not have (vitest 4.1.11: `VITEST*`, `TEST`, `NODE_ENV ??= 'test'`,
+ * `DEV`, `PROD`, `SSR`). Unset them for every server and build a row runs.
+ * Astro's dev server plugin returns before it registers its request handler
+ * when `VITEST` is set (`astro/dist/vite-plugin-astro-server/plugin.js`,
+ * 7.3.5), so `astro dev` started from a test worker answers every page with
+ * connect's `Cannot GET` 404. The rest would build and serve with
+ * `NODE_ENV=test`, which `pnpm build` never has.
  */
+export function isTestRunnerEnv(name: string): boolean {
+  return name.startsWith('VITEST') || ['TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR'].includes(name);
+}
+
 function serverEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')));
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !isTestRunnerEnv(name)));
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

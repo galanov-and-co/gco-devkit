@@ -67,6 +67,8 @@ export {
 } from './worker-boot.js';
 export {
   RELOAD_MARKERS,
+  isTestRunnerEnv,
+  optimizedDependencies,
   readPage,
   serveAndFetch,
   type ServeOptions,

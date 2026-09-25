@@ -170,6 +170,8 @@ export interface RunOptions {
   timeout?: number;
   /** Extra environment variables merged over `process.env`. */
   env?: Record<string, string>;
+  /** Variables removed from the child's environment, after `env` is merged. */
+  unsetEnv?: (name: string) => boolean;
 }
 
 /**
@@ -193,7 +195,9 @@ export function runCommand(
 
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
-      env: { ...process.env, ...opts.env },
+      env: Object.fromEntries(
+        Object.entries({ ...process.env, ...opts.env }).filter(([name]) => !(opts.unsetEnv?.(name) ?? false)),
+      ),
       shell: false,
       // Own process group, so the timeout below can take the whole tree — not
       // just `pnpm`/`make` — and the stdout pipe actually closes.

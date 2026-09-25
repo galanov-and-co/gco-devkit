@@ -11,9 +11,9 @@
  *
  *  | mode   | server                         | asserts                         |
  *  |--------|--------------------------------|---------------------------------|
- *  | static | `astro dev`, first start       | 200 per locale route            |
- *  | static | `astro dev`, second start      | 200, `lang`, `<h1>` per locale; |
- *  |        |                                | no dependency reload            |
+ *  | static | `astro dev`, twice             | 200, `lang`, `<h1>` per locale; |
+ *  |        |                                | no dependency optimized or      |
+ *  |        |                                | reload                          |
  *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`     |
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
  *  | ssr    | `astro dev`, twice             | as static                       |
@@ -22,12 +22,14 @@
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`             |
  *  |        | dev`                           |                                 |
  *
- * The first `astro dev` start after `mode:ssr` re-optimizes dependencies
- * mid-request: vite discovers `@inlang/paraglide-js/urlpattern-polyfill` and
- * reloads the program. On 2026-09-25 that first request once answered 200 with
- * an empty body, so the first start is held to its status only, and what it
- * served is logged. The second start is held to everything, including no
- * reload.
+ * Both starts are held to everything. The first `astro dev` after `mode:ssr`
+ * is the one a mid-request dependency discovery shows on: before the SSR
+ * include named `@inlang/paraglide-js/urlpattern-polyfill`, vite discovered it
+ * there, reloaded the workerd program, and the request in flight answered 200
+ * with an empty body. The second, warm start would not have shown it.
+ *
+ * Servers and builds run without vitest's own environment
+ * (`isTestRunnerEnv`), as a user's `pnpm dev` and `pnpm build` do.
  *
  * Astro servers get `--ignore-lock`: under an agent (`CLAUDECODE`), Astro 7.2+
  * backgrounds `astro dev` and `astro preview` and the foreground exits 0, so the
@@ -40,7 +42,9 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   frontendDir,
+  isTestRunnerEnv,
   loadSharedScaffolds,
+  optimizedDependencies,
   RELOAD_MARKERS,
   requireTier,
   runCommand,
@@ -57,7 +61,7 @@ const FRONTEND = 'main';
 const ROW_TIMEOUT = 40 * 60_000;
 
 async function runOrThrow(cwd: string, args: string[], label: string): Promise<void> {
-  const result = await runCommand('pnpm', args, { cwd, timeout: 12 * 60_000 });
+  const result = await runCommand('pnpm', args, { cwd, timeout: 12 * 60_000, unsetEnv: isTestRunnerEnv });
   if (result.exitCode !== 0) {
     throw new Error(`${label} exited ${result.exitCode}:\n${result.output.slice(-4000)}`);
   }
@@ -97,22 +101,20 @@ const astroDev = (port: number) => [
 ];
 
 /**
- * `astro dev` started twice. The first start after an install may re-optimize
- * dependencies mid-request (after `mode:ssr`, vite discovers
- * `@inlang/paraglide-js/urlpattern-polyfill`), so it must answer 200 and what
- * it served is logged. The second, warm start is held to every assertion and
- * must not reload.
+ * `astro dev` started twice, the first time on a cold dependency cache. Each
+ * start serves every route whole and optimizes no dependency after it is up:
+ * a package vite discovers mid-request is named by `optimizedDependencies`.
  */
 async function devTwice(cwd: string, mode: string, locales: readonly string[]): Promise<void> {
-  const first = await serveAndFetch({ cwd, args: astroDev, paths: routesFor(locales) });
-  expect(first.started, `${mode} astro dev (first start) never answered:\n${first.output.slice(-4000)}`).toBe(true);
-  expect(first.routes.map((route) => route.status), `${mode} astro dev (first start)`).toEqual(locales.map(() => 200));
-  console.log(
-    `[frontend-modes] ${mode} astro dev (first start): ${JSON.stringify(first.routes)}; reload lines: ${JSON.stringify(reloadLines(first.output))}`,
-  );
-  const second = await serveAndFetch({ cwd, args: astroDev, paths: routesFor(locales) });
-  expectEveryRoute(`${mode} astro dev (second start)`, second, locales);
-  expect(reloadLines(second.output), `${mode} astro dev reloaded on a warm start:\n${second.output.slice(-4000)}`).toEqual([]);
+  await rm(path.join(cwd, 'node_modules/.vite'), { recursive: true, force: true });
+  for (const start of ['first start', 'second start']) {
+    const served = await serveAndFetch({ cwd, args: astroDev, paths: routesFor(locales) });
+    const label = `${mode} astro dev (${start})`;
+    // The package first: an empty page is what a mid-request discovery serves.
+    expect(optimizedDependencies(served.output), `${label} optimized dependencies mid-request`).toEqual([]);
+    expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual([]);
+    expectEveryRoute(label, served, locales);
+  }
 }
 
 async function build(cwd: string, mode: string): Promise<void> {

@@ -91,7 +91,9 @@ export interface WaitForRoutesOptions {
 /**
  * Poll `baseUrl + path` for every path until each answers 2xx. Resolves with
  * what each poll saw. Rejects once `timeoutMs` passes with any path not ready,
- * naming each such path, its attempts and its last answer.
+ * naming each such path, its attempts and its last answer. The deadline is
+ * checked after each failed request, so the wait can run one
+ * `requestTimeoutMs` past it.
  */
 export async function waitForRoutedHealth(
   baseUrl: string,
@@ -136,7 +138,8 @@ export async function waitForRoutedHealth(
   if (failed.length > 0) {
     throw new Error(
       `live-stack: routed health paths did not answer 2xx through Traefik at ${baseUrl} ` +
-        `within ${timeoutMs} ms after \`docker compose up --wait\`:\n  ${failed.join('\n  ')}`,
+        `within ${timeoutMs} ms, plus up to one ${requestTimeoutMs} ms request per path, ` +
+        `after \`docker compose up --wait\`:\n  ${failed.join('\n  ')}`,
     );
   }
   return results.filter((result): result is RouteWait => !('failed' in result));

@@ -645,6 +645,9 @@ export async function startLiveStack(
     );
   }
   // Unset or empty means the compose default, as `${HOST_PORT:-3000}` reads it.
+  // Compose also reads `HOST_PORT` from the project's `.env`, which this does
+  // not; no scaffold writes one (`.env.example` has it commented out). If one
+  // ever did, the poll would time out naming every path, not pass.
   const hostPortEnv = process.env['HOST_PORT'];
   const hostPort = hostPortEnv === undefined || hostPortEnv === '' ? '3000' : hostPortEnv;
   const routes = await waitForRoutedHealth(`http://localhost:${hostPort}`, paths, {
