@@ -73,10 +73,24 @@ const FAILED_TO_START = 'The Workers runtime failed to start';
  *
  * A hardcoded port makes two acceptance files that both boot a Worker collide
  * under vitest's parallel files, and the collision reads as "the Worker failed
- * to start". The bind-then-close race is real but tiny, and losing it produces
- * a loud `EADDRINUSE` in `output` rather than a wrong verdict.
+ * to start". Another listener can take the port between this close and the
+ * caller's bind. For wrangler the window is short, and losing it produces a
+ * loud `EADDRINUSE` in `output` rather than a wrong verdict.
+ *
+ * `t3-i18n-frontend-runtime` uses it for `astro preview` under Playwright,
+ * where the window is seconds: config writes, Playwright start-up and its
+ * pre-launch probe all come before Astro binds. What the row reports depends
+ * on how the port's holder answers that probe, and every outcome is red:
+ *
+ *  - HTTP 200–399: `… is already used …`, at once.
+ *  - HTTP 404 or above: Astro starts and, finding the port taken, binds the
+ *    next one, so `Timed out waiting …ms from config.webServer`, with Astro's
+ *    own URL in the output.
+ *  - Accepts and never answers: the probe has no timeout, so the row hangs
+ *    until the harness kills the command (12 min). The command prints nothing;
+ *    the failure message names the harness timeout.
  */
-async function freeLoopbackPort(): Promise<number> {
+export async function freeLoopbackPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);

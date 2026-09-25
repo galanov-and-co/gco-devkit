@@ -51,9 +51,10 @@
  *
  * The alternative — a running-app harness — is recorded as a residual for plan
  * step 7.5 rather than built here, with its enabling condition stated as a
- * dependency: Astro 7 daemonizes `astro preview`, Playwright's `webServer`
- * residual is still open, and under `output: 'server'` there is no served static
- * HTML at all.
+ * dependency: under `output: 'server'` there is no served static HTML at all.
+ * Astro 7 daemonizing `astro preview` under a detected agent is not one:
+ * `astro preview --ignore-lock` stays in the foreground under Playwright's
+ * `webServer`.
  *
  * `process.exitCode` rather than `process.exit()`: on a pipe a write is
  * asynchronous, and `process.exit()` can cut the report this script exists to
