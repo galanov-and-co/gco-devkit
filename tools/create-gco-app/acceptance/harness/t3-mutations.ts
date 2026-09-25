@@ -171,9 +171,13 @@ export const SHIPPED_MINIMUM_RELEASE_AGE = 10080;
  * scaffold as built it reports `minimumReleaseAge is 0 min; the floor is 10080` — the
  * harness's doing, not the scaffolder's.
  *
- * So the rows grade the SHIPPED policy on a copy. The alternative — asserting the check
- * fails on the relaxed fixture — would pin the harness's behaviour instead of the
- * template's, and would stay green if the scaffolder stopped emitting a cooldown at all.
+ * So the rows run on a copy carrying `SHIPPED_MINIMUM_RELEASE_AGE`, a harness constant
+ * equal to the shipped value. It overwrites any integer the template emitted, so a row
+ * that calls this grades the constant, not the template's value; the template's value is
+ * guarded by `t1-workspace-maturity-gate`, which builds without the relaxation. The
+ * alternative — asserting the check fails on the relaxed fixture — would pin the
+ * harness's behaviour, and would stay green if the scaffolder stopped emitting a cooldown
+ * at all (this function throws then, finding no integer key).
  */
 export async function restoreShippedMaturityGate(projectDir: string): Promise<void> {
   const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
