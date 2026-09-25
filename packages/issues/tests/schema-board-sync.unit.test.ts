@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED } from '../src/gh.js';
+import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
 import { loadSchema, SchemaError } from '../src/schema/load.js';
 import { mutations } from './helpers.js';
 import { cleanStore, runSchema, type Store, type StoreItem } from './schema-double.js';
@@ -170,19 +170,51 @@ describe('schema verify: the built-in workflows', () => {
     expect(mutations(calls)).toEqual([]);
   });
 
-  it('exits 2 when the workflows come back null with no error, saying GitHub gave no cause', async () => {
+  it('names Projects: write when GitHub refuses the workflows as FORBIDDEN, and writes nothing', async () => {
     const store = cleanStore();
-    store.fail = (call) =>
-      call.query.includes('workflows(first:')
-        ? { code: 0, stdout: JSON.stringify({ data: { organization: { projectV2: null }, rateLimit: { cost: 1, remaining: 4_000 } } }) }
-        : undefined;
-    const { code, lines } = await runSchema(['schema', 'verify'], store);
+    store.refuseWorkflows = REFUSED;
+    const { code, lines, calls } = await runSchema(['schema', 'apply', '--apply'], store);
     expect(code).toBe(EXIT_CANNOT_RUN);
-    expect(lines).toEqual([
-      REFUSAL_LINES[0],
-      REFUSAL_LINES[1],
-      '  GitHub returned no workflows and gave no cause.',
-    ]);
+    expect(lines).toContain(REFUSAL_LINES[1]);
+    expect(mutations(calls)).toEqual([]);
+  });
+
+  // Review 1 S1: the permission line is a claim, printed only when GitHub's refusal
+  // established it. A transport failure, a rate limit or an empty reply under a token that may
+  // already hold Projects: write must not read as a permission problem.
+  it.each([
+    [
+      'gh returns no data (transport failure)',
+      (): Partial<GhResult> => ({ code: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' }),
+      ['  `gh` exited 1.', '    gh: HTTP 502: Bad Gateway'],
+    ],
+    [
+      'GitHub refuses them as RATE_LIMITED',
+      (): Partial<GhResult> => ({
+        code: 1,
+        stdout: JSON.stringify({
+          data: { organization: { projectV2: null } },
+          errors: [{ type: 'RATE_LIMITED', path: ['organization', 'projectV2', 'workflows'], message: 'API rate limit exceeded' }],
+        }),
+        stderr: 'gh: API rate limit exceeded',
+      }),
+      ['  GitHub: API rate limit exceeded', '  `gh` exited 1.'],
+    ],
+    [
+      'they come back null with no error',
+      (): Partial<GhResult> => ({ code: 0, stdout: JSON.stringify({ data: { organization: { projectV2: null } } }) }),
+      ['  GitHub returned no workflows and gave no cause.'],
+    ],
+  ])('exits 2 when %s, naming the workflows and the cause but no permission, and writes nothing', async (_what, answer, cause) => {
+    for (const argv of [['schema', 'verify'], ['schema', 'apply', '--apply']]) {
+      const store = cleanStore();
+      store.fail = (call) => (call.query.includes('workflows(first:') ? answer() : undefined);
+      const { code, lines, calls } = await runSchema(argv, store);
+      expect(code).toBe(EXIT_CANNOT_RUN);
+      expect(lines).toEqual([REFUSAL_LINES[0], ...cause]);
+      expect(lines.some((line) => line.includes('Projects: write'))).toBe(false);
+      expect(mutations(calls)).toEqual([]);
+    }
   });
 
   it('reads an empty workflow listing as every declared workflow missing, not as a match', async () => {

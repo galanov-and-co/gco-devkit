@@ -338,7 +338,11 @@ export async function readLiveStore({
       ok: false,
       message: [
         `issues schema: could not read the built-in workflows of ${projectName}, so nothing was compared.`,
-        '  An App installation token needs Projects: write to read them; GitHub refuses them under Projects: read.',
+        // Only when GitHub's refusal establishes it: a transport failure, a rate limit or an
+        // empty reply says nothing about the token's permissions (review 1 S1).
+        ...(listedWorkflows.errors.some((error) => error.type === 'FORBIDDEN')
+          ? ['  An App installation token needs Projects: write to read them; GitHub refuses them under Projects: read.']
+          : []),
         ...causeOr(listedWorkflows.cause, 'workflows'),
       ],
     };
