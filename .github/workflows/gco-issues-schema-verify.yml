@@ -42,8 +42,9 @@
 #                               read since 3.1.2 (galanov-and-co/gco-portfolio#151), are
 #                               REFUSED under read — "You do not have permission to access
 #                               workflows" (run 36104789964) — and GitHub has no separate App
-#                               permission for them. Measured under write: run <RUN_ID — filled
-#                               from this change's own pull_request run>. The CLI still never
+#                               permission for them. Measured under write on 2026-09-25:
+#                               run 36161378381 (3.1.2, pending) read fields and workflows in
+#                               one request and exited 0, "match". The CLI still never
 #                               mutates the project (see the mint step)
 #   issues: read                every repository's labels. Dropping it → the labels
 #                               connection comes back without a `totalCount`, and a listing
