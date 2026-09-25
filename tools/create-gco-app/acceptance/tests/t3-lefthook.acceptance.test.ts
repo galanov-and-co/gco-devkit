@@ -129,8 +129,8 @@
  * file, Docker/Go-gated (the Go pre-push hook runs `make quality`).
  */
 
-import { execFileSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -166,6 +166,7 @@ import {
   type GeneratedScaffold,
   type GenerationMode,
   type GitScaffold,
+  withMutatedCopy,
   withUnpushedCommit,
 } from '../harness/index.js';
 
@@ -2189,10 +2190,15 @@ function registerGloblessPreCommitTests(
       // `no leaks found` is ALSO the false-pass signature scan-contract.md opens
       // with: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
       // exits 0. So this line does not exclude a vacuous scan. What excludes it is
-      // the EXIT CODE: `scan:secrets:staged` is fail-closed, so its in-container
-      // `git rev-parse --git-dir` pre-flight aborts non-zero before gitleaks runs
-      // when the repository is not readable. Exit 0 therefore means the pre-flight
-      // passed; this assertion adds that the script then produced a verdict at all,
+      // the EXIT CODE, and only because of what now precedes the scan: exit 0 means
+      // the container proved it sees the staged state git handed the hook (HEAD's
+      // oid and the index entries, hashed on the host and compared in the container
+      // under a bounded retry), and that gitleaks printed no git read error. The
+      // `git rev-parse --git-dir` pre-flight alone never excluded it: Docker
+      // Desktop's file share can serve a just-replaced `.git/index` as a stale,
+      // unopenable inode, and gitleaks then scanned an empty index, printed
+      // `no leaks found` and exited 0 with the pre-flight passing (gco-devkit#570).
+      // This assertion adds that the script then produced a verdict at all,
       // excluding a hook lefthook merely SCHEDULED — one whose script was renamed
       // away, or whose container never started, satisfies exit 0 plus the name.
       //
@@ -2363,9 +2369,10 @@ function registerGloblessPreCommitTests(
       expect(after, `HEAD moved despite the hook "blocking"`).toBe(before);
 
       // Same anti-vacuity split as the leg above: the script is fail-CLOSED, so a
-      // non-zero exit alone cannot tell a DETECTION from an abort — and with this
-      // change there are now two aborts it could be (the repository pre-flight,
-      // and the new index-readability assertion). Name the detection, reject both.
+      // non-zero exit alone cannot tell a DETECTION from an abort — and there are
+      // several aborts it could be (the host index check, the empty identity, the
+      // bounded wait for the staged state, a git read error). Name the detection,
+      // reject every abort.
       const emitted = withoutCommandEcho(commit.output);
       expect(
         emitted,
@@ -2392,6 +2399,283 @@ function registerGloblessPreCommitTests(
     },
     16 * 60_000,
   );
+
+  // ── The stale file view, gco-devkit#570 ────────────────────────────────────
+  //
+  // Docker Desktop's file share serves a file git has just replaced by
+  // lock-and-rename (`.git/index`, `.git/HEAD`, a branch ref) as the OLD inode
+  // for about a second, when an earlier container looked it up: `[ -r ]`
+  // succeeds and `open()` gets ENOENT. The in-container git then reports `not a
+  // git repository` (a clean commit refused) or reads an empty index (gitleaks
+  // scans ~0 bytes and a staged credential LANDS). Each leg below provokes it
+  // the way the two rows above were first seen red: a scan container, then git
+  // rewrites the file, then an immediate commit.
+  //
+  // No background amplifier: a container `stat`-ing those files in a loop was
+  // measured to keep the view FRESH (shipped script 0/20 reproductions with it,
+  // 18/20 without), so the legs rely on the scan containers' own lookups.
+  //
+  // The legs pin no rule id (see the `-a` leg's header: none reaches this
+  // output) and read `withoutCommandEcho(...)` for every `did not run` check,
+  // because the echoed script body carries every refusal string.
+
+  it.skipIf(gate.skip)(
+    'Leg A — BLOCKS a credential re-staged on the path a scan container just read (5 cycles)',
+    async () => {
+      const worktree = getWorktree();
+      const cycles = await staleIndexCredentialCycles(worktree, spec.name, STALE_VIEW_CYCLES);
+      expect(cycles, 'Leg A ran fewer cycles than planned').toBe(STALE_VIEW_CYCLES);
+    },
+    20 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'Leg B — LANDS a clean commit straight after a branch round trip rewrote HEAD (5 cycles)',
+    async () => {
+      const worktree = getWorktree();
+      const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      try {
+        const cycles = await staleHeadCleanCycles(worktree, WORK_BRANCH, STALE_VIEW_CYCLES);
+        expect(cycles, 'Leg B ran fewer cycles than planned').toBe(STALE_VIEW_CYCLES);
+      } finally {
+        // `resetWorktree` resets to HEAD, not to a baseline: drop the landed commits.
+        await git(worktree, ['reset', '--hard', before]);
+      }
+    },
+    20 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'Leg C — Legs A and B once each from a linked worktree (HEAD and index under .git/worktrees/)',
+    async () => {
+      await withMutatedCopy(
+        getWorktree(),
+        async (copy) => {
+          const linked = path.join(path.dirname(copy), 'linked');
+          const branch = 't3-linked';
+          const add = await git(copy, ['worktree', 'add', '-b', branch, linked]);
+          expect(add.exitCode, `git worktree add failed:\n${add.output}`).toBe(0);
+          // The hook scripts live in the common gitdir and run lefthook from the
+          // checkout's root `node_modules`; the linked checkout borrows the copy's.
+          await symlink(path.join(copy, 'node_modules'), path.join(linked, 'node_modules'));
+          const gitDir = (await git(linked, ['rev-parse', '--absolute-git-dir'])).stdout.trim();
+          expect(gitDir, 'the linked checkout must keep HEAD and index under .git/worktrees/').toMatch(
+            /\/\.git\/worktrees\/[^/]+$/,
+          );
+
+          const credential = await staleIndexCredentialCycles(linked, spec.name, 1);
+          const clean = await staleHeadCleanCycles(linked, branch, 1);
+          expect([credential, clean], 'Leg C ran fewer cycles than planned').toEqual([1, 1]);
+        },
+        { label: 'secret-scan-linked-worktree' },
+      );
+    },
+    20 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'Leg D — REFUSES when git cannot read a staged object after the identity matched',
+    async () => {
+      await withMutatedCopy(
+        getWorktree(),
+        async (copy) => {
+          const secret = mutations.generateSecretFixture();
+          await writeWorktreeFile(copy, PROBE, mutations.secretProbeContent(secret));
+          await gitStage(copy, [PROBE]);
+          const blob = (await git(copy, ['rev-parse', `:${PROBE}`])).stdout.trim();
+          const object = path.join(copy, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
+          await rm(object);
+          // The work-tree file stays: removing it is an unstaged change, and
+          // lefthook's `git stash create` then fails on the missing object before
+          // the scan runs. Inside the container the file's stat does not match
+          // the index entry (measured on Docker Desktop), so git reads the blob.
+
+          const before = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
+          const commit = await gitCommit(copy, 'test: attempt a commit with an unreadable blob', 10 * 60_000);
+          const emitted = withoutCommandEcho(commit.output);
+          expect(commit.exitCode, `the commit must be refused:\n${emitted.slice(-2000)}`).not.toBe(0);
+          expect((await git(copy, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+          expect(
+            stagedScanRefusals(emitted),
+            `${spec.name} must refuse on the git read error gitleaks exits 0 on:\n${emitted.slice(-2000)}`,
+          ).toEqual(['git could not read the repository inside the container']);
+        },
+        { label: 'secret-scan-removed-blob' },
+      );
+    },
+    20 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    `Leg E — BLOCKS every credential commit while another process keeps rewriting the index (${WRITER_CYCLES} cycles)`,
+    async () => {
+      const worktree = getWorktree();
+      const cycles = await concurrentWriterCredentialCycles(worktree, spec.name, WRITER_CYCLES);
+      expect(cycles, 'Leg E ran fewer cycles than planned').toBe(WRITER_CYCLES);
+    },
+    20 * 60_000,
+  );
+}
+
+/** Cycles per stale-view leg (6b.2). */
+const STALE_VIEW_CYCLES = 5;
+
+/**
+ * Leg E's cycles. The unfixed body let about 1 credential in 14 through under
+ * this writer (3 of 42, measured by direct runs), so 40 cycles miss it about
+ * 1 time in 20. The leg guards the a9593b9 shape, the live index read twice
+ * (red in 2 of 2 runs). It cannot tell a scan of the copy from a scan of the
+ * live index: with gitleaks pointed back at the live index, it stayed green on
+ * Docker Desktop 4.90.0 / virtiofs. Only `secret-scan-staged-behaviour.test.ts`
+ * cell (i) proves that gitleaks scans the copy.
+ */
+const WRITER_CYCLES = 40;
+/** A cycle whose commit lost `index.lock` to the writer before any hook ran. */
+const WRITER_LOCK_RETRIES = 5;
+
+/** Every `scan:secrets:staged` refusal reason in the (echo-stripped) output. */
+function stagedScanRefusals(emitted: string): string[] {
+  return [...emitted.matchAll(/scan:secrets:staged: the scan did not run - (.+)$/gm)].map(
+    (m) => (m[1] ?? '').trim(),
+  );
+}
+
+/**
+ * Leg A's cycle: a forced scan of a clean probe (a container reads the index),
+ * the credential re-staged on the SAME path (git replaces the index), an
+ * immediate plain `git commit`. Returns the cycles completed.
+ */
+async function staleIndexCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
+  const probe = 'docs/t3-stale-view-probe.txt';
+  let completed = 0;
+  for (let cycle = 1; cycle <= planned; cycle++) {
+    await writeWorktreeFile(checkout, probe, `# stale-view probe ${cycle} — no credential.\n`);
+    await gitStage(checkout, [probe]);
+    const scan = await lefthookRunForced(checkout, 'pre-commit', name);
+    expect(scan.exitCode, `cycle ${cycle}: the clean forced scan must pass:\n${scan.output.slice(-2000)}`).toBe(0);
+
+    const secret = mutations.generateSecretFixture();
+    await writeWorktreeFile(checkout, probe, mutations.secretProbeContent(secret));
+    await gitStage(checkout, [probe]);
+    const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
+    const commit = await gitCommit(checkout, `test: stale-view credential cycle ${cycle}`, 10 * 60_000);
+    const emitted = withoutCommandEcho(commit.output);
+
+    expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
+    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
+    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
+    expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
+    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
+
+    const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
+    expect(unstage.exitCode, unstage.output).toBe(0);
+    completed += 1;
+  }
+  return completed;
+}
+
+/**
+ * Leg E's cycle: a credential staged, then a background writer (`touch` a
+ * tracked file, `git status`) that renames a fresh `.git/index` in over and over,
+ * as an editor or a file watcher does, while a plain `git commit` runs. `git
+ * commit` releases `index.lock` before the hook, so the writer lands inside the
+ * scan: between the container's identity check and gitleaks' own read of the
+ * index is where the stale view let a credential through (gco-devkit#570 review,
+ * M1). Every cycle must be BLOCKED by a detection.
+ *
+ * A commit that could not take `index.lock` because the writer held it never
+ * reached the hook; that attempt is retried, and only that one.
+ */
+async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
+  const probe = 'docs/t3-concurrent-writer-probe.txt';
+  const touched = 'package.json';
+  const tracked = await git(checkout, ['ls-files', '--error-unmatch', touched]);
+  expect(tracked.exitCode, `the writer must touch a tracked file:\n${tracked.output}`).toBe(0);
+  let completed = 0;
+  let lockRetries = 0;
+  for (let cycle = 1; cycle <= planned; cycle++) {
+    const secret = mutations.generateSecretFixture();
+    await writeWorktreeFile(checkout, probe, mutations.secretProbeContent(secret));
+    await gitStage(checkout, [probe]);
+    const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
+
+    let commit: Awaited<ReturnType<typeof gitCommit>> | undefined;
+    for (let attempt = 0; attempt <= WRITER_LOCK_RETRIES && commit === undefined; attempt++) {
+      const stopWriter = startIndexWriter(checkout, touched);
+      let result: Awaited<ReturnType<typeof gitCommit>>;
+      try {
+        result = await gitCommit(checkout, `test: concurrent-writer credential cycle ${cycle}`, 10 * 60_000);
+      } finally {
+        await stopWriter();
+      }
+      const lostLock = result.output.includes("index.lock': File exists") && !/leaks found/i.test(result.output);
+      if (lostLock) lockRetries += 1;
+      else commit = result;
+    }
+    expect(commit, `cycle ${cycle}: every attempt lost index.lock to the writer`).toBeDefined();
+    if (commit === undefined) break;
+    const emitted = withoutCommandEcho(commit.output);
+
+    expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
+    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
+    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
+    expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
+    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
+
+    const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
+    expect(unstage.exitCode, unstage.output).toBe(0);
+    completed += 1;
+  }
+  console.info(`Leg E (${name}): ${completed} cycles, ${lockRetries} commit attempts retried on index.lock`);
+  return completed;
+}
+
+/** Start a process group that keeps rewriting the index; the returned function stops it. */
+function startIndexWriter(checkout: string, touched: string): () => Promise<void> {
+  const writer = spawn('/bin/sh', ['-c', `while :; do touch '${touched}'; git status >/dev/null 2>&1; done`], {
+    cwd: checkout,
+    detached: true,
+    stdio: 'ignore',
+  });
+  const exited = new Promise<void>((resolve) => writer.once('exit', () => resolve()));
+  return async () => {
+    if (writer.pid !== undefined) {
+      try {
+        process.kill(-writer.pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    }
+    await exited;
+    // A killed `git status` can leave its lock behind; the next step must not inherit it.
+    await rm(path.join(checkout, '.git', 'index.lock'), { force: true });
+  };
+}
+
+/**
+ * Leg B's cycle: `git switch main` and back (git rewrites `.git/HEAD` twice),
+ * a clean file staged, an immediate commit. Each must LAND. Returns the cycles
+ * completed.
+ */
+async function staleHeadCleanCycles(checkout: string, branch: string, planned: number): Promise<number> {
+  let completed = 0;
+  for (let cycle = 1; cycle <= planned; cycle++) {
+    await mustSwitch(git(checkout, ['switch', 'main']), 'main');
+    await mustSwitch(git(checkout, ['switch', branch]), branch);
+    const file = `docs/t3-stale-head-${cycle}.txt`;
+    await writeWorktreeFile(checkout, file, `# stale-HEAD probe ${cycle} — no credential.\n`);
+    await gitStage(checkout, [file]);
+    const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
+    const commit = await gitCommit(checkout, `docs: stale-HEAD clean cycle ${cycle}`, 10 * 60_000);
+    const emitted = withoutCommandEcho(commit.output);
+
+    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a clean commit was refused:\n${emitted.slice(-2000)}`).toEqual([]);
+    expect(commit.exitCode, `cycle ${cycle}: the clean commit must land:\n${emitted.slice(-2000)}`).toBe(0);
+    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD did not move`).not.toBe(before);
+    expect(emitted, `cycle ${cycle}: landed without a scan verdict:\n${emitted.slice(-2000)}`).toMatch(/no leaks found/i);
+    completed += 1;
+  }
+  return completed;
 }
 
 /**
