@@ -65,6 +65,14 @@ export {
   type WorkerBootResult,
   type WorkerBootOptions,
 } from './worker-boot.js';
+export {
+  RELOAD_MARKERS,
+  readPage,
+  serveAndFetch,
+  type ServeOptions,
+  type ServeResult,
+  type ServedRoute,
+} from './frontend-serve.js';
 
 // Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
 export {
