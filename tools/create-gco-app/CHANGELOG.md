@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.2...create-gco-app-v4.2.3) (2026-09-25)
+
+
+### Bug Fixes
+
+* **create-gco-app:** prove the staged scan sees the staged state git handed the hook ([#572](https://github.com/galanov-and-co/gco-devkit/issues/572)) ([8c1a841](https://github.com/galanov-and-co/gco-devkit/commit/8c1a841de97d6594140502293680387eaf3761f7))
+* **create-gco-app:** scope SSR optimizeDeps to SSR Workers mode and pre-bundle the paraglide polyfill ([#571](https://github.com/galanov-and-co/gco-devkit/issues/571)) ([b24ff89](https://github.com/galanov-and-co/gco-devkit/commit/b24ff89e5c4951dc25ebd79c185500d910d18fbd))
+* **create-gco-app:** T1 (d) requires only the callee's required secrets ([#560](https://github.com/galanov-and-co/gco-devkit/issues/560)) ([f28bab1](https://github.com/galanov-and-co/gco-devkit/commit/f28bab161b932fb10a28e186648736895f10a531))
+
 ## [4.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.1...create-gco-app-v4.2.2) (2026-09-24)
 
 
