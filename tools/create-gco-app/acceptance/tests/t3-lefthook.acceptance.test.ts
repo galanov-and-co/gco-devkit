@@ -2523,8 +2523,11 @@ const STALE_VIEW_CYCLES = 5;
 /**
  * Leg E's cycles. The unfixed body let about 1 credential in 14 through under
  * this writer (3 of 42, measured by direct runs), so 40 cycles miss it about
- * 1 time in 20. The deterministic proof is `secret-scan-staged-behaviour.test.ts`
- * cell (i); this leg proves the real image and file share agree.
+ * 1 time in 20. The leg guards the a9593b9 shape, the live index read twice
+ * (red in 2 of 2 runs). It cannot tell a scan of the copy from a scan of the
+ * live index: with gitleaks pointed back at the live index, it stayed green on
+ * Docker Desktop 4.90.0 / virtiofs. Only `secret-scan-staged-behaviour.test.ts`
+ * cell (i) proves that gitleaks scans the copy.
  */
 const WRITER_CYCLES = 40;
 /** A cycle whose commit lost `index.lock` to the writer before any hook ran. */
