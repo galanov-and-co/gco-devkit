@@ -11,7 +11,12 @@
  *                    (pre-commit / pre-push) or `git commit -m <bad>` (commit-msg)
  *                    exits non-zero (the hook stops the operation).
  *  3. NO-OP-SAFE   — stage a NON-matching file → the hook is SKIPPED, not
- *                    errored (lefthook reports "skip … no files for inspection").
+ *                    errored: lefthook prints "<name> (skip) …" for THIS job,
+ *                    and exits 0, or 1 with exactly the lefthook#1512 line. A
+ *                    pre-push hook reads the push set instead, so its row uses
+ *                    one unpushed commit carrying the non-matching file, beside
+ *                    a control whose unpushed commit touches a matching file
+ *                    and must make the job run.
  *  4. STAGE_FIXED  — for the `--fix` hooks (`-format`, `-lint-code`), the
  *                    auto-fixed file is re-staged after the hook runs.
  *  5. COMMIT-MSG   — a non-conventional message fails; a conventional one passes;
@@ -145,18 +150,23 @@ import {
   gitSwitchToWorkBranch,
   initGitScaffold,
   isStaged,
+  lefthook1512Line,
+  lefthookNoOpExitAccepted,
   lefthookRunCommand,
+  lefthookSkipVerdict,
   mutations,
   requireCapabilities,
   requireTier,
   runCommand,
   stagedContent,
+  stagedPaths,
   Tier,
   withoutCommandEcho,
   writeWorktreeFile,
   type GeneratedScaffold,
   type GenerationMode,
   type GitScaffold,
+  withUnpushedCommit,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.T3);
@@ -1111,7 +1121,7 @@ function hooksFor(
  * sanity-check (final assertion in the outer describe).
  *
  * - pre-commit / pre-push with a glob: FIRES + BLOCKS + NO-OP-SAFE
- *   (+ STAGE_FIXED when `stageFixed`)
+ *   (+ STAGE_FIXED when `stageFixed`; + the NO-OP-SAFE control for pre-push)
  * - pre-push globless (gco-doctor): FIRES + BLOCKS (NO-OP-SAFE is N/A)
  * - pre-commit globless (secret-scan): FIRES + BLOCKS (NO-OP-SAFE is N/A)
  * - branch guards: BLOCKS-ON-MAIN + NO-OP-ON-BRANCH (the branch IS the subject)
@@ -1125,6 +1135,7 @@ function dimensionsFor(spec: HookSpec): readonly string[] {
   if (spec.globlessPrePush) return ['fires', 'blocks'];
   if (spec.globlessPreCommit) return ['fires', 'blocks'];
   const dims = ['fires', 'blocks', 'no-op-safe'];
+  if (spec.kind === 'pre-push') dims.push('no-op-safe-control');
   if (spec.stageFixed) dims.push('stage_fixed');
   return dims;
 }
@@ -1137,9 +1148,9 @@ function dimensionsFor(spec: HookSpec): readonly string[] {
  *
  *  - pre-commit: with a glob-matching staged file, `--force` is a no-op (the
  *    command runs either way) — included for symmetry.
- *  - pre-push: lefthook's default file source is `git diff origin/branch..HEAD`,
- *    which is empty/erroring before the first push. `--force` runs the command
- *    against the worktree regardless, exit code unchanged.
+ *  - pre-push: lefthook's file source is the push set (`git diff HEAD @{push}`),
+ *    or every file in HEAD when the branch has no upstream. `--force` runs the
+ *    command whatever that set holds, exit code unchanged.
  *
  * The command's OWN exit code is what we assert — `--force` does not mask a
  * real failure, it only bypasses lefthook's pre-execution gating.
@@ -1272,10 +1283,10 @@ function hookProtocol(mode: GenerationMode): void {
       // Prime openapi codegen so `openapi-codegen-check` (pre-commit) and the
       // `make quality` chain that calls it (`api-quality` pre-push) see
       // populated generated artifacts — without this, `client.ts` is missing
-      // for the cross-component caller→called pair, and both hooks fail in
-      // FIRES + NO-OP-SAFE because lefthook still invokes the command (its
-      // pre-push file source includes baseline-committed `.go` files) and
-      // `make quality` short-circuits on codegen drift. `ensureGoToolsOnPath`
+      // for the cross-component caller→called pair, and every row that RUNS
+      // the command fails because `make quality` short-circuits on codegen
+      // drift: FIRES (under `--force`) for both hooks, and `api-quality`'s
+      // NO-OP-SAFE control, whose unpushed commit touches a `.go` file. `ensureGoToolsOnPath`
       // already added `oapi-codegen`/`sqlc` to `process.env.PATH` for spawned
       // children. Mirrors `t3-ci-execution.acceptance.test.ts:170-188`.
       // Each step's exit code is checked individually: the Fix 14 (commit
@@ -1429,8 +1440,9 @@ function hookProtocol(mode: GenerationMode): void {
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
     //
-    // The floors are PINNED TO THE MEASURED TABLE — 19 hooks / 57 dimensions,
-    // read off a real collection, not off the merge. `origin/main` carried
+    // The floors are PINNED TO THE MEASURED TABLE — 19 hooks / 59 dimensions,
+    // read off a real collection, not off the merge (57 until the two pre-push
+    // NO-OP-SAFE controls joined, gco-devkit#557). `origin/main` carried
     // `>= 16` / `>= 44` against the same 19/57 table, and `dimensionsFor`
     // returns 2 per branch-guard spec, so deleting BOTH branch guards gave
     // 17/53 and stayed green: the floors could not detect the loss they exist
@@ -1455,7 +1467,7 @@ function hookProtocol(mode: GenerationMode): void {
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
           expect(HOOKS.length).toBeGreaterThanOrEqual(19);
-          expect(totalDimensions).toBeGreaterThanOrEqual(57);
+          expect(totalDimensions).toBeGreaterThanOrEqual(59);
         },
       );
     }
@@ -1480,6 +1492,36 @@ async function writeFixtureSiblings(
   for (const [relPath, content] of Object.entries(fixture.siblings ?? {})) {
     await writeWorktreeFile(worktree, relPath, content);
   }
+}
+
+/** The head and tail of lefthook's output, for a NO-OP-SAFE failure message. */
+function noOpOutputExcerpt(output: string): string {
+  if (output.length <= 3000) return output;
+  return `${output.slice(0, 1500)}\n… [${String(output.length - 3000)} chars elided] …\n${output.slice(-1500)}`;
+}
+
+/**
+ * NO-OP-SAFE: lefthook printed the glob skip line for THIS job, and exited 0 —
+ * or 1 with exactly the #1512 line for this job and hook. Anything else fails
+ * with the output's head and tail.
+ */
+function expectNoOpSkip(
+  result: { readonly exitCode: number; readonly output: string },
+  spec: HookSpec,
+): void {
+  const verdict = lefthookSkipVerdict(result.output, spec.name);
+  expect(
+    verdict.skipped,
+    `${spec.name} must SKIP when nothing in scope matches its glob — no ` +
+      `"${spec.name} (skip) …" line (exit ${String(result.exitCode)}):\n` +
+      noOpOutputExcerpt(result.output),
+  ).toBe(true);
+  expect(
+    lefthookNoOpExitAccepted(result.exitCode, result.output, spec.name, spec.kind),
+    `${spec.name} skipped, but exited ${String(result.exitCode)} with something ` +
+      `other than exactly ${JSON.stringify(lefthook1512Line(spec.name, spec.kind))}:\n` +
+      noOpOutputExcerpt(result.output),
+  ).toBe(true);
 }
 
 /**
@@ -1619,29 +1661,99 @@ function registerGlobbedHookTests(
   }
 
   // ── (3) NO-OP-SAFE ───────────────────────────────────────────────────────
-  it.skipIf(hookGate.skip)(
-    'NO-OP-SAFE skips when no staged file matches the glob',
-    async () => {
-      const worktree = getWorktree();
-      await writeWorktreeFile(
-        worktree,
-        fixture.nonMatching,
-        fixture.nonMatchingContent,
-      );
-      await gitStage(worktree, [fixture.nonMatching]);
+  // The exit code cannot answer "did it skip": lefthook ≤2.1.12 exits 0 on a
+  // skip AND on a misspelt `--command`, and 2.1.14 exits 1 on a skip
+  // (evilmartians/lefthook#1512). So the row reads the skip line for THIS job,
+  // and accepts exit 1 only with exactly the #1512 line naming this job and
+  // hook (gco-devkit#557).
+  //
+  // A pre-push job reads the push set, not the index. With no upstream,
+  // lefthook falls back to every file in HEAD and the job RUNS — so a staged
+  // non-matching file proves nothing for pre-push. Those rows build the push
+  // set with `withUnpushedCommit` instead: one unpushed commit carrying only
+  // the non-matching file.
+  if (spec.kind === 'pre-push') {
+    it.skipIf(hookGate.skip)(
+      'NO-OP-SAFE skips when no file in the push set matches the glob',
+      async () => {
+        const worktree = getWorktree();
+        const result = await withUnpushedCommit(
+          worktree,
+          { [fixture.nonMatching]: fixture.nonMatchingContent },
+          () => lefthookRunCommand(worktree, spec.kind, spec.name),
+        );
+        expectNoOpSkip(result, spec);
+      },
+      8 * 60_000,
+    );
 
-      const result = await lefthookRunCommand(
-        worktree,
-        spec.kind,
-        spec.name,
-      );
-      expect(
-        result.exitCode,
-        `${spec.name} must SKIP when no staged file matches its glob (not error):\n${result.output.slice(-1500)}`,
-      ).toBe(0);
-    },
-    8 * 60_000,
-  );
+    // The control for the row above: the same fixture shape, with the one
+    // unpushed commit touching a MATCHING file, must make the job RUN — no
+    // `--force`. Without it the skip above could be lefthook skipping every
+    // push, and the row would read the same.
+    it.skipIf(hookGate.skip)(
+      'NO-OP-SAFE control — an unpushed commit touching a matching file runs the job',
+      async () => {
+        const worktree = getWorktree();
+        // Siblings ride the same commit: `main-page-weight` builds the whole
+        // project, and its OG-meta gate needs the probe page's meta file.
+        const result = await withUnpushedCommit(
+          worktree,
+          {
+            ...(fixture.siblings ?? {}),
+            [fixture.matching]: fixture.cleanContent,
+          },
+          () =>
+            lefthookRunCommand(worktree, spec.kind, spec.name, 12 * 60_000),
+        );
+        expect(
+          lefthookReportedPass(result.output, spec.name),
+          `${spec.name} must RUN when an unpushed commit touches a matching ` +
+            `file (exit ${String(result.exitCode)}):\n` +
+            noOpOutputExcerpt(result.output),
+        ).toBe(true);
+        expect(
+          result.exitCode,
+          `${spec.name} ran on a clean payload and must pass:\n` +
+            noOpOutputExcerpt(result.output),
+        ).toBe(0);
+      },
+      14 * 60_000,
+    );
+  } else {
+    it.skipIf(hookGate.skip)(
+      'NO-OP-SAFE skips when no staged file matches the glob',
+      async () => {
+        const worktree = getWorktree();
+        await writeWorktreeFile(
+          worktree,
+          fixture.nonMatching,
+          fixture.nonMatchingContent,
+        );
+        // An EMPTY staged set skips every globbed job with the same line a
+        // non-matching file does, so a failed `git add` (a gitignored path
+        // exits 1 and stages nothing) would read as a pass. Read the staged set
+        // back before the run, as `withUnpushedCommit` does for the push set.
+        const stage = await gitStage(worktree, [fixture.nonMatching]);
+        expect(
+          stage.exitCode,
+          `git add ${fixture.nonMatching} failed — the row would probe an empty staged set:\n${stage.output}`,
+        ).toBe(0);
+        expect(
+          await stagedPaths(worktree),
+          `the staged set must be exactly the non-matching file before ${spec.name} runs`,
+        ).toEqual([fixture.nonMatching]);
+
+        const result = await lefthookRunCommand(
+          worktree,
+          spec.kind,
+          spec.name,
+        );
+        expectNoOpSkip(result, spec);
+      },
+      8 * 60_000,
+    );
+  }
 
   // ── (4) STAGE_FIXED ──────────────────────────────────────────────────────
   if (spec.stageFixed) {

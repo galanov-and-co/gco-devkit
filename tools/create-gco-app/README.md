@@ -264,8 +264,8 @@ Before running `add`, edit the default `catalog:` in your project's `pnpm-worksp
 1. Add `eslint-plugin-import-x: ^4.17.1`. Without it, the install fails with
    `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`.
 2. Bump `@galanov-and-co/config-eslint` to `^3.0.0`. Without it, the new component lints with
-   config-eslint 2, which crashes on ESLint 10. The rest of the move to 3.x is in the config-eslint
-   README's "Migrating from 2.x".
+   config-eslint 2, which crashes under ESLint 10 at the first out-of-order import. The rest of the
+   move to 3.x is in the config-eslint README's "Migrating from 2.x".
 
 ## Template Variables
 
