@@ -232,6 +232,7 @@ export {
   countFilesRecursive,
   isDir,
   readNewestPageWeightReport,
+  builtPagePaths,
   pageWeightPage,
   readNewestA11yReport,
   scenarioCheckMatrix,

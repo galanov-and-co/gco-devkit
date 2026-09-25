@@ -968,8 +968,11 @@ export function reactProbePagePath(
   return `/${frontendName}/${defaultLocale}/react-probe`;
 }
 
-/** Route key of the probe page, used for its `_<page>.meta.ts` sibling. */
-const REACT_PROBE_ROUTE = 'react-probe';
+/**
+ * Route key of the probe page: its `_<page>.meta.ts` sibling, and the final URL
+ * segment every built locale variant of the page shares (`builtPagePaths`).
+ */
+export const REACT_PROBE_ROUTE = 'react-probe';
 
 /**
  * FE `performance:page-weight` ← add a sanctioned React fallback island page.

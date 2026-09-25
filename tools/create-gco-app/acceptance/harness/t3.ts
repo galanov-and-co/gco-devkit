@@ -783,6 +783,60 @@ export async function readNewestPageWeightReport(
   return JSON.parse(await readFile(newest, 'utf-8')) as PageWeightReport;
 }
 
+/**
+ * Every page path the build emitted for one route, across all locales, sorted.
+ *
+ * Read from `<frontendPath>/dist/`, never from the scenario's declared locales:
+ * Astro also builds the pseudo-locale twin (`/<fe>/en-XA/<route>`) of a
+ * default-locale page, and a per-page budget keyed only on the default-locale
+ * path leaves that twin on the `/*` default (gco-devkit#529). Enumerating what
+ * was built means a locale added later is keyed too, not silently skipped.
+ *
+ * A page matches when its URL path's final segment is exactly `route`. For a
+ * non-root page, paths are formed like the page-weight checker's
+ * `htmlFileToPagePath`: relative to `dist/`, `/index.html` or `.html` dropped.
+ * It is not a full re-implementation (the root page, `EXCLUDED_FILES` and
+ * extension case differ). A caller that cross-checks every path against the
+ * checker's report fails closed on any divergence.
+ *
+ * @param frontendPath - absolute path of the frontend component directory
+ * @param route - the page's final URL segment, e.g. `react-probe`
+ * @throws when `dist/` is missing — no build means nothing to enumerate, which
+ *   every caller wants as a loud failure rather than an empty list.
+ */
+export async function builtPagePaths(
+  frontendPath: string,
+  route: string,
+): Promise<string[]> {
+  const distRoot = path.join(frontendPath, 'dist');
+  if (!(await isDir(distRoot))) {
+    throw new Error(
+      `No dist/ under ${frontendPath} — the frontend was not built, so there ` +
+        `are no pages to enumerate.`,
+    );
+  }
+  const found: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(abs);
+        continue;
+      }
+      if (!entry.name.endsWith('.html')) continue;
+      const rel = path.relative(distRoot, abs).split(path.sep).join('/');
+      const pagePath =
+        '/' +
+        (rel.endsWith('/index.html')
+          ? rel.slice(0, -'/index.html'.length)
+          : rel.slice(0, -'.html'.length));
+      if (pagePath.split('/').at(-1) === route) found.push(pagePath);
+    }
+  };
+  await walk(distRoot);
+  return found.sort();
+}
+
 /** The report entry for one page path, or `undefined` when it was not analyzed. */
 export function pageWeightPage(
   report: PageWeightReport,

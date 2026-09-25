@@ -129,6 +129,7 @@ import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  builtPagePaths,
   countEslintFiles,
   countFilesRecursive,
   countStylelintFiles,
@@ -1699,10 +1700,15 @@ function frontendChecks(
     //                              locale-prefixed pages. An
     //                              override that "worked" here would be passing
     //                              for the wrong reason.
-    //   (c) entry on the real path → PASSES
-    // The (c) budget is derived from what the page MEASURED in (a), so it never
-    // hard-codes a compressed byte count and survives a React-runtime version
-    // bump.
+    //   (c) an entry on the real path of EVERY built locale page → PASSES.
+    //       The build emits the probe once per locale, including the
+    //       pseudo-locale twin `/<componentName>/en-XA/react-probe`, and each
+    //       is its own page to the checker (performance.md §1). The pages are
+    //       enumerated from `dist/`, not from the scenario's declared locales,
+    //       so a locale added later is keyed too (gco-devkit#529).
+    // Each (c) budget is derived from what that page MEASURED in (a), so it
+    // never hard-codes a compressed byte count and survives a React-runtime
+    // version bump.
     rows('performance:page-weight:react-island').skipIf(gate.skip)(
       'performance:page-weight — a React island page fails, and passes only ' +
         'with a correctly-keyed per-page budget [decisions §4]',
@@ -1729,6 +1735,17 @@ function frontendChecks(
 
             const locale = await mutations.projectDefaultLocale(copy);
             const pagePath = mutations.reactProbePagePath(name, locale);
+            // Every locale variant the build emitted, the default one among
+            // them. Pinning `pagePath` keeps the list from passing empty.
+            const probePagePaths = await builtPagePaths(
+              copyFe,
+              mutations.REACT_PROBE_ROUTE,
+            );
+            expect(
+              probePagePaths,
+              `the build emitted no ${pagePath} — built probe pages: ` +
+                probePagePaths.join(', '),
+            ).toContain(pagePath);
 
             // (a) No per-page entry — the Svelte-sized budget must reject it.
             const noEntry = await runCheck();
@@ -1777,10 +1794,26 @@ function frontendChecks(
             // measures ~59 KB of JS on a frontend-only scaffold but ~115 KB on
             // full-multi-stack, where a script-only entry still leaves `total`
             // breached. A real project sanctioning the page has to lift both.
-            const budgetsKb = {
-              script: Math.ceil((measuredJs * 1.5) / 1024),
-              total: Math.ceil((probe!.totals.transferSize * 1.5) / 1024),
-            };
+            const budgetsFor = (page: NonNullable<typeof probe>) => ({
+              script: Math.ceil(
+                ((page.assets.external['javascript']?.transferSize ?? 0) * 1.5) /
+                  1024,
+              ),
+              total: Math.ceil((page.totals.transferSize * 1.5) / 1024),
+            });
+            const budgetsKb = budgetsFor(probe!);
+            // One budget per built locale page, each from that page's own
+            // measurement in (a). A page the checker did not analyze would
+            // leave (c) passing without having measured it.
+            const budgetsByPage = probePagePaths.map((builtPath) => {
+              const page = pageWeightPage(report, builtPath);
+              expect(
+                page,
+                `built page ${builtPath} is missing from the report — pages: ` +
+                  report.pages.map((p) => p.pagePath).join(', '),
+              ).toBeDefined();
+              return { pagePath: builtPath, budgetsKb: budgetsFor(page!) };
+            });
 
             // (b) The plausible-looking WRONG key. It falls through to `/*`.
             await mutations.setPageWeightBudgetOverride(copy, name, {
@@ -1821,20 +1854,43 @@ function frontendChecks(
                 `another reason`,
             ).toBe(defaultJsViolation);
 
-            // (c) The real page path — the sanctioned, reviewable exception.
-            // (b)'s wrongly-keyed entry is deliberately left in the file: the
-            // correctly-keyed one has to win with it still present, which is the
-            // state a real project would be in after fixing a bad key.
-            await mutations.setPageWeightBudgetOverride(copy, name, {
-              pagePath,
-              budgetsKb,
-            });
+            // (c) The real path of every built locale page — the sanctioned,
+            // reviewable exception. (b)'s wrongly-keyed entry is deliberately
+            // left in the file: the correctly-keyed ones have to win with it
+            // still present, which is the state a real project would be in
+            // after fixing a bad key.
+            for (const entry of budgetsByPage) {
+              await mutations.setPageWeightBudgetOverride(copy, name, entry);
+            }
+            // Delete the earlier legs' reports first, so any report read below
+            // was written by this run. A checker that throws before saving
+            // (a refused budget entry) must not be diagnosed from (b)'s report.
+            const reportDir = path.join(copyFe, '.performance');
+            for (const file of await readdir(reportDir)) {
+              if (file.startsWith('page-weight-') && file.endsWith('.json')) {
+                await rm(path.join(reportDir, file));
+              }
+            }
             const rightKey = await runCheck();
+            // Name the failing pages from the report: the output's tail can
+            // end on a page that passed.
+            let rightKeyFailures: string;
+            try {
+              rightKeyFailures = (await readNewestPageWeightReport(copyFe))
+                .pages.filter((p) => p.violations.length > 0)
+                .map((p) => `${p.pagePath}: ${p.violations.join('; ')}`)
+                .join('\n');
+            } catch {
+              rightKeyFailures = '(no report written by this run)';
+            }
             expect(
               rightKey.exitCode,
-              `a per-page budget keyed \`${pagePath}\` ` +
-                `(${JSON.stringify(budgetsKb)} KB) must let the React island ` +
-                `page pass:\n` + rightKey.output.slice(-2500),
+              `per-page budgets keyed on every built probe page ` +
+                `(${JSON.stringify(budgetsByPage)} KB) must let the React ` +
+                `island pages pass. Pages over budget:\n` +
+                rightKeyFailures +
+                '\n' +
+                rightKey.output.slice(-2500),
             ).toBe(0);
           },
           { label: `fe-${name}-react-island`, excludeNodeModules: false },
