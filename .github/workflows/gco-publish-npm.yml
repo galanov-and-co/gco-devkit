@@ -39,6 +39,9 @@ jobs:
     #   republished existing one. This literal is also what pins `devkit-publish-manual.yml`,
     #   which is a thin caller with no `runs-on` of its own and never passes the input.
     runs-on: ubuntu-latest
+    # Budget: 10, above the rule's 5 (max 1m23s, n=61, 2026-07-14..09-25): an irreversible publish that a
+    # cancel leaves as durable state; hosted, so a wedge holds no fleet slot (reusable-workflows §13).
+    timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under

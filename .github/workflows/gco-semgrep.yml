@@ -48,6 +48,8 @@ jobs:
     name: Semgrep Static Analysis
     # runner-class: General — the job owns its route; callers pass no runner argument.
     runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    # Budget: 2 × measured max 8m14s (n=850, 2026-08-17..09-26), rounded up to the next 5 (reusable-workflows §13).
+    timeout-minutes: 20
 
     # Skip scans for dependabot PRs to avoid permission issues
     if: (github.actor != 'dependabot[bot]')

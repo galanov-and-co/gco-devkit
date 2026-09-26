@@ -64,6 +64,8 @@ jobs:
     name: PageSpeed Insights
     # runner-class: Light — the job owns its route; callers pass no runner argument.
     runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    # Budget: 2 × derived worst case 9m23s (no run history), rounded up to the next 5 (reusable-workflows §13).
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path || 'frontend' }}
