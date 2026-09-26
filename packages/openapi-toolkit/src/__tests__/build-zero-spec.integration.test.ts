@@ -69,12 +69,20 @@ function writeConfig(contents: string): void {
   fs.writeFileSync(path.join(fixtureDir, 'config.yaml'), contents, 'utf8');
 }
 
+// The budget of ONE build. Every enclosing vitest budget is derived from it: the
+// config's `testTimeout` (60 s) covers the single-build cases, and the case that
+// builds TWICE carries `2 * BUILD_TIMEOUT_MS` as its own `it` timeout. The rule is
+// stated in `vitest.integration.config.ts`: the enclosing budget is at least the
+// sum of the spawn timeouts the test body can reach, or vitest kills the test
+// before the spawn's ETIMEDOUT can report the build's own output.
+const BUILD_TIMEOUT_MS = 60_000;
+
 function runBuild(check: boolean): { status: number | null; output: string } {
   const args = [BUILD_BIN, '--package-dir', fixtureDir];
   if (check) args.push('--check');
   const result = spawnSync(process.execPath, args, {
     encoding: 'utf8',
-    timeout: 60000,
+    timeout: BUILD_TIMEOUT_MS,
   });
   return {
     status: result.status,
@@ -100,17 +108,27 @@ describe.each([
     expect(distEntries()).toEqual([]);
   });
 
-  it('--check exits 0 when dist/ already exists (empty == empty)', () => {
-    writeConfig(config);
-    // Prime dist/ via a build first.
-    expect(runBuild(false).status).toBe(0);
+  // TWO builds, so two `BUILD_TIMEOUT_MS` spawns: the only test here whose inner
+  // budget exceeds the config's 60 s `testTimeout`. Without this override a
+  // priming build of 40 s plus a `--check` build of 25 s — each well inside its
+  // own spawn budget, neither hung — fails as `Test timed out in 60000ms` with no
+  // build output at all, which is the unactionable red gco-devkit#590 was filed
+  // about.
+  it(
+    '--check exits 0 when dist/ already exists (empty == empty)',
+    () => {
+      writeConfig(config);
+      // Prime dist/ via a build first.
+      expect(runBuild(false).status).toBe(0);
 
-    const result = runBuild(true);
+      const result = runBuild(true);
 
-    expect(result.status, result.output).toBe(0);
-    expect(result.output).toContain('generated OpenAPI artifacts are up to date');
-    expect(fs.existsSync(path.join(fixtureDir, 'dist'))).toBe(true);
-  });
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain('generated OpenAPI artifacts are up to date');
+      expect(fs.existsSync(path.join(fixtureDir, 'dist'))).toBe(true);
+    },
+    2 * BUILD_TIMEOUT_MS,
+  );
 
   it('--check exits 0 when dist/ is absent at checkout', () => {
     writeConfig(config);
