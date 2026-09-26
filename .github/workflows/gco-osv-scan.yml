@@ -51,6 +51,8 @@ jobs:
     name: OSV Vulnerability Scan
     # runner-class: Light — the job owns its route; callers pass no runner argument.
     runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    # Budget: 2 × measured max 4m02s (n=912, 2026-08-13..09-26), rounded up to the next 5 (reusable-workflows §13).
+    timeout-minutes: 10
 
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the

@@ -49,6 +49,8 @@ jobs:
     #   output — splitting them would let producer and consumer render on different hosts.
     #   The workflow-level block also grants `contents: write`, so DE-13 would pin it anyway.
     runs-on: ubuntu-latest
+    # Budget: 2 × derived worst case 12m12s (no run history), rounded up to the next 5 (reusable-workflows §13).
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
