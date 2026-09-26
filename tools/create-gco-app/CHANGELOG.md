@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.2.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.3...create-gco-app-v4.2.4) (2026-09-26)
+
+
+### Bug Fixes
+
+* **issues:** read the project's workflows on their own and give the verify token Projects write ([#578](https://github.com/galanov-and-co/gco-devkit/issues/578)) ([06e2e19](https://github.com/galanov-and-co/gco-devkit/commit/06e2e19c8fdd402c295d29dce9621488a1c2fa34))
+* raise orval, js-yaml and @redocly/cli floors past advisories ([#596](https://github.com/galanov-and-co/gco-devkit/issues/596)) ([1710faa](https://github.com/galanov-and-co/gco-devkit/commit/1710faae012fcb9e7c43faa1342ac6a8c9f57191))
+
 ## [4.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.2...create-gco-app-v4.2.3) (2026-09-25)
 
 
