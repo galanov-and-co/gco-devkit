@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.0...openapi-toolkit-v2.1.1) (2026-09-26)
+
+
+### Bug Fixes
+
+* raise orval, js-yaml and @redocly/cli floors past advisories ([#596](https://github.com/galanov-and-co/gco-devkit/issues/596)) ([1710faa](https://github.com/galanov-and-co/gco-devkit/commit/1710faae012fcb9e7c43faa1342ac6a8c9f57191))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.0.3...openapi-toolkit-v2.1.0) (2026-08-23)
 
 
