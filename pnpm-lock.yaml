@@ -237,13 +237,13 @@ importers:
   packages/openapi-toolkit:
     dependencies:
       '@redocly/cli':
-        specifier: ^2.30.3
+        specifier: ^2.39.0
         version: 2.39.0
       js-yaml:
-        specifier: ^5.0.0
+        specifier: ^5.4.2
         version: 5.4.2
       orval:
-        specifier: ^8.9.1
+        specifier: ^8.33.0
         version: 8.33.0(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(prettier@3.9.6)(typescript@6.0.3)(zod@3.25.76)
       tsx:
         specifier: ^4.21.0
