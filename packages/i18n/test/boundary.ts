@@ -1,0 +1,136 @@
+/**
+ * The import boundary between this package's entry points.
+ *
+ * One package serves every place GCO code runs, so each entry point may reach
+ * only what its runtime has: only `./react` and `./react-native` may import
+ * React, and only `./build` may import Node. Anything else would break a
+ * Cloudflare Worker, a browser island or Hermes at load time, far from the
+ * import that caused it.
+ *
+ * The check bundles an entry point's source with esbuild (`platform:
+ * 'neutral'`, so no runtime's built-ins are assumed) and records every module
+ * specifier the bundle reaches, the package's own files and its dependencies'
+ * included: a Node import two packages down fails the entry as surely as one in
+ * its own source.
+ */
+
+import { builtinModules } from 'node:module';
+import path from 'node:path';
+
+import { build, type Plugin } from 'esbuild';
+
+/** The kinds of import an entry point must declare before it may use them. */
+export type ImportClass = 'node' | 'react';
+
+/**
+ * Every entry point the design allows, and what each may import (design §4.7,
+ * "Package layout"). An export key missing here fails the boundary test, so a
+ * new entry point is declared before it ships.
+ */
+export const ENTRY_POLICY: Readonly<Record<string, readonly ImportClass[]>> = {
+  '.': [],
+  './registry': [],
+  './workers': [],
+  './react': ['react'],
+  './react-native': ['react'],
+  './build': ['node'],
+};
+
+/** Export keys kept for existing imports, each the alias of a policy entry. */
+export const ENTRY_ALIASES: Readonly<Record<string, string>> = {
+  './polyfill/react-native': './react-native',
+};
+
+/** What an export key may import: its own policy, or its alias target's. */
+export function allowedClasses(exportKey: string): readonly ImportClass[] {
+  const canonical = ENTRY_ALIASES[exportKey] ?? exportKey;
+  const allowed = ENTRY_POLICY[canonical];
+  if (allowed === undefined) {
+    throw new Error(
+      `Export "${exportKey}" is not an entry point the design declares. Add it to ENTRY_POLICY ` +
+        '(test/boundary.ts) with the imports its runtime allows, or to ENTRY_ALIASES if it is an alias.',
+    );
+  }
+  return allowed;
+}
+
+const NODE_BUILTINS = new Set(builtinModules);
+const REACT_SPECIFIER = /^(?:react|react-dom|react-native)(?:\/|$)|^@react-native\//;
+
+/** The class of a module specifier, or `null` for one any runtime may import. */
+export function classifySpecifier(specifier: string): ImportClass | null {
+  if (specifier.startsWith('node:')) return 'node';
+  const firstSegment = specifier.split('/')[0] ?? specifier;
+  if (NODE_BUILTINS.has(specifier) || NODE_BUILTINS.has(firstSegment)) return 'node';
+  if (REACT_SPECIFIER.test(specifier)) return 'react';
+  return null;
+}
+
+/**
+ * The forbidden-module predicate: the class `specifier` belongs to when that
+ * class is not among `allowed`, otherwise `null`.
+ */
+export function forbiddenClass(specifier: string, allowed: readonly ImportClass[]): ImportClass | null {
+  const importClass = classifySpecifier(specifier);
+  return importClass !== null && !allowed.includes(importClass) ? importClass : null;
+}
+
+export interface BoundaryViolation {
+  readonly specifier: string;
+  readonly importClass: ImportClass;
+  /** The importing file, relative to `root`. */
+  readonly importer: string;
+}
+
+export interface BoundaryReport {
+  readonly violations: readonly BoundaryViolation[];
+  /** Every file the bundle read, relative to `root`: proof the check saw the code. */
+  readonly inputs: readonly string[];
+}
+
+/**
+ * Bundle `entryFile` and report every import it reaches that `allowed` does not
+ * permit. An allowed React or Node import is left external, never bundled.
+ */
+export async function findBoundaryViolations(
+  entryFile: string,
+  allowed: readonly ImportClass[],
+  root: string,
+): Promise<BoundaryReport> {
+  const violations: BoundaryViolation[] = [];
+  const boundary: Plugin = {
+    name: 'import-boundary',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /.*/ }, (args) => {
+        const forbidden = forbiddenClass(args.path, allowed);
+        if (forbidden !== null) {
+          violations.push({
+            specifier: args.path,
+            importClass: forbidden,
+            importer: path.relative(root, args.importer),
+          });
+          return { path: args.path, external: true };
+        }
+        if (classifySpecifier(args.path) !== null) {
+          return { path: args.path, external: true };
+        }
+        return undefined;
+      });
+    },
+  };
+
+  const result = await build({
+    entryPoints: [entryFile],
+    bundle: true,
+    platform: 'neutral',
+    format: 'esm',
+    mainFields: ['module', 'main'],
+    write: false,
+    logLevel: 'silent',
+    metafile: true,
+    absWorkingDir: root,
+    plugins: [boundary],
+  });
+
+  return { violations, inputs: Object.keys(result.metafile.inputs) };
+}

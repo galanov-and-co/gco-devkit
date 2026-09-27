@@ -1,0 +1,106 @@
+/**
+ * Every runtime entry point stays inside its import boundary (design §4.7): only
+ * `./react` and `./react-native` may import React, and only `./build` may import
+ * Node. The entry points are read from `package.json` `exports`, so a new one is
+ * checked the moment it is exported.
+ *
+ * The self-check runs the same machinery over fixtures that must be caught; if
+ * the forbidden-module predicate stopped firing, the entry-point assertions
+ * would pass vacuously and only the self-check would go red.
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { allowedClasses, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FIXTURES = path.join(PACKAGE_ROOT, 'test/fixtures/boundary');
+
+interface ExportTarget {
+  readonly types?: string;
+  readonly default?: string;
+}
+
+const manifest = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
+  exports: Record<string, ExportTarget>;
+};
+const exportKeys = Object.keys(manifest.exports);
+
+/** The source file an export's `default` target is compiled from. */
+function sourceOf(exportKey: string): string {
+  const target = manifest.exports[exportKey]?.default;
+  if (target === undefined || !/^\.\/dist\/.+\.js$/.test(target)) {
+    throw new Error(`Export "${exportKey}" has no ./dist/**/*.js default target: ${String(target)}`);
+  }
+  const source = path.join(PACKAGE_ROOT, target.replace(/^\.\/dist\//, 'src/').replace(/\.js$/, '.ts'));
+  if (!existsSync(source)) {
+    throw new Error(`Export "${exportKey}" targets ${target}, but its source ${source} does not exist`);
+  }
+  return source;
+}
+
+describe('self-check: the boundary catches what it must', () => {
+  it('reports every Node and React import of a fixture declared for no runtime, transitive ones included', async () => {
+    const { violations } = await findBoundaryViolations(path.join(FIXTURES, 'leaky.js'), [], PACKAGE_ROOT);
+    expect(violations.map((v) => `${v.importClass}:${v.specifier}`).sort()).toEqual([
+      'node:node:fs',
+      'node:node:os',
+      'node:path',
+      'react:react',
+      'react:react-native',
+    ]);
+    expect(violations.find((v) => v.specifier === 'node:os')?.importer).toBe('test/fixtures/boundary/nested.js');
+  });
+
+  it('lets an entry declared for React import React, and still reports its Node imports', async () => {
+    const { violations } = await findBoundaryViolations(path.join(FIXTURES, 'leaky.js'), ['react'], PACKAGE_ROOT);
+    expect(violations.map((v) => v.specifier).sort()).toEqual(['node:fs', 'node:os', 'path']);
+  });
+
+  it('reports nothing for a fixture that imports neither', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'clean.js'), [], PACKAGE_ROOT);
+    expect(report.violations).toEqual([]);
+    expect(report.inputs).toContain('test/fixtures/boundary/clean-helper.js');
+  });
+
+  it('refuses an export the design does not declare', () => {
+    expect(() => allowedClasses('./server')).toThrow(/not an entry point the design declares/);
+  });
+});
+
+describe('the exports map', () => {
+  it('names types beside the default target of every entry point', () => {
+    for (const key of exportKeys) {
+      const target = manifest.exports[key];
+      expect(target?.default, key).toMatch(/^\.\/dist\/.+\.js$/);
+      expect(target?.types, key).toBe(target?.default?.replace(/\.js$/, '.d.ts'));
+    }
+  });
+
+  it('resolves every alias to the same module as the entry point it aliases', () => {
+    for (const [alias, canonical] of Object.entries(ENTRY_ALIASES)) {
+      if (!(alias in manifest.exports)) continue;
+      expect(manifest.exports[alias], alias).toEqual(manifest.exports[canonical]);
+    }
+  });
+
+  it('grants React only to ./react and ./react-native, and Node only to ./build', () => {
+    const grants = Object.entries(ENTRY_POLICY)
+      .flatMap(([key, classes]) => classes.map((c) => `${c}:${key}`))
+      .sort();
+    expect(grants).toEqual(['node:./build', 'react:./react', 'react:./react-native']);
+  });
+});
+
+describe.each(exportKeys)('entry point %s', (exportKey) => {
+  it('imports nothing its runtime does not allow', async () => {
+    const source = sourceOf(exportKey);
+    const { violations, inputs } = await findBoundaryViolations(source, allowedClasses(exportKey), PACKAGE_ROOT);
+    expect(inputs).toContain(path.relative(PACKAGE_ROOT, source));
+    expect(violations).toEqual([]);
+  });
+});
