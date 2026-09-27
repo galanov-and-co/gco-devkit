@@ -5,8 +5,10 @@
  * installs it and imports every entry point the README documents, both polyfill
  * paths included, under Node ESM, through a bundler, and through the
  * TypeScript resolver. Unit tests import from `src/` and cannot see a broken
- * `exports` map, a file missing from `files`, or a `types` path that points
- * nowhere; this can.
+ * `exports` map or a file missing from `files`; this can. Every `types` and
+ * `default` target the `exports` map names must be in the tarball: the
+ * TypeScript run alone cannot prove that, because TypeScript falls back to the
+ * `.d.ts` beside the `default` target when a `types` path is missing.
  *
  * `pnpm pack` runs with scripts off, so it never rebuilds `dist/` while
  * another process may be reading it. It packs the `dist/` a build left, and the
@@ -37,12 +39,24 @@ const SLOW = 120_000;
 
 const manifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
   name: string;
-  exports: Record<string, unknown>;
+  exports: Record<string, Record<string, string>>;
   peerDependencies: Record<string, string>;
 };
 
-/** The `Intl` constructors the React Native entry replaces with FormatJS's. */
-const POLYFILLED = ['DateTimeFormat', 'ListFormat', 'NumberFormat', 'PluralRules', 'RelativeTimeFormat'];
+/**
+ * The `Intl` members the React Native entry replaces with FormatJS's, in the
+ * order it installs them. A member counts as replaced when it is no longer the
+ * engine's native function.
+ */
+const POLYFILLED = [
+  'getCanonicalLocales',
+  'Locale',
+  'PluralRules',
+  'NumberFormat',
+  'DateTimeFormat',
+  'RelativeTimeFormat',
+  'ListFormat',
+];
 
 async function run(command: string, args: readonly string[], cwd: string): Promise<string> {
   try {
@@ -93,7 +107,8 @@ function probeModule(entryPoints: readonly string[], withResolve: boolean): stri
     'const entries = {',
     ...rows,
     '};',
-    `const polyfilled = ${JSON.stringify(POLYFILLED)}.filter((name) => typeof Intl[name]?.__addLocaleData === 'function');`,
+    `const replaced = (value) => typeof value === 'function' && !/\\[native code\\]/.test(Function.prototype.toString.call(value));`,
+    `const polyfilled = ${JSON.stringify(POLYFILLED)}.filter((name) => replaced(Intl[name]));`,
     'console.log(JSON.stringify({ entries, polyfilled }));',
     '',
   ].join('\n');
@@ -156,6 +171,18 @@ describe('the packed tarball', () => {
         readFile(path.join(PACKAGE_ROOT, 'dist', file), 'utf8'),
       ]);
       expect(inDist, `dist/${file} is stale: run \`pnpm build\``).toBe(built);
+    }
+  });
+
+  it('holds every types and default target the exports map names', () => {
+    const packedPaths = new Set(packed.files.map((file) => file.path));
+    const targets = Object.entries(manifest.exports).flatMap(([key, conditions]) =>
+      ['types', 'default'].map((condition) => ({ key, condition, target: conditions[condition] })),
+    );
+    for (const { key, condition, target } of targets) {
+      expect(target?.startsWith('./'), `exports["${key}"].${condition} is missing or not ./-relative`).toBe(true);
+      const shipped = packedPaths.has(target?.slice(2) ?? '');
+      expect(shipped, `exports["${key}"].${condition} = ${target} is not in the tarball`).toBe(true);
     }
   });
 
@@ -238,8 +265,10 @@ describe('a consumer of the installed tarball', () => {
         }),
       );
       // Under `strict`, an import that resolves to JavaScript without types is
-      // TS7016, so a clean exit proves every path found its declarations; the
-      // listing proves they came from the installed tarball.
+      // TS7016, so a clean exit proves every path found some declarations, and
+      // the listing proves they came from the installed tarball. It does not
+      // prove they came from the `types` target: TypeScript also finds the
+      // `.d.ts` beside `default`. The tarball test above checks the targets.
       await run(process.execPath, [TSC, '--project', tsconfig], consumer);
       const listed = await run(process.execPath, [TSC, '--project', tsconfig, '--listFilesOnly'], consumer);
       expect(listed).toMatch(/@galanov-and-co\/i18n\/dist\/index\.d\.ts$/m);
