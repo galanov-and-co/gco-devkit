@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { getDependencySources } from './sources.js';
+import { DEPENDENCY_OVERRIDES, getDependencySources } from './sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -45,6 +45,22 @@ describe('dependency sources', () => {
       '7.5.2',
       '12.3.13',
       '8.3.13',
+    ]);
+  });
+
+  // gco-devkit#593. The RETIRE line is what a human acts on, so its two facts
+  // are pinned: the first pool-workers release whose miniflare AND wrangler both
+  // pin undici >= 7.29.0 (0.20.3), and the moment orval 8.38.0, the first orval
+  // off @scalar/json-magic's 7.24.4, clears the 7-day maturity gate.
+  it('names both retirement facts in the undici@7 override', () => {
+    expect(
+      DEPENDENCY_OVERRIDES.map((o) => ({
+        selector: o.selector,
+        floor: o.floor,
+        facts: o.expiry.match(/\^0\.\d+\.\d+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g),
+      })),
+    ).toEqual([
+      { selector: 'undici@7', floor: '^7.29.0', facts: ['^0.20.3', '2026-10-03T20:44Z'] },
     ]);
   });
 

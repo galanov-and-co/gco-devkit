@@ -142,14 +142,17 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * used only where a parent pins the vulnerable version EXACTLY, so no range in
  * the scaffold admits the fix.
  *
- * Like the peer allowances it is emitted unconditionally, for the same reason:
- * `pnpm-workspace.yaml` is rendered once with no components and later amended,
- * never re-rendered. An entry that reaches nothing in a given project is inert.
+ * EMITTED ONCE THE PROJECT HAS A COMPONENT, NOT UNCONDITIONALLY — see
+ * {@link overridesFor}, the one place that decides it. `create` renders the
+ * entries when it is asked for a component; `add` inserts any that are missing
+ * on every component it adds (`ensureDependencyOverrides`), because
+ * `pnpm-workspace.yaml` is rendered once and later amended, never re-rendered.
  *
  * RETIREMENT IS BY HAND, HERE. The scaffold's weekly `check-overrides.yml` job
  * removes a stale entry from a DOWNSTREAM project only under some checker
- * versions and shapes (gco-devkit#593 plan, "Retirement cells"), and it never
- * touches this list. Delete an entry when its `expiry` condition holds.
+ * versions and shapes (gco-devkit#593 plan, "Retirement cells"; gco-devkit#613),
+ * and it never touches this list. Delete an entry when its `expiry` condition
+ * holds.
  */
 export interface DependencyOverride {
   /** The override key pnpm matches, `name` or `name@range`. */
@@ -182,6 +185,27 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   },
 ];
 
+/**
+ * The overrides a project with these components carries: all of them once it
+ * has any component, none before.
+ *
+ * Measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
+ * a frontend, a mobile app, a worker and a go service each resolve undici 7
+ * below the floor on their own — frontend and mobile through their own orval
+ * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
+ * through the root's openapi-toolkit — and the checker grades the floor NEEDED
+ * in every one. With no component (root-only, or a D1 database alone, whose
+ * miniflare 5 already sits on 7.29.0) nothing is held up: the floor grades NOT
+ * USED or STALE, the weekly `check-overrides.yml --apply` strips it, and a later
+ * `add` would then bring the vulnerable parents back with no floor. So the floor
+ * arrives with the first component instead. Databases do not count.
+ */
+export function overridesFor(
+  components: readonly { type: string }[],
+): DependencyOverride[] {
+  return components.length > 0 ? [...DEPENDENCY_OVERRIDES] : [];
+}
+
 export interface TemplateDependencies {
   catalog: Record<string, string>;
   /**
@@ -198,8 +222,9 @@ export interface TemplateDependencies {
    */
   peerAllowances: PeerAllowance[];
   /**
-   * Top-level `overrides` entries emitted into the generated workspace. See
-   * {@link DEPENDENCY_OVERRIDES} for why each one exists and what retires it.
+   * Top-level `overrides` entries emitted into the generated workspace — the
+   * full list here; `writeInitialConfigs` narrows it with {@link overridesFor}.
+   * See {@link DEPENDENCY_OVERRIDES} for why each one exists and what retires it.
    */
   overrides: DependencyOverride[];
   /**

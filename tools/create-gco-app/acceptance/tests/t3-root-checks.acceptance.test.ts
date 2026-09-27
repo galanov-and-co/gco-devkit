@@ -9,9 +9,10 @@
  *                             exemption, asserted at EXIT 1 specifically — the
  *                             guard reserves 2 for "could not run".
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
- *                             it read; never exit 2; the overrides half of a
- *                             fresh scaffold holds exactly the template's own
- *                             `undici@7` floor (gco-devkit#593), graded NEEDED.
+ *                             it read; never exit 2; the overrides half of the
+ *                             fresh multi-stack scaffold holds exactly the
+ *                             template's own `undici@7` floor (gco-devkit#593),
+ *                             graded NEEDED (a root-only scaffold carries none).
  *                             Negative: an override in `pnpm-workspace.yaml`
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
@@ -359,7 +360,12 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         `the NEEDED line is not in the shape this row parses:\n${verdictLine}`,
       ).not.toBeNull();
       const below = needed![1]!.split(', ');
-      expect(below.length).toBeGreaterThan(0);
+      // `''.split(', ')` is `['']`, so a length check can never fail; every
+      // cited version must be a non-empty string.
+      expect(
+        below.every(Boolean),
+        `the NEEDED line cited an empty version:\n${verdictLine}`,
+      ).toBe(true);
       expect(
         below.filter((version) => !isInRangeBelowFloor(version)),
         `the checker cited a version outside ${TEMPLATE_OVERRIDE.selector} below ` +

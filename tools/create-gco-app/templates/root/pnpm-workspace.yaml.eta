@@ -64,11 +64,14 @@ strictPeerDependencies: true
 # a SUPPRESSION and carries its retirement condition, per
 # portfolio/rules/devops/security-scanning.md §6. None of them is Expo-related:
 # the Expo family, fully gated under the split catalogs above, is peer-clean.
-# Every entry is emitted unconditionally — this file is written before any
-# component exists, the same reason `allowBuilds` above lists the React Native
-# native builds unconditionally — so an entry for a package this project never
-# resolves (the mobile-only allowance in a project with no mobile app) is inert,
-# not wrong.
+# Every `allowedVersions` entry is emitted unconditionally — this file is
+# written before any component exists, the same reason `allowBuilds` above lists
+# the React Native native builds unconditionally — so an allowance for a package
+# this project never resolves (the mobile-only one in a project with no mobile
+# app) is inert, not wrong. The `overrides` are NOT: an override nothing resolves
+# is graded removable, and the weekly job would strip it before a later `add`
+# needed it. So they appear with the first component — rendered by `create`,
+# inserted by `add` — and a project with none has no `overrides` block.
 #
 # `overrides` holds emergency vulnerability floors
 # (portfolio/rules/frontend/security.md §3): each forces a transitive that a
@@ -95,11 +98,13 @@ strictPeerDependencies: true
 # Each RETIRE line stays, because the checker answers "does this still suppress
 # something today", which is a narrower question than "is the upstream constraint
 # the entry names still true".
+<% if (it.dependencies.overrides.length > 0) { -%>
 overrides:
 <% for (const override of it.dependencies.overrides) { -%>
   # <%= override.reason %>
   # RETIRE: <%= override.expiry %>
   '<%= override.selector %>': <%= override.floor %>
+<% } -%>
 <% } -%>
 
 peerDependencyRules:

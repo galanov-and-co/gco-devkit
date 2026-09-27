@@ -54,7 +54,7 @@ import { templateDestPath } from './scaffold/template-path.js';
 import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
-import { getDependencySources } from './dependencies/sources.js';
+import { getDependencySources, overridesFor } from './dependencies/sources.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -295,9 +295,13 @@ async function writeInitialConfigs(
   // still succeeds. The first attempt at this gate was exactly that no-op. See
   // the note on `renderTemplate`.
   const sources = context.dependencies ?? (await getDependencySources());
+  // The overrides are narrowed the same way and for the same reason: decided
+  // here, from the real component list, and never revisited by a re-render —
+  // `add` inserts them itself when a root-only project gains its first component.
   const dependencies = {
     ...sources,
     catalogs: namedCatalogsFor(sources.catalogs, context.components ?? []),
+    overrides: overridesFor(context.components ?? []),
   };
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,

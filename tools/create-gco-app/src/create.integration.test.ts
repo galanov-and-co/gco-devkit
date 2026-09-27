@@ -11,7 +11,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
-import { addComponent } from './add.js';
+import { addComponent, addDatabase } from './add.js';
 import { DEPENDENCY_OVERRIDES } from './dependencies/sources.js';
 import {
   expoNotifierRule,
@@ -85,6 +85,24 @@ function makeTargetDir(): string {
 
 // Track all temp dirs created so afterEach can clean them up even if assigned mid-test
 const tempDirs: string[] = [];
+
+/** The `overrides:` heading and the three lines each entry renders as. */
+const RENDERED_OVERRIDES_BLOCK = [
+  'overrides:',
+  ...DEPENDENCY_OVERRIDES.flatMap((o) => [
+    `  # ${o.reason}`,
+    `  # RETIRE: ${o.expiry}`,
+    `  '${o.selector}': ${o.floor}`,
+  ]),
+];
+
+/** The `overrides:` block of a workspace file, heading included, as lines. */
+function overridesBlock(content: string): string[] {
+  const lines = content.split('\n');
+  const start = lines.indexOf('overrides:');
+  if (start === -1) return [];
+  return lines.slice(start, start + 1 + DEPENDENCY_OVERRIDES.length * 3);
+}
 
 afterEach(async () => {
   await Promise.all(
@@ -964,13 +982,17 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#593. Two parents pin a vulnerable undici 7 EXACTLY, so no range in
   // the scaffold admits the fix: orval 8.34–8.37 → @scalar/json-magic → 7.24.4,
   // and @cloudflare/vitest-pool-workers 0.18.x → miniflare 4 → 7.28.0. Only an
-  // override moves them. The whole map is asserted, so a second, unplanned
-  // override — or a bare `undici` key that would drag undici 8 down to 7 —
-  // fails here as surely as a missing one.
+  // override moves them. Every component type resolves one of them (frontend and
+  // mobile carry orval and openapi-toolkit themselves, worker too, go through the
+  // root's openapi-toolkit), so every one of them gets the floor. The whole map is
+  // asserted, so a second, unplanned override — or a bare `undici` key that would
+  // drag undici 8 down to 7 — fails here as surely as a missing one.
   it.each([
-    ['a root-only project', {}],
-    ['a frontend + worker project', { frontend: ['main'], worker: ['api'] }],
-  ])('emits exactly the undici@7 floor override for %s', async (_label, components) => {
+    ['a frontend', { frontend: ['main'] }],
+    ['a worker', { worker: ['api'] }],
+    ['a go', { go: ['api'] }],
+    ['a mobile', { mobile: ['app'] }],
+  ])('emits exactly the undici@7 floor override for %s project', async (_label, components) => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -988,9 +1010,14 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
     expect(parsed.overrides).toEqual({ 'undici@7': '^7.29.0' });
-  });
+  }, 180_000);
 
-  it('writes each override with its reason and RETIRE condition directly above it', async () => {
+  // A root-only project resolves no undici at all, so `deps:overrides:check`
+  // grades the floor NOT USED there and the scaffold's weekly
+  // `check-overrides.yml --apply` strips it — after which a later `add` brings the
+  // vulnerable parents back with no floor. The floor arrives with the first
+  // component instead (the `add` rows below).
+  it('emits no overrides block for a root-only project', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1005,17 +1032,110 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       git: false,
     });
 
-    const lines = (await readText(path.join(targetDir, 'pnpm-workspace.yaml'))).split('\n');
-    const start = lines.indexOf('overrides:');
-    expect(start).toBeGreaterThan(-1);
-    expect(lines.slice(start, start + 4)).toEqual([
-      'overrides:',
-      `  # ${DEPENDENCY_OVERRIDES[0]!.reason}`,
-      `  # RETIRE: ${DEPENDENCY_OVERRIDES[0]!.expiry}`,
-      `  '${DEPENDENCY_OVERRIDES[0]!.selector}': ${DEPENDENCY_OVERRIDES[0]!.floor}`,
-    ]);
+    const parsed = parseYaml(
+      await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
+    ) as { overrides?: unknown };
+    expect(parsed.overrides).toBe(undefined);
+  });
+
+  it('writes each override with its reason and RETIRE condition directly above it', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    expect(
+      overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))),
+    ).toEqual(RENDERED_OVERRIDES_BLOCK);
     expect(DEPENDENCY_OVERRIDES).toHaveLength(1);
   });
+
+  it.each([
+    ['worker', 'api'],
+    ['frontend', 'main'],
+  ] as const)(
+    'add %s on a root-only project inserts the floor, reason and RETIRE comment included',
+    async (type, name) => {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      await createProject({
+        projectName: 'ws-overrides',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: {},
+        databases: {},
+        install: false,
+        git: false,
+      });
+
+      await addComponent(type, name, { projectRoot: targetDir, skipInstall: true });
+
+      const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+      const parsed = parseYaml(content) as { overrides?: Record<string, string> };
+      expect(parsed.overrides).toEqual({ 'undici@7': '^7.29.0' });
+      expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+    },
+    180_000,
+  );
+
+  // A D1 database alone resolves undici only through miniflare 5, already at
+  // 7.29.0 — the checker grades the floor STALE there — so a database is not a
+  // component for this purpose and brings no floor.
+  it('addDatabase d1 on a root-only project adds no overrides block', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    await addDatabase('d1', 'main', { projectRoot: targetDir });
+
+    const parsed = parseYaml(
+      await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
+    ) as { overrides?: unknown };
+    expect(parsed.overrides).toBe(undefined);
+  });
+
+  it('add on a project that already carries the floor leaves pnpm-workspace.yaml byte-identical', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    // worker + go: `packages/openapi` is already listed and a go component is not
+    // a pnpm package, so the second go touches nothing in this file but the
+    // override pass under test.
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'], go: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
+    const before = await readText(wsPath);
+
+    await addComponent('go', 'payments', { projectRoot: targetDir, skipInstall: true });
+
+    expect(await readText(wsPath)).toBe(before);
+  }, 180_000);
 });
 
 // ─── 5. Duplicate component prevention ───────────────────────────────────────

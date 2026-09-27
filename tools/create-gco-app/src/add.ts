@@ -21,6 +21,7 @@ import {
   updateWorkspace,
   updateWorkspaceForDatabase,
   ensureNamedCatalogs,
+  ensureDependencyOverrides,
 } from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
@@ -472,6 +473,9 @@ export async function addComponent(
   // it; the notifier's caller is re-rendered from the same updated component
   // list a few lines below, and H1 reads the two together.
   await ensureNamedCatalogs(projectRoot, component);
+  // The first component of a root-only project brings the dependency floors
+  // `create` would have rendered for it (gco-devkit#593); a no-op once present.
+  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
   await updateCompose(projectRoot, component, manifest.spec.databases);
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { getDependencySources } from '../../dependencies/sources.js';
+import { getDependencySources, overridesFor } from '../../dependencies/sources.js';
 import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
@@ -119,6 +119,56 @@ export async function ensureNamedCatalogs(
   }
 
   if (changed) await writeFile(wsPath, doc.toString(), 'utf-8');
+}
+
+/**
+ * Insert every `DEPENDENCY_OVERRIDES` floor the project's components call for
+ * (`overridesFor`) that `pnpm-workspace.yaml`'s `overrides` does not already
+ * carry, with its reason and RETIRE condition as the comment above it — the
+ * same three lines `create` renders (gco-devkit#593).
+ *
+ * `create` renders the floors only when it is asked for a component, and `add`
+ * never re-renders this file, so the first component added to a root-only
+ * project has to bring them here. Keyed on the selector alone: an entry already
+ * present is left exactly as the project has it — its floor, its comments, its
+ * position — so a project that raised a floor keeps the raise, and a second call
+ * writes nothing. Other entries (`scaffold:dev`'s `link:` overrides) are kept.
+ */
+export async function ensureDependencyOverrides(
+  projectRoot: string,
+  components: readonly { type: string }[],
+): Promise<void> {
+  const overrides = overridesFor(components);
+  if (overrides.length === 0) return;
+
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+
+  const current: unknown = doc.get('overrides', true);
+  let map: yaml.YAMLMap;
+  if (current instanceof yaml.YAMLMap) {
+    map = current;
+  } else if (current === undefined || (yaml.isScalar(current) && current.value === null)) {
+    map = new yaml.YAMLMap();
+  } else {
+    throw new Error(
+      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+    );
+  }
+
+  let changed = false;
+  for (const override of overrides) {
+    if (map.has(override.selector)) continue;
+    const key = new yaml.Scalar(override.selector);
+    key.type = yaml.Scalar.QUOTE_SINGLE;
+    key.commentBefore = ` ${override.reason}\n RETIRE: ${override.expiry}`;
+    map.items.push(new yaml.Pair(key, new yaml.Scalar(override.floor)));
+    changed = true;
+  }
+
+  if (!changed) return;
+  if (map !== current) doc.set('overrides', map);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
 /**
