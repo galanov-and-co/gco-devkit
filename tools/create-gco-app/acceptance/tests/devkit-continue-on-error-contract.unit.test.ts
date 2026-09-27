@@ -205,11 +205,9 @@ describe('devkit .github — continue-on-error only at the declared locations', 
       problems: ['a/action.yml: composite action with no steps'],
     });
     // A non-composite action has no location and no problem.
-    expect(act("runs:\n  using: node20\n  main: index.js\n")).toEqual({
-      locations: [],
-      declared: [],
-      problems: [],
-    });
+    for (const runs of ['using: node24\n  main: index.js', 'using: docker\n  image: Dockerfile']) {
+      expect(act(`runs:\n  ${runs}\n`)).toEqual({ locations: [], declared: [], problems: [] });
+    }
   });
 
   describe('T5: file discovery', () => {
