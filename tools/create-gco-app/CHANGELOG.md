@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.2.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.4...create-gco-app-v4.2.5) (2026-09-27)
+
+
+### Bug Fixes
+
+* **create-gco-app:** emit an undici@7 floor override into every scaffold with a component ([#617](https://github.com/galanov-and-co/gco-devkit/issues/617)) ([6318354](https://github.com/galanov-and-co/gco-devkit/commit/6318354fd43a936268aa60dbe4f8171bf5f213da))
+* **release:** publish each release from its own release commit ([#614](https://github.com/galanov-and-co/gco-devkit/issues/614)) ([81f3765](https://github.com/galanov-and-co/gco-devkit/commit/81f37659979aad3991bd86720d230936de95fd0c))
+
 ## [4.2.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.3...create-gco-app-v4.2.4) (2026-09-26)
 
 
