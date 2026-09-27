@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "type": "module",
   "description": "Locale-aware Intl wrappers, a BCP-47 tag type, and an Intl capability probe shared across web, workers and React Native",
   "repository": {
