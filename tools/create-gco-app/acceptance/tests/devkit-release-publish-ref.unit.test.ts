@@ -404,17 +404,17 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     ]);
   });
 
-  it('REFUSES when releases were created but paths_released is not a non-empty array', () => {
+  it('REFUSES when releases were created but paths_released is not a non-empty array of non-empty paths', () => {
     // `releases_created == 'true'` is what lets classify run at all, so an empty or
     // unreadable path list here is a lost release, never "nothing to publish".
     const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
     expect((JSON.parse(outputs) as Record<string, string>)['releases_created']).toBe('true');
-    for (const value of ['[]', '', 'null', 'not json']) {
+    for (const value of ['[""]', '["",""]', '[]', '', 'null', 'not json']) {
       const r = runStepScript(classifyScript, { PATHS_RELEASED: value, RELEASE_OUTPUTS: outputs }, fx.root);
       expect(r.exitCode, `${JSON.stringify(value)}: ${r.stdout}`).toBe(1);
       expect(r.outputs).toEqual({});
       expect(annotations(r)).toEqual([
-        '::error::releases_created is true but paths_released is not a non-empty array — refusing',
+        '::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing',
       ]);
     }
   });

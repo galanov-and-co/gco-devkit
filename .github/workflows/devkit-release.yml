@@ -140,12 +140,11 @@ jobs:
             echo "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything"
             exit 1
           fi
-          jq -e 'type=="array" and length>0' <<<"$PATHS_RELEASED" >/dev/null || { echo "::error::releases_created is true but paths_released is not a non-empty array — refusing"; exit 1; }
+          jq -e 'type=="array" and length>0 and all(.[]; type=="string" and length>0)' <<<"$PATHS_RELEASED" >/dev/null || { echo "::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing"; exit 1; }
           npm='[]'
           docker='[]'
           refused=0
           while IFS= read -r p; do
-            [ -z "$p" ] && continue
             sha=$(jq -r --arg k "$p--sha" '.[$k] // ""' <<<"$RELEASE_OUTPUTS")
             tag=$(jq -r --arg k "$p--tag_name" '.[$k] // ""' <<<"$RELEASE_OUTPUTS")
             if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
