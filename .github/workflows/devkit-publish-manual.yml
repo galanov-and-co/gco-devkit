@@ -1,11 +1,19 @@
-# TEMPORARY — republishes a package whose release-please release already exists but
-# whose publish job failed. Delete once openapi-toolkit 1.1.0 is on the registry.
+# Recovery path for an npm release that was cut but never published. npm ONLY: it calls
+# gco-publish-npm.yml; a Docker release has no workflow recovery (devkit-release.yml's
+# header lists every recovery case).
 #
-# Why this is needed: devkit-release.yml publishes only on the run that release-please
-# creates the release in, and it calls the publish reusable via the local `./` form, which
-# resolves at that run's ref. openapi-toolkit-v1.1.0 was released (tag + GitHub release
-# exist) but its publish job died on the pnpm double-version bug — so a re-run would just
-# re-execute the broken file at the same SHA, and no future push republishes it.
+# Why this is permanent: devkit-release.yml publishes only in the run that release-please
+# cuts the release in, and no later push republishes it. A failed publish JOB is recovered
+# by re-running it (it rebuilds the release commit), but some misses leave no job to
+# re-run — release-please throwing after cutting a release sets no outputs, and classify
+# refuses a path whose release commit it cannot name. Written for openapi-toolkit 1.1.0;
+# it recovered create-gco-app 4.2.4 (run 36256823890, gco-devkit#600).
+#
+# How to dispatch it: from `main`, with `path` (e.g. tools/create-gco-app) and `ref` = the
+# release tag (e.g. create-gco-app-v4.2.4) or its commit SHA — `main`'s workflow files then
+# build the release commit. Or dispatch AT the tag with `ref` empty: the checkout builds the
+# dispatched ref. A dispatch at a branch with `ref` empty builds that branch's head, which
+# is almost never the release — pass `ref`.
 #
 # The `devkit-` prefix keeps this outside devkit-tag-actions.yml's `gco-*.yml` path filter.
 name: Publish npm (manual)
@@ -16,6 +24,11 @@ on:
       path:
         description: 'Package path to publish (e.g. packages/openapi-toolkit)'
         required: true
+        type: string
+      ref:
+        description: 'Release tag or commit SHA to build (e.g. create-gco-app-v4.2.4). Empty builds the ref this run was dispatched at'
+        required: false
+        default: ''
         type: string
 
 # A called workflow can only MAINTAIN OR REDUCE the caller's token — never elevate it.
@@ -39,3 +52,4 @@ jobs:
     uses: ./.github/workflows/gco-publish-npm.yml
     with:
       path: ${{ inputs.path }}
+      ref: ${{ inputs.ref }}

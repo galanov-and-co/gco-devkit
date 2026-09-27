@@ -1,8 +1,14 @@
 name: Publish Docker image
 
 # Reusable workflow: build + push ONE multi-arch Docker image to GHCR.
-# Called by .github/workflows/release.yml after release-please cuts a release
-# whose `paths_released` includes a Docker-package path.
+# Called by devkit-release.yml after release-please cuts a release whose
+# `paths_released` includes a Docker-package path.
+#
+# `ref` is the commit to build: the release's own commit, not the caller's run
+# (gco-devkit#600 — a release-please run can release a PR merged after the commit
+# it runs on). It also becomes the image's `org.opencontainers.image.revision`.
+# Empty keeps checkout's default, the caller's `github.ref`/`github.sha`, and the
+# label's `github.sha` — the behaviour before the input existed.
 #
 # Convention (over configuration):
 #   - The path MUST contain `Dockerfile` and `version.txt` (release-please
@@ -20,6 +26,11 @@ on:
         description: Workspace-relative path to a package containing Dockerfile + version.txt.
         type: string
         required: true
+      ref:
+        description: Commit SHA to build and label. Empty builds the caller's own ref.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -72,6 +83,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Derive image name from convention
         id: img
@@ -135,5 +148,5 @@ jobs:
           provenance: false
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ inputs.ref || github.sha }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
