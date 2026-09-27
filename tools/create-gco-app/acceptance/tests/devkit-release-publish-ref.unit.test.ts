@@ -202,7 +202,8 @@ const pkg = (name: string, version: string): string => JSON.stringify({ name, ve
  *        openapi-toolkit `2.1.1`, and `packages/docs-only` still an npm package.
  *   C2 — a LATER commit, not checked out. create-gco-app `4.2.4`; two paths that
  *        exist only here (`packages/new-image` with a Dockerfile, `packages/new-lib`
- *        with a package.json); `packages/docs-only` has lost its package.json.
+ *        and `packages/space lib` with a package.json); `packages/docs-only` has lost
+ *        its package.json.
  *
  * Classifying in the working tree gets every C2 path wrong in a different way.
  */
@@ -228,6 +229,7 @@ function makeFixture(): Fixture {
   write(root, 'packages/new-lib/package.json', pkg('@galanov-and-co/new-lib', '0.1.0'));
   rmSync(path.join(root, 'packages/docs-only/package.json'));
   write(root, 'packages/docs-only/README.md', 'docs\n');
+  write(root, 'packages/space lib/package.json', pkg('@galanov-and-co/space-lib', '0.1.0'));
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'C2');
   const c2 = git(root, 'rev-parse', 'HEAD');
@@ -345,6 +347,17 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     expect(annotations(r)).toEqual([]);
   });
 
+  it('a path containing a space is read, classified and emitted whole', () => {
+    const r = classify(fx, [{ path: 'packages/space lib', version: '0.1.0', sha: fx.c2 }]);
+    expect(r.exitCode, r.stdout).toBe(0);
+    expect(r.outputs['npm']).toBe(`[{"path":"packages/space lib","ref":"${fx.c2}"}]`);
+    expect(r.outputs['docker']).toBe('[]');
+    expect(annotations(r)).toEqual([]);
+    expect(r.stdout.split('\n').filter((l) => l.includes(' → '))).toEqual([
+      `packages/space lib → space lib-v0.1.0 @ ${fx.c2}`,
+    ]);
+  });
+
   it('a path with neither file AT ITS RELEASE COMMIT is skipped with a warning, even though HEAD has a package.json', () => {
     const r = classify(fx, [{ path: 'packages/docs-only', version: '1.0.1', sha: fx.c2 }]);
     expect(r.exitCode, r.stdout).toBe(0);
@@ -389,6 +402,21 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
       `::error::Release commit ${absent} of 'tools/create-gco-app' is not a commit in this clone — refusing to publish (re-running this job fetches again)`,
       '::error::Refused 1 released path(s); nothing publishes from this run — see the Release workflow header for recovery',
     ]);
+  });
+
+  it('REFUSES when releases were created but paths_released is not a non-empty array', () => {
+    // `releases_created == 'true'` is what lets classify run at all, so an empty or
+    // unreadable path list here is a lost release, never "nothing to publish".
+    const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
+    expect((JSON.parse(outputs) as Record<string, string>)['releases_created']).toBe('true');
+    for (const value of ['[]', '', 'null', 'not json']) {
+      const r = runStepScript(classifyScript, { PATHS_RELEASED: value, RELEASE_OUTPUTS: outputs }, fx.root);
+      expect(r.exitCode, `${JSON.stringify(value)}: ${r.stdout}`).toBe(1);
+      expect(r.outputs).toEqual({});
+      expect(annotations(r)).toEqual([
+        '::error::releases_created is true but paths_released is not a non-empty array — refusing',
+      ]);
+    }
   });
 
   it('REFUSES when release-please’s outputs never reached classify as a JSON object', () => {

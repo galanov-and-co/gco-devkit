@@ -31,8 +31,13 @@ name: Release
 #   - classify refused a release commit "not a commit in this clone": re-run the
 #     failed jobs; classify fetches again.
 #   - an npm release with no publish job to re-run (classify refused a missing or
-#     malformed `--sha`, or release-please threw after cutting it): dispatch
-#     devkit-publish-manual.yml from `main` with `path` and `ref` = the release tag.
+#     malformed `--sha` or an empty or unreadable `paths_released`, or release-please
+#     threw after cutting it): dispatch devkit-publish-manual.yml from `main` with
+#     `path` and `ref` = the release tag.
+#   - classify failed before its script ran with "Argument list too long": its
+#     RELEASE_OUTPUTS env (every release-please output, release notes included) passed
+#     the runner's size limit, and a re-run fails the same way. Recover each path as
+#     an npm or Docker release with no publish job to re-run.
 #   - a Docker release with no publish job to re-run: no workflow recovers it; hand
 #     build per packages/vrt-runner/README.md at the tag's commit (single-platform).
 #   - a release PR still labelled `autorelease: pending` (its pending run was replaced
@@ -135,6 +140,7 @@ jobs:
             echo "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything"
             exit 1
           fi
+          jq -e 'type=="array" and length>0' <<<"$PATHS_RELEASED" >/dev/null || { echo "::error::releases_created is true but paths_released is not a non-empty array — refusing"; exit 1; }
           npm='[]'
           docker='[]'
           refused=0
