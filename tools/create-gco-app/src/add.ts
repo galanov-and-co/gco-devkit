@@ -22,6 +22,7 @@ import {
   updateWorkspaceForDatabase,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
+  assertDependencyOverridesWritable,
 } from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
@@ -440,6 +441,11 @@ export async function addComponent(
     componentDatabases,
     hasComponentType,
   };
+
+  // Refuse now, not at step 6: the workspace amendment below is the one step
+  // that can refuse on the project's own file, and by then the component's
+  // directory would already be on disk.
+  await assertDependencyOverridesWritable(projectRoot, allComponentsAfterAdd);
 
   // 5. Scaffold component directory
   const { componentFiles } = await scaffoldComponent(

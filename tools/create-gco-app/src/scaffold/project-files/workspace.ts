@@ -122,6 +122,37 @@ export async function ensureNamedCatalogs(
 }
 
 /**
+ * The workspace's `overrides` mapping, or a new empty one when the key is
+ * absent or has nothing under it. Anything else — a scalar, a sequence — throws,
+ * because floors cannot be added to it and pnpm would refuse it anyway.
+ */
+function overridesMapOf(wsPath: string, current: unknown): yaml.YAMLMap {
+  if (current instanceof yaml.YAMLMap) return current;
+  if (current === undefined || (yaml.isScalar(current) && current.value === null)) {
+    return new yaml.YAMLMap();
+  }
+  throw new Error(
+    `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+  );
+}
+
+/**
+ * Refuse, before anything is written, an `add` whose later
+ * `ensureDependencyOverrides` would throw. `addComponent` calls this ahead of
+ * scaffolding the component: a refusal at the workspace step would leave the
+ * component's directory on disk with no manifest entry.
+ */
+export async function assertDependencyOverridesWritable(
+  projectRoot: string,
+  components: readonly { type: string }[],
+): Promise<void> {
+  if (overridesFor(components).length === 0) return;
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  overridesMapOf(wsPath, doc.get('overrides', true));
+}
+
+/**
  * Insert every `DEPENDENCY_OVERRIDES` floor the project's components call for
  * (`overridesFor`) that `pnpm-workspace.yaml`'s `overrides` does not already
  * carry, with its reason and RETIRE condition as the comment above it — the
@@ -143,18 +174,8 @@ export async function ensureDependencyOverrides(
 
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
-
-  const current: unknown = doc.get('overrides', true);
-  let map: yaml.YAMLMap;
-  if (current instanceof yaml.YAMLMap) {
-    map = current;
-  } else if (current === undefined || (yaml.isScalar(current) && current.value === null)) {
-    map = new yaml.YAMLMap();
-  } else {
-    throw new Error(
-      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
-    );
-  }
+  const current = doc.get('overrides', true);
+  const map = overridesMapOf(wsPath, current);
 
   let changed = false;
   for (const override of overrides) {

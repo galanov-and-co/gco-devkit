@@ -42,6 +42,19 @@ describe('ensureDependencyOverrides', () => {
     );
   });
 
+  // `overrides:` with nothing under it parses as a null value, not a missing
+  // key and not a mapping. It is an empty block a person left behind, so it is
+  // filled rather than refused.
+  it('fills an overrides key that has nothing under it', async () => {
+    const { root, wsPath } = await workspaceWith('packages:\n  - e2e\noverrides:\n');
+
+    await ensureDependencyOverrides(root, WORKER);
+
+    expect(await readFile(wsPath, 'utf-8')).toBe(
+      `packages:\n  - e2e\noverrides:\n${RENDERED_ENTRY}`,
+    );
+  });
+
   it('adds the floor beside existing link: entries, keeping them and their comment', async () => {
     const original =
       'packages:\n  - e2e\n' +

@@ -5,7 +5,7 @@
  * asserts the expected project structure and config file contents.
  */
 
-import { mkdir, rm, readFile, stat, lstat, readlink } from 'node:fs/promises';
+import { mkdir, rm, readFile, stat, lstat, readlink, writeFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -1111,6 +1111,41 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
     ) as { overrides?: unknown };
     expect(parsed.overrides).toBe(undefined);
+  });
+
+  // The shape is checked before the component is scaffolded: refusing only at
+  // the workspace step left `frontend/main/` on disk with no manifest entry, so
+  // the retry then refused as "already exists on disk".
+  it('add refuses a non-mapping overrides before writing anything', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
+    const manifestPath = path.join(targetDir, '.gco.spec.json');
+    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const wsBefore = await readText(wsPath);
+    const manifestBefore = await readText(manifestPath);
+
+    const error = await addComponent('frontend', 'main', {
+      projectRoot: targetDir,
+      skipInstall: true,
+    }).catch((err: unknown) => err);
+
+    expect((error as Error).message).toBe(
+      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+    );
+    expect(await fileExists(path.join(targetDir, 'frontend'))).toBe(false);
+    expect(await readText(wsPath)).toBe(wsBefore);
+    expect(await readText(manifestPath)).toBe(manifestBefore);
   });
 
   it('add on a project that already carries the floor leaves pnpm-workspace.yaml byte-identical', async () => {
