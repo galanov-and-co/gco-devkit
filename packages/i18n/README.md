@@ -6,6 +6,22 @@ runtime: the browser, a Cloudflare Worker, a build step, and React Native on Her
 This package owns **formatting**. It does not own **messages**: the catalog and the message runtime
 differ by platform (Paraglide on web, i18next on mobile) and are wired by the scaffold.
 
+## Entry points
+
+One folder under `src/` and one entry point per place the code runs. Every entry point names its
+`types` in the `exports` map.
+
+| Entry point | Holds | Runs in |
+|---|---|---|
+| `.` | Formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
+| `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
+
+Only a `./react` or `./react-native` entry point may import React, and only a `./build` entry point may
+import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
+and fails on any other `node:*`, `react` or `react-native` import, its dependencies' included; an export
+that is not declared in `test/boundary.ts` fails it too.
+
 ## Why it exists
 
 Two directives in `portfolio/rules/i18n.md` §4 are the whole of it:
@@ -28,7 +44,7 @@ pnpm add @galanov-and-co/i18n
 ```
 
 The `@formatjs/*` packages are **optional peer dependencies**, needed only by a React Native consumer
-importing the polyfill entry (see below). Web and Worker consumers install nothing extra.
+importing the `./react-native` entry (see below). Web and Worker consumers install nothing extra.
 
 ## Locale tags
 
@@ -117,10 +133,10 @@ until a user reports it.
 
 ## React Native
 
-Import the polyfill entry **first**, then locale data, then assert:
+Import the `./react-native` entry **first**, then locale data, then assert:
 
 ```ts
-import '@galanov-and-co/i18n/polyfill/react-native';
+import '@galanov-and-co/i18n/react-native';
 
 import '@formatjs/intl-pluralrules/locale-data/en.js';
 import '@formatjs/intl-numberformat/locale-data/en.js';
@@ -135,9 +151,10 @@ import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
 assertIntlCapabilities([toLocaleTag('en')]);
 ```
 
-The polyfill entry installs the seven `@formatjs` polyfills in dependency order, forcing each one over
+The entry installs the seven `@formatjs` polyfills in dependency order, forcing each one over
 Hermes's partial native implementation so iOS and Android agree. The order and the reasoning are
-documented in `src/polyfill/react-native.ts`.
+documented in `src/react-native/index.ts`. `@galanov-and-co/i18n/polyfill/react-native`, the path
+earlier releases documented, is an alias of the same module and keeps working.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
@@ -150,9 +167,22 @@ instead of a wrong number on a screen.
 pnpm quality:local   # lint:tsc, build, test
 ```
 
-Tests live beside their sources as `*.unit.test.ts`. `tsconfig.json` covers them so the
-`@ts-expect-error` assertions in `src/explicit-locale.unit.test.ts` are type-checked;
-`tsconfig.build.json` excludes them from `dist/`.
+Unit tests live beside their sources as `*.unit.test.ts`. `tsconfig.json` covers them so the
+`@ts-expect-error` assertions in `src/shared/explicit-locale.unit.test.ts` are type-checked;
+`tsconfig.build.json` excludes them from `dist/`. `tsconfig.json` loads no ambient types, so a Node
+global in runtime code is a type error.
+
+The package-level tests live in `test/`, type-checked by `test/tsconfig.json` with Node's types:
+
+- `import-boundary.integration.test.ts` holds each entry point to its runtime (see
+  [Entry points](#entry-points)), with a self-check over `test/fixtures/boundary/`.
+- `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
+  project, and imports every entry point in the table above under Node ESM, through esbuild and
+  through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first
+  checks that `dist/` is what the current sources compile to, so run `pnpm build` before a bare
+  `vitest run`; `quality:local` does.
+
+`lint:tsc` type-checks both projects.
 
 `test` runs `lint:tsc` itself — `pnpm lint:tsc && vitest run` — rather than relying on a `pretest`
 hook, and that is deliberate twice over.
@@ -163,7 +193,7 @@ build` and `pnpm -r --if-present run test` (`.github/workflows/devkit-ci.yml`), 
 exist locally and be absent from the pipeline it protects.
 
 It is inlined rather than hooked because of how this particular guard fails. The `@ts-expect-error`
-assertions in `src/explicit-locale.unit.test.ts` are directives that esbuild strips without checking,
+assertions in `src/shared/explicit-locale.unit.test.ts` are directives that esbuild strips without checking,
 so vitest cannot see them: seed a locale default on any wrapper and `vitest run` alone still reports
 every test passing, while `tsc --noEmit` reports `TS2578`. A hook that silently stopped running would
 therefore turn the guard off with nothing going red — the exact silent-green failure this package

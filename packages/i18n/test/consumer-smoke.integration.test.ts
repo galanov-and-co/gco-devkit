@@ -1,0 +1,279 @@
+/**
+ * Consumer smoke test: the package as a consumer installs it.
+ *
+ * `pnpm pack` builds the tarball the registry would serve; a throwaway project
+ * installs it and imports every entry point the README documents, both polyfill
+ * paths included, under Node ESM, through a bundler, and through the
+ * TypeScript resolver. Unit tests import from `src/` and cannot see a broken
+ * `exports` map or a file missing from `files`; this can. Every `types` and
+ * `default` target the `exports` map names must be in the tarball: the
+ * TypeScript run alone cannot prove that, because TypeScript falls back to the
+ * `.d.ts` beside the `default` target when a `types` path is missing.
+ *
+ * `pnpm pack` runs with scripts off, so it never rebuilds `dist/` while
+ * another process may be reading it. It packs the `dist/` a build left, and the
+ * first test proves that `dist/` is what the current sources compile to, so a
+ * stale build fails here instead of being tested.
+ *
+ * The consumer installs offline: the tarball is a `file:` dependency and the
+ * `@formatjs` peers are linked to this package's own installed copies.
+ */
+
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { build } from 'esbuild';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TSC = require.resolve('typescript/lib/tsc.js');
+const SLOW = 120_000;
+
+const manifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
+  name: string;
+  exports: Record<string, Record<string, string>>;
+  peerDependencies: Record<string, string>;
+};
+
+/**
+ * The `Intl` members the React Native entry replaces with FormatJS's, in the
+ * order it installs them. A member counts as replaced when it is no longer the
+ * engine's native function.
+ */
+const POLYFILLED = [
+  'getCanonicalLocales',
+  'Locale',
+  'PluralRules',
+  'NumberFormat',
+  'DateTimeFormat',
+  'RelativeTimeFormat',
+  'ListFormat',
+];
+
+async function run(command: string, args: readonly string[], cwd: string): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(command, args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+    return stdout;
+  } catch (error) {
+    const failed = error as { stdout?: string; stderr?: string; message: string };
+    throw new Error(
+      `${command} ${args.join(' ')} failed in ${cwd}: ${failed.message}\n${failed.stdout ?? ''}\n${failed.stderr ?? ''}`,
+    );
+  }
+}
+
+/** The entry points the README's "Entry points" table documents, as export keys. */
+function documentedEntryPoints(readme: string): string[] {
+  const section = readme.split(/^## Entry points$/m)[1]?.split(/^## /m)[0];
+  if (section === undefined) throw new Error('README.md has no "## Entry points" section');
+  return [...section.matchAll(/^\| `(\.[^`]*)` \|/gm)].map((match) => match[1] ?? '');
+}
+
+function specifierOf(exportKey: string): string {
+  return exportKey === '.' ? manifest.name : `${manifest.name}${exportKey.slice(1)}`;
+}
+
+/** Relative paths of the `.js` and `.d.ts` files under `dir`. */
+async function compiledFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile() && /\.(?:js|d\.ts)$/.test(entry.name))
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+    .sort();
+}
+
+/**
+ * A module importing every documented entry point, printing what each exposed
+ * and which `Intl` constructors ended up polyfilled.
+ */
+function probeModule(entryPoints: readonly string[], withResolve: boolean): string {
+  const imports = entryPoints.map((key, i) => `import * as e${i} from '${specifierOf(key)}';`);
+  const rows = entryPoints.map(
+    (key, i) =>
+      `  ${JSON.stringify(key)}: { keys: Object.keys(e${i}).sort()` +
+      (withResolve ? `, resolved: import.meta.resolve('${specifierOf(key)}')` : '') +
+      ' },',
+  );
+  return [
+    ...imports,
+    'const entries = {',
+    ...rows,
+    '};',
+    `const replaced = (value) => typeof value === 'function' && !/\\[native code\\]/.test(Function.prototype.toString.call(value));`,
+    `const polyfilled = ${JSON.stringify(POLYFILLED)}.filter((name) => replaced(Intl[name]));`,
+    'console.log(JSON.stringify({ entries, polyfilled }));',
+    '',
+  ].join('\n');
+}
+
+interface ProbeOutput {
+  entries: Record<string, { keys: string[]; resolved?: string }>;
+  polyfilled: string[];
+}
+
+let work: string;
+let consumer: string;
+let entryPoints: string[];
+let packed: { filename: string; files: { path: string }[] };
+
+beforeAll(async () => {
+  work = await mkdtemp(path.join(tmpdir(), 'i18n-consumer-smoke-'));
+  entryPoints = documentedEntryPoints(await readFile(path.join(PACKAGE_ROOT, 'README.md'), 'utf8'));
+
+  packed = JSON.parse(
+    await run('pnpm', ['pack', '--config.ignore-scripts=true', '--pack-destination', work, '--json'], PACKAGE_ROOT),
+  ) as typeof packed;
+
+  await run(
+    process.execPath,
+    [TSC, '--project', 'tsconfig.build.json', '--outDir', path.join(work, 'fresh-build')],
+    PACKAGE_ROOT,
+  );
+
+  consumer = path.join(work, 'consumer');
+  const dependencies: Record<string, string> = { [manifest.name]: `file:${packed.filename}` };
+  for (const peer of Object.keys(manifest.peerDependencies)) {
+    dependencies[peer] = `link:${await realpath(path.join(PACKAGE_ROOT, 'node_modules', peer))}`;
+  }
+  await mkdir(consumer);
+  await writeFile(
+    path.join(consumer, 'package.json'),
+    `${JSON.stringify({ name: 'i18n-consumer-smoke', private: true, type: 'module', dependencies }, null, 2)}\n`,
+  );
+  await run('pnpm', ['install', '--offline', '--ignore-workspace'], consumer);
+}, SLOW);
+
+afterAll(async () => {
+  if (work !== undefined) await rm(work, { recursive: true, force: true });
+});
+
+describe('the packed tarball', () => {
+  it('holds the dist/ the current sources compile to', async () => {
+    const fresh = await compiledFiles(path.join(work, 'fresh-build'));
+    const shipped = packed.files
+      .map((file) => file.path)
+      .filter((file) => file.startsWith('dist/') && /\.(?:js|d\.ts)$/.test(file))
+      .map((file) => file.slice('dist/'.length))
+      .sort();
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(shipped, 'dist/ is stale: run `pnpm build`').toEqual(fresh);
+    for (const file of fresh) {
+      const [built, inDist] = await Promise.all([
+        readFile(path.join(work, 'fresh-build', file), 'utf8'),
+        readFile(path.join(PACKAGE_ROOT, 'dist', file), 'utf8'),
+      ]);
+      expect(inDist, `dist/${file} is stale: run \`pnpm build\``).toBe(built);
+    }
+  });
+
+  it('holds every types and default target the exports map names', () => {
+    const packedPaths = new Set(packed.files.map((file) => file.path));
+    const targets = Object.entries(manifest.exports).flatMap(([key, conditions]) =>
+      ['types', 'default'].map((condition) => ({ key, condition, target: conditions[condition] })),
+    );
+    for (const { key, condition, target } of targets) {
+      expect(target?.startsWith('./'), `exports["${key}"].${condition} is missing or not ./-relative`).toBe(true);
+      const shipped = packedPaths.has(target?.slice(2) ?? '');
+      expect(shipped, `exports["${key}"].${condition} = ${target} is not in the tarball`).toBe(true);
+    }
+  });
+
+  it('documents exactly the entry points it exports', () => {
+    expect(entryPoints.length).toBeGreaterThan(0);
+    expect([...entryPoints].sort()).toEqual(Object.keys(manifest.exports).sort());
+  });
+});
+
+describe('a consumer of the installed tarball', () => {
+  async function expectEveryEntryPoint(output: ProbeOutput): Promise<void> {
+    const shared = Object.keys((await import('../src/index.js')) as object).sort();
+    expect(Object.keys(output.entries).sort()).toEqual([...entryPoints].sort());
+    expect(output.entries['.']?.keys).toEqual(shared);
+    expect(output.polyfilled).toEqual(POLYFILLED);
+  }
+
+  it(
+    'imports every documented path under Node ESM, both polyfill paths resolving to one module',
+    async () => {
+      await writeFile(path.join(consumer, 'node-esm.mjs'), probeModule(entryPoints, true));
+      const output = JSON.parse(await run(process.execPath, ['node-esm.mjs'], consumer)) as ProbeOutput;
+      await expectEveryEntryPoint(output);
+      const installed = await realpath(path.join(consumer, 'node_modules', manifest.name));
+      for (const { resolved } of Object.values(output.entries)) {
+        expect(fileURLToPath(resolved ?? '')).toContain(`${installed}${path.sep}dist${path.sep}`);
+      }
+      const rn = output.entries['./react-native']?.resolved;
+      expect(rn).toBeDefined();
+      expect(output.entries['./polyfill/react-native']?.resolved).toBe(rn);
+    },
+    SLOW,
+  );
+
+  it(
+    'imports every documented path through a bundler',
+    async () => {
+      await writeFile(path.join(consumer, 'bundle-entry.mjs'), probeModule(entryPoints, false));
+      const result = await build({
+        absWorkingDir: consumer,
+        entryPoints: ['bundle-entry.mjs'],
+        bundle: true,
+        platform: 'browser',
+        format: 'esm',
+        outfile: path.join(consumer, 'out', 'bundle.mjs'),
+        metafile: true,
+        logLevel: 'silent',
+      });
+      const inputs = Object.keys(result.metafile.inputs);
+      expect(inputs.some((input) => /@galanov-and-co\/i18n\/dist\/shared\/index\.js$/.test(input))).toBe(true);
+      expect(inputs.some((input) => /@galanov-and-co\/i18n\/dist\/react-native\/index\.js$/.test(input))).toBe(true);
+      const output = JSON.parse(await run(process.execPath, ['out/bundle.mjs'], consumer)) as ProbeOutput;
+      await expectEveryEntryPoint(output);
+    },
+    SLOW,
+  );
+
+  it.each(['nodenext', 'bundler'])(
+    'finds the types of every documented path under moduleResolution %s',
+    async (resolution) => {
+      const lines = entryPoints.flatMap((key, i) => [
+        `import * as e${i} from '${specifierOf(key)}';`,
+        `export type T${i} = typeof e${i};`,
+      ]);
+      await writeFile(path.join(consumer, 'types.ts'), `${lines.join('\n')}\n`);
+      const tsconfig = `tsconfig.${resolution}.json`;
+      await writeFile(
+        path.join(consumer, tsconfig),
+        JSON.stringify({
+          compilerOptions: {
+            strict: true,
+            noEmit: true,
+            skipLibCheck: false,
+            types: [],
+            lib: ['es2022'],
+            module: resolution === 'bundler' ? 'esnext' : 'nodenext',
+            moduleResolution: resolution,
+          },
+          files: ['types.ts'],
+        }),
+      );
+      // Under `strict`, an import that resolves to JavaScript without types is
+      // TS7016, so a clean exit proves every path found some declarations, and
+      // the listing proves they came from the installed tarball. It does not
+      // prove they came from the `types` target: TypeScript also finds the
+      // `.d.ts` beside `default`. The tarball test above checks the targets.
+      await run(process.execPath, [TSC, '--project', tsconfig], consumer);
+      const listed = await run(process.execPath, [TSC, '--project', tsconfig, '--listFilesOnly'], consumer);
+      expect(listed).toMatch(/@galanov-and-co\/i18n\/dist\/index\.d\.ts$/m);
+      expect(listed).toMatch(/@galanov-and-co\/i18n\/dist\/react-native\/index\.d\.ts$/m);
+    },
+    SLOW,
+  );
+});

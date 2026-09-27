@@ -15,9 +15,13 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./react-native": {
+      "types": "./dist/react-native/index.d.ts",
+      "default": "./dist/react-native/index.js"
+    },
     "./polyfill/react-native": {
-      "types": "./dist/polyfill/react-native.d.ts",
-      "default": "./dist/polyfill/react-native.js"
+      "types": "./dist/react-native/index.d.ts",
+      "default": "./dist/react-native/index.js"
     }
   },
   "files": [
@@ -33,7 +37,7 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
-    "lint:tsc": "tsc --noEmit",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "peerDependencies": {
@@ -78,6 +82,8 @@
     "@formatjs/intl-relativetimeformat": "^12.0.0",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }

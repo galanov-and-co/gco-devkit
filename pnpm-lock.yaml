@@ -150,6 +150,12 @@ importers:
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.1
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
