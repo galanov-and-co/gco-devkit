@@ -1,12 +1,21 @@
 name: Publish npm package
 
 # Reusable workflow: publish ONE workspace package to npm.pkg.github.com.
-# Called by .github/workflows/release.yml after release-please cuts a release
-# whose `paths_released` includes an npm-package path.
+# Called by devkit-release.yml after release-please cuts a release whose
+# `paths_released` includes an npm-package path, by devkit-publish-manual.yml to
+# recover a release whose publish never landed, and cross-repo at `@v1` (gco-iam's
+# release.yml, which passes no `ref` yet).
 #
 # Convention: callers pass a workspace-relative path (e.g. "packages/openapi-
 # toolkit"). The path MUST contain a `package.json`. Build + publish run from
 # that path using pnpm + the auto-issued GITHUB_TOKEN as the registry auth.
+#
+# `ref` is the commit to build: the release's own commit, not the caller's run.
+# A release-please run can release a PR merged AFTER the commit it runs on
+# (gco-devkit#600: run 36256523381 ran on 9f78e09, released create-gco-app 4.2.4
+# at ec82dbd, built 9f78e09 and hit 409 on 4.2.3). Empty keeps checkout's own
+# default, the caller's `github.ref`/`github.sha` — exactly the behaviour before
+# the input existed, so a caller that passes nothing is unaffected.
 
 on:
   workflow_call:
@@ -15,6 +24,11 @@ on:
         description: Workspace-relative path to the package to publish.
         type: string
         required: true
+      ref:
+        description: Commit SHA or tag to build and publish. Empty builds the caller's own ref.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -67,6 +81,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # No `version:` input — pnpm/action-setup reads the version from the root
       # package.json's `packageManager` field. Specifying BOTH is a hard error
