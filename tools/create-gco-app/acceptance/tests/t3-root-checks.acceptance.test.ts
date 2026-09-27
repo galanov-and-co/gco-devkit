@@ -9,10 +9,13 @@
  *                             exemption, asserted at EXIT 1 specifically — the
  *                             guard reserves 2 for "could not run".
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
- *                             it read; never exit 2; the overrides half of a
- *                             fresh scaffold is empty. Negative: an override in
- *                             `pnpm-workspace.yaml` that reaches nothing,
- *                             asserted at EXIT 1 with its verdict pinned.
+ *                             it read; never exit 2; the overrides half of the
+ *                             fresh multi-stack scaffold holds exactly the
+ *                             template's own `undici@7` floor (gco-devkit#593),
+ *                             graded NEEDED (a root-only scaffold carries none).
+ *                             Negative: an override in `pnpm-workspace.yaml`
+ *                             that reaches nothing, asserted at EXIT 1 with its
+ *                             verdict pinned.
  *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4).
  *                             Negative: inject `eval(userInput)` (ERROR pattern).
  *  - `scan:osv`             — scans, and its LICENCE half is gated three-phase.
@@ -75,8 +78,58 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
+import { DEPENDENCY_OVERRIDES } from '../../src/dependencies/sources.js';
 
 const gate = requireTier(Tier.T3);
+
+/**
+ * The one override the template emits (gco-devkit#593), read from the source
+ * that renders it rather than restated. The rows below pin ONE entry; a second
+ * one fails the length check and has to be reasoned about here.
+ */
+const TEMPLATE_OVERRIDE = DEPENDENCY_OVERRIDES[0]!;
+/** How `check-stale-overrides` heads the entry: `<key> (<specifier>)`. */
+const TEMPLATE_OVERRIDE_LINE = `${TEMPLATE_OVERRIDE.selector} (${TEMPLATE_OVERRIDE.floor})`;
+const TEMPLATE_OVERRIDE_NAME = TEMPLATE_OVERRIDE.selector.slice(
+  0,
+  TEMPLATE_OVERRIDE.selector.lastIndexOf('@'),
+);
+const TEMPLATE_OVERRIDE_RANGE = TEMPLATE_OVERRIDE.selector.slice(
+  TEMPLATE_OVERRIDE.selector.lastIndexOf('@') + 1,
+);
+const TEMPLATE_OVERRIDE_MIN = TEMPLATE_OVERRIDE.floor.replace(/^\^/, '');
+
+/** Index of the template override's heading line in an overrides section, or -1. */
+function templateOverrideAt(section: readonly string[]): number {
+  return section.indexOf(TEMPLATE_OVERRIDE_LINE);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * The checker's NEEDED detail for a `name@range` key, whole-line: the versions
+ * inside the key range below the floor, then every resolution.
+ */
+const TEMPLATE_OVERRIDE_NEEDED = new RegExp(
+  `^NEEDED — without the override ${escapeRegExp(TEMPLATE_OVERRIDE_NAME)} resolves (.+) ` +
+    `inside the key range ${escapeRegExp(TEMPLATE_OVERRIDE_RANGE)} < ` +
+    `${escapeRegExp(TEMPLATE_OVERRIDE_MIN)} \\(all: .+\\)$`,
+);
+
+/** True when `version` is inside the key's major range AND below the floor. */
+function isInRangeBelowFloor(version: string): boolean {
+  const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const floor = /^(\d+)\.(\d+)\.(\d+)$/.exec(TEMPLATE_OVERRIDE_MIN);
+  if (!parts || !floor) return false;
+  const [v, f] = [parts.slice(1).map(Number), floor.slice(1).map(Number)];
+  if (String(v[0]) !== TEMPLATE_OVERRIDE_RANGE) return false;
+  for (let i = 0; i < 3; i++) {
+    if (v[i]! !== f[i]!) return v[i]! < f[i]!;
+  }
+  return false;
+}
 
 /**
  * An env-overlay adding `$GOPATH/bin` to `PATH` — `openapi:codegen` drives the
@@ -251,48 +304,86 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
           `${result.output.slice(-2000)}`,
       ).not.toBe(2);
 
-      // EVERY GRADED OVERRIDE MUST BE THE HARNESS'S OWN, AND NOTHING ELSE.
+      // EVERY GRADED OVERRIDE MUST BE THE HARNESS'S OWN OR THE TEMPLATE'S ONE, AND
+      // NOTHING ELSE.
       //
-      // MEASURED 2026-09-22 against a full-fat `--published` scaffold: the
-      // scaffolder emits NO `overrides` key at all, and a fresh project exits 1
-      // purely on the `peerDependencyRules.allowedVersions` half — the
-      // allowances the template ships that suppress nothing (five on that
-      // date; gco-devkit#213 later retired `eslint-plugin-import>eslint`,
-      // leaving `eslint-plugin-jsx-a11y>eslint`, `eslint-plugin-react>eslint`,
+      // MEASURED 2026-09-22 against a full-fat `--published` scaffold, a fresh
+      // project exits 1 purely on the `peerDependencyRules.allowedVersions` half —
+      // the allowances the template ships that suppress nothing (five on that
+      // date; gco-devkit#213 later retired `eslint-plugin-import>eslint`, leaving
+      // `eslint-plugin-jsx-a11y>eslint`, `eslint-plugin-react>eslint`,
       // `openapi-typescript>typescript`, `react-native-css-interop>tailwindcss`).
-      // That is a template-content question tracked separately, so the exit
-      // code alone is tolerated — but ONLY for that half.
+      // That is a template-content question tracked separately, so the exit code
+      // alone is tolerated — but ONLY for that half.
       //
-      // The scaffold as BUILT is not the scaffold as SHIPPED here: `useLocalDeps`
-      // writes one `link:` override per first-party package into every generated
-      // fixture, which the checker reports as SKIPPED (a `link:` specifier has no
-      // floor to compare against). Those lines are the harness's, so the row
-      // names them and fails on anything else — which is the scaffolder emitting
-      // a suppression that suppresses nothing.
-      //
-      // This replaces a blanket `console.warn` on any non-zero exit, which
-      // tolerated the whole failure surface — including a stale override — on
-      // the strength of a note about CVE-floor overrides the template had
-      // stopped emitting.
-      const gradedOverrides = overridesSectionVerdicts(result.output).filter(
-        (line) => !line.startsWith('SKIPPED —') && !line.startsWith('every entry has'),
-      );
+      // The overrides half holds exactly two kinds of entry. `useLocalDeps` writes
+      // one `link:` override per first-party package into every generated fixture,
+      // which the checker reports as SKIPPED (a `link:` specifier has no floor to
+      // compare against); those lines are the harness's. And since gco-devkit#593
+      // the template emits ONE override of its own, the `undici@7` floor, which
+      // must grade NEEDED: miniflare 4, pinned by the catalog's
+      // `@cloudflare/vitest-pool-workers`, pins undici 7.28.0 exactly, and this
+      // fixture carries workers. Anything else in the section is the scaffolder
+      // emitting a suppression that suppresses nothing.
+      const section = overridesSectionVerdicts(result.output);
       // Non-vacuity of the filter: the section really did hold the harness's
-      // link overrides, so an empty result below is the template being clean
+      // link overrides, so an empty remainder below is the template being clean
       // and not the reader having missed the section entirely.
       expect(
-        overridesSectionVerdicts(result.output).filter((line) =>
-          line.startsWith('@galanov-and-co/'),
-        ).length,
+        section.filter((line) => line.startsWith('@galanov-and-co/')).length,
         `the overrides section held no first-party link override — \`useLocalDeps\` no ` +
           `longer writes them, so this row is reading the wrong thing:\n` +
           result.output.slice(-2000),
       ).toBeGreaterThan(0);
+
+      expect(DEPENDENCY_OVERRIDES).toHaveLength(1);
+      const at = templateOverrideAt(section);
       expect(
-        gradedOverrides.filter((line) => !line.startsWith('@galanov-and-co/')),
-        `a freshly scaffolded project reported an override the scaffolder emitted; the ` +
-          `template emits no overrides key, so this is a suppression that suppresses ` +
-          `nothing:\n${result.output.slice(-2000)}`,
+        section[at],
+        `the template's own override was not graded under \`pnpm-workspace.yaml → ` +
+          `overrides\`:\n${result.output.slice(-2000)}`,
+      ).toBe(TEMPLATE_OVERRIDE_LINE);
+      const verdictLine = section[at + 1] ?? '';
+      const verdict = verdictLine.split(' — ')[0];
+      // STALE, NOT USED, or the SKIPPED "held down" that the #515 guard reports
+      // on this fixture (it also resolves undici 8; gco-devkit#613) once nothing
+      // below the floor is left: all of them mean the override has done its job.
+      expect(
+        verdict,
+        `the ${TEMPLATE_OVERRIDE.selector} override is no longer NEEDED (verdict: ${verdict}) — ` +
+          `retire the ${TEMPLATE_OVERRIDE.selector} entry in src/dependencies/sources.ts once ` +
+          `its RETIRE condition holds:\n${verdictLine}`,
+      ).toBe('NEEDED');
+      const needed = TEMPLATE_OVERRIDE_NEEDED.exec(verdictLine);
+      expect(
+        needed,
+        `the NEEDED line is not in the shape this row parses:\n${verdictLine}`,
+      ).not.toBeNull();
+      const below = needed![1]!.split(', ');
+      // `''.split(', ')` is `['']`, so a length check can never fail; every
+      // cited version must be a non-empty string.
+      expect(
+        below.every(Boolean),
+        `the NEEDED line cited an empty version:\n${verdictLine}`,
+      ).toBe(true);
+      expect(
+        below.filter((version) => !isInRangeBelowFloor(version)),
+        `the checker cited a version outside ${TEMPLATE_OVERRIDE.selector} below ` +
+          `${TEMPLATE_OVERRIDE_MIN} as the reason the override is needed:\n${verdictLine}`,
+      ).toEqual([]);
+
+      expect(
+        section.filter(
+          (line, index) =>
+            index !== at &&
+            index !== at + 1 &&
+            !line.startsWith('@galanov-and-co/') &&
+            !line.startsWith('SKIPPED —') &&
+            !line.startsWith('every entry has'),
+        ),
+        `a freshly scaffolded project reported an override the scaffolder emitted ` +
+          `beyond its one \`${TEMPLATE_OVERRIDE.selector}\` floor — a suppression that ` +
+          `suppresses nothing:\n${result.output.slice(-2000)}`,
       ).toEqual([]);
     },
     6 * 60_000,
@@ -301,17 +392,28 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
   it.skipIf(gate.skip)(
     'deps:overrides:check — fails on a stale override [Phase 3]',
     async () => {
-      const result = await withMutatedCopy(
+      const { result, overrideKeys } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           await mutations.mutateStaleOverride(copy);
-          return runCommand('pnpm', ['run', 'deps:overrides:check'], {
-            cwd: copy,
-            timeout: 4 * 60_000,
-          });
+          // The mutation merges into the map the template already emits; it must
+          // not replace it, or this row would stop exercising the shipped shape.
+          const workspace = parseYaml(
+            await readFile(path.join(copy, 'pnpm-workspace.yaml'), 'utf8'),
+          ) as { overrides?: Record<string, string> };
+          return {
+            overrideKeys: Object.keys(workspace.overrides ?? {}).filter(
+              (key) => !key.startsWith('@galanov-and-co/'),
+            ),
+            result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
+              cwd: copy,
+              timeout: 4 * 60_000,
+            }),
+          };
         },
         { label: 'deps-overrides-neg', excludeNodeModules: false },
       );
+      expect(overrideKeys).toEqual([TEMPLATE_OVERRIDE.selector, mutations.STALE_OVERRIDE_NAME]);
       // EXACT CODE, NOT `not.toBe(0)`. The check has a three-way contract and
       // reserves 2 for "could not run", so a bare non-zero is satisfied by a
       // checker that never graded the mutation — which is precisely what the
@@ -326,12 +428,22 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       ).toBe(1);
       // Pin the finding, so nothing else can stand in for the entry this row
       // injected — not the allowedVersions half, which legitimately reports
-      // staleness of its own, and not the harness's first-party `link:`
-      // overrides, which the checker lists as SKIPPED in the same section.
-      // Everything in that section that is neither is exactly the mutation.
+      // staleness of its own, not the harness's first-party `link:` overrides,
+      // which the checker lists as SKIPPED in the same section, and not the
+      // template's own override (its heading and verdict line, whatever that
+      // verdict is — the positive row above judges it). Everything else in that
+      // section is exactly the mutation.
+      const section = overridesSectionVerdicts(result.output);
+      const at = templateOverrideAt(section);
       expect(
-        overridesSectionVerdicts(result.output).filter(
-          (line) =>
+        section[at],
+        `the template's own override vanished from the mutated copy:\n${result.output.slice(-2000)}`,
+      ).toBe(TEMPLATE_OVERRIDE_LINE);
+      expect(
+        section.filter(
+          (line, index) =>
+            index !== at &&
+            index !== at + 1 &&
             !line.startsWith('@galanov-and-co/') &&
             !line.startsWith('SKIPPED —') &&
             !line.startsWith('every entry has'),

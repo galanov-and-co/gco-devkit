@@ -60,19 +60,33 @@ catalogs:
 strictPeerDependencies: true
 
 #
-# Every entry below is a SUPPRESSION and carries its retirement condition, per
+# Every entry in `overrides` and in `peerDependencyRules.allowedVersions` below is
+# a SUPPRESSION and carries its retirement condition, per
 # portfolio/rules/devops/security-scanning.md §6. None of them is Expo-related:
 # the Expo family, fully gated under the split catalogs above, is peer-clean.
-# The mobile-only entry is emitted unconditionally — this file is written before
-# any component exists, the same reason `allowBuilds` above lists the React
-# Native native builds unconditionally — so it is inert, not wrong, in a project
-# with no mobile app.
+# Every `allowedVersions` entry is emitted unconditionally — this file is
+# written before any component exists, the same reason `allowBuilds` above lists
+# the React Native native builds unconditionally — so an allowance for a package
+# this project never resolves (the mobile-only one in a project with no mobile
+# app) is inert, not wrong. The `overrides` are NOT: an override nothing resolves
+# is graded removable, and the weekly job would strip it before a later `add`
+# needed it. So they appear with the first component — rendered by `create`,
+# inserted by `add` — and a project with none has no `overrides` block.
+#
+# `overrides` holds emergency vulnerability floors
+# (portfolio/rules/frontend/security.md §3): each forces a transitive that a
+# parent pins EXACTLY, so no range admits the fix, up to a patched release. This
+# file is the only place pnpm 11 reads overrides from.
 #
 # `pnpm deps:overrides:check` NOW REACHES THESE, and reports one that suppresses
-# nothing. `check-stale-overrides` reads THIS file — the `overrides` block above
-# and the `allowedVersions` entries below — through a YAML document parser, so
+# nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
+# the `allowedVersions` entries below — through a YAML document parser, so
 # `--apply` removes a stale entry without destroying the RETIRE comment beside it
 # (gco-devkit#191).
+#
+# RETIREMENT IS NOT AUTOMATIC. The weekly `check-overrides.yml` job removes a
+# stale override under some checker versions and project shapes and not under
+# others, so when an entry's RETIRE condition holds, delete the entry by hand.
 #
 # THE `allowedVersions` HALF IS JUDGED ONLY WHILE `strictPeerDependencies: true`
 # IS SET IN THIS FILE, and that condition is not a detail. With the flag off an
@@ -84,6 +98,15 @@ strictPeerDependencies: true
 # Each RETIRE line stays, because the checker answers "does this still suppress
 # something today", which is a narrower question than "is the upstream constraint
 # the entry names still true".
+<% if (it.dependencies.overrides.length > 0) { -%>
+overrides:
+<% for (const override of it.dependencies.overrides) { -%>
+  # <%= override.reason %>
+  # RETIRE: <%= override.expiry %>
+  '<%= override.selector %>': <%= override.floor %>
+<% } -%>
+<% } -%>
+
 peerDependencyRules:
   allowedVersions:
 <% for (const allowance of it.dependencies.peerAllowances) { -%>

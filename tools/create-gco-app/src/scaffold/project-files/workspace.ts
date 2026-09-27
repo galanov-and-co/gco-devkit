@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { getDependencySources } from '../../dependencies/sources.js';
+import { getDependencySources, overridesFor } from '../../dependencies/sources.js';
 import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
@@ -119,6 +119,77 @@ export async function ensureNamedCatalogs(
   }
 
   if (changed) await writeFile(wsPath, doc.toString(), 'utf-8');
+}
+
+/**
+ * The workspace's `overrides` mapping, or a new empty one when the key is
+ * absent or has nothing under it. Anything else — a scalar, a sequence — throws,
+ * because floors cannot be added to it and pnpm would refuse it anyway.
+ */
+function overridesMapOf(wsPath: string, current: unknown): yaml.YAMLMap {
+  if (current instanceof yaml.YAMLMap) return current;
+  if (current === undefined || (yaml.isScalar(current) && current.value === null)) {
+    return new yaml.YAMLMap();
+  }
+  throw new Error(
+    `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+  );
+}
+
+/**
+ * Refuse, before anything is written, an `add` whose later
+ * `ensureDependencyOverrides` would throw. `addComponent` calls this ahead of
+ * scaffolding the component: a refusal at the workspace step would leave the
+ * component's directory on disk with no manifest entry.
+ */
+export async function assertDependencyOverridesWritable(
+  projectRoot: string,
+  components: readonly { type: string }[],
+): Promise<void> {
+  if (overridesFor(components).length === 0) return;
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  overridesMapOf(wsPath, doc.get('overrides', true));
+}
+
+/**
+ * Insert every `DEPENDENCY_OVERRIDES` floor the project's components call for
+ * (`overridesFor`) that `pnpm-workspace.yaml`'s `overrides` does not already
+ * carry, with its reason and RETIRE condition as the comment above it — the
+ * same three lines `create` renders (gco-devkit#593).
+ *
+ * `create` renders the floors only when it is asked for a component, and `add`
+ * never re-renders this file, so the first component added to a root-only
+ * project has to bring them here. Keyed on the selector alone: an entry already
+ * present is left exactly as the project has it — its floor, its comments, its
+ * position — so a project that raised a floor keeps the raise, and a second call
+ * writes nothing. Other entries (`scaffold:dev`'s `link:` overrides) are kept.
+ */
+export async function ensureDependencyOverrides(
+  projectRoot: string,
+  components: readonly { type: string }[],
+): Promise<void> {
+  const overrides = overridesFor(components);
+  if (overrides.length === 0) return;
+
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  const current = doc.get('overrides', true);
+  const map = overridesMapOf(wsPath, current);
+
+  let changed = false;
+  for (const override of overrides) {
+    if (map.has(override.selector)) continue;
+    const key = new yaml.Scalar(override.selector);
+    key.type = yaml.Scalar.QUOTE_SINGLE;
+    key.commentBefore = ` ${override.reason}\n RETIRE: ${override.expiry}`;
+    map.items.push(new yaml.Pair(key, new yaml.Scalar(override.floor)));
+    changed = true;
+  }
+
+  if (!changed) return;
+  if (map !== current) doc.set('overrides', map);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
 /**
