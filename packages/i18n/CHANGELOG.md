@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.0.1...i18n-v2.1.0) (2026-09-27)
+
+
+### Features
+
+* **i18n:** one entry point per runtime, add ./react-native ([#623](https://github.com/galanov-and-co/gco-devkit/issues/623)) ([e553040](https://github.com/galanov-and-co/gco-devkit/commit/e5530405ef4ef2a3d9ea0e69dbe018565e496ecb))
+
 ## 2.0.1 (2026-08-04)
 
 
