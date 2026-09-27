@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
 import { addComponent } from './add.js';
+import { DEPENDENCY_OVERRIDES } from './dependencies/sources.js';
 import {
   expoNotifierRule,
   expoBearingCatalogs,
@@ -958,6 +959,62 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const packages =
       (parseYaml(content) as { packages?: string[] }).packages ?? [];
     expect(packages).toEqual(['e2e']);
+  });
+
+  // gco-devkit#593. Two parents pin a vulnerable undici 7 EXACTLY, so no range in
+  // the scaffold admits the fix: orval 8.34–8.37 → @scalar/json-magic → 7.24.4,
+  // and @cloudflare/vitest-pool-workers 0.18.x → miniflare 4 → 7.28.0. Only an
+  // override moves them. The whole map is asserted, so a second, unplanned
+  // override — or a bare `undici` key that would drag undici 8 down to 7 —
+  // fails here as surely as a missing one.
+  it.each([
+    ['a root-only project', {}],
+    ['a frontend + worker project', { frontend: ['main'], worker: ['api'] }],
+  ])('emits exactly the undici@7 floor override for %s', async (_label, components) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components,
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+    const parsed = parseYaml(content) as { overrides?: Record<string, string> };
+    expect(parsed.overrides).toEqual({ 'undici@7': '^7.29.0' });
+  });
+
+  it('writes each override with its reason and RETIRE condition directly above it', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const lines = (await readText(path.join(targetDir, 'pnpm-workspace.yaml'))).split('\n');
+    const start = lines.indexOf('overrides:');
+    expect(start).toBeGreaterThan(-1);
+    expect(lines.slice(start, start + 4)).toEqual([
+      'overrides:',
+      `  # ${DEPENDENCY_OVERRIDES[0]!.reason}`,
+      `  # RETIRE: ${DEPENDENCY_OVERRIDES[0]!.expiry}`,
+      `  '${DEPENDENCY_OVERRIDES[0]!.selector}': ${DEPENDENCY_OVERRIDES[0]!.floor}`,
+    ]);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(1);
   });
 });
 

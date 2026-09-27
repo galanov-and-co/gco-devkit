@@ -1,0 +1,69 @@
+$ pnpm exec check-stale-overrides
+
+Suppression Staleness Check
+===========================
+
+pnpm-workspace.yaml → overrides
+-------------------------------
+  @galanov-and-co/capture-animation (link:../../capture-animation)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/check-stale-overrides (link:../../check-stale-overrides)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/config-eslint (link:../../../configs/eslint)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/config-playwright (link:../../../configs/playwright)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/config-prettier (link:../../../configs/prettier)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/config-typescript (link:../../../configs/typescript)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/create-gco-app (link:..)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/create-worktree (link:../../create-worktree)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/d1-migrate (link:../../d1-migrate)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/eslint-rules (link:../../../packages/eslint-rules)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/gco-doctor (link:../../gco-doctor)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/i18n (link:../../../packages/i18n)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/issues (link:../../../packages/issues)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/llm (link:../../../packages/llm)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/media-lab (link:../../media-lab)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/openapi-toolkit (link:../../../packages/openapi-toolkit)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/postgres-migrate (link:../../postgres-migrate)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/start-stack (link:../../start-stack)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/vitest-no-skips (link:../../../packages/vitest-no-skips)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  @galanov-and-co/workers-logging (link:../../../packages/workers-logging)
+    SKIPPED — the specifier is not a semver range (link:/file:/workspace:/alias) — no floor to compare against
+  undici@7 (^7.29.0)
+    NEEDED — without the override undici resolves 7.24.4, 7.28.0 inside the key range 7 < 7.29.0 (all: 7.24.4, 7.28.0, 7.29.0, 7.29.1, 8.10.2)
+
+pnpm-workspace.yaml → peerDependencyRules.allowedVersions
+---------------------------------------------------------
+  eslint-plugin-jsx-a11y>eslint (10)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  eslint-plugin-react>eslint (10)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  openapi-typescript>typescript (6)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+  react-native-css-interop>tailwindcss (4)
+    STALE — a scrubbed resolution without this allowance succeeds — it suppresses nothing
+
+Renovate → packageRules[].allowedVersions
+-----------------------------------------
+  Reported only — `--apply` never rewrites a Renovate cap. Each one is hand-authored policy whose retirement touches the assertion and the how-to step it is paired with.
+  renovate.json packageRules[0] @inlang/paraglide-js (<2.24.0)
+    NEEDED — @inlang/paraglide-js has published 2.25.4; the cap holds it at 2.23.2
+
+Summary: 4 stale, 0 not used, 2 needed, 20 skipped, 0 error
+[ELIFECYCLE] Command failed with exit code 1.

@@ -24,6 +24,7 @@ import {
   useLocalDeps,
   usePublishedDeps,
 } from './deps.js';
+import { DEPENDENCY_OVERRIDES } from '../dependencies/sources.js';
 
 const tempDirs: string[] = [];
 
@@ -103,6 +104,20 @@ describe('dev dependency helpers', () => {
   });
 });
 
+/**
+ * The `overrides` block exactly as `templates/root/pnpm-workspace.yaml.eta`
+ * renders it (gco-devkit#593): a quoted `name@range` key under its `# reason`
+ * and `# RETIRE:` comment lines. `create.integration.test.ts` pins the rendered
+ * lines to this shape; the esbuild fixtures below cover only a bare key with no
+ * comments, which is not what a scaffold carries.
+ */
+const RENDERED_OVERRIDES =
+  'overrides:\n' +
+  DEPENDENCY_OVERRIDES.map(
+    (entry) =>
+      `  # ${entry.reason}\n  # RETIRE: ${entry.expiry}\n  '${entry.selector}': ${entry.floor}\n`,
+  ).join('');
+
 describe('useLocalDeps — writes to pnpm-workspace.yaml (gco-devkit#483)', () => {
   it('adds an overrides block and leaves package.json byte-identical', async () => {
     const consumerRoot = await createConsumerProject();
@@ -152,6 +167,22 @@ describe('useLocalDeps — writes to pnpm-workspace.yaml (gco-devkit#483)', () =
     const overrides = await readWorkspaceOverrides(consumerRoot);
     expect(overrides['esbuild']).toBe('>=0.25.0');
     expect(Object.keys(overrides)).toHaveLength(4);
+  });
+
+  it('keeps the rendered template override, its comments and its quoting, ahead of the links', async () => {
+    const consumerRoot = await createConsumerProject({
+      workspace: `${COMMENTED_WORKSPACE}\n${RENDERED_OVERRIDES}`,
+    });
+    const devkitRoot = await createFixtureDevkit();
+
+    await useLocalDeps({ consumerRoot, devkitRoot });
+
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(
+      `${COMMENTED_WORKSPACE}\n${RENDERED_OVERRIDES}` +
+        `  "@galanov-and-co/config-typescript": link:${relativeTo(consumerRoot, devkitRoot, 'configs/typescript')}\n` +
+        `  "@galanov-and-co/create-gco-app": link:${relativeTo(consumerRoot, devkitRoot, 'tools/create-gco-app')}\n` +
+        `  "@galanov-and-co/workers-logging": link:${relativeTo(consumerRoot, devkitRoot, 'packages/workers-logging')}\n`,
+    );
   });
 
   it('creates pnpm-workspace.yaml when the consumer has none', async () => {
@@ -339,6 +370,22 @@ describe('usePublishedDeps — cleans both locations (gco-devkit#483)', () => {
     expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toContain(
       '# Pinned once, consumed everywhere',
     );
+  });
+
+  it('restores the rendered template override byte for byte after a local-deps round trip', async () => {
+    const seeded = `${COMMENTED_WORKSPACE}\n${RENDERED_OVERRIDES}`;
+    const consumerRoot = await createConsumerProject({ workspace: seeded });
+    const devkitRoot = await createFixtureDevkit();
+
+    await useLocalDeps({ consumerRoot, devkitRoot });
+    const result = await usePublishedDeps({ consumerRoot });
+
+    expect(result.removed).toEqual([
+      '@galanov-and-co/config-typescript',
+      '@galanov-and-co/create-gco-app',
+      '@galanov-and-co/workers-logging',
+    ]);
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(seeded);
   });
 
   it('drops the overrides key entirely once it empties', async () => {
