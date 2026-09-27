@@ -448,7 +448,17 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
     expect((JSON.parse(outputs) as Record<string, string>)['releases_created']).toBe('true');
     for (const [jq, jqEnv] of jqVariants()) {
-      for (const value of ['[""]', '["",""]', '[]', '', ' \n', 'null', 'not json']) {
+      for (const value of [
+        '[""]',
+        '["",""]',
+        '[]',
+        '',
+        ' \n',
+        'null',
+        'not json',
+        '[] ["tools/create-gco-app"]',
+        '["tools/create-gco-app"] []',
+      ]) {
         const label = `${jq} ${JSON.stringify(value)}`;
         const r = runStepScript(classifyScript, { ...jqEnv, PATHS_RELEASED: value, RELEASE_OUTPUTS: outputs }, fx.root);
         expect(r.exitCode, `${label}: ${r.stdout}`).toBe(1);
@@ -462,7 +472,7 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
 
   it('REFUSES when release-please’s outputs never reached classify as a JSON object', () => {
     for (const [jq, jqEnv] of jqVariants()) {
-      for (const value of ['', ' \n', 'null', '[]', 'not json']) {
+      for (const value of ['', ' \n', 'null', '[]', 'not json', '{} {}', '[] {}']) {
         const label = `${jq} ${JSON.stringify(value)}`;
         const r = runStepScript(
           classifyScript,
@@ -629,6 +639,29 @@ describe('calibration — each row above goes red on the mutation it exists to c
     expect(paths.outputs).toEqual({ npm: '[]', docker: '[]' });
 
     const object = runStepScript(exitStatus, { ...jq16Env, PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: '' }, fx.root);
+    expect(annotations(object)).not.toContain(
+      "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything",
+    );
+  });
+
+  it('a verdict read from the first document only reddens the multi-document refusal rows', () => {
+    const firstOnly = classifyScript.replace(/ 2>\/dev\/null\) \|\| v=$/gm, ' 2>/dev/null | head -n1) || v=');
+    expect(firstOnly.match(/\| head -n1\) \|\| v=$/gm)).toHaveLength(2);
+    const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
+
+    const paths = runStepScript(
+      firstOnly,
+      { PATHS_RELEASED: '["tools/create-gco-app"] []', RELEASE_OUTPUTS: outputs },
+      fx.root,
+    );
+    expect(paths.exitCode).toBe(0);
+    expect(paths.outputs['npm']).toBe(`[{"path":"tools/create-gco-app","ref":"${fx.c2}"}]`);
+
+    const object = runStepScript(
+      firstOnly,
+      { PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: '{} {}' },
+      fx.root,
+    );
     expect(annotations(object)).not.toContain(
       "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything",
     );

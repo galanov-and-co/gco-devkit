@@ -131,8 +131,10 @@ jobs:
       # release commit is missing, malformed or not in the clone refuses the whole run:
       # no output is written, so no publish job runs for any path.
       # Each input guard compares jq's printed verdict, never `jq -e`'s exit status: jq 1.6
-      # (Ubuntu 22.04, the runners') exits 0 under -e on blank input, so an empty output
-      # would pass (gco-devkit#600). Blank input prints no verdict, and no verdict refuses.
+      # (Ubuntu 22.04, where this test ran in CI) exits 0 under -e on blank input, so the
+      # guard must not depend on which jq the runner has (gco-devkit#600). Blank input
+      # prints no verdict, and more than one document prints more than one: only a
+      # single `ok` passes.
       - name: Sort each released path into npm / docker, at its release commit
         id: sort
         env:
