@@ -15,9 +15,13 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./react-native": {
+      "types": "./dist/react-native/index.d.ts",
+      "default": "./dist/react-native/index.js"
+    },
     "./polyfill/react-native": {
-      "types": "./dist/polyfill/react-native.d.ts",
-      "default": "./dist/polyfill/react-native.js"
+      "types": "./dist/react-native/index.d.ts",
+      "default": "./dist/react-native/index.js"
     }
   },
   "files": [

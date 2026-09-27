@@ -1,12 +1,14 @@
 /**
- * `Intl` polyfill wiring for React Native.
+ * The `./react-native` entry point: `Intl` polyfill wiring for React Native.
+ * `./polyfill/react-native` is an alias of this entry and resolves to this same
+ * module, so importing both installs the polyfills once.
  *
  * Import this module for its side effects, **before any other application
  * module**, at the very top of the app entry — then the locale data for every
  * locale the project declares, then the capability assertion:
  *
  * ```ts
- * import '@galanov-and-co/i18n/polyfill/react-native';
+ * import '@galanov-and-co/i18n/react-native';
  *
  * import '@formatjs/intl-pluralrules/locale-data/en.js';
  * import '@formatjs/intl-numberformat/locale-data/en.js';
