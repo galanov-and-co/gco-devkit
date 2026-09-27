@@ -130,17 +130,25 @@ jobs:
       # by the files AT ITS RELEASE COMMIT, never in this working tree. Any path whose
       # release commit is missing, malformed or not in the clone refuses the whole run:
       # no output is written, so no publish job runs for any path.
+      # Each input guard compares jq's printed verdict, never `jq -e`'s exit status: jq 1.6
+      # (Ubuntu 22.04, the runners') exits 0 under -e on blank input, so an empty output
+      # would pass (gco-devkit#600). Blank input prints no verdict, and no verdict refuses.
       - name: Sort each released path into npm / docker, at its release commit
         id: sort
         env:
           PATHS_RELEASED: ${{ needs.release-please.outputs.paths_released }}
           RELEASE_OUTPUTS: ${{ needs.release-please.outputs.release_outputs }}
         run: |
-          if ! jq -e 'type == "object"' <<<"$RELEASE_OUTPUTS" >/dev/null 2>&1; then
+          v=$(jq -r 'if type == "object" then "ok" else "no" end' <<<"$RELEASE_OUTPUTS" 2>/dev/null) || v=
+          if [ "$v" != ok ]; then
             echo "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything"
             exit 1
           fi
-          jq -e 'type=="array" and length>0 and all(.[]; type=="string" and length>0)' <<<"$PATHS_RELEASED" >/dev/null || { echo "::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing"; exit 1; }
+          v=$(jq -r 'if type == "array" and length > 0 and all(.[]; type == "string" and length > 0) then "ok" else "no" end' <<<"$PATHS_RELEASED" 2>/dev/null) || v=
+          if [ "$v" != ok ]; then
+            echo "::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing"
+            exit 1
+          fi
           npm='[]'
           docker='[]'
           refused=0

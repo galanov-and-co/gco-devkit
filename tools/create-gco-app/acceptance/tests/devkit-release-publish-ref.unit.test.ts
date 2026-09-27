@@ -179,6 +179,37 @@ function runStepScript(script: string, env: Record<string, string>, cwd: string)
   return { exitCode, outputs, stdout };
 }
 
+/**
+ * PATH that puts a `jq` behaving as jq 1.6 does first: under `-e`, blank input prints nothing
+ * and exits 0, where jq 1.7 exits 4. jq 1.6 is what Ubuntu 22.04 ships and what the CI runners
+ * ran when a `jq -e` guard let `''` through (gco-devkit#600, review cycle 3). Every other call,
+ * and every `-e` call with input, goes to the real jq.
+ */
+function makeJq16Shim(): Record<string, string> {
+  const real = execFileSync('bash', ['-c', 'command -v jq'], { encoding: 'utf-8' }).trim();
+  if (!path.isAbsolute(real)) throw new Error(`no jq on PATH (command -v jq printed ${JSON.stringify(real)})`);
+  const dir = path.join(workdir, 'jq16-shim');
+  mkdirSync(dir);
+  writeFileSync(
+    path.join(dir, 'jq'),
+    [
+      '#!/usr/bin/env bash',
+      'for a in "$@"; do',
+      '  if [ "$a" = -e ]; then',
+      '    in=$(cat)',
+      '    [ -z "${in//[[:space:]]/}" ] && exit 0',
+      `    printf '%s\\n' "$in" | ${JSON.stringify(real)} "$@"`,
+      '    exit $?',
+      '  fi',
+      'done',
+      `exec ${JSON.stringify(real)} "$@"`,
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  return { PATH: `${dir}${path.delimiter}${process.env['PATH'] ?? ''}` };
+}
+
 /** Workflow-command lines (`::error::`, `::warning::`) a step printed, in order. */
 function annotations(r: StepResult): string[] {
   return r.stdout.split('\n').filter((l) => l.startsWith('::'));
@@ -293,6 +324,12 @@ let releaseText = '';
 let release: Workflow;
 let classifyScript = '';
 let fx: Fixture;
+let jq16Env: Record<string, string> = {};
+/** Each refusal row runs under both: the host's jq and one that fails open on blank input. */
+const jqVariants = (): [string, Record<string, string>][] => [
+  ['host jq', {}],
+  ['jq-1.6 shim', jq16Env],
+];
 
 beforeAll(() => {
   workdir = mkdtempSync(path.join(tmpdir(), 'gco-release-publish-ref-'));
@@ -300,6 +337,7 @@ beforeAll(() => {
   release = parseWorkflow(releaseText, RELEASE);
   classifyScript = stepScript(release, RELEASE, 'classify', 'sort');
   fx = makeFixture();
+  jq16Env = makeJq16Shim();
 });
 
 afterAll(() => {
@@ -409,28 +447,34 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     // unreadable path list here is a lost release, never "nothing to publish".
     const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
     expect((JSON.parse(outputs) as Record<string, string>)['releases_created']).toBe('true');
-    for (const value of ['[""]', '["",""]', '[]', '', 'null', 'not json']) {
-      const r = runStepScript(classifyScript, { PATHS_RELEASED: value, RELEASE_OUTPUTS: outputs }, fx.root);
-      expect(r.exitCode, `${JSON.stringify(value)}: ${r.stdout}`).toBe(1);
-      expect(r.outputs).toEqual({});
-      expect(annotations(r)).toEqual([
-        '::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing',
-      ]);
+    for (const [jq, jqEnv] of jqVariants()) {
+      for (const value of ['[""]', '["",""]', '[]', '', ' \n', 'null', 'not json']) {
+        const label = `${jq} ${JSON.stringify(value)}`;
+        const r = runStepScript(classifyScript, { ...jqEnv, PATHS_RELEASED: value, RELEASE_OUTPUTS: outputs }, fx.root);
+        expect(r.exitCode, `${label}: ${r.stdout}`).toBe(1);
+        expect(r.outputs, label).toEqual({});
+        expect(annotations(r), label).toEqual([
+          '::error::releases_created is true but paths_released is not a non-empty array of non-empty paths — refusing',
+        ]);
+      }
     }
   });
 
   it('REFUSES when release-please’s outputs never reached classify as a JSON object', () => {
-    for (const value of ['', 'null', '[]', 'not json']) {
-      const r = runStepScript(
-        classifyScript,
-        { PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: value },
-        fx.root,
-      );
-      expect(r.exitCode, `${JSON.stringify(value)}: ${r.stdout}`).toBe(1);
-      expect(r.outputs).toEqual({});
-      expect(annotations(r)).toEqual([
-        "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything",
-      ]);
+    for (const [jq, jqEnv] of jqVariants()) {
+      for (const value of ['', ' \n', 'null', '[]', 'not json']) {
+        const label = `${jq} ${JSON.stringify(value)}`;
+        const r = runStepScript(
+          classifyScript,
+          { ...jqEnv, PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: value },
+          fx.root,
+        );
+        expect(r.exitCode, `${label}: ${r.stdout}`).toBe(1);
+        expect(r.outputs, label).toEqual({});
+        expect(annotations(r), label).toEqual([
+          "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything",
+        ]);
+      }
     }
   });
 });
@@ -546,6 +590,48 @@ describe('calibration — each row above goes red on the mutation it exists to c
   it('devkit-release.yml: deleting the release-please `if:` reddens the main-guard row', () => {
     const mutated = parseWorkflow(dropLine(releaseText, "if: ${{ github.ref == 'refs/heads/main' }}"), RELEASE);
     expect(job(mutated, RELEASE, 'release-please').if).not.toBe("${{ github.ref == 'refs/heads/main' }}");
+  });
+
+  it('the jq-1.6 shim fails open exactly where the runner’s jq did, and passes everything else through', () => {
+    const run = (input: string, expr: string, flag: string): number => {
+      try {
+        execFileSync('bash', ['-c', `jq ${flag} '${expr}' <<<"$IN" >/dev/null 2>&1`], {
+          env: { ...process.env, ...jq16Env, IN: input },
+          stdio: 'ignore',
+        });
+        return 0;
+      } catch (error) {
+        return (error as { status: number }).status;
+      }
+    };
+    // The fail-open the shim exists to model: blank input under -e is a pass.
+    expect(run('', 'type == "object"', '-e')).toBe(0);
+    expect(run(' \n', 'type == "object"', '-e')).toBe(0);
+    // Input still reaches the real jq, so a wrong type is still a failure under -e.
+    expect(run('[]', 'type == "object"', '-e')).toBe(1);
+    expect(run('{}', 'type == "object"', '-e')).toBe(0);
+    // Without -e the shim is transparent: an unparseable input still errors.
+    expect(run('not json', '.', '-r')).not.toBe(0);
+  });
+
+  it('guarding on `jq -e`’s exit status instead of its printed verdict reddens the jq-1.6 refusal rows', () => {
+    // The e9b24e1 guards, which CI's jq let `''` through.
+    const verdicts = [...classifyScript.matchAll(/^v=\$\(jq -r '(.*?)' <<<"\$(\w+)" 2>\/dev\/null\) \|\| v=$/gm)];
+    expect(verdicts.map((m) => m[2])).toEqual(['RELEASE_OUTPUTS', 'PATHS_RELEASED']);
+    const exitStatus = classifyScript
+      .replace(/^v=\$\(jq -r 'if (.*?) then "ok" else "no" end' <<<"\$(\w+)" 2>\/dev\/null\) \|\| v=\nif \[ "\$v" != ok \]; then$/gm,
+        'if ! jq -e \'$1\' <<<"$$$2" >/dev/null 2>&1; then');
+    expect(exitStatus).not.toContain('v=$(jq');
+
+    const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
+    const paths = runStepScript(exitStatus, { ...jq16Env, PATHS_RELEASED: '', RELEASE_OUTPUTS: outputs }, fx.root);
+    expect(paths.exitCode).toBe(0);
+    expect(paths.outputs).toEqual({ npm: '[]', docker: '[]' });
+
+    const object = runStepScript(exitStatus, { ...jq16Env, PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: '' }, fx.root);
+    expect(annotations(object)).not.toContain(
+      "::error::release-please's outputs did not reach classify as a JSON object — refusing to publish anything",
+    );
   });
 
   it('classify reading the WORKING TREE instead of the release commit reddens the absent-at-HEAD rows', () => {
