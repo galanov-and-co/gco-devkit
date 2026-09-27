@@ -16,7 +16,7 @@
  * handlers and would turn this fast PR gate into an acceptance run.
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -88,6 +88,21 @@ function insertAfter(text: string, anchor: string, line: string): string {
   return lines.join('\n');
 }
 
+/** The message a promise rejects with, or `undefined` when it resolves. */
+async function rejectionMessage(promise: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promise;
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+const wf = (text: string): ContinueOnErrorScan =>
+  continueOnErrorScan('w.yml', 'workflow', parseYamlDocument(text));
+const act = (text: string): ContinueOnErrorScan =>
+  continueOnErrorScan('a/action.yml', 'action', parseYamlDocument(text));
+
 function declaredIn(
   relPath: string,
   kind: 'workflow' | 'action',
@@ -149,11 +164,6 @@ describe('devkit .github — continue-on-error only at the declared locations', 
   });
 
   it('T4: the scan reads each shape and value as the contract says', () => {
-    const wf = (text: string): ContinueOnErrorScan =>
-      continueOnErrorScan('w.yml', 'workflow', parseYamlDocument(text));
-    const act = (text: string): ContinueOnErrorScan =>
-      continueOnErrorScan('a/action.yml', 'action', parseYamlDocument(text));
-
     // Key absent.
     expect(wf('jobs:\n  j:\n    steps:\n      - id: s\n        run: x\n')).toEqual({
       locations: ['w.yml#j', 'w.yml#j#s'],
@@ -210,6 +220,39 @@ describe('devkit .github — continue-on-error only at the declared locations', 
     }
   });
 
+  it('T4b: `runs.using` is read ignoring case, as the runner reads it', () => {
+    expect(
+      act("runs:\n  using: Composite\n  steps:\n    - name: S\n      shell: bash\n      run: 'true'\n      continue-on-error: true\n"),
+    ).toEqual({ locations: ['a/action.yml#S'], declared: ['a/action.yml#S'], problems: [] });
+  });
+
+  it('T4c: an unknown `runs.using`, or no `runs` mapping, is a problem', () => {
+    for (const text of ['runs:\n  using: node99\n  main: index.js\n', 'name: no runs\n']) {
+      expect(act(text)).toEqual({
+        locations: [],
+        declared: [],
+        problems: ['a/action.yml: unknown runs.using'],
+      });
+    }
+  });
+
+  it('T4d: two steps sharing a location inside one job or one action is a problem', () => {
+    expect(
+      wf('jobs:\n  j:\n    steps:\n      - name: S\n        run: a\n      - name: S\n        run: b\n  k:\n    steps:\n      - name: S\n        run: c\n'),
+    ).toEqual({
+      locations: ['w.yml#j', 'w.yml#j#S', 'w.yml#j#S', 'w.yml#k', 'w.yml#k#S'],
+      declared: [],
+      problems: ['w.yml#j#S: more than one step has this location'],
+    });
+    expect(
+      act("runs:\n  using: composite\n  steps:\n    - id: s\n      run: a\n    - id: s\n      run: b\n"),
+    ).toEqual({
+      locations: ['a/action.yml#s', 'a/action.yml#s'],
+      declared: [],
+      problems: ['a/action.yml#s: more than one step has this location'],
+    });
+  });
+
   describe('T5: file discovery', () => {
     let root: string;
 
@@ -219,6 +262,7 @@ describe('devkit .github — continue-on-error only at the declared locations', 
         '.github/workflows/a.yml',
         '.github/workflows/b.yaml',
         '.github/workflows/c.txt',
+        '.github/workflows/sub/d.yml',
         '.github/actions/x/action.yml',
         '.github/actions/y/action.yaml',
         '.github/actions/z/nested/action.yml',
@@ -247,6 +291,26 @@ describe('devkit .github — continue-on-error only at the declared locations', 
         'tools/create-gco-app/templates/.github/dependabot.yml',
         'tools/create-gco-app/templates/.github/workflows/w.yml.eta',
       ]);
+    });
+
+    it('refuses a symbolic link instead of skipping it', async () => {
+      const linked = await mkdtemp(path.join(tmpdir(), 'gco-coe-symlink-'));
+      try {
+        await mkdir(path.join(linked, '.github/workflows'), { recursive: true });
+        await mkdir(path.join(linked, '.github/actions/real'), { recursive: true });
+        await writeFile(path.join(linked, '.github/workflows/a.yml'), '');
+        await writeFile(path.join(linked, '.github/actions/real/action.yml'), '');
+        await symlink('a.yml', path.join(linked, '.github/workflows/link.yml'));
+        await symlink('real', path.join(linked, '.github/actions/linked'));
+        expect(await rejectionMessage(workflowFiles(linked))).toBe(
+          '.github/workflows/link.yml: not a regular file or directory',
+        );
+        expect(await rejectionMessage(compositeActionFiles(linked))).toBe(
+          '.github/actions/linked: not a regular file or directory',
+        );
+      } finally {
+        await rm(linked, { recursive: true, force: true });
+      }
     });
   });
 

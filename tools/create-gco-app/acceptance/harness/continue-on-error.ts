@@ -29,7 +29,15 @@ export interface ContinueOnErrorScan {
 
 const KEY = 'continue-on-error';
 
-/** Every file under `dir` (absolute), relative to `root`, skipping `node_modules`. */
+/** Every `runs.using` the runner accepts, lower-cased: it compares them ignoring case. */
+const KNOWN_USING = new Set(['composite', 'docker', 'node12', 'node16', 'node20', 'node24']);
+
+/**
+ * Every file under `dir` (absolute), relative to `root`, skipping `node_modules`
+ * directories. Anything that is neither a regular file nor a directory, a symbolic
+ * link included, throws naming its path: the scan does not follow links, and a
+ * skipped entry would be an unscanned one.
+ */
 async function walk(root: string, dir: string): Promise<string[]> {
   let entries;
   try {
@@ -41,10 +49,13 @@ async function walk(root: string, dir: string): Promise<string[]> {
   const files: string[] = [];
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
+    const rel = path.relative(root, full).split(path.sep).join('/');
     if (entry.isDirectory()) {
       if (entry.name !== 'node_modules') files.push(...(await walk(root, full)));
     } else if (entry.isFile()) {
-      files.push(path.relative(root, full).split(path.sep).join('/'));
+      files.push(rel);
+    } else {
+      throw new Error(`${rel}: not a regular file or directory`);
     }
   }
   return files;
@@ -84,12 +95,20 @@ function stepKey(step: Record<string, unknown>, index: number): string {
   return `[${index}]`;
 }
 
+/** The steps of one job or one composite action; a repeated location is a problem. */
 function scanSteps(prefix: string, steps: unknown[], out: ContinueOnErrorScan): void {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
   steps.forEach((raw, index) => {
     const step = asRecord(raw) ?? {};
     const location = `${prefix}#${stepKey(step, index)}`;
     out.locations.push(location);
     if (KEY in step) out.declared.push(location);
+    if (seen.has(location) && !repeated.has(location)) {
+      repeated.add(location);
+      out.problems.push(`${location}: more than one step has this location`);
+    }
+    seen.add(location);
   });
 }
 
@@ -117,7 +136,13 @@ export function continueOnErrorScan(
     return out;
   }
   const runs = asRecord(asRecord(doc)?.['runs']);
-  if (runs?.['using'] !== 'composite') return out;
+  const raw = runs?.['using'];
+  const using = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (runs === undefined || !KNOWN_USING.has(using)) {
+    out.problems.push(`${relPath}: unknown runs.using`);
+    return out;
+  }
+  if (using !== 'composite') return out;
   const steps = runs['steps'];
   if (!Array.isArray(steps) || steps.length === 0) {
     out.problems.push(`${relPath}: composite action with no steps`);
