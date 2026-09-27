@@ -307,9 +307,10 @@ afterAll(() => {
 describe('classify — the workflow’s own step, executed at a HEAD that is not the release commit', () => {
   it('the fixture reproduces the run: HEAD is C1, where create-gco-app still reads 4.2.3', () => {
     expect(git(fx.root, 'rev-parse', 'HEAD')).toBe(fx.c1);
-    expect(JSON.parse(readFileSync(path.join(fx.root, 'tools/create-gco-app/package.json'), 'utf-8')).version).toBe(
-      '4.2.3',
-    );
+    const manifest = JSON.parse(
+      readFileSync(path.join(fx.root, 'tools/create-gco-app/package.json'), 'utf-8'),
+    ) as { version: string };
+    expect(manifest.version).toBe('4.2.3');
   });
 
   it('pins each released path to its own release commit (run 36256523381’s two releases)', () => {
@@ -443,7 +444,7 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
   it.each([PUBLISH_NPM, PUBLISH_DOCKER])('%s declares an optional `ref` and checks it out', (rel) => {
     const doc = parseWorkflow(readDevkit(rel), rel);
     expect(callInputs(doc)['ref']).toEqual({
-      description: expect.any(String),
+      description: expect.any(String) as string,
       type: 'string',
       required: false,
       default: '',
@@ -456,8 +457,9 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
     const build = (job(doc, PUBLISH_DOCKER, 'publish').steps ?? []).find((s) =>
       (s.uses ?? '').startsWith('docker/build-push-action@'),
     );
-    const labels = String(build?.with?.['labels'] ?? '').split('\n');
-    expect(labels.filter((l) => l.startsWith('org.opencontainers.image.revision='))).toEqual([
+    const labels = build?.with?.['labels'];
+    expect(typeof labels).toBe('string');
+    expect((labels as string).split('\n').filter((l) => l.startsWith('org.opencontainers.image.revision='))).toEqual([
       'org.opencontainers.image.revision=${{ inputs.ref || github.sha }}',
     ]);
   });
@@ -465,7 +467,7 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
   it('devkit-publish-manual passes an optional `ref` through to the npm reusable', () => {
     const doc = parseWorkflow(readDevkit(PUBLISH_MANUAL), PUBLISH_MANUAL);
     expect(dispatchInputs(doc)['ref']).toEqual({
-      description: expect.any(String),
+      description: expect.any(String) as string,
       type: 'string',
       required: false,
       default: '',
