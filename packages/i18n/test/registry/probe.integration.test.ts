@@ -27,6 +27,9 @@ const nodeJudged = judge(node.raw, codes, cldr, node.raw);
 /** Codes whose data for `set` Node prints as CLDR's own, non-root data. */
 const ownInNode = (set: 'date' | 'number' | 'list'): string[] => codes.filter((c) => nodeJudged[c]?.[set].verdict === 'own');
 
+/** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
+const PROBE_TIMEOUT_MS = 60_000;
+
 describe('a fake engine claiming every language', () => {
   it('is never judged usable where it prints the root date pattern for a language with its own dates', () => {
     const fake = runFake('root', codes, inputs);
@@ -35,7 +38,7 @@ describe('a fake engine claiming every language', () => {
     const own = ownInNode('date');
     expect(own.length).toBeGreaterThan(100);
     for (const code of own) expect(judged[code]?.date.verdict, code).toBe('rootFallback');
-  });
+  }, PROBE_TIMEOUT_MS);
 
   it('is never judged usable where it prints English for a language with its own data', () => {
     const fake = runFake('english', codes, inputs);
@@ -49,7 +52,7 @@ describe('a fake engine claiming every language', () => {
         expect(verdict !== undefined && USABLE.has(verdict), `${code}.${set} judged ${String(verdict)}`).toBe(false);
       }
     }
-  });
+  }, PROBE_TIMEOUT_MS);
 });
 
 describe('the digits an engine prints', () => {

@@ -53,6 +53,9 @@ const NO_LOCALE = [
  */
 const ROOT_MONTHS = ['ny', 'ss', 've', 'ab', 'co', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'nv', 'skr', 'mni-Mtei'];
 
+/** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
+const PROBE_TIMEOUT_MS = 60_000;
+
 describe('the generated modules', () => {
   it('are what registry/languages.yaml generates (registry:check)', () => {
     const modules = generate(yamlText, readCldrCore());
@@ -61,12 +64,12 @@ describe('the generated modules', () => {
         modules.get(file),
       );
     }
-  });
+  }, PROBE_TIMEOUT_MS);
 
   it('carry the browser allowlist generated from the probe rows, Tier 0 only (decisions.md PD-44)', () => {
     expect(BROWSER_ALLOWLIST).toEqual(browserAllowlist(readRegistrySource(yamlText)));
     expect(Object.keys(BROWSER_ALLOWLIST)).toEqual(LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code));
-  });
+  }, PROBE_TIMEOUT_MS);
 
   it('never list a pseudo-locale among the languages', () => {
     const codes = new Set(LANGUAGES.map((language) => language.code));
@@ -115,7 +118,7 @@ describe('capabilities', () => {
       });
     }
     expect(moved).toEqual([]);
-  });
+  }, PROBE_TIMEOUT_MS);
 });
 
 describe('cldr and plurals', () => {
