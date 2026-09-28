@@ -23,6 +23,8 @@
  *   declared `kk-CN` (likely `kk-Arab-CN`), the same spelling on both sides.
  * - Step 2 takes only chain entries in another language: `ku-Arab` is `kmr-Arab`, and its chain cuts to `kmr`,
  *   which step 1 refused for its script.
+ * - A parentLocales entry is looked up as a locale: CLDR keys most entries without the script (`pt-AO`), so a
+ *   chain entry `pt-Latn-AO` finds CLDR's `pt-AO`.
  *
  * So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a bare `mni` takes
  * `mni-Mtei` (the registry holds Meitei in that one script), `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes
@@ -30,7 +32,9 @@
  * `en-IN`.
  *
  * Maximizing uses the generated likely-subtags table, never `Intl.Locale.prototype.maximize`, which Hermes
- * lacks without a polyfill: one table, so every runtime matches alike.
+ * lacks without a polyfill: one table, so every runtime matches alike. Where the registry reverses a CLDR alias,
+ * the table carries CLDR's entries under the registry's code (CLDR's `ku` = `ku-Latn-TR` as `kmr` =
+ * `kmr-Latn-TR`), so `kmr` is maximized like any other language.
  *
  * Pseudo-locales (`en-XA`, `ar-XB`) match only their exact tag, in pass 1, and only when `mode` is not
  * `production`; in production a declared pseudo-locale is dropped before matching and a request for one is

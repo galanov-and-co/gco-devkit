@@ -99,6 +99,20 @@ export function browserAllowlist(source: RegistrySource): Record<string, DataSet
  */
 export const MACROLANGUAGE_CHOICES: Readonly<Record<string, string>> = { no: 'nb' };
 
+const bare = (tag: string): boolean => /^[a-z]{2,3}$/.test(tag);
+
+/**
+ * The aliases the registry reverses, as [CLDR's alias target, registry language] pairs: CLDR records an alias
+ * from a registry language to a bare language the registry does not hold (CLDR 48: `kmr` → `ku`, `bcl` → `bik`,
+ * `diq` → `zza`, `chm` → `mhr`), and the registry serves the tag devices send (`ku`) as its own (`kmr`).
+ */
+function reversedAliases(source: RegistrySource, core: CldrCore): (readonly [string, string])[] {
+  const languages = new Set(source.languages.map((l) => languageOf(l.code)));
+  return Object.entries(core.languageAliases)
+    .filter(([from, to]) => bare(from) && languages.has(from) && bare(to) && !languages.has(to))
+    .map(([from, to]) => [to, from] as const);
+}
+
 /**
  * The alias table the matcher canonicalizes with:
  * - CLDR's languageAlias entries that lead to a registry language, minus any whose key is itself a registry
@@ -117,12 +131,10 @@ export function registryAliases(source: RegistrySource, core: CldrCore): Record<
     if (held !== undefined && held !== to) throw new Error(`alias ${from}: ${held} and ${to} (${why})`);
     aliases.set(from, to);
   };
-  const bare = (tag: string): boolean => /^[a-z]{2,3}$/.test(tag);
   for (const [from, to] of Object.entries(core.languageAliases)) {
-    if (!bare(from)) continue;
-    if (!languages.has(from) && languages.has(languageOf(to))) add(from, to, 'CLDR');
-    if (languages.has(from) && bare(to) && !languages.has(to)) add(to, from, `the reverse of CLDR's ${from} → ${to}`);
+    if (bare(from) && !languages.has(from) && languages.has(languageOf(to))) add(from, to, 'CLDR');
   }
+  for (const [from, to] of reversedAliases(source, core)) add(from, to, `the reverse of CLDR's ${to} → ${from}`);
   for (const [from, to] of Object.entries(MACROLANGUAGE_CHOICES)) {
     if (languages.has(from) || !languages.has(to)) throw new Error(`MACROLANGUAGE_CHOICES ${from} → ${to} no longer fits the registry`);
     add(from, to, 'MACROLANGUAGE_CHOICES');
@@ -130,15 +142,27 @@ export function registryAliases(source: RegistrySource, core: CldrCore): Record<
   return Object.fromEntries([...aliases].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-/** CLDR's likely subtags whose language is a registry language's, keyed and valued as BCP 47 tags. */
+/**
+ * CLDR's likely subtags whose language is a registry language's, keyed and valued as BCP 47 tags. CLDR files a
+ * reversed alias's likely subtags under its own spelling (`ku` = `ku-Latn-TR`, and nothing under `kmr`), so
+ * those entries are kept rewritten into the registry language (`kmr` = `kmr-Latn-TR`, `kmr-Arab` =
+ * `kmr-Arab-IQ`). A rewritten entry meeting one CLDR files under the registry language is refused.
+ */
 export function registryLikelySubtags(source: RegistrySource, core: CldrCore): Record<string, string> {
   const languages = new Set(source.languages.map((l) => languageOf(l.code)));
   for (const pseudo of source.pseudo) languages.add(languageOf(pseudo.code));
-  return Object.fromEntries(
-    Object.entries(core.likelySubtags)
-      .filter(([from]) => languages.has(languageOf(from)))
-      .sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
+  const likely = new Map(Object.entries(core.likelySubtags).filter(([from]) => languages.has(languageOf(from))));
+  const respell = (tag: string, to: string): string => [to, ...tag.split('-').slice(1)].join('-');
+  for (const [from, to] of reversedAliases(source, core)) {
+    for (const [key, value] of Object.entries(core.likelySubtags)) {
+      if (languageOf(key) !== from) continue;
+      const [k, v] = [respell(key, to), respell(value, to)];
+      const held = likely.get(k);
+      if (held !== undefined && held !== v) throw new Error(`likely ${k}: ${held} and ${v} (CLDR's ${key})`);
+      likely.set(k, v);
+    }
+  }
+  return Object.fromEntries([...likely].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**

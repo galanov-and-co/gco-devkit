@@ -1,9 +1,9 @@
-/** The generator's alias and parent-locale tables, against fixtures CLDR 48 does not contain. */
+/** The generator's alias, likely-subtag and parent-locale tables, against CLDR 48 and fixtures it does not contain. */
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { REGISTRY_YAML, readCldrCore, registryAliases, registryParentLocales } from '../../scripts/registry-build.ts';
+import { REGISTRY_YAML, readCldrCore, registryAliases, registryLikelySubtags, registryParentLocales } from '../../scripts/registry-build.ts';
 import type { CldrCore } from '../../scripts/registry-build.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
 
@@ -26,6 +26,28 @@ describe('registryAliases refuses two entries for one key', () => {
 
   it('accepts the same entry twice', () => {
     expect(registryAliases(source, withAliases({ no: 'nb' }))['no']).toBe('nb');
+  });
+});
+
+describe('registryLikelySubtags', () => {
+  const likely = registryLikelySubtags(source, core);
+
+  it('gives every registry language a likely locale', () => {
+    const languages = [...new Set(source.languages.map((l) => l.code.split('-')[0] ?? l.code))];
+    expect(languages.filter((language) => likely[language] === undefined)).toEqual([]);
+  });
+
+  it("keeps what CLDR files under a reversed alias's source, in the registry language", () => {
+    // CLDR 48 has kmr → ku, and keys Kurmanji's likely subtags as ku; the registry reverses the alias.
+    expect(core.likelySubtags['kmr']).toBeUndefined();
+    expect([likely['kmr'], likely['kmr-Arab'], likely['kmr-IQ']]).toEqual(['kmr-Latn-TR', 'kmr-Arab-IQ', 'kmr-Arab-IQ']);
+    expect([likely['bcl'], likely['diq'], likely['mhr']]).toEqual(['bcl-Latn-PH', 'diq-Latn-TR', 'mhr-Cyrl-RU']);
+    expect(likely['ku']).toBeUndefined();
+  });
+
+  it('refuses a rewritten entry that meets one CLDR files under the registry language', () => {
+    const clash = { ...core, likelySubtags: { ...core.likelySubtags, kmr: 'kmr-Latn-AM' } };
+    expect(() => registryLikelySubtags(source, clash)).toThrow(/likely kmr: kmr-Latn-AM and kmr-Latn-TR/);
   });
 });
 

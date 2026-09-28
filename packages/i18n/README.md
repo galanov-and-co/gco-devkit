@@ -212,10 +212,18 @@ every runtime.
    declared-order ties. This fixes M3: a stated preference always beats an inferred parent.
 3. **Default:** `en`.
 
-The code goes beyond that wording in two places. Step 1's registry script is given in step 0 to every
-script-less tag, declared and chain entries too, not to requests alone: otherwise a request for `kk-CN` (read as
-`kk-Cyrl-CN`) would miss a declared `kk-CN` (likely `kk-Arab-CN`). Step 2 takes only chain entries in another
-language, so `ku-Arab` (`kmr-Arab`) does not cut to `kmr`, which step 1 refused for its script.
+The code goes beyond that wording in three places:
+
+- Step 1's registry script is given in step 0 to every script-less tag, declared and chain entries too, not to
+  requests alone: otherwise a request for `kk-CN` (read as `kk-Cyrl-CN`) would miss a declared `kk-CN` (likely
+  `kk-Arab-CN`).
+- Step 2 takes only chain entries in another language, so `ku-Arab` (`kmr-Arab`) does not cut to `kmr`, which
+  step 1 refused for its script.
+- A parentLocales entry is looked up as a locale: a chain entry `pt-Latn-AO` finds CLDR's `pt-AO`.
+
+Step 0 maximizes with the generated likely-subtags table. Where the registry reverses a CLDR alias, the table
+carries CLDR's entries under the registry's code: CLDR's `ku` = `ku-Latn-TR` becomes `kmr` = `kmr-Latn-TR`, so
+`kmr` against `['kmr-DE', 'kmr-TR']` takes `kmr-TR`.
 
 So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a device's bare `mni` takes
 `mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and

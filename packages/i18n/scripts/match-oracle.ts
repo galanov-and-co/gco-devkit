@@ -5,8 +5,9 @@
  *
  * The oracle walks CLDR's parent chain on spellings, as UTS #35 writes it (a `parentLocales` key, else the tag
  * cut), where the matcher looks each step up as a locale; they agree on the whole sweep (results.md "Review
- * cycle 3"). It shares only the tables step 0 names: the registry's aliases (`registryAliases`) and its
- * scripts.
+ * cycle 4"). It shares only the tables step 0 names: the registry's aliases (`registryAliases`) and its
+ * scripts. It reads CLDR's likely subtags and parents under CLDR's own spelling of a language: CLDR files
+ * Kurmanji as `ku` (`ku` = `ku-Latn-TR`), which the registry serves as `kmr`.
  *
  * `node scripts/match-oracle.ts` rewrites the fixture; the differential test reads it and runs the oracle on
  * each sampled row again.
@@ -47,6 +48,7 @@ export interface Oracle {
   answer(requested: readonly string[], declared: readonly string[], registryScript?: boolean): Answer;
   /** The tags the sweep draws from, per single-script registry language whose registry script is its likely one. */
   readonly sweepLanguages: readonly string[];
+  /** CLDR's likely subtags and parents, respelled into the registry's languages (`ku` = `ku-Latn-TR` as `kmr`). */
   readonly likely: Readonly<Record<string, string>>;
   readonly parents: Readonly<Record<string, string>>;
   /** Step 0: aliased, given the registry's one script when it has none, and maximized. */
@@ -59,6 +61,26 @@ export function createOracle(): Oracle {
   const aliases = registryAliases(source, core);
   const likely = core.likelySubtags;
   const parents = core.parentLocales;
+  /** The language CLDR files a registry language's data under: `ku` for `kmr`, where CLDR has no `kmr` key. */
+  const filed = new Map<string, string>();
+  const hasLikely = (lang: string): boolean => Object.keys(likely).some((k) => split(k).lang === lang);
+  for (const [from, to] of Object.entries(aliases)) {
+    if (/^[a-z]{2,3}$/.test(from) && /^[a-z]{2,3}$/.test(to) && !hasLikely(to) && hasLikely(from)) filed.set(to, from);
+  }
+  const respell = (tag: string, lang: string | undefined): string =>
+    lang === undefined ? tag : [lang, ...tag.split('-').slice(1)].join('-');
+  const unfiled = new Map([...filed].map(([registry, cldrLang]) => [cldrLang, registry]));
+  /** A tag in CLDR's spelling, and back. */
+  const cldr = (tag: string): string => respell(tag, filed.get(split(tag).lang));
+  const registry = (tag: string): string => respell(tag, unfiled.get(split(tag).lang));
+  const likelyOf = (tag: string): string | undefined => {
+    const hit = likely[cldr(tag)];
+    return hit === undefined ? undefined : registry(hit);
+  };
+  const parentFiled = (tag: string): string | undefined => {
+    const hit = parents[cldr(tag)];
+    return hit === undefined ? undefined : registry(hit);
+  };
   const scripts = new Map<string, Set<string>>();
   for (const { code, script } of source.languages) {
     const lang = code.split('-')[0] ?? code;
@@ -83,7 +105,7 @@ export function createOracle(): Oracle {
       script !== undefined ? join(lang, script) : undefined,
       lang,
     ]) {
-      const hit = key === undefined ? undefined : likely[key];
+      const hit = key === undefined ? undefined : likelyOf(key);
       if (hit !== undefined) {
         const l = split(hit);
         return join(lang, script ?? l.script, region ?? l.region);
@@ -98,10 +120,10 @@ export function createOracle(): Oracle {
     const { lang, region } = split(start);
     const minimal = region === undefined ? undefined : join(lang, region);
     const parentOf = (tag: string): string | undefined => {
-      const explicit = parents[tag];
+      const explicit = parentFiled(tag);
       if (explicit !== undefined) return explicit === 'und' || explicit === 'root' ? undefined : explicit;
-      if (tag === start && minimal !== undefined && parents[minimal] !== undefined && max(minimal, registryScript) === start) {
-        const p = parents[minimal];
+      if (tag === start && minimal !== undefined && parentFiled(minimal) !== undefined && max(minimal, registryScript) === start) {
+        const p = parentFiled(minimal);
         return p === 'und' || p === 'root' ? undefined : p;
       }
       const cut = tag.lastIndexOf('-');
@@ -142,9 +164,12 @@ export function createOracle(): Oracle {
   };
 
   const sweepLanguages = [...scripts]
-    .filter(([lang, held]) => held.size === 1 && split(likely[lang] ?? lang).script === [...held][0])
+    .filter(([lang, held]) => held.size === 1 && split(likelyOf(lang) ?? lang).script === [...held][0])
     .map(([lang]) => lang);
-  return { answer, sweepLanguages, likely, parents, maximize: (tag) => max(tag, true) };
+  /** CLDR's tables in the registry's spelling, for the sweep's regions and pools. */
+  const view = (table: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(Object.entries(table).map(([k, v]) => [registry(k), registry(v)]));
+  return { answer, sweepLanguages, likely: view(likely), parents: view(parents), maximize: (tag) => max(tag, true) };
 }
 
 export interface Row {
