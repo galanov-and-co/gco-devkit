@@ -39,6 +39,8 @@
     "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
+    "registry:build": "node scripts/registry-build.ts",
+    "registry:check": "node scripts/registry-build.ts --check",
     "registry:probe": "node scripts/registry-probe.ts"
   },
   "peerDependencies": {
