@@ -42,6 +42,7 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
+    "test:engines": "vitest run --config vitest.engines.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
     "registry:build": "node scripts/registry-build.ts",

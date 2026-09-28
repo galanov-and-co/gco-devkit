@@ -1,0 +1,10 @@
+{
+  "name": "@galanov-and-co/i18n-probe-engines",
+  "private": true,
+  "description": "The engine builds the registry's capabilities were probed on. Not a workspace member: CI's registry-engines job and a re-probe install it on their own (packages/i18n/README.md, \"Re-probing the engines\").",
+  "packageManager": "pnpm@11.1.2",
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "workerd": "1.20260920.1"
+  }
+}

@@ -1,10 +1,10 @@
 /**
  * Running `probeIntl` inside each engine.
  *
- * Playwright and workerd are not dependencies of this package: the probe is
- * re-run when an engine build changes, from a directory that installs them,
- * passed in by path (README "Re-probing the engines"). Node, the FormatJS
- * realm and the fakes need nothing beyond this package's devDependencies.
+ * Playwright and workerd are not dependencies of this package: `probe-engines/`
+ * pins them in its own workspace, and its node_modules is passed in by path
+ * (README "Re-probing the engines"). Node, the FormatJS realm and the fakes
+ * need nothing beyond this package's devDependencies.
  *
  * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
@@ -180,17 +180,19 @@ const THROW_GUARD = `(function (I) {
   });
 })(Intl);`;
 
-/** workerd from a binary path, serving one module that runs the probe, at a compatibility date. */
-export async function runWorkerd(bin: string, compatibilityDate: string, codes: readonly string[], inputs: Inputs): Promise<EngineRun> {
+/** workerd's `--version` line, e.g. `workerd 2026-09-20`. */
+export function workerdVersion(bin: string): string {
+  return execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
+}
+
+/**
+ * Serve one ES module in workerd from a binary path, at a compatibility date, and return the body of one
+ * GET: the module's default export must answer `fetch`.
+ */
+export async function fetchFromWorkerd(bin: string, compatibilityDate: string, moduleSource: string): Promise<string> {
   const dir = mkdtempSync(path.join(tmpdir(), 'i18n-probe-workerd-'));
   try {
-    const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
-    const data = JSON.stringify(inputs).replace(/</g, '\\u003c');
-    writeFileSync(
-      path.join(dir, 'worker.js'),
-      `const probeIntl = ${probeSource()};\nconst codes = ${JSON.stringify(codes)};\nconst inputs = ${data};\n` +
-        'export default { async fetch() { return new Response(JSON.stringify(probeIntl(codes, inputs))); } };\n',
-    );
+    writeFileSync(path.join(dir, 'worker.js'), moduleSource);
     const port = 20000 + Math.floor(Math.random() * 20000);
     writeFileSync(
       path.join(dir, 'config.capnp'),
@@ -200,23 +202,34 @@ export async function runWorkerd(bin: string, compatibilityDate: string, codes: 
     );
     const child = spawn(bin, ['serve', path.join(dir, 'config.capnp')], { stdio: 'ignore' });
     try {
-      let body: string | undefined;
-      for (let i = 0; i < 300 && body === undefined; i++) {
+      for (let i = 0; i < 300; i++) {
         await new Promise((r) => setTimeout(r, 100));
         try {
-          body = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+          return await (await fetch(`http://127.0.0.1:${port}/`)).text();
         } catch {
           // not listening yet
         }
       }
-      if (body === undefined) throw new Error('workerd did not answer within 30 s');
-      return { build: `${version} (compatibility date ${compatibilityDate})`, raw: JSON.parse(body) as RawProbe };
+      throw new Error('workerd did not answer within 30 s');
     } finally {
       child.kill();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+}
+
+/** workerd from a binary path, serving one module that runs the probe, at a compatibility date. */
+export async function runWorkerd(bin: string, compatibilityDate: string, codes: readonly string[], inputs: Inputs): Promise<EngineRun> {
+  const version = workerdVersion(bin);
+  const data = JSON.stringify(inputs).replace(/</g, '\\u003c');
+  const body = await fetchFromWorkerd(
+    bin,
+    compatibilityDate,
+    `const probeIntl = ${probeSource()};\nconst codes = ${JSON.stringify(codes)};\nconst inputs = ${data};\n` +
+      'export default { async fetch() { return new Response(JSON.stringify(probeIntl(codes, inputs))); } };\n',
+  );
+  return { build: `${version} (compatibility date ${compatibilityDate})`, raw: JSON.parse(body) as RawProbe };
 }
 
 interface PlaywrightBrowser {

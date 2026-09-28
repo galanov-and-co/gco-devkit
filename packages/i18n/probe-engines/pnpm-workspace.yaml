@@ -1,0 +1,9 @@
+# Its own workspace root, so the engines never enter gco-devkit's lockfile or its install: only the
+# registry-engines CI job and a re-probe install them. Renovate bumps the two pins here; the job then
+# fails until the verdicts are re-probed (packages/i18n/README.md, "Re-probing the engines").
+packages:
+  - "."
+# The same maturity gate as gco-devkit's root pnpm-workspace.yaml (minutes; 7 days).
+minimumReleaseAge: 10080
+allowBuilds:
+  workerd: true

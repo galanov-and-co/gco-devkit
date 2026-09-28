@@ -207,19 +207,25 @@ pseudo-locales are added to every shipped set, never to an indexed or product se
 
 **Re-probing the engines.** `capabilities` is what each engine printed, judged against CLDR by
 `scripts/probe/` (`registry/probe/<engine>.json` holds the verdicts; `registry/probe/cldr.json` the
-CLDR it judged against, so the tests need no cldr-json). When an engine build changes:
+CLDR it judged against, so the tests need no cldr-json). The engine builds are pinned in
+`probe-engines/` (Playwright and workerd), a workspace of its own so gco-devkit's install never
+downloads them. CI's `i18n registry engines` job re-probes workerd, Chromium, WebKit and Gecko and
+fails when one prints other than its committed verdicts; Hermes is re-probed at release. When a pin
+moves or an engine build changes:
 
 ```bash
+pnpm -C probe-engines install --frozen-lockfile
+pnpm -C probe-engines exec playwright install chromium webkit firefox
+E="$PWD/probe-engines/node_modules"
 # cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), unpacked into $CLDR
 node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
-node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd <bin> --compat <date>
-node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright <node_modules>
+node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
+node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 # … webkit, gecko; Hermes through scripts/probe/hermes-host.ts and the probe app
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
 pnpm registry:build
+pnpm test:engines   # the live check CI runs
 ```
-
-Playwright and workerd are not dependencies of this package; the probe takes them by path.
 
 ## Development
 
@@ -241,6 +247,9 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   to CLDR, and every data set of every language resolving in every engine (an engine gap for a set CLDR
   has is printed, not refused). `probe.integration.test.ts` holds the probe's controls: a fake engine
   claiming every language while printing root's or English data is never judged usable.
+- `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
+  workerd, Chromium, WebKit and Gecko from `probe-engines/` against their committed verdicts, and
+  formats `ny`'s and `iu`'s dates inside workerd.
 - `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
   project, and imports every entry point in the table above under Node ESM, through esbuild and
   through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first
