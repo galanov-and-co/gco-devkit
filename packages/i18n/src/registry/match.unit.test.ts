@@ -113,6 +113,8 @@ const TABLE: readonly Row[] = [
   [['hi-Latn', 'fr'], ['fr', 'en'], 'production', 'fr', "step 1 takes fr before step 2 follows hi-Latn's chain to en"],
   [['hi-Latn', 'hi'], ['hi', 'en'], 'production', 'hi', 'a stated preference beats an inferred parent'],
   [['ht', 'es'], ['es', 'fr'], 'production', 'es', 'likewise es over ht → fr'],
+  [['hi-Latn', 'ht'], ['en', 'fr'], 'production', 'en', 'step 2 walks the requests in order: hi-Latn → en first'],
+  [['ht', 'hi-Latn'], ['en', 'fr'], 'production', 'fr', 'and ht → fr first when ht comes first'],
   [['hi-Latn', 'en-GB'], ['en-IN', 'en-GB'], 'production', 'en-GB', 'and en-GB over hi-Latn → en-IN'],
   [['hi'], ['en', 'hi', 'en-IN'], 'production', 'hi', 'plain hi is Devanagari and takes hi'],
   [['ht'], ['en', 'fr'], 'production', 'fr', "ht's CLDR parent is fr-HT, then fr"],
