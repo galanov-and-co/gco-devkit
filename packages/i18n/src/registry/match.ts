@@ -1,28 +1,28 @@
 /**
- * The one matcher: a user's preferred tags against a product's declared set, as one algorithm
- * (decisions.md PD-75, the orchestrator's decision).
+ * The one matcher: a user's preferred tags against a product's declared set, as one algorithm. The
+ * numbered steps are decisions.md PD-75 (the orchestrator's decision), verbatim; M1-M3 and S1 are the findings
+ * of the Phase 5 review's third cycle.
  *
- * 0. Normalize. Every tag, requested, declared or chain entry, goes through the same alias tables (`iw` → `he`,
- *    `tl` → `fil`, `sh` → `sr-Latn`, `mo` → `ro`, `no` → `nb`, the `ku` → `kmr` reversal: `registryAliases` in
- *    `scripts/registry-build.ts`) and is maximized with CLDR's likely subtags. A tag without a script whose
- *    language the registry holds in one script takes that script. Tags are compared as locales (language,
- *    script, region after maximizing), never as spellings: `zh-HK` is `zh-Hant-HK`, `pt` is `pt-BR`.
- * 1. Pass 1, same language, in the user's order. For each requested tag in order, only declared locales with
- *    the same language and the same script are candidates; there is no any-script fallback. Among them: the
- *    exact region; else the nearest on CLDR's parent chain, walked as locales (the explicit parentLocales entry
- *    first, else the tag with its last subtag cut; root excluded); else the first declared. The first requested
- *    tag with any candidate wins.
- * 2. Pass 2, cross-language, only when pass 1 found nothing for every requested tag. The requests again in
- *    order, each following its CLDR parent chain into another language (`hi-Latn` → `en-IN`, `ht` → `fr`); the
- *    first declared wins a tie.
- * 3. Default: `en`.
+ * 0. **Normalize.** Every tag, requested, declared or chain entry, goes through the same alias tables (`no → nb`,
+ *    the `ku ↔ kmr` reversal, and so on) and is maximized. Compare **locales**, never spellings: language, script,
+ *    region after maximization. This fixes M1 (zh-HK = zh-Hant-HK; pt-BR = pt as default content) and S1 (nn's
+ *    parent `no` becomes `nb`).
+ * 1. **Pass 1, same language, in the user's order.** For each requested tag in order, consider only declared locales
+ *    with the same language **and** the same script. A script-less request takes the registry's one script for its
+ *    language; there is no any-script fallback, which fixes M2. Among those, pick by: exact region; else the nearest
+ *    on CLDR's parent chain, walked as locales (explicit `parentLocales` entry first, then truncation, `root`
+ *    excluded); else declared order. The first requested tag with any candidate wins.
+ * 2. **Pass 2, cross-language, only when pass 1 found nothing for every requested tag.** Go through the requests
+ *    again in order, following each one's CLDR parent chain into another language (hi-Latn → en-IN, ht → fr),
+ *    declared-order ties. This fixes M3: a stated preference always beats an inferred parent.
+ * 3. **Default:** `en`.
  *
- * Where the code differs from PD-75's wording, and why:
- * - Step 0 gives the registry's one script to every script-less tag, not to requests alone (step 1's wording).
- *   Applied to requests alone, a request for `kk-CN` (read as `kk-Cyrl-CN`) would not match a declared `kk-CN`
- *   (likely `kk-Arab-CN`), the same spelling on both sides.
- * - Step 2 skips chain entries in the request's own language: `ku-Arab` is `kmr-Arab`, and its chain cuts to
- *   `kmr`, which step 1 refused for its script.
+ * Where the code goes beyond that wording, and why:
+ * - Step 1's registry script is given in step 0 to every script-less tag, declared and chain entries too, not to
+ *   requests alone. Given to requests alone, a request for `kk-CN` (read as `kk-Cyrl-CN`) would not match a
+ *   declared `kk-CN` (likely `kk-Arab-CN`), the same spelling on both sides.
+ * - Step 2 takes only chain entries in another language: `ku-Arab` is `kmr-Arab`, and its chain cuts to `kmr`,
+ *   which step 1 refused for its script.
  *
  * So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a bare `mni` takes
  * `mni-Mtei` (the registry holds Meitei in that one script), `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes
