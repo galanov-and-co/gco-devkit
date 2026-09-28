@@ -3,6 +3,7 @@ export type { IntlCapabilityReport, RequiredIntlApi } from './capabilities.js';
 
 export {
   I18nError,
+  I18nSpecError,
   IntlCapabilityError,
   InvalidLocaleTagError,
   InvalidMoneyAmountError,
