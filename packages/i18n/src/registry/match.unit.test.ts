@@ -87,6 +87,9 @@ const TABLE: readonly Row[] = [
   [['hi'], ['en', 'hi', 'en-IN'], 'production', 'hi', 'plain hi is Devanagari and takes hi'],
   [['ht'], ['en', 'fr'], 'production', 'fr', "ht's CLDR parent is fr-HT, then fr"],
   [['nn'], ['en', 'nb'], 'production', 'en', "nn's CLDR parent is no, which is not nb"],
+  // A request matched through the single-script rule takes the chain of the registry's script.
+  [['az-RU'], ['az-TR', 'az'], 'production', 'az', 'az-RU is az-Cyrl-RU, matched as az-Latn-RU: az-Latn, then az'],
+  [['ky-CN'], ['ky-KG', 'ky'], 'production', 'ky', 'ky-CN is ky-Arab-CN, matched as ky-Cyrl-CN: ky-Cyrl, then ky'],
   [['PT-br'], SMALL, 'production', 'pt-BR', 'casing is repaired and the declared spelling returned'],
   [['de-Latn-CH-1996'], SMALL, 'production', 'de', 'a variant is dropped'],
   [['de-DE-u-co-phonebk'], SMALL, 'production', 'de', 'an extension is dropped'],

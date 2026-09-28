@@ -27,7 +27,9 @@
  * A request with no script subtag also matches its language's only registry
  * script: the registry declares Meitei as `mni-Mtei`, and a bare `mni`
  * maximizes to Bengali script, so without this rule no request for Meitei a
- * device sends would ever reach it. Where the registry holds a language in two
+ * device sends would ever reach it. Such a request's parent chain is then
+ * taken in the registry's script: `az-RU` (likely `az-Cyrl-RU`) takes `az`
+ * over `az-TR`, as `az-Latn-RU` does. Where the registry holds a language in two
  * scripts (`sr`, `pa`, `uz`, `zh`), a script-less request matches only its
  * likely script.
  *
@@ -142,9 +144,10 @@ for (const language of LANGUAGES) {
   REGISTRY_SCRIPTS.set(base, (REGISTRY_SCRIPTS.get(base) ?? new Set()).add(language.script));
 }
 
-/** Whether the registry holds `language` in exactly one script. */
-function singleScript(language: string): boolean {
-  return REGISTRY_SCRIPTS.get(language)?.size === 1;
+/** The registry's one script for `language`, or `undefined` when it holds the language in none or several. */
+function singleScript(language: string): string | undefined {
+  const scripts = REGISTRY_SCRIPTS.get(language);
+  return scripts?.size === 1 ? [...scripts][0] : undefined;
 }
 
 interface Candidate {
@@ -246,8 +249,15 @@ export function match(
     let matches = sameLanguage.filter(
       (c) => c.max.script === undefined || request.script === undefined || c.max.script === request.script,
     );
-    if (matches.length === 0 && !request.explicitScript && singleScript(request.language)) matches = sameLanguage;
-    const best = tieBreak(matches, request) ?? crossLanguage(candidates, request);
+    let chainFrom = request;
+    const onlyScript = singleScript(request.language);
+    if (matches.length === 0 && !request.explicitScript && onlyScript !== undefined) {
+      // Matched as the registry's script, so the parent chain is that script's: az-RU is az-Cyrl-RU by likely
+      // subtags, and matched as az-Latn-RU its chain is az-Latn, then az.
+      matches = sameLanguage;
+      chainFrom = { ...request, script: onlyScript };
+    }
+    const best = tieBreak(matches, chainFrom) ?? crossLanguage(candidates, request);
     if (best !== undefined) return best.declared;
   }
   return 'en';

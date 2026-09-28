@@ -198,7 +198,8 @@ aliases: `iw` → `he`, `tl` → `fil`, `sh` → `sr-Latn`; the reverse of an al
 language: `ku` → `kmr`; and `no` → `nb`, which CLDR leaves to the application), maximizes them with CLDR's likely subtags (a generated
 table, the same in every runtime), and matches on language plus script: `zh-TW` takes `zh-Hant`, `pa-PK`
 takes `pa-Arab`, `sr` never takes `sr-Latn`. A request without a script also matches its language's only
-registry script, so a device's bare `mni` takes `mni-Mtei`. Between several matches it prefers the request's
+registry script, so a device's bare `mni` takes `mni-Mtei`, and its parent chain is then that script's: `az-RU`
+(likely `az-Cyrl-RU`) takes `az` over `az-TR`. Between several matches it prefers the request's
 region, then the nearest locale on its CLDR parent chain, then the first declared. The chain follows CLDR's
 lookup: a `parentLocales` entry where CLDR lists one, else the tag with its last subtag cut, stopping before
 the root. So `pt-AO` takes `pt-PT`, then `pt`; `es-MX` takes `es-419`, then `es`; `pt-US` takes `pt`, and
