@@ -14,6 +14,8 @@ import { PARENT_LOCALES } from '../../src/registry/data.generated.js';
 import { match } from '../../src/registry/match.js';
 
 const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Fixture;
+/** Built once: it reads CLDR's JSON and the registry, which each test would otherwise repeat. */
+const oracle = createOracle();
 const STEPS: readonly Step[] = ['1-region', '1-chain', '1-order', '2-cross', '3-default'];
 
 describe('the matcher on the differential sample', () => {
@@ -36,7 +38,6 @@ describe('the matcher on the differential sample', () => {
   });
 
   it('looks up no two parentLocales entries as one locale, which the matcher could not tell apart', () => {
-    const oracle = createOracle();
     const byLocale = new Map<string, string[]>();
     for (const child of Object.keys(PARENT_LOCALES)) {
       const locale = oracle.maximize(child);
@@ -51,7 +52,6 @@ describe('the matcher on the differential sample', () => {
     // language, which step 0 must make either another script (neither pass takes it) or the same locale as the
     // entry (`mni` is `mni-Mtei`). So ending the chain at root changes no answer (mutant C3-M9); a CLDR entry breaking
     // this would make it matter.
-    const oracle = createOracle();
     const live = Object.entries(PARENT_LOCALES)
       .filter(([, parent]) => parent === 'und')
       .map(([child]) => child)
@@ -64,7 +64,6 @@ describe('the matcher on the differential sample', () => {
   });
 
   it('records what the oracle still answers, step included', () => {
-    const oracle = createOracle();
     const drifted = fixture.rows.filter((row) => {
       const now = oracle.answer(row.requested, row.declared);
       return now.expected !== row.expected || now.step !== row.step;

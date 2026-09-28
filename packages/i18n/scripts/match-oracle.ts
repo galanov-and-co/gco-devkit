@@ -63,7 +63,8 @@ export function createOracle(): Oracle {
   const parents = core.parentLocales;
   /** The language CLDR files a registry language's data under: `ku` for `kmr`, where CLDR has no `kmr` key. */
   const filed = new Map<string, string>();
-  const hasLikely = (lang: string): boolean => Object.keys(likely).some((k) => split(k).lang === lang);
+  const likelyLanguages = new Set(Object.keys(likely).map((k) => split(k).lang));
+  const hasLikely = (lang: string): boolean => likelyLanguages.has(lang);
   for (const [from, to] of Object.entries(aliases)) {
     if (/^[a-z]{2,3}$/.test(from) && /^[a-z]{2,3}$/.test(to) && !hasLikely(to) && hasLikely(from)) filed.set(to, from);
   }
