@@ -10,10 +10,15 @@
  * `pa-Arab`; `sr` is `sr-Cyrl-RS` and never takes `sr-Latn`. Among declared
  * tags matching on language and script, one whose region matches the
  * request's wins (`pt-PT` over `pt` for a Portuguese request); then one that
- * is the request's CLDR parent locale, nearest first (`pt-AO` takes `pt-PT`,
- * `en-AU` takes `en-001`, `es-MX` takes `es-419`), whatever the declared
- * order; else the first declared. A request nothing matches falls to the
- * next; when none matches, `en`.
+ * is on the request's CLDR parent chain, nearest first, whatever the declared
+ * order; else the first declared. The chain is CLDR's: a parentLocales entry
+ * where CLDR lists one, else the tag with its last subtag cut, ending before
+ * the root. `pt-AO` takes `pt-PT`, then `pt`; `en-DE` takes `en-150`, then
+ * `en-001`, then `en`; `pt-US` takes `pt`; `zh-MO` takes `zh-Hant-HK`, then
+ * `zh-Hant`. A request no same-language tag matches takes the nearest declared
+ * parent in another language, where CLDR gives one: `hi-Latn` takes `en-IN`,
+ * then `en-001`, then `en`. A request nothing matches falls to the next; when
+ * none matches, `en`.
  *
  * Maximizing uses the generated likely-subtags table, never
  * `Intl.Locale.prototype.maximize`, which Hermes lacks without a polyfill: one
@@ -148,32 +153,59 @@ interface Candidate {
 }
 
 /**
- * The request's CLDR parent locales, nearest first, looked up with its maximized script and region:
- * `pt-AO` → [`pt-PT`]; `en-AU` → [`en-001`]; `zh-MO` (`zh-Hant-MO`) → [`zh-Hant-HK`].
+ * A locale's CLDR parent (UTS #35, Parent Locales): its parentLocales entry, else the tag with its last subtag
+ * cut; `undefined` at the root. CLDR's entry `und` ends a chain where cutting would cross a script
+ * (`zh-Hant`, `sr-Latn`).
+ */
+function cldrParent(tag: string): string | undefined {
+  const explicit = PARENT_LOCALES[tag];
+  if (explicit !== undefined) return explicit === 'und' ? undefined : explicit;
+  const cut = tag.lastIndexOf('-');
+  return cut === -1 ? undefined : tag.slice(0, cut);
+}
+
+/**
+ * The request's CLDR parent chain, nearest first, from its maximized tag: `pt-AO` → [`pt-PT`, `pt`];
+ * `en-DE` → [`en-150`, `en-001`, `en`]; `pt-US` (`pt-Latn-US`) → [`pt-Latn`, `pt`]; `zh-MO` (`zh-Hant-MO`)
+ * → [`zh-Hant-HK`, `zh-Hant`]. CLDR keys most entries without the script (`pt-AO`) and a few with it
+ * (`zh-Hant-MO`), so the chain starts from the scriptless form when only that has an entry.
  */
 function parentLocales(request: Parsed): string[] {
   const { language, script, region } = request;
-  if (region === undefined) return [];
+  const full = [language, script, region].filter((part) => part !== undefined).join('-');
+  const scriptless = region !== undefined ? `${language}-${region}` : language;
+  const start = PARENT_LOCALES[full] === undefined && PARENT_LOCALES[scriptless] !== undefined ? scriptless : full;
   const parents: string[] = [];
-  let tag: string | undefined =
-    (script !== undefined ? PARENT_LOCALES[`${language}-${script}-${region}`] : undefined) ??
-    PARENT_LOCALES[`${language}-${region}`];
-  while (tag !== undefined && !parents.includes(tag)) {
+  for (let tag = cldrParent(start); tag !== undefined && !parents.includes(tag); tag = cldrParent(tag)) {
     parents.push(tag);
-    tag = PARENT_LOCALES[tag];
   }
   return parents;
+}
+
+/** The candidate declared as the nearest of `parents`. */
+function nearest(candidates: readonly Candidate[], parents: readonly string[]): Candidate | undefined {
+  for (const parent of parents) {
+    const hit = candidates.find((c) => c.max.tag === parent);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
 }
 
 /** Among candidates matching on language and script: same region, then nearest CLDR parent, then first declared. */
 function tieBreak(matches: readonly Candidate[], request: Maximized): Candidate | undefined {
   const sameRegion = matches.find((c) => c.max.region === request.region);
   if (sameRegion !== undefined) return sameRegion;
-  for (const parent of parentLocales(request)) {
-    const hit = matches.find((c) => c.max.tag === parent);
-    if (hit !== undefined) return hit;
-  }
-  return matches[0];
+  return nearest(matches, parentLocales(request)) ?? matches[0];
+}
+
+/**
+ * For a request no same-language tag matches: the nearest declared parent in another language (`hi-Latn` →
+ * `en-IN`). A parent in the request's own language is left out: the script rules above have already refused
+ * it (`ku-Arab`, which is `kmr-Arab`, would otherwise cut to `kmr`).
+ */
+function crossLanguage(candidates: readonly Candidate[], request: Maximized): Candidate | undefined {
+  const parents = parentLocales(request).filter((tag) => (tag.split('-')[0] ?? tag) !== request.language);
+  return nearest(candidates, parents);
 }
 
 /**
@@ -215,7 +247,7 @@ export function match(
       (c) => c.max.script === undefined || request.script === undefined || c.max.script === request.script,
     );
     if (matches.length === 0 && !request.explicitScript && singleScript(request.language)) matches = sameLanguage;
-    const best = tieBreak(matches, request);
+    const best = tieBreak(matches, request) ?? crossLanguage(candidates, request);
     if (best !== undefined) return best.declared;
   }
   return 'en';

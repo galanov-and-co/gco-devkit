@@ -199,9 +199,12 @@ language: `ku` → `kmr`; and `no` → `nb`, which CLDR leaves to the applicatio
 table, the same in every runtime), and matches on language plus script: `zh-TW` takes `zh-Hant`, `pa-PK`
 takes `pa-Arab`, `sr` never takes `sr-Latn`. A request without a script also matches its language's only
 registry script, so a device's bare `mni` takes `mni-Mtei`. Between several matches it prefers the request's
-region, then its nearest CLDR parent locale (`pt-AO` takes `pt-PT` over `pt`, `es-MX` takes `es-419`), then the
-first declared. Nothing matching gives `en`. Pseudo-locales
-match only their exact tag and only outside `production`.
+region, then the nearest locale on its CLDR parent chain, then the first declared. The chain follows CLDR's
+lookup: a `parentLocales` entry where CLDR lists one, else the tag with its last subtag cut, stopping before
+the root. So `pt-AO` takes `pt-PT`, then `pt`; `es-MX` takes `es-419`, then `es`; `pt-US` takes `pt`, and
+`fr-CH` takes `fr` over `fr-CA`. A request no tag in its own language matches takes the nearest declared
+parent in another language: `hi-Latn` takes `en-IN`, then `en`, and `ht` takes `fr`. Nothing matching gives
+`en`. Pseudo-locales match only their exact tag and only outside `production`.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;

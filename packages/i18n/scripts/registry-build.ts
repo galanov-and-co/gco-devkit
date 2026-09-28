@@ -142,15 +142,17 @@ export function registryLikelySubtags(source: RegistrySource, core: CldrCore): R
 }
 
 /**
- * CLDR's parent locales within one registry language (`pt-AO` → `pt-PT`, `en-AU` → `en-001`,
- * `es-MX` → `es-419`), which the matcher's region tie-break reads. A parent in another language
- * (`nb` → `no`) or `root`/`und` is left out.
+ * CLDR's explicit parent locales from a registry language, which the matcher's parent chain reads. CLDR lists
+ * only the exceptions to truncation (UTS #35, Parent Locales), so every kind is kept:
+ * - within the language: `pt-AO` → `pt-PT`, `en-AU` → `en-001`, `zh-Hant-MO` → `zh-Hant-HK`;
+ * - into another language: `hi-Latn` → `en-IN`, `ht` → `fr-HT`;
+ * - to the root, `und`, where truncation would cross a script: `zh-Hant`, `sr-Latn`, `pa-Arab`.
  */
 export function registryParentLocales(source: RegistrySource, core: CldrCore): Record<string, string> {
   const languages = new Set(source.languages.map((l) => languageOf(l.code)));
   return Object.fromEntries(
     Object.entries(core.parentLocales)
-      .filter(([from, to]) => languages.has(languageOf(from)) && languageOf(to) === languageOf(from))
+      .filter(([from]) => languages.has(languageOf(from)))
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 }
