@@ -32,9 +32,11 @@
  * (PD-71). So every job in `.github/workflows/*.yml` whose `runs-on` is one of §10's three fleet
  * expressions is evaluated under `self-hosted`: setup-node's `cache:` with the same ternary
  * evaluator, and each `actions/cache` step's `if:` with a comparison evaluator that refuses what it
- * cannot parse in the same way. A hosted job (literal `ubuntu-latest`) keeps its cache. The two
- * kinds are §11's two bullets; `actions/setup-go`'s own `cache` input, on by default, is not gated
- * here.
+ * cannot parse in the same way. A hosted job (literal `ubuntu-latest`) keeps its cache.
+ * `actions/setup-go`'s boolean `cache` input is ON BY DEFAULT, so an absent input counts as caching
+ * on; an expression is evaluated under both environments and must be on when hosted, off on the
+ * fleet (PD-73). The directory holds the `gco-*` reusables as well as the triggered workflows, and
+ * §11 binds both.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own composites, no
  * generated scaffold — so per the acceptance how-to it belongs under the DEFAULT config,
@@ -226,7 +228,25 @@ interface Job {
   steps?: Step[];
 }
 
-/** The problems §11's two bullets find in one workflow's fleet jobs, each naming file, job and step; and the jobs it read. */
+/**
+ * What setup-go's boolean `cache` input resolves to under one environment. Absent is `true`: the
+ * action defaults it on. setup-go reads it with `getBooleanInput`, so a literal must be one of the
+ * YAML 1.2 core booleans, and an expression is evaluated with `evaluateCondition`.
+ */
+const setupGoCache = (cache: unknown, environment: Environment): boolean => {
+  if (cache === undefined) return true;
+  if (typeof cache === 'boolean') return cache;
+  if (typeof cache !== 'string') {
+    throw new Error(`setup-go's cache is ${JSON.stringify(cache)}, which is not a boolean setup-go accepts`);
+  }
+  const text = cache.trim();
+  if (text.startsWith('${{')) return evaluateCondition(text, environment);
+  if (/^(true|True|TRUE)$/.test(text)) return true;
+  if (/^(false|False|FALSE)$/.test(text)) return false;
+  throw new Error(`setup-go's cache is ${JSON.stringify(cache)}, which is not a boolean setup-go accepts`);
+};
+
+/** The problems §11's bullets find in one workflow's fleet jobs, each naming file, job and step; and the jobs it read. */
 const fleetCacheProblems = (file: string, text: string): { problems: string[]; fleetJobs: string[] } => {
   const workflow = parseYaml(text) as { jobs?: Record<string, Job> };
   const problems: string[] = [];
@@ -254,6 +274,15 @@ const fleetCacheProblems = (file: string, text: string): { problems: string[]; f
           else if (evaluateCondition(step.if, 'self-hosted')) {
             problems.push(`${where}: actions/cache's if: ${JSON.stringify(step.if)} is true on the fleet`);
           }
+        } else if (uses.startsWith('actions/setup-go@')) {
+          const cache = step.with?.['cache'];
+          if (setupGoCache(cache, 'self-hosted')) {
+            problems.push(
+              `${where}: setup-go's cache ${cache === undefined ? 'is absent, so on by default,' : `${JSON.stringify(cache)} is`} on on the fleet`,
+            );
+          } else if (!setupGoCache(cache, 'github-hosted')) {
+            problems.push(`${where}: setup-go's cache ${JSON.stringify(cache)} is off on a hosted runner too; §11 keeps it there`);
+          }
         }
       } catch (error) {
         problems.push(`${where}: ${(error as Error).message}`);
@@ -276,7 +305,15 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       fleetJobs.push(...found.fleetJobs);
     }
     // Not vacuous: the jobs PD-71 fixed are among those read, and the hosted engines job is not.
-    expect(fleetJobs).toEqual(expect.arrayContaining(['devkit-ci.yml#ci', 'devkit-ci.yml#expo-doctor-canary']));
+    // PD-73's two published reusables are read too, not only triggered workflows.
+    expect(fleetJobs).toEqual(
+      expect.arrayContaining([
+        'devkit-ci.yml#ci',
+        'devkit-ci.yml#expo-doctor-canary',
+        'gco-go-ci.yml#quality',
+        'gco-openapi-ci.yml#manifest-gate',
+      ]),
+    );
     expect(fleetJobs.filter((job) => job.startsWith('devkit-i18n-engines.yml'))).toEqual([]);
     expect(problems, problems.join('\n')).toEqual([]);
   });
@@ -305,11 +342,27 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       '      - name: blob unparsed',
       "        if: ${{ runner.environment == 'github-hosted' || github.event_name == 'push' }}",
       '        uses: actions/cache@v6',
+      '      - name: go default',
+      '        uses: actions/setup-go@v7',
+      '        with: { go-version-file: go.mod }',
+      '      - name: go literal',
+      '        uses: actions/setup-go@v7',
+      '        with: { cache: true }',
+      '      - name: go gated',
+      '        uses: actions/setup-go@v7',
+      "        with: { cache: \"${{ runner.environment == 'github-hosted' }}\" }",
+      '      - name: go inverted',
+      '        uses: actions/setup-go@v7',
+      "        with: { cache: \"${{ runner.environment != 'github-hosted' }}\" }",
+      '      - name: go off everywhere',
+      '        uses: actions/setup-go@v7',
+      '        with: { cache: false }',
       '  hosted:',
       '    runs-on: ubuntu-latest',
       '    steps:',
       '      - uses: actions/setup-node@v6',
       '        with: { cache: pnpm }',
+      '      - uses: actions/setup-go@v7',
     ].join('\n');
     const { problems, fleetJobs } = fleetCacheProblems('fixture.yml', fixture);
     expect(fleetJobs).toEqual(['fixture.yml#fleet']);
@@ -318,7 +371,13 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       'fixture.yml#fleet step "node inverted"',
       'fixture.yml#fleet step "blob"',
       'fixture.yml#fleet step "blob unparsed"',
+      'fixture.yml#fleet step "go default"',
+      'fixture.yml#fleet step "go literal"',
+      'fixture.yml#fleet step "go inverted"',
+      'fixture.yml#fleet step "go off everywhere"',
     ]);
+    expect(problems.find((problem) => problem.includes('go default'))).toMatch(/absent, so on by default/);
+    expect(problems.find((problem) => problem.includes('go off everywhere'))).toMatch(/off on a hosted runner/);
     expect(problems.find((problem) => problem.includes('blob unparsed'))).toMatch(/cannot evaluate/);
   });
 });

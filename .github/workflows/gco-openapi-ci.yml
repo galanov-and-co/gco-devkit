@@ -126,6 +126,8 @@ jobs:
         with:
           go-version-file: ${{ inputs.go-version-file }}
           cache-dependency-path: ${{ inputs.go-cache-dependency-path }}
+          # §11: setup-go's cache is on by default; the fleet keeps its Go caches in the runner.
+          cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Install oapi-codegen
         if: inputs.has-backend

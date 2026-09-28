@@ -145,7 +145,7 @@ jobs:
       # Pin Go to the version the scaffolded services declare
       # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.2`) so the
       # scaffolder tests' `go mod tidy` never triggers a slow GOTOOLCHAIN
-      # download, and cache the Go module cache to speed subsequent runs.
+      # download. The Go module cache is an Actions cache only on a hosted runner (§11).
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -153,6 +153,8 @@ jobs:
           # go.sum here is an untracked byproduct; key the module cache on the
           # tracked go.mod so the path always resolves in CI.
           cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          # §11: setup-go's cache is on by default; the fleet keeps its Go caches in the runner.
+          cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
