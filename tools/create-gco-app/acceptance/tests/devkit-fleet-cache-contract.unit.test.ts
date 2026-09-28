@@ -36,7 +36,19 @@
  * `actions/setup-go`'s boolean `cache` input is ON BY DEFAULT, so an absent input counts as caching
  * on; an expression is evaluated under both environments and must be on when hosted, off on the
  * fleet (PD-73). The directory holds the `gco-*` reusables as well as the triggered workflows, and
- * §11 binds both.
+ * §11 binds both. The fleet jobs read must be exactly the local entries of DA-12's fleet-route map,
+ * so a job the gate stops reading goes red here.
+ *
+ * EVERY COMPOSITE. A composite under `.github/actions/**` has no `runs-on`: it runs wherever it is
+ * called, so each of its steps is checked as if on the fleet, with the same evaluators.
+ *
+ * THE SHAPES. Besides the three above, a step is checked for:
+ *   - `pnpm/action-setup`'s boolean `cache` input, off by default;
+ *   - setup-node's `package-manager-cache`, on by default but caching only for a project whose
+ *     package.json names npm. Every GCO project uses pnpm (portfolio tech-stack rules), so an
+ *     absent input is not flagged; one set on for the fleet is;
+ *   - `docker/build-push-action`'s `cache-from` / `cache-to` of `type=gha`, unless the step's
+ *     `if:` is a runner-environment condition that is false on the fleet.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own composites, no
  * generated scaffold — so per the acceptance how-to it belongs under the DEFAULT config,
@@ -50,6 +62,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { FLEET_ROUTE_CONTRACT } from '../harness/fleet-route-contract.js';
 
 const NODE_PNPM_YML = path.join(DEVKIT_ROOT, '.github/actions/setup-node-pnpm/action.yml');
 const BROWSER_CACHE_YML = path.join(DEVKIT_ROOT, '.github/actions/setup-browser-cache/action.yml');
@@ -229,21 +242,81 @@ interface Job {
 }
 
 /**
- * What setup-go's boolean `cache` input resolves to under one environment. Absent is `true`: the
- * action defaults it on. setup-go reads it with `getBooleanInput`, so a literal must be one of the
- * YAML 1.2 core booleans, and an expression is evaluated with `evaluateCondition`.
+ * What a boolean action input resolves to under one environment: `fallback` when absent. The actions
+ * read these with `getBooleanInput`, so a literal must be one of the YAML 1.2 core booleans, and an
+ * expression is evaluated with `evaluateCondition`.
  */
-const setupGoCache = (cache: unknown, environment: Environment): boolean => {
-  if (cache === undefined) return true;
-  if (typeof cache === 'boolean') return cache;
-  if (typeof cache !== 'string') {
-    throw new Error(`setup-go's cache is ${JSON.stringify(cache)}, which is not a boolean setup-go accepts`);
+const booleanInput = (name: string, value: unknown, fallback: boolean, environment: Environment): boolean => {
+  if (value === undefined) return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') {
+    throw new Error(`${name} is ${JSON.stringify(value)}, which is not a boolean the action accepts`);
   }
-  const text = cache.trim();
+  const text = value.trim();
   if (text.startsWith('${{')) return evaluateCondition(text, environment);
   if (/^(true|True|TRUE)$/.test(text)) return true;
   if (/^(false|False|FALSE)$/.test(text)) return false;
-  throw new Error(`setup-go's cache is ${JSON.stringify(cache)}, which is not a boolean setup-go accepts`);
+  throw new Error(`${name} is ${JSON.stringify(value)}, which is not a boolean the action accepts`);
+};
+
+/** A string input's value under one environment: a `${{ … }}` ternary is evaluated, a literal is itself. */
+const stringInput = (value: unknown, environment: Environment): string => {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') return JSON.stringify(value);
+  return value.trim().startsWith('${{') ? evaluateTernary(expressionBody(value), environment) : value;
+};
+
+/** Whether a step's `if:` is a runner-environment condition that is false on the fleet. Any other `if:` gates nothing. */
+const skippedOnFleet = (step: Step): boolean => {
+  if (step.if === undefined) return false;
+  try {
+    return !evaluateCondition(step.if, 'self-hosted');
+  } catch {
+    return false;
+  }
+};
+
+/** The §11 problems in one step that runs on the fleet, each prefixed with `where`. */
+const stepProblems = (where: string, step: Step): string[] => {
+  const uses = step.uses ?? '';
+  const input = (name: string): unknown => step.with?.[name];
+  const problems: string[] = [];
+  try {
+    if (uses.startsWith('actions/setup-node@')) {
+      const resolved = stringInput(input('cache'), 'self-hosted');
+      if (resolved !== '') problems.push(`${where}: setup-node's cache resolves to "${resolved}" on the fleet`);
+      if (input('package-manager-cache') !== undefined && booleanInput("setup-node's package-manager-cache", input('package-manager-cache'), true, 'self-hosted')) {
+        problems.push(`${where}: setup-node's package-manager-cache ${JSON.stringify(input('package-manager-cache'))} is on on the fleet`);
+      }
+    } else if (uses.startsWith('actions/cache')) {
+      if (step.if === undefined) problems.push(`${where}: actions/cache has no if:, so it runs on the fleet`);
+      else if (evaluateCondition(step.if, 'self-hosted')) {
+        problems.push(`${where}: actions/cache's if: ${JSON.stringify(step.if)} is true on the fleet`);
+      }
+    } else if (uses.startsWith('actions/setup-go@')) {
+      const cache = input('cache');
+      if (booleanInput("setup-go's cache", cache, true, 'self-hosted')) {
+        problems.push(
+          `${where}: setup-go's cache ${cache === undefined ? 'is absent, so on by default,' : `${JSON.stringify(cache)} is`} on on the fleet`,
+        );
+      } else if (!booleanInput("setup-go's cache", cache, true, 'github-hosted')) {
+        problems.push(`${where}: setup-go's cache ${JSON.stringify(cache)} is off on a hosted runner too; §11 keeps it there`);
+      }
+    } else if (uses.startsWith('pnpm/action-setup@')) {
+      if (booleanInput("pnpm/action-setup's cache", input('cache'), false, 'self-hosted')) {
+        problems.push(`${where}: pnpm/action-setup's cache ${JSON.stringify(input('cache'))} is on on the fleet`);
+      }
+    } else if (uses.startsWith('docker/build-push-action@') && !skippedOnFleet(step)) {
+      for (const name of ['cache-from', 'cache-to']) {
+        if (/\btype=gha\b/.test(stringInput(input(name), 'self-hosted'))) {
+          problems.push(`${where}: docker/build-push-action's ${name} uses the GitHub Actions cache (type=gha) on the fleet`);
+        }
+      }
+    }
+  } catch (error) {
+    problems.push(`${where}: ${(error as Error).message}`);
+  }
+  return problems;
 };
 
 /** The problems §11's bullets find in one workflow's fleet jobs, each naming file, job and step; and the jobs it read. */
@@ -256,43 +329,23 @@ const fleetCacheProblems = (file: string, text: string): { problems: string[]; f
     if (typeof runsOn !== 'string' || !FLEET_ROUTES.has(runsOn.trim())) continue;
     fleetJobs.push(`${file}#${id}`);
     for (const [index, step] of (job.steps ?? []).entries()) {
-      const where = `${file}#${id} step "${step.name ?? step.uses ?? `#${index}`}"`;
-      const uses = step.uses ?? '';
-      try {
-        if (uses.startsWith('actions/setup-node@')) {
-          const cache = step.with?.['cache'];
-          if (cache === undefined || cache === '') continue;
-          const resolved =
-            typeof cache !== 'string'
-              ? JSON.stringify(cache)
-              : cache.trim().startsWith('${{')
-                ? evaluateTernary(expressionBody(cache), 'self-hosted')
-                : cache;
-          if (resolved !== '') problems.push(`${where}: setup-node's cache resolves to "${resolved}" on the fleet`);
-        } else if (uses.startsWith('actions/cache')) {
-          if (step.if === undefined) problems.push(`${where}: actions/cache has no if:, so it runs on the fleet`);
-          else if (evaluateCondition(step.if, 'self-hosted')) {
-            problems.push(`${where}: actions/cache's if: ${JSON.stringify(step.if)} is true on the fleet`);
-          }
-        } else if (uses.startsWith('actions/setup-go@')) {
-          const cache = step.with?.['cache'];
-          if (setupGoCache(cache, 'self-hosted')) {
-            problems.push(
-              `${where}: setup-go's cache ${cache === undefined ? 'is absent, so on by default,' : `${JSON.stringify(cache)} is`} on on the fleet`,
-            );
-          } else if (!setupGoCache(cache, 'github-hosted')) {
-            problems.push(`${where}: setup-go's cache ${JSON.stringify(cache)} is off on a hosted runner too; §11 keeps it there`);
-          }
-        }
-      } catch (error) {
-        problems.push(`${where}: ${(error as Error).message}`);
-      }
+      problems.push(...stepProblems(`${file}#${id} step "${step.name ?? step.uses ?? `#${index}`}"`, step));
     }
   }
   return { problems, fleetJobs };
 };
 
+/** The problems in one composite action: every step, as if on the fleet, since a composite runs wherever it is called. */
+const compositeCacheProblems = (name: string, text: string): string[] => {
+  const action = parseYaml(text) as { runs?: { using?: string; steps?: Step[] } };
+  if (action.runs?.using !== 'composite') return [];
+  return (action.runs.steps ?? []).flatMap((step, index) =>
+    stepProblems(`${name} step "${step.name ?? step.uses ?? `#${index}`}"`, step),
+  );
+};
+
 const WORKFLOWS_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
+const ACTIONS_DIR = path.join(DEVKIT_ROOT, '.github/actions');
 
 describe("every fleet-route job's own caches are off on the fleet (§11)", () => {
   it('finds no Actions cache a fleet job would restore or save', async () => {
@@ -304,17 +357,30 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       problems.push(...found.problems);
       fleetJobs.push(...found.fleetJobs);
     }
-    // Not vacuous: the jobs PD-71 fixed are among those read, and the hosted engines job is not.
-    // PD-73's two published reusables are read too, not only triggered workflows.
-    expect(fleetJobs).toEqual(
-      expect.arrayContaining([
-        'devkit-ci.yml#ci',
-        'devkit-ci.yml#expo-doctor-canary',
-        'gco-go-ci.yml#quality',
-        'gco-openapi-ci.yml#manifest-gate',
-      ]),
+    // Not vacuous: the jobs read are exactly DA-12's local fleet jobs (another repository's are keyed by
+    // path), so the jobs PD-71 and PD-73 fixed are among them and the hosted engines job is not.
+    const localFleet = [...FLEET_ROUTE_CONTRACT.keys()].filter((job) => !job.includes('/')).sort();
+    expect(localFleet).toEqual(
+      expect.arrayContaining(['devkit-ci.yml#ci', 'gco-go-ci.yml#quality', 'gco-openapi-ci.yml#manifest-gate']),
     );
-    expect(fleetJobs.filter((job) => job.startsWith('devkit-i18n-engines.yml'))).toEqual([]);
+    expect(fleetJobs.sort()).toEqual(localFleet);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  it('finds no Actions cache in any composite action', async () => {
+    const names = (await readdir(ACTIONS_DIR, { recursive: true }))
+      .filter((file) => /(^|\/)action\.ya?ml$/.test(file))
+      .sort();
+    const problems: string[] = [];
+    let composites = 0;
+    for (const name of names) {
+      const text = await readFile(path.join(ACTIONS_DIR, name), 'utf8');
+      if ((parseYaml(text) as { runs?: { using?: string } }).runs?.using === 'composite') composites += 1;
+      problems.push(...compositeCacheProblems(name, text));
+    }
+    // Not vacuous: every composite is read, including the two with a gated cache.
+    expect(names).toEqual(expect.arrayContaining(['setup-node-pnpm/action.yml', 'setup-browser-cache/action.yml']));
+    expect(composites).toBe(names.length);
     expect(problems, problems.join('\n')).toEqual([]);
   });
 
@@ -357,6 +423,36 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       '      - name: go off everywhere',
       '        uses: actions/setup-go@v7',
       '        with: { cache: false }',
+      '      - name: pnpm default',
+      '        uses: pnpm/action-setup@v6',
+      '      - name: pnpm on',
+      '        uses: pnpm/action-setup@v6',
+      '        with: { cache: true }',
+      '      - name: pnpm gated',
+      '        uses: pnpm/action-setup@v6',
+      "        with: { cache: \"${{ runner.environment == 'github-hosted' }}\" }",
+      '      - name: node package-manager-cache default',
+      '        uses: actions/setup-node@v6',
+      '      - name: node package-manager-cache on',
+      '        uses: actions/setup-node@v6',
+      "        with: { package-manager-cache: true }",
+      '      - name: node package-manager-cache off',
+      '        uses: actions/setup-node@v6',
+      "        with: { package-manager-cache: false }",
+      '      - name: docker gha',
+      '        uses: docker/build-push-action@v7',
+      "        with: { cache-from: type=gha, cache-to: 'type=gha,mode=max' }",
+      '      - name: docker gha gated',
+      "        if: runner.environment == 'github-hosted'",
+      '        uses: docker/build-push-action@v7',
+      "        with: { cache-from: type=gha, cache-to: 'type=gha,mode=max' }",
+      '      - name: docker registry cache',
+      '        uses: docker/build-push-action@v7',
+      "        with: { cache-from: 'type=registry,ref=x' }",
+      '      - name: docker other if',
+      '        if: inputs.push',
+      '        uses: docker/build-push-action@v7',
+      "        with: { cache-to: type=gha }",
       '  hosted:',
       '    runs-on: ubuntu-latest',
       '    steps:',
@@ -375,9 +471,39 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       'fixture.yml#fleet step "go literal"',
       'fixture.yml#fleet step "go inverted"',
       'fixture.yml#fleet step "go off everywhere"',
+      'fixture.yml#fleet step "pnpm on"',
+      'fixture.yml#fleet step "node package-manager-cache on"',
+      'fixture.yml#fleet step "docker gha"',
+      'fixture.yml#fleet step "docker gha"',
+      'fixture.yml#fleet step "docker other if"',
+    ]);
+    expect(problems.filter((problem) => problem.includes('"docker gha"')).map((problem) => /cache-(from|to)/.exec(problem)?.[0])).toEqual([
+      'cache-from',
+      'cache-to',
     ]);
     expect(problems.find((problem) => problem.includes('go default'))).toMatch(/absent, so on by default/);
     expect(problems.find((problem) => problem.includes('go off everywhere'))).toMatch(/off on a hosted runner/);
     expect(problems.find((problem) => problem.includes('blob unparsed'))).toMatch(/cannot evaluate/);
+  });
+
+  it('checks every step of a composite as if on the fleet, and skips a non-composite action', () => {
+    const composite = [
+      'runs:',
+      '  using: composite',
+      '  steps:',
+      '    - name: node',
+      '      uses: actions/setup-node@v6',
+      '      with: { cache: pnpm }',
+      '    - name: node gated',
+      '      uses: actions/setup-node@v6',
+      "      with: { cache: \"${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}\" }",
+      '    - name: go default',
+      '      uses: actions/setup-go@v7',
+    ].join('\n');
+    expect(compositeCacheProblems('fixture/action.yml', composite).map((problem) => problem.replace(/:.*$/s, ''))).toEqual([
+      'fixture/action.yml step "node"',
+      'fixture/action.yml step "go default"',
+    ]);
+    expect(compositeCacheProblems('node/action.yml', "runs:\n  using: node24\n  main: index.js\n")).toEqual([]);
   });
 });
