@@ -26,6 +26,16 @@
  * that resolves correctly passes; any spelling that resolves to caching-on for the fleet
  * fails, including the inverted one, which is asserted explicitly below.
  *
+ * EVERY FLEET JOB, NOT ONLY THE COMPOSITES. A triggered workflow's own job can enable a cache
+ * as easily as a composite can: `devkit-ci.yml` carried `cache: pnpm` on Build & Test and on the
+ * expo-doctor canary, and an ungated `actions/cache` for ffmpeg-static, all on the Medium route
+ * (PD-71). So every job in `.github/workflows/*.yml` whose `runs-on` is one of §10's three fleet
+ * expressions is evaluated under `self-hosted`: setup-node's `cache:` with the same ternary
+ * evaluator, and each `actions/cache` step's `if:` with a comparison evaluator that refuses what it
+ * cannot parse in the same way. A hosted job (literal `ubuntu-latest`) keeps its cache. The two
+ * kinds are §11's two bullets; `actions/setup-go`'s own `cache` input, on by default, is not gated
+ * here.
+ *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own composites, no
  * generated scaffold — so per the acceptance how-to it belongs under the DEFAULT config,
  * where it gates every PR, rather than in the acceptance tiers. Same argument as the
@@ -33,7 +43,7 @@
  * `harness/index.ts`, whose barrel installs process-signal handlers at import time.
  */
 
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
@@ -181,5 +191,134 @@ describe('setup-browser-cache — the Playwright Actions cache is gated on the r
 
     expect(install, 'no `playwright install --with-deps` step found').toBeDefined();
     expect(install?.if, 'the browser install must stay unconditional').toBeUndefined();
+  });
+});
+
+/** §10's three fleet-route expressions, as `runs-on` spells them. */
+const FLEET_ROUTES = new Set([
+  "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
+  "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
+  "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+]);
+
+/** The body of a `${{ … }}` interpolation, or the text itself where an `if:` omits the braces. */
+const expressionBody = (text: string): string => /^\$\{\{(.+)\}\}$/s.exec(text.trim())?.[1]?.trim() ?? text.trim();
+
+/**
+ * Evaluate `runner.environment <==|!=> '<env>'` under one runner environment. Like
+ * `evaluateTernary`, it REFUSES any other shape rather than reading it as correct.
+ */
+const evaluateCondition = (expression: string, environment: Environment): boolean => {
+  const shape = /^runner\.environment\s*(==|!=)\s*'([^']*)'$/.exec(expressionBody(expression));
+  if (shape === null) {
+    throw new Error(
+      `cannot evaluate ${JSON.stringify(expression)}: this gate understands only ` +
+        `"runner.environment <==|!=> '<env>'". Teach it the new shape rather than deleting the ` +
+        `assertion — an unparsed expression must never read as correct.`,
+    );
+  }
+  const matches = environment === shape[2];
+  return shape[1] === '==' ? matches : !matches;
+};
+
+interface Job {
+  'runs-on'?: unknown;
+  steps?: Step[];
+}
+
+/** The problems §11's two bullets find in one workflow's fleet jobs, each naming file, job and step; and the jobs it read. */
+const fleetCacheProblems = (file: string, text: string): { problems: string[]; fleetJobs: string[] } => {
+  const workflow = parseYaml(text) as { jobs?: Record<string, Job> };
+  const problems: string[] = [];
+  const fleetJobs: string[] = [];
+  for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+    const runsOn = job['runs-on'];
+    if (typeof runsOn !== 'string' || !FLEET_ROUTES.has(runsOn.trim())) continue;
+    fleetJobs.push(`${file}#${id}`);
+    for (const [index, step] of (job.steps ?? []).entries()) {
+      const where = `${file}#${id} step "${step.name ?? step.uses ?? `#${index}`}"`;
+      const uses = step.uses ?? '';
+      try {
+        if (uses.startsWith('actions/setup-node@')) {
+          const cache = step.with?.['cache'];
+          if (cache === undefined || cache === '') continue;
+          const resolved =
+            typeof cache !== 'string'
+              ? JSON.stringify(cache)
+              : cache.trim().startsWith('${{')
+                ? evaluateTernary(expressionBody(cache), 'self-hosted')
+                : cache;
+          if (resolved !== '') problems.push(`${where}: setup-node's cache resolves to "${resolved}" on the fleet`);
+        } else if (uses.startsWith('actions/cache')) {
+          if (step.if === undefined) problems.push(`${where}: actions/cache has no if:, so it runs on the fleet`);
+          else if (evaluateCondition(step.if, 'self-hosted')) {
+            problems.push(`${where}: actions/cache's if: ${JSON.stringify(step.if)} is true on the fleet`);
+          }
+        }
+      } catch (error) {
+        problems.push(`${where}: ${(error as Error).message}`);
+      }
+    }
+  }
+  return { problems, fleetJobs };
+};
+
+const WORKFLOWS_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
+
+describe("every fleet-route job's own caches are off on the fleet (§11)", () => {
+  it('finds no Actions cache a fleet job would restore or save', async () => {
+    const files = (await readdir(WORKFLOWS_DIR)).filter((name) => /\.ya?ml$/.test(name)).sort();
+    const problems: string[] = [];
+    const fleetJobs: string[] = [];
+    for (const file of files) {
+      const found = fleetCacheProblems(file, await readFile(path.join(WORKFLOWS_DIR, file), 'utf8'));
+      problems.push(...found.problems);
+      fleetJobs.push(...found.fleetJobs);
+    }
+    // Not vacuous: the jobs PD-71 fixed are among those read, and the hosted engines job is not.
+    expect(fleetJobs).toEqual(expect.arrayContaining(['devkit-ci.yml#ci', 'devkit-ci.yml#expo-doctor-canary']));
+    expect(fleetJobs.filter((job) => job.startsWith('devkit-i18n-engines.yml'))).toEqual([]);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  it('catches each kind of fleet cache, and leaves a hosted job and a gated step alone', () => {
+    const fixture = [
+      'jobs:',
+      '  fleet:',
+      "    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+      '    steps:',
+      '      - name: node',
+      '        uses: actions/setup-node@v6',
+      '        with: { cache: pnpm }',
+      '      - name: node gated',
+      '        uses: actions/setup-node@v6',
+      "        with: { cache: \"${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}\" }",
+      '      - name: node inverted',
+      '        uses: actions/setup-node@v6',
+      "        with: { cache: \"${{ runner.environment == 'self-hosted' && '' || 'pnpm' }}\" }",
+      '      - name: blob',
+      '        uses: actions/cache@v6',
+      '        with: { path: x, key: y }',
+      '      - name: blob gated',
+      "        if: runner.environment == 'github-hosted'",
+      '        uses: actions/cache@v6',
+      '      - name: blob unparsed',
+      "        if: ${{ runner.environment == 'github-hosted' || github.event_name == 'push' }}",
+      '        uses: actions/cache@v6',
+      '  hosted:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/setup-node@v6',
+      '        with: { cache: pnpm }',
+    ].join('\n');
+    const { problems, fleetJobs } = fleetCacheProblems('fixture.yml', fixture);
+    expect(fleetJobs).toEqual(['fixture.yml#fleet']);
+    expect(problems.map((problem) => problem.replace(/:.*$/s, ''))).toEqual([
+      'fixture.yml#fleet step "node"',
+      'fixture.yml#fleet step "node inverted"',
+      'fixture.yml#fleet step "blob"',
+      'fixture.yml#fleet step "blob unparsed"',
+    ]);
+    expect(problems.find((problem) => problem.includes('blob unparsed'))).toMatch(/cannot evaluate/);
   });
 });

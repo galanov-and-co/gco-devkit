@@ -24,16 +24,22 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 26.5.0
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # Persist ffmpeg-static's on-disk binary cache across runs so neither this
       # repo's install nor the scaffolder e2e install has to re-download the
-      # ffmpeg binary from GitHub releases (see the pre-warm step below).
+      # ffmpeg binary from GitHub releases (see the pre-warm step below). Hosted
+      # only (§11): a fleet runner's container keeps ~/.cache between jobs, so
+      # the pre-warm finds the binary there after the container's first job.
       - name: Cache ffmpeg-static binary
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ffmpeg-static-nodejs
@@ -266,7 +272,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 26.5.0
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # The scaffolded project installs @galanov-and-co/* from GitHub Packages, and that
       # install is nested inside this job rather than being this job's own — so the
