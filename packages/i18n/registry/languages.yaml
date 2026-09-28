@@ -1662,6 +1662,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -1956,6 +1957,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
@@ -2061,6 +2063,7 @@ languages:
     script: Deva
     direction: ltr
     plurals: other
+    format_locale: hi
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2103,6 +2106,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2187,6 +2191,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -2271,6 +2276,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: es
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2292,6 +2298,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -2376,6 +2383,7 @@ languages:
     script: Mymr
     direction: ltr
     plurals: other
+    format_locale: my
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2439,6 +2447,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
@@ -2502,6 +2511,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2628,6 +2638,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -2670,6 +2681,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
@@ -2754,6 +2766,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -2775,6 +2788,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: id
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2796,6 +2810,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2838,6 +2853,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2859,6 +2875,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: es
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2880,6 +2897,7 @@ languages:
     script: Arab
     direction: rtl
     plurals: other
+    format_locale: fa
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2901,6 +2919,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: id
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2922,6 +2941,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fil
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2943,6 +2963,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2964,6 +2985,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: id
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3027,6 +3049,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -3069,6 +3092,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3132,6 +3156,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3153,6 +3178,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: tr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3174,6 +3200,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3195,6 +3222,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3216,6 +3244,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: tr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3237,6 +3266,7 @@ languages:
     script: Thaa
     direction: rtl
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3279,6 +3309,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3300,6 +3331,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3384,6 +3416,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: es
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3405,6 +3438,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: es
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3447,6 +3481,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3468,6 +3503,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: ms
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3489,6 +3525,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fil
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3510,6 +3547,7 @@ languages:
     script: Cans
     direction: ltr
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3531,6 +3569,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: uz
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3573,6 +3612,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3594,6 +3634,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3636,6 +3677,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3657,6 +3699,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -3741,6 +3784,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3783,6 +3827,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: lv
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3804,6 +3849,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3825,6 +3871,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: id
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3846,6 +3893,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3867,6 +3915,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3888,6 +3937,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: id
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3909,6 +3959,7 @@ languages:
     script: Mtei
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: true, list: false, collator: true }
@@ -3930,6 +3981,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3951,6 +4003,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -3972,6 +4025,7 @@ languages:
     script: Deva
     direction: ltr
     plurals: other
+    format_locale: ne
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3993,6 +4047,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: es
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4035,6 +4090,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
@@ -4056,6 +4112,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -4077,6 +4134,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -4161,6 +4219,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -4245,6 +4304,7 @@ languages:
     script: Arab
     direction: rtl
     plurals: other
+    format_locale: ur
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
@@ -4266,6 +4326,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4287,6 +4348,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: nl
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4308,6 +4370,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: pl
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -4329,6 +4392,7 @@ languages:
     script: Knda
     direction: ltr
     plurals: other
+    format_locale: kn
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4350,6 +4414,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: pt
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4392,6 +4457,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: en
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4413,6 +4479,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fr
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4434,6 +4501,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
@@ -4455,6 +4523,7 @@ languages:
     script: Cyrl
     direction: ltr
     plurals: other
+    format_locale: ru
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4497,6 +4566,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: other
+    format_locale: fil
     cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -4539,6 +4609,7 @@ languages:
     script: Tfng
     direction: ltr
     plurals: other
+    format_locale: ar
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }

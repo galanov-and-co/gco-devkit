@@ -7,16 +7,22 @@
  * in a test that runs in only one of them.
  */
 
+import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
-/** The cached `Intl.DateTimeFormat` for this locale and option set. */
-export const getDateTimeFormat: (
-  locale: LocaleTag,
-  options?: Intl.DateTimeFormatOptions,
-) => Intl.DateTimeFormat = memoizeFormatter(
+const cachedDateTimeFormat = memoizeFormatter(
   (locale, options: Intl.DateTimeFormatOptions | undefined) => new Intl.DateTimeFormat(locale, options),
 );
+
+/**
+ * The cached `Intl.DateTimeFormat` for this locale and option set, built for
+ * the locale format resolution gives the `date` set: the language's own, or its
+ * registry `format_locale` where CLDR has no dates for it.
+ */
+export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  return cachedDateTimeFormat(resolveFormatLocale(locale, 'date'), options);
+}
 
 /**
  * Format an instant. Accepts a `Date` or an epoch-milliseconds number; both are
