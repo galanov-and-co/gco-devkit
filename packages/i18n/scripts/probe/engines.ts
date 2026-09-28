@@ -245,11 +245,28 @@ interface PlaywrightPage {
 interface PlaywrightType {
   launch(): Promise<PlaywrightBrowser>;
   connectOverCDP?(endpoint: string): Promise<PlaywrightBrowser>;
+  executablePath(): string;
 }
 
 /**
- * The build a Playwright browser reports, in the form `runPlaywright` records it (`webkit 26.6`), without
- * probing it. `dir` is a node_modules holding `playwright`.
+ * The build string a Playwright browser is recorded under. WebKit's names Playwright's browser revision too
+ * (`webkit 26.6 (playwright webkit v2359)`): Playwright ships new WebKit builds under one version string
+ * (1.63.0's v2359 and 1.64.0-alpha's v2367 both report 26.6), and CI holds WebKit to its build alone
+ * (decisions.md PD-70), so the version string cannot identify it. The revision is read from the path of the
+ * executable Playwright launches (`…/webkit-2359/…`), which is the build that runs, platform overrides included.
+ * Chromium and Firefox are re-probed in CI, so a moved build that prints differently fails on its verdicts.
+ */
+function playwrightBuildOf(target: 'chromium' | 'webkit' | 'firefox', type: PlaywrightType, browser: PlaywrightBrowser): string {
+  const version = `${target} ${browser.version()}`;
+  if (target !== 'webkit') return version;
+  const revision = /[\\/]webkit-(\d+)[\\/]/.exec(type.executablePath())?.[1];
+  if (revision === undefined) throw new Error(`no webkit-<revision> directory in ${type.executablePath()}`);
+  return `${version} (playwright webkit v${revision})`;
+}
+
+/**
+ * The build a Playwright browser reports, in the form `runPlaywright` records it (`webkit 26.6 (playwright
+ * webkit v2359)`), without probing it. `dir` is a node_modules holding `playwright`.
  */
 export async function playwrightBuild(dir: string, target: 'chromium' | 'webkit' | 'firefox'): Promise<string> {
   const playwright = (await import(pathToFileURL(path.join(dir, 'playwright', 'index.mjs')).href)) as Record<string, PlaywrightType>;
@@ -257,7 +274,7 @@ export async function playwrightBuild(dir: string, target: 'chromium' | 'webkit'
   if (type === undefined) throw new Error(`playwright has no ${target}`);
   const browser = await type.launch();
   try {
-    return `${target} ${browser.version()}`;
+    return playwrightBuildOf(target, type, browser);
   } finally {
     await browser.close().catch(() => undefined);
   }
@@ -289,8 +306,8 @@ export async function runPlaywright(
     );
     const userAgent = await page.evaluate(() => navigator.userAgent, undefined);
     await page.close();
-    const name = cdp ? 'chrome (cdp)' : target;
-    return { build: `${name} ${browser.version()}`, userAgent, raw };
+    const build = cdp ? `chrome (cdp) ${browser.version()}` : playwrightBuildOf(target, type, browser);
+    return { build, userAgent, raw };
   } finally {
     await browser.close().catch(() => undefined);
   }

@@ -15,7 +15,7 @@
  * set CLDR has resolves to the language's own tag whatever the engine prints.
  */
 import { I18nError } from '../shared/errors.js';
-import { FORMAT_PROXIES, PLURALS_OTHER } from './format.generated.js';
+import { FORMAT_PROXIES, PLURALS_OTHER, SCRIPTED_CODES } from './format.generated.js';
 import { DATA_SETS } from './sets.js';
 import type { DataSet } from './sets.js';
 
@@ -23,17 +23,23 @@ const PLURALS_OTHER_SET = new Set(PLURALS_OTHER);
 
 /**
  * The registry code a tag formats as: the tag itself, else the tag cut back one
- * subtag at a time (`ny-MW` → `ny`, `sr-Latn-RS` → `sr-Latn`). `undefined` when
- * no prefix is a code the registry proxies or marks `plurals: other`.
+ * subtag at a time (`ny-MW` → `ny`, `sr-Latn-RS` → `sr-Latn`), else, for a tag
+ * without a script, the one scripted code the registry holds its language as
+ * (`kaa-UZ` → `kaa-Latn`, as `match` resolves it; `kaa-Cyrl` stays unmatched).
+ * `undefined` when none is a code the registry proxies or marks `plurals: other`.
  */
 function registryCode(tag: string, known: (code: string) => boolean): string | undefined {
   let candidate = tag;
   for (;;) {
     if (known(candidate)) return candidate;
     const cut = candidate.lastIndexOf('-');
-    if (cut === -1) return undefined;
+    if (cut === -1) break;
     candidate = candidate.slice(0, cut);
   }
+  const [language = '', second = ''] = tag.split('-');
+  if (/^[a-z]{4}$/i.test(second)) return undefined;
+  const scripted = SCRIPTED_CODES[language.toLowerCase()];
+  return scripted !== undefined && known(scripted) ? scripted : undefined;
 }
 
 /**

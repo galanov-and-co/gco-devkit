@@ -4,11 +4,17 @@ import { I18nError } from '../shared/errors.js';
 import { LANGUAGES, PSEUDO_LOCALES } from './languages.js';
 import { match } from './match.js';
 import type { Mode } from './match.js';
+import { resolveSets } from './spec.js';
 
 /** A product shipping every registry language, and the pseudo-locales outside production. */
 const ALL = [...LANGUAGES.map((language) => language.code), ...PSEUDO_LOCALES.map((pseudo) => pseudo.code)];
 const SMALL = ['en', 'de', 'pt-BR'];
 const TIER_0 = LANGUAGES.filter((language) => language.tier === 0).map((language) => language.code);
+/** What `resolveSets` ships a component at Tier 3, in the order it produces (registry order: `pt` before `pt-PT`). */
+const SHIPPED = [
+  ...(resolveSets({ i18n: { defaultLocale: 'en', maxTier: 3 }, components: [{ name: 'web', type: 'frontend' }] }, { mode: 'production' })
+    .components['web']?.shipped ?? []),
+];
 
 type Row = readonly [requested: readonly string[], declared: readonly string[], mode: Mode, expected: string, why: string];
 
@@ -52,7 +58,17 @@ const TABLE: readonly Row[] = [
   [['pt'], SMALL, 'production', 'pt-BR', 'a language takes its regional declaration'],
   [['pt-PT'], ALL, 'production', 'pt-PT', 'a matching region wins among same-script declarations'],
   [['pt-BR'], ALL, 'production', 'pt', 'pt is pt-Latn-BR'],
-  [['pt-AO'], ['en', 'pt-PT', 'pt'], 'production', 'pt-PT', 'no region match: the first declared'],
+  [['pt-AO'], SHIPPED, 'production', 'pt-PT', "CLDR's parent locale of pt-AO is pt-PT, though pt is declared first"],
+  [['pt-MZ'], SHIPPED, 'production', 'pt-PT', 'likewise pt-MZ'],
+  [['pt-CV'], SHIPPED, 'production', 'pt-PT', 'likewise pt-CV'],
+  [['pt-CH'], SHIPPED, 'production', 'pt-PT', 'likewise pt-CH'],
+  [['pt-LU'], SHIPPED, 'production', 'pt-PT', 'likewise pt-LU'],
+  [['pt-TL'], SHIPPED, 'production', 'pt-PT', 'likewise pt-TL'],
+  [['pt-AO'], ['en', 'pt-PT', 'pt'], 'production', 'pt-PT', 'and with pt-PT declared first'],
+  [['pt-US'], SHIPPED, 'production', 'pt', 'no region match and no parent: the first declared'],
+  [['en-AU'], ['en', 'en-GB', 'en-001'], 'production', 'en-001', 'the parent en-001, not the first declared'],
+  [['es-MX'], ['es', 'es-419'], 'production', 'es-419', 'the parent es-419'],
+  [['zh-MO'], ['en', 'zh-Hant-TW', 'zh-Hant-HK'], 'production', 'zh-Hant-HK', 'zh-MO is zh-Hant-MO, whose parent is zh-Hant-HK'],
   [['PT-br'], SMALL, 'production', 'pt-BR', 'casing is repaired and the declared spelling returned'],
   [['de-Latn-CH-1996'], SMALL, 'production', 'de', 'a variant is dropped'],
   [['de-DE-u-co-phonebk'], SMALL, 'production', 'de', 'an extension is dropped'],
@@ -61,6 +77,15 @@ const TABLE: readonly Row[] = [
   [[], SMALL, 'production', 'en', 'no preference: en'],
   [['not_a_locale', '*', 'english', 'de'], SMALL, 'production', 'de', 'malformed tags are skipped'],
   [['kmr'], ALL, 'production', 'kmr', 'a registry code is never aliased away (CLDR has kmr as ku)'],
+  [['ku'], SHIPPED, 'production', 'kmr', "ku, the tag devices send for Kurmanji, is the reverse of CLDR's kmr → ku"],
+  [['ku-TR'], SHIPPED, 'production', 'kmr', 'with its region'],
+  [['ku-Latn-TR'], ALL, 'production', 'kmr', 'with its script and region'],
+  [['ku-Arab'], ALL, 'production', 'en', 'an explicit other script is not kmr'],
+  [['kmr-Arab'], ALL, 'production', 'en', "a declared code takes its registry script (Latn), though CLDR's likely subtags lack kmr"],
+  [['bik'], ALL, 'production', 'bcl', "the reverse of CLDR's bcl → bik"],
+  [['no'], SHIPPED, 'production', 'nb', 'no is served as nb (MACROLANGUAGE_CHOICES)'],
+  [['no-NO'], SHIPPED, 'production', 'nb', 'with its region'],
+  [['nn'], SHIPPED, 'production', 'nn', 'nn stays nn'],
   // Pseudo-locales.
   [['en-XA'], ALL, 'production', 'en', 'production drops en-XA; the request matches like any en tag'],
   [['en-XA'], ALL, 'staging', 'en-XA', 'staging serves en-XA to an exact request'],
@@ -77,6 +102,12 @@ const TABLE: readonly Row[] = [
 describe('match', () => {
   it('has a table of at least 40 pairs', () => {
     expect(TABLE.length).toBeGreaterThanOrEqual(40);
+  });
+
+  it("ships what the SHIPPED rows lean on: pt before pt-PT, and kmr, nb and nn", () => {
+    expect(SHIPPED.indexOf('pt')).toBeGreaterThanOrEqual(0);
+    expect(SHIPPED.indexOf('pt')).toBeLessThan(SHIPPED.indexOf('pt-PT'));
+    for (const code of ['kmr', 'nb', 'nn']) expect(SHIPPED).toContain(code);
   });
 
   it.each(TABLE)('%j in %s (%s) → %s: %s', (requested, declared, mode, expected) => {

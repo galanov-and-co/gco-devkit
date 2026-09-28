@@ -148,24 +148,31 @@ export function resolveSets(spec: SpecInput, { mode }: { readonly mode: Mode }):
     shipped.filter((code) => (getLanguage(code)?.tier ?? 3) <= indexTier);
 
   const components: Record<string, ComponentSets> = {};
-  for (const [index, component] of (spec.components ?? []).entries()) {
-    const name = typeof component.name === 'string' ? component.name : `#${index}`;
+  const listed: unknown = spec.components ?? [];
+  if (!Array.isArray(listed)) problems.push('components: must be a list of components');
+  for (const [index, component] of (Array.isArray(listed) ? (listed as unknown[]) : []).entries()) {
+    if (!isRecord(component)) {
+      problems.push(`components.#${index}: must be an object`);
+      continue;
+    }
+    const name = typeof component['name'] === 'string' ? component['name'] : `#${index}`;
+    const i18n = component['i18n'];
     const where = `components.${name}.i18n`;
     if (name in components) problems.push(`components.${name}: duplicate component name`);
     let shipped = product;
-    if (component.i18n !== undefined) {
-      if (!isRecord(component.i18n)) {
+    if (i18n !== undefined) {
+      if (!isRecord(i18n)) {
         problems.push(`${where}: must be an object`);
-      } else if (component.type === 'worker') {
+      } else if (component['type'] === 'worker') {
         problems.push(`${where}: a worker always gets the product set and takes no i18n settings`);
       } else {
-        unknownKeys(where, component.i18n, COMPONENT_KEYS, problems);
+        unknownKeys(where, i18n, COMPONENT_KEYS, problems);
         const componentTier =
-          component.i18n['maxTier'] === undefined ? maxTier : (tier(`${where}.maxTier`, component.i18n['maxTier'], problems) ?? maxTier);
+          i18n['maxTier'] === undefined ? maxTier : (tier(`${where}.maxTier`, i18n['maxTier'], problems) ?? maxTier);
         if (componentTier > maxTier) {
           problems.push(`${where}.maxTier: ${componentTier} is above the product's ${maxTier}; a component only narrows`);
         }
-        const add = component.i18n['add'] === undefined ? [] : codes(`${where}.add`, component.i18n['add'], problems);
+        const add = i18n['add'] === undefined ? [] : codes(`${where}.add`, i18n['add'], problems);
         for (const code of add) {
           const problem = registryProblem(`${where}.add`, code);
           if (problem !== undefined) problems.push(problem);

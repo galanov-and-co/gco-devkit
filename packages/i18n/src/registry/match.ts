@@ -2,13 +2,18 @@
  * The one matcher: a user's preferred tags against a product's declared set.
  *
  * Both sides are canonicalized (casing, CLDR's language aliases: `iw` → `he`,
- * `tl` → `fil`, `sh` → `sr-Latn`, `mo` → `ro`) and maximized with CLDR's likely
- * subtags, then matched on language plus script: `zh-TW` is `zh-Hant-TW` and
- * takes `zh-Hant`; `pa-PK` is `pa-Arab-PK` and takes `pa-Arab`; `sr` is
- * `sr-Cyrl-RS` and never takes `sr-Latn`. Among declared tags matching on
- * language and script, one whose region matches the request's wins (`pt-PT`
- * over `pt` for a Portuguese request), else the first declared. A request
- * nothing matches falls to the next; when none matches, `en`.
+ * `tl` → `fil`, `sh` → `sr-Latn`, `mo` → `ro`; the reverse of CLDR's alias from
+ * a registry language, `ku` → `kmr`; and the registry's macrolanguage choice
+ * `no` → `nb`: `registryAliases` in `scripts/registry-build.ts`) and maximized
+ * with CLDR's likely subtags, then matched on language plus script: `zh-TW` is
+ * `zh-Hant-TW` and takes `zh-Hant`; `pa-PK` is `pa-Arab-PK` and takes
+ * `pa-Arab`; `sr` is `sr-Cyrl-RS` and never takes `sr-Latn`. Among declared
+ * tags matching on language and script, one whose region matches the
+ * request's wins (`pt-PT` over `pt` for a Portuguese request); then one that
+ * is the request's CLDR parent locale, nearest first (`pt-AO` takes `pt-PT`,
+ * `en-AU` takes `en-001`, `es-MX` takes `es-419`), whatever the declared
+ * order; else the first declared. A request nothing matches falls to the
+ * next; when none matches, `en`.
  *
  * Maximizing uses the generated likely-subtags table, never
  * `Intl.Locale.prototype.maximize`, which Hermes lacks without a polyfill: one
@@ -27,7 +32,7 @@
  * (`en-XA` takes `en`).
  */
 import { I18nError } from '../shared/errors.js';
-import { LANGUAGE_ALIASES, LIKELY_SUBTAGS } from './data.generated.js';
+import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
 import { LANGUAGES, getLanguage, getPseudoLocale } from './languages.js';
 
 /** Where the product runs. Only `production` hides the pseudo-locales. */
@@ -143,6 +148,35 @@ interface Candidate {
 }
 
 /**
+ * The request's CLDR parent locales, nearest first, looked up with its maximized script and region:
+ * `pt-AO` → [`pt-PT`]; `en-AU` → [`en-001`]; `zh-MO` (`zh-Hant-MO`) → [`zh-Hant-HK`].
+ */
+function parentLocales(request: Parsed): string[] {
+  const { language, script, region } = request;
+  if (region === undefined) return [];
+  const parents: string[] = [];
+  let tag: string | undefined =
+    (script !== undefined ? PARENT_LOCALES[`${language}-${script}-${region}`] : undefined) ??
+    PARENT_LOCALES[`${language}-${region}`];
+  while (tag !== undefined && !parents.includes(tag)) {
+    parents.push(tag);
+    tag = PARENT_LOCALES[tag];
+  }
+  return parents;
+}
+
+/** Among candidates matching on language and script: same region, then nearest CLDR parent, then first declared. */
+function tieBreak(matches: readonly Candidate[], request: Maximized): Candidate | undefined {
+  const sameRegion = matches.find((c) => c.max.region === request.region);
+  if (sameRegion !== undefined) return sameRegion;
+  for (const parent of parentLocales(request)) {
+    const hit = matches.find((c) => c.max.tag === parent);
+    if (hit !== undefined) return hit;
+  }
+  return matches[0];
+}
+
+/**
  * The declared tag to serve for a user's preferred tags, most preferred first;
  * `en` when none matches.
  *
@@ -181,7 +215,7 @@ export function match(
       (c) => c.max.script === undefined || request.script === undefined || c.max.script === request.script,
     );
     if (matches.length === 0 && !request.explicitScript && singleScript(request.language)) matches = sameLanguage;
-    const best = matches.find((c) => c.max.region === request.region) ?? matches[0];
+    const best = tieBreak(matches, request);
     if (best !== undefined) return best.declared;
   }
   return 'en';

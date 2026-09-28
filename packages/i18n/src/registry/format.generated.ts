@@ -63,5 +63,16 @@ export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
   "war": ["fil",31],
 };
 
+/**
+ * Per language the registry holds only as one scripted code (`kaa` → `kaa-Latn`): the code a tag without a
+ * script formats as, as the matcher's single-script rule resolves it.
+ */
+export const SCRIPTED_CODES: Readonly<Record<string, string>> = {
+  "yue": "yue-Hant",
+  "crh": "crh-Latn",
+  "kaa": "kaa-Latn",
+  "mni": "mni-Mtei",
+};
+
 /** The languages whose plural rules are `other` only (`plurals: other`). */
 export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ab","ace","ady","av","ay","azb","ban","bcl","bi","bjn","bua","ch","co","crh-Latn","crs","din","diq","fj","fon","gn","guc","hmn","iba","ilo","kaa-Latn","kbd","kbp","kg","ki","kv","ltg","lus","mad","mh","mhr","min","mni-Mtei","mos","myv","new","nhe","nv","oc","rn","skr","sm","srn","szl","tcy","tet","tum","ty","tyv","udm","war","zgh"];

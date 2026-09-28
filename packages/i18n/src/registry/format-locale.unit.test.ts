@@ -6,7 +6,9 @@ import { getPluralRules, selectPlural } from '../shared/format/plural.js';
 import { formatRelativeTime } from '../shared/format/relative-time.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './format-locale.js';
+import { SCRIPTED_CODES } from './format.generated.js';
 import { LANGUAGES } from './languages.js';
+import { match } from './match.js';
 import { DATA_SETS } from './sets.js';
 import type { DataSet } from './sets.js';
 
@@ -25,6 +27,13 @@ describe('resolveFormatLocale', () => {
     ['kaa-Latn', 'date', 'uz'],
     ['kaa-Latn', 'list', 'kaa-Latn'],
     ['mni-Mtei', 'date', 'en'],
+    ['kaa', 'date', 'uz'],
+    ['kaa-UZ', 'date', 'uz'],
+    ['kaa-Cyrl', 'date', 'kaa-Cyrl'],
+    ['kaa-Cyrl-UZ', 'date', 'kaa-Cyrl-UZ'],
+    ['crh', 'list', 'tr'],
+    ['crh-UA', 'list', 'tr'],
+    ['mni', 'date', 'en'],
     ['ab', 'date', 'ru'],
     ['de', 'date', 'de'],
     ['de-CH', 'date', 'de-CH'],
@@ -33,6 +42,18 @@ describe('resolveFormatLocale', () => {
     ['zgh', 'date', 'zgh'],
   ] as const)('%s formats %s as %s', (tag, set, expected) => {
     expect(resolveFormatLocale(tag, set)).toBe(expected);
+  });
+
+  it('reads a tag without a script as the one scripted code the matcher resolves it to', () => {
+    expect(Object.keys(SCRIPTED_CODES).length).toBeGreaterThan(0);
+    const declared = LANGUAGES.map((l) => l.code);
+    for (const [language, code] of Object.entries(SCRIPTED_CODES)) {
+      expect(match([language], declared, { mode: 'production' })).toBe(code);
+      for (const set of DATA_SETS) {
+        const proxy = resolveFormatLocale(code, set);
+        expect(resolveFormatLocale(language, set)).toBe(proxy === code ? language : proxy);
+      }
+    }
   });
 
   it('keeps every set CLDR has on the language itself, and proxies every set it lacks', () => {
@@ -57,6 +78,14 @@ describe('plural rules', () => {
     expect(resolveFormatLocale('ady', 'plural')).toBe('ru');
     expect(new Intl.PluralRules('ru').select(1)).toBe('one');
     expect(pluralRuleFor('ady').select(1)).toBe('other');
+  });
+
+  it('select other for a scriptless kaa or crh, as for kaa-Latn and crh-Latn, but not for kaa-Cyrl', () => {
+    for (const tag of ['kaa', 'kaa-UZ', 'crh', 'crh-UA']) {
+      expect(hasOtherOnlyPlurals(tag)).toBe(true);
+      expect(pluralRuleFor(tag).select(1)).toBe('other');
+    }
+    expect(hasOtherOnlyPlurals('kaa-Cyrl')).toBe(false);
   });
 
   it("use the language's own CLDR rules otherwise", () => {

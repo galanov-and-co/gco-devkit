@@ -9,6 +9,9 @@
     "directory": "packages/i18n"
   },
   "main": "dist/index.js",
+  "sideEffects": [
+    "./dist/react-native/index.js"
+  ],
   "types": "dist/index.d.ts",
   "exports": {
     ".": {

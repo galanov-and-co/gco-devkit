@@ -7,12 +7,12 @@
  *
  * Two modules, so the formatters in `.` carry only what format resolution reads:
  * - `src/registry/data.generated.ts` for `./registry`: every language, the pseudo-locales, the excluded codes,
- *   the probed builds, the browser allowlist (decisions.md PD-44), and the alias and likely-subtags tables the
- *   matcher reads, limited to the registry's languages;
+ *   the probed builds, the browser allowlist (decisions.md PD-44), and the alias, likely-subtags and
+ *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
  *   lacks a set for, and the languages whose plural rules are `other` only.
  *
- * The alias and likely-subtags tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
+ * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
  * judged against (`registry/probe/cldr.json`); a mismatch is refused.
  */
 
@@ -32,13 +32,15 @@ export const DATA_MODULE = path.join(packageRoot, 'src', 'registry', 'data.gener
 export const FORMAT_MODULE = path.join(packageRoot, 'src', 'registry', 'format.generated.ts');
 const CLDR_SNAPSHOT = path.join(packageRoot, 'registry', 'probe', 'cldr.json');
 
-/** The two `cldr-core` supplemental tables the matcher reads. */
+/** The three `cldr-core` supplemental tables the matcher reads. */
 export interface CldrCore {
   readonly version: string;
   /** `likelySubtags.json`: `zh-TW` → `zh-Hant-TW`. */
   readonly likelySubtags: Readonly<Record<string, string>>;
   /** `aliases.json` languageAlias: `iw` → `he`, `sh` → `sr-Latn`. */
   readonly languageAliases: Readonly<Record<string, string>>;
+  /** `parentLocales.json` parentLocale: `pt-AO` → `pt-PT`, `en-AU` → `en-001`. */
+  readonly parentLocales: Readonly<Record<string, string>>;
 }
 
 export function readCldrCore(): CldrCore {
@@ -56,7 +58,16 @@ export function readCldrCore(): CldrCore {
       _replacement.replaceAll('_', '-'),
     ]),
   );
-  return { version, likelySubtags: likely.supplemental.likelySubtags, languageAliases };
+  const parents = require('cldr-core/supplemental/parentLocales.json') as {
+    supplemental: { parentLocales: { parentLocale: Record<string, string> } };
+  };
+  const parentLocales = Object.fromEntries(
+    Object.entries(parents.supplemental.parentLocales.parentLocale).map(([from, to]) => [
+      from.replaceAll('_', '-'),
+      to.replaceAll('_', '-'),
+    ]),
+  );
+  return { version, likelySubtags: likely.supplemental.likelySubtags, languageAliases, parentLocales };
 }
 
 const mask = <K extends string>(sets: readonly K[], flags: Readonly<Record<K, boolean>>): number =>
@@ -80,16 +91,43 @@ export function browserAllowlist(source: RegistrySource): Record<string, DataSet
 }
 
 /**
- * The alias table the matcher canonicalizes with: CLDR's languageAlias entries that lead to a registry
- * language, minus any whose key is itself a registry language (`kmr` stays `kmr`, not CLDR's `ku`).
+ * Macrolanguages the registry serves through one of their individual languages, where CLDR records no alias
+ * either way. Each is our choice, not CLDR's:
+ * - `no` → `nb`. CLDR 48 has no alias for `no`; its parentLocales makes `no` the parent of both `nb` and `nn`,
+ *   so the data does not choose. Bokmål is Norway's majority written standard and what content tagged `no` is
+ *   written in, so a device or browser sending `no` or `no-NO` is served `nb`.
+ */
+export const MACROLANGUAGE_CHOICES: Readonly<Record<string, string>> = { no: 'nb' };
+
+/**
+ * The alias table the matcher canonicalizes with:
+ * - CLDR's languageAlias entries that lead to a registry language, minus any whose key is itself a registry
+ *   language (`kmr` stays `kmr`, not CLDR's `ku`);
+ * - the reverse of an alias CLDR records from a registry language to a bare language the registry does not
+ *   hold (CLDR's `kmr` → `ku` gives `ku` → `kmr`), so the tag devices send reaches the language the registry
+ *   declares: `ku`, `bik`, `zza` and `chm` in CLDR 48;
+ * - {@link MACROLANGUAGE_CHOICES}.
+ * Two entries for one key are refused.
  */
 export function registryAliases(source: RegistrySource, core: CldrCore): Record<string, string> {
   const languages = new Set(source.languages.map((l) => languageOf(l.code)));
-  return Object.fromEntries(
-    Object.entries(core.languageAliases)
-      .filter(([from, to]) => /^[a-z]{2,3}$/.test(from) && !languages.has(from) && languages.has(languageOf(to)))
-      .sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
+  const aliases = new Map<string, string>();
+  const add = (from: string, to: string, why: string): void => {
+    const held = aliases.get(from);
+    if (held !== undefined && held !== to) throw new Error(`alias ${from}: ${held} and ${to} (${why})`);
+    aliases.set(from, to);
+  };
+  const bare = (tag: string): boolean => /^[a-z]{2,3}$/.test(tag);
+  for (const [from, to] of Object.entries(core.languageAliases)) {
+    if (!bare(from)) continue;
+    if (!languages.has(from) && languages.has(languageOf(to))) add(from, to, 'CLDR');
+    if (languages.has(from) && bare(to) && !languages.has(to)) add(to, from, `the reverse of CLDR's ${from} → ${to}`);
+  }
+  for (const [from, to] of Object.entries(MACROLANGUAGE_CHOICES)) {
+    if (languages.has(from) || !languages.has(to)) throw new Error(`MACROLANGUAGE_CHOICES ${from} → ${to} no longer fits the registry`);
+    add(from, to, 'MACROLANGUAGE_CHOICES');
+  }
+  return Object.fromEntries([...aliases].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /** CLDR's likely subtags whose language is a registry language's, keyed and valued as BCP 47 tags. */
@@ -99,6 +137,20 @@ export function registryLikelySubtags(source: RegistrySource, core: CldrCore): R
   return Object.fromEntries(
     Object.entries(core.likelySubtags)
       .filter(([from]) => languages.has(languageOf(from)))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
+/**
+ * CLDR's parent locales within one registry language (`pt-AO` → `pt-PT`, `en-AU` → `en-001`,
+ * `es-MX` → `es-419`), which the matcher's region tie-break reads. A parent in another language
+ * (`nb` → `no`) or `root`/`und` is left out.
+ */
+export function registryParentLocales(source: RegistrySource, core: CldrCore): Record<string, string> {
+  const languages = new Set(source.languages.map((l) => languageOf(l.code)));
+  return Object.fromEntries(
+    Object.entries(core.parentLocales)
+      .filter(([from, to]) => languages.has(languageOf(from)) && languageOf(to) === languageOf(from))
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 }
@@ -162,7 +214,27 @@ export function generateDataModule(source: RegistrySource, core: CldrCore): stri
     '',
     `export const LIKELY_SUBTAGS: Readonly<Record<string, string>> = ${record(registryLikelySubtags(source, core))};`,
     '',
+    `export const PARENT_LOCALES: Readonly<Record<string, string>> = ${record(registryParentLocales(source, core))};`,
+    '',
   ].join('\n');
+}
+
+/**
+ * The languages the registry holds in one script only, and only as a scripted code: `[language, code]`. `pa` and
+ * `pa-Arab` are two scripts, and `yue-Hant` is one, so `yue` → `yue-Hant` and `pa` has no entry.
+ */
+function scriptedCodes(source: RegistrySource): (readonly [string, string])[] {
+  const byLanguage = new Map<string, { scripts: Set<string>; codes: string[] }>();
+  for (const l of source.languages) {
+    const language = l.code.split('-')[0] ?? l.code;
+    const entry = byLanguage.get(language) ?? { scripts: new Set<string>(), codes: [] };
+    entry.scripts.add(l.script);
+    entry.codes.push(l.code);
+    byLanguage.set(language, entry);
+  }
+  return [...byLanguage]
+    .filter(([language, { scripts, codes }]) => scripts.size === 1 && codes.length === 1 && codes[0] !== language)
+    .map(([language, { codes }]) => [language, codes[0] ?? language] as const);
 }
 
 export function generateFormatModule(source: RegistrySource): string {
@@ -176,6 +248,14 @@ export function generateFormatModule(source: RegistrySource): string {
     '/** Per language CLDR lacks a data set for: its `format_locale`, and the mask of the sets it lacks. */',
     `export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {\n${proxies
       .map(([code, locale, missing]) => `  ${json(code)}: ${json([locale, missing])},`)
+      .join('\n')}\n};`,
+    '',
+    '/**',
+    ' * Per language the registry holds only as one scripted code (`kaa` → `kaa-Latn`): the code a tag without a',
+    " * script formats as, as the matcher's single-script rule resolves it.",
+    ' */',
+    `export const SCRIPTED_CODES: Readonly<Record<string, string>> = {\n${scriptedCodes(source)
+      .map(([language, code]) => `  ${json(language)}: ${json(code)},`)
       .join('\n')}\n};`,
     '',
     '/** The languages whose plural rules are `other` only (`plurals: other`). */',

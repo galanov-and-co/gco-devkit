@@ -121,7 +121,9 @@ see it.
 data set (`number`, `date`, `relativeTime`, `list`): the language's own tag where CLDR has its data, else the
 registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as `id`, and `ny`'s dates, whose
 CLDR month names are root's `M01` placeholders, as `en`, while `ny`'s numbers and lists stay `ny`'s. A tag
-the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. Collation always uses the language's own
+the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. A tag without a script reads as the one
+scripted code the registry holds its language as, as the matcher resolves it: `kaa-UZ` formats as `kaa-Latn`,
+`kaa-Cyrl` as itself. Collation always uses the language's own
 tag. How a runtime that lacks data CLDR has gets it is not this package's yet; until then a language whose
 data the runtime lacks formats with whatever the runtime prints.
 
@@ -192,10 +194,13 @@ resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the compon
 ```
 
 **The matcher.** `match(requested, declared, { mode })` canonicalizes both sides (casing, CLDR's language
-aliases: `iw` → `he`, `tl` → `fil`, `sh` → `sr-Latn`), maximizes them with CLDR's likely subtags (a generated
+aliases: `iw` → `he`, `tl` → `fil`, `sh` → `sr-Latn`; the reverse of an alias whose target is not a registry
+language: `ku` → `kmr`; and `no` → `nb`, which CLDR leaves to the application), maximizes them with CLDR's likely subtags (a generated
 table, the same in every runtime), and matches on language plus script: `zh-TW` takes `zh-Hant`, `pa-PK`
 takes `pa-Arab`, `sr` never takes `sr-Latn`. A request without a script also matches its language's only
-registry script, so a device's bare `mni` takes `mni-Mtei`. Nothing matching gives `en`. Pseudo-locales
+registry script, so a device's bare `mni` takes `mni-Mtei`. Between several matches it prefers the request's
+region, then its nearest CLDR parent locale (`pt-AO` takes `pt-PT` over `pt`, `es-MX` takes `es-419`), then the
+first declared. Nothing matching gives `en`. Pseudo-locales
 match only their exact tag and only outside `production`.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
@@ -214,7 +219,9 @@ changes:
 
 - workerd, Chromium and Gecko are re-probed, and fail when one prints other than its committed verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
-  `registry/probe/webkit.json` names. WebKit's verdicts come from macOS, the WebKit Safari users run.
+  `registry/probe/webkit.json` names, version and Playwright browser revision both
+  (`webkit 26.6 (playwright webkit v2359)`); Playwright ships new WebKit builds under an unchanged
+  version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
 - Hermes is re-probed at release.
 

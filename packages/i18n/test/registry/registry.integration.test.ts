@@ -158,13 +158,14 @@ describe('cldr and plurals', () => {
   });
 });
 
-type Way = 'ships' | 'proxy ships' | 'gap';
+/** An own gap: CLDR has the set, the engine does not print it. A proxy gap: the format_locale's own gap. */
+type Way = 'ships' | 'proxy ships' | 'own gap' | 'proxy gap';
 
 /** How `set` of `code` resolves in `engine`, or a refusal naming the code and set. */
 function resolve(code: string, set: DataSet, engine: Engine): Way {
   const language = getLanguage(code);
   if (language === undefined) throw new Error(`${code} is not a registry language`);
-  if (language.cldr[set]) return language.capabilities[engine][set] ? 'ships' : 'gap';
+  if (language.cldr[set]) return language.capabilities[engine][set] ? 'ships' : 'own gap';
   const proxy = language.formatLocale === undefined ? undefined : getLanguage(language.formatLocale);
   if (proxy === undefined) {
     throw new Error(`${code}.${set}: CLDR has no ${set} data for ${code} and it declares no format_locale`);
@@ -175,18 +176,21 @@ function resolve(code: string, set: DataSet, engine: Engine): Way {
   if (resolveFormatLocale(code, set) !== proxy.code) {
     throw new Error(`${code}.${set}: resolveFormatLocale gives ${resolveFormatLocale(code, set)}, not ${proxy.code}`);
   }
-  return proxy.capabilities[engine][set] ? 'proxy ships' : 'gap';
+  return proxy.capabilities[engine][set] ? 'proxy ships' : 'proxy gap';
 }
 
 describe('format resolution in every engine', () => {
   it('resolves every set of every language one of three ways, and reports the engine gaps', () => {
     const refusals: string[] = [];
-    const gaps = new Map<Engine, string[]>(ENGINES.map((engine) => [engine, []]));
+    const gaps = new Map<Engine, { own: string[]; proxy: string[] }>(ENGINES.map((engine) => [engine, { own: [], proxy: [] }]));
     for (const language of LANGUAGES) {
       for (const set of DATA_SETS) {
         for (const engine of ENGINES) {
           try {
-            if (resolve(language.code, set, engine) === 'gap') gaps.get(engine)?.push(`${language.code}.${set}`);
+            const way = resolve(language.code, set, engine);
+            const proxy = language.formatLocale ?? '';
+            if (way === 'own gap') gaps.get(engine)?.own.push(`${language.code}.${set}`);
+            if (way === 'proxy gap') gaps.get(engine)?.proxy.push(`${language.code}.${set}→${proxy}`);
           } catch (error) {
             refusals.push((error as Error).message);
           }
@@ -199,8 +203,13 @@ describe('format resolution in every engine', () => {
     expect([...new Set(refusals)]).toEqual([]);
     // Reported, not refused: the app loads these under D13's option B once Phase 7 merges.
     console.info(
-      `engine gaps (set CLDR has, engine does not print), per engine:\n${[...gaps]
-        .map(([engine, list]) => `  ${engine}: ${list.length}`)
+      `engine gaps per engine, own (CLDR has the set, the engine does not print it) and proxy (the format_locale's own gap):\n${[
+        ...gaps,
+      ]
+        .map(
+          ([engine, { own, proxy }]) =>
+            `  ${engine}: ${own.length + proxy.length} = ${own.length} own + ${proxy.length} proxy\n    own: ${own.join(' ')}\n    proxy: ${proxy.join(' ')}`,
+        )
         .join('\n')}`,
     );
   });
@@ -218,6 +227,16 @@ describe('format resolution in every engine', () => {
     expect(printed).toBe(new Intl.DateTimeFormat(proxy, options).format(instant));
     // CLDR's own data for it is root's month placeholder, which this output must never carry.
     expect(printed).not.toMatch(/M\d\d/);
+  });
+
+  it.each([
+    ['azb', 'list', 'webkit'],
+    ['tcy', 'date', 'webkit'],
+    ['kaa-Latn', 'date', 'workerd'],
+    ['new', 'relativeTime', 'workerd'],
+  ] as const)('counts %s.%s in %s as a proxy gap, not an own gap', (code, set, engine) => {
+    expect(getLanguage(code)?.cldr[set]).toBe(false);
+    expect(resolve(code, set, engine)).toBe('proxy gap');
   });
 
   it('keeps a set CLDR has on the language when another set is proxied', () => {

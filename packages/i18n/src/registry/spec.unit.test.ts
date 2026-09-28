@@ -132,6 +132,22 @@ describe('resolveSets', () => {
       'components.web.i18n.locales: unknown field',
     ],
     ['an empty keep term', spec({ maxTier: 0, keep: ['GCO', ' '] }), 'i18n.keep: must be a list of non-empty terms'],
+    ['a code listed twice in omit', spec({ maxTier: 0, omit: ['vi', 'vi'] }), 'i18n.omit: "vi" is listed twice'],
+    [
+      'a code listed twice in add',
+      spec({ maxTier: 3 }, [{ name: 'app', type: 'mobile', i18n: { maxTier: 1, add: ['gn', 'gn'] } }]),
+      'components.app.i18n.add: "gn" is listed twice',
+    ],
+    [
+      'a component name used twice',
+      spec({ maxTier: 0 }, [
+        { name: 'web', type: 'frontend' },
+        { name: 'web', type: 'frontend' },
+      ]),
+      'components.web: duplicate component name',
+    ],
+    ['components that are not a list', { i18n: { defaultLocale: 'en', maxTier: 0 }, components: {} as never }, 'components: must be a list'],
+    ['a component that is not an object', { i18n: { defaultLocale: 'en', maxTier: 0 }, components: [null as never] }, 'components.#0: must be an object'],
   ])('refuses %s', (_label, input, expected) => {
     expect(problems(input).some((problem) => problem.startsWith(expected))).toBe(true);
   });
@@ -142,6 +158,13 @@ describe('resolveSets', () => {
 
   it('refuses a spec without i18n settings', () => {
     expect(problems({ components: [] })).toEqual(['i18n: must be an object']);
+  });
+
+  it("accepts a component maxTier equal to the product's", () => {
+    const sets = resolveSets(spec({ maxTier: 1 }, [{ name: 'web', type: 'frontend', i18n: { maxTier: 1 } }]), {
+      mode: 'production',
+    });
+    expect(sets.components['web']?.shipped).toEqual(tier(1));
   });
 
   it('accepts keep terms and resolves', () => {
