@@ -38,7 +38,8 @@
     "prepare": "pnpm build",
     "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
-    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
+    "registry:probe": "node scripts/registry-probe.ts"
   },
   "peerDependencies": {
     "@formatjs/intl-datetimeformat": "^7.0.0",
@@ -83,8 +84,10 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
+    "cldr-core": "48.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^6.0.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "yaml": "^2.9.1"
   }
 }

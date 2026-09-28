@@ -1,0 +1,287 @@
+/**
+ * `pnpm -C packages/i18n registry:probe`: measure what each engine prints, and
+ * write the registry's `plurals`, `cldr`, `capabilities` and `probed` from it.
+ *
+ *   node scripts/registry-probe.ts run <engine> --cldr <dir> --out <file> [engine options]
+ *     node                                   this Node
+ *     workerd        --workerd <bin> --compat <date>
+ *     chromium|webkit|gecko  --playwright <node_modules holding playwright>
+ *     chrome-android --playwright <node_modules> --cdp <DevTools endpoint>
+ *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
+ *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
+ *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
+ *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
+ *     registry fields and the committed verdicts, `registry/probe/<engine>.json`
+ *   node scripts/registry-probe.ts snapshot --cldr <dir>
+ *     writes `registry/probe/cldr.json`, what the judge reads from CLDR for the registry's codes; the tests
+ *     judge against it
+ *
+ * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR
+ * the judging Node's ICU carries; the run refuses any other pairing. Hermes results come from the host harness
+ * (`scripts/probe/hermes-host.ts`), which writes the same result shape.
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parse, parseDocument, YAMLMap } from 'yaml';
+
+import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from './probe/cldr.ts';
+import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
+import { runFake, runFormatjs, runNode, runPlaywright, runWorkerd } from './probe/engines.ts';
+import type { EngineRun } from './probe/engines.ts';
+import { buildInputs, judge, verdictCounts } from './probe/judge.ts';
+import type { Verdict } from './probe/judge.ts';
+import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './registry/source.ts';
+import type { CapabilitySet, Engine } from './registry/source.ts';
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const REGISTRY_YAML = path.join(packageRoot, 'registry', 'languages.yaml');
+/** The committed probe record: the CLDR snapshot the verdicts were judged against, and one verdict file per engine. */
+export const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
+export const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
+
+export interface ProbeResult {
+  readonly engine: string;
+  readonly build: string;
+  readonly measuredAt: string;
+  readonly judgedAgainst: string;
+  readonly wallMs: number;
+  readonly counts: Record<CapabilitySet, Record<Verdict, number>>;
+  /** Per code, per set: the verdict. */
+  readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
+  /** Per code, per set, for a verdict other than `own`: what the engine printed. */
+  readonly details: Record<string, Partial<Record<CapabilitySet, unknown>>>;
+  readonly extra?: unknown;
+}
+
+/** Registry codes and scripts, read without validating the fields this script is about to write. */
+export function registryCodes(yamlText: string): { codes: string[]; scripts: Record<string, string> } {
+  const document = parse(yamlText) as { languages: Array<{ code: string; script: string }> };
+  const codes = document.languages.map((l) => l.code);
+  const scripts = Object.fromEntries(document.languages.map((l) => [l.code, l.script]));
+  return { codes, scripts };
+}
+
+/** The CLDR to judge against: unpacked cldr-json (a directory) or the committed snapshot (a `.json` file). */
+export function openCldr(source: string): Cldr {
+  const cldr = source.endsWith('.json')
+    ? cldrFromSnapshot(JSON.parse(readFileSync(source, 'utf8')) as CldrSnapshot)
+    : loadCldr(source);
+  // The collator reference is Node's own full ICU, so it must carry the CLDR the judging data comes from.
+  if (`${process.versions['cldr']}.0` !== cldr.version && process.versions['cldr'] !== cldr.version) {
+    throw new Error(`Node carries CLDR ${process.versions['cldr']}, the judging data at ${source} is CLDR ${cldr.version}`);
+  }
+  return cldr;
+}
+
+/** Judge one engine run into the result shape `write` reads. */
+export function toResult(
+  engine: string,
+  run: EngineRun,
+  codes: readonly string[],
+  cldr: Cldr,
+  reference: EngineRun['raw'],
+  wallMs: number,
+  extra?: unknown,
+): ProbeResult {
+  if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
+    throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
+  }
+  const judged = judge(run.raw, codes, cldr, reference);
+  const verdicts: ProbeResult['verdicts'] = {};
+  const details: ProbeResult['details'] = {};
+  for (const code of codes) {
+    const row = judged[code];
+    if (row === undefined) throw new Error(`no verdicts for ${code}`);
+    verdicts[code] = {} as Record<CapabilitySet, Verdict>;
+    details[code] = {};
+    for (const set of CAPABILITY_SETS) {
+      verdicts[code][set] = row[set].verdict;
+      if (row[set].verdict !== 'own') details[code][set] = row[set].detail;
+    }
+  }
+  return {
+    engine,
+    build: run.build,
+    measuredAt: new Date().toISOString(),
+    judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
+    wallMs: Math.round(wallMs),
+    counts: verdictCounts(judged),
+    verdicts,
+    details,
+    ...(extra === undefined ? {} : { extra }),
+  };
+}
+
+/** The committed form of a result: verdicts in {@link CAPABILITY_SETS} order, without the printed details. */
+export interface CommittedProbe {
+  readonly engine: string;
+  readonly build: string;
+  readonly measuredAt: string;
+  readonly judgedAgainst: string;
+  readonly wallMs: number;
+  readonly sets: readonly CapabilitySet[];
+  readonly verdicts: Record<string, readonly Verdict[]>;
+}
+
+/** One line per code, so a re-probe's diff names the languages that moved. */
+export function serializeCommittedProbe(result: ProbeResult): string {
+  const head = {
+    engine: result.engine,
+    build: result.build,
+    measuredAt: result.measuredAt,
+    judgedAgainst: result.judgedAgainst,
+    wallMs: result.wallMs,
+    sets: CAPABILITY_SETS,
+  };
+  const rows = Object.entries(result.verdicts).map(
+    ([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`,
+  );
+  const top = JSON.stringify(head, null, 2).replace(/\n}$/, ',\n  "verdicts": {\n');
+  return `${top}${rows.join(',\n')}\n  }\n}\n`;
+}
+
+function option(args: string[], name: string): string {
+  const i = args.indexOf(`--${name}`);
+  const value = i >= 0 ? args[i + 1] : undefined;
+  if (value === undefined) throw new Error(`--${name} is required`);
+  return value;
+}
+
+async function run(args: string[]): Promise<void> {
+  const engine = args[0] ?? '';
+  const cldr = openCldr(option(args, 'cldr'));
+  const out = option(args, 'out');
+  const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
+  const { inputs } = buildInputs(codes, scripts, cldr);
+  const reference = runNode(codes, inputs).raw;
+  const started = performance.now();
+  let result: EngineRun;
+  let extra: unknown;
+  switch (engine) {
+    case 'node':
+      result = runNode(codes, inputs);
+      break;
+    case 'workerd':
+      result = await runWorkerd(option(args, 'workerd'), option(args, 'compat'), codes, inputs);
+      break;
+    case 'chromium':
+    case 'webkit':
+    case 'gecko': {
+      const r = await runPlaywright(option(args, 'playwright'), engine === 'gecko' ? 'firefox' : engine, codes, inputs);
+      result = r;
+      extra = { userAgent: r.userAgent };
+      break;
+    }
+    case 'chrome-android': {
+      const r = await runPlaywright(option(args, 'playwright'), { cdp: option(args, 'cdp') }, codes, inputs);
+      result = r;
+      extra = { userAgent: r.userAgent };
+      break;
+    }
+    case 'formatjs': {
+      const aliasOf = (code: string): string => cldr.localeName(code) ?? code;
+      const r = await runFormatjs(option(args, 'formatjs'), codes, inputs, aliasOf);
+      result = r;
+      extra = { files: r.files, loadErrors: r.loadErrors };
+      break;
+    }
+    case 'fake-english':
+    case 'fake-root':
+      result = runFake(engine === 'fake-english' ? 'english' : 'root', codes, inputs);
+      break;
+    default:
+      throw new Error(`unknown engine "${engine}"`);
+  }
+  const wall = performance.now() - started;
+  const probe = toResult(engine, result, codes, cldr, reference, wall, extra);
+  writeFileSync(out, `${JSON.stringify(probe)}\n`);
+  process.stdout.write(`${engine}: ${probe.build}; ${probe.wallMs} ms; written ${out}\n`);
+}
+
+/**
+ * Write `plurals`, `cldr` (from CLDR alone: decisions.md PD-52), `capabilities.<engine>` (usable = own or
+ * cldrRoot, from each engine's result) and the `probed` builds into the registry source, in place. Comments and
+ * every other field are kept.
+ */
+export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, ProbeResult>): string {
+  for (const engine of ENGINES) if (!results.has(engine)) throw new Error(`no result for engine ${engine}`);
+  const document = parseDocument(yamlText);
+  const languages = document.get('languages') as { items: YAMLMap[] };
+  for (const item of languages.items) {
+    const code = item.get('code') as string;
+    const flow = (value: Record<string, boolean>): YAMLMap => {
+      const node = document.createNode(value) as YAMLMap;
+      node.flow = true;
+      return node;
+    };
+    const capabilities = document.createNode({}) as YAMLMap;
+    for (const engine of ENGINES) {
+      const verdicts = results.get(engine)?.verdicts[code];
+      if (verdicts === undefined) throw new Error(`${engine} has no verdicts for ${code}`);
+      const flags = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, verdicts[set] === 'own' || verdicts[set] === 'cldrRoot']));
+      capabilities.set(engine, flow(flags));
+    }
+    const cldrRow = cldrFlags(cldr, code);
+    const values: Array<[string, unknown]> = [
+      ['plurals', pluralsOf(cldr, code)],
+      ['format_locale', item.get('format_locale')],
+      ['cldr', flow(Object.fromEntries(DATA_SETS.map((set) => [set, cldrRow[set]])))],
+      ['capabilities', capabilities],
+    ];
+    for (const [key] of values) item.delete(key);
+    const at = item.items.findIndex((pair) => (pair.key as { value?: unknown }).value === 'direction') + 1;
+    const pairs = values.filter(([, value]) => value !== undefined).map(([key, value]) => document.createPair(key, value));
+    item.items.splice(at, 0, ...pairs);
+  }
+  const probed = ENGINES.map((engine) => {
+    const result = results.get(engine)!;
+    return { engine, build: result.build, measured: result.measuredAt };
+  });
+  document.set('probed', document.createNode(probed));
+  return document.toString({ lineWidth: 0 });
+}
+
+async function write(args: string[]): Promise<void> {
+  const cldr = openCldr(option(args, 'cldr'));
+  const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--cldr');
+  const results = new Map<Engine, ProbeResult>();
+  for (const file of files) {
+    const result = JSON.parse(readFileSync(file, 'utf8')) as ProbeResult;
+    if (!(ENGINES as readonly string[]).includes(result.engine)) throw new Error(`${file}: ${result.engine} is not a registry engine`);
+    if (results.has(result.engine as Engine)) throw new Error(`${file}: a second result for ${result.engine}`);
+    results.set(result.engine as Engine, result);
+  }
+  writeFileSync(REGISTRY_YAML, writeProbe(readFileSync(REGISTRY_YAML, 'utf8'), cldr, results));
+  for (const [engine, result] of results) writeFileSync(path.join(PROBE_DIR, `${engine}.json`), serializeCommittedProbe(result));
+  process.stdout.write(`wrote ${REGISTRY_YAML} and ${PROBE_DIR}/<engine>.json from ${files.length} results\n`);
+}
+
+/** Take the CLDR snapshot the tests judge against, from unpacked cldr-json. */
+function snapshot(args: string[]): Promise<void> {
+  const dir = option(args, 'cldr');
+  if (dir.endsWith('.json')) throw new Error('--cldr must be the unpacked cldr-json directory the snapshot is taken from');
+  const cldr = openCldr(dir);
+  const { codes } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
+  writeFileSync(CLDR_SNAPSHOT, `${JSON.stringify(snapshotCldr(cldr, codes))}\n`);
+  process.stdout.write(`wrote ${CLDR_SNAPSHOT}: CLDR ${cldr.version}, ${codes.length} codes\n`);
+  return Promise.resolve();
+}
+
+if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  const [command, ...rest] = process.argv.slice(2);
+  const main = command === 'run' ? run : command === 'write' ? write : command === 'snapshot' ? snapshot : undefined;
+  if (main === undefined) {
+    process.stderr.write(
+      'usage: node scripts/registry-probe.ts run <engine> … | write --cldr <dir> <result.json>… | snapshot --cldr <dir>\n',
+    );
+    process.exitCode = 2;
+  } else {
+    main(rest).catch((error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+      process.exitCode = 1;
+    });
+  }
+}
