@@ -78,3 +78,17 @@ export class InvalidMoneyAmountError extends I18nError {
     this.amount = amount;
   }
 }
+
+/**
+ * The `i18n` settings of `.gco.spec.json` are invalid. `problems` lists every
+ * one found, so a spec with three mistakes is fixed in one pass.
+ */
+export class I18nSpecError extends I18nError {
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
+    super(`.gco.spec.json i18n is invalid:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.name = 'I18nSpecError';
+    this.problems = problems;
+  }
+}

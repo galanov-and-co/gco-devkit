@@ -1,0 +1,133 @@
+/**
+ * The probe's own controls: an engine that claims a language and prints root's
+ * or English data is never judged usable, and the `cldr` writer marks a
+ * language whose CLDR month names are root's placeholders as lacking dates.
+ */
+import { readFileSync } from 'node:fs';
+
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+
+import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
+import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
+import { runFake, runNode } from '../../scripts/probe/engines.ts';
+import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
+import { CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
+import type { ProbeResult } from '../../scripts/registry-probe.ts';
+import { CAPABILITY_SETS, ENGINES } from '../../src/registry/sets.js';
+import type { Engine } from '../../src/registry/sets.js';
+
+const snapshot = JSON.parse(readFileSync(CLDR_SNAPSHOT, 'utf8')) as CldrSnapshot;
+const cldr = cldrFromSnapshot(snapshot);
+const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
+const { inputs } = buildInputs(codes, scripts, cldr);
+const node = runNode(codes, inputs);
+const nodeJudged = judge(node.raw, codes, cldr, node.raw);
+
+/** Codes whose data for `set` Node prints as CLDR's own, non-root data. */
+const ownInNode = (set: 'date' | 'number' | 'list'): string[] => codes.filter((c) => nodeJudged[c]?.[set].verdict === 'own');
+
+/** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
+const PROBE_TIMEOUT_MS = 60_000;
+
+describe('a fake engine claiming every language', () => {
+  it('is never judged usable where it prints the root date pattern for a language with its own dates', () => {
+    const fake = runFake('root', codes, inputs);
+    expect(fake.raw.languages['de']?.date.out).toBe('2026 M01 15');
+    const judged = judge(fake.raw, codes, cldr, node.raw);
+    const own = ownInNode('date');
+    expect(own.length).toBeGreaterThan(100);
+    for (const code of own) expect(judged[code]?.date.verdict, code).toBe('rootFallback');
+  }, PROBE_TIMEOUT_MS);
+
+  it('is never judged usable where it prints English for a language with its own data', () => {
+    const fake = runFake('english', codes, inputs);
+    const judged = judge(fake.raw, codes, cldr, node.raw);
+    for (const set of ['date', 'list'] as const) {
+      // A language whose own CLDR data prints as English's (ug's list is "A, B, and C") is English's twin here.
+      const english = JSON.stringify(node.raw.languages['en']?.[set].out);
+      const differs = (c: string): boolean => JSON.stringify(node.raw.languages[c]?.[set].out) !== english;
+      for (const code of ownInNode(set).filter(differs)) {
+        const verdict = judged[code]?.[set].verdict;
+        expect(verdict !== undefined && USABLE.has(verdict), `${code}.${set} judged ${String(verdict)}`).toBe(false);
+      }
+    }
+  }, PROBE_TIMEOUT_MS);
+});
+
+describe('the digits an engine prints', () => {
+  it('are judged: Latin digits where CLDR gives a language native ones are not usable', () => {
+    expect(nodeJudged['bn']?.number.verdict).toBe('own');
+    const bn = node.raw.languages['bn'];
+    if (bn === undefined) throw new Error('no bn output');
+    const bengali = '০১২৩৪৫৬৭৮৯';
+    const latin = [...bn.number.out].map((ch) => (bengali.includes(ch) ? String(bengali.indexOf(ch)) : ch)).join('');
+    expect(latin).toMatch(/^[0-9,.]+$/);
+    const raw = { ...node.raw, languages: { ...node.raw.languages, bn: { ...bn, number: { ...bn.number, out: latin } } } };
+    const verdict = judge(raw, codes, cldr, node.raw)['bn']?.number.verdict;
+    expect(verdict !== undefined && USABLE.has(verdict)).toBe(false);
+  });
+});
+
+describe("the month-name rule (decisions.md PD-52's exception)", () => {
+  const PLACEHOLDERS = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), `M${String(i + 1).padStart(2, '0')}`]));
+  const de = snapshot.codes['de'];
+  if (de?.locale === null || de === undefined) throw new Error('the snapshot has no de');
+  /** A fixture language: German's data, with root's month names. */
+  const fixture: CldrSnapshot = {
+    ...snapshot,
+    codes: {
+      ...snapshot.codes,
+      qaa: { ...de, localeName: 'qaa', locale: { ...de.locale, cldrLocale: 'qaa', months: [PLACEHOLDERS, PLACEHOLDERS, PLACEHOLDERS, PLACEHOLDERS] } },
+    },
+  };
+
+  it('marks date missing for a language whose month names are M01–M12, and nothing else', () => {
+    expect(cldrFlags(cldrFromSnapshot(fixture), 'qaa')).toEqual({
+      plural: true,
+      number: true,
+      date: false,
+      relativeTime: true,
+      list: true,
+    });
+    expect(cldrFlags(cldr, 'de').date).toBe(true);
+  });
+
+  it('marks it on one placeholder in any of the four contexts', () => {
+    const one = { ...de.locale, months: [de.locale?.months[0] ?? {}, de.locale?.months[1] ?? {}, de.locale?.months[2] ?? {}, { ...de.locale?.months[3], '7': 'M07' }] };
+    const snap: CldrSnapshot = { ...snapshot, codes: { ...snapshot.codes, qaa: { ...de, localeName: 'qaa', locale: one as NonNullable<typeof de.locale> } } };
+    expect(cldrFlags(cldrFromSnapshot(snap), 'qaa').date).toBe(false);
+  });
+
+  it('is what the writer puts in the registry', () => {
+    const yamlText = [
+      'languages:',
+      '  - code: qaa',
+      '    name: Fixture',
+      '    native_name: Fixture',
+      '    tier: 3',
+      '    script: Latn',
+      '    direction: ltr',
+      '    glotlid: qaa_Latn',
+      '    lid: on',
+      'pseudo: []',
+      'excluded: []',
+      '',
+    ].join('\n');
+    const results = new Map<Engine, ProbeResult>(
+      ENGINES.map((engine) => [
+        engine,
+        {
+          engine,
+          build: `${engine} fixture`,
+          measuredAt: '2026-09-28T00:00:00.000Z',
+          verdicts: { qaa: Object.fromEntries(CAPABILITY_SETS.map((set) => [set, 'own'])) },
+        } as unknown as ProbeResult,
+      ]),
+    );
+    const written = parse(writeProbe(yamlText, cldrFromSnapshot(fixture), results)) as {
+      languages: Array<{ cldr: Record<string, boolean> }>;
+    };
+    expect(written.languages[0]?.cldr).toEqual({ plural: true, number: true, date: false, relativeTime: true, list: true });
+  });
+});

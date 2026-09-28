@@ -153,6 +153,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.1.1
+      cldr-core:
+        specifier: 48.0.0
+        version: 48.0.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -162,6 +165,9 @@ importers:
       vitest:
         specifier: ^4.0.0
         version: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/issues:
     dependencies:
@@ -2682,6 +2688,9 @@ packages:
   ci-info@3.9.0:
     resolution: {integrity: sha512-NIxF55hv4nSqQswkAeiOi1r83xy8JldOFDTWiug55KBu9Jnblncd2U6ViHmYgHf01TPZS77NJBhBMKdWj9HQMQ==}
     engines: {node: '>=8'}
+
+  cldr-core@48.0.0:
+    resolution: {integrity: sha512-iQnK68eOjEsHEOwCvi2CI7xbjcVlCdaSNTQrkwCgEMnyZUbHCgF0GPw2CXi0D2IGz+9Pj80cmcWzRFcF6zdrYQ==}
 
   cli-cursor@2.1.0:
     resolution: {integrity: sha512-8lgKz8LmCRYZZQDpRyT2m5rKJ08TnU4tR9FFFW2rxpxR1FzWi4PQ/NfyODchAatHaUgnSPVcx/R5w6NuTBzFiw==}
@@ -7434,6 +7443,8 @@ snapshots:
   ci-info@2.0.0: {}
 
   ci-info@3.9.0: {}
+
+  cldr-core@48.0.0: {}
 
   cli-cursor@2.1.0:
     dependencies:

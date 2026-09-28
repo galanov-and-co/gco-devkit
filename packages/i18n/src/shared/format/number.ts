@@ -8,6 +8,7 @@
  */
 
 import { IntlCapabilityError, InvalidMoneyAmountError } from '../errors.js';
+import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
@@ -22,11 +23,17 @@ export interface MinorUnitMoney {
 /** Currency formatting options, minus the two this wrapper owns. */
 export type CurrencyFormatOptions = Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
 
-/** The cached `Intl.NumberFormat` for this locale and option set. */
-export const getNumberFormat: (locale: LocaleTag, options?: Intl.NumberFormatOptions) => Intl.NumberFormat =
-  memoizeFormatter(
-    (locale, options: Intl.NumberFormatOptions | undefined) => new Intl.NumberFormat(locale, options),
-  );
+const cachedNumberFormat = memoizeFormatter(
+  (locale, options: Intl.NumberFormatOptions | undefined) => new Intl.NumberFormat(locale, options),
+);
+
+/**
+ * The cached `Intl.NumberFormat` for this locale and option set, built for the
+ * locale format resolution gives the `number` set.
+ */
+export function getNumberFormat(locale: LocaleTag, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  return cachedNumberFormat(resolveFormatLocale(locale, 'number'), options);
+}
 
 /** Format a plain number — counts, percentages, measurements. */
 export function formatNumber(value: number, locale: LocaleTag, options?: Intl.NumberFormatOptions): string {

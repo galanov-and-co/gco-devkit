@@ -1,0 +1,247 @@
+/**
+ * The registry against what it was built from.
+ *
+ * - The generated modules are what `registry/languages.yaml` generates (the drift test `registry:check` runs).
+ * - `capabilities` equals the committed probe verdicts, both ways, and Node, probed now, still prints what its
+ *   column says; the builds are the ones `probed` names.
+ * - `cldr` and `plurals` equal what CLDR itself says (decisions.md PD-52), both ways.
+ * - Every data set of every language resolves in every engine one of three ways (phase-5-registry.md "Format
+ *   resolution"): the engine ships the data; the app loads it (Phase 7); or a `format_locale` where CLDR has
+ *   none, whose own data the engine ships. A language CLDR lacks a set for with no `format_locale`, or a proxy
+ *   without the data, is refused. An engine gap for a language CLDR covers is reported, not refused, until
+ *   Phase 7 builds the remedy.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { cldrFlags, pluralsOf } from '../../scripts/probe/cldr.ts';
+import { runNode } from '../../scripts/probe/engines.ts';
+import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
+import type { Verdict } from '../../scripts/probe/judge.ts';
+import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
+import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import type { CommittedProbe } from '../../scripts/registry-probe.ts';
+import { readRegistrySource } from '../../scripts/registry/source.ts';
+import { formatDate } from '../../src/shared/format/date.js';
+import { toLocaleTag } from '../../src/shared/locale.js';
+import { resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
+import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
+import type { DataSet, Engine } from '../../src/registry/sets.js';
+
+const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
+const cldr = openCldr(CLDR_SNAPSHOT);
+const committed = new Map(
+  ENGINES.map((engine) => [
+    engine,
+    JSON.parse(readFileSync(path.join(PROBE_DIR, `${engine}.json`), 'utf8')) as CommittedProbe,
+  ]),
+);
+
+/** The 40 languages CLDR 48 has no locale for (decisions.md PD-52). */
+const NO_LOCALE = [
+  'ace', 'ady', 'av', 'ay', 'azb', 'ban', 'bcl', 'bi', 'bjn', 'ch', 'crh-Latn', 'crs', 'din', 'diq', 'fj', 'fon',
+  'guc', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'kg', 'kv', 'lus', 'mad', 'mh', 'mhr', 'min', 'mos', 'new', 'nhe', 'sm',
+  'srn', 'tcy', 'tet', 'tum', 'ty', 'udm', 'war',
+];
+/**
+ * The 13 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception), and `mni-Mtei`: the plan
+ * counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month names; CLDR 48's `mni-Mtei`
+ * has `M01`–`M12` in all four contexts.
+ */
+const ROOT_MONTHS = ['ny', 'ss', 've', 'ab', 'co', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'nv', 'skr', 'mni-Mtei'];
+
+/** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
+const PROBE_TIMEOUT_MS = 60_000;
+
+describe('the generated modules', () => {
+  it('are what registry/languages.yaml generates (registry:check)', () => {
+    const modules = generate(yamlText, readCldrCore());
+    for (const file of [DATA_MODULE, FORMAT_MODULE]) {
+      expect(readFileSync(file, 'utf8'), `${path.basename(file)} is stale: run pnpm -C packages/i18n registry:build`).toBe(
+        modules.get(file),
+      );
+    }
+  }, PROBE_TIMEOUT_MS);
+
+  it('carry the browser allowlist generated from the probe rows, Tier 0 only (decisions.md PD-44)', () => {
+    expect(BROWSER_ALLOWLIST).toEqual(browserAllowlist(readRegistrySource(yamlText)));
+    expect(Object.keys(BROWSER_ALLOWLIST)).toEqual(LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code));
+  }, PROBE_TIMEOUT_MS);
+
+  it('never list a pseudo-locale among the languages', () => {
+    const codes = new Set(LANGUAGES.map((language) => language.code));
+    expect(PSEUDO_LOCALES.map((pseudo) => pseudo.code)).toEqual(['en-XA', 'ar-XB']);
+    for (const pseudo of PSEUDO_LOCALES) expect(codes.has(pseudo.code)).toBe(false);
+  });
+});
+
+describe('capabilities', () => {
+  it.each(ENGINES)('equal the committed %s verdicts, both ways', (engine) => {
+    const probe = committed.get(engine);
+    expect(probe?.sets).toEqual(CAPABILITY_SETS);
+    expect(Object.keys(probe?.verdicts ?? {}).sort()).toEqual(LANGUAGES.map((l) => l.code).sort());
+    const mismatches: string[] = [];
+    for (const language of LANGUAGES) {
+      CAPABILITY_SETS.forEach((set, i) => {
+        const verdict = probe?.verdicts[language.code]?.[i] as Verdict | undefined;
+        const usable = verdict !== undefined && USABLE.has(verdict);
+        if (language.capabilities[engine][set] !== usable) {
+          mismatches.push(`${language.code}.capabilities.${engine}.${set}: registry ${String(!usable)}, probe ${String(verdict)}`);
+        }
+      });
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it('name the builds they were measured on', () => {
+    expect(PROBED.map((row) => [row.engine, row.build, row.measured])).toEqual(
+      ENGINES.map((engine) => [engine, committed.get(engine)?.build, committed.get(engine)?.measuredAt]),
+    );
+  });
+
+  it("match what this Node prints now (the node column, re-probed live)", () => {
+    const node = committed.get('node');
+    const { codes, scripts } = registryCodes(yamlText);
+    const { inputs } = buildInputs(codes, scripts, cldr);
+    const run = runNode(codes, inputs);
+    expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
+    const live = toResult('node', run, codes, cldr, run.raw, 0);
+    const moved: string[] = [];
+    for (const code of codes) {
+      CAPABILITY_SETS.forEach((set, i) => {
+        if (live.verdicts[code]?.[set] !== node?.verdicts[code]?.[i]) {
+          moved.push(`${code}.${set}: committed ${String(node?.verdicts[code]?.[i])}, now ${String(live.verdicts[code]?.[set])}`);
+        }
+      });
+    }
+    expect(moved).toEqual([]);
+  }, PROBE_TIMEOUT_MS);
+});
+
+describe('cldr and plurals', () => {
+  it('equal what CLDR 48 says, both ways', () => {
+    const mismatches: string[] = [];
+    for (const language of LANGUAGES) {
+      const flags = cldrFlags(cldr, language.code);
+      for (const set of DATA_SETS) {
+        if (language.cldr[set] !== flags[set]) {
+          mismatches.push(`${language.code}.cldr.${set}: registry ${String(language.cldr[set])}, CLDR ${String(flags[set])}`);
+        }
+      }
+      const plurals = pluralsOf(cldr, language.code);
+      if (language.plurals !== plurals) mismatches.push(`${language.code}.plurals: registry ${language.plurals}, CLDR ${plurals}`);
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it('mark every set missing for the 40 without a CLDR locale, and nothing else of theirs', () => {
+    const allMissing = LANGUAGES.filter((l) => DATA_SETS.every((set) => !l.cldr[set])).map((l) => l.code);
+    expect(allMissing.sort()).toEqual([...NO_LOCALE].sort());
+  });
+
+  it("mark date missing for exactly the 40 and the 13 with root's month names, plus mni-Mtei", () => {
+    const dateMissing = LANGUAGES.filter((l) => !l.cldr.date).map((l) => l.code);
+    expect(dateMissing.sort()).toEqual([...NO_LOCALE, ...ROOT_MONTHS].sort());
+    const otherSetMissing = LANGUAGES.filter(
+      (l) => !NO_LOCALE.includes(l.code) && DATA_SETS.some((set) => set !== 'date' && !l.cldr[set]),
+    );
+    expect(otherSetMissing.map((l) => l.code)).toEqual([]);
+  });
+
+  it('give plurals: other to the 40 and the 25 with no CLDR plural rules, 65 in all', () => {
+    const other = LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code);
+    expect(other).toHaveLength(65);
+    for (const code of NO_LOCALE) expect(other).toContain(code);
+  });
+});
+
+/** An own gap: CLDR has the set, the engine does not print it. A proxy gap: the format_locale's own gap. */
+type Way = 'ships' | 'proxy ships' | 'own gap' | 'proxy gap';
+
+/** How `set` of `code` resolves in `engine`, or a refusal naming the code and set. */
+function resolve(code: string, set: DataSet, engine: Engine): Way {
+  const language = getLanguage(code);
+  if (language === undefined) throw new Error(`${code} is not a registry language`);
+  if (language.cldr[set]) return language.capabilities[engine][set] ? 'ships' : 'own gap';
+  const proxy = language.formatLocale === undefined ? undefined : getLanguage(language.formatLocale);
+  if (proxy === undefined) {
+    throw new Error(`${code}.${set}: CLDR has no ${set} data for ${code} and it declares no format_locale`);
+  }
+  if (!proxy.cldr[set]) {
+    throw new Error(`${code}.${set}: its format_locale ${proxy.code} has no CLDR ${set} data either`);
+  }
+  if (resolveFormatLocale(code, set) !== proxy.code) {
+    throw new Error(`${code}.${set}: resolveFormatLocale gives ${resolveFormatLocale(code, set)}, not ${proxy.code}`);
+  }
+  return proxy.capabilities[engine][set] ? 'proxy ships' : 'proxy gap';
+}
+
+describe('format resolution in every engine', () => {
+  it('resolves every set of every language one of three ways, and reports the engine gaps', () => {
+    const refusals: string[] = [];
+    const gaps = new Map<Engine, { own: string[]; proxy: string[] }>(ENGINES.map((engine) => [engine, { own: [], proxy: [] }]));
+    for (const language of LANGUAGES) {
+      for (const set of DATA_SETS) {
+        for (const engine of ENGINES) {
+          try {
+            const way = resolve(language.code, set, engine);
+            const proxy = language.formatLocale ?? '';
+            if (way === 'own gap') gaps.get(engine)?.own.push(`${language.code}.${set}`);
+            if (way === 'proxy gap') gaps.get(engine)?.proxy.push(`${language.code}.${set}→${proxy}`);
+          } catch (error) {
+            refusals.push((error as Error).message);
+          }
+        }
+        if (language.cldr[set] && resolveFormatLocale(language.code, set) !== language.code) {
+          refusals.push(`${language.code}.${set}: CLDR has the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
+        }
+      }
+    }
+    expect([...new Set(refusals)]).toEqual([]);
+    // Reported, not refused: the app loads these under D13's option B once Phase 7 merges.
+    console.info(
+      `engine gaps per engine, own (CLDR has the set, the engine does not print it) and proxy (the format_locale's own gap):\n${[
+        ...gaps,
+      ]
+        .map(
+          ([engine, { own, proxy }]) =>
+            `  ${engine}: ${own.length + proxy.length} = ${own.length} own + ${proxy.length} proxy\n    own: ${own.join(' ')}\n    proxy: ${proxy.join(' ')}`,
+        )
+        .join('\n')}`,
+    );
+  });
+
+  it.each(['ny', 'iu'])("formats %s's date with its format_locale in Node and workerd, never its own data", (code) => {
+    const language = getLanguage(code);
+    expect(language?.cldr.date).toBe(false);
+    const proxy = language?.formatLocale;
+    expect(proxy).toBe('en');
+    expect(resolveFormatLocale(code, 'date')).toBe(proxy);
+    for (const engine of ['node', 'workerd'] as const) expect(resolve(code, 'date', engine)).toBe('proxy ships');
+    const instant = Date.UTC(2026, 0, 15);
+    const options = { dateStyle: 'long', timeZone: 'UTC' } as const;
+    const printed = formatDate(instant, toLocaleTag(code), options);
+    expect(printed).toBe(new Intl.DateTimeFormat(proxy, options).format(instant));
+    // CLDR's own data for it is root's month placeholder, which this output must never carry.
+    expect(printed).not.toMatch(/M\d\d/);
+  });
+
+  it.each([
+    ['azb', 'list', 'webkit'],
+    ['tcy', 'date', 'webkit'],
+    ['kaa-Latn', 'date', 'workerd'],
+    ['new', 'relativeTime', 'workerd'],
+  ] as const)('counts %s.%s in %s as a proxy gap, not an own gap', (code, set, engine) => {
+    expect(getLanguage(code)?.cldr[set]).toBe(false);
+    expect(resolve(code, set, engine)).toBe('proxy gap');
+  });
+
+  it('keeps a set CLDR has on the language when another set is proxied', () => {
+    expect(resolveFormatLocale('ny', 'number')).toBe('ny');
+    expect(resolveFormatLocale('ny', 'list')).toBe('ny');
+    expect(resolveFormatLocale('ace', 'list')).toBe('id');
+  });
+});

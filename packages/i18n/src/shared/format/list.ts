@@ -8,14 +8,21 @@
  * by language.
  */
 
+import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
-/** The cached `Intl.ListFormat` for this locale and option set. */
-export const getListFormat: (locale: LocaleTag, options?: Intl.ListFormatOptions) => Intl.ListFormat =
-  memoizeFormatter(
-    (locale, options: Intl.ListFormatOptions | undefined) => new Intl.ListFormat(locale, options),
-  );
+const cachedListFormat = memoizeFormatter(
+  (locale, options: Intl.ListFormatOptions | undefined) => new Intl.ListFormat(locale, options),
+);
+
+/**
+ * The cached `Intl.ListFormat` for this locale and option set, built for the
+ * locale format resolution gives the `list` set.
+ */
+export function getListFormat(locale: LocaleTag, options?: Intl.ListFormatOptions): Intl.ListFormat {
+  return cachedListFormat(resolveFormatLocale(locale, 'list'), options);
+}
 
 /** Join already-localized items into one localized list. */
 export function formatList(

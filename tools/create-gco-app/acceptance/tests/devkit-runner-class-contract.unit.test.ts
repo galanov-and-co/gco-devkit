@@ -16,6 +16,7 @@ import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
 
 import { DEVKIT_ROOT } from "../harness/devkit-root.js";
+import { FLEET_ROUTE_CONTRACT } from "../harness/fleet-route-contract.js";
 import { asRecord } from "../harness/reusable-contract.js";
 import {
   callerRunnerArgumentProblems,
@@ -39,43 +40,6 @@ const WORKFLOW_TEMPLATES = path.join(
   ".github",
   "workflows",
 );
-
-/** All 33 fleet-routable jobs from target-runner-topology.md. */
-const FLEET_ROUTE_CONTRACT = new Map<string, RunnerRoute>([
-  ["gco-secret-scan.yml#secret-scan", "LIGHT"],
-  ["gco-osv-scan.yml#osv-scan", "LIGHT"],
-  ["gco-semgrep.yml#semgrep", "GENERAL"],
-  ["gco-doctor.yml#doctor", "LIGHT"],
-  ["gco-d1-ci.yml#build", "LIGHT"],
-  ["gco-frontend-psi.yml#psi_analysis", "LIGHT"],
-  ["gco-openapi-ci.yml#quality", "LIGHT"],
-  ["gco-openapi-ci.yml#manifest-gate", "LIGHT"],
-  ["gco-mobile-ci.yml#lint", "GENERAL"],
-  ["gco-mobile-ci.yml#unit-tests", "GENERAL"],
-  ["gco-mobile-ci.yml#integration-tests", "GENERAL"],
-  ["gco-workers-ci.yml#build", "GENERAL"],
-  ["gco-workers-ci.yml#unit-tests", "GENERAL"],
-  ["gco-workers-ci.yml#integration-tests", "GENERAL"],
-  ["gco-workers-ci.yml#lint", "LIGHT"],
-  ["gco-workers-ci.yml#bundle-size", "LIGHT"],
-  ["gco-frontend-ci.yml#setup", "LIGHT"],
-  ["gco-frontend-ci.yml#build_frontend", "GENERAL"],
-  ["gco-frontend-ci.yml#unit_tests", "GENERAL"],
-  ["gco-frontend-ci.yml#integration_tests", "GENERAL"],
-  ["gco-frontend-ci.yml#lint_checks", "LIGHT"],
-  ["gco-frontend-ci.yml#accessibility_tests", "GENERAL"],
-  ["gco-frontend-ci.yml#seo_validation", "LIGHT"],
-  ["gco-frontend-ci.yml#page_weight_budgets", "LIGHT"],
-  ["gco-e2e-ci.yml#lint", "LIGHT"],
-  ["gco-e2e-ci.yml#e2e_tests", "MEDIUM"],
-  ["gco-go-ci.yml#quality", "MEDIUM"],
-  ["gco-go-ci.yml#docker-build", "GENERAL"],
-  ["devkit-ci.yml#ci", "MEDIUM"],
-  ["devkit-ci.yml#renovate-config", "LIGHT"],
-  ["devkit-ci.yml#expo-doctor-canary", "MEDIUM"],
-  ["gco-infra/.github/workflows/ci.yml#quality", "LIGHT"],
-  ["gco-iam/.github/workflows/utils-ci.yml#quality", "GENERAL"],
-]);
 
 /**
  * Complete hosted-only table, expanded to one entry per job. Entries outside
@@ -113,6 +77,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // the real `gh` and `gh` is not in the `gco-runner` image — measured on the fleet
   // (`FLEET gh ABSENT`, run 35002465480), not inferred from the Dockerfile.
   "gco-issues-schema-verify.yml#verify",
+  // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
+  // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
+  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md
+  // §9). Measured on the fleet: job 108782534338 failed with "getaddrinfo ENOTFOUND" at the
+  // browser download. Hosted by that exclusion.
+  "devkit-i18n-engines.yml#registry-engines",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-wiki/.github/workflows/ci.yml#validate",
@@ -255,7 +225,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
     // 57 -> 58: `gco-issues-schema-verify.yml#verify` joined, hosted for the two independent
     // reasons recorded beside its entry above.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
+    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
+    // cannot install its browsers (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(59);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

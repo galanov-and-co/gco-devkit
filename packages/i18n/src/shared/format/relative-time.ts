@@ -5,6 +5,7 @@
  * the capability probe exists to protect.
  */
 
+import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
@@ -14,14 +15,20 @@ export interface RelativeTime {
   readonly unit: Intl.RelativeTimeFormatUnit;
 }
 
-/** The cached `Intl.RelativeTimeFormat` for this locale and option set. */
-export const getRelativeTimeFormat: (
+const cachedRelativeTimeFormat = memoizeFormatter(
+  (locale, options: Intl.RelativeTimeFormatOptions | undefined) => new Intl.RelativeTimeFormat(locale, options),
+);
+
+/**
+ * The cached `Intl.RelativeTimeFormat` for this locale and option set, built
+ * for the locale format resolution gives the `relativeTime` set.
+ */
+export function getRelativeTimeFormat(
   locale: LocaleTag,
   options?: Intl.RelativeTimeFormatOptions,
-) => Intl.RelativeTimeFormat = memoizeFormatter(
-  (locale, options: Intl.RelativeTimeFormatOptions | undefined) =>
-    new Intl.RelativeTimeFormat(locale, options),
-);
+): Intl.RelativeTimeFormat {
+  return cachedRelativeTimeFormat(resolveFormatLocale(locale, 'relativeTime'), options);
+}
 
 /** Format a signed offset from now. */
 export function formatRelativeTime(
