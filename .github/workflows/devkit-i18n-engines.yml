@@ -1,0 +1,80 @@
+# THE I18N REGISTRY'S ENGINE COLUMNS, CHECKED AGAINST THE ENGINES (phase-5-registry.md step 7).
+#
+# `packages/i18n/registry/languages.yaml` records, per language, which Intl data each engine
+# prints; `registry/probe/<engine>.json` holds the verdicts it was generated from. Build & Test
+# re-probes Node's column. This workflow runs `pnpm test:engines`:
+#   - workerd, Chromium and Gecko are re-probed, and each must print what its committed
+#     verdicts say, both ways, on the build they name;
+#   - WebKit is held to its build: Playwright's WebKit must still be the build `webkit.json`
+#     names. Its verdicts are measured on macOS, because Linux WebKit is another port and prints
+#     differently (the AI-first localization plan's decisions.md PD-70);
+#   - ny's and iu's dates are formatted inside workerd.
+# A Renovate bump of either pin in `packages/i18n/probe-engines/` fails it until the verdicts
+# are re-probed (packages/i18n/README.md, "Re-probing the engines").
+#
+# ITS OWN WORKFLOW, because the engines are not in gco-devkit's install and the check matters
+# only when `packages/i18n/` changes. A `paths:` filter sits on the trigger, as
+# `devkit-issues-schema-verify.yml` does for `packages/issues/**`. The filter is the whole
+# package: the probe, the registry, the verdicts and the engine pins all live under it. This
+# file is in the filter too, so an edit to the check runs the check. It is not a required check.
+
+name: i18n registry engines
+
+on:
+  pull_request:
+    paths: ["packages/i18n/**", ".github/workflows/devkit-i18n-engines.yml"]
+  push:
+    branches: ["main"]
+    paths: ["packages/i18n/**", ".github/workflows/devkit-i18n-engines.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devkit-i18n-engines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  registry-engines:
+    name: i18n registry engines
+    # runner-class: otherwise excluded (browser downloads)
+    #   The fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`, and routes every
+    #   other Playwright download to a `.invalid` host (infra/how-to/operate-runner-fleet.md §9).
+    #   WebKit and Firefox cannot be installed there: job 108782534338 on `gco-runner-6-2` failed
+    #   with "getaddrinfo ENOTFOUND" at the browser download. Not credential-bearing:
+    #   `contents: read` and no secret.
+    runs-on: ubuntu-latest
+    # No run history (reusable-workflows.md §13): derived. Measured: on the fleet (job
+    # 108782534338) checkout 2 s, pnpm 6 s, setup-node 5 min 57 s (a 1.67 GB cache restore),
+    # the filtered install 2 min 18 s; in the Playwright 1.63.0 image on linux/amd64, the engines
+    # install 38 s with the browsers already present and `test:engines` 12 s. Bound for the
+    # rest: 5 min for the three browser downloads and `--with-deps`. Worst case about 15 min,
+    # doubled to 30.
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.5.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            packages/i18n/probe-engines/pnpm-lock.yaml
+
+      - name: Install packages/i18n and its workspace dependencies
+        run: pnpm install --frozen-lockfile --filter "@galanov-and-co/i18n..."
+
+      - name: Install the probe engines and their browsers
+        working-directory: packages/i18n/probe-engines
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium webkit firefox
+
+      - name: Check workerd, Chromium, WebKit and Gecko against the committed record
+        run: pnpm -C packages/i18n test:engines

@@ -248,6 +248,22 @@ interface PlaywrightType {
 }
 
 /**
+ * The build a Playwright browser reports, in the form `runPlaywright` records it (`webkit 26.6`), without
+ * probing it. `dir` is a node_modules holding `playwright`.
+ */
+export async function playwrightBuild(dir: string, target: 'chromium' | 'webkit' | 'firefox'): Promise<string> {
+  const playwright = (await import(pathToFileURL(path.join(dir, 'playwright', 'index.mjs')).href)) as Record<string, PlaywrightType>;
+  const type = playwright[target];
+  if (type === undefined) throw new Error(`playwright has no ${target}`);
+  const browser = await type.launch();
+  try {
+    return `${target} ${browser.version()}`;
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+}
+
+/**
  * A Playwright browser (`chromium`, `webkit`, `firefox`: Playwright's newest build of each), or with `cdp` a
  * Chromium reached over the DevTools protocol (Chrome on the Android emulator, through `adb forward`).
  * `dir` is a node_modules holding `playwright`.

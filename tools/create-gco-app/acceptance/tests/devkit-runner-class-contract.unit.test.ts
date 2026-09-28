@@ -113,6 +113,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // the real `gh` and `gh` is not in the `gco-runner` image — measured on the fleet
   // (`FLEET gh ABSENT`, run 35002465480), not inferred from the Dockerfile.
   "gco-issues-schema-verify.yml#verify",
+  // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
+  // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
+  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md
+  // §9). Measured on the fleet: job 108782534338 failed with "getaddrinfo ENOTFOUND" at the
+  // browser download. Hosted by that exclusion.
+  "devkit-i18n-engines.yml#registry-engines",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "gco-wiki/.github/workflows/ci.yml#validate",
@@ -255,7 +261,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   it("keeps every local hosted exclusion literal, including Lighthouse after the split", async () => {
     // 57 -> 58: `gco-issues-schema-verify.yml#verify` joined, hosted for the two independent
     // reasons recorded beside its entry above.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
+    // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
+    // cannot install its browsers (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(59);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

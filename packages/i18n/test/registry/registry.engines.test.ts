@@ -1,8 +1,14 @@
 /**
- * The registry's engine columns, probed live: workerd, Chromium, WebKit and Gecko print now what their committed
- * verdicts (`registry/probe/<engine>.json`) say, both ways, on the build each names; and `ny`'s and `iu`'s dates
- * format with their `format_locale` inside workerd itself (phase-5-registry.md step 7). Node's column is re-probed
- * in `registry.integration.test.ts`; Hermes is re-probed at release (decisions.md PD-05).
+ * The registry's engine columns, probed live: workerd, Chromium and Gecko print now what their committed verdicts
+ * (`registry/probe/<engine>.json`) say, both ways, on the build each names; and `ny`'s and `iu`'s dates format
+ * with their `format_locale` inside workerd itself (phase-5-registry.md step 7). Node's column is re-probed in
+ * `registry.integration.test.ts`; Hermes is re-probed at release (decisions.md PD-05).
+ *
+ * WebKit is held to its build, not re-probed (decisions.md PD-70). Its verdicts are measured on macOS, the WebKit
+ * Safari users run; Playwright's Linux WebKit is another port and prints differently under the same version
+ * string. So this checks that Playwright's WebKit is still the build `webkit.json` names, and a Playwright bump
+ * that moves it fails until WebKit is re-probed on macOS. `registry.integration.test.ts` holds the committed
+ * WebKit verdicts to `capabilities` both ways.
  *
  * The engines come from `probe-engines/`, which pins them outside gco-devkit's install:
  *
@@ -19,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
-import { fetchFromWorkerd, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
+import { fetchFromWorkerd, playwrightBuild, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
 import type { EngineRun } from '../../scripts/probe/engines.ts';
 import { buildInputs } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, PROBE_DIR, REGISTRY_YAML, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
@@ -33,8 +39,8 @@ const WORKERD = path.join(ENGINES_DIR, '.bin', 'workerd');
 /** One engine takes up to 3 s here; a cold browser launch on a loaded runner is far slower. */
 const ENGINE_TIMEOUT_MS = 180_000;
 
-const LIVE_ENGINES = ['workerd', 'chromium', 'webkit', 'gecko'] as const;
-type LiveEngine = (typeof LIVE_ENGINES)[number];
+const LIVE_ENGINES = ['workerd', 'chromium', 'gecko'] as const;
+type LiveEngine = (typeof LIVE_ENGINES)[number] | 'webkit';
 
 const cldr = openCldr(CLDR_SNAPSHOT);
 const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
@@ -61,11 +67,16 @@ function requireEngines(): void {
   }
 }
 
-async function probeLive(engine: LiveEngine): Promise<EngineRun> {
+async function probeLive(engine: (typeof LIVE_ENGINES)[number]): Promise<EngineRun> {
   requireEngines();
   if (engine === 'workerd') return runWorkerd(WORKERD, workerdCompatibilityDate(), codes, inputs);
   return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs);
 }
+
+/** How WebKit's column is re-probed: on macOS, never on Linux (decisions.md PD-70). */
+const WEBKIT_REPROBE =
+  'on macOS: node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$PWD/probe-engines/node_modules", ' +
+  'then registry-probe.ts write and pnpm registry:build (README "Re-probing the engines")';
 
 describe.each(LIVE_ENGINES)('%s, probed live', (engine) => {
   it(
@@ -85,6 +96,21 @@ describe.each(LIVE_ENGINES)('%s, probed live', (engine) => {
         });
       }
       expect(moved).toEqual([]);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
+
+describe('webkit, build identity', () => {
+  it(
+    'is still the build its committed verdicts were probed on',
+    async () => {
+      requireEngines();
+      const recorded = committed('webkit').build;
+      expect(
+        await playwrightBuild(ENGINES_DIR, 'webkit'),
+        `Playwright's WebKit is no longer ${recorded}, the build registry/probe/webkit.json was probed on. Re-probe it ${WEBKIT_REPROBE}`,
+      ).toBe(recorded);
     },
     ENGINE_TIMEOUT_MS,
   );

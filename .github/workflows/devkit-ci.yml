@@ -191,52 +191,6 @@ jobs:
       - name: Run tests (if test scripts exist)
         run: pnpm -r --if-present run test
 
-  # THE I18N REGISTRY'S ENGINE COLUMNS, PROBED LIVE (phase-5-registry.md step 7).
-  #
-  # `packages/i18n/registry/languages.yaml` records, per language, which Intl data each
-  # engine prints; `registry/probe/<engine>.json` holds the verdicts it was generated
-  # from. Build & Test re-probes Node's column; this job re-probes workerd, Chromium,
-  # WebKit and Gecko and requires each to print what its committed verdicts say, both
-  # ways, on the build they name, and runs ny's and iu's date formatting inside workerd.
-  # A Renovate bump of either pin in `packages/i18n/probe-engines/` fails it until the
-  # verdicts are re-probed (packages/i18n/README.md, "Re-probing the engines").
-  #
-  # A SEPARATE JOB, because the engines are not in gco-devkit's install: they live in
-  # their own workspace, so Build & Test downloads no browser and no workerd binary.
-  # The browsers are installed with `--with-deps` at `probe-engines`' own locked
-  # Playwright; `setup-browser-cache` serves one browser at `@playwright/test`'s
-  # version and does not fit three at another.
-  registry-engines:
-    name: i18n registry engines
-    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 26.5.0
-          cache: pnpm
-
-      - name: Install packages/i18n and its workspace dependencies
-        run: pnpm install --frozen-lockfile --filter "@galanov-and-co/i18n..."
-
-      - name: Install the probe engines and their browsers
-        working-directory: packages/i18n/probe-engines
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium webkit firefox
-
-      - name: Probe workerd, Chromium, WebKit and Gecko against the committed verdicts
-        run: pnpm -C packages/i18n test:engines
-
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
