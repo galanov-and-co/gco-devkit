@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.1.0...i18n-v2.2.0) (2026-09-28)
+
+
+### Features
+
+* **i18n:** language registry, locale matcher and format resolution ([#626](https://github.com/galanov-and-co/gco-devkit/issues/626)) ([1776af5](https://github.com/galanov-and-co/gco-devkit/commit/1776af559f6c73425d129dfbfdcb9a600e1dc49a))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.0.1...i18n-v2.1.0) (2026-09-27)
 
 
