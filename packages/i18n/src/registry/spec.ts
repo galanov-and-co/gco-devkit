@@ -91,7 +91,7 @@ function codes(where: string, value: unknown, problems: Problems): string[] {
 
 /** Why `code` cannot be named in `where`, or `undefined` when it can. */
 function registryProblem(where: string, code: string): string | undefined {
-  if (isExcluded(code)) return `${where}: "${code}" is excluded from the registry by the owner's ruling`;
+  if (isExcluded(code)) return `${where}: "${code}" is excluded from the registry; its reason is under \`excluded\` in registry/languages.yaml`;
   if (getLanguage(code) === undefined) return `${where}: "${code}" is not a registry language`;
   return undefined;
 }

@@ -177,8 +177,8 @@ instead of a wrong number on a screen.
 
 `registry/languages.yaml` is the source: the 216 languages (code, names, tier, script, direction, `plurals`,
 `format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, `lid`), the pseudo-locales `en-XA`
-and `ar-XB`, the owner's `excluded` codes, and the engine builds the capabilities were `probed` on. Runtime
-code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
+and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the capabilities were `probed` on.
+Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
 
