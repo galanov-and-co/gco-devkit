@@ -1,46 +1,44 @@
 /**
- * The one matcher: a user's preferred tags against a product's declared set.
+ * The one matcher: a user's preferred tags against a product's declared set, as one algorithm
+ * (decisions.md PD-75, the orchestrator's decision).
  *
- * Both sides are canonicalized (casing, CLDR's language aliases: `iw` → `he`,
- * `tl` → `fil`, `sh` → `sr-Latn`, `mo` → `ro`; the reverse of CLDR's alias from
- * a registry language, `ku` → `kmr`; and the registry's macrolanguage choice
- * `no` → `nb`: `registryAliases` in `scripts/registry-build.ts`) and maximized
- * with CLDR's likely subtags, then matched on language plus script: `zh-TW` is
- * `zh-Hant-TW` and takes `zh-Hant`; `pa-PK` is `pa-Arab-PK` and takes
- * `pa-Arab`; `sr` is `sr-Cyrl-RS` and never takes `sr-Latn`. Among declared
- * tags matching on language and script, one whose region matches the
- * request's wins (`pt-PT` over `pt` for a Portuguese request); then one that
- * is on the request's CLDR parent chain, nearest first, whatever the declared
- * order; else the first declared. The chain is CLDR's: a parentLocales entry
- * where CLDR lists one, else the tag with its last subtag cut, ending before
- * the root. `pt-AO` takes `pt-PT`, then `pt`; `en-DE` takes `en-150`, then
- * `en-001`, then `en`; `pt-US` takes `pt`; `zh-MO` takes `zh-Hant-HK`, then
- * `zh-Hant`. A request no same-language tag matches takes the nearest declared
- * parent in another language, where CLDR gives one: `hi-Latn` takes `en-IN`,
- * then `en-001`, then `en`. A request nothing matches falls to the next; when
- * none matches, `en`.
+ * 0. Normalize. Every tag, requested, declared or chain entry, goes through the same alias tables (`iw` → `he`,
+ *    `tl` → `fil`, `sh` → `sr-Latn`, `mo` → `ro`, `no` → `nb`, the `ku` → `kmr` reversal: `registryAliases` in
+ *    `scripts/registry-build.ts`) and is maximized with CLDR's likely subtags. A tag without a script whose
+ *    language the registry holds in one script takes that script. Tags are compared as locales (language,
+ *    script, region after maximizing), never as spellings: `zh-HK` is `zh-Hant-HK`, `pt` is `pt-BR`.
+ * 1. Pass 1, same language, in the user's order. For each requested tag in order, only declared locales with
+ *    the same language and the same script are candidates; there is no any-script fallback. Among them: the
+ *    exact region; else the nearest on CLDR's parent chain, walked as locales (the explicit parentLocales entry
+ *    first, else the tag with its last subtag cut; root excluded); else the first declared. The first requested
+ *    tag with any candidate wins.
+ * 2. Pass 2, cross-language, only when pass 1 found nothing for every requested tag. The requests again in
+ *    order, each following its CLDR parent chain into another language (`hi-Latn` → `en-IN`, `ht` → `fr`); the
+ *    first declared wins a tie.
+ * 3. Default: `en`.
  *
- * Maximizing uses the generated likely-subtags table, never
- * `Intl.Locale.prototype.maximize`, which Hermes lacks without a polyfill: one
- * table, so every runtime matches alike.
+ * Where the code differs from PD-75's wording, and why:
+ * - Step 0 gives the registry's one script to every script-less tag, not to requests alone (step 1's wording).
+ *   Applied to requests alone, a request for `kk-CN` (read as `kk-Cyrl-CN`) would not match a declared `kk-CN`
+ *   (likely `kk-Arab-CN`), the same spelling on both sides.
+ * - Step 2 skips chain entries in the request's own language: `ku-Arab` is `kmr-Arab`, and its chain cuts to
+ *   `kmr`, which step 1 refused for its script.
  *
- * A request with no script subtag also matches its language's only registry
- * script: the registry declares Meitei as `mni-Mtei`, and a bare `mni`
- * maximizes to Bengali script, so without this rule no request for Meitei a
- * device sends would ever reach it. Such a request's parent chain is then
- * taken in the registry's script: `az-RU` (likely `az-Cyrl-RU`) takes `az`
- * over `az-TR`, as `az-Latn-RU` does. Where the registry holds a language in two
- * scripts (`sr`, `pa`, `uz`, `zh`), a script-less request matches only its
- * likely script.
+ * So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a bare `mni` takes
+ * `mni-Mtei` (the registry holds Meitei in that one script), `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes
+ * `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent
+ * `en-IN`.
  *
- * Pseudo-locales (`en-XA`, `ar-XB`) match only their exact tag, and only when
- * `mode` is not `production`; in production a declared pseudo-locale is
- * dropped before matching and a request for one matches like any other tag
- * (`en-XA` takes `en`).
+ * Maximizing uses the generated likely-subtags table, never `Intl.Locale.prototype.maximize`, which Hermes
+ * lacks without a polyfill: one table, so every runtime matches alike.
+ *
+ * Pseudo-locales (`en-XA`, `ar-XB`) match only their exact tag, in pass 1, and only when `mode` is not
+ * `production`; in production a declared pseudo-locale is dropped before matching and a request for one is
+ * matched like any other tag (`en-XA` takes `en`).
  */
 import { I18nError } from '../shared/errors.js';
 import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
-import { LANGUAGES, getLanguage, getPseudoLocale } from './languages.js';
+import { LANGUAGES, getPseudoLocale } from './languages.js';
 
 /** Where the product runs. Only `production` hides the pseudo-locales. */
 export type Mode = 'production' | 'staging' | 'development';
@@ -101,41 +99,11 @@ function parse(value: string): Parsed | undefined {
   return { language, script, region, tag };
 }
 
-interface Maximized extends Parsed {
-  /** Whether the script was given, not inferred. */
-  readonly explicitScript: boolean;
-}
-
-/** Fill script and region from the likely-subtags table (UTS #35's lookup order). */
-function maximize(parsed: Parsed): Maximized {
-  const { language, script, region } = parsed;
-  const keys = [
-    script !== undefined && region !== undefined ? `${language}-${script}-${region}` : undefined,
-    region !== undefined ? `${language}-${region}` : undefined,
-    script !== undefined ? `${language}-${script}` : undefined,
-    language,
-  ];
-  let likely: string | undefined;
-  for (const key of keys) {
-    if (key !== undefined && LIKELY_SUBTAGS[key] !== undefined) {
-      likely = LIKELY_SUBTAGS[key];
-      break;
-    }
-  }
-  const [, likelyScript, likelyRegion] = likely?.split('-') ?? [];
-  return {
-    ...parsed,
-    script: script ?? likelyScript,
-    region: region ?? likelyRegion,
-    explicitScript: script !== undefined,
-  };
-}
-
-/** A declared tag, maximized; a registry code takes its registry script. */
-function maximizeDeclared(parsed: Parsed): Maximized {
-  const maximized = maximize(parsed);
-  const registryScript = getLanguage(parsed.tag)?.script;
-  return registryScript === undefined ? maximized : { ...maximized, script: registryScript };
+/** A locale's identity after step 0: language, script and region. */
+interface Locale {
+  readonly language: string;
+  readonly script: string | undefined;
+  readonly region: string | undefined;
 }
 
 const REGISTRY_SCRIPTS = new Map<string, Set<string>>();
@@ -150,65 +118,84 @@ function singleScript(language: string): string | undefined {
   return scripts?.size === 1 ? [...scripts][0] : undefined;
 }
 
+/**
+ * Step 0 for a parsed (so already aliased) tag: a script-less tag of a single-script registry language takes
+ * that script, then the likely-subtags table fills what is missing (UTS #35's lookup order).
+ */
+function normalize(parsed: Parsed): Locale {
+  const { language, region } = parsed;
+  const script = parsed.script ?? singleScript(language);
+  const keys = [
+    script !== undefined && region !== undefined ? `${language}-${script}-${region}` : undefined,
+    region !== undefined ? `${language}-${region}` : undefined,
+    script !== undefined ? `${language}-${script}` : undefined,
+    language,
+  ];
+  let likely: string | undefined;
+  for (const key of keys) {
+    if (key !== undefined && LIKELY_SUBTAGS[key] !== undefined) {
+      likely = LIKELY_SUBTAGS[key];
+      break;
+    }
+  }
+  const [, likelyScript, likelyRegion] = likely?.split('-') ?? [];
+  return { language, script: script ?? likelyScript, region: region ?? likelyRegion };
+}
+
+/** The key two tags share exactly when they are the same locale. */
+function identity(locale: Locale): string {
+  return `${locale.language}-${locale.script ?? ''}-${locale.region ?? ''}`;
+}
+
+/**
+ * CLDR's parentLocales, keyed by locale: CLDR spells most keys without the script (`pt-AO`) and a few with it
+ * (`zh-Hant-MO`), and a request is looked up as the locale it is (`pt-Latn-AO` finds `pt-AO`).
+ */
+const PARENT_BY_LOCALE = new Map<string, string>();
+for (const [child, parent] of Object.entries(PARENT_LOCALES)) {
+  const parsed = parse(child);
+  if (parsed !== undefined) PARENT_BY_LOCALE.set(identity(normalize(parsed)), parent);
+}
+
+/**
+ * The CLDR parent chain of a locale, itself first (UTS #35, Parent Locales): at each step the locale's
+ * parentLocales entry, else the tag with its last subtag cut; CLDR's `und` (root) ends it. `pt-AO` →
+ * `pt-PT` → `pt`; `zh-MO` → `zh-Hant-HK` → `zh-Hant`; `hi-Latn` → `en-IN` → `en-001` → `en`.
+ */
+function chain(start: Locale): Locale[] {
+  const locales: Locale[] = [];
+  const seen = new Set<string>();
+  let tag: string | undefined = [start.language, start.script, start.region].filter((p) => p !== undefined).join('-');
+  while (tag !== undefined && !seen.has(tag)) {
+    seen.add(tag);
+    const parsed = parse(tag);
+    if (parsed === undefined) break;
+    const locale = normalize(parsed);
+    locales.push(locale);
+    const explicit = PARENT_BY_LOCALE.get(identity(locale));
+    if (explicit !== undefined) {
+      tag = explicit === 'und' ? undefined : explicit;
+    } else {
+      const cut = tag.lastIndexOf('-');
+      tag = cut === -1 ? undefined : tag.slice(0, cut);
+    }
+  }
+  return locales;
+}
+
 interface Candidate {
   readonly declared: string;
-  readonly max: Maximized;
+  readonly locale: Locale;
 }
 
-/**
- * A locale's CLDR parent (UTS #35, Parent Locales): its parentLocales entry, else the tag with its last subtag
- * cut; `undefined` at the root. CLDR's entry `und` ends a chain where cutting would cross a script
- * (`zh-Hant`, `sr-Latn`).
- */
-function cldrParent(tag: string): string | undefined {
-  const explicit = PARENT_LOCALES[tag];
-  if (explicit !== undefined) return explicit === 'und' ? undefined : explicit;
-  const cut = tag.lastIndexOf('-');
-  return cut === -1 ? undefined : tag.slice(0, cut);
-}
-
-/**
- * The request's CLDR parent chain, nearest first, from its maximized tag: `pt-AO` → [`pt-PT`, `pt`];
- * `en-DE` → [`en-150`, `en-001`, `en`]; `pt-US` (`pt-Latn-US`) → [`pt-Latn`, `pt`]; `zh-MO` (`zh-Hant-MO`)
- * → [`zh-Hant-HK`, `zh-Hant`]. CLDR keys most entries without the script (`pt-AO`) and a few with it
- * (`zh-Hant-MO`), so the chain starts from the scriptless form when only that has an entry.
- */
-function parentLocales(request: Parsed): string[] {
-  const { language, script, region } = request;
-  const full = [language, script, region].filter((part) => part !== undefined).join('-');
-  const scriptless = region !== undefined ? `${language}-${region}` : language;
-  const start = PARENT_LOCALES[full] === undefined && PARENT_LOCALES[scriptless] !== undefined ? scriptless : full;
-  const parents: string[] = [];
-  for (let tag = cldrParent(start); tag !== undefined && !parents.includes(tag); tag = cldrParent(tag)) {
-    parents.push(tag);
-  }
-  return parents;
-}
-
-/** The candidate declared as the nearest of `parents`. */
-function nearest(candidates: readonly Candidate[], parents: readonly string[]): Candidate | undefined {
-  for (const parent of parents) {
-    const hit = candidates.find((c) => c.max.tag === parent);
+/** The first declared candidate that is the nearest locale on `locales`. */
+function nearest(candidates: readonly Candidate[], locales: readonly Locale[]): Candidate | undefined {
+  for (const locale of locales) {
+    const key = identity(locale);
+    const hit = candidates.find((c) => identity(c.locale) === key);
     if (hit !== undefined) return hit;
   }
   return undefined;
-}
-
-/** Among candidates matching on language and script: same region, then nearest CLDR parent, then first declared. */
-function tieBreak(matches: readonly Candidate[], request: Maximized): Candidate | undefined {
-  const sameRegion = matches.find((c) => c.max.region === request.region);
-  if (sameRegion !== undefined) return sameRegion;
-  return nearest(matches, parentLocales(request)) ?? matches[0];
-}
-
-/**
- * For a request no same-language tag matches: the nearest declared parent in another language (`hi-Latn` →
- * `en-IN`). A parent in the request's own language is left out: the script rules above have already refused
- * it (`ku-Arab`, which is `kmr-Arab`, would otherwise cut to `kmr`).
- */
-function crossLanguage(candidates: readonly Candidate[], request: Maximized): Candidate | undefined {
-  const parents = parentLocales(request).filter((tag) => (tag.split('-')[0] ?? tag) !== request.language);
-  return nearest(candidates, parents);
 }
 
 /**
@@ -235,30 +222,34 @@ export function match(
       if (mode !== 'production') pseudo.set(parsed.tag, tag);
       continue;
     }
-    candidates.push({ declared: tag, max: maximizeDeclared(parsed) });
+    candidates.push({ declared: tag, locale: normalize(parsed) });
   }
 
+  // Step 0 for the requests; a malformed one is skipped.
+  const requests: { readonly tag: string; readonly locale: Locale }[] = [];
   for (const tag of requested) {
     const parsed = parse(tag);
-    if (parsed === undefined) continue;
-    const exactPseudo = pseudo.get(parsed.tag);
-    if (exactPseudo !== undefined) return exactPseudo;
+    if (parsed !== undefined) requests.push({ tag: parsed.tag, locale: normalize(parsed) });
+  }
 
-    const request = maximize(parsed);
-    const sameLanguage = candidates.filter((c) => c.max.language === request.language);
-    let matches = sameLanguage.filter(
-      (c) => c.max.script === undefined || request.script === undefined || c.max.script === request.script,
+  // Step 1: same language and script, in the user's order.
+  for (const request of requests) {
+    const exactPseudo = pseudo.get(request.tag);
+    if (exactPseudo !== undefined) return exactPseudo;
+    const same = candidates.filter(
+      (c) => c.locale.language === request.locale.language && c.locale.script === request.locale.script,
     );
-    let chainFrom = request;
-    const onlyScript = singleScript(request.language);
-    if (matches.length === 0 && !request.explicitScript && onlyScript !== undefined) {
-      // Matched as the registry's script, so the parent chain is that script's: az-RU is az-Cyrl-RU by likely
-      // subtags, and matched as az-Latn-RU its chain is az-Latn, then az.
-      matches = sameLanguage;
-      chainFrom = { ...request, script: onlyScript };
-    }
-    const best = tieBreak(matches, chainFrom) ?? crossLanguage(candidates, request);
+    const best = nearest(same, chain(request.locale)) ?? same[0];
     if (best !== undefined) return best.declared;
   }
+
+  // Step 2: each request's parent chain into another language, in the user's order.
+  for (const request of requests) {
+    const across = chain(request.locale).filter((locale) => locale.language !== request.locale.language);
+    const hit = nearest(candidates, across);
+    if (hit !== undefined) return hit.declared;
+  }
+
+  // Step 3.
   return 'en';
 }

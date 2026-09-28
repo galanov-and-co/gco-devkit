@@ -193,19 +193,33 @@ match(['zh-TW', 'en'], ['en', 'zh-Hans', 'zh-Hant'], { mode: 'production' }); //
 resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the component's languages, en-XA and ar-XB included
 ```
 
-**The matcher.** `match(requested, declared, { mode })` canonicalizes both sides (casing, CLDR's language
-aliases: `iw` → `he`, `tl` → `fil`, `sh` → `sr-Latn`; the reverse of an alias whose target is not a registry
-language: `ku` → `kmr`; and `no` → `nb`, which CLDR leaves to the application), maximizes them with CLDR's likely subtags (a generated
-table, the same in every runtime), and matches on language plus script: `zh-TW` takes `zh-Hant`, `pa-PK`
-takes `pa-Arab`, `sr` never takes `sr-Latn`. A request without a script also matches its language's only
-registry script, so a device's bare `mni` takes `mni-Mtei`, and its parent chain is then that script's: `az-RU`
-(likely `az-Cyrl-RU`) takes `az` over `az-TR`. Between several matches it prefers the request's
-region, then the nearest locale on its CLDR parent chain, then the first declared. The chain follows CLDR's
-lookup: a `parentLocales` entry where CLDR lists one, else the tag with its last subtag cut, stopping before
-the root. So `pt-AO` takes `pt-PT`, then `pt`; `es-MX` takes `es-419`, then `es`; `pt-US` takes `pt`, and
-`fr-CH` takes `fr` over `fr-CA`. A request no tag in its own language matches takes the nearest declared
-parent in another language: `hi-Latn` takes `en-IN`, then `en`, and `ht` takes `fr`. Nothing matching gives
-`en`. Pseudo-locales match only their exact tag and only outside `production`.
+**The matcher.** `match(requested, declared, { mode })` returns one of the declared tags, or `en`, by one
+algorithm (decisions.md PD-75):
+
+0. Normalize. Every tag, requested, declared or chain entry, goes through the same alias tables (`iw` → `he`,
+   `tl` → `fil`, `sh` → `sr-Latn`, `no` → `nb`, the `ku` → `kmr` reversal) and is maximized with CLDR's likely
+   subtags (a generated table, the same in every runtime). A tag without a script whose language the registry
+   holds in one script takes that script. Tags are compared as locales (language, script, region after
+   maximizing), never as spellings: `zh-HK` is `zh-Hant-HK`, `pt` is `pt-BR`.
+1. Pass 1, same language, in the user's order. For each requested tag in order, only declared locales with the
+   same language and the same script are candidates; there is no any-script fallback. Among them: the exact
+   region; else the nearest on CLDR's parent chain, walked as locales (the explicit `parentLocales` entry
+   first, else the tag with its last subtag cut; root excluded); else the first declared. The first requested
+   tag with any candidate wins.
+2. Pass 2, cross-language, only when pass 1 found nothing for every requested tag. The requests again in order,
+   each following its CLDR parent chain into another language (`hi-Latn` → `en-IN`, `ht` → `fr`); the first
+   declared wins a tie.
+3. Default: `en`.
+
+Two places differ from PD-75's wording. Step 0 gives the registry's one script to every script-less tag, not to
+requests alone: otherwise a request for `kk-CN` (read as `kk-Cyrl-CN`) would miss a declared `kk-CN` (likely
+`kk-Arab-CN`). Step 2 skips chain entries in the request's own language, so `ku-Arab` (`kmr-Arab`) does not cut
+to `kmr`, which step 1 refused for its script.
+
+So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a device's bare `mni` takes
+`mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and
+`['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
+in pass 1, and only outside `production`.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;

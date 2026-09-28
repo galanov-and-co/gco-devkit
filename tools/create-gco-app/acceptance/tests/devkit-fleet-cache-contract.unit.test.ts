@@ -1,5 +1,5 @@
 /**
- * UNIT — the fleet-vs-hosted Actions-cache contract of the two setup composites,
+ * UNIT — the fleet-vs-hosted Actions-cache contract of every composite and every fleet-route job,
  * EVALUATED rather than string-matched.
  *
  * WHAT IS GUARDED. gco-infra gives every fleet runner its warm caches as host bind
