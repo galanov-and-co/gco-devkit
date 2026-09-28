@@ -16,7 +16,6 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -36,12 +35,7 @@ import {
   registerExtension,
   renderSheet,
 } from '../src/viewer/viewer.js';
-
-const VIEWER_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'viewer');
-
-function sheetHtml(): string {
-  return readFileSync(path.join(VIEWER_DIR, 'sheet.html'), 'utf8');
-}
+import { installShell, sheetHtml, VIEWER_DIR } from './page-shell.js';
 
 /** A sighted manifest: 2 arms × 2 subjects × 3 replicates = 12 cells' worth. */
 function sightedManifest(): Record<string, unknown> {
@@ -99,15 +93,6 @@ function blindManifest(): Record<string, unknown> {
   return { v: 1, runId: '20260815-142233-a91f3c', blind: true, arms, subjects, replicates, items };
 }
 
-/** Installs the emitted page shell into the jsdom document. */
-function installShell(): void {
-  const html = sheetHtml();
-  const body = /<body[^>]*>([\s\S]*)<\/body>/u.exec(html)?.[1] ?? '';
-  const head = /<head[^>]*>([\s\S]*)<\/head>/u.exec(html)?.[1] ?? '';
-  document.head.innerHTML = head.replace(/<script\b[^>]*\bsrc=[^>]*><\/script>/gu, '');
-  document.body.innerHTML = body.replace(/<script\b[^>]*\bsrc=[^>]*><\/script>/gu, '');
-}
-
 function root(): HTMLElement {
   const element = document.getElementById(DOM.id.root);
   if (element === null) throw new Error(`no #${DOM.id.root} in the shell`);
@@ -119,7 +104,7 @@ function cells(): HTMLElement[] {
 }
 
 beforeEach(() => {
-  installShell();
+  installShell(document);
 });
 
 afterEach(() => {
@@ -200,7 +185,7 @@ describe('readManifestSrc', () => {
     document.getElementById(MANIFEST_SRC_ID)?.remove();
     expect(() => readManifestSrc(document)).toThrow(/manifest-src/u);
 
-    installShell();
+    installShell(document);
     const element = document.getElementById(MANIFEST_SRC_ID);
     if (element === null) throw new Error('no manifest-src element');
     element.textContent = '{"not":"a string"}';
