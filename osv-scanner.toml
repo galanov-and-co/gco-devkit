@@ -204,9 +204,6 @@ reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in 
 # advisory disappears from the scan table, and the reported vulnerability count
 # drops by one. Verify that on the run that adds the entry.
 #
-# The licence half of this region is still empty — every licence violation
-# gco-devkit trips is covered above the marker.
-#
 # Licence exception (see `portfolio/rules/devops/licenses.md` §4 for the full shape):
 #
 # [[PackageOverrides]]
@@ -331,6 +328,39 @@ reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-
 name = "@anthropic-ai/claude-agent-sdk-win32-x64"
 license.ignore = true
 reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk; same license (see that entry above)."
+
+# cldr-core, reached only from packages/i18n/package.json — a pinned
+# devDependency that scripts/registry-build.ts reads (the likely-subtags and
+# language-alias tables) to generate src/registry/*.generated.ts, and that the
+# registry tests read to check the committed modules. Added in Phase 5 of
+# portfolio/planning/2026/09/20260927-ai-first-localization (PD-57).
+#
+# `license.ignore = true`, not `license.override`: Unicode-3.0 is what the
+# package declares and what its bundled LICENSE says ("UNICODE LICENSE V3",
+# SPDX-License-Identifier: Unicode-3.0), so the report is correct and there is
+# nothing to override to. It is an OSI-approved permissive licence that the
+# allowlist does not carry. Same shape as `caniuse-lite` above: a data-set
+# licence, correctly reported, on a build input.
+#
+# Why that is acceptable here: consumers never install cldr-core — it is a
+# devDependency of an internal package, and only the tables generated from it
+# ship, inside dist. Unicode-3.0 asks that its copyright and permission notice
+# go with copies of the data; packages/i18n ships that notice as
+# LICENSE-UNICODE (in `files`, so it is in every tarball), and each generated
+# source module names it in its header.
+#
+# What voids it: cldr-core becoming a runtime dependency, the generated modules
+# shipping without LICENSE-UNICODE, or a cldr-core release under another
+# licence. Another cldr-* package that trips the scan gets its own exact-name
+# entry; `name` matches nothing by prefix.
+#
+# No `effectiveUntil`: licenses.md §5 forbids one on a data-file licence on a
+# package that ships data rather than code. Nothing upstream will change the
+# report, because it is correct.
+[[PackageOverrides]]
+name = "cldr-core"
+license.ignore = true
+reason = "Unicode-3.0, correctly reported and OSI-approved permissive, on CLDR data rather than code. A build-time devDependency of packages/i18n that consumers never install; scripts/registry-build.ts reads it, and the CLDR-derived tables that ship carry Unicode's notice as packages/i18n/LICENSE-UNICODE."
 
 # uuid@7.0.3, reached only as
 # `expo -> @expo/config-plugins@57.0.6 -> xcode@3.0.1 -> uuid@7.0.3`.

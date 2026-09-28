@@ -30,7 +30,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE-UNICODE"
   ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",

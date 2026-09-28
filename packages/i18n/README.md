@@ -181,6 +181,8 @@ and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the 
 Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
+Both carry data derived from Unicode CLDR through the `cldr-core` devDependency, so the package ships
+Unicode's licence as `LICENSE-UNICODE`.
 
 ```ts
 import { LANGUAGES, match, resolveSets } from '@galanov-and-co/i18n/registry';
