@@ -104,3 +104,18 @@ describe.each(exportKeys)('entry point %s', (exportKey) => {
     expect(violations).toEqual([]);
   });
 });
+
+describe('the registry data', () => {
+  it('reaches ./registry as generated TypeScript, never the YAML source, its parser or the build scripts', async () => {
+    const { violations, inputs } = await findBoundaryViolations(sourceOf('./registry'), [], PACKAGE_ROOT);
+    expect(violations).toEqual([]);
+    expect(inputs).toContain('src/registry/data.generated.ts');
+    expect(inputs.filter((input) => /(?:^|\/)(?:yaml|scripts)\/|\.ya?ml$/.test(input))).toEqual([]);
+  });
+
+  it('reaches . only through the compact format module, not the whole registry', async () => {
+    const { inputs } = await findBoundaryViolations(sourceOf('.'), [], PACKAGE_ROOT);
+    expect(inputs).toContain('src/registry/format.generated.ts');
+    expect(inputs).not.toContain('src/registry/data.generated.ts');
+  });
+});

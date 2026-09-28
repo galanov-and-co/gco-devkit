@@ -1,7 +1,8 @@
 # @galanov-and-co/i18n
 
-Locale-aware `Intl` wrappers, a BCP 47 tag type, and an `Intl` capability probe — shared by every GCO
-runtime: the browser, a Cloudflare Worker, a build step, and React Native on Hermes.
+Locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl` capability probe, and the language registry
+with its matcher — shared by every GCO runtime: the browser, a Cloudflare Worker, a build step, and React
+Native on Hermes.
 
 This package owns **formatting**. It does not own **messages**: the catalog and the message runtime
 differ by platform (Paraglide on web, i18next on mobile) and are wired by the scaffold.
@@ -14,6 +15,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | Entry point | Holds | Runs in |
 |---|---|---|
 | `.` | Formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
@@ -34,8 +36,10 @@ the same code renders one way in a Worker, another on a phone, and a third on th
 test. Every function here takes a **required, validated** locale, and the branded `LocaleTag` type makes
 the omission a compile error rather than a support ticket.
 
-There is no plural helper, deliberately. Both message runtimes pluralize natively — Paraglide through
-ICU syntax, i18next through its own — and a third implementation here would be parity for its own sake.
+Both message runtimes pluralize natively — Paraglide through ICU syntax, i18next through its own. What
+they cannot know is that 65 registry languages have no CLDR plural rules, which the runtime then answers
+with some other language's (Node's: en-US). `getPluralRules(locale)` is the rule to hand them: `other` for
+every count in those 65, `Intl.PluralRules` otherwise.
 
 ## Install
 
@@ -113,6 +117,14 @@ A fractional amount throws — `19.99` minor units is a caller that already divi
 list sorts differently in a Worker than on a developer's machine and no single-environment test can
 see it.
 
+**Format resolution.** Each formatter formats with the locale `resolveFormatLocale(locale, set)` gives its
+data set (`number`, `date`, `relativeTime`, `list`): the language's own tag where CLDR has its data, else the
+registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as `id`, and `ny`'s dates, whose
+CLDR month names are root's `M01` placeholders, as `en`, while `ny`'s numbers and lists stay `ny`'s. A tag
+the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. Collation always uses the language's own
+tag. How a runtime that lacks data CLDR has gets it is not this package's yet; until then a language whose
+data the runtime lacks formats with whatever the runtime prints.
+
 ## The capability probe
 
 React Native's Hermes engine implements `Intl` in part: `Collator` is complete, `DateTimeFormat` and
@@ -161,6 +173,52 @@ consuming project, and a static list here would either ship every locale's data 
 silently ship the wrong one. The assertion above is what turns that split into a startup failure
 instead of a wrong number on a screen.
 
+## The language registry
+
+`registry/languages.yaml` is the source: the 216 languages (code, names, tier, script, direction, `plurals`,
+`format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, `lid`), the pseudo-locales `en-XA`
+and `ar-XB`, the owner's `excluded` codes, and the engine builds the capabilities were `probed` on. Runtime
+code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
+for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
+formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
+
+```ts
+import { LANGUAGES, match, resolveSets } from '@galanov-and-co/i18n/registry';
+
+match(['zh-TW', 'en'], ['en', 'zh-Hans', 'zh-Hant'], { mode: 'production' }); // 'zh-Hant'
+resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the component's languages, en-XA and ar-XB included
+```
+
+**The matcher.** `match(requested, declared, { mode })` canonicalizes both sides (casing, CLDR's language
+aliases: `iw` → `he`, `tl` → `fil`, `sh` → `sr-Latn`), maximizes them with CLDR's likely subtags (a generated
+table, the same in every runtime), and matches on language plus script: `zh-TW` takes `zh-Hant`, `pa-PK`
+takes `pa-Arab`, `sr` never takes `sr-Latn`. A request without a script also matches its language's only
+registry script, so a device's bare `mni` takes `mni-Mtei`. Nothing matching gives `en`. Pseudo-locales
+match only their exact tag and only outside `production`.
+
+**The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
+`en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;
+`keep`) and each component's `i18n` (`maxTier`, `add` from inside the product set), refuses unknown
+fields and excluded codes with every problem at once (`I18nSpecError`), and returns per component the
+shipped, indexed and product sets. A worker always gets the product set. Outside `production` the
+pseudo-locales are added to every shipped set, never to an indexed or product set.
+
+**Re-probing the engines.** `capabilities` is what each engine printed, judged against CLDR by
+`scripts/probe/` (`registry/probe/<engine>.json` holds the verdicts; `registry/probe/cldr.json` the
+CLDR it judged against, so the tests need no cldr-json). When an engine build changes:
+
+```bash
+# cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), unpacked into $CLDR
+node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
+node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd <bin> --compat <date>
+node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright <node_modules>
+# … webkit, gecko; Hermes through scripts/probe/hermes-host.ts and the probe app
+node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
+pnpm registry:build
+```
+
+Playwright and workerd are not dependencies of this package; the probe takes them by path.
+
 ## Development
 
 ```bash
@@ -176,6 +234,11 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
 
 - `import-boundary.integration.test.ts` holds each entry point to its runtime (see
   [Entry points](#entry-points)), with a self-check over `test/fixtures/boundary/`.
+- `registry/` holds the registry to its sources: the generated modules to the YAML, `capabilities` to
+  the committed verdicts both ways and the `node` column to this Node probed live, `cldr` and `plurals`
+  to CLDR, and every data set of every language resolving in every engine (an engine gap for a set CLDR
+  has is printed, not refused). `probe.integration.test.ts` holds the probe's controls: a fake engine
+  claiming every language while printing root's or English data is never judged usable.
 - `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
   project, and imports every entry point in the table above under Node ESM, through esbuild and
   through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first
