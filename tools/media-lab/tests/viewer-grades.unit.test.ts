@@ -28,10 +28,6 @@
  * `viewer.unit.test.ts`: the rest of this package is node suites that read files
  * and spawn processes.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -50,21 +46,8 @@ import {
   setZoomHandler,
   VERDICTS,
 } from '../src/viewer/viewer.js';
+import { installShell, sheetHtml } from './page-shell.js';
 
-const VIEWER_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'viewer');
-
-function sheetHtml(): string {
-  return readFileSync(path.join(VIEWER_DIR, 'sheet.html'), 'utf8');
-}
-
-/** Installs the emitted page shell into a document, minus the module script. */
-function installShell(doc: Document): void {
-  const html = sheetHtml();
-  const body = /<body[^>]*>([\s\S]*)<\/body>/u.exec(html)?.[1] ?? '';
-  const head = /<head[^>]*>([\s\S]*)<\/head>/u.exec(html)?.[1] ?? '';
-  doc.head.innerHTML = head.replace(/<script\b[^>]*\bsrc=[^>]*><\/script>/gu, '');
-  doc.body.innerHTML = body.replace(/<script\b[^>]*\bsrc=[^>]*><\/script>/gu, '');
-}
 
 function key(n: number): string {
   return `k${String(n)}`.padEnd(64, '0');
