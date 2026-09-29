@@ -126,6 +126,7 @@
     "esbuild": "^0.28.2",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0",
     "wrangler": "4.124.0",
