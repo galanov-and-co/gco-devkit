@@ -27,6 +27,10 @@
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
   },
   "dependencies": {
+    "@formatjs/intl-datetimeformat": "catalog:",
+    "@formatjs/intl-listformat": "catalog:",
+    "@formatjs/intl-numberformat": "catalog:",
+    "@formatjs/intl-relativetimeformat": "catalog:",
     "@galanov-and-co/i18n": "catalog:",
     "@galanov-and-co/workers-logging": "catalog:",
     "hono": "catalog:",

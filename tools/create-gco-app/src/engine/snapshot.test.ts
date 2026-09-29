@@ -439,6 +439,22 @@ describe('worker component templates', () => {
     expect(output).toContain('wrangler');
   });
 
+  // `@galanov-and-co/i18n/workers` imports these four FormatJS classes (its format data, D13 option B); they are the
+  // package's optional peers, so a worker that does not declare them fails to bundle ("Could not resolve").
+  it('renders the FormatJS classes the i18n workers entry imports as catalog dependencies', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
+
+    for (const dependency of [
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-relativetimeformat',
+      '@formatjs/intl-listformat',
+    ]) {
+      expect(pkg.dependencies?.[dependency]).toBe('catalog:');
+    }
+  });
+
   it('renders wrangler.toml.eta with component name and domain', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/wrangler.toml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
