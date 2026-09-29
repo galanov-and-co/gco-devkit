@@ -471,7 +471,11 @@ async function rootCheckGuards(): Promise<string> {
   };
   const script = pkg.scripts?.['check:guards'];
   if (!script) throw new Error('gco-devkit/package.json declares no check:guards');
-  return script;
+  const repositoryOnly = ' && node check-gh-repo-config-manifest.mjs';
+  if (!script.endsWith(repositoryOnly)) {
+    throw new Error('gco-devkit check:guards must finish with the repository-only manifest assertion');
+  }
+  return script.slice(0, -repositoryOnly.length);
 }
 
 /** The template is `.eta`, not JSON: read its one `check:guards` line and decode the string. */
