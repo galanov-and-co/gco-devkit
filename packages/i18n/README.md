@@ -242,8 +242,9 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 | Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
 | React Native | The `./react-native` entry and the locale data it is given (see "React Native"). |
 
-- **The island rule.** An island imports its page's generated modules and the `.` entry, never `./workers` or
-  `./build`.
+- **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
+  build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
+  runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`.
 - **The root-pattern assert.** In a Worker and in Node, a date printed as the ICU root pattern (`2026 M01 15`), an
   engine claiming a language without its month names, throws `I18nError` naming the language. The browser
   formatter never imports it, so a visitor's older browser never throws.
