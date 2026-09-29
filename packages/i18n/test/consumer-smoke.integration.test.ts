@@ -15,8 +15,11 @@
  * first test proves that `dist/` is what the current sources compile to, so a
  * stale build fails here instead of being tested.
  *
- * The consumer installs offline: the tarball is a `file:` dependency and the
- * `@formatjs` peers are linked to this package's own installed copies.
+ * The consumer installs offline: the tarball is a `file:` dependency, the
+ * `@formatjs` peers are linked to this package's own installed copies, and so
+ * is each of its dependencies, by an override in the consumer's own
+ * `pnpm-workspace.yaml`. Nothing is read from a store, which on CI sits on
+ * another filesystem than the temporary directory and holds none of them.
  */
 
 import { execFile } from 'node:child_process';
@@ -40,8 +43,14 @@ const SLOW = 120_000;
 const manifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
   name: string;
   exports: Record<string, Record<string, string>>;
+  dependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
 };
+
+/** This package's own installed copy of `name`, as a `link:` specifier. */
+async function linkTo(name: string): Promise<string> {
+  return `link:${await realpath(path.join(PACKAGE_ROOT, 'node_modules', name))}`;
+}
 
 /**
  * The `Intl` members the React Native entry replaces with FormatJS's, in the
@@ -140,15 +149,20 @@ beforeAll(async () => {
 
   consumer = path.join(work, 'consumer');
   const dependencies: Record<string, string> = { [manifest.name]: `file:${packed.filename}` };
-  for (const peer of Object.keys(manifest.peerDependencies)) {
-    dependencies[peer] = `link:${await realpath(path.join(PACKAGE_ROOT, 'node_modules', peer))}`;
-  }
+  for (const peer of Object.keys(manifest.peerDependencies)) dependencies[peer] = await linkTo(peer);
+  const overrides = await Promise.all(
+    Object.keys(manifest.dependencies).map(
+      async (name) => `  ${JSON.stringify(name)}: ${JSON.stringify(await linkTo(name))}`,
+    ),
+  );
   await mkdir(consumer);
   await writeFile(
     path.join(consumer, 'package.json'),
     `${JSON.stringify({ name: 'i18n-consumer-smoke', private: true, type: 'module', dependencies }, null, 2)}\n`,
   );
-  await run('pnpm', ['install', '--offline', '--ignore-workspace'], consumer);
+  // The consumer is its own workspace root, so no workspace above it is read.
+  await writeFile(path.join(consumer, 'pnpm-workspace.yaml'), ['overrides:', ...overrides, ''].join('\n'));
+  await run('pnpm', ['install', '--offline'], consumer);
 }, SLOW);
 
 afterAll(async () => {
