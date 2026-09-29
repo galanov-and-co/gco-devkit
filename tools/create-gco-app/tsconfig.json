@@ -14,5 +14,11 @@
     "vitest.config.ts",
     "vitest.acceptance.config.ts"
   ],
-  "exclude": ["node_modules", "dist", ".scaffolded-dev-app"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".scaffolded-dev-app",
+    "acceptance/fixtures/live-count-island/module",
+    "acceptance/fixtures/live-count-island/pages"
+  ]
 }

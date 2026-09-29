@@ -27,7 +27,17 @@ const sourceBase = withEslintTsConfig(createTsConfig(globals.node, import.meta.d
 
 export default defineConfig([
   {
-    ignores: ["node_modules", "dist", "coverage", ".scaffolded-dev-app", "templates/**"],
+    // The live-count fixture's module and pages are scaffold source, like `templates/`: they resolve the
+    // scaffold's aliases and are built there.
+    ignores: [
+      "node_modules",
+      "dist",
+      "coverage",
+      ".scaffolded-dev-app",
+      "templates/**",
+      "acceptance/fixtures/live-count-island/module/**",
+      "acceptance/fixtures/live-count-island/pages/**",
+    ],
   },
 
   // ============================================================================

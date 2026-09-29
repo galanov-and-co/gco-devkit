@@ -1,0 +1,11 @@
+{
+  "resourceSizes": [
+    { "resourceType": "total", "budget": 145 },
+    { "resourceType": "document", "budget": 10 },
+    { "resourceType": "script", "budget": 55 },
+    { "resourceType": "stylesheet", "budget": 25 },
+    { "resourceType": "image", "budget": 40 },
+    { "resourceType": "font", "budget": 10 },
+    { "resourceType": "other", "budget": 5 }
+  ]
+}
