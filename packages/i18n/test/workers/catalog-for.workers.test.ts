@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
+import type { LocaleTag } from '../../src/shared/locale.js';
 import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 
@@ -83,9 +84,23 @@ describe('catalogFor', () => {
     expect((refused as Error).message).toContain('No catalog for de: ASSETS answered 404 for /_i18n/de.json');
   });
 
-  it('refuses a locale that is not a canonical tag before any read', async () => {
-    await expect(load('../secret', { mode: 'production' })).rejects.toThrow('is not a canonically-spelled BCP 47');
+  it('refuses a locale that is not a canonical tag before any read, whatever the caller’s type says', async () => {
+    const refused = catalogFor(counted, '../secret' as LocaleTag, { mode: 'production' });
+    await expect(refused).rejects.toThrow(I18nError);
+    await expect(refused).rejects.toThrow('is not a canonically-spelled BCP 47');
     expect(reads).toEqual([]);
+  });
+
+  it('refuses a maxBytes that is not a positive finite number before any read, naming the option', async () => {
+    for (const maxBytes of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '1000' as unknown as number]) {
+      const refused = await load('en', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(I18nError);
+      expect((refused as Error).message).toBe(
+        `catalogFor: options.maxBytes must be a positive finite number of bytes, got ${String(maxBytes)}`,
+      );
+    }
+    expect(reads).toEqual([]);
+    expect(heldCatalogBytes()).toBe(0);
   });
 });
 
