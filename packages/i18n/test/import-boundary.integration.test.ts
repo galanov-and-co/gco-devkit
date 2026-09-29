@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { allowedClasses, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';
@@ -118,6 +119,24 @@ describe('the registry data', () => {
     const { inputs } = await findBoundaryViolations(sourceOf('.'), [], PACKAGE_ROOT);
     expect(inputs).toContain('src/registry/format.generated.ts');
     expect(inputs).not.toContain('src/registry/data.generated.ts');
+  });
+
+  it('keeps ./workers to the pseudo rows of the registry once minified, not its language rows', async () => {
+    const { metafile } = await build({
+      entryPoints: [sourceOf('./workers')],
+      absWorkingDir: PACKAGE_ROOT,
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      platform: 'neutral',
+      write: false,
+      metafile: true,
+      logLevel: 'silent',
+    });
+    const output = Object.values(metafile.outputs)[0];
+    const registry = output?.inputs['src/registry/data.generated.ts']?.bytesInOutput;
+    expect(registry).toBeGreaterThan(0);
+    expect(registry).toBeLessThan(1024);
   });
 });
 

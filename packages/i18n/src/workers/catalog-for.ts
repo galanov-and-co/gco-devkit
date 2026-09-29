@@ -8,9 +8,8 @@
  * as hung (S6, 15 of 5,000). Concurrent misses therefore each read once, and an
  * insert of a file already held replaces it, so its bytes count once.
  */
-import { assertMode } from '../registry/match.js';
-import type { Mode } from '../registry/match.js';
-import { getPseudoLocale } from '../registry/languages.js';
+import { assertMode, isPseudoLocale } from '../registry/mode.js';
+import type { Mode } from '../registry/mode.js';
 import { CatalogNotFoundError, CatalogTooLargeError } from '../shared/errors.js';
 import { formattersFor } from '../shared/formatters.js';
 import { toLocaleTag } from '../shared/locale.js';
@@ -84,7 +83,7 @@ async function read(env: AssetsEnv, path: string, locale: LocaleTag): Promise<He
 export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions): Promise<T> {
   assertMode(options.mode);
   const tag = toLocaleTag(locale);
-  if (options.mode === 'production' && getPseudoLocale(tag) !== undefined) {
+  if (options.mode === 'production' && isPseudoLocale(tag)) {
     throw new CatalogNotFoundError(tag, { reason: 'pseudo-in-production' });
   }
   const path = `/_i18n/${tag}.json`;
