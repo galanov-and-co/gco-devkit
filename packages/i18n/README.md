@@ -15,6 +15,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | Entry point | Holds | Runs in |
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |

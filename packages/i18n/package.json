@@ -22,6 +22,10 @@
       "types": "./dist/registry/index.d.ts",
       "default": "./dist/registry/index.js"
     },
+    "./workers": {
+      "types": "./dist/workers/index.d.ts",
+      "default": "./dist/workers/index.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
@@ -53,7 +57,7 @@
     "build": "tsc --project tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
+    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
     "test:engines": "vitest run --config vitest.engines.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",

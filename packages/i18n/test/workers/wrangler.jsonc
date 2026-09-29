@@ -1,0 +1,8 @@
+// The workerd host of the ./workers tests (vitest-pool-workers): a real ASSETS binding over test/workers/assets.
+// Local only, never deployed.
+{
+  "name": "gco-i18n-workers-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-15",
+  "assets": { "directory": "./assets", "binding": "ASSETS" }
+}

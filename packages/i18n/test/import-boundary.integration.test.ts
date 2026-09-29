@@ -125,7 +125,7 @@ describe('the message runtime', () => {
   const parserOrCompiler = (input: string): boolean =>
     /icu-messageformat-parser|vendor\/icu-minify\/esm\/production\/compile\.js$/.test(input);
 
-  it.each(['.', './react'])('reaches %s with icu-minify’s formatter, never its compiler or the ICU parser', async (key) => {
+  it.each(['.', './workers', './react'])('reaches %s with icu-minify’s formatter, never its compiler or the ICU parser', async (key) => {
     const { inputs } = await findBoundaryViolations(sourceOf(key), allowedClasses(key), PACKAGE_ROOT);
     expect(inputs).toContain('vendor/icu-minify/esm/production/format.js');
     expect(inputs.filter(parserOrCompiler)).toEqual([]);
