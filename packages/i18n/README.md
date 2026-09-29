@@ -58,8 +58,19 @@ A web page that formats only what its browser already has, with no generated mod
 
 **FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
-package's devDependencies. The peer ranges are carets. `intl-datetimeformat`'s floor is 7.8.0 because at 7.5.2
-`haw`'s date data throws inside `__addLocaleData`.
+package's devDependencies. Each peer range admits every release of its major from `M.0.0` (`^7.0.0` for
+`intl-datetimeformat`), so an app pinned to an older release of that major still installs under
+`strictPeerDependencies`.
+
+**Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
+
+- Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0: about 14 times the
+  heap, which a Worker's `maxBytes` does not see, since it counts the JSON's bytes.
+- `haw`'s and `ps`'s date data do not register, so formatting either language's dates through FormatJS throws.
+  `haw`'s throws FormatJS's `TypeError` inside `__addLocaleData`. `ps`'s names the Persian calendar as its default
+  but carries only Gregorian patterns, and is refused with `I18nError`.
+- Its zone data predates IANA 2026d, so `America/Bogota` on 1992-05-02 and `Asia/Tehran` on 1979-05-26 format as
+  engines on older data do, an hour apart from 7.8.0 (see "Time zones on the FormatJS date path").
 
 ## Locale tags
 

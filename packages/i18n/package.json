@@ -69,7 +69,7 @@
     "@formatjs/icu-messageformat-parser": "^3.4.0"
   },
   "peerDependencies": {
-    "@formatjs/intl-datetimeformat": "^7.8.0",
+    "@formatjs/intl-datetimeformat": "^7.0.0",
     "@formatjs/intl-getcanonicallocales": "^3.0.0",
     "@formatjs/intl-listformat": "^8.0.0",
     "@formatjs/intl-locale": "^5.0.0",
