@@ -737,20 +737,17 @@ function frontendChecks(
           `frontend ${name} contains 0 authored .svelte sources — no-op (§6.4)`,
         ).toBeGreaterThan(0);
 
-        const result = await feScript(scaffold, name, 'lint:svelte');
+        // Request the file count explicitly: recent svelte-check releases can
+        // omit it from a successful human summary.
+        const result = await feScript(scaffold, name, 'lint:svelte', ['--output', 'machine']);
         expect(
           result.exitCode,
           `frontend ${name} lint:svelte failed on a clean scaffold:\n` +
             result.output.slice(-2500),
         ).toBe(0);
-        // The denominator comes from svelte-check's own summary via
-        // `countSvelteCheckFiles`, which reads BOTH of its output shapes.
-        // Matching one shape's prose instead makes the row's outcome depend on
-        // WHO RUNS IT: svelte-check ≥4.7.0 returns `machine` output when
-        // `process.env.CLAUDECODE === '1'` and `human-verbose` otherwise
-        // (`getOutputFormat`), so a human-only regex passes in CI and fails
-        // under an agent harness on a byte-identical, correct scaffold. A gate
-        // that reports on its caller is not a gate.
+        // The denominator comes from svelte-check's machine summary, not an
+        // inferred count from the authored-source check above. The parser also
+        // accepts the older human summary for other callers.
         expect(
           countSvelteCheckFiles(result),
           `frontend ${name} lint:svelte type-checked 0 files — no-op (§6.4). ` +
