@@ -252,7 +252,8 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
   prints, without the polyfill, for the declared pattern types only: `COMPILED_PATTERN_TYPES`, the integer count
   with grouping (`{ maximumFractionDigits: 0 }`). A formatter built with other options throws
   `RangeError: <tag>: no compiled formatter for <options>`. So a page whose islands format other number types
-  imports `writeFormatData`'s module for the set instead.
+  imports `writeFormatData`'s module for the set instead. That includes `t`: a plural's `#` and `{n, number}` build a
+  formatter with no options, and throw on a compiled page; `{n, number, integer}` is the declared type.
 - **Where the compiled module registers.** It registers only in a browser (`typeof document !== 'undefined'`).
   Astro renders a `client:load` island in Node at build, and a page formatting other number types as props keeps
   Node's own data. `writeFormatData`'s browser module registers wherever it is imported.
