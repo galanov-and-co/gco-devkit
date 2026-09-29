@@ -275,6 +275,10 @@ date set that formats through FormatJS never guesses (decisions.md PD-88):
   Node gets its full set (`add-all-tz`: 1,359,626 B of JSON), 452 zones. A zone the set lacks, such as golden's
   `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data. The full set still refuses a few,
   such as `Africa/Abidjan`, which FormatJS resolves to no zone.
+- FormatJS 7.8.0's zone data follows IANA 2026c, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
+  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
+  `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, a language on the FormatJS path and one
+  on the engine's own print different wall times for one instant; the engine is the stale side.
 
 Each runtime gets the data one way:
 
