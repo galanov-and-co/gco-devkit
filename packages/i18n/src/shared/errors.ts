@@ -6,6 +6,8 @@
  * named error is caught by the first test that exercises the path.
  */
 
+import type { LocaleTag } from './locale.js';
+
 /** Base class, so a consumer can catch the whole family in one clause. */
 export class I18nError extends Error {
   constructor(message: string) {
@@ -90,5 +92,108 @@ export class I18nSpecError extends I18nError {
     super(`.gco.spec.json i18n is invalid:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
     this.name = 'I18nSpecError';
     this.problems = problems;
+  }
+}
+
+/** A key the compiled catalog does not hold. */
+export class MissingMessageError extends I18nError {
+  readonly key: string;
+  readonly locale: LocaleTag;
+
+  constructor(key: string, locale: LocaleTag) {
+    super(
+      `No message "${key}" in the ${locale} catalog. Add it to i18n/en.json and run \`gco-i18n sync\`, ` +
+        'or correct the key at the call site.',
+    );
+    this.name = 'MissingMessageError';
+    this.key = key;
+    this.locale = locale;
+  }
+}
+
+/** A message was formatted without a value for one of its arguments. */
+export class MissingParamError extends I18nError {
+  readonly key: string;
+  readonly locale: LocaleTag;
+  readonly param: string;
+
+  constructor(key: string, locale: LocaleTag, param: string) {
+    super(`Message "${key}" (${locale}) needs parameter "${param}"; pass it at the call site.`);
+    this.name = 'MissingParamError';
+    this.key = key;
+    this.locale = locale;
+    this.param = param;
+  }
+}
+
+/** A message carries a tag the call site gave no mapping for. */
+export class UnmappedTagError extends I18nError {
+  readonly key: string;
+  readonly locale: LocaleTag;
+  readonly tag: string;
+
+  constructor(key: string, locale: LocaleTag, tag: string) {
+    super(
+      `Message "${key}" (${locale}) has tag <${tag}> and the call site maps none; pass a "${tag}" mapping ` +
+        'to t.html or t.jsx. There are no default mappings.',
+    );
+    this.name = 'UnmappedTagError';
+    this.key = key;
+    this.locale = locale;
+    this.tag = tag;
+  }
+}
+
+/** Why a catalog could not be read. */
+export type CatalogFailure =
+  | { readonly reason: 'pseudo-in-production' }
+  | { readonly reason: 'not-served'; readonly path: string; readonly status: number };
+
+/** The catalog of a language could not be read: a pseudo tag in production, or ASSETS did not serve its file. */
+export class CatalogNotFoundError extends I18nError {
+  readonly locale: LocaleTag;
+  readonly failure: CatalogFailure;
+
+  constructor(locale: LocaleTag, failure: CatalogFailure) {
+    super(
+      failure.reason === 'pseudo-in-production'
+        ? `Pseudo-locale ${locale} is refused in production; serve it only with mode 'staging' or 'development'.`
+        : `No catalog for ${locale}: ASSETS answered ${String(failure.status)} for ${failure.path}. ` +
+            'Run `gco-i18n sync` so the compiled catalog is uploaded with the static assets.',
+    );
+    this.name = 'CatalogNotFoundError';
+    this.locale = locale;
+    this.failure = failure;
+  }
+}
+
+/** What {@link CatalogTooLargeError} reports about the file that did not fit. */
+export interface CatalogTooLargeDetail {
+  readonly path: string;
+  readonly bytes: number;
+  readonly pinnedBytes: number;
+  readonly maxBytes: number;
+}
+
+/** A file does not fit the isolate's cache bound even with every catalog evicted. */
+export class CatalogTooLargeError extends I18nError {
+  readonly locale: LocaleTag;
+  readonly path: string;
+  readonly bytes: number;
+  readonly pinnedBytes: number;
+  readonly maxBytes: number;
+
+  constructor(locale: LocaleTag, detail: CatalogTooLargeDetail) {
+    super(
+      `${detail.path} for ${locale} is ${String(detail.bytes)} bytes; with ${String(detail.pinnedBytes)} bytes ` +
+        `of pinned format data it exceeds maxBytes ${String(detail.maxBytes)}. Raise catalogFor's maxBytes ` +
+        'or split the catalog.',
+    );
+    this.name = 'CatalogTooLargeError';
+    this.locale = locale;
+    this.path = detail.path;
+    this.bytes = detail.bytes;
+    this.pinnedBytes = detail.pinnedBytes;
+    this.maxBytes = detail.maxBytes;
   }
 }

@@ -14,7 +14,9 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 
 | Entry point | Holds | Runs in |
 |---|---|---|
-| `.` | Formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |

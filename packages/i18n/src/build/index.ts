@@ -1,0 +1,17 @@
+/**
+ * The `./build` entry point: the compiler and the type generator, run by
+ * `gco-i18n sync` at build time. It may import Node; nothing a product ships
+ * imports it.
+ */
+export { compileSource, compileTranslation } from './compile.js';
+export type {
+  CompileProblem,
+  CompiledLanguage,
+  CompiledSource,
+  SourceCatalog,
+  TranslationCatalog,
+} from './compile.js';
+export { generateTypes } from './types.js';
+export { shapeOf } from '../shared/format.js';
+export type { ArgumentKind, CompiledMessage, MessageShape } from '../shared/format.js';
+export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';

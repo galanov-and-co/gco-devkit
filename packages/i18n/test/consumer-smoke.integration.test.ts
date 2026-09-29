@@ -257,7 +257,9 @@ describe('a consumer of the installed tarball', () => {
             noEmit: true,
             skipLibCheck: false,
             types: [],
-            lib: ['es2022'],
+            // `./workers` names the fetch standard's global `Request` and `Response`, which a Worker's types
+            // supply in a product; the DOM library declares the same globals here.
+            lib: ['es2022', 'dom'],
             module: resolution === 'bundler' ? 'esnext' : 'nodenext',
             moduleResolution: resolution,
           },
@@ -273,6 +275,134 @@ describe('a consumer of the installed tarball', () => {
       const listed = await run(process.execPath, [TSC, '--project', tsconfig, '--listFilesOnly'], consumer);
       expect(listed).toMatch(/@galanov-and-co\/i18n\/dist\/index\.d\.ts$/m);
       expect(listed).toMatch(/@galanov-and-co\/i18n\/dist\/react-native\/index\.d\.ts$/m);
+    },
+    SLOW,
+  );
+});
+
+/**
+ * The generated types at call sites (phase-6-runtime.md step 3): the fixture `en.json` of the frozen API, its
+ * declaration file written by the installed `./build`, and calls that must fail to typecheck, each under an
+ * `@ts-expect-error`. An unused directive is itself an error, so each line proves its call is refused.
+ */
+describe('the generated message types', () => {
+  const EN = {
+    'home.title': { message: 'Welcome', context: 'Home page heading' },
+    'home.greeting': { message: 'Hello, {name}!', context: 'Greets the signed-in user' },
+    'cart.items': { message: '{count, plural, one {# item} other {# items}}', context: 'Cart badge' },
+    'order.placed': { message: 'Placed on {when, date, medium}', context: 'Order history row' },
+    'home.markupExample': { message: 'This is <strong>important</strong>', context: 'Markup example' },
+  };
+
+  const CALLS = [
+    "import { createElement } from 'react';",
+    "import { createT, formattersFor, toLocaleTag } from '@galanov-and-co/i18n';",
+    "import { withJsx } from '@galanov-and-co/i18n/react';",
+    '',
+    "const locale = toLocaleTag('en');",
+    'const t = withJsx(createT({}, { locale, formatters: formattersFor(locale) }));',
+    '',
+    "t('home.title');",
+    "t('home.greeting', { name: 'Ada' });",
+    "t('cart.items', { count: 2 });",
+    "t('order.placed', { when: new Date() });",
+    "t.html('home.markupExample', {}, { strong: (inner) => `<b>${inner}</b>` });",
+    "t.jsx('home.markupExample', {}, { strong: (children) => createElement('b', null, children) });",
+    "const passedThrough = { name: 'Ada', extra: 1 };",
+    "t('home.greeting', passedThrough);",
+    '',
+    '// @ts-expect-error an unknown key',
+    "t('home.nope');",
+    '// @ts-expect-error a missing parameter',
+    "t('home.greeting');",
+    '// @ts-expect-error a missing parameter, params given',
+    "t('home.greeting', {});",
+    '// @ts-expect-error an extra parameter on a message with arguments',
+    "t('home.greeting', { name: 'Ada', extra: 1 });",
+    '// @ts-expect-error an extra parameter on a message without arguments',
+    "t('home.title', { extra: 1 });",
+    '// @ts-expect-error a parameter of the wrong type',
+    "t('cart.items', { count: '2' });",
+    '// @ts-expect-error a missing tag mapping',
+    "t.html('home.markupExample', {}, {});",
+    '// @ts-expect-error no tag mappings at all',
+    "t.html('home.markupExample');",
+    '// @ts-expect-error an extra tag mapping',
+    "t.html('home.markupExample', {}, { strong: (inner) => inner, em: (inner) => inner });",
+    '// @ts-expect-error tag mappings on an untagged message',
+    "t.html('home.greeting', { name: 'Ada' }, { b: (inner: string) => inner });",
+    '// @ts-expect-error a missing tag mapping in t.jsx',
+    "t.jsx('home.markupExample', {}, {});",
+    '',
+  ].join('\n');
+
+  async function typecheck(files: readonly string[]): Promise<void> {
+    await writeFile(
+      path.join(consumer, 'tsconfig.messages.json'),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          noEmit: true,
+          skipLibCheck: false,
+          types: [],
+          lib: ['es2022', 'dom'],
+          module: 'nodenext',
+          moduleResolution: 'nodenext',
+        },
+        files,
+      }),
+    );
+    await run(process.execPath, [TSC, '--project', 'tsconfig.messages.json'], consumer);
+  }
+
+  beforeAll(async () => {
+    await writeFile(path.join(consumer, 'en.json'), JSON.stringify(EN));
+    await writeFile(
+      path.join(consumer, 'generate.mjs'),
+      "import { readFileSync, writeFileSync } from 'node:fs';\n" +
+        "import { generateTypes } from '@galanov-and-co/i18n/build';\n" +
+        "writeFileSync('i18n.d.ts', generateTypes(JSON.parse(readFileSync('en.json', 'utf8'))));\n",
+    );
+    await run(process.execPath, ['generate.mjs'], consumer);
+    await writeFile(path.join(consumer, 'calls.ts'), CALLS);
+  }, SLOW);
+
+  it('writes the frozen declaration file through the installed ./build', async () => {
+    const generated = await readFile(path.join(consumer, 'i18n.d.ts'), 'utf8');
+    expect(generated).toContain("      'home.markupExample': { params: Record<string, never>; tags: 'strong' };\n");
+  });
+
+  it(
+    'refuses every wrong call and accepts every right one',
+    async () => {
+      await typecheck(['i18n.d.ts', 'calls.ts']);
+    },
+    SLOW,
+  );
+
+  it(
+    'control: without the generated types every key is accepted, so each directive is unused and fails',
+    async () => {
+      const failure = await typecheck(['calls.ts']).then(
+        () => '',
+        (error: unknown) => (error as Error).message,
+      );
+      // The six key and parameter directives go unused, and so does a tagged message called without mappings.
+      // The other four tag directives still fail, for another reason: with no generated types no message has
+      // tags, so any mapping argument is one argument too many.
+      const unused = [...failure.matchAll(/calls\.ts\((\d+),1\): error TS2578: Unused '@ts-expect-error' directive/g)];
+      const directive = (text: string): number => CALLS.split('\n').indexOf(`// @ts-expect-error ${text}`) + 1;
+      expect(unused.map((match) => Number(match[1]))).toEqual(
+        [
+          'an unknown key',
+          'a missing parameter',
+          'a missing parameter, params given',
+          'an extra parameter on a message with arguments',
+          'an extra parameter on a message without arguments',
+          'a parameter of the wrong type',
+          'no tag mappings at all',
+        ].map(directive),
+      );
     },
     SLOW,
   );

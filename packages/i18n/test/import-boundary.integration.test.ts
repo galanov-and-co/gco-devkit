@@ -121,6 +121,24 @@ describe('the registry data', () => {
   });
 });
 
+describe('the message runtime', () => {
+  const parserOrCompiler = (input: string): boolean =>
+    /icu-messageformat-parser|vendor\/icu-minify\/esm\/production\/compile\.js$/.test(input);
+
+  it.each(['.', './react'])('reaches %s with icu-minify’s formatter, never its compiler or the ICU parser', async (key) => {
+    const { inputs } = await findBoundaryViolations(sourceOf(key), allowedClasses(key), PACKAGE_ROOT);
+    expect(inputs).toContain('vendor/icu-minify/esm/production/format.js');
+    expect(inputs.filter(parserOrCompiler)).toEqual([]);
+  });
+
+  it('compiles in ./build with the vendored compiler, which imports the ICU parser', async () => {
+    const { inputs, violations } = await findBoundaryViolations(sourceOf('./build'), allowedClasses('./build'), PACKAGE_ROOT);
+    expect(violations).toEqual([]);
+    expect(inputs).toContain('vendor/icu-minify/esm/production/compile.js');
+    expect(inputs.some((input) => input.includes('icu-messageformat-parser'))).toBe(true);
+  });
+});
+
 describe('sideEffects', () => {
   // A bundler drops an unused module only when the package says it has no side effects: without the field,
   // `resolveFormatLocale` from `./registry` carried the whole row table (esbuild 0.28.2, 31715 B minified; 1954 B

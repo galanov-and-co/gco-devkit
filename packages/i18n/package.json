@@ -22,6 +22,10 @@
       "types": "./dist/registry/index.d.ts",
       "default": "./dist/registry/index.js"
     },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
     "./react-native": {
       "types": "./dist/react-native/index.d.ts",
       "default": "./dist/react-native/index.js"
@@ -29,6 +33,10 @@
     "./polyfill/react-native": {
       "types": "./dist/react-native/index.d.ts",
       "default": "./dist/react-native/index.js"
+    },
+    "./build": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
     }
   },
   "files": [
@@ -63,7 +71,9 @@
     "@formatjs/intl-locale": "^5.0.0",
     "@formatjs/intl-numberformat": "^9.0.0",
     "@formatjs/intl-pluralrules": "^6.0.0",
-    "@formatjs/intl-relativetimeformat": "^12.0.0"
+    "@formatjs/intl-relativetimeformat": "^12.0.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@formatjs/intl-datetimeformat": {
@@ -85,6 +95,12 @@
       "optional": true
     },
     "@formatjs/intl-relativetimeformat": {
+      "optional": true
+    },
+    "@types/react": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },
