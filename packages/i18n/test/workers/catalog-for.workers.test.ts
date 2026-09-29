@@ -92,11 +92,18 @@ describe('catalogFor', () => {
   });
 
   it('refuses a maxBytes that is not a positive finite number before any read, naming the option', async () => {
-    for (const maxBytes of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '1000' as unknown as number]) {
-      const refused = await load('en', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+    const cases: [unknown, string][] = [
+      [0, 'number 0'],
+      [-1, 'number -1'],
+      [Number.NaN, 'number NaN'],
+      [Number.POSITIVE_INFINITY, 'number Infinity'],
+      ['1000', 'string 1000'],
+    ];
+    for (const [maxBytes, got] of cases) {
+      const refused = await load('en', { mode: 'production', maxBytes: maxBytes as number }).catch((error: unknown) => error);
       expect(refused).toBeInstanceOf(I18nError);
       expect((refused as Error).message).toBe(
-        `catalogFor: options.maxBytes must be a positive finite number of bytes, got ${String(maxBytes)}`,
+        `catalogFor: options.maxBytes must be a positive finite number of bytes, got ${got}`,
       );
     }
     expect(reads).toEqual([]);

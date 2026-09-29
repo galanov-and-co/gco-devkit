@@ -87,7 +87,7 @@ export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: Cat
   assertMode(options.mode);
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
-    throw new I18nError(`catalogFor: options.maxBytes must be a positive finite number of bytes, got ${String(maxBytes)}`);
+    throw new I18nError(`catalogFor: options.maxBytes must be a positive finite number of bytes, got ${typeof maxBytes} ${String(maxBytes)}`);
   }
   const tag = toLocaleTag(locale);
   if (options.mode === 'production' && isPseudoLocale(tag)) {
