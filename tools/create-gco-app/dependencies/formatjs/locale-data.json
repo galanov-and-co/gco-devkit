@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packages": {
     "@formatjs/intl-pluralrules": {
-      "version": "6.3.13",
+      "version": "6.3.15",
       "tags": [
         "af",
         "ak",
@@ -231,7 +231,7 @@
       ]
     },
     "@formatjs/intl-numberformat": {
-      "version": "9.3.14",
+      "version": "9.4.3",
       "tags": [
         "aa",
         "aa-DJ",
@@ -1002,7 +1002,7 @@
       ]
     },
     "@formatjs/intl-datetimeformat": {
-      "version": "7.5.2",
+      "version": "7.8.0",
       "tags": [
         "aa",
         "aa-DJ",
@@ -1773,7 +1773,7 @@
       ]
     },
     "@formatjs/intl-relativetimeformat": {
-      "version": "12.3.13",
+      "version": "12.3.15",
       "tags": [
         "aa",
         "aa-DJ",
@@ -2544,7 +2544,7 @@
       ]
     },
     "@formatjs/intl-listformat": {
-      "version": "8.3.13",
+      "version": "8.3.15",
       "tags": [
         "aa",
         "aa-DJ",
