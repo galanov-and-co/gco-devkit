@@ -77,4 +77,10 @@ describe('writeFormatData for a browser page', () => {
     expect(browserFormatDataSets('ar')).toEqual(['date', 'list']);
     expect(browserFormatDataSets('hy')).toEqual(['number', 'date', 'relativeTime', 'list']);
   });
+
+  it('bundles a pseudo-locale’s page as its source language’s: en-XA and ar-XB as en, which bundles nothing', () => {
+    expect(browserFormatDataSets('en')).toEqual([]);
+    expect(browserFormatDataSets('en-XA')).toEqual([]);
+    expect(browserFormatDataSets('ar-XB')).toEqual([]);
+  });
 });
