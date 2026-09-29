@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.3.0...i18n-v2.4.0) (2026-09-29)
+
+
+### Features
+
+* **i18n:** load the CLDR data each runtime lacks through FormatJS ([#644](https://github.com/galanov-and-co/gco-devkit/issues/644)) ([38d3137](https://github.com/galanov-and-co/gco-devkit/commit/38d3137babeb046753e8ce1c03cd172a43267988))
+
 ## [2.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.2.0...i18n-v2.3.0) (2026-09-29)
 
 
