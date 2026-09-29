@@ -278,10 +278,13 @@ date set that formats through FormatJS never guesses (decisions.md PD-88):
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
   neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
   labelled `GMT`, for all of them.
-- FormatJS 7.8.0's zone data follows IANA 2026c, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
+- FormatJS 7.8.0's zone data follows IANA 2026d, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
   formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
   `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, a language on the FormatJS path and one
   on the engine's own print different wall times for one instant; the engine is the stale side.
+- The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
+  1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
+  instant inside either day formats an hour apart on the two paths, with no error.
 
 Each runtime gets the data one way:
 
