@@ -82,7 +82,7 @@ import {
 const execFileAsync = promisify(execFile);
 
 /**
- * The canonical `check:guards`, READ FROM `gco-devkit/package.json` rather than
+ * The shared branch-guard portion of `check:guards`, READ FROM `gco-devkit/package.json` rather than
  * restated here. `portfolio/rules/devops/security-scanning.md` §7 requires every
  * repository to declare both branch guards AND to run this in its own gate.
  *
@@ -111,7 +111,11 @@ async function canonicalCheckGuards(): Promise<string> {
   // Fail loudly rather than comparing the template against `undefined`, which
   // would pass the moment devkit's own script were renamed or removed.
   if (!script) throw new Error('gco-devkit/package.json declares no check:guards to compare against');
-  return script;
+  const repositoryOnly = ' && node check-gh-repo-config-manifest.mjs';
+  if (!script.endsWith(repositoryOnly)) {
+    throw new Error('gco-devkit check:guards must finish with the repository-only manifest assertion');
+  }
+  return script.slice(0, -repositoryOnly.length);
 }
 
 /** The three hook sections a scaffolded `lefthook.yml` can carry. */
