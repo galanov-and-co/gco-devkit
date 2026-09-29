@@ -60,13 +60,21 @@ export function readPayload(set: FormatDataSet, locale: string): unknown[] {
  * FormatJS's time-zone data: the argument `@formatjs/intl-datetimeformat/add-<set>-tz.js` passes to
  * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to Workers and browsers;
  * Node, which pays no bundle or isolate memory for it, adds `all`.
+ *
+ * FormatJS resolves `Africa/Abidjan`'s links (`Africa/Accra`, `Atlantic/Reykjavik` and the rest) to it, and neither
+ * set has an entry for it, so every one of them would be refused. It gets `Africa/Accra`'s rules, which match ICU's
+ * for Abidjan from 1890 to 2037.
  */
 export function readTimeZoneData(set: 'golden' | 'all' = 'golden'): unknown {
   const file = (require ??= createRequire(import.meta.url)).resolve(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
-  let data: unknown;
-  const DateTimeFormat = { __addTZData: (value: unknown) => (data = value) };
+  let data: { zones: string[] } | undefined;
+  const DateTimeFormat = { __addTZData: (value: { zones: string[] }) => (data = value) };
   vm.runInNewContext(readFileSync(file, 'utf8'), { Intl: { DateTimeFormat } });
   if (data === undefined) throw new I18nError(`${file} added no time-zone data`);
+  const accra = data.zones.find((zone) => zone.startsWith('Africa/Accra|'));
+  if (accra !== undefined && !data.zones.some((zone) => zone.startsWith('Africa/Abidjan|'))) {
+    data.zones.push(`Africa/Abidjan|${accra.slice('Africa/Accra|'.length)}`);
+  }
   return data;
 }
 

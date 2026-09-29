@@ -171,9 +171,9 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
 - Two concurrent misses on one language each read the file; its bytes are counted once.
 - A language's format data (see "Format data a runtime lacks") is pinned. It counts under `maxBytes` from its first
   read and is never evicted, since FormatJS keeps registered data for the isolate's life. So is FormatJS's time-zone
-  data (812,781 B), read once, the first time `timeZone` is a zone other than UTC or an offset for a language whose
-  dates format through FormatJS (see "Time zones on the FormatJS date path"). `CatalogTooLargeError`'s `pinnedBytes`
-  is what the pinned files hold.
+  data (812,843 B), read once, the first time `timeZone` is a zone other than UTC, a name of it or an offset for a
+  language whose dates format through FormatJS (see "Time zones on the FormatJS date path").
+  `CatalogTooLargeError`'s `pinnedBytes` is what the pinned files hold.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
 translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against
@@ -271,10 +271,13 @@ date set that formats through FormatJS never guesses (decisions.md PD-88):
   `RangeError` and never UTC's wall time under another zone's name.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
   `Etc/Universal`, `Universal`) and offsets (`+04:00`) always format, with no time-zone data.
-- Workers and browsers get FormatJS's golden set (`add-golden-tz`: 812,781 B of JSON, 125,874 B gzip), 246 zones.
-  Node gets its full set (`add-all-tz`: 1,359,626 B of JSON), 452 zones. A zone the set lacks, such as golden's
-  `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data. The full set still refuses a few,
-  such as `Africa/Abidjan`, which FormatJS resolves to no zone.
+- Workers and browsers get FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones.
+  Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. A zone the set lacks, such as golden's
+  `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data. Of the 418 zones Node 26.5.0's
+  `Intl` lists, golden refuses 92 and the full set none; a name no zone database holds is refused under both.
+- FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
+  neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
+  labelled `GMT`, for all of them.
 - FormatJS 7.8.0's zone data follows IANA 2026c, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
   formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
   `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, a language on the FormatJS path and one

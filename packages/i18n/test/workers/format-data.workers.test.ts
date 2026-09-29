@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
-import { formatDate } from '../../src/shared/format/date.js';
+import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { formatJsFor } from '../../src/shared/format-data.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
@@ -18,7 +18,19 @@ import { pluralRuleFor, resolveFormatLocale } from '../../src/registry/format-lo
 import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 import { TIME_ZONE_DATA_PATH } from '../../src/workers/format-data-for.js';
-import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, REJECTED_ZONES, RELATIVE_THREE_DAYS, UTC_NAMES, ZONE_OPTIONS, zoneRefusal } from '../format-data/cases.ts';
+import {
+  ABIDJAN_LINKS,
+  DATE_OPTIONS,
+  DAY,
+  HELD_ZONE,
+  LATE,
+  REJECTED_ZONES,
+  RELATIVE_THREE_DAYS,
+  UTC_NAMES,
+  ZONE_OPTIONS,
+  zoneLabel,
+  zoneRefusal,
+} from '../format-data/cases.ts';
 import type { WorkerAssets } from './assets.ts';
 
 declare module 'vitest' {
@@ -212,6 +224,12 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     await load('hy', { mode: 'production', timeZone: zone });
     expect(intlReads()).toEqual(['/_i18n/intl/hy.json']);
     expect(at(zone)).toBe(at('UTC'));
+  });
+
+  it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT', async (zone) => {
+    await load('hy', { mode: 'production', timeZone: zone });
+    expect(at(zone)).toBe(at('+00:00'));
+    expect(zoneLabel(getDateTimeFormat(tag('hy'), { timeZone: zone, timeZoneName: 'short' }))).toBe('GMT');
   });
 
   it('formats a date given no zone in workerd’s own zone, UTC', async () => {

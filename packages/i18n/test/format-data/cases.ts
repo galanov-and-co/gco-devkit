@@ -67,6 +67,11 @@ export const HELD_ZONE = { zone: 'Asia/Yerevan', offset: '+04:00' } as const;
 export const REJECTED_ZONES = ['Etc/GMT-4', 'Europe/Kiev'] as const;
 /** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */
 export const UTC_NAMES = ['Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/UCT', 'Etc/Zulu', 'Etc/Universal', 'UCT', 'Zulu', 'Universal', 'etc/utc', 'ZULU'] as const;
+/** Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with the entry `readTimeZoneData` adds. */
+export const ABIDJAN_LINKS = ['Atlantic/Reykjavik', 'Africa/Accra'] as const;
+/** The zone name `format` prints at `LATE`. */
+export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>
+  format.formatToParts(LATE).find((part) => part.type === 'timeZoneName')?.value;
 /** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
 export const zoneRefusal = (code: string, zone: string): string =>
   `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
