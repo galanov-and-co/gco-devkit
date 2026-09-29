@@ -31,6 +31,7 @@ import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } fro
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine } from '../../src/registry/sets.js';
 import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
+import { PLURAL_EXCEPTION_REFUSALS } from './plural-exceptions.ts';
 import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
@@ -161,15 +162,10 @@ describe('cldr and plurals', () => {
 });
 
 /**
- * Refused, and awaiting the orchestrator's ruling (results.md "Step 7.8"): plural rules are not a format-data set
- * under option B, so nothing loads the CLDR rules of `iu` (one, two, other) in Gecko or of `tpi` (other only) in
- * WebKit and Gecko, which print another rule there.
+ * Refused by the walk and accepted as pinned exceptions (decisions.md PD-87): the three browser plural gaps, proved in
+ * `plural-exceptions.engines.test.ts`.
  */
-const AWAITING_RULING = [
-  'gecko: iu.plural: the engine lacks it and the app loads nothing for it',
-  'webkit: tpi.plural: the engine lacks it and the app loads nothing for it',
-  'gecko: tpi.plural: the engine lacks it and the app loads nothing for it',
-];
+const ACCEPTED = PLURAL_EXCEPTION_REFUSALS;
 
 /** Every set of every language in every CI runtime: the refusals, and how many resolve each way per runtime. */
 function resolveAll(loads = appLoads): { refusals: string[]; counts: Map<Engine, Record<string, number>> } {
@@ -197,7 +193,7 @@ function resolveAll(loads = appLoads): { refusals: string[]; counts: Map<Engine,
 describe('format resolution in every engine', () => {
   it('resolves every set of every language in every CI runtime: ships, loads, or a proxy that resolves there', () => {
     const { refusals, counts } = resolveAll();
-    expect(refusals).toEqual(AWAITING_RULING);
+    expect(refusals).toEqual(ACCEPTED);
     console.info(`resolutions per CI runtime (option B):\n${[...counts].map(([e, c]) => `  ${e}: ${JSON.stringify(c)}`).join('\n')}`);
     // Reported, not refused: Hermes is re-probed at release and in products (decisions.md PD-05).
     const hermes = LANGUAGES.flatMap((l) => DATA_SETS.flatMap((set) => (resolve(l.code, set, 'hermes-ios').endsWith('gap') ? [`${l.code}.${set}`] : [])));
@@ -217,14 +213,14 @@ describe('format resolution in every engine', () => {
 
   it('control: one entry’s coverage removed is refused, naming runtime, language and set', () => {
     const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'hy' && set === 'number' && engine === 'workerd') && appLoads(code, set, engine);
-    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: hy.number: the engine lacks it and the app loads nothing for it', ...AWAITING_RULING].sort());
+    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: hy.number: the engine lacks it and the app loads nothing for it', ...ACCEPTED].sort());
   }, 60_000);
 
   it('control: a format_locale that is a gap where nothing loads it is refused, naming runtime, language, proxy and set', () => {
     // `new`'s date resolves to `ne`, itself a gap in workerd; here nothing loads it there.
     const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'new' && set === 'date' && engine === 'workerd') && appLoads(code, set, engine);
     expect(resolve('new', 'date', 'workerd')).toBe('proxy gap');
-    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: new.date: its format_locale ne lacks date there and nothing loads it', ...AWAITING_RULING].sort());
+    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: new.date: its format_locale ne lacks date there and nothing loads it', ...ACCEPTED].sort());
   }, 60_000);
 
   it.each(['ny', 'iu'])("formats %s's date with its format_locale in Node and workerd, never its own data", (code) => {
