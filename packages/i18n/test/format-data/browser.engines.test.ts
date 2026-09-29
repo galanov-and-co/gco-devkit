@@ -128,13 +128,13 @@ function formatJsPrints(code: string, sets: readonly FormatDataSet[]): Partial<R
 
 describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist in %s', (target) => {
   it(
-    'bundles and uses hy’s four sets (Tier 1, off the allowlist), bundles none for de (Tier 0, on it), and keeps ceb’s plurals',
+    'bundles and uses hy’s four sets (Tier 1, off the allowlist), bundles none for de (Tier 0, on it), keeps ceb’s plurals, and prints kmr with ku’s data',
     async () => {
       const script = await pageScript(
-        pageModules(['hy', 'de', 'ceb']),
-        `${FORMAT_ALL}globalThis.out = { hy: formatAll('hy'), de: formatAll('de'), ceb: formatAll('ceb') };`,
+        pageModules(['hy', 'de', 'ceb', 'kmr']),
+        `${FORMAT_ALL}globalThis.out = { hy: formatAll('hy'), de: formatAll('de'), ceb: formatAll('ceb'), kmr: formatAll('kmr') };`,
       );
-      const page = (await runPage(target, script)) as Record<'hy' | 'de' | 'ceb', Formatted>;
+      const page = (await runPage(target, script)) as Record<'hy' | 'de' | 'ceb' | 'kmr', Formatted>;
       // Output first: a set the page failed to bundle prints the engine's fallback, and this names it.
       expect(page.hy.printed).toEqual(formatJsPrints('hy', FORMAT_DATA_SETS));
       expect(page.hy.native).toEqual({ number: false, date: false, relativeTime: false, list: false });
@@ -142,6 +142,8 @@ describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist
       expect(page.ceb.native.relativeTime).toBe(false);
       expect(page.ceb.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['ceb']);
       expect(page.ceb.plural).toEqual(['one', 'one', 'one']);
+      // WebKit keeps `kmr` uncanonicalized, so FormatJS finds its data only under `kmr` itself.
+      expect(page.kmr.printed).toEqual(KMR);
     },
     ENGINE_TIMEOUT_MS,
   );

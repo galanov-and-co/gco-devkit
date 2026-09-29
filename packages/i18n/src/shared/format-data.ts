@@ -50,8 +50,11 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
     const Class = classes[set];
     if (Class === undefined) throw new I18nError(`${tag}: format data for ${set} came without its FormatJS class`);
     if (set === 'relativeTime') installRelativeTimeFallback(Class);
-    Class.__addLocaleData(...payload);
     const locale = resolveFormatLocale(tag, set);
+    // An alias target's data (`kmr`'s is `ku`'s) is registered under the code too: FormatJS looks a locale up by
+    // the engine's `Intl.getCanonicalLocales`, and WebKit keeps `kmr` where V8 and Gecko give `ku`.
+    const aliased = (payload as { locale?: string }[]).filter((entry) => entry.locale !== undefined && entry.locale !== locale);
+    Class.__addLocaleData(...payload, ...aliased.map((entry) => ({ ...entry, locale })));
     let resolved: string;
     try {
       resolved = new Class(locale).resolvedOptions().locale;
