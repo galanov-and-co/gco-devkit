@@ -175,7 +175,7 @@ describe('t.html', () => {
   it('throws UnmappedTagError for a tag named after an Object.prototype member with no own mapping', () => {
     const proto = tFor('en', compiled({ c: 'x <constructor>y</constructor>' }));
     expect(() => proto.html('c', {}, {})).toThrow(UnmappedTagError);
-    expect(proto.html('c', {}, { constructor: (inner) => `[${inner}]` })).toBe('x [y]');
+    expect(proto.html('c', {}, { constructor: (inner: string) => `[${inner}]` })).toBe('x [y]');
   });
 
   it('passes only the message’s own tags to the formatter', () => {
