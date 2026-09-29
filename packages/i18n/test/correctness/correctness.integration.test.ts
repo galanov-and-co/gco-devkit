@@ -17,7 +17,8 @@ describe('the correctness suite in Node', () => {
     expect(results.filter((r) => /^ht (number|date) \(/.test(r.name)).map((r) => r.name)).toEqual(['ht number (ht, FormatJS)', 'ht date (ht, FormatJS)']);
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
-  });
+    // Every case in one test: 4.1 s on a CI runner, near the 5 s default.
+  }, 60_000);
 });
 
 describe('controls', () => {
