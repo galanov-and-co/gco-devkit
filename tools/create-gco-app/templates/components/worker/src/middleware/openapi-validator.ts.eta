@@ -1,9 +1,31 @@
-// Re-exports `zValidator` from `@hono/zod-validator` at the import path
-// the openapi-toolkit's strict-gen output expects
-// (`../../middleware/openapi-validator.js`).
-//
-// `packages/openapi-toolkit/src/workers-strict-gen-lib.ts` hard-codes the
-// import; centralizing it here means callers can later swap the validator
-// implementation (custom error handling, observability, etc.) without
-// regenerating every strict-gen artifact.
-export { zValidator } from '@hono/zod-validator';
+import { zValidator as honoZValidator } from '@hono/zod-validator';
+
+/** Keep Hono's schema inference and optional hook API at the generator's fixed import path. */
+export const zValidator = ((...args: Parameters<typeof honoZValidator>) => {
+  const [target, schema, hook, options] = args;
+  return honoZValidator(
+    target,
+    schema,
+    async (result, c) => {
+      const hookResponse = await hook?.(result, c);
+      if (hookResponse) return hookResponse;
+      if (result.success) return;
+
+      const fields = new Map<string, string>();
+      for (const issue of result.error.issues) {
+        const field = issue.path.length > 0 ? issue.path.join('.') : '_root';
+        if (!fields.has(field)) fields.set(field, issue.message);
+      }
+      return c.json(
+        {
+          code: 'VALIDATION_FAILED',
+          error: 'Validation error',
+          detail: 'Request validation failed',
+          fields: Object.fromEntries(fields),
+        },
+        422,
+      );
+    },
+    options,
+  );
+}) as typeof honoZValidator;
