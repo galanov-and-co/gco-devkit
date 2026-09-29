@@ -27,6 +27,7 @@
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
   },
   "dependencies": {
+    "@galanov-and-co/i18n": "catalog:",
     "@galanov-and-co/workers-logging": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"

@@ -9,6 +9,7 @@
  */
 declare namespace Cloudflare {
   interface Env {
+    ASSETS: Fetcher;
 <% for (const d of (it.componentDatabases || [])) { -%>
     DB_<%= d.name.toUpperCase() %>: D1Database;
 <% } -%>

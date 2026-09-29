@@ -1,0 +1,27 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+
+import app from '@/index';
+
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length > 0) { -%>
+function createMockDbBinding(): D1Database {
+  return {
+    withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
+  } as unknown as D1Database;
+}
+
+<% } -%>
+describe('greeting integration', () => {
+  it('renders the greeting through the message runtime, the name isolated', async () => {
+    const res = await app.request('/edge/<%= it.componentName %>/greeting?name=Ada', undefined, {
+      ASSETS: env.ASSETS,
+<% for (const d of dbs) { -%>
+      DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
+<% } -%>
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.text()).resolves.toBe('Hello, ⁨Ada⁩!');
+  });
+});

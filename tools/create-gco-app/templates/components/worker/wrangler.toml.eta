@@ -18,6 +18,11 @@ compatibility_flags = ["nodejs_compat"]
 [dev]
 port = 8787
 
+# The compiled message catalogs (`public/_i18n/<locale>.json`), read by `catalogFor` through ASSETS.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
 [observability]
 enabled = true
 

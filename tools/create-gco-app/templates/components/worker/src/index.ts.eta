@@ -1,3 +1,5 @@
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
@@ -29,6 +31,13 @@ export function createApp(): Hono<AppBindings> {
   // Health check endpoint
   app.get('/health', (c) => {
     return c.json({ status: 'healthy', version: 'dev' });
+  });
+
+  // A message rendered through the message runtime: `catalogFor` reads the compiled catalog
+  // `public/_i18n/en.json` through the ASSETS binding and returns this request's `t`.
+  app.get('/greeting', async (c) => {
+    const t = await catalogFor(c.env, toLocaleTag('en'), { mode: 'production' });
+    return c.text(t('greeting', { name: c.req.query('name') ?? 'there' }));
   });
 
   return app;
