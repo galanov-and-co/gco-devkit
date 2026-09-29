@@ -40,21 +40,13 @@
  * `production`; in production a declared pseudo-locale is dropped before matching and a request for one is
  * matched like any other tag (`en-XA` takes `en`).
  */
-import { I18nError } from '../shared/errors.js';
 import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
 import { LANGUAGES, getPseudoLocale } from './languages.js';
+import { assertMode } from './mode.js';
+import type { Mode } from './mode.js';
 
-/** Where the product runs. Only `production` hides the pseudo-locales. */
-export type Mode = 'production' | 'staging' | 'development';
-
-const MODES: readonly Mode[] = ['production', 'staging', 'development'];
-
-/** Refuse a mode outside {@link Mode}: a misspelt `prod` would otherwise read as not production. */
-export function assertMode(mode: string): asserts mode is Mode {
-  if (!(MODES as readonly string[]).includes(mode)) {
-    throw new I18nError(`Unknown mode "${mode}"; expected one of ${MODES.join(', ')}`);
-  }
-}
+export { assertMode };
+export type { Mode };
 
 interface Parsed {
   readonly language: string;

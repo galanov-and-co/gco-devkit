@@ -2,12 +2,23 @@ export { assertIntlCapabilities, detectIntlCapabilities, REQUIRED_INTL_APIS } fr
 export type { IntlCapabilityReport, RequiredIntlApi } from './capabilities.js';
 
 export {
+  CatalogNotFoundError,
+  CatalogTooLargeError,
   I18nError,
   I18nSpecError,
   IntlCapabilityError,
   InvalidLocaleTagError,
   InvalidMoneyAmountError,
+  MissingMessageError,
+  MissingParamError,
+  UnmappedTagError,
 } from './errors.js';
+
+export { createT, stripIsolates } from './t.js';
+export type { CompiledCatalog, CreateTOptions, MessageKey, Register, T, TaggedArgs } from './t.js';
+export { formattersFor } from './formatters.js';
+export type { Formatters } from './formatters.js';
+export { toAsciiDigits } from './digits.js';
 
 export { canonicalizeLocaleTag, isLocaleTag, toLocaleTag } from './locale.js';
 export type { LocaleTag } from './locale.js';

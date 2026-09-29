@@ -2,7 +2,7 @@
   "name": "@galanov-and-co/i18n",
   "version": "2.2.0",
   "type": "module",
-  "description": "Locale-aware Intl wrappers, a BCP-47 tag type, and an Intl capability probe shared across web, workers and React Native",
+  "description": "The message runtime and its compiler, locale-aware Intl wrappers, a BCP 47 tag type, an Intl capability probe, and the language registry with its matcher",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -22,6 +22,14 @@
       "types": "./dist/registry/index.d.ts",
       "default": "./dist/registry/index.js"
     },
+    "./workers": {
+      "types": "./dist/workers/index.d.ts",
+      "default": "./dist/workers/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
     "./react-native": {
       "types": "./dist/react-native/index.d.ts",
       "default": "./dist/react-native/index.js"
@@ -29,10 +37,15 @@
     "./polyfill/react-native": {
       "types": "./dist/react-native/index.d.ts",
       "default": "./dist/react-native/index.js"
+    },
+    "./build": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
     }
   },
   "files": [
     "dist",
+    "vendor",
     "README.md",
     "LICENSE-UNICODE"
   ],
@@ -44,13 +57,16 @@
     "build": "tsc --project tsconfig.build.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
-    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts",
+    "test": "pnpm lint:tsc && vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
     "test:engines": "vitest run --config vitest.engines.config.ts",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test",
     "registry:build": "node scripts/registry-build.ts",
     "registry:check": "node scripts/registry-build.ts --check",
     "registry:probe": "node scripts/registry-probe.ts"
+  },
+  "dependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.4.0"
   },
   "peerDependencies": {
     "@formatjs/intl-datetimeformat": "^7.0.0",
@@ -59,7 +75,9 @@
     "@formatjs/intl-locale": "^5.0.0",
     "@formatjs/intl-numberformat": "^9.0.0",
     "@formatjs/intl-pluralrules": "^6.0.0",
-    "@formatjs/intl-relativetimeformat": "^12.0.0"
+    "@formatjs/intl-relativetimeformat": "^12.0.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@formatjs/intl-datetimeformat": {
@@ -82,9 +100,16 @@
     },
     "@formatjs/intl-relativetimeformat": {
       "optional": true
+    },
+    "@types/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@formatjs/intl-datetimeformat": "^7.0.0",
     "@formatjs/intl-getcanonicallocales": "^3.0.0",
     "@formatjs/intl-listformat": "^8.0.0",
@@ -95,8 +120,12 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
     "cldr-core": "48.0.0",
     "esbuild": "^0.28.2",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0",
     "yaml": "^2.9.1"

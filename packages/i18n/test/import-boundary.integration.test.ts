@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { allowedClasses, ENTRY_ALIASES, ENTRY_POLICY, findBoundaryViolations } from './boundary.js';
@@ -118,6 +119,42 @@ describe('the registry data', () => {
     const { inputs } = await findBoundaryViolations(sourceOf('.'), [], PACKAGE_ROOT);
     expect(inputs).toContain('src/registry/format.generated.ts');
     expect(inputs).not.toContain('src/registry/data.generated.ts');
+  });
+
+  it('keeps ./workers to the pseudo rows of the registry once minified, not its language rows', async () => {
+    const { metafile } = await build({
+      entryPoints: [sourceOf('./workers')],
+      absWorkingDir: PACKAGE_ROOT,
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      platform: 'neutral',
+      write: false,
+      metafile: true,
+      logLevel: 'silent',
+    });
+    const output = Object.values(metafile.outputs)[0];
+    const registry = output?.inputs['src/registry/data.generated.ts']?.bytesInOutput;
+    expect(registry).toBeGreaterThan(0);
+    expect(registry).toBeLessThan(1024);
+  });
+});
+
+describe('the message runtime', () => {
+  const parserOrCompiler = (input: string): boolean =>
+    /icu-messageformat-parser|vendor\/icu-minify\/esm\/production\/compile\.js$/.test(input);
+
+  it.each(['.', './workers', './react'])('reaches %s with icu-minify’s formatter, never its compiler or the ICU parser', async (key) => {
+    const { inputs } = await findBoundaryViolations(sourceOf(key), allowedClasses(key), PACKAGE_ROOT);
+    expect(inputs).toContain('vendor/icu-minify/esm/production/format.js');
+    expect(inputs.filter(parserOrCompiler)).toEqual([]);
+  });
+
+  it('compiles in ./build with the vendored compiler, which imports the ICU parser', async () => {
+    const { inputs, violations } = await findBoundaryViolations(sourceOf('./build'), allowedClasses('./build'), PACKAGE_ROOT);
+    expect(violations).toEqual([]);
+    expect(inputs).toContain('vendor/icu-minify/esm/production/compile.js');
+    expect(inputs.some((input) => input.includes('icu-messageformat-parser'))).toBe(true);
   });
 });
 

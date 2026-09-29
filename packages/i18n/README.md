@@ -1,11 +1,8 @@
 # @galanov-and-co/i18n
 
-Locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl` capability probe, and the language registry
-with its matcher — shared by every GCO runtime: the browser, a Cloudflare Worker, a build step, and React
-Native on Hermes.
-
-This package owns **formatting**. It does not own **messages**: the catalog and the message runtime
-differ by platform (Paraglide on web, i18next on mobile) and are wired by the scaffold.
+The message runtime and its compiler, locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl`
+capability probe, and the language registry with its matcher — shared by every GCO runtime: the browser,
+a Cloudflare Worker, a build step, and React Native on Hermes.
 
 ## Entry points
 
@@ -14,7 +11,10 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 
 | Entry point | Holds | Runs in |
 |---|---|---|
-| `.` | Formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
+| `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
@@ -36,10 +36,10 @@ the same code renders one way in a Worker, another on a phone, and a third on th
 test. Every function here takes a **required, validated** locale, and the branded `LocaleTag` type makes
 the omission a compile error rather than a support ticket.
 
-Both message runtimes pluralize natively — Paraglide through ICU syntax, i18next through its own. What
-they cannot know is that 65 registry languages have no CLDR plural rules, which the runtime then answers
-with some other language's (Node's: en-US). `getPluralRules(locale)` is the rule to hand them: `other` for
-every count in those 65, `Intl.PluralRules` otherwise.
+A message runtime that pluralizes through `Intl.PluralRules` cannot know that 65 registry languages have
+no CLDR plural rules, which the engine then answers with some other language's (Node's: en-US).
+`getPluralRules(locale)` is the rule to hand it: `other` for every count in those 65, `Intl.PluralRules`
+otherwise. This package's own runtime takes it through `formattersFor`.
 
 ## Install
 
@@ -84,6 +84,92 @@ the modern tag into `.gco.spec.json`, and every modern tag is valid here. It wou
 an alias arriving from outside the manifest (a stored preference, an `Accept-Language` value) is
 compared against a manifest tag: negotiation would see `deu`, the manifest `de`, miss, and fall back.
 Reconcile the two definitions when they are first wired together.
+
+## Messages
+
+Messages are ICU MessageFormat in `i18n/en.json`, compiled by `./build` to one JSON catalog per language
+(`{ key: compiledMessage }`, icu-minify's form, metadata dropped) and formatted by `createT`.
+
+```ts
+import { createT, formattersFor, toLocaleTag } from '@galanov-and-co/i18n';
+import catalog from './i18n/compiled/ar.json';
+
+const locale = toLocaleTag('ar');
+const t = createT(catalog, { locale, formatters: formattersFor(locale), timeZone: 'UTC' });
+
+t('greeting', { name: 'Ada' }); // 'مرحبًا، ⁨Ada⁩!'
+t.html('terms', { name }, { link: (inner) => `<a href="/terms">${inner}</a>` }); // escaped HTML
+t.locale; // 'ar'
+```
+
+| Call | Returns | Tags |
+|---|---|---|
+| `t(key, params?)` | Plain text | A tag's words, without the tag |
+| `t.html(key, params, tags)` | HTML: every text node and value escaped (`&<>"'`); each mapping gets the escaped inner HTML, its return is trusted | One mapping per tag, required |
+| `t.jsx(key, params, tags)` (`./react`, after `withJsx(t)`) | A React element; React escapes the text; each mapping gets the child nodes | One mapping per tag, required |
+
+```tsx
+import { withJsx } from '@galanov-and-co/i18n/react';
+
+const tj = withJsx(t); // the same function, with jsx attached
+<Text>{tj.jsx('terms', { name }, { link: (children) => <Text style={styles.link}>{children}</Text> })}</Text>
+```
+
+**Isolation.** Every interpolated value — a string, a number, a date, a plural's `#` — comes back between
+FSI (U+2068) and PDI (U+2069), so a Latin name inside Arabic text, or an Arabic name inside English, keeps
+its own direction and does not reorder the punctuation around it. The isolates draw no glyph. A message
+without an argument is its catalog text, byte for byte. Keep them in attributes (`alt`, `aria-label`) too;
+remove them only where the value leaves the UI:
+
+```ts
+import { stripIsolates, toAsciiDigits } from '@galanov-and-co/i18n';
+
+stripIsolates(t('greeting', { name: 'Ada' })); // removes U+2068 and U+2069 and nothing else
+toAsciiDigits('۱۲۳٤٥٦'); // '123456': every \p{Nd} digit to ASCII, for input typed in fa or ar
+```
+
+**Types.** `generateTypes(en)` (`./build`) writes a declaration file that registers English's messages in
+`Register`: an unknown key, a missing or extra parameter, and a missing or extra tag mapping are compile
+errors at the call site. `params` may be left out only for a message without arguments.
+
+**Errors.** Each names what failed and how to fix it; all extend `I18nError`.
+
+| Error | When |
+|---|---|
+| `MissingMessageError` | The catalog has no such key (`key`, `locale`) |
+| `MissingParamError` | A message argument is missing, `null` or `undefined`, in any branch (`key`, `locale`, `param`) |
+| `UnmappedTagError` | `t.html` or `t.jsx` got no mapping for one of the message's tags (`key`, `locale`, `tag`) |
+| `CatalogNotFoundError` | `catalogFor`: a pseudo-locale in `production`, or `ASSETS` did not serve the file (`failure`) |
+| `CatalogTooLargeError` | `catalogFor`: the file alone exceeds `maxBytes` (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
+
+**In a Worker.** `catalogFor(env, locale, { mode, maxBytes?, timeZone? })` (`./workers`) reads
+`/_i18n/<locale>.json` through the `ASSETS` binding and returns a new `t`:
+
+```ts
+import { catalogFor } from '@galanov-and-co/i18n/workers';
+
+const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
+```
+
+- `mode` is required: `production`, `staging` or `development`; anything else throws before any read.
+  In `production` a pseudo-locale (`en-XA`, `ar-XB`) throws `CatalogNotFoundError` before any read.
+- The isolate holds catalogs in a least-recently-used cache bounded by their **UTF-8 bytes**, `maxBytes`,
+  default 44 MiB; there is no entry-count bound. A hit reads nothing and refreshes recency. A file over
+  `maxBytes` throws `CatalogTooLargeError` after the read and leaves the cache as it was.
+- Two concurrent misses on one language each read the file; its bytes are counted once.
+- Format data is not held in the cache yet, so `pinnedBytes` is 0.
+
+**Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
+translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against
+them. A catalog compiles whole or not at all: write nothing while `problems` is non-empty. The compiler refuses:
+
+- a message that does not parse (unbalanced tags included), or a named style it does not know;
+- an argument and a tag sharing a name, and an argument used as two kinds no value satisfies (`select`
+  and `number`, say);
+- in a `plurals: other` language, any plural or ordinal variant but `other`, an exact `=N` included;
+  elsewhere, a category the language never selects;
+- a translation key not in English, an English key with no translation, and a translation whose arguments or
+  tags differ from English's.
 
 ## Formatting
 
@@ -293,6 +379,16 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
+- `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime
+  and returns each case's actual and expected output, with the expected output from the engine's own `Intl`
+  at the locale the registry resolves each data set to. `plan.ts` builds its plan per engine from the
+  registry and lists the languages it skips where the engine lacks the data. It runs in Node
+  (`correctness.integration.test.ts`) and in workerd (`correctness.workers.test.ts`, vitest-pool-workers),
+  both in `pnpm test`, and in Chromium, and the probed workerd build, with an `alt` and an `aria-label`
+  read back from the DOM in Chromium, WebKit and Gecko (`correctness.engines.test.ts`, `pnpm test:engines`).
+  On Hermes it runs in a scratch React Native app, bundled with esbuild.
+- `workers/catalog-for.workers.test.ts` runs `catalogFor` inside workerd against a real `ASSETS` binding
+  (`workers/wrangler.jsonc`, `workers/assets/`) and counts the reads that reach it.
 - `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
   project, and imports every entry point in the table above under Node ESM, through esbuild and
   through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first

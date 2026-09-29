@@ -29,12 +29,23 @@ minimumReleaseAgeExclude:
 # "pin every exemption to an exact version": this exempts the bytes reviewed for
 # the advisory, not the package name in perpetuity. Remove once svelte (or a
 # future direct dependent) declares >=5.9.2 on its own.
+#
+# GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4) and GHSA-3wwx-pv8p-q78v (undici,
+# fixed 7.29.1): miniflare 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers
+# 0.22.0 (packages/i18n's workerd tests), pins both exactly, so no in-range update
+# reaches the fix. Keyed on the vulnerable version so the undici 8 line elsewhere is
+# untouched. Remove once pool-workers ships a miniflare that pins the fixed versions.
 overrides:
   devalue: 5.9.2
+  "sharp@0.35.2": 0.35.4
+  "undici@7.29.0": 7.29.1
 
 allowBuilds:
   esbuild: true
   ffmpeg-static: true
+  # workerd (through @cloudflare/vitest-pool-workers in packages/i18n) checks from its
+  # postinstall that the platform binary its optional dependency installed runs.
+  workerd: true
   # lefthook installs the git hooks from its own postinstall. pnpm blocks the
   # postinstall of any package not listed here, so without this entry the
   # devDependency alone leaves `lefthook install` unrun and the hooks absent.
