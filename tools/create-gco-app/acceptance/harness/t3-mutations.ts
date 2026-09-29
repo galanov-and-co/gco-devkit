@@ -1563,7 +1563,7 @@ export async function mutateWorkerTestIntegration(
 
 /**
  * worker `bundle-size:check` ← bloat the bundle past `MAX_BUNDLE_SIZE_KB`
- * (1024 KB). We add a large string constant the worker entrypoint imports, so
+ * (1536 KB). We add a large string constant the worker entrypoint imports, so
  * the wrangler bundle exceeds the limit.
  */
 export async function mutateWorkerBundleBloat(
@@ -1571,8 +1571,8 @@ export async function mutateWorkerBundleBloat(
   name: string,
 ): Promise<void> {
   const wk = path.join(projectDir, workerDir(name));
-  // ~1.5 MB of string literal → bundle well past the 1024 KB limit.
-  const bloat = 'A'.repeat(1_500 * 1024);
+  // ~1.6 MB of string literal: past the 1536 KB limit on its own.
+  const bloat = 'A'.repeat(1_600 * 1024);
   await writeFile(
     path.join(wk, 'src', 't3-bloat.ts'),
     `// T3 Phase-3 negative — oversized worker bundle.\n` +
