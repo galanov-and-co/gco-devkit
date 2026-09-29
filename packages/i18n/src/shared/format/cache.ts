@@ -30,11 +30,19 @@
  */
 const MAX_CACHED_FORMATTERS = 256;
 
+const caches = new Set<Map<string, unknown>>();
+
+/** Drops every cached formatter: registered FormatJS data changes what a constructor builds. */
+export function clearFormatterCaches(): void {
+  for (const cache of caches) cache.clear();
+}
+
 /** Wrap an `Intl` constructor so repeated calls reuse one instance. */
 export function memoizeFormatter<TFormatter, TOptions extends object>(
   construct: (locale: string, options: TOptions | undefined) => TFormatter,
 ): (locale: string, options?: TOptions) => TFormatter {
   const cache = new Map<string, TFormatter>();
+  caches.add(cache);
 
   return (locale: string, options?: TOptions): TFormatter => {
     const key = options === undefined ? locale : `${locale} ${JSON.stringify(options)}`;

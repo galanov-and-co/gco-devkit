@@ -1,0 +1,7 @@
+// The bundle-input test's Worker (test/workers/bundle.integration.test.ts): built with
+// `wrangler deploy --dry-run --metafile`, never deployed.
+{
+  "name": "gco-i18n-bundle-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-15"
+}

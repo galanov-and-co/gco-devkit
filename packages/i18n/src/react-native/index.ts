@@ -61,3 +61,9 @@ import '@formatjs/intl-numberformat/polyfill-force.js';
 import '@formatjs/intl-datetimeformat/polyfill-force.js';
 import '@formatjs/intl-relativetimeformat/polyfill-force.js';
 import '@formatjs/intl-listformat/polyfill-force.js';
+
+import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js';
+
+// The relative-time `other` fallback (decisions.md PD-55): FormatJS throws where a language's data lacks the plural
+// category its rules select; every locale-data import after this entry registers through the wrapped class.
+installRelativeTimeFallback(Intl.RelativeTimeFormat as object);

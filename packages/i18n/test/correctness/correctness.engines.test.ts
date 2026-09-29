@@ -1,5 +1,5 @@
 /**
- * The correctness suite in Chromium and in the workerd build the registry's workerd column was probed on (both
+ * The correctness suite in Chromium, WebKit and Gecko and in the workerd build the registry's workerd column was probed on (both
  * from `probe-engines/`), and an `alt` and an `aria-label` from `t` read back from the DOM by code points in
  * Chromium, WebKit and Gecko: they keep their isolates, as decisions.md PD-47 keeps them in attributes.
  * Setup as `test/registry/registry.engines.test.ts` describes.
@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
 
 import { fetchFromWorkerd } from '../../scripts/probe/engines.ts';
 import { PROBE_DIR } from '../../scripts/registry-probe.ts';
-import { correctnessPlan, describeSkipped } from './plan.ts';
+import { correctnessPlan } from './plan.ts';
+import { describeLoaded, describeSkipped, tier1Misses } from './report.ts';
 import type { CaseResult, CorrectnessPlan } from './suite.ts';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -67,22 +68,41 @@ async function withPage<R>(target: Target, run: (page: Page, version: string) =>
   }
 }
 
-describe('the correctness suite in Chromium', () => {
+/**
+ * Plural sets nothing resolves under option B, awaiting the orchestrator's ruling (results.md "Step 7.8"): the
+ * registry test refuses the same three.
+ */
+const UNRESOLVED_PLURALS: Readonly<Record<'chromium' | 'webkit' | 'gecko', readonly string[]>> = {
+  chromium: [],
+  webkit: ['tpi'],
+  gecko: ['iu', 'tpi'],
+};
+
+describe.each([
+  ['chromium', 'chromium'],
+  ['webkit', 'webkit'],
+  ['gecko', 'firefox'],
+] as const)('the correctness suite in %s', (engine, target) => {
   it(
-    'formats every case as the registry resolves it, skipping only the engine’s gaps',
+    'formats every case as the registry resolves it, loading the page’s allowlist misses through FormatJS',
     async () => {
-      const { plan, skipped } = correctnessPlan('chromium');
+      const { plan, skipped } = correctnessPlan(engine);
       const script = await bundle(`${SUITE}globalThis.runCorrectness = runCorrectness;\n`, 'iife');
-      const results = await withPage('chromium', async (page) => {
+      const results = await withPage(target, async (page) => {
         await page.addScriptTag({ content: script });
-        return page.evaluate(
-          (p: CorrectnessPlan) => (globalThis as unknown as { runCorrectness(p: CorrectnessPlan): CaseResult[] }).runCorrectness(p),
-          plan,
-        );
+        // The plan carries each loaded language's data (23 MB for Gecko): as a script it reaches Gecko in about a
+        // second, where Playwright's argument serialisation took minutes.
+        await page.addScriptTag({ content: `globalThis.correctnessPlan = ${JSON.stringify(plan)};` });
+        type Realm = { correctnessPlan: CorrectnessPlan; runCorrectness(p: CorrectnessPlan): CaseResult[] };
+        return page.evaluate(() => (globalThis as unknown as Realm).runCorrectness((globalThis as unknown as Realm).correctnessPlan), undefined);
       });
-      console.info(`chromium: ${results.length} cases over ${plan.languages.length} languages; skipped:\n${describeSkipped(skipped)}`);
+      console.info(`${engine}: ${results.length} cases over ${plan.languages.length} languages; skipped:\n${describeSkipped(skipped)}\n${describeLoaded(plan)}`);
       expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
       expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
+      expect(tier1Misses(results)).toEqual([]);
+      expect(skipped.map((s) => `${s.code}.${s.set}`)).toEqual(UNRESOLVED_PLURALS[engine].map((code) => `${code}.plural`));
+      // (iii): an off-allowlist he page lists on the FormatJS path, with its raw pattern.
+      expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, FormatJS)', actual: 'A וB', expected: 'A וB' });
     },
     ENGINE_TIMEOUT_MS,
   );
@@ -105,6 +125,7 @@ describe('the correctness suite in workerd, on the probed build', () => {
       const results = JSON.parse(await fetchFromWorkerd(WORKERD, date, worker)) as CaseResult[];
       expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
       expect(results.length).toBeGreaterThan(1000);
+      expect(tier1Misses(results)).toEqual([]);
     },
     ENGINE_TIMEOUT_MS,
   );

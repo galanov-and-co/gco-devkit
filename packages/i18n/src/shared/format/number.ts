@@ -10,6 +10,7 @@
 import { IntlCapabilityError, InvalidMoneyAmountError } from '../errors.js';
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
+import { formatJsFor } from '../format-data.js';
 import { memoizeFormatter } from './cache.js';
 
 /** A money value as it is stored and transported. */
@@ -24,7 +25,8 @@ export interface MinorUnitMoney {
 export type CurrencyFormatOptions = Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
 
 const cachedNumberFormat = memoizeFormatter(
-  (locale, options: Intl.NumberFormatOptions | undefined) => new Intl.NumberFormat(locale, options),
+  (locale, options: Intl.NumberFormatOptions | undefined) =>
+    new ((formatJsFor('number', locale) as typeof Intl.NumberFormat | undefined) ?? Intl.NumberFormat)(locale, options),
 );
 
 /**

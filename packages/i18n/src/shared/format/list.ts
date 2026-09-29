@@ -10,10 +10,12 @@
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
+import { formatJsFor } from '../format-data.js';
 import { memoizeFormatter } from './cache.js';
 
 const cachedListFormat = memoizeFormatter(
-  (locale, options: Intl.ListFormatOptions | undefined) => new Intl.ListFormat(locale, options),
+  (locale, options: Intl.ListFormatOptions | undefined) =>
+    new ((formatJsFor('list', locale) as typeof Intl.ListFormat | undefined) ?? Intl.ListFormat)(locale, options),
 );
 
 /**

@@ -5,8 +5,17 @@
  * (`correctness.engines.test.ts`) and Hermes (the scratch app, results.md) run it on a plan built by `plan.ts`.
  *
  * Expected output is the engine's own `Intl`, at the locale the registry resolves each data set to (Phase 5's
- * `resolveFormatLocale`), with every interpolated value between FSI and PDI.
+ * `resolveFormatLocale`), with every interpolated value between FSI and PDI; where the app loads a set's FormatJS
+ * data in that runtime (D13's option B), the suite registers the plan's data through `registerFormatData`, as
+ * the runtime's loader does, and expects FormatJS's own output, computed in Node by `plan.ts`.
  */
+import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
+import ListFormat from '@formatjs/intl-listformat';
+import { NumberFormat } from '@formatjs/intl-numberformat';
+
+import { registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatData, FormatJsClass } from '../../src/shared/format-data.js';
+import { formatList } from '../../src/shared/format/list.js';
 import { createT } from '../../src/shared/t.js';
 import type { CompiledCatalog, T } from '../../src/shared/t.js';
 import { formattersFor } from '../../src/shared/formatters.js';
@@ -14,11 +23,24 @@ import { toLocaleTag } from '../../src/shared/locale.js';
 import { stripIsolates } from '../../src/shared/t.js';
 import { toAsciiDigits } from '../../src/shared/digits.js';
 
-/** One registry language: the locale each set formats with here, or none where the engine has a gap. */
+/** A set formatted through FormatJS data the app loads: its locale and FormatJS's output there, from Node. */
+export interface Loaded {
+  readonly locale: string;
+  readonly expected: string;
+}
+
+/**
+ * One registry language: the locale each set formats with natively here, or the set's loaded FormatJS case, or none
+ * where the engine has a gap nothing loads.
+ */
 export interface LanguageCase {
   readonly code: string;
-  readonly number?: string;
-  readonly date?: string;
+  readonly number?: string | Loaded;
+  readonly date?: string | Loaded;
+  /** The data the runtime's loader registers for the language, per set. */
+  readonly formatData?: FormatData;
+  /** `he` only: (iii)'s list of two Latin items, pinned per path. */
+  readonly list?: Loaded;
   /** `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it. */
   readonly plural?: 'other' | { readonly locale: string; readonly catalog: CompiledCatalog };
 }
@@ -63,8 +85,16 @@ export const pluralProbe = (categories: readonly string[]): string =>
 const FSI = '⁨';
 const PDI = '⁩';
 const iso = (s: string): string => `${FSI}${s}${PDI}`;
-const DAY = new Date(Date.UTC(2026, 0, 15, 12));
-const NUMBER = 1234567.891;
+export const DAY = new Date(Date.UTC(2026, 0, 15, 12));
+export const NUMBER = 1234567.891;
+export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
+const LIST_ITEMS = ['A', 'B'];
+
+const CLASSES = {
+  number: NumberFormat as unknown as FormatJsClass,
+  date: DateTimeFormat as unknown as FormatJsClass,
+  list: ListFormat as unknown as FormatJsClass,
+};
 const COUNTS = [0, 1, 2, 3, 5, 6, 11, 21, 100, 1000000, 1.5];
 const XSS = '<img src=x onerror="alert(1)">';
 
@@ -143,12 +173,20 @@ function languageCases(language: LanguageCase, en: CompiledCatalog): CaseResult[
   const push = (name: string, actual: string, expected: string): void => {
     out.push({ name: `${language.code} ${name}`, actual, expected });
   };
-  if (language.number !== undefined) {
-    push(`number (${language.number})`, t('number', { n: NUMBER }), iso(new Intl.NumberFormat(language.number).format(NUMBER)));
+  const { number, date, list } = language;
+  if (typeof number === 'string') {
+    push(`number (${number})`, t('number', { n: NUMBER }), iso(new Intl.NumberFormat(number).format(NUMBER)));
+  } else if (number !== undefined) {
+    push(`number (${number.locale}, FormatJS)`, t('number', { n: NUMBER }), iso(number.expected));
   }
-  if (language.date !== undefined) {
-    const expected = new Intl.DateTimeFormat(language.date, { dateStyle: 'long', timeZone: 'UTC' }).format(DAY);
-    push(`date (${language.date})`, t('date', { d: DAY }), iso(expected));
+  if (typeof date === 'string') {
+    push(`date (${date})`, t('date', { d: DAY }), iso(new Intl.DateTimeFormat(date, DATE_OPTIONS).format(DAY)));
+  } else if (date !== undefined) {
+    push(`date (${date.locale}, FormatJS)`, t('date', { d: DAY }), iso(date.expected));
+  }
+  if (list !== undefined) {
+    const path = language.formatData?.list === undefined ? 'native' : 'FormatJS';
+    push(`list (${list.locale}, ${path})`, formatList(LIST_ITEMS, toLocaleTag(language.code)), list.expected);
   }
   const plural = language.plural;
   if (plural === 'other') {
@@ -164,9 +202,24 @@ function languageCases(language: LanguageCase, en: CompiledCatalog): CaseResult[
   return out;
 }
 
-/** Every case's actual and expected output in this engine. */
+/**
+ * Every case's actual and expected output in this engine, after registering each language's loaded data as the
+ * runtime's loader does. A registration that throws is a case of its own, named for the language.
+ */
 export function runCorrectness(plan: CorrectnessPlan): CaseResult[] {
   const results = fixedCases(tFor('en', plan.en));
+  for (const { code, formatData } of plan.languages) {
+    if (formatData === undefined) continue;
+    const registered = (() => {
+      try {
+        registerFormatData(code, formatData, CLASSES);
+        return 'registered';
+      } catch (error) {
+        return `${(error as Error).name}: ${(error as Error).message}`;
+      }
+    })();
+    results.push({ name: `${code} format data`, actual: registered, expected: 'registered' });
+  }
   for (const language of plan.languages) results.push(...languageCases(language, plan.en));
   return results;
 }

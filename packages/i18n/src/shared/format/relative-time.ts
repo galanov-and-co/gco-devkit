@@ -7,6 +7,7 @@
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import type { LocaleTag } from '../locale.js';
+import { formatJsFor } from '../format-data.js';
 import { memoizeFormatter } from './cache.js';
 
 /** A signed magnitude and the unit it counts. Negative is past, positive future. */
@@ -16,7 +17,11 @@ export interface RelativeTime {
 }
 
 const cachedRelativeTimeFormat = memoizeFormatter(
-  (locale, options: Intl.RelativeTimeFormatOptions | undefined) => new Intl.RelativeTimeFormat(locale, options),
+  (locale, options: Intl.RelativeTimeFormatOptions | undefined) =>
+    new ((formatJsFor('relativeTime', locale) as typeof Intl.RelativeTimeFormat | undefined) ?? Intl.RelativeTimeFormat)(
+      locale,
+      options,
+    ),
 );
 
 /**

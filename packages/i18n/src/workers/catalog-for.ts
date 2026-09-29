@@ -7,15 +7,25 @@
  * one request's `ASSETS` I/O and awaited by another made workerd cancel requests
  * as hung (S6, 15 of 5,000). Concurrent misses therefore each read once, and an
  * insert of a file already held replaces it, so its bytes count once.
+ *
+ * Format data (D13, option B) is pinned: counted from its first read and never evicted, since FormatJS keeps
+ * registered data for the isolate's life, so evicting the file would free no heap. So is FormatJS's time-zone data,
+ * read once, for the first zone other than UTC or an offset on a date set that formats through FormatJS (PD-88).
+ * Every file a call reads is checked against `maxBytes` before any is registered, so a refusal changes nothing.
  */
+import { formatDataSets } from '../registry/format-data-sets.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
 import type { Mode } from '../registry/mode.js';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../shared/errors.js';
+import { UTC_ALIAS } from '../shared/format/date.js';
 import { formattersFor } from '../shared/formatters.js';
+import type { FormatData } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import type { LocaleTag } from '../shared/locale.js';
+import { assertNoRootPattern } from '../shared/root-pattern.js';
 import { createT } from '../shared/t.js';
 import type { CompiledCatalog, T } from '../shared/t.js';
+import { TIME_ZONE_DATA_PATH, formatDataPath, registerWorkerFormatData, registerWorkerTimeZoneData } from './format-data-for.js';
 
 export interface AssetsEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -32,7 +42,10 @@ export interface CatalogForOptions {
   timeZone?: string;
 }
 
-/** 44 MiB: every catalog and all format data of the 216 × 1,000 stress corpus, with about 12% to spare. */
+/**
+ * 44 MiB: every catalog and all format data of the 216 × 1,000 stress corpus (40,585,851 B), plus FormatJS's time-zone
+ * data (812,843 B, decisions.md PD-88), with about 10% to spare.
+ */
 export const DEFAULT_MAX_BYTES = 46_137_344;
 const ORIGIN = 'https://assets.local';
 
@@ -44,30 +57,28 @@ interface Held {
 /** Catalogs by path, least recently used first. */
 const catalogs = new Map<string, Held>();
 let catalogBytes = 0;
-/** Format data held for the isolate's life (Phase 7); none yet. */
-const pinnedBytes = 0;
+/** Format-data files held for the isolate's life, by path, with their bytes. */
+const pinned = new Map<string, number>();
+let pinnedBytes = 0;
 
-/** Empties this isolate's cache. Tests only; no entry exports it. */
+/** Empties this isolate's cache. Tests only; no entry exports it. Registered FormatJS data stays, as in an isolate. */
 export function resetCatalogCache(): void {
   catalogs.clear();
   catalogBytes = 0;
+  pinned.clear();
+  pinnedBytes = 0;
 }
 
-/** Bytes held now. Tests only; no entry exports it. */
-export const heldCatalogBytes = (): number => catalogBytes;
+/** Bytes held now, pinned format data included. Tests only; no entry exports it. */
+export const heldCatalogBytes = (): number => catalogBytes + pinnedBytes;
 
-function insert(path: string, held: Held, bound: { readonly locale: LocaleTag; readonly maxBytes: number }): void {
-  const { locale, maxBytes } = bound;
-  if (held.bytes + pinnedBytes > maxBytes) {
-    throw new CatalogTooLargeError(locale, { path, bytes: held.bytes, pinnedBytes, maxBytes });
-  }
-  const previous = catalogs.get(path);
-  if (previous !== undefined) {
-    catalogs.delete(path);
-    catalogBytes -= previous.bytes;
-  }
-  catalogs.set(path, held);
-  catalogBytes += held.bytes;
+interface Bound {
+  readonly locale: LocaleTag;
+  readonly maxBytes: number;
+}
+
+/** Evicts the least recently used catalogs until everything held fits `maxBytes`. */
+function evict(maxBytes: number): void {
   for (const [evicted, { bytes }] of catalogs) {
     if (catalogBytes + pinnedBytes <= maxBytes) break;
     catalogs.delete(evicted);
@@ -75,12 +86,64 @@ function insert(path: string, held: Held, bound: { readonly locale: LocaleTag; r
   }
 }
 
-async function read(env: AssetsEnv, path: string, locale: LocaleTag): Promise<Held> {
+/** A file read to pin: its path, bytes, and how it registers. */
+interface ToPin {
+  readonly path: string;
+  readonly bytes: number;
+  readonly register: () => void;
+}
+
+/**
+ * Pins `pins` and inserts `catalog`, or throws `CatalogTooLargeError` before registering or evicting anything: the
+ * first pin that does not fit beside the pinned files, or the catalog that does not fit beside all of them.
+ */
+function commit(pins: readonly ToPin[], catalog: { path: string; held: Held } | undefined, { locale, maxBytes }: Bound): void {
+  const fresh = pins.filter(({ path }) => !pinned.has(path));
+  let willPin = pinnedBytes;
+  for (const { path, bytes } of fresh) {
+    if (bytes + willPin > maxBytes) throw new CatalogTooLargeError(locale, { path, bytes, pinnedBytes: willPin, maxBytes });
+    willPin += bytes;
+  }
+  if (catalog !== undefined && catalog.held.bytes + willPin > maxBytes) {
+    throw new CatalogTooLargeError(locale, { path: catalog.path, bytes: catalog.held.bytes, pinnedBytes: willPin, maxBytes });
+  }
+  for (const { path, bytes, register } of fresh) {
+    register();
+    pinned.set(path, bytes);
+    pinnedBytes += bytes;
+  }
+  if (catalog !== undefined) {
+    const previous = catalogs.get(catalog.path);
+    if (previous !== undefined) {
+      catalogs.delete(catalog.path);
+      catalogBytes -= previous.bytes;
+    }
+    catalogs.set(catalog.path, catalog.held);
+    catalogBytes += catalog.held.bytes;
+  }
+  evict(maxBytes);
+}
+
+async function fetchOk(env: AssetsEnv, path: string, locale: LocaleTag): Promise<Response> {
   const response = await env.ASSETS.fetch(new Request(`${ORIGIN}${path}`));
   if (!response.ok) throw new CatalogNotFoundError(locale, { reason: 'not-served', path, status: response.status });
-  const body = await response.arrayBuffer();
-  return { catalog: JSON.parse(new TextDecoder().decode(body)) as CompiledCatalog, bytes: body.byteLength };
+  return response;
 }
+
+async function parse<V>(response: Response): Promise<{ value: V; bytes: number }> {
+  const body = await response.arrayBuffer();
+  return { value: JSON.parse(new TextDecoder().decode(body)) as V, bytes: body.byteLength };
+}
+
+/** A file to pin, read now through `ASSETS`. */
+async function readToPin(env: AssetsEnv, path: string, locale: LocaleTag, register: (data: never) => void): Promise<ToPin> {
+  const { value, bytes } = await parse<never>(await fetchOk(env, path, locale));
+  return { path, bytes, register: () => register(value) };
+}
+
+/** Whether formatting in `timeZone` needs FormatJS's time-zone data: any zone but UTC, a name of it and an offset. */
+const needsTimeZoneData = (timeZone: string | undefined): boolean =>
+  timeZone !== undefined && !UTC_ALIAS.test(timeZone) && !/^[+-]\d{2}(?::?\d{2})?$/.test(timeZone);
 
 /** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
 export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions): Promise<T> {
@@ -93,14 +156,34 @@ export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: Cat
   if (options.mode === 'production' && isPseudoLocale(tag)) {
     throw new CatalogNotFoundError(tag, { reason: 'pseudo-in-production' });
   }
+  const bound = { locale: tag, maxBytes };
   const path = `/_i18n/${tag}.json`;
   let held = catalogs.get(path);
+  const reads: Promise<ToPin>[] = [];
+  let catalogRead: Promise<{ value: CompiledCatalog; bytes: number }> | undefined;
   if (held === undefined) {
-    held = await read(env, path, tag);
-    insert(path, held, { locale: tag, maxBytes });
+    const response = await fetchOk(env, path, tag);
+    catalogRead = parse<CompiledCatalog>(response);
+  }
+  // Only once the catalog was served: a tag outside the registry is not-served, not an unknown language.
+  const sets = formatDataSets(tag, 'workerd');
+  if (held === undefined) {
+    const dataPath = formatDataPath(tag);
+    if (sets.length > 0 && !pinned.has(dataPath)) {
+      reads.push(readToPin(env, dataPath, tag, (data: FormatData) => registerWorkerFormatData(tag, data)));
+    }
   } else {
     catalogs.delete(path);
     catalogs.set(path, held);
   }
+  // A zone other than UTC, on a date set this language formats through FormatJS (decisions.md PD-88).
+  if (sets.includes('date') && needsTimeZoneData(options.timeZone) && !pinned.has(TIME_ZONE_DATA_PATH)) {
+    reads.push(readToPin(env, TIME_ZONE_DATA_PATH, tag, registerWorkerTimeZoneData));
+  }
+  const [read, ...pins] = await Promise.all([catalogRead, ...reads]);
+  const fresh = read === undefined ? undefined : { path, held: { catalog: read.value, bytes: read.bytes } };
+  commit(pins, fresh, bound);
+  held ??= fresh?.held as Held;
+  assertNoRootPattern(tag);
   return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
 }

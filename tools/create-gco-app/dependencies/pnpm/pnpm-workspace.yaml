@@ -11,13 +11,13 @@ catalog:
   '@commitlint/config-conventional': ^21.0.0
   '@eslint/js': ^10.0.1
   '@faker-js/faker': ^10.4.0
-  '@formatjs/intl-datetimeformat': 7.5.2
+  '@formatjs/intl-datetimeformat': 7.8.0
   '@formatjs/intl-getcanonicallocales': ^3.0.0
-  '@formatjs/intl-listformat': 8.3.13
+  '@formatjs/intl-listformat': 8.3.15
   '@formatjs/intl-locale': ^5.0.0
-  '@formatjs/intl-numberformat': 9.3.14
-  '@formatjs/intl-pluralrules': 6.3.13
-  '@formatjs/intl-relativetimeformat': 12.3.13
+  '@formatjs/intl-numberformat': 9.4.3
+  '@formatjs/intl-pluralrules': 6.3.15
+  '@formatjs/intl-relativetimeformat': 12.3.15
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^3.0.0
   '@galanov-and-co/config-eslint': ^3.0.0

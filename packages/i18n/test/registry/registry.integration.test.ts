@@ -29,8 +29,11 @@ import { toLocaleTag } from '../../src/shared/locale.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
-import type { Engine } from '../../src/registry/sets.js';
-import { resolve } from './resolve.ts';
+import type { DataSet, Engine } from '../../src/registry/sets.js';
+import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
+import { PLURAL_EXCEPTION_REFUSALS } from './plural-exceptions.ts';
+import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
 const cldr = openCldr(CLDR_SNAPSHOT);
@@ -159,40 +162,67 @@ describe('cldr and plurals', () => {
   });
 });
 
-describe('format resolution in every engine', () => {
-  it('resolves every set of every language one of three ways, and reports the engine gaps', () => {
-    const refusals: string[] = [];
-    const gaps = new Map<Engine, { own: string[]; proxy: string[] }>(ENGINES.map((engine) => [engine, { own: [], proxy: [] }]));
-    for (const language of LANGUAGES) {
-      for (const set of DATA_SETS) {
-        for (const engine of ENGINES) {
-          try {
-            const way = resolve(language.code, set, engine);
-            const proxy = language.formatLocale ?? '';
-            if (way === 'own gap') gaps.get(engine)?.own.push(`${language.code}.${set}`);
-            if (way === 'proxy gap') gaps.get(engine)?.proxy.push(`${language.code}.${set}→${proxy}`);
-          } catch (error) {
-            refusals.push((error as Error).message);
-          }
-        }
-        if (language.cldr[set] && resolveFormatLocale(language.code, set) !== language.code) {
-          refusals.push(`${language.code}.${set}: CLDR has the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
+/**
+ * Refused by the walk and accepted as pinned exceptions (decisions.md PD-87): the three browser plural gaps, proved in
+ * `plural-exceptions.engines.test.ts`.
+ */
+const ACCEPTED = PLURAL_EXCEPTION_REFUSALS;
+
+/** Every set of every language in every CI runtime: the refusals, and how many resolve each way per runtime. */
+function resolveAll(loads = appLoads): { refusals: string[]; counts: Map<Engine, Record<string, number>> } {
+  const refusals: string[] = [];
+  const counts = new Map<Engine, Record<string, number>>(CI_ENGINES.map((engine) => [engine, {}]));
+  for (const language of LANGUAGES) {
+    for (const set of DATA_SETS) {
+      for (const engine of CI_ENGINES) {
+        try {
+          const way = resolveIn(language.code, set, engine, loads);
+          const tally = counts.get(engine)!;
+          tally[way] = (tally[way] ?? 0) + 1;
+        } catch (error) {
+          refusals.push((error as Error).message);
         }
       }
+      if (language.cldr[set] && resolveFormatLocale(language.code, set) !== language.code) {
+        refusals.push(`${language.code}.${set}: CLDR has the data, yet it resolves to ${resolveFormatLocale(language.code, set)}`);
+      }
     }
-    expect([...new Set(refusals)]).toEqual([]);
-    // Reported, not refused: the app loads these under D13's option B once Phase 7 merges.
-    console.info(
-      `engine gaps per engine, own (CLDR has the set, the engine does not print it) and proxy (the format_locale's own gap):\n${[
-        ...gaps,
-      ]
-        .map(
-          ([engine, { own, proxy }]) =>
-            `  ${engine}: ${own.length + proxy.length} = ${own.length} own + ${proxy.length} proxy\n    own: ${own.join(' ')}\n    proxy: ${proxy.join(' ')}`,
-        )
-        .join('\n')}`,
-    );
-  });
+  }
+  return { refusals: [...new Set(refusals)], counts };
+}
+
+describe('format resolution in every engine', () => {
+  it('resolves every set of every language in every CI runtime: ships, loads, or a proxy that resolves there', () => {
+    const { refusals, counts } = resolveAll();
+    expect(refusals).toEqual(ACCEPTED);
+    console.info(`resolutions per CI runtime (option B):\n${[...counts].map(([e, c]) => `  ${e}: ${JSON.stringify(c)}`).join('\n')}`);
+    // Reported, not refused: Hermes is re-probed at release and in products (decisions.md PD-05).
+    const hermes = LANGUAGES.flatMap((l) => DATA_SETS.flatMap((set) => (resolve(l.code, set, 'hermes-ios').endsWith('gap') ? [`${l.code}.${set}`] : [])));
+    console.info(`hermes-ios gaps, loaded by the ./react-native entry and the scaffold's locale data: ${hermes.join(' ')}`);
+    // resolveAll walks every language, set and CI runtime: 5.4 s on a CI runner, past the 5 s default.
+  }, WALK_TIMEOUT_MS);
+
+  it.each(['workerd', 'chromium'] as const)(
+    "loads S4's Tier 1 gaps in %s by name: the 22's date, relative time and list, the 15's number",
+    (engine) => {
+      for (const set of ['date', 'relativeTime', 'list'] as const) {
+        expect(TIER1_GAPS.map((code) => `${code}.${set}: ${resolveIn(code, set, engine)}`)).toEqual(TIER1_GAPS.map((code) => `${code}.${set}: loads`));
+      }
+      expect(TIER1_NUMBER_GAPS.map((code) => resolveIn(code, 'number', engine))).toEqual(TIER1_NUMBER_GAPS.map(() => 'loads'));
+    },
+  );
+
+  it('control: one entry’s coverage removed is refused, naming runtime, language and set', () => {
+    const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'hy' && set === 'number' && engine === 'workerd') && appLoads(code, set, engine);
+    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: hy.number: the engine lacks it and the app loads nothing for it', ...ACCEPTED].sort());
+  }, WALK_TIMEOUT_MS);
+
+  it('control: a format_locale that is a gap where nothing loads it is refused, naming runtime, language, proxy and set', () => {
+    // `new`'s date resolves to `ne`, itself a gap in workerd; here nothing loads it there.
+    const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'new' && set === 'date' && engine === 'workerd') && appLoads(code, set, engine);
+    expect(resolve('new', 'date', 'workerd')).toBe('proxy gap');
+    expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: new.date: its format_locale ne lacks date there and nothing loads it', ...ACCEPTED].sort());
+  }, WALK_TIMEOUT_MS);
 
   it.each(['ny', 'iu'])("formats %s's date with its format_locale in Node and workerd, never its own data", (code) => {
     const language = getLanguage(code);
