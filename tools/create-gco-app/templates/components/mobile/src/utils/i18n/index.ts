@@ -8,5 +8,6 @@
 export { DEFAULT_LOCALE, SUPPORTED_LOCALES } from './locales';
 export { deviceLocaleTags, i18n } from './instance';
 export { resolveLocale } from './resolve-locale';
+export { runtimeT } from './runtime';
 export { splitAroundToken } from './split-around-token';
 export { useDeviceLocale } from './use-device-locale';

@@ -29,7 +29,7 @@ module.exports = {
   // react-native-svg/-worklets and @expo/html-elements are already covered by
   // the `react-native`/`@expo` prefixes above.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
+    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

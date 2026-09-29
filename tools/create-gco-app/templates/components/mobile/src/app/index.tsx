@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
 import { apiBaseUrl } from '@/utils/env';
-import { splitAroundToken } from '@/utils/i18n';
+import { runtimeT, splitAroundToken } from '@/utils/i18n';
 
 /**
  * The file path the body message points at. Developer-facing, so it is NOT
@@ -40,12 +40,14 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * `@/components/ui`); never run `gluestack-ui init`.
  */
 export default function HomeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The title and the API caption go through the message runtime (`@/utils/i18n/runtime`).
+  const rt = runtimeT(i18n.language);
 
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
       <Text testID="welcome-heading" className="text-title font-semibold text-foreground">
-        {t('home.title')}
+        {rt('home.title')}
       </Text>
       <Text className="text-body text-center text-muted-foreground">
         {splitAroundToken(t('home.body', { path: SOURCE_PATH }), SOURCE_PATH).map((part, index) =>
@@ -62,7 +64,7 @@ export default function HomeScreen() {
         <ButtonText>{t('home.cta')}</ButtonText>
       </Button>
       <Text className="text-caption text-muted-foreground">
-        {t('home.apiCaption', { apiBaseUrl })}
+        {rt('home.apiCaption', { apiBaseUrl })}
       </Text>
     </View>
   );

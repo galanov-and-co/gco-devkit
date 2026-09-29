@@ -692,8 +692,9 @@ describe('createProject — mobile component', () => {
       }
       // The catalog lookups the screen actually performs, taken from the CALL
       // NODES. Comments are trivia and are never walked, so a body that stopped
-      // rendering cannot contribute a key here.
-      if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 't') {
+      // rendering cannot contribute a key here. `rt` is the message runtime's
+      // `t` (`runtimeT`), which reads the same catalog.
+      if (ts.isCallExpression(node) && ['t', 'rt'].includes(node.expression.getText(sourceFile))) {
         const [firstArg] = node.arguments;
         if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
           catalogKeys.push(firstArg.text);
