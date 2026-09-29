@@ -19,6 +19,8 @@
     "dist",
     ".scaffolded-dev-app",
     "acceptance/fixtures/live-count-island/module",
-    "acceptance/fixtures/live-count-island/pages"
+    "acceptance/fixtures/live-count-island/pages",
+    "acceptance/fixtures/hy-e2e/frontend",
+    "acceptance/fixtures/hy-e2e/worker"
   ]
 }

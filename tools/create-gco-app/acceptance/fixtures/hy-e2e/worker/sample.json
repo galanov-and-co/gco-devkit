@@ -1,0 +1,1 @@
+{ "sample": { "message": "{n, number} · {d, date, long}", "context": "Acceptance fixture: a number and a date in one message." } }

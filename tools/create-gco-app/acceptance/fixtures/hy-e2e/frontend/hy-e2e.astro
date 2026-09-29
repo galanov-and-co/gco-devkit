@@ -1,0 +1,21 @@
+---
+// The `hy` E2E fixture's page (phase-7-cldr-data.md step 9): a number and a date formatted in `hy` at build, in
+// Node, and handed to the island as props; the island formats at runtime too. Acceptance fixture only.
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import HyE2e from '@/modules/hy-e2e/HyE2e.svelte';
+import { DATE_OPTIONS, DAY_ISO, NUMBER } from '@/modules/hy-e2e/values';
+import { formatDate, formatNumber, toLocaleTag } from '@galanov-and-co/i18n';
+import { loadFormatData } from '@galanov-and-co/i18n/build';
+import { meta } from './_hy-e2e.meta.ts';
+
+await loadFormatData('hy');
+const hy = toLocaleTag('hy');
+const number = formatNumber(NUMBER, hy);
+const date = formatDate(new Date(DAY_ISO), hy, DATE_OPTIONS);
+---
+
+<BaseLayout title={meta.title} description={meta.description}>
+  <main>
+    <HyE2e client:load number={number} date={date} />
+  </main>
+</BaseLayout>

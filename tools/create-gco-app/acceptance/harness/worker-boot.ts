@@ -48,6 +48,8 @@ export interface WorkerBootResult {
     readonly status: number;
     /** Lower-cased header names → values. */
     readonly headers: Readonly<Record<string, string>>;
+    /** The response body, decoded as UTF-8. */
+    readonly body: string;
   };
   /** The loopback port this attempt used — for failure messages. */
   readonly port: number;
@@ -183,9 +185,9 @@ export async function bootWorker(
     });
     const headers: Record<string, string> = {};
     for (const [name, value] of res.headers) headers[name.toLowerCase()] = value;
-    await res.arrayBuffer();
+    const body = await res.text();
 
-    return { started, output, port, response: { status: res.status, headers } };
+    return { started, output, port, response: { status: res.status, headers, body } };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);
