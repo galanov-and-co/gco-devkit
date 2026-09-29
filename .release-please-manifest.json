@@ -13,7 +13,7 @@
   "tools/check-stale-overrides": "3.0.0",
   "tools/capture-animation": "2.0.1",
   "tools/create-worktree": "2.1.0",
-  "tools/create-gco-app": "4.2.5",
+  "tools/create-gco-app": "4.3.0",
   "tools/gco-doctor": "3.0.0",
   "tools/d1-migrate": "2.0.1",
   "tools/postgres-migrate": "2.0.1",
