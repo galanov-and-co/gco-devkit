@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.5...create-gco-app-v4.3.0) (2026-09-29)
+
+
+### Features
+
+* **gh-repo-config:** validate main ruleset payloads ([#640](https://github.com/galanov-and-co/gco-devkit/issues/640)) ([ab90528](https://github.com/galanov-and-co/gco-devkit/commit/ab9052898816fb7ce3524ba0f42c139446da1af4))
+* **i18n:** language registry, locale matcher and format resolution ([#626](https://github.com/galanov-and-co/gco-devkit/issues/626)) ([1776af5](https://github.com/galanov-and-co/gco-devkit/commit/1776af559f6c73425d129dfbfdcb9a600e1dc49a))
+* **i18n:** load the CLDR data each runtime lacks through FormatJS ([#644](https://github.com/galanov-and-co/gco-devkit/issues/644)) ([38d3137](https://github.com/galanov-and-co/gco-devkit/commit/38d3137babeb046753e8ce1c03cd172a43267988))
+
+
+### Bug Fixes
+
+* **ci:** route the required Issue Reference check to the Light fleet ([#632](https://github.com/galanov-and-co/gco-devkit/issues/632)) ([cee025e](https://github.com/galanov-and-co/gco-devkit/commit/cee025e2e2ee79e496487a4664c7a63722c3e300))
+* **openapi-toolkit:** correct Worker scaffold contracts ([f0e9d9a](https://github.com/galanov-and-co/gco-devkit/commit/f0e9d9a535732fc329a178a23578913b24a83743)), closes [#291](https://github.com/galanov-and-co/gco-devkit/issues/291) [#499](https://github.com/galanov-and-co/gco-devkit/issues/499)
+
 ## [4.2.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.2.4...create-gco-app-v4.2.5) (2026-09-27)
 
 
