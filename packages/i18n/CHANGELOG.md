@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.2.0...i18n-v2.3.0) (2026-09-29)
+
+
+### Features
+
+* **i18n:** add the message runtime, catalogFor and the compiler ([#639](https://github.com/galanov-and-co/gco-devkit/issues/639)) ([fd10756](https://github.com/galanov-and-co/gco-devkit/commit/fd10756c479def56b72e9effd30c84733cdea4a2))
+
 ## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.1.0...i18n-v2.2.0) (2026-09-28)
 
 
