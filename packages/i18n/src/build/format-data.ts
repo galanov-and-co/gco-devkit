@@ -20,7 +20,11 @@ import type { FormatData, FormatJsClasses } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
 
-const require = createRequire(import.meta.url);
+/**
+ * Created on first use, not at import: a consumer whose tests import `./build` under Jest, as the scaffolded mobile
+ * app does, sees `import.meta.url` as null, and `createRequire(null)` throws.
+ */
+let require: NodeJS.Require | undefined;
 
 /** Per set: the FormatJS package, its class's name, and how its `.` export exposes the class. */
 const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; named: boolean }>> = {
@@ -36,10 +40,11 @@ const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; name
  */
 export function readPayload(set: FormatDataSet, locale: string): unknown[] {
   const { pkg, name } = PACKAGES[set];
+  const resolver = (require ??= createRequire(import.meta.url));
   for (const candidate of localeChain(locale)) {
     let file: string;
     try {
-      file = require.resolve(`${pkg}/locale-data/${candidate}.js`);
+      file = resolver.resolve(`${pkg}/locale-data/${candidate}.js`);
     } catch {
       continue;
     }
