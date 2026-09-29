@@ -9,7 +9,17 @@ import { compileSource } from './compile.js';
 import type { SourceCatalog } from './compile.js';
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-const quote = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+/**
+ * A single-quoted TypeScript string literal, as the frozen declaration file writes keys: JSON's escaping (every
+ * control character, a newline included), with `'` escaped and `"` bare, and U+2028/U+2029 escaped for older parsers.
+ */
+const quote = (s: string): string =>
+  `'${JSON.stringify(s)
+    .slice(1, -1)
+    .replace(/\\"/g, '"')
+    .replace(/'/g, "\\'")
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')}'`;
 const property = (s: string): string => (IDENTIFIER.test(s) ? s : quote(s));
 
 /**

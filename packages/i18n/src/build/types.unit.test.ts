@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
@@ -49,6 +50,20 @@ describe('generateTypes', () => {
     );
     expect(out).toContain("'twice': { params: { n: number; s: string }; tags: never };");
     expect(out).toContain("'it\\'s': { params: { '0': string | number }; tags: 'em' | 'b' };");
+  });
+
+  it('writes a key with a newline, quotes, a backslash, a tab or U+2028/U+2029 as a literal that parses back to it', () => {
+    const keys = ['a\nb', "it's", 'q"x', 'back\\slash\\"', 'ls\u2028ps\u2029', 'tab\t'];
+    const out = generateTypes(Object.fromEntries(keys.map((key) => [key, { message: 'x', context: '' }])));
+    const file = ts.createSourceFile('i18n.d.ts', out, ts.ScriptTarget.ES2015, true);
+    const names: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertySignature(node) && ts.isStringLiteral(node.name)) names.push(node.name.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    expect((file as unknown as { parseDiagnostics: unknown[] }).parseDiagnostics).toEqual([]);
+    expect(names).toEqual(keys);
   });
 
   it('refuses an English that does not compile, listing every problem', () => {
