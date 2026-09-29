@@ -8,12 +8,23 @@
  */
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
+import { I18nError } from '../errors.js';
+import { formatJsFor } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
-const cachedDateTimeFormat = memoizeFormatter(
-  (locale, options: Intl.DateTimeFormatOptions | undefined) => new Intl.DateTimeFormat(locale, options),
-);
+const cachedDateTimeFormat = memoizeFormatter((locale, options: Intl.DateTimeFormatOptions | undefined) => {
+  const FormatJs = formatJsFor('date', locale) as typeof Intl.DateTimeFormat | undefined;
+  if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, options);
+  const format = new FormatJs(locale, options);
+  // FormatJS formats a zone it holds no data for in UTC, and reports no zone: refuse it rather than print UTC.
+  if (options?.timeZone !== undefined && format.resolvedOptions().timeZone === undefined) {
+    throw new I18nError(
+      `${locale}: its dates format through FormatJS, which holds no data for the time zone "${options.timeZone}"`,
+    );
+  }
+  return format;
+});
 
 /**
  * The cached `Intl.DateTimeFormat` for this locale and option set, built for

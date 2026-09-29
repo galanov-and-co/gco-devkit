@@ -240,6 +240,8 @@ describe('a consumer of the installed tarball', () => {
         entryPoints: ['bundle-entry.mjs'],
         bundle: true,
         platform: 'browser',
+        // `./build` may import Node (its format data reads FormatJS's files); the bundle runs in Node.
+        external: ['node:*'],
         format: 'esm',
         outfile: path.join(consumer, 'out', 'bundle.mjs'),
         metafile: true,

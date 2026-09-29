@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { memoizeFormatter } from './cache.js';
+import { clearFormatterCaches, memoizeFormatter } from './cache.js';
 
 interface FakeFormatter {
   readonly id: number;
@@ -72,5 +72,15 @@ describe('memoizeFormatter', () => {
     }
 
     expect(get('en', { n: 0 })).toBe(first);
+  });
+
+  it('drops every cache when format data is registered', () => {
+    const { get, constructed } = countingMemo();
+    const first = get('hy');
+
+    clearFormatterCaches();
+
+    expect(get('hy')).not.toBe(first);
+    expect(constructed()).toBe(2);
   });
 });

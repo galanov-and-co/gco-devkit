@@ -1,0 +1,38 @@
+/**
+ * S4's three FormatJS gaps (phase-7-cldr-data.md "Three FormatJS gaps S4 found"), as CLDR 48 prints them: one table
+ * the Node, workerd and Chromium tests each check on their runtime's FormatJS path.
+ */
+
+/** The probe's value, date and options (scripts/probe/probe-intl.ts). */
+export const NUMBER = 1234567.891;
+export const DAY = Date.UTC(2026, 0, 15, 12);
+export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
+
+/** (ii): the relative time of 3 days for the 12 that throw on a forced FormatJS path without the `other` fallback. */
+export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
+  ab: '+3 d',
+  bua: '+3 d',
+  ceb: '+3 d',
+  ki: '+3 d',
+  myv: '+3 d',
+  szl: '+3 d',
+  tyv: '+3 d',
+  zgh: '+3 d',
+  ba: '3 көндән',
+  tg: 'пас аз 3 рӯз',
+  tt: '3 көннән',
+  'uz-Cyrl': '3 кундан сўнг',
+};
+
+/** (i): `kmr` with its alias target `ku`'s data, every set. */
+export const KMR = { number: '1.234.567,891', date: '15ê rêbendana 2026an', relativeTime: 'piştî 3 rojan', list: 'A, B û C' };
+
+/** (iii): the he list, FormatJS's raw pattern beside ICU's hyphen; Hebrew items agree. */
+export const HE_LIST = {
+  formatJs: { latin2: 'A וB', latin3: 'A, B וC' },
+  native: { latin2: 'A ו-B' },
+  hebrew: { two: 'א וב', three: 'א, ב וג' },
+};
+
+/** `haw`'s date on the FormatJS path (it throws at intl-datetimeformat 7.5.2). */
+export const HAW_DATE = '15 Ianuali 2026';
