@@ -35,8 +35,12 @@ export function runtimeT(locale: string): T {
   const source = compileSource(
     Object.fromEntries(english.map(([key, message]) => [key, { message, context: '' }] as const)),
   );
-  const { catalog } =
+  const { catalog, problems } =
     locale === DEFAULT_LOCALE ? source : compileTranslation(messagesOf(locale), { locale, source });
+  if (problems.length > 0) {
+    const list = problems.map((p) => `${p.key}: ${p.problem}`).join('; ');
+    throw new Error(`The ${locale} messages do not compile: ${list}`);
+  }
   const tag = toLocaleTag(locale);
   const t = createT(catalog, { locale: tag, formatters: formattersFor(tag) });
   held.set(locale, t);

@@ -39,7 +39,8 @@ const siteName = pkg.config.PROJECT_NAME || '<%= it.componentName %>';
 // from this component's own catalogs when the page builds: the default locale's
 // message is the source, the page locale's its translation. A bridge until
 // `gco-i18n sync` writes compiled catalogs (the AI-first localization plan,
-// Phase 11). A catalog without the key throws while that locale renders.
+// Phase 11). A catalog without the key, or a message that does not compile, throws
+// while that locale renders, with the compiler's problems.
 const catalogs = import.meta.glob<Record<string, string>>('../../../messages/*.json', {
   eager: true,
   import: 'default',
@@ -50,13 +51,17 @@ const source = compileSource({
   'home.tagline': { message: taglineOf(DEFAULT_LOCALE) ?? '', context: 'Home page tagline' },
 });
 const translated = taglineOf(pageLocale);
-const { catalog } =
+const { catalog, problems } =
   pageLocale === DEFAULT_LOCALE
     ? source
     : compileTranslation(translated === undefined ? {} : { 'home.tagline': translated }, {
         locale: pageLocale,
         source,
       });
+if (problems.length > 0) {
+  const list = problems.map((p) => `${p.key}: ${p.problem}`).join('; ');
+  throw new Error(`messages/${pageLocale}.json does not compile: ${list}`);
+}
 const pageTag = toLocaleTag(pageLocale);
 const t = createT(catalog, { locale: pageTag, formatters: formattersFor(pageTag) });
 ---

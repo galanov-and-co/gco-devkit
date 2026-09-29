@@ -2,7 +2,8 @@
  * The message runtime over the app's own catalogs: the default locale's
  * `home.apiCaption` renders with its argument isolated, a key the runtime
  * does not carry throws, and a second call reuses the compiled catalog. A
- * language other than the default compiles against the default's messages.
+ * language other than the default compiles against the default's messages,
+ * and one that does not compile throws the compiler's problems.
  */
 import { MissingMessageError } from '@galanov-and-co/i18n';
 
@@ -47,8 +48,22 @@ describe('runtimeT', () => {
       );
     });
 
-    it('throws for a language with no catalog loaded', () => {
-      expect(() => runtimeT('de')('home.title')).toThrow(MissingMessageError);
+    it('throws the compiler’s problems for a language with no catalog loaded', () => {
+      expect(() => runtimeT('de')).toThrow(
+        'The de messages do not compile: home.title: has no translation',
+      );
+    });
+
+    it('throws the compiler’s problems for a translation that changes an argument', () => {
+      i18n.addResourceBundle('es', 'translation', {
+        'home.title': 'Inicio',
+        'home.apiCaption': 'API: {url}',
+      });
+      try {
+        expect(() => runtimeT('es')).toThrow(/^The es messages do not compile: home\.apiCaption: /);
+      } finally {
+        i18n.removeResourceBundle('es', 'translation');
+      }
     });
   });
 });
