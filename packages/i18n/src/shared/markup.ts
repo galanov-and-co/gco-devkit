@@ -27,7 +27,7 @@ export const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ES
 export function toHtml(parts: readonly Part[], tags: Readonly<Record<string, (innerHtml: string) => string>>): string {
   let out = '';
   for (const part of parts) {
-    out += typeof part === 'string' ? escapeHtml(part) : String(tags[part.tag]?.(toHtml(part.children, tags)));
+    out += typeof part === 'string' ? escapeHtml(part) : String((Object.hasOwn(tags, part.tag) ? tags[part.tag] : undefined)?.(toHtml(part.children, tags)));
   }
   return out;
 }

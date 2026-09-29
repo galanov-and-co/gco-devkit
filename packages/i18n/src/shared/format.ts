@@ -7,8 +7,8 @@
  * element that is not a number, or is POUND. A message, and a branch of a
  * select or plural, is a string, POUND or a list of nodes.
  *
- * The runtime reads a message's shape for its guards, and `./build` reads it to
- * check a translation against English and to generate types.
+ * The runtime reads a message's argument and tag names for its guards;
+ * `./build` reads its full shape (`src/build/shape.ts`).
  */
 import icuFormat from '../../vendor/icu-minify/esm/production/format.js';
 import type { CompiledMessage, FormatOptions, FormatValues } from '../../vendor/icu-minify/esm/production/format.js';
@@ -16,52 +16,39 @@ import type { CompiledMessage, FormatOptions, FormatValues } from '../../vendor/
 export type { CompiledMessage };
 
 export const POUND = 0;
-const FIRST_FORMAT_TYPE = 4;
+export const FIRST_FORMAT_TYPE = 4;
 
-/** The ICU kind of an argument; `argument` is plain `{x}`. */
-export type ArgumentKind = 'argument' | 'select' | 'plural' | 'selectordinal' | 'number' | 'date' | 'time';
-const KINDS: readonly ArgumentKind[] = ['argument', 'select', 'plural', 'selectordinal', 'number', 'date', 'time'];
-
-export interface MessageShape {
-  /** Each argument with every kind it is used under. */
-  readonly args: Map<string, Set<ArgumentKind>>;
-  readonly tags: Set<string>;
-  /** Each select, plural and selectordinal with its option keys. */
-  readonly branches: { readonly name: string; readonly kind: ArgumentKind; readonly keys: readonly string[] }[];
-}
-
-type Node = unknown;
+/** A node of a compiled message: a string, POUND, or a list (see above). */
+export type Node = unknown;
 
 const isTag = (n: readonly Node[]): boolean => n.length > 1 && (typeof n[1] !== 'number' || n[1] === POUND);
 
 /** A branch or message body as a list of nodes. */
 const asList = (b: Node): readonly Node[] => (Array.isArray(b) ? b : [b]);
 
-export function shapeOf(message: unknown): MessageShape {
-  const shape: MessageShape = { args: new Map(), tags: new Set(), branches: [] };
-  const add = (name: string, kind: ArgumentKind): void => {
-    const kinds = shape.args.get(name) ?? new Set<ArgumentKind>();
-    kinds.add(kind);
-    shape.args.set(name, kinds);
-  };
+/**
+ * Calls `onNode` for each argument, typed node and tag of a message, depth first, with whether the node is a tag;
+ * the walk enters tags and every select or plural branch.
+ */
+export function walk(message: unknown, onNode: (n: readonly Node[], tag: boolean) => void): void {
   const visit = (n: Node): void => {
     if (!Array.isArray(n)) return;
-    const [name, type] = n as [string, unknown];
-    if (n.length === 1) return add(name, 'argument');
-    if (isTag(n)) {
-      shape.tags.add(name);
-      return n.slice(1).forEach(visit);
-    }
-    const kind = KINDS[type as number] ?? 'argument';
-    add(name, kind);
-    if ((type as number) < FIRST_FORMAT_TYPE) {
-      const options = n[2] as Record<string, Node>;
-      shape.branches.push({ name, kind, keys: Object.keys(options) });
-      for (const b of Object.values(options)) asList(b).forEach(visit);
+    const tag = isTag(n);
+    onNode(n, tag);
+    if (tag) n.slice(1).forEach(visit);
+    else if ((n[1] as number) < FIRST_FORMAT_TYPE) {
+      for (const b of Object.values(n[2] as Record<string, Node>)) asList(b).forEach(visit);
     }
   };
   if (typeof message !== 'string') asList(message).forEach(visit);
-  return shape;
+}
+
+/** The names a message's arguments and tags use: what `t` must be given. */
+export function namesOf(message: unknown): { args: string[]; tags: string[] } {
+  const args = new Set<string>();
+  const tags = new Set<string>();
+  walk(message, (n, tag) => (tag ? tags : args).add(n[0] as string));
+  return { args: [...args], tags: [...tags] };
 }
 
 const FSI = '⁨';
@@ -86,7 +73,8 @@ function isolateNode(n: Node): Node[] {
   const [name, type] = n as [string, number];
   if (isTag(n)) return [[name, ...isolateList(n.slice(1))]];
   if (n.length === 1 || type >= FIRST_FORMAT_TYPE) return [FSI, n, PDI];
-  const options: Record<string, Node> = {};
+  // No prototype: icu-minify reads `options[value]`, and a value such as `constructor` must fall to `other`.
+  const options = Object.create(null) as Record<string, Node>;
   for (const [key, b] of Object.entries(n[2] as Record<string, Node>)) {
     options[key] = typeof b === 'string' ? b : isolateList(asList(b));
   }

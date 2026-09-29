@@ -21,7 +21,7 @@ function toNodes(parts: readonly Part[], tags: Readonly<Record<string, Render>>)
   return parts.map((part) =>
     typeof part === 'string'
       ? part
-      : (tags[part.tag]?.(createElement(Fragment, null, ...toNodes(part.children, tags))) ?? null),
+      : ((Object.hasOwn(tags, part.tag) ? tags[part.tag] : undefined)?.(createElement(Fragment, null, ...toNodes(part.children, tags))) ?? null),
   );
 }
 

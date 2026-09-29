@@ -12,6 +12,7 @@ export type {
   TranslationCatalog,
 } from './compile.js';
 export { generateTypes } from './types.js';
-export { shapeOf } from '../shared/format.js';
-export type { ArgumentKind, CompiledMessage, MessageShape } from '../shared/format.js';
+export { shapeOf } from './shape.js';
+export type { ArgumentKind, MessageShape } from './shape.js';
+export type { CompiledMessage } from '../shared/format.js';
 export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';

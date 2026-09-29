@@ -3,7 +3,7 @@
  * runtime cannot format, and what a translation must keep from English.
  */
 import { hasOtherOnlyPlurals } from '../registry/format-locale.js';
-import type { ArgumentKind, MessageShape } from '../shared/format.js';
+import type { ArgumentKind, MessageShape } from './shape.js';
 
 /** The TypeScript types a value of each kind may take; an argument's type is the intersection over its kinds. */
 const KIND_TYPES: Readonly<Record<ArgumentKind, readonly string[]>> = {

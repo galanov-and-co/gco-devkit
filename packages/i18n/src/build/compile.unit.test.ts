@@ -50,6 +50,32 @@ describe('compileSource', () => {
     });
   });
 
+  it('replaces a named style inside a plural branch and inside a tag', () => {
+    const nested = compileSource(
+      source({ b: '{n, plural, one {{r, number, percent}} other {x}}', g: '<b>{when, date, short}</b>' }),
+    );
+    expect(nested.problems).toEqual([]);
+    expect(nested.catalog).toEqual({
+      b: [['n', 2, { one: [['r', 4, { style: 'percent' }]], other: 'x' }]],
+      g: [['b', ['when', 5, { dateStyle: 'short' }]]],
+    });
+  });
+
+  it('writes a select’s options without a prototype, so a value such as constructor has no branch', () => {
+    const { catalog } = compileSource(source({ role: '{role, select, admin {A} other {O}}' }));
+    const [[, , options]] = catalog['role'] as [[string, number, object]];
+    expect(Object.getPrototypeOf(options)).toBeNull();
+  });
+
+  it('keeps a __proto__ key as an entry like any other', () => {
+    const en = JSON.parse('{"__proto__": {"message": "Hi {name}", "context": "c"}, "ok": {"message": "fine", "context": "c"}}') as SourceCatalog;
+    const compiled = compileSource(en);
+    expect(compiled.problems).toEqual([]);
+    expect(Object.keys(compiled.catalog)).toEqual(['__proto__', 'ok']);
+    expect(Object.keys(compiled.shapes)).toEqual(['__proto__', 'ok']);
+    expect(JSON.parse(JSON.stringify(compiled.catalog))).toEqual(JSON.parse('{"__proto__": ["Hi ", ["name"]], "ok": "fine"}'));
+  });
+
   it('refuses an unknown named style, unbalanced tags and ICU syntax errors', () => {
     const bad = compileSource(source({ style: '{n, number, weird}', open: '<b>x', close: 'x</b>', syntax: '{n, plural, one {x}}' }));
     expect(bad.catalog).toEqual({});

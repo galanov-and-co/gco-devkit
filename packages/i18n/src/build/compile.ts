@@ -5,8 +5,9 @@
  * while any remains.
  */
 import compileIcu from '../../vendor/icu-minify/esm/production/compile.js';
-import { shapeOf } from '../shared/format.js';
-import type { CompiledMessage, MessageShape } from '../shared/format.js';
+import type { CompiledMessage } from '../shared/format.js';
+import { shapeOf } from './shape.js';
+import type { MessageShape } from './shape.js';
 import { pluralProblems, shapeProblems, translationProblems } from './validate.js';
 
 /** `i18n/en.json` parsed. Phase 8 defines the optional fields (design §4.3: translate, maxLength, placeholders, tone). */
@@ -53,7 +54,8 @@ function resolveStyles(n: Node): Node {
   const [name, type, style] = n as [string, unknown, unknown];
   if (typeof type !== 'number' || type === 0) return [name, ...n.slice(1).map(resolveStyles)];
   if (type < FIRST_FORMAT_TYPE) {
-    const options: Record<string, Node> = {};
+    // No prototype: icu-minify reads `options[value]`, and a value such as `constructor` must fall to `other`.
+    const options = Object.create(null) as Record<string, Node>;
     for (const [key, b] of Object.entries(style as Record<string, Node>)) {
       options[key] = Array.isArray(b) ? b.map(resolveStyles) : b;
     }
@@ -99,8 +101,9 @@ function englishOf(source: CompiledSource): ReadonlyMap<string, MessageShape> {
 
 /** Each key compiled and checked; against English when given, else collecting English's shapes. */
 function compileEntries(catalog: TranslationCatalog, locale: string, english?: ReadonlyMap<string, MessageShape>) {
-  const compiled: Record<string, CompiledMessage> = {};
-  const shapes: Record<string, MessageShape> = {};
+  // No prototype, so a key such as `__proto__` is an entry like any other.
+  const compiled = Object.create(null) as Record<string, CompiledMessage>;
+  const shapes = Object.create(null) as Record<string, MessageShape>;
   const problems: CompileProblem[] = [];
   let inEnglish = 0;
   for (const [key, value] of Object.entries(catalog)) {

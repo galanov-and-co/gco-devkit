@@ -6,7 +6,7 @@
  * reach the formatter.
  */
 import { MissingMessageError, MissingParamError, UnmappedTagError } from './errors.js';
-import { formatMessage, isolate, shapeOf } from './format.js';
+import { formatMessage, isolate, namesOf } from './format.js';
 import type { CompiledMessage, Formatted } from './format.js';
 import type { Formatters } from './formatters.js';
 import type { LocaleTag } from './locale.js';
@@ -83,8 +83,7 @@ export function createT(catalog: CompiledCatalog, options: CreateTOptions): T {
     if (e !== undefined) return e;
     if (!Object.hasOwn(catalog, key)) throw new MissingMessageError(key, locale);
     const message = catalog[key] as CompiledMessage;
-    const shape = shapeOf(message);
-    e = { message: isolate(message), args: [...shape.args.keys()], tags: [...shape.tags] };
+    e = { message: isolate(message), ...namesOf(message) };
     held.set(key, e);
     return e;
   };
@@ -103,7 +102,7 @@ export function createT(catalog: CompiledCatalog, options: CreateTOptions): T {
 
   const split: Split = (key, params, tags) => {
     for (const tag of entry(key).tags) {
-      if (typeof (tags as Record<string, unknown> | undefined)?.[tag] !== 'function') {
+      if (tags == null || !Object.hasOwn(tags, tag) || typeof (tags as Record<string, unknown>)[tag] !== 'function') {
         throw new UnmappedTagError(key, locale, tag);
       }
     }

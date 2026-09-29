@@ -82,6 +82,27 @@ describe('t', () => {
     expect(() => en('no.such.key')).toThrow('No message "no.such.key" in the en catalog');
   });
 
+  it('throws MissingMessageError for a key only Object.prototype has: toString, constructor', () => {
+    expect(() => en('toString')).toThrow(MissingMessageError);
+    expect(() => en('constructor')).toThrow('No message "constructor" in the en catalog');
+  });
+
+  it('takes other for a select value that names an Object.prototype member', () => {
+    const role = tFor('en', compiled({ role: '{role, select, admin {A} other {O}}' }));
+    expect(['admin', 'constructor', 'toString', '__proto__', 'hasOwnProperty'].map((r) => role('role', { role: r }))).toEqual([
+      'A',
+      'O',
+      'O',
+      'O',
+      'O',
+    ]);
+  });
+
+  it('takes other for such a value in a catalog read back from JSON, as a Worker reads it', () => {
+    const catalog = JSON.parse(JSON.stringify(compiled({ role: '{role, select, admin {A} other {O}}' }))) as CompiledCatalog;
+    expect(tFor('en', catalog)('role', { role: 'constructor' })).toBe('O');
+  });
+
   it('throws MissingParamError for an omitted parameter, one used only in a branch, and an undefined one', () => {
     expect(() => en('greeting')).toThrow(MissingParamError);
     expect(() => en('greeting', {})).toThrow('Message "greeting" (en) needs parameter "name"');
@@ -146,6 +167,12 @@ describe('t.html', () => {
   it('throws UnmappedTagError for a tag with no mapping: there are no default mappings', () => {
     expect(() => en.html('bold', { name: 'A' })).toThrow(UnmappedTagError);
     expect(() => en.html('bold', { name: 'A' }, {})).toThrow('Message "bold" (en) has tag <strong>');
+  });
+
+  it('throws UnmappedTagError for a tag named after an Object.prototype member with no own mapping', () => {
+    const proto = tFor('en', compiled({ c: 'x <constructor>y</constructor>' }));
+    expect(() => proto.html('c', {}, {})).toThrow(UnmappedTagError);
+    expect(proto.html('c', {}, { constructor: (inner) => `[${inner}]` })).toBe('x [y]');
   });
 
   it('passes only the message’s own tags to the formatter', () => {
