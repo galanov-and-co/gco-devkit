@@ -1,0 +1,12 @@
+---
+// The live-count fixture's second `hy` page: its island also formats an undeclared type, so FormatJS formats it.
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import LiveCount from '@/modules/live-count/LiveCountHyFormatJs.svelte';
+import { meta } from './_hy-formatjs.meta.ts';
+---
+
+<BaseLayout title={meta.title} description={meta.description}>
+  <main>
+    <LiveCount client:load start={1234567} />
+  </main>
+</BaseLayout>

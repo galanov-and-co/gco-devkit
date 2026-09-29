@@ -1,9 +1,12 @@
 /**
- * The live-count island (phase-7-cldr-data.md step 4, D13 option B): an island that formats a live count at
- * runtime, copied into a fresh single-locale frontend on an `hy` and a `de` page. The page's language decides
- * its format data at build (PD-44): `hy` is off the browser allowlist for the number set, so its island bundles
- * `hy`'s number data and the `NumberFormat` polyfill; `de` is on it, so its island bundles neither. The island
- * never holds the root-pattern assert. The `hy` page needs its own budget entry, as a React island does.
+ * The live-count island (phase-7-cldr-data.md steps 4 and 5, D13 option B): an island that formats a live count at
+ * runtime, copied into a fresh single-locale frontend on three pages. The page's language decides its format data
+ * at build (PD-44). `hy` is off the browser allowlist for the number set:
+ * - the compiled `hy` page's island formats the declared type only, through step 5's compiled formatter (PD-80):
+ *   no FormatJS module, and the page stays under the 25 KB `/*` script budget;
+ * - the second `hy` page's island also formats an undeclared percent, so its number set formats through FormatJS
+ *   alone (PD-81): `hy`'s number data and the `NumberFormat` polyfill, with its own budget entry.
+ * `de` is on the allowlist, so its island bundles neither. No island holds the root-pattern assert.
  *
  * Its own scaffold, not a shared one: it adds a dependency and pages, and its controls rebuild in place.
  */
@@ -25,14 +28,15 @@ import {
   assertLiveCountGraph,
   installLiveCountIsland,
   latestPageWeightReport,
-  LIVE_COUNT_LANGUAGES,
+  BUDGETED_PAGE,
   LIVE_COUNT_MODULE,
+  LIVE_COUNT_PAGES,
   liveCountIslandGraph,
   liveCountPagePath,
   setLiveCountBudget,
   writeLiveCountFormatData,
   type IslandGraph,
-  type LiveCountLanguage,
+  type LiveCountPage,
 } from '../harness/live-count-island.js';
 
 // It builds and measures; it needs no container or browser, so it asks for the two tools it runs.
@@ -50,15 +54,15 @@ describe('T3 — the live-count island’s format data follows the browser allow
   let root: string;
 
   /** Rebuilds, runs the page-weight gate, and returns its result with each page's island graph. */
-  async function measure(): Promise<{ gate: CommandResult; graphs: Record<LiveCountLanguage, IslandGraph> }> {
+  async function measure(): Promise<{ gate: CommandResult; graphs: Record<LiveCountPage, IslandGraph> }> {
     await rm(path.join(root, 'dist'), { recursive: true, force: true });
     await rm(path.join(root, '.performance'), { recursive: true, force: true });
     await run(root, 'pnpm', ['run', 'build'], 'build');
     const pageWeight = await runCommand('pnpm', ['run', 'performance:page-weight'], { cwd: root, timeout: 5 * 60_000 });
     const report = await latestPageWeightReport(root);
-    const graphs = {} as Record<LiveCountLanguage, IslandGraph>;
-    for (const language of LIVE_COUNT_LANGUAGES) {
-      graphs[language] = await liveCountIslandGraph(root, report, liveCountPagePath(LOCALE, language));
+    const graphs = {} as Record<LiveCountPage, IslandGraph>;
+    for (const page of LIVE_COUNT_PAGES) {
+      graphs[page] = await liveCountIslandGraph(root, report, liveCountPagePath(LOCALE, page));
     }
     return { gate: pageWeight, graphs };
   }
@@ -79,25 +83,35 @@ describe('T3 — the live-count island’s format data follows the browser allow
     if (!gate.skip && scaffold) await cleanupDir(scaffold.scenarioDir);
   });
 
-  it.skipIf(gate.skip)(`hy bundles its number data and NumberFormat, de bundles neither, within budget (${gate.reason})`, async () => {
+  it.skipIf(gate.skip)(`the compiled hy page holds no FormatJS, the FormatJS hy page holds hy's data and NumberFormat, de neither, within budget (${gate.reason})`, async () => {
     const { gate: pageWeight, graphs } = await measure();
-    for (const language of LIVE_COUNT_LANGUAGES) {
-      const { transferSize, pageScriptTransferSize, files } = graphs[language];
-      console.log(`live-count ${language}: island ${transferSize} B, page javascript ${pageScriptTransferSize} B (transfer), files ${files.join(' ')}`);
-      assertLiveCountGraph(graphs[language], language);
+    for (const page of LIVE_COUNT_PAGES) {
+      const { transferSize, pageScriptTransferSize, files } = graphs[page];
+      console.log(`live-count ${page}: island ${transferSize} B, page javascript ${pageScriptTransferSize} B (transfer), files ${files.join(' ')}`);
+      assertLiveCountGraph(graphs[page], page);
     }
     expect(pageWeight.exitCode, pageWeight.output.slice(-3000)).toBe(0);
+    // The compiled page carries no budget entry of its own: it stays under the scaffold's `/*` script budget, 25 KB.
+    const budgets = JSON.parse(await readFile(path.join(root, 'performance-budgets.json'), 'utf-8')) as {
+      path: string;
+      resourceSizes: { resourceType: string; budget: number }[];
+    }[];
+    expect(budgets.map((entry) => entry.path)).not.toContain(liveCountPagePath(LOCALE, 'hy'));
+    const scriptDefault = budgets.find((entry) => entry.path === '/*')?.resourceSizes.find((r) => r.resourceType === 'script')?.budget;
+    expect(scriptDefault).toBe(25);
+    expect(graphs.hy.pageScriptTransferSize).toBeGreaterThan(0);
+    expect(graphs.hy.pageScriptTransferSize).toBeLessThanOrEqual(25 * 1024);
     // Optional evidence: the graphs, module by module, for a run that records its measurements.
     const evidence = process.env['GCO_LIVE_COUNT_EVIDENCE_DIR'];
     if (evidence) await writeFile(path.join(evidence, 'island-graphs.json'), `${JSON.stringify(graphs, null, 2)}\n`, 'utf-8');
   });
 
-  it.skipIf(gate.skip)('control: without its budget entry, the hy page breaches the script budget', async () => {
+  it.skipIf(gate.skip)('control: without its budget entry, the FormatJS hy page breaches the script budget', async () => {
     await setLiveCountBudget(root, LOCALE, false);
     try {
       const { gate: pageWeight } = await measure();
       expect(pageWeight.exitCode).not.toBe(0);
-      expect(pageWeight.output).toMatch(new RegExp(`${liveCountPagePath(LOCALE, 'hy')}[\\s\\S]*script`));
+      expect(pageWeight.output).toMatch(new RegExp(`${liveCountPagePath(LOCALE, BUDGETED_PAGE)}[\\s\\S]*script`));
     } finally {
       await setLiveCountBudget(root, LOCALE, true);
     }

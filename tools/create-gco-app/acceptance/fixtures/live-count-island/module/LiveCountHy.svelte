@@ -1,4 +1,4 @@
-<!-- The live count on the `hy` page: its language's browser format data, then the island. -->
+<!-- The live count on the compiled `hy` page: its language's compiled number formatter, then the island. -->
 <script lang="ts">
   import './format-data/hy.js';
   import LiveCount from './LiveCount.svelte';
