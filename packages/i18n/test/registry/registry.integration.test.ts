@@ -30,6 +30,7 @@ import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine } from '../../src/registry/sets.js';
+import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
 import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
@@ -158,11 +159,6 @@ describe('cldr and plurals', () => {
     for (const code of NO_LOCALE) expect(other).toContain(code);
   });
 });
-
-/** S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"): date, relative time and list. */
-const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
-/** The 15 of them without usable number data there. */
-const TIER1_NUMBER_GAPS = ['az', 'hy', 'is', 'ka', 'kk', 'ky', 'lo', 'mk', 'my', 'ne', 'or', 'pa', 'ps', 'sq', 'uz'];
 
 /**
  * Refused, and awaiting the orchestrator's ruling (results.md "Step 7.8"): plural rules are not a format-data set

@@ -45,3 +45,8 @@ export const HE_LIST = {
 
 /** `haw`'s date on the FormatJS path (it throws at intl-datetimeformat 7.5.2). */
 export const HAW_DATE = '15 Ianuali 2026';
+
+/** S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"): date, relative time and list. */
+export const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
+/** The 15 of them without usable number data there. */
+export const TIER1_NUMBER_GAPS = ['az', 'hy', 'is', 'ka', 'kk', 'ky', 'lo', 'mk', 'my', 'ne', 'or', 'pa', 'ps', 'sq', 'uz'];

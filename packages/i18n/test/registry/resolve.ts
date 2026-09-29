@@ -43,8 +43,12 @@ export const CI_ENGINES = ['node', 'workerd', ...BROWSER_ENGINES] as const satis
  */
 export function appLoads(code: string, set: DataSet, engine: Engine): boolean {
   if (set === 'plural') return hasOtherOnlyPlurals(code);
-  const listed = engine === 'node' || engine === 'workerd' ? formatDataSets(code, engine) : browserFormatDataSets(code);
-  return (listed as readonly DataSet[]).includes(set) && readPayload(set as FormatDataSet, resolveFormatLocale(code, set)).length > 0;
+  return (loadedSets(code, engine) as readonly DataSet[]).includes(set) && readPayload(set as FormatDataSet, resolveFormatLocale(code, set)).length > 0;
+}
+
+/** The sets the app loads FormatJS data for in `engine`: a Worker's or Node's gaps, a browser page's allowlist misses. */
+export function loadedSets(code: string, engine: Engine): readonly FormatDataSet[] {
+  return engine === 'node' || engine === 'workerd' ? formatDataSets(code, engine) : browserFormatDataSets(code);
 }
 
 /**
