@@ -13,26 +13,47 @@ import { formatJsFor } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 
-const cachedDateTimeFormat = memoizeFormatter((locale, options: Intl.DateTimeFormatOptions | undefined) => {
-  const FormatJs = formatJsFor('date', locale) as typeof Intl.DateTimeFormat | undefined;
+/** FormatJS's `DateTimeFormat`: its zone data is a static map, empty until time-zone data is added. */
+type FormatJsDateTimeFormat = typeof Intl.DateTimeFormat & { tzData?: Record<string, unknown> };
+
+/**
+ * On the FormatJS path the zone must be one FormatJS formats: UTC, an offset, or a zone its loaded data holds. For any
+ * other it formats UTC's wall time, labelled as that zone or not at all, or throws a bare `RangeError` (PD-88).
+ */
+const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormatOptions | undefined) => {
+  const locale = resolveFormatLocale(tag as LocaleTag, 'date');
+  const FormatJs = formatJsFor('date', locale) as FormatJsDateTimeFormat | undefined;
   if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, options);
-  const format = new FormatJs(locale, options);
-  // FormatJS formats a zone it holds no data for in UTC, and reports no zone: refuse it rather than print UTC.
-  if (options?.timeZone !== undefined && format.resolvedOptions().timeZone === undefined) {
-    throw new I18nError(
-      `${locale}: its dates format through FormatJS, which holds no data for the time zone "${options.timeZone}"`,
-    );
+  let format: Intl.DateTimeFormat | undefined;
+  try {
+    format = new FormatJs(locale, options);
+  } catch (error) {
+    if (!String(error).includes('timeZone')) throw error;
+  }
+  const zone = format?.resolvedOptions().timeZone ?? '';
+  if (format === undefined || !(zone === 'UTC' || /^[+-]\d/.test(zone) || Object.hasOwn(FormatJs.tzData ?? {}, zone))) {
+    throw new I18nError(`${tag}: its date set formats through FormatJS, which has no data for the time zone "${options?.timeZone}"`);
   }
   return format;
 });
+
+/** The engine's own `Intl.DateTimeFormat` for its default zone; the cache drops it with every formatter. */
+const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
 
 /**
  * The cached `Intl.DateTimeFormat` for this locale and option set, built for
  * the locale format resolution gives the `date` set: the language's own, or its
  * registry `format_locale` where CLDR has no dates for it.
+ *
+ * On the FormatJS path a call without `timeZone` is given the engine's own zone: FormatJS's default is UTC whatever
+ * the engine's is. A zone FormatJS cannot format throws `I18nError` naming the language, the set and the zone.
  */
 export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  return cachedDateTimeFormat(resolveFormatLocale(locale, 'date'), options);
+  const onFormatJs = formatJsFor('date', resolveFormatLocale(locale, 'date')) !== undefined;
+  if (onFormatJs && options?.timeZone === undefined) {
+    return cachedDateTimeFormat(locale, { ...options, timeZone: cachedEngineDefault('').resolvedOptions().timeZone });
+  }
+  return cachedDateTimeFormat(locale, options);
 }
 
 /**

@@ -18,11 +18,26 @@ import { build } from 'esbuild';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { readFormatData, writeFormatData } from '../../src/build/format-data.js';
+import type { WriteFormatDataOptions } from '../../src/build/format-data.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { FORMAT_DATA_SETS } from '../../src/registry/sets.js';
 import type { FormatDataSet } from '../../src/registry/sets.js';
 import type { FormatData } from '../../src/shared/format-data.js';
-import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from './cases.ts';
+import {
+  DATE_OPTIONS,
+  DAY,
+  HAW_DATE,
+  HE_LIST,
+  HELD_ZONE,
+  KMR,
+  LATE,
+  NUMBER,
+  REJECTED_ZONES,
+  RELATIVE_ONE_DAY,
+  RELATIVE_THREE_DAYS,
+  ZONE_OPTIONS,
+  zoneRefusal,
+} from './cases.ts';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ENGINES_DIR = path.join(packageRoot, 'probe-engines', 'node_modules');
@@ -37,18 +52,19 @@ interface Page {
 }
 interface Browser {
   newPage(): Promise<Page>;
+  newContext(options: { timezoneId?: string }): Promise<{ newPage(): Promise<Page> }>;
   close(): Promise<void>;
 }
 
-/** Runs `script` on a fresh page in `target` and returns what it left in `globalThis.out`. */
-async function runPage(target: Target, script: string): Promise<Record<string, unknown>> {
+/** Runs `script` on a fresh page in `target`, in `timezoneId` when given, and returns what it left in `globalThis.out`. */
+async function runPage(target: Target, script: string, timezoneId?: string): Promise<Record<string, unknown>> {
   const playwright = (await import(pathToFileURL(path.join(ENGINES_DIR, 'playwright', 'index.mjs')).href)) as Record<
     Target,
     { launch(): Promise<Browser> }
   >;
   const browser = await playwright[target].launch();
   try {
-    const page = await browser.newPage();
+    const page = timezoneId === undefined ? await browser.newPage() : await (await browser.newContext({ timezoneId })).newPage();
     await page.addScriptTag({ content: script });
     return await page.evaluate(() => (globalThis as unknown as { out: Record<string, unknown> }).out);
   } finally {
@@ -76,8 +92,10 @@ async function pageScript(imports: readonly string[], body: string): Promise<str
 }
 
 /** Each language's page module, as `writeFormatData` writes it for the browser. */
-function pageModules(tags: readonly string[]): string[] {
-  return writeFormatData(tags, 'browser', mkdtempSync(path.join(out, 'page-')));
+function pageModules(tags: readonly string[], options?: WriteFormatDataOptions): string[] {
+  return writeFormatData(tags, 'browser', mkdtempSync(path.join(out, 'page-')), options).filter(
+    (file) => path.basename(file) !== '_tz.js',
+  );
 }
 
 const FORMAT_ALL = `
@@ -209,6 +227,47 @@ globalThis.out = out;
       expect(page['kmr']).toEqual(KMR);
       expect(page['he']).toEqual([HE_LIST.formatJs.latin2, HE_LIST.formatJs.latin3, HE_LIST.hebrew.three, HE_LIST.native.latin2]);
       expect(page['haw']).toBe(HAW_DATE);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
+
+/** hy's page, its date set formatting through FormatJS, in each case PD-88 names; each a string or `threw: <message>`. */
+const ZONES_PAGE = `
+import { formatDate, toLocaleTag } from '@galanov-and-co/i18n';
+const at = (timeZone) => { try { return formatDate(${LATE}, toLocaleTag('hy'),
+  timeZone === undefined ? ${JSON.stringify(ZONE_OPTIONS)} : { ...${JSON.stringify(ZONE_OPTIONS)}, timeZone });
+} catch (error) { return 'threw: ' + error.name + ': ' + error.message; } };
+globalThis.out = { engineZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, none: at(), utc: at('UTC'),
+  offset: at(${JSON.stringify(HELD_ZONE.offset)}), held: at(${JSON.stringify(HELD_ZONE.zone)}),
+  rejected: ${JSON.stringify(REJECTED_ZONES)}.map((zone) => at(zone)) };
+`;
+
+describe('PD-88: time zones on the FormatJS date path in Chromium, the page in Asia/Yerevan', () => {
+  it(
+    'with timeZones: formats Asia/Yerevan and the page’s own zone as +04:00, and refuses the zones FormatJS cannot format',
+    async () => {
+      const script = await pageScript(pageModules(['hy'], { sets: ['date'], timeZones: true }), ZONES_PAGE);
+      const page = await runPage('chromium', script, HELD_ZONE.zone);
+      expect(page['engineZone']).toBe(HELD_ZONE.zone);
+      expect(page['offset']).not.toMatch(/^threw/);
+      expect(page['offset']).not.toBe(page['utc']);
+      expect(page['held']).toBe(page['offset']);
+      expect(page['none']).toBe(page['offset']);
+      expect(page['rejected']).toEqual(REJECTED_ZONES.map((zone) => `threw: I18nError: ${zoneRefusal('hy', zone)}`));
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+
+  it(
+    'without it: formats UTC and an offset, and refuses Asia/Yerevan and the page’s own zone rather than print UTC',
+    async () => {
+      const script = await pageScript(pageModules(['hy'], { sets: ['date'] }), ZONES_PAGE);
+      const page = await runPage('chromium', script, HELD_ZONE.zone);
+      expect(page['utc']).not.toMatch(/^threw/);
+      expect(page['offset']).not.toMatch(/^threw/);
+      expect(page['held']).toBe(`threw: I18nError: ${zoneRefusal('hy', HELD_ZONE.zone)}`);
+      expect(page['none']).toBe(`threw: I18nError: ${zoneRefusal('hy', HELD_ZONE.zone)}`);
     },
     ENGINE_TIMEOUT_MS,
   );

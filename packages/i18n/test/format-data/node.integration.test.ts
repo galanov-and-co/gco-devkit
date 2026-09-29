@@ -6,20 +6,21 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { pluralRuleFor, resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { I18nError } from '../../src/shared/errors.js';
+import { clearFormatterCaches } from '../../src/shared/format/cache.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getListFormat } from '../../src/shared/format/list.js';
 import { getNumberFormat } from '../../src/shared/format/number.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { DATE_OPTIONS, DAY, NUMBER } from './cases.ts';
+import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, REJECTED_ZONES, ZONE_OPTIONS, zoneRefusal } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const tag = toLocaleTag;
@@ -81,14 +82,33 @@ describe('ceb’s message plurals are unchanged by its relative-time data', () =
   });
 });
 
-describe('the FormatJS date path refuses a time zone it holds no data for', () => {
-  it('throws naming the zone, and formats UTC (control)', async () => {
-    await loadFormatData('ts');
-    expect(formatDate(DAY, tag('ts'), DATE_OPTIONS)).toBe('2026 Sunguti 15');
-    expect(() => formatDate(DAY, tag('ts'), { dateStyle: 'long', timeZone: 'Europe/Berlin' })).toThrow(I18nError);
-    expect(() => formatDate(DAY, tag('ts'), { dateStyle: 'long', timeZone: 'Europe/Berlin' })).toThrow(
-      'ts: its dates format through FormatJS, which holds no data for the time zone "Europe/Berlin"',
-    );
+describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date Node lacks)', () => {
+  const at = (timeZone?: string) => formatDate(LATE, tag('ts'), timeZone === undefined ? ZONE_OPTIONS : { ...ZONE_OPTIONS, timeZone });
+  beforeAll(() => loadFormatData('ts'));
+
+  it('formats a named zone the time-zone data holds as its offset: Asia/Yerevan, a day after UTC', () => {
+    expect(getDateTimeFormat(tag('ts'), { timeZone: HELD_ZONE.zone })).toBeInstanceOf(DateTimeFormat);
+    expect(at(HELD_ZONE.zone)).toBe(at(HELD_ZONE.offset));
+    expect(at(HELD_ZONE.zone)).not.toBe(at('UTC'));
+  });
+
+  it.each(REJECTED_ZONES)('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', (zone) => {
+    expect(() => at(zone)).toThrow(I18nError);
+    expect(() => at(zone)).toThrow(zoneRefusal('ts', zone));
+  });
+
+  it('formats a date given no zone in the engine’s zone, not UTC: TZ=Asia/Yerevan', () => {
+    const before = process.env['TZ'];
+    process.env['TZ'] = HELD_ZONE.zone;
+    clearFormatterCaches();
+    try {
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(HELD_ZONE.zone);
+      expect(at()).toBe(at(HELD_ZONE.offset));
+    } finally {
+      if (before === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = before;
+      clearFormatterCaches();
+    }
   });
 });
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { browserFormatDataSets, writeFormatData } from '../../src/build/format-data.js';
+import { browserFormatDataSets, readTimeZoneData, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { BROWSER_ALLOWLIST, LANGUAGES } from '../../src/registry/languages.js';
 import type { FormatData } from '../../src/shared/format-data.js';
@@ -29,10 +29,19 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 122', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 122, and the time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
-    expect(readdirSync(dir).sort()).toEqual(expected.sort());
-    expect(written).toHaveLength(122);
+    expect(readdirSync(dir).sort()).toEqual(['_tz.json', ...expected].sort());
+    expect(written).toHaveLength(123);
+  });
+
+  it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {
+    expect(readFileSync(path.join(dir, '_tz.json'), 'utf8')).toBe(JSON.stringify(readTimeZoneData()));
+    expect(Object.keys(JSON.parse(readFileSync(path.join(dir, '_tz.json'), 'utf8')) as object)).toEqual(['abbrvs', 'offsets', 'zones']);
+    // ny loads its relative time and list in workerd, and no date set: no time-zone data.
+    expect(formatDataSets('ny', 'workerd')).toEqual(['relativeTime', 'list']);
+    const noDate = path.join(root, 'workerd-ny');
+    expect(writeFormatData(['ny'], 'workerd', noDate).map((file) => path.basename(file))).toEqual(['ny.json']);
   });
 
   it('holds exactly the listed sets, each non-empty', () => {
@@ -82,5 +91,23 @@ describe('writeFormatData for a browser page', () => {
     expect(browserFormatDataSets('en')).toEqual([]);
     expect(browserFormatDataSets('en-XA')).toEqual([]);
     expect(browserFormatDataSets('ar-XB')).toEqual([]);
+  });
+
+  it('bundles FormatJS’s time-zone data with a date module only when asked: timeZones (PD-88)', () => {
+    const optedOut = path.join(root, 'browser-no-tz');
+    const [plain] = writeFormatData(['hy'], 'browser', optedOut, { sets: ['date'] });
+    expect(readdirSync(optedOut)).toEqual(['hy.js']);
+    expect(readFileSync(plain ?? '', 'utf8')).not.toContain('_tz.js');
+
+    const optedIn = path.join(root, 'browser-tz');
+    const written = writeFormatData(['hy', 'de'], 'browser', optedIn, { sets: ['date'], timeZones: true });
+    expect(written.map((file) => path.basename(file))).toEqual(['hy.js', 'de.js', '_tz.js']);
+    expect(readFileSync(path.join(optedIn, 'hy.js'), 'utf8')).toContain(`import './_tz.js';`);
+    expect(readFileSync(path.join(optedIn, 'de.js'), 'utf8')).not.toContain('_tz.js');
+    expect(readFileSync(path.join(optedIn, '_tz.js'), 'utf8')).toContain(`DateTimeFormat.__addTZData(${JSON.stringify(readTimeZoneData())});`);
+
+    // A page bundling no date set gets no time-zone data, whatever it asks.
+    const numberOnly = path.join(root, 'browser-tz-number');
+    expect(writeFormatData(['hy'], 'browser', numberOnly, { sets: ['number'], timeZones: true }).map((f) => path.basename(f))).toEqual(['hy.js']);
   });
 });

@@ -9,7 +9,8 @@
  * insert of a file already held replaces it, so its bytes count once.
  *
  * Format data (D13, option B) is pinned: counted from its first read and never evicted, since FormatJS keeps
- * registered data for the isolate's life, so evicting the file would free no heap.
+ * registered data for the isolate's life, so evicting the file would free no heap. So is FormatJS's time-zone data,
+ * read once, for the first zone other than UTC or an offset on a date set that formats through FormatJS (PD-88).
  * Every file a call reads is checked against `maxBytes` before any is registered, so a refusal changes nothing.
  */
 import { formatDataSets } from '../registry/format-data-sets.js';
@@ -23,7 +24,7 @@ import type { LocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
 import { createT } from '../shared/t.js';
 import type { CompiledCatalog, T } from '../shared/t.js';
-import { formatDataPath, registerWorkerFormatData } from './format-data-for.js';
+import { TIME_ZONE_DATA_PATH, formatDataPath, registerWorkerFormatData, registerWorkerTimeZoneData } from './format-data-for.js';
 
 export interface AssetsEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -40,7 +41,10 @@ export interface CatalogForOptions {
   timeZone?: string;
 }
 
-/** 44 MiB: every catalog and all format data of the 216 × 1,000 stress corpus, with about 12% to spare. */
+/**
+ * 44 MiB: every catalog and all format data of the 216 × 1,000 stress corpus (40,585,851 B), plus FormatJS's time-zone
+ * data (812,781 B, decisions.md PD-88), with about 10% to spare.
+ */
 export const DEFAULT_MAX_BYTES = 46_137_344;
 const ORIGIN = 'https://assets.local';
 
@@ -136,6 +140,10 @@ async function readToPin(env: AssetsEnv, path: string, locale: LocaleTag, regist
   return { path, bytes, register: () => register(value) };
 }
 
+/** Whether formatting in `timeZone` needs FormatJS's time-zone data: any zone but UTC and an offset. */
+const needsTimeZoneData = (timeZone: string | undefined): boolean =>
+  timeZone !== undefined && timeZone !== 'UTC' && !/^[+-]\d{2}(?::?\d{2})?$/.test(timeZone);
+
 /** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
 export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions): Promise<T> {
   assertMode(options.mode);
@@ -166,6 +174,10 @@ export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: Cat
   } else {
     catalogs.delete(path);
     catalogs.set(path, held);
+  }
+  // A zone other than UTC, on a date set this language formats through FormatJS (decisions.md PD-88).
+  if (sets.includes('date') && needsTimeZoneData(options.timeZone) && !pinned.has(TIME_ZONE_DATA_PATH)) {
+    reads.push(readToPin(env, TIME_ZONE_DATA_PATH, tag, registerWorkerTimeZoneData));
   }
   const [read, ...pins] = await Promise.all([catalogRead, ...reads]);
   const fresh = read === undefined ? undefined : { path, held: { catalog: read.value, bytes: read.bytes } };

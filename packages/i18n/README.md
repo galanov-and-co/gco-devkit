@@ -170,8 +170,10 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   checked before any is registered or evicts anything.
 - Two concurrent misses on one language each read the file; its bytes are counted once.
 - A language's format data (see "Format data a runtime lacks") is pinned. It counts under `maxBytes` from its first
-  read and is never evicted, since FormatJS keeps registered data for the isolate's life. `CatalogTooLargeError`'s
-  `pinnedBytes` is what the pinned files hold.
+  read and is never evicted, since FormatJS keeps registered data for the isolate's life. So is FormatJS's time-zone
+  data (812,781 B), read once, the first time `timeZone` is a zone other than UTC or an offset for a language whose
+  dates format through FormatJS (see "Time zones on the FormatJS date path"). `CatalogTooLargeError`'s `pinnedBytes`
+  is what the pinned files hold.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
 translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against
@@ -256,6 +258,26 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
   Node's own data. `writeFormatData`'s browser module registers wherever it is imported.
 - **SSR.** In a server-rendered Astro build on Cloudflare, pages render in workerd, where nothing yet loads
   format data for props or islands.
+
+### Time zones on the FormatJS date path
+
+FormatJS formats a zone only with its time-zone data, and its default zone is UTC whatever the engine's is. So a
+date set that formats through FormatJS never guesses (decisions.md PD-88):
+
+- A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
+- A zone it cannot format throws `I18nError` naming the language, the `date` set and the zone, never FormatJS's bare
+  `RangeError` and never UTC's wall time under another zone's name. UTC and offsets (`+04:00`) always format.
+- Its time-zone data is FormatJS's golden set (`add-golden-tz`: 812,781 B of JSON, 125,874 B gzip), 246 zones. A zone
+  it lacks, such as `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data.
+
+Each runtime gets the data one way:
+
+| Runtime | Time-zone data |
+|---|---|
+| Worker | `writeFormatData(tags, 'workerd', …)` also writes `_tz.json` when a language's date set is written. `catalogFor` reads it once per isolate, the first time `timeZone` needs it, and pins it inside `maxBytes`. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
+| Node, at build | `loadFormatData` adds it with the first date set it loads. |
+| Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats UTC and offsets, and refuses a named zone and a visitor's own non-UTC zone. Formatted props need neither. |
+| React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 
 ## The capability probe
 

@@ -8,7 +8,7 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { LANGUAGES } from '../../src/registry/languages.js';
-import { CatalogNotFoundError, CatalogTooLargeError } from '../../src/shared/errors.js';
+import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { formatDate } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
@@ -16,7 +16,8 @@ import { toLocaleTag } from '../../src/shared/locale.js';
 import { pluralRuleFor } from '../../src/registry/format-locale.js';
 import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
-import { DATE_OPTIONS, DAY, RELATIVE_THREE_DAYS } from '../format-data/cases.ts';
+import { TIME_ZONE_DATA_PATH } from '../../src/workers/format-data-for.js';
+import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, REJECTED_ZONES, RELATIVE_THREE_DAYS, ZONE_OPTIONS, zoneRefusal } from '../format-data/cases.ts';
 import type { WorkerAssets } from './assets.ts';
 
 declare module 'vitest' {
@@ -168,5 +169,54 @@ describe('pinned format data under maxBytes', () => {
     await load('hy', { mode: 'production' });
     expect(intlReads()).toEqual(['/_i18n/intl/hy.json', '/_i18n/intl/hy.json']);
     expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
+  });
+});
+
+describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)', () => {
+  const at = (timeZone?: string) => formatDate(LATE, tag('hy'), timeZone === undefined ? ZONE_OPTIONS : { ...ZONE_OPTIONS, timeZone });
+
+  it('reads the time-zone data once, for the first zone that needs it, pins it, and formats Asia/Yerevan as +04:00', async () => {
+    const [hyCatalog, hyData, zoneData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json'), bytes(TIME_ZONE_DATA_PATH)]);
+    await load('hy', { mode: 'production' });
+    await load('hy', { mode: 'production', timeZone: 'UTC' });
+    await load('hy', { mode: 'production', timeZone: HELD_ZONE.offset });
+    expect(intlReads()).toEqual(['/_i18n/intl/hy.json']);
+    await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone });
+    await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone });
+    expect(intlReads()).toEqual(['/_i18n/intl/hy.json', TIME_ZONE_DATA_PATH]);
+    expect(heldCatalogBytes()).toBe(hyCatalog + hyData + zoneData);
+    expect(at(HELD_ZONE.zone)).toBe(at(HELD_ZONE.offset));
+    expect(at(HELD_ZONE.zone)).not.toBe(at('UTC'));
+  });
+
+  it('reads no time-zone data for a language whose date is the engine’s own: de', async () => {
+    await load('de', { mode: 'production', timeZone: HELD_ZONE.zone });
+    expect(intlReads()).toEqual([]);
+  });
+
+  it.each(REJECTED_ZONES)('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', async (zone) => {
+    await load('hy', { mode: 'production', timeZone: zone });
+    expect(() => at(zone)).toThrow(I18nError);
+    expect(() => at(zone)).toThrow(zoneRefusal('hy', zone));
+  });
+
+  it('formats a date given no zone in workerd’s own zone, UTC', async () => {
+    await load('hy', { mode: 'production' });
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('UTC');
+    expect(at()).toBe(at('UTC'));
+    expect(at()).not.toBe(at(HELD_ZONE.offset));
+  });
+
+  it('pins the time-zone data inside maxBytes: a bound below it throws CatalogTooLargeError naming it, and changes nothing', async () => {
+    const [hyData, zoneData] = await Promise.all([bytes('/_i18n/intl/hy.json'), bytes(TIME_ZONE_DATA_PATH)]);
+    await load('hy', { mode: 'production' });
+    const held = heldCatalogBytes();
+    // Below the two pinned files: evicting hy's catalog would not make room.
+    const maxBytes = hyData + zoneData - 1;
+    const refused = await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone, maxBytes }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogTooLargeError);
+    expect(refused).toMatchObject({ path: TIME_ZONE_DATA_PATH, bytes: zoneData, pinnedBytes: hyData, maxBytes });
+    expect(heldCatalogBytes()).toBe(held);
+    console.info(`add-golden-tz as ${TIME_ZONE_DATA_PATH}: ${zoneData} B`);
   });
 });

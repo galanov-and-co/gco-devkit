@@ -23,6 +23,12 @@ export type FormatJsClasses = Partial<Record<FormatDataSet, FormatJsClass>>;
 
 const registered = new Map<string, FormatJsClass>();
 
+/**
+ * The file name, without extension, `./build` writes FormatJS's time-zone data under beside the format data
+ * (decisions.md PD-88). No language tag starts with `_`.
+ */
+export const TIME_ZONE_DATA_FILE = '_tz';
+
 /** The FormatJS class registered for `set` at `locale` (a resolved format locale), or `undefined`: the engine's own. */
 export function formatJsFor(set: FormatDataSet, locale: string): FormatJsClass | undefined {
   return registered.get(`${set} ${locale}`);

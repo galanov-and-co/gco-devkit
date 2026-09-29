@@ -50,3 +50,20 @@ export const HAW_DATE = '15 Ianuali 2026';
 export const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
 /** The 15 of them without usable number data there. */
 export const TIER1_NUMBER_GAPS = ['az', 'hy', 'is', 'ka', 'kk', 'ky', 'lo', 'mk', 'my', 'ne', 'or', 'pa', 'ps', 'sq', 'uz'];
+
+/**
+ * Time zones on the FormatJS date path (decisions.md PD-88). 22:00 UTC on 15 January 2026 is already 16 January in
+ * `Asia/Yerevan`, which FormatJS's time-zone data holds, at +04:00 all year: an offset FormatJS formats without data,
+ * so the named zone's render is checked against its offset's.
+ */
+export const LATE = Date.UTC(2026, 0, 15, 22);
+export const ZONE_OPTIONS = { dateStyle: 'long', timeStyle: 'short' } as const;
+export const HELD_ZONE = { zone: 'Asia/Yerevan', offset: '+04:00' } as const;
+/**
+ * Zones FormatJS cannot format, even with its time-zone data: `Etc/GMT-4` fails its constructor's name check, and
+ * `Europe/Kiev` resolves to `Europe/Kyiv`, which the data lacks, so FormatJS would print UTC's wall time labelled GMT.
+ */
+export const REJECTED_ZONES = ['Etc/GMT-4', 'Europe/Kiev'] as const;
+/** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
+export const zoneRefusal = (code: string, zone: string): string =>
+  `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
