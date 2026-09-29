@@ -24,5 +24,6 @@ describe('the correctness suite in workerd', () => {
     expect(tier1Misses(results)).toEqual([]);
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
-  });
+    // Every case in one test: 3.9 s alone on a laptop, past the 5 s default under a concurrent build.
+  }, 60_000);
 });
