@@ -23,6 +23,10 @@ port = 8787
 directory = "./public"
 binding = "ASSETS"
 
+# The mode `catalogFor` reads with; each environment below sets its own (wrangler does not inherit vars).
+[vars]
+I18N_MODE = "development"
+
 [observability]
 enabled = true
 
@@ -44,7 +48,7 @@ preview_urls = false
 routes = [
     { pattern = "staging.<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
-vars = {}
+vars = { I18N_MODE = "staging" }
 
 [env.staging.observability]
 enabled = true
@@ -72,7 +76,7 @@ preview_urls = false
 routes = [
     { pattern = "<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
-vars = {}
+vars = { I18N_MODE = "production" }
 
 [env.production.observability]
 enabled = true

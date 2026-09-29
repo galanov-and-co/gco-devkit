@@ -16,6 +16,7 @@ describe('greeting integration', () => {
   it('renders the greeting through the message runtime, the name isolated', async () => {
     const res = await app.request('/edge/<%= it.componentName %>/greeting?name=Ada', undefined, {
       ASSETS: env.ASSETS,
+      I18N_MODE: 'production',
 <% for (const d of dbs) { -%>
       DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
 <% } -%>

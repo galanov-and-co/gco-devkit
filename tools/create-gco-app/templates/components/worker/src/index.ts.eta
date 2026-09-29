@@ -34,9 +34,10 @@ export function createApp(): Hono<AppBindings> {
   });
 
   // A message rendered through the message runtime: `catalogFor` reads the compiled catalog
-  // `public/_i18n/en.json` through the ASSETS binding and returns this request's `t`.
+  // `public/_i18n/en.json` through the ASSETS binding and returns this request's `t`, in the
+  // environment's mode (wrangler.toml `I18N_MODE`).
   app.get('/greeting', async (c) => {
-    const t = await catalogFor(c.env, toLocaleTag('en'), { mode: 'production' });
+    const t = await catalogFor(c.env, toLocaleTag('en'), { mode: c.env.I18N_MODE });
     return c.text(t('greeting', { name: c.req.query('name') ?? 'there' }));
   });
 

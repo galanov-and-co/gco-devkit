@@ -14,9 +14,10 @@ function createMockDbBinding(): D1Database {
 describe('health integration', () => {
   it('serves /edge/<%= it.componentName %>/health end-to-end with validation middleware enabled', async () => {
 <% if (dbs.length === 0) { -%>
-    const res = await app.request('/edge/<%= it.componentName %>/health', undefined, {});
+    const res = await app.request('/edge/<%= it.componentName %>/health', undefined, { I18N_MODE: 'production' });
 <% } else { -%>
     const res = await app.request('/edge/<%= it.componentName %>/health', undefined, {
+      I18N_MODE: 'production',
 <% for (const d of dbs) { -%>
       DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
 <% } -%>
