@@ -82,9 +82,12 @@ describe('t', () => {
     expect(() => en('no.such.key')).toThrow('No message "no.such.key" in the en catalog');
   });
 
-  it('throws MissingMessageError for a key only Object.prototype has: toString, constructor', () => {
+  it('throws MissingMessageError for a key only Object.prototype has, in a catalog read back from JSON', () => {
+    const plain = tFor('en', JSON.parse(JSON.stringify(EN)) as CompiledCatalog);
+    expect(Object.getPrototypeOf(JSON.parse(JSON.stringify(EN)))).toBe(Object.prototype);
+    expect(() => plain('toString')).toThrow(MissingMessageError);
+    expect(() => plain('constructor')).toThrow('No message "constructor" in the en catalog');
     expect(() => en('toString')).toThrow(MissingMessageError);
-    expect(() => en('constructor')).toThrow('No message "constructor" in the en catalog');
   });
 
   it('takes other for a select value that names an Object.prototype member', () => {
