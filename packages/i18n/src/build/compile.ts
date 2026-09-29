@@ -66,7 +66,10 @@ function resolveStyles(n: Node): Node {
 }
 
 /** One message compiled, or the problems that stop it. */
-function compileMessage(source: string, locale: string): { message?: CompiledMessage; problems: string[] } {
+function compileMessage(
+  source: string,
+  locale: string,
+): { message?: CompiledMessage; shape?: MessageShape; problems: string[] } {
   let message: CompiledMessage;
   try {
     const compiled = compileIcu(source);
@@ -75,37 +78,55 @@ function compileMessage(source: string, locale: string): { message?: CompiledMes
     return { problems: [`does not compile: ${(error as Error).message}`] };
   }
   const shape = shapeOf(message);
-  const problems = [...shapeProblems(shape), ...pluralProblems(shape, locale)];
-  return problems.length > 0 ? { problems } : { message, problems };
+  const problems = shapeProblems(shape);
+  problems.push(...pluralProblems(shape, locale));
+  return problems.length > 0 ? { problems } : { message, shape, problems };
 }
 
 const messageOf = (value: TranslationCatalog[string]): string => (typeof value === 'string' ? value : value.message);
 
-function compileEntries(catalog: TranslationCatalog, locale: string, english?: CompiledSource) {
+/** English's shapes as a Map, built once per compiled source: one lookup per key, and own keys only. */
+const ENGLISH = new WeakMap<object, ReadonlyMap<string, MessageShape>>();
+
+function englishOf(source: CompiledSource): ReadonlyMap<string, MessageShape> {
+  let english = ENGLISH.get(source.shapes);
+  if (english === undefined) {
+    english = new Map(Object.entries(source.shapes));
+    ENGLISH.set(source.shapes, english);
+  }
+  return english;
+}
+
+/** Each key compiled and checked; against English when given, else collecting English's shapes. */
+function compileEntries(catalog: TranslationCatalog, locale: string, english?: ReadonlyMap<string, MessageShape>) {
   const compiled: Record<string, CompiledMessage> = {};
+  const shapes: Record<string, MessageShape> = {};
   const problems: CompileProblem[] = [];
+  let inEnglish = 0;
   for (const [key, value] of Object.entries(catalog)) {
-    const expected = english?.shapes[key];
+    const expected = english?.get(key);
     if (english !== undefined && expected === undefined) {
       problems.push({ key, problem: 'is not in English' });
       continue;
     }
+    inEnglish += 1;
     const result = compileMessage(messageOf(value), locale);
-    const found = [...result.problems];
-    if (result.message !== undefined && expected !== undefined) {
-      found.push(...translationProblems(shapeOf(result.message), expected));
+    const found = result.problems;
+    if (result.shape !== undefined && expected !== undefined) {
+      found.push(...translationProblems(result.shape, expected));
     }
     for (const problem of found) problems.push({ key, problem });
-    if (found.length === 0 && result.message !== undefined) compiled[key] = result.message;
+    if (found.length === 0 && result.message !== undefined && result.shape !== undefined) {
+      compiled[key] = result.message;
+      if (english === undefined) shapes[key] = result.shape;
+    }
   }
-  return { compiled, problems };
+  return { compiled, shapes, problems, inEnglish };
 }
 
 /** Compiles English; its shapes are the reference every translation is checked against. */
 export function compileSource(en: SourceCatalog): CompiledSource {
-  const { compiled, problems } = compileEntries(en, 'en');
-  const shapes: Record<string, MessageShape> = {};
-  for (const [key, message] of Object.entries(compiled)) shapes[key] = shapeOf(message);
+  const { compiled, problems, shapes } = compileEntries(en, 'en');
   return { catalog: compiled, problems, shapes };
 }
 
@@ -117,9 +138,13 @@ export function compileTranslation(
   catalog: TranslationCatalog,
   options: { readonly locale: string; readonly source: CompiledSource },
 ): CompiledLanguage {
-  const { compiled, problems } = compileEntries(catalog, options.locale, options.source);
-  for (const key of Object.keys(options.source.shapes)) {
-    if (!Object.hasOwn(catalog, key)) problems.push({ key, problem: 'has no translation' });
+  const english = englishOf(options.source);
+  const { compiled, problems, inEnglish } = compileEntries(catalog, options.locale, english);
+  // Every English key was met in the catalog exactly when the count of catalog keys in English equals English's.
+  if (inEnglish < english.size) {
+    for (const key of english.keys()) {
+      if (!Object.hasOwn(catalog, key)) problems.push({ key, problem: 'has no translation' });
+    }
   }
   return { catalog: compiled, problems };
 }

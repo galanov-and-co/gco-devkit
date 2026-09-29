@@ -26,27 +26,32 @@ export function shapeProblems(shape: MessageShape): string[] {
   const problems: string[] = [];
   for (const [name, kinds] of shape.args) {
     if (shape.tags.has(name)) problems.push(`argument {${name}} and tag <${name}> share a name; rename one`);
-    if (argumentTypes(kinds).length === 0) {
+    // One kind always has a type; only a name used as two or more kinds can have none.
+    if (kinds.size > 1 && argumentTypes(kinds).length === 0) {
       problems.push(`argument {${name}} is used as ${[...kinds].join(' and ')}, which no value satisfies`);
     }
   }
   return problems;
 }
 
-const sameSet = <V>(a: ReadonlySet<V>, b: ReadonlySet<V>): boolean => a.size === b.size && [...a].every((v) => b.has(v));
+function sameSet<V>(a: ReadonlySet<V>, b: ReadonlySet<V>): boolean {
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
 
 /** Problems with a translation's shape against English's: the same arguments of the same kinds, the same tags. */
 export function translationProblems(shape: MessageShape, english: MessageShape): string[] {
   const problems: string[] = [];
-  const names = new Set([...shape.args.keys(), ...english.args.keys()]);
-  for (const name of names) {
-    const kinds = shape.args.get(name);
+  for (const [name, kinds] of shape.args) {
     const expected = english.args.get(name);
-    if (kinds === undefined) problems.push(`argument {${name}} of English is missing`);
-    else if (expected === undefined) problems.push(`argument {${name}} is not in English`);
+    if (expected === undefined) problems.push(`argument {${name}} is not in English`);
     else if (!sameSet(kinds, expected)) {
       problems.push(`argument {${name}} is ${[...kinds].join(', ')}; English has ${[...expected].join(', ')}`);
     }
+  }
+  for (const name of english.args.keys()) {
+    if (!shape.args.has(name)) problems.push(`argument {${name}} of English is missing`);
   }
   if (!sameSet(shape.tags, english.tags)) {
     problems.push(`tags <${[...shape.tags].join('>, <')}> differ from English's <${[...english.tags].join('>, <')}>`);
@@ -60,10 +65,19 @@ export function translationProblems(shape: MessageShape, english: MessageShape):
  * language, which leaves the check to the engines.
  */
 function pluralCategories(locale: string, type: Intl.PluralRuleType): readonly string[] | undefined {
-  if (hasOtherOnlyPlurals(locale)) return ['other'];
-  if (Intl.PluralRules.supportedLocalesOf([locale]).length === 0) return undefined;
-  return new Intl.PluralRules(locale, { type }).resolvedOptions().pluralCategories;
+  const key = `${locale}\u0000${type}`;
+  if (CATEGORIES.has(key)) return CATEGORIES.get(key);
+  let categories: readonly string[] | undefined;
+  if (hasOtherOnlyPlurals(locale)) categories = ['other'];
+  else if (Intl.PluralRules.supportedLocalesOf([locale]).length > 0) {
+    categories = new Intl.PluralRules(locale, { type }).resolvedOptions().pluralCategories;
+  }
+  CATEGORIES.set(key, categories);
+  return categories;
 }
+
+/** Each locale's categories per rule type, built once: a catalog asks for them once per plural message. */
+const CATEGORIES = new Map<string, readonly string[] | undefined>();
 
 /**
  * Problems with each plural's and selectordinal's variants: a category the language never selects, and, for a
@@ -71,6 +85,7 @@ function pluralCategories(locale: string, type: Intl.PluralRuleType): readonly s
  */
 export function pluralProblems(shape: MessageShape, locale: string): string[] {
   const problems: string[] = [];
+  if (shape.branches.every((branch) => branch.kind === 'select')) return problems;
   const otherOnly = hasOtherOnlyPlurals(locale);
   for (const branch of shape.branches) {
     if (branch.kind === 'select') continue;

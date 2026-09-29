@@ -149,6 +149,17 @@ describe('compileTranslation', () => {
     ]);
   });
 
+  it('finds a missing key beside an extra one, and reads English’s keys as its own, not Object’s', () => {
+    const swapped = compileTranslation(
+      { title: 'x', greeting: 'Salut {name}', items: '{count, plural, one {#} other {#}}', toString: 'y' },
+      { locale: 'fr', source: EN },
+    );
+    expect(swapped.problems.map((p) => `${p.key} ${p.problem}`)).toEqual([
+      'toString is not in English',
+      'terms has no translation',
+    ]);
+  });
+
   it('refuses an argument used under another kind than English’s', () => {
     const bad = compileTranslation(
       { title: 'x', greeting: '{name, number}', items: '{count, plural, other {#}}', terms: '<terms>x</terms>' },
