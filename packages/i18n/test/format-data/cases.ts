@@ -60,8 +60,9 @@ export const LATE = Date.UTC(2026, 0, 15, 22);
 export const ZONE_OPTIONS = { dateStyle: 'long', timeStyle: 'short' } as const;
 export const HELD_ZONE = { zone: 'Asia/Yerevan', offset: '+04:00' } as const;
 /**
- * Zones FormatJS cannot format, even with its time-zone data: `Etc/GMT-4` fails its constructor's name check, and
- * `Europe/Kiev` resolves to `Europe/Kyiv`, which the data lacks, so FormatJS would print UTC's wall time labelled GMT.
+ * Zones FormatJS cannot format with its golden time-zone data, which Workers and browsers load: `Etc/GMT-4` fails its
+ * constructor's name check, and `Europe/Kiev` resolves to `Europe/Kyiv`, which golden lacks, so FormatJS would print
+ * UTC's wall time labelled GMT. Node loads all-tz, which formats both.
  */
 export const REJECTED_ZONES = ['Etc/GMT-4', 'Europe/Kiev'] as const;
 /** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */

@@ -8,7 +8,7 @@ import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { loadFormatData } from '../../src/build/format-data.js';
+import { loadFormatData, readTimeZoneData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { pluralRuleFor, resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
@@ -20,7 +20,7 @@ import { getNumberFormat } from '../../src/shared/format/number.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, REJECTED_ZONES, UTC_NAMES, ZONE_OPTIONS, zoneRefusal } from './cases.ts';
+import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, UTC_NAMES, ZONE_OPTIONS, zoneRefusal } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const tag = toLocaleTag;
@@ -92,7 +92,8 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
     expect(at(HELD_ZONE.zone)).not.toBe(at('UTC'));
   });
 
-  it.each(REJECTED_ZONES)('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', (zone) => {
+  // Africa/Abidjan resolves to no zone in FormatJS, even with all-tz.
+  it.each(['Africa/Abidjan', 'Mars/Olympus'])('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', (zone) => {
     expect(() => at(zone)).toThrow(I18nError);
     expect(() => at(zone)).toThrow(zoneRefusal('ts', zone));
   });
@@ -101,20 +102,34 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
     expect(at(zone)).toBe(at('UTC'));
   });
 
+  it('formats Europe/Kyiv, which golden lacks, from all-tz: +02:00 in January, explicitly and as the engine’s zone', () => {
+    const holds = (set: 'golden' | 'all') => (readTimeZoneData(set) as { zones: string[] }).zones.some((z) => z.startsWith('Europe/Kyiv|'));
+    expect([holds('golden'), holds('all')]).toEqual([false, true]);
+    expect(at('Europe/Kyiv')).toBe(at('+02:00'));
+    withTz('Europe/Kyiv', () => expect(at()).toBe(at('+02:00')));
+  });
+
   it('formats a date given no zone in the engine’s zone, not UTC: TZ=Asia/Yerevan', () => {
-    const before = process.env['TZ'];
-    process.env['TZ'] = HELD_ZONE.zone;
-    clearFormatterCaches();
-    try {
+    withTz(HELD_ZONE.zone, () => {
       expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(HELD_ZONE.zone);
       expect(at()).toBe(at(HELD_ZONE.offset));
-    } finally {
-      if (before === undefined) delete process.env['TZ'];
-      else process.env['TZ'] = before;
-      clearFormatterCaches();
-    }
+    });
   });
 });
+
+/** Runs `body` with the process in `zone`, the formatter caches cleared on the way in and out. */
+function withTz(zone: string, body: () => void): void {
+  const before = process.env['TZ'];
+  process.env['TZ'] = zone;
+  clearFormatterCaches();
+  try {
+    body();
+  } finally {
+    if (before === undefined) delete process.env['TZ'];
+    else process.env['TZ'] = before;
+    clearFormatterCaches();
+  }
+}
 
 describe('loadFormatData refuses a tag outside the registry', () => {
   it('throws I18nError naming it', async () => {

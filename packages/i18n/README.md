@@ -271,15 +271,17 @@ date set that formats through FormatJS never guesses (decisions.md PD-88):
   `RangeError` and never UTC's wall time under another zone's name.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
   `Etc/Universal`, `Universal`) and offsets (`+04:00`) always format, with no time-zone data.
-- Its time-zone data is FormatJS's golden set (`add-golden-tz`: 812,781 B of JSON, 125,874 B gzip), 246 zones. A zone
-  it lacks, such as `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data.
+- Workers and browsers get FormatJS's golden set (`add-golden-tz`: 812,781 B of JSON, 125,874 B gzip), 246 zones.
+  Node gets its full set (`add-all-tz`: 1,359,626 B of JSON), 452 zones. A zone the set lacks, such as golden's
+  `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data. The full set still refuses a few,
+  such as `Africa/Abidjan`, which FormatJS resolves to no zone.
 
 Each runtime gets the data one way:
 
 | Runtime | Time-zone data |
 |---|---|
 | Worker | `writeFormatData(tags, 'workerd', …)` also writes `_tz.json` when a language's date set is written. `catalogFor` reads it once per isolate, the first time `timeZone` needs it, and pins it inside `maxBytes`. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
-| Node, at build | `loadFormatData` adds it with the first date set it loads. |
+| Node, at build | `loadFormatData` adds the full set with the first date set it loads. |
 | Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats UTC and offsets, and refuses a named zone and a visitor's own non-UTC zone. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 

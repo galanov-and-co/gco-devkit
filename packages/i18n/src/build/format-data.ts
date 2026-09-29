@@ -57,11 +57,12 @@ export function readPayload(set: FormatDataSet, locale: string): unknown[] {
 }
 
 /**
- * FormatJS's golden time-zone data: the argument `@formatjs/intl-datetimeformat/add-golden-tz.js` passes to
- * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it.
+ * FormatJS's time-zone data: the argument `@formatjs/intl-datetimeformat/add-<set>-tz.js` passes to
+ * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to Workers and browsers;
+ * Node, which pays no bundle or isolate memory for it, adds `all`.
  */
-export function readTimeZoneData(): unknown {
-  const file = (require ??= createRequire(import.meta.url)).resolve('@formatjs/intl-datetimeformat/add-golden-tz.js');
+export function readTimeZoneData(set: 'golden' | 'all' = 'golden'): unknown {
+  const file = (require ??= createRequire(import.meta.url)).resolve(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
   let data: unknown;
   const DateTimeFormat = { __addTZData: (value: unknown) => (data = value) };
   vm.runInNewContext(readFileSync(file, 'utf8'), { Intl: { DateTimeFormat } });
@@ -179,14 +180,14 @@ async function importClasses(): Promise<FormatJsClasses> {
 
 /**
  * Routes Node's formatting of `tag` through FormatJS for the sets Node lacks (`formatDataSets(tag, 'node')`), with
- * FormatJS's time-zone data when the date set is among them, then asserts its date set prints no ICU root pattern. Call it for each language before a build formats in it.
+ * FormatJS's full time-zone data when the date set is among them, then asserts its date set prints no ICU root pattern. Call it for each language before a build formats in it.
  */
 export async function loadFormatData(tag: string): Promise<void> {
   const sets = formatDataSets(tag, 'node');
   if (sets.length > 0) {
     const classes = await (nodeClasses ??= importClasses());
     if (sets.includes('date') && !timeZoneDataAdded) {
-      (classes.date as unknown as { __addTZData(data: unknown): void }).__addTZData(readTimeZoneData());
+      (classes.date as unknown as { __addTZData(data: unknown): void }).__addTZData(readTimeZoneData('all'));
       timeZoneDataAdded = true;
     }
     registerFormatData(tag, readFormatData(tag, sets), classes);
