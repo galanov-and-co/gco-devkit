@@ -8,7 +8,7 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { LANGUAGES } from '../../src/registry/languages.js';
-import { CatalogNotFoundError } from '../../src/shared/errors.js';
+import { CatalogNotFoundError, CatalogTooLargeError } from '../../src/shared/errors.js';
 import { formatDate } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
@@ -142,5 +142,18 @@ describe('the production path in workerd', () => {
   it('formats ny’s date as its format_locale’s, and the root-pattern assert does not fire (PD-52)', async () => {
     await load('ny', { mode: 'production' });
     expect(formatDate(DAY, tag('ny'), DATE_OPTIONS)).toBe('January 15, 2026');
+  });
+});
+
+describe('pinned format data under maxBytes', () => {
+  it('throws CatalogTooLargeError naming a format-data file that does not fit beside the pinned ones, and changes nothing', async () => {
+    const [hyData, kmrData] = await Promise.all([bytes('/_i18n/intl/hy.json'), bytes('/_i18n/intl/kmr.json')]);
+    await load('kmr', { mode: 'production' });
+    const held = heldCatalogBytes();
+    const maxBytes = kmrData + hyData - 1;
+    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogTooLargeError);
+    expect(refused).toMatchObject({ path: '/_i18n/intl/hy.json', bytes: hyData, pinnedBytes: kmrData, maxBytes });
+    expect(heldCatalogBytes()).toBe(held);
   });
 });
