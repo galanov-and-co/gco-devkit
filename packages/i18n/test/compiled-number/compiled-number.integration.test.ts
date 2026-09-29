@@ -6,8 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { compileSource, compileTranslation } from '../../src/build/compile.js';
 import { writeCompiledNumber } from '../../src/build/compiled-number.js';
-import { formatNumber, toLocaleTag } from '../../src/index.js';
+import { createT, formatNumber, formattersFor, toLocaleTag } from '../../src/index.js';
 import { DECLARED, parityEntries, RESOLVED, swapGroup } from './entries.ts';
 import { parity } from './parity.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
@@ -30,10 +31,15 @@ describe('the compiled number formatter', () => {
   // PD-82: a build renders the page's islands in Node, so the page module is imported there too. Registering in
   // Node would route every later `hy` number of the build through the compiled class, which throws on options it
   // was not compiled for, such as a page's props.
-  it('registers only in a browser: in Node, undeclared hy number options still format at build', async () => {
+  it('registers only in a browser: in Node, hy numbers and plurals still format at build; registered, t refuses # and {n, number}', async () => {
     const out = mkdtempSync(path.join(tmpdir(), 'i18n-compiled-'));
     const index = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/index.ts');
     const guard = "if (typeof document !== 'undefined') {";
+    const messages = { items: '{count, plural, one {# item} other {# items}}', number: '{n, number}', integer: '{n, number, integer}' };
+    const en = compileSource(Object.fromEntries(Object.entries(messages).map(([key, message]) => [key, { message, context: key }])));
+    const hy = toLocaleTag('hy');
+    const { catalog } = compileTranslation(messages, { locale: 'hy', source: en });
+    const t = createT(catalog, { locale: hy, formatters: formattersFor(hy), timeZone: 'UTC' }) as unknown as (key: string, params: object) => string;
     const load = async (name: string, source: string): Promise<void> => {
       const file = path.join(out, name);
       writeFileSync(file, source.replace("'@galanov-and-co/i18n'", JSON.stringify(index)));
@@ -44,10 +50,16 @@ describe('the compiled number formatter', () => {
       const source = readFileSync(file!, 'utf8');
       await load('guarded.mjs', source);
       expect(formatNumber(1234567.891, toLocaleTag('hy'))).toBe('1\u00a0234\u00a0567,891');
+      expect(t('items', { count: 3 })).toContain('3');
       // Control: the same module without its guard registers in Node, and the page's number throws. (A guard
       // spelt otherwise leaves the replace a no-op, so this goes red too.)
       await load('unguarded.mjs', source.replace(guard, 'if (true) {'));
       expect(() => formatNumber(1234567.891, toLocaleTag('hy'))).toThrow(/hy: no compiled formatter for \{\}/);
+      // So does `t` on a registered page (README): a plural's `#` and `{n, number}` build a formatter with no
+      // options; `{n, number, integer}` is the declared type.
+      expect(t('integer', { n: 1234567 })).toBe('\u20681\u00a0234\u00a0567\u2069');
+      expect(() => t('items', { count: 3 })).toThrow(/hy: no compiled formatter for \{\}/);
+      expect(() => t('number', { n: 3 })).toThrow(/hy: no compiled formatter for \{\}/);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
