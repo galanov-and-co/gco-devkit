@@ -3,8 +3,9 @@
  *
  * Every reusable owns each job's Light, General, Medium or literal-hosted route;
  * no reusable interface or current/generated caller may select a runner. The
- * exact 33-job fleet map and hosted-only inventory below are copied from
- * target-runner-topology.md and checked against every local direct job.
+ * exact 34-job fleet map (target-runner-topology.md's 33 plus Issue Reference, moved by
+ * gco-devkit#631) and the hosted-only inventory below are checked against every local
+ * direct job.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process
  * signal handlers and would turn this fast PR gate into an acceptance run.
@@ -53,10 +54,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
-  // Not credential-bearing — `contents: read`, no secret — but it reads
-  // attacker-controlled pull request metadata on every fork PR, in a job that is a
-  // required merge gate in six repositories. Hosted by that exclusion.
-  "gco-issue-reference.yml#issue-reference",
   // Credential-bearing by the DE-13 rule and by nothing else: it consumes no
   // organisation secret (the reusable declares no `secrets:` block at all), and its
   // only credential is a built-in token carrying `issues: write`. `issues` joined
@@ -201,12 +198,12 @@ async function observedLocalRoutings(): Promise<{
 }
 
 describe("DA-12 reusable-owned routing — exact positive contract", () => {
-  it("pins the complete 33-job fleet map and re-derives all 31 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(33);
+  it("pins the complete 34-job fleet map and re-derives all 32 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(34);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(31);
+    expect(expectedLocal.size).toBe(32);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -227,7 +224,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // reasons recorded beside its entry above.
     // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
     // cannot install its browsers (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(59);
+    // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the Light route: its
+    // fork pull request exclusion cannot occur in a private repository with forking
+    // disabled (gco-devkit#631).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
