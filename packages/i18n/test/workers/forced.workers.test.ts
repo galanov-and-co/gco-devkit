@@ -16,7 +16,7 @@ import { formatList } from '../../src/shared/format/list.js';
 import { formatNumber } from '../../src/shared/format/number.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_THREE_DAYS } from '../format-data/cases.ts';
+import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from '../format-data/cases.ts';
 
 const CLASSES = {
   number: NumberFormat as unknown as FormatJsClass,
@@ -36,14 +36,26 @@ describe('the forced FormatJS path in workerd', () => {
     expect(navigator.userAgent).toBe('Cloudflare-Workers');
   });
 
-  it('prints CLDR 48’s relative time of 3 days for the 12 through the other fallback', () => {
+  it('prints CLDR 48’s relative time of 3 days and of 1 day for the 12 through the other fallback', () => {
+    // Each language and value on its own, so a failure names every one of the 12 it hits.
+    const print = (code: string, value: number) => {
+      try {
+        return formatRelativeTime({ value, unit: 'day' }, tag(code));
+      } catch (error) {
+        return { threw: (error as Error).message };
+      }
+    };
     const printed = Object.fromEntries(
       Object.keys(RELATIVE_THREE_DAYS).map((code) => {
         force(code);
-        return [code, formatRelativeTime({ value: 3, unit: 'day' }, tag(code))];
+        return [code, { three: print(code, 3), one: print(code, 1) }];
       }),
     );
-    expect(printed).toEqual(RELATIVE_THREE_DAYS);
+    expect(printed).toEqual(
+      Object.fromEntries(
+        Object.keys(RELATIVE_THREE_DAYS).map((code) => [code, { three: RELATIVE_THREE_DAYS[code], one: RELATIVE_ONE_DAY[code] }]),
+      ),
+    );
   });
 
   it('formats kmr with its alias target ku’s data in every set', () => {

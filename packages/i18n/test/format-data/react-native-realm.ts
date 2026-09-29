@@ -1,11 +1,13 @@
 /**
  * Run in a fresh Node process (`react-native.integration.test.ts`): the `./react-native` entry, then Hermes' 10
- * languages' FormatJS data as a mobile app imports it after the entry, then each one's relative time of 3 days.
- * Prints `{ code: string | { threw: message } }` as JSON.
+ * languages' FormatJS data as a mobile app imports it after the entry, then each one's relative time of 3 days, and
+ * ceb's message plural for 3. Prints `{ code: string | { threw: message }, 'plural ceb 3': [rule, rule] }` as JSON.
  */
 import '../../src/react-native/index.ts';
 
 import { createRequire } from 'node:module';
+
+import { pluralRuleFor } from '../../src/registry/format-locale.ts';
 
 const require = createRequire(import.meta.url);
 const HERMES_TEN = ['ceb', 'ba', 'tg', 'tt', 'ab', 'bua', 'myv', 'szl', 'tyv', 'uz-Cyrl'];
@@ -35,4 +37,5 @@ for (const tag of HERMES_TEN) {
     printed[tag] = { threw: (error as Error).message };
   }
 }
+printed['plural ceb 3'] = [new Intl.PluralRules('ceb').select(3), pluralRuleFor('ceb').select(3)];
 process.stdout.write(JSON.stringify(printed));

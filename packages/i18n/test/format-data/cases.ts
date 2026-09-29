@@ -24,6 +24,15 @@ export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
   'uz-Cyrl': '3 кундан сўнг',
 };
 
+/**
+ * The same 12 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
+ * select `other` for 3 in all but ceb, so without the fallback only ceb throws at 3 there; at 1 they select `one`,
+ * which 11 of the 12 lack (uz-Cyrl holds it), and those 11 throw.
+ */
+export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(RELATIVE_THREE_DAYS).map(([code, three]) => [code, three.replace('3', '1')]),
+);
+
 /** (i): `kmr` with its alias target `ku`'s data, every set. */
 export const KMR = { number: '1.234.567,891', date: '15ê rêbendana 2026an', relativeTime: 'piştî 3 rojan', list: 'A, B û C' };
 
