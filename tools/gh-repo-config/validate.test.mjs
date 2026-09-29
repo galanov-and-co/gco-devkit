@@ -43,6 +43,27 @@ test('checks all three real payloads and reports their names', async () => {
   });
 });
 
+for (const file of ['main-ruleset.json', 'required-checks.json']) {
+  test(`${file}: null is a controlled schema failure and does not stop the three-file report`, async () => {
+    await withCopy(async (path) => {
+      const name = join(path, file);
+      const original = await readFile(name, 'utf8');
+      await writeFile(name, 'null');
+      const failed = validate(path);
+      assert.equal(failed.status, 1, failed.stderr);
+      assert.match(failed.stderr, new RegExp(`${file.replace('.', '\\.')}.*must be object`));
+      assert.doesNotMatch(failed.stderr, /TypeError|at file:/);
+      for (const checked of files) {
+        assert.match(failed.stdout, new RegExp(`checked ${checked.replace('.', '\\.')}`));
+      }
+      assert.match(failed.stdout, /checked 3 of 3 payloads/);
+      await writeFile(name, original);
+      const clean = validate(path);
+      assert.equal(clean.status, 0, clean.stderr);
+    });
+  });
+}
+
 const rejected = [
   ['main-ruleset.json', 'wrong target', (p) => (p.target = 'tag'), /branch/],
   ['main-ruleset.json', 'disabled enforcement', (p) => (p.enforcement = 'disabled'), /active/],

@@ -70,7 +70,9 @@ async function main() {
       invalid = true;
       for (const error of validate.errors) console.error(`${name}: ${schemaReason(error)}`);
     }
-    if (name === 'main-ruleset.json' && Array.isArray(payload.rules)) {
+    const objectPayload =
+      payload !== null && typeof payload === 'object' && !Array.isArray(payload);
+    if (objectPayload && name === 'main-ruleset.json' && Array.isArray(payload.rules)) {
       const types = payload.rules.map((rule) => rule?.type);
       for (const type of ['deletion', 'non_fast_forward', 'pull_request']) {
         if (types.filter((item) => item === type).length !== 1) {
@@ -86,6 +88,7 @@ async function main() {
       }
     }
     if (
+      objectPayload &&
       name === 'required-checks.json' &&
       payload.repos &&
       typeof payload.repos === 'object' &&
