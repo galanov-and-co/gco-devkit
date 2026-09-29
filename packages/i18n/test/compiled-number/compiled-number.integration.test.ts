@@ -10,6 +10,7 @@ import { writeCompiledNumber } from '../../src/build/compiled-number.js';
 import { formatNumber, toLocaleTag } from '../../src/index.js';
 import { DECLARED, parityEntries, RESOLVED, swapGroup } from './entries.ts';
 import { parity } from './parity.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 describe('the compiled number formatter', () => {
   it('refuses an empty list of pattern types, and a type it does not compile', () => {
@@ -55,12 +56,12 @@ describe('the compiled number formatter', () => {
   it('prints what FormatJS prints for every resolved locale off the allowlist and every declared type', () => {
     expect(RESOLVED.length).toBeGreaterThan(0);
     expect(parity(parityEntries())).toEqual([]);
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it('control: hy’s grouping separator swapped in its CLDR input fails parity, naming hy and the case', () => {
     const mismatches = parity(parityEntries(swapGroup('hy')));
     expect(mismatches.length).toBeGreaterThan(0);
     expect(new Set(mismatches.map(({ locale }) => locale))).toEqual(new Set(['hy']));
     expect(mismatches).toContainEqual(expect.objectContaining({ value: '1234567.891', compiled: '1.234.568' }));
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 });

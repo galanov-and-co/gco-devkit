@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { RELATIVE_THREE_DAYS } from './cases.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TSX = path.resolve(here, '../../node_modules/.bin/tsx');
@@ -25,5 +26,5 @@ describe('the ./react-native entry in a fresh realm', () => {
       'plural ceb 3': ['one', 'one'],
     };
     expect(printed).toEqual(expected);
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 });

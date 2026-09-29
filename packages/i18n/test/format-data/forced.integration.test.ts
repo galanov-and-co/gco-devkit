@@ -19,6 +19,7 @@ import { formatNumber } from '../../src/shared/format/number.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from './cases.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const CLASSES = {
   number: NumberFormat as unknown as FormatJsClass,
@@ -50,7 +51,7 @@ describe('the forced FormatJS path in Node', () => {
         Object.keys(RELATIVE_THREE_DAYS).map((code) => [code, { three: RELATIVE_THREE_DAYS[code], one: RELATIVE_ONE_DAY[code] }]),
       ),
     );
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it('formats kmr with its alias target ku’s data in every set', () => {
     force('kmr');

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { correctnessPlan } from './plan.ts';
 import { describeLoaded, describeSkipped } from './report.ts';
 import { runCorrectness } from './suite.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 describe('the correctness suite in Node', () => {
   it('formats every case as the registry resolves it, loading the engine’s gaps through FormatJS', () => {
@@ -18,7 +19,7 @@ describe('the correctness suite in Node', () => {
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
     // Every case in one test: 4.1 s on a CI runner, near the 5 s default.
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 });
 
 describe('controls', () => {

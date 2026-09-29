@@ -20,6 +20,7 @@ import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { DATE_OPTIONS, DAY, NUMBER } from './cases.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
@@ -51,7 +52,7 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
     }
     // Not vacuous: every language lists its list set, and 9 also their dates or relative time.
     expect(checked.length).toBeGreaterThanOrEqual(46 + 18);
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
     await loadFormatData('de');

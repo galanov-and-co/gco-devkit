@@ -5,6 +5,7 @@ import type { SkippedSet } from './plan.ts';
 import { describeLoaded, describeSkipped, tier1Misses } from './report.ts';
 import { runCorrectness } from './suite.ts';
 import type { CorrectnessPlan } from './suite.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -25,5 +26,5 @@ describe('the correctness suite in workerd', () => {
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
     // Every case in one test: 3.9 s alone on a laptop, past the 5 s default under a concurrent build.
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 });

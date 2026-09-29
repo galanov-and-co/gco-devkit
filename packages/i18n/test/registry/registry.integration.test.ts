@@ -33,6 +33,7 @@ import type { DataSet, Engine } from '../../src/registry/sets.js';
 import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
 import { PLURAL_EXCEPTION_REFUSALS } from './plural-exceptions.ts';
 import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
 const cldr = openCldr(CLDR_SNAPSHOT);
@@ -199,7 +200,7 @@ describe('format resolution in every engine', () => {
     const hermes = LANGUAGES.flatMap((l) => DATA_SETS.flatMap((set) => (resolve(l.code, set, 'hermes-ios').endsWith('gap') ? [`${l.code}.${set}`] : [])));
     console.info(`hermes-ios gaps, loaded by the ./react-native entry and the scaffold's locale data: ${hermes.join(' ')}`);
     // resolveAll walks every language, set and CI runtime: 5.4 s on a CI runner, past the 5 s default.
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it.each(['workerd', 'chromium'] as const)(
     "loads S4's Tier 1 gaps in %s by name: the 22's date, relative time and list, the 15's number",
@@ -214,14 +215,14 @@ describe('format resolution in every engine', () => {
   it('control: one entry’s coverage removed is refused, naming runtime, language and set', () => {
     const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'hy' && set === 'number' && engine === 'workerd') && appLoads(code, set, engine);
     expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: hy.number: the engine lacks it and the app loads nothing for it', ...ACCEPTED].sort());
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it('control: a format_locale that is a gap where nothing loads it is refused, naming runtime, language, proxy and set', () => {
     // `new`'s date resolves to `ne`, itself a gap in workerd; here nothing loads it there.
     const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'new' && set === 'date' && engine === 'workerd') && appLoads(code, set, engine);
     expect(resolve('new', 'date', 'workerd')).toBe('proxy gap');
     expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: new.date: its format_locale ne lacks date there and nothing loads it', ...ACCEPTED].sort());
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 
   it.each(['ny', 'iu'])("formats %s's date with its format_locale in Node and workerd, never its own data", (code) => {
     const language = getLanguage(code);

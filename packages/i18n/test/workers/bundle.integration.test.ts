@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const PACKAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = mkdtempSync(path.join(tmpdir(), 'i18n-bundle-'));
@@ -30,5 +31,5 @@ describe('the fixture Worker’s bundle', () => {
       expect(inputs.some((input) => input.endsWith(`/@formatjs/${pkg}/index.js`)), pkg).toBe(true);
     }
     expect(inputs.filter((input) => /\/locale-data\//.test(input))).toEqual([]);
-  }, 60_000);
+  }, WALK_TIMEOUT_MS);
 });
