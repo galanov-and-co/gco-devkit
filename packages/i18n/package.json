@@ -33,6 +33,7 @@
   },
   "files": [
     "dist",
+    "vendor",
     "README.md",
     "LICENSE-UNICODE"
   ],
@@ -51,6 +52,9 @@
     "registry:build": "node scripts/registry-build.ts",
     "registry:check": "node scripts/registry-build.ts --check",
     "registry:probe": "node scripts/registry-probe.ts"
+  },
+  "dependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.4.0"
   },
   "peerDependencies": {
     "@formatjs/intl-datetimeformat": "^7.0.0",
@@ -85,6 +89,7 @@
     }
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@formatjs/intl-datetimeformat": "^7.0.0",
     "@formatjs/intl-getcanonicallocales": "^3.0.0",
     "@formatjs/intl-listformat": "^8.0.0",
@@ -95,8 +100,12 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
     "cldr-core": "48.0.0",
     "esbuild": "^0.28.2",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0",
     "yaml": "^2.9.1"

@@ -1,0 +1,13 @@
+icu-minify 4.14.7 (MIT, Jan Amann; the next-intl monorepo, https://github.com/amannn/next-intl), published from
+upstream commit 83ea3b7d5c49577872268b9a3f6b41c26164881d (the package's gitHead).
+
+Fetched with `npm pack icu-minify@4.14.7` on 2026-09-27 for the S6 spike (gco-devkit spike/i18n-s6); tarball
+sha256 a5c2106a1b35912812dc7b24c1405e1a5918c49982d3035ddc69c9d95f04bbd8. Copied from that spike byte for byte:
+LICENSE, package.json, the production build dist/esm/production/{format,compile,types-DqTLNw7x}.js as
+esm/production/, and dist/types/*.d.ts as types/. The development build is not vendored: nothing imports it.
+
+Added here, not upstream: esm/production/format.d.ts and esm/production/compile.d.ts, which re-export
+types/, because TypeScript finds a relative .js import's declarations beside it.
+
+compile.js imports @formatjs/icu-messageformat-parser, which @galanov-and-co/i18n declares as a dependency at
+icu-minify's own range. format.js imports nothing outside this directory.
