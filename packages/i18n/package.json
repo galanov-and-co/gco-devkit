@@ -2,7 +2,7 @@
   "name": "@galanov-and-co/i18n",
   "version": "2.2.0",
   "type": "module",
-  "description": "Locale-aware Intl wrappers, a BCP-47 tag type, and an Intl capability probe shared across web, workers and React Native",
+  "description": "The message runtime and its compiler, locale-aware Intl wrappers, a BCP 47 tag type, an Intl capability probe, and the language registry with its matcher",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
