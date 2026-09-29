@@ -1,6 +1,7 @@
 /**
- * DA-12's fleet-route map: all 33 fleet-routable jobs from target-runner-topology.md, keyed
- * `<workflow>#<job>`, or `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
+ * DA-12's fleet-route map: the 33 fleet-routable jobs from target-runner-topology.md plus
+ * `gco-issue-reference.yml#issue-reference` (gco-devkit#631), keyed `<workflow>#<job>`, or
+ * `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
  *
  * A leaf module, shared by the runner-class contract (which checks every local route against it) and the
  * fleet-cache contract (which must read every local fleet job it names).
@@ -9,6 +10,7 @@ import type { RunnerRoute } from './runner-class.js';
 
 export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<string, RunnerRoute>([
   ["gco-secret-scan.yml#secret-scan", "LIGHT"],
+  ["gco-issue-reference.yml#issue-reference", "LIGHT"],
   ["gco-osv-scan.yml#osv-scan", "LIGHT"],
   ["gco-semgrep.yml#semgrep", "GENERAL"],
   ["gco-doctor.yml#doctor", "LIGHT"],

@@ -575,7 +575,7 @@ describe('the reusable pins the context name and carries the script itself', () 
     expect(`${CALLER_JOB_ID} / ${String(job?.['name'])}`).toBe(CONTEXT);
   });
 
-  it('is workflow_call only, least-privileged, hosted, and bounded', async () => {
+  it('is workflow_call only, least-privileged, Light-routed, and bounded', async () => {
     const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')) as unknown);
     // `on:` parses as the YAML boolean `true` — the 1.1 spelling GitHub relies on.
     const on = asRecord(doc?.['on'] ?? doc?.[true as unknown as string]);
@@ -584,9 +584,9 @@ describe('the reusable pins the context name and carries the script itself', () 
     expect(doc?.['permissions']).toEqual({ contents: 'read' });
 
     const job = asRecord(asRecord(doc?.['jobs'])?.[CALLER_JOB_ID]);
-    // Attacker-controlled input on every fork pull request, in a required merge gate:
-    // stays off the self-hosted fleet, per `devkit/rules/reusable-workflows.md` §10.
-    expect(job?.['runs-on']).toBe('ubuntu-latest');
+    // No secret, `contents: read` and no fork pull request in any portfolio repository:
+    // no §10 exclusion applies, so it takes the Light route (gco-devkit#631).
+    expect(job?.['runs-on']).toBe("${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}");
     // A required check that hangs blocks the merge as effectively as a failing one.
     expect(typeof job?.['timeout-minutes']).toBe('number');
     expect(job?.['secrets']).toBeUndefined();
