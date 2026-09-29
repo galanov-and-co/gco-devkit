@@ -1,9 +1,10 @@
 /**
  * `hy` end to end (phase-7-cldr-data.md step 9, plan.md Phase 7 Q4, D13 option B): a date and a number in `hy`, a
  * Tier 1 language workerd and Chromium lack, formatted in the scaffold's Worker through `catalogFor`, in a page at
- * build as props, and in an island at runtime, each in Armenian conventions. Each surface carries a control that
- * formats without the data and prints something else. A further control builds the page with the compiled number
- * module unguarded, which fails the build (PD-82).
+ * build as props, and in an island at runtime, each in Armenian conventions. The Worker and the island each carry a
+ * control that formats without the data and prints something else. The props surface has none: Node prints `hy`
+ * itself, so `loadFormatData('hy')` registers nothing and the props show Node's own data. A further control builds
+ * the page with the compiled number module unguarded, which fails the build (PD-82).
  *
  * Its own `full-stack` scaffold, not a shared one: it adds pages, routes and a dependency.
  */
