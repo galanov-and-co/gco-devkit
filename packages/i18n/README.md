@@ -268,7 +268,9 @@ date set that formats through FormatJS never guesses (decisions.md PD-88):
 
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
 - A zone it cannot format throws `I18nError` naming the language, the `date` set and the zone, never FormatJS's bare
-  `RangeError` and never UTC's wall time under another zone's name. UTC and offsets (`+04:00`) always format.
+  `RangeError` and never UTC's wall time under another zone's name.
+- UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
+  `Etc/Universal`, `Universal`) and offsets (`+04:00`) always format, with no time-zone data.
 - Its time-zone data is FormatJS's golden set (`add-golden-tz`: 812,781 B of JSON, 125,874 B gzip), 246 zones. A zone
   it lacks, such as `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data.
 

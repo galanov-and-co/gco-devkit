@@ -16,9 +16,13 @@ import { memoizeFormatter } from './cache.js';
 /** FormatJS's `DateTimeFormat`: its zone data is a static map, empty until time-zone data is added. */
 type FormatJsDateTimeFormat = typeof Intl.DateTimeFormat & { tzData?: Record<string, unknown> };
 
+/** The IANA names of UTC, any case, which FormatJS resolves to no zone or throws on: formatted as `UTC`. */
+export const UTC_ALIAS = /^(etc\/)?(utc|gmt|uct|zulu|universal)$/i;
+
 /**
- * On the FormatJS path the zone must be one FormatJS formats: UTC, an offset, or a zone its loaded data holds. For any
- * other it formats UTC's wall time, labelled as that zone or not at all, or throws a bare `RangeError` (PD-88).
+ * On the FormatJS path the zone must be one FormatJS formats: UTC or a name of it, an offset, or a zone its loaded
+ * data holds. For any other it formats UTC's wall time, labelled as that zone or not at all, or throws a bare
+ * `RangeError` (PD-88).
  */
 const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormatOptions | undefined) => {
   const locale = resolveFormatLocale(tag as LocaleTag, 'date');
@@ -26,7 +30,7 @@ const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormat
   if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, options);
   let format: Intl.DateTimeFormat | undefined;
   try {
-    format = new FormatJs(locale, options);
+    format = new FormatJs(locale, UTC_ALIAS.test(options?.timeZone ?? '') ? { ...options, timeZone: 'UTC' } : options);
   } catch (error) {
     if (!String(error).includes('timeZone')) throw error;
   }

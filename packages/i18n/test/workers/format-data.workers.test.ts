@@ -17,7 +17,7 @@ import { pluralRuleFor } from '../../src/registry/format-locale.js';
 import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 import { TIME_ZONE_DATA_PATH } from '../../src/workers/format-data-for.js';
-import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, REJECTED_ZONES, RELATIVE_THREE_DAYS, ZONE_OPTIONS, zoneRefusal } from '../format-data/cases.ts';
+import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, REJECTED_ZONES, RELATIVE_THREE_DAYS, UTC_NAMES, ZONE_OPTIONS, zoneRefusal } from '../format-data/cases.ts';
 import type { WorkerAssets } from './assets.ts';
 
 declare module 'vitest' {
@@ -198,6 +198,12 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     await load('hy', { mode: 'production', timeZone: zone });
     expect(() => at(zone)).toThrow(I18nError);
     expect(() => at(zone)).toThrow(zoneRefusal('hy', zone));
+  });
+
+  it.each(UTC_NAMES)('formats %s, a name of UTC, as UTC, and reads no time-zone data for it', async (zone) => {
+    await load('hy', { mode: 'production', timeZone: zone });
+    expect(intlReads()).toEqual(['/_i18n/intl/hy.json']);
+    expect(at(zone)).toBe(at('UTC'));
   });
 
   it('formats a date given no zone in workerd’s own zone, UTC', async () => {

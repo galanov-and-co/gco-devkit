@@ -64,6 +64,8 @@ export const HELD_ZONE = { zone: 'Asia/Yerevan', offset: '+04:00' } as const;
  * `Europe/Kiev` resolves to `Europe/Kyiv`, which the data lacks, so FormatJS would print UTC's wall time labelled GMT.
  */
 export const REJECTED_ZONES = ['Etc/GMT-4', 'Europe/Kiev'] as const;
+/** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */
+export const UTC_NAMES = ['Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/UCT', 'Etc/Zulu', 'Etc/Universal', 'UCT', 'Zulu', 'Universal', 'etc/utc', 'ZULU'] as const;
 /** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
 export const zoneRefusal = (code: string, zone: string): string =>
   `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;

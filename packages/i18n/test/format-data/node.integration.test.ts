@@ -20,7 +20,7 @@ import { getNumberFormat } from '../../src/shared/format/number.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, REJECTED_ZONES, ZONE_OPTIONS, zoneRefusal } from './cases.ts';
+import { DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, REJECTED_ZONES, UTC_NAMES, ZONE_OPTIONS, zoneRefusal } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const tag = toLocaleTag;
@@ -95,6 +95,10 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
   it.each(REJECTED_ZONES)('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', (zone) => {
     expect(() => at(zone)).toThrow(I18nError);
     expect(() => at(zone)).toThrow(zoneRefusal('ts', zone));
+  });
+
+  it.each(UTC_NAMES)('formats %s, a name of UTC, as UTC', (zone) => {
+    expect(at(zone)).toBe(at('UTC'));
   });
 
   it('formats a date given no zone in the engine’s zone, not UTC: TZ=Asia/Yerevan', () => {

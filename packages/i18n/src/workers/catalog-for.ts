@@ -17,6 +17,7 @@ import { formatDataSets } from '../registry/format-data-sets.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
 import type { Mode } from '../registry/mode.js';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../shared/errors.js';
+import { UTC_ALIAS } from '../shared/format/date.js';
 import { formattersFor } from '../shared/formatters.js';
 import type { FormatData } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
@@ -140,9 +141,9 @@ async function readToPin(env: AssetsEnv, path: string, locale: LocaleTag, regist
   return { path, bytes, register: () => register(value) };
 }
 
-/** Whether formatting in `timeZone` needs FormatJS's time-zone data: any zone but UTC and an offset. */
+/** Whether formatting in `timeZone` needs FormatJS's time-zone data: any zone but UTC, a name of it and an offset. */
 const needsTimeZoneData = (timeZone: string | undefined): boolean =>
-  timeZone !== undefined && timeZone !== 'UTC' && !/^[+-]\d{2}(?::?\d{2})?$/.test(timeZone);
+  timeZone !== undefined && !UTC_ALIAS.test(timeZone) && !/^[+-]\d{2}(?::?\d{2})?$/.test(timeZone);
 
 /** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
 export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions): Promise<T> {
