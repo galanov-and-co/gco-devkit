@@ -14,6 +14,8 @@ export type {
 export { generateTypes } from './types.js';
 export { loadFormatData, writeFormatData } from './format-data.js';
 export type { WriteFormatDataOptions } from './format-data.js';
+export { COMPILED_PATTERN_TYPES, writeCompiledNumber } from './compiled-number.js';
+export type { PatternType } from './compiled-number.js';
 export { shapeOf } from './shape.js';
 export type { ArgumentKind, MessageShape } from './shape.js';
 export type { CompiledMessage } from '../shared/format.js';
