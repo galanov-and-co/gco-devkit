@@ -1,0 +1,159 @@
+/**
+ * The correctness suite in Chromium and in the workerd build the registry's workerd column was probed on (both
+ * from `probe-engines/`), and an `alt` and an `aria-label` from `t` read back from the DOM by code points in
+ * Chromium, WebKit and Gecko: they keep their isolates, as decisions.md PD-47 keeps them in attributes.
+ * Setup as `test/registry/registry.engines.test.ts` describes.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { build } from 'esbuild';
+import { describe, expect, it } from 'vitest';
+
+import { fetchFromWorkerd } from '../../scripts/probe/engines.ts';
+import { PROBE_DIR } from '../../scripts/registry-probe.ts';
+import { correctnessPlan, describeSkipped } from './plan.ts';
+import type { CaseResult, CorrectnessPlan } from './suite.ts';
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ENGINES_DIR = path.join(packageRoot, 'probe-engines', 'node_modules');
+const WORKERD = path.join(ENGINES_DIR, '.bin', 'workerd');
+const ENGINE_TIMEOUT_MS = 180_000;
+
+function requireEngines(): void {
+  if (!existsSync(path.join(ENGINES_DIR, 'playwright')) || !existsSync(WORKERD)) {
+    throw new Error(`the engines are not installed in ${ENGINES_DIR}: see test/registry/registry.engines.test.ts`);
+  }
+}
+
+/** `code` bundled from the package's sources into one script for an engine, with no import left. */
+async function bundle(contents: string, format: 'esm' | 'iife'): Promise<string> {
+  const out = await build({
+    stdin: { contents, resolveDir: packageRoot, loader: 'ts' },
+    bundle: true,
+    format,
+    platform: 'neutral',
+    write: false,
+    logLevel: 'silent',
+  });
+  return out.outputFiles[0]?.text ?? '';
+}
+
+const SUITE = "import { runCorrectness } from './test/correctness/suite.ts';\n";
+
+interface Page {
+  evaluate<R, A>(fn: (arg: A) => R, arg: A): Promise<R>;
+  addScriptTag(options: { content: string }): Promise<unknown>;
+}
+interface Browser {
+  newPage(): Promise<Page>;
+  close(): Promise<void>;
+  version(): string;
+}
+type Target = 'chromium' | 'webkit' | 'firefox';
+
+async function withPage<R>(target: Target, run: (page: Page, version: string) => Promise<R>): Promise<R> {
+  requireEngines();
+  const playwright = (await import(pathToFileURL(path.join(ENGINES_DIR, 'playwright', 'index.mjs')).href)) as Record<
+    Target,
+    { launch(): Promise<Browser> }
+  >;
+  const browser = await playwright[target].launch();
+  try {
+    return await run(await browser.newPage(), browser.version());
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+}
+
+describe('the correctness suite in Chromium', () => {
+  it(
+    'formats every case as the registry resolves it, skipping only the engine’s gaps',
+    async () => {
+      const { plan, skipped } = correctnessPlan('chromium');
+      const script = await bundle(`${SUITE}globalThis.runCorrectness = runCorrectness;\n`, 'iife');
+      const results = await withPage('chromium', async (page) => {
+        await page.addScriptTag({ content: script });
+        return page.evaluate(
+          (p: CorrectnessPlan) => (globalThis as unknown as { runCorrectness(p: CorrectnessPlan): CaseResult[] }).runCorrectness(p),
+          plan,
+        );
+      });
+      console.info(`chromium: ${results.length} cases over ${plan.languages.length} languages; skipped:\n${describeSkipped(skipped)}`);
+      expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
+      expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
+
+describe('the correctness suite in workerd, on the probed build', () => {
+  it(
+    'formats every case as the registry resolves it',
+    async () => {
+      requireEngines();
+      const probed = JSON.parse(readFileSync(path.join(PROBE_DIR, 'workerd.json'), 'utf8')) as { build: string };
+      const date = /\(compatibility date (\d{4}-\d{2}-\d{2})\)$/.exec(probed.build)?.[1];
+      if (date === undefined) throw new Error(`registry/probe/workerd.json names no compatibility date: ${probed.build}`);
+      const { plan } = correctnessPlan('workerd');
+      const worker = await bundle(
+        `${SUITE}const plan = ${JSON.stringify(plan)};\n` +
+          'export default { async fetch() { return new Response(JSON.stringify(runCorrectness(plan))); } };\n',
+        'esm',
+      );
+      const results = JSON.parse(await fetchFromWorkerd(WORKERD, date, worker)) as CaseResult[];
+      expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
+      expect(results.length).toBeGreaterThan(1000);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
+
+/** The page script: `t` output put in an `alt` and an `aria-label`, by markup and by `setAttribute`, read back. */
+const ATTRIBUTES = `
+import { compileSource } from './src/build/compile.ts';
+import { createT } from './src/shared/t.ts';
+import { formattersFor } from './src/shared/formatters.ts';
+import { toLocaleTag } from './src/shared/locale.ts';
+import { escapeHtml } from './src/shared/markup.ts';
+const { catalog } = compileSource({ alt: { message: 'Cover of {title}', context: '' }, label: { message: 'Open {title}', context: '' } });
+const locale = toLocaleTag('ar');
+const t = createT(catalog, { locale, formatters: formattersFor(locale) });
+const title = 'Moon (2nd ed.)';
+const cps = (s) => [...(s ?? '')].map((c) => c.codePointAt(0).toString(16));
+const host = document.createElement('div');
+host.innerHTML = '<img alt="' + escapeHtml(t('alt', { title })) + '"><button aria-label="' + escapeHtml(t('label', { title })) + '"></button>';
+const img = document.createElement('img');
+img.setAttribute('alt', t('alt', { title }));
+const button = document.createElement('button');
+button.setAttribute('aria-label', t('label', { title }));
+document.body.append(host, img, button);
+globalThis.readBack = {
+  markupAlt: cps(host.querySelector('img').getAttribute('alt')),
+  markupLabel: cps(host.querySelector('button').getAttribute('aria-label')),
+  setAlt: cps(img.getAttribute('alt')),
+  setLabel: cps(button.getAttribute('aria-label')),
+  expectedAlt: cps('Cover of \\u2068' + title + '\\u2069'),
+  expectedLabel: cps('Open \\u2068' + title + '\\u2069'),
+};
+`;
+
+describe.each(['chromium', 'webkit', 'firefox'] as const)('an alt and an aria-label from t in %s', (target) => {
+  it(
+    'keep their isolates, read back from the DOM by code points',
+    async () => {
+      const script = await bundle(ATTRIBUTES, 'iife');
+      type ReadBack = Record<'markupAlt' | 'markupLabel' | 'setAlt' | 'setLabel' | 'expectedAlt' | 'expectedLabel', string[]>;
+      const read = await withPage(target, async (page) => {
+        await page.addScriptTag({ content: script });
+        return page.evaluate(() => (globalThis as unknown as { readBack: ReadBack }).readBack, undefined);
+      });
+      expect(read.expectedAlt).toContain('2068');
+      expect(read.expectedAlt).toContain('2069');
+      expect([read.markupAlt, read.setAlt]).toEqual([read.expectedAlt, read.expectedAlt]);
+      expect([read.markupLabel, read.setLabel]).toEqual([read.expectedLabel, read.expectedLabel]);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+});
