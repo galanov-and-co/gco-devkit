@@ -233,12 +233,54 @@ paths:
     // Handler includes params
     expect(output).toContain('params: z.infer<typeof GetItemParams>;');
     // Route has param validator
+    expect(output).toContain("app.get('/items/:id', zValidator('param', GetItemParams)");
+    expect(output).not.toContain("app.get('/items/{id}'");
     expect(output).toContain("zValidator('param', GetItemParams)");
     expect(output).toContain("params: c.req.valid('param'),");
     // Zod import includes params symbol
     expect(output).toContain('GetItemParams');
     // No error types imported (no 422 or default in this op)
     expect(output).not.toContain('edge.errors.js');
+  });
+
+  it('converts every placeholder in a strict route without changing the parsed OpenAPI path', () => {
+    const spec = `
+openapi: '3.0.3'
+info:
+  title: Test
+  version: 0.0.1
+paths:
+  /teams/{teamId}/items/{itemId}:
+    get:
+      operationId: getTeamItem
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+`.trim();
+    const { strict: ops } = parseOperations(spec);
+    expect(ops[0]?.path).toBe('/teams/{teamId}/items/{itemId}');
+
+    const output = generateStrictContract(ops, OPTIONS);
+    expect(output).toContain(
+      "app.get('/teams/:teamId/items/:itemId', zValidator('param', GetTeamItemParams)",
+    );
+    expect(output).toContain("params: c.req.valid('param'),");
+    expect(output).not.toContain("app.get('/teams/{teamId}/items/{itemId}'");
   });
 
   it("operation with request body: derives Body symbol and emits zValidator('json')", () => {
@@ -731,12 +773,36 @@ describe('generateStrictContract — manual operations', () => {
   it('emits MANUAL_OPERATIONS const when manual ops provided', () => {
     const { strict } = parseOperations(MIXED_SPEC);
     const manual: ManualOperationEntry[] = [
-      { operationId: 'streamData', path: '/data/stream', method: 'get' },
+      { operationId: 'streamData', path: '/data/stream/{streamId}', method: 'get' },
     ];
     const output = generateStrictContract(strict, OPTIONS, manual);
     expect(output).toContain('export const MANUAL_OPERATIONS');
     expect(output).toContain("operationId: 'streamData'");
+    expect(output).toContain("path: '/data/stream/{streamId}'");
+    expect(output).toContain("app.get('/health'");
+    expect(output).not.toContain("app.get('/data/stream/:streamId'");
     expect(output).toContain('as const');
+  });
+
+  it('keeps a parameterized manual operation in OpenAPI form and does not register it', () => {
+    const spec = `
+openapi: '3.0.3'
+info:
+  title: Test
+  version: 0.0.1
+paths:
+  /streams/{streamId}:
+    get:
+      operationId: streamData
+      x-workers-handler-mode: manual
+`.trim();
+    const { strict, manual } = parseOperations(spec);
+    expect(strict).toHaveLength(0);
+    expect(manual[0]?.path).toBe('/streams/{streamId}');
+
+    const output = generateStrictContract(strict, OPTIONS, manual);
+    expect(output).toContain("path: '/streams/{streamId}'");
+    expect(output).not.toContain("app.get('/streams/:streamId'");
   });
 
   it('no MANUAL_OPERATIONS when no manual ops', () => {

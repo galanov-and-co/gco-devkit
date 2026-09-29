@@ -378,7 +378,8 @@ export function generateStrictContract(
       }
 
       const validatorArgs = validators.length > 0 ? `, ${validators.join(', ')}` : '';
-      const methodCall = `app.${op.method}('${op.path}'${validatorArgs}, async (c) => {`;
+      const honoPath = op.path.replace(/\{([^{}]+)\}/g, ':$1');
+      const methodCall = `app.${op.method}('${honoPath}'${validatorArgs}, async (c) => {`;
 
       const reqArgProps: string[] = [];
       if (op.hasPathParams) {
