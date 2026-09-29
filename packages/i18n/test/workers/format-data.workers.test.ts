@@ -156,4 +156,17 @@ describe('pinned format data under maxBytes', () => {
     expect(refused).toMatchObject({ path: '/_i18n/intl/hy.json', bytes: hyData, pinnedBytes: kmrData, maxBytes });
     expect(heldCatalogBytes()).toBe(held);
   });
+
+  it('pins nothing for a catalog that does not fit beside its format data: the README’s "leaves the cache as it was"', async () => {
+    const [hyCatalog, hyData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json')]);
+    const maxBytes = hyData + hyCatalog - 1;
+    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogTooLargeError);
+    expect(refused).toMatchObject({ path: '/_i18n/hy.json', bytes: hyCatalog, pinnedBytes: hyData, maxBytes });
+    expect(heldCatalogBytes()).toBe(0);
+    // Nothing was pinned: the next read of hy reads its format data again.
+    await load('hy', { mode: 'production' });
+    expect(intlReads()).toEqual(['/_i18n/intl/hy.json', '/_i18n/intl/hy.json']);
+    expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
+  });
 });

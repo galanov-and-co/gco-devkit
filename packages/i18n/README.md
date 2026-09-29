@@ -166,7 +166,8 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   In `production` a pseudo-locale (`en-XA`, `ar-XB`) throws `CatalogNotFoundError` before any read.
 - The isolate holds catalogs in a least-recently-used cache bounded by their **UTF-8 bytes**, `maxBytes`,
   default 44 MiB; there is no entry-count bound. A hit reads nothing and refreshes recency. A file over
-  `maxBytes` throws `CatalogTooLargeError` after the read and leaves the cache as it was.
+  `maxBytes` throws `CatalogTooLargeError` after the read and leaves the cache as it was: a call's files are all
+  checked before any is registered or evicts anything.
 - Two concurrent misses on one language each read the file; its bytes are counted once.
 - A language's format data (see "Format data a runtime lacks") is pinned. It counts under `maxBytes` from its first
   read and is never evicted, since FormatJS keeps registered data for the isolate's life. `CatalogTooLargeError`'s

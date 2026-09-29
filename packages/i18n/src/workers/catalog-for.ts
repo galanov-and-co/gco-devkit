@@ -10,6 +10,7 @@
  *
  * Format data (D13, option B) is pinned: counted from its first read and never evicted, since FormatJS keeps
  * registered data for the isolate's life, so evicting the file would free no heap.
+ * Every file a call reads is checked against `maxBytes` before any is registered, so a refusal changes nothing.
  */
 import { formatDataSets } from '../registry/format-data-sets.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
@@ -80,27 +81,41 @@ function evict(maxBytes: number): void {
   }
 }
 
-function insert(path: string, held: Held, { locale, maxBytes }: Bound): void {
-  if (held.bytes + pinnedBytes > maxBytes) {
-    throw new CatalogTooLargeError(locale, { path, bytes: held.bytes, pinnedBytes, maxBytes });
-  }
-  const previous = catalogs.get(path);
-  if (previous !== undefined) {
-    catalogs.delete(path);
-    catalogBytes -= previous.bytes;
-  }
-  catalogs.set(path, held);
-  catalogBytes += held.bytes;
-  evict(maxBytes);
+/** A file read to pin: its path, bytes, and how it registers. */
+interface ToPin {
+  readonly path: string;
+  readonly bytes: number;
+  readonly register: () => void;
 }
 
-/** Registers and pins one format-data file; it may not fit even with every catalog evicted. */
-function pin(path: string, { data, bytes }: { data: FormatData; bytes: number }, { locale, maxBytes }: Bound): void {
-  const held = pinnedBytes - (pinned.get(path) ?? 0);
-  if (bytes + held > maxBytes) throw new CatalogTooLargeError(locale, { path, bytes, pinnedBytes: held, maxBytes });
-  registerWorkerFormatData(locale, data);
-  pinned.set(path, bytes);
-  pinnedBytes = held + bytes;
+/**
+ * Pins `pins` and inserts `catalog`, or throws `CatalogTooLargeError` before registering or evicting anything: the
+ * first pin that does not fit beside the pinned files, or the catalog that does not fit beside all of them.
+ */
+function commit(pins: readonly ToPin[], catalog: { path: string; held: Held } | undefined, { locale, maxBytes }: Bound): void {
+  const fresh = pins.filter(({ path }) => !pinned.has(path));
+  let willPin = pinnedBytes;
+  for (const { path, bytes } of fresh) {
+    if (bytes + willPin > maxBytes) throw new CatalogTooLargeError(locale, { path, bytes, pinnedBytes: willPin, maxBytes });
+    willPin += bytes;
+  }
+  if (catalog !== undefined && catalog.held.bytes + willPin > maxBytes) {
+    throw new CatalogTooLargeError(locale, { path: catalog.path, bytes: catalog.held.bytes, pinnedBytes: willPin, maxBytes });
+  }
+  for (const { path, bytes, register } of fresh) {
+    register();
+    pinned.set(path, bytes);
+    pinnedBytes += bytes;
+  }
+  if (catalog !== undefined) {
+    const previous = catalogs.get(catalog.path);
+    if (previous !== undefined) {
+      catalogs.delete(catalog.path);
+      catalogBytes -= previous.bytes;
+    }
+    catalogs.set(catalog.path, catalog.held);
+    catalogBytes += catalog.held.bytes;
+  }
   evict(maxBytes);
 }
 
@@ -115,17 +130,10 @@ async function parse<V>(response: Response): Promise<{ value: V; bytes: number }
   return { value: JSON.parse(new TextDecoder().decode(body)) as V, bytes: body.byteLength };
 }
 
-/** The format-data read `locale` still needs, started now, or `undefined`; only after its catalog was served. */
-function startFormatDataRead(env: AssetsEnv, locale: LocaleTag) {
-  const path = formatDataPath(locale);
-  if (pinned.has(path) || formatDataSets(locale, 'workerd').length === 0) return undefined;
-  return {
-    path,
-    read: fetchOk(env, path, locale).then(async (response) => {
-      const { value, bytes } = await parse<FormatData>(response);
-      return { data: value, bytes };
-    }),
-  };
+/** A file to pin, read now through `ASSETS`. */
+async function readToPin(env: AssetsEnv, path: string, locale: LocaleTag, register: (data: never) => void): Promise<ToPin> {
+  const { value, bytes } = await parse<never>(await fetchOk(env, path, locale));
+  return { path, bytes, register: () => register(value) };
 }
 
 /** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
@@ -142,17 +150,27 @@ export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: Cat
   const bound = { locale: tag, maxBytes };
   const path = `/_i18n/${tag}.json`;
   let held = catalogs.get(path);
+  const reads: Promise<ToPin>[] = [];
+  let catalogRead: Promise<{ value: CompiledCatalog; bytes: number }> | undefined;
   if (held === undefined) {
     const response = await fetchOk(env, path, tag);
-    const formatData = startFormatDataRead(env, tag);
-    const [{ value, bytes }, read] = await Promise.all([parse<CompiledCatalog>(response), formatData?.read]);
-    if (formatData !== undefined && read !== undefined) pin(formatData.path, read, bound);
-    held = { catalog: value, bytes };
-    insert(path, held, bound);
+    catalogRead = parse<CompiledCatalog>(response);
+  }
+  // Only once the catalog was served: a tag outside the registry is not-served, not an unknown language.
+  const sets = formatDataSets(tag, 'workerd');
+  if (held === undefined) {
+    const dataPath = formatDataPath(tag);
+    if (sets.length > 0 && !pinned.has(dataPath)) {
+      reads.push(readToPin(env, dataPath, tag, (data: FormatData) => registerWorkerFormatData(tag, data)));
+    }
   } else {
     catalogs.delete(path);
     catalogs.set(path, held);
   }
+  const [read, ...pins] = await Promise.all([catalogRead, ...reads]);
+  const fresh = read === undefined ? undefined : { path, held: { catalog: read.value, bytes: read.bytes } };
+  commit(pins, fresh, bound);
+  held ??= fresh?.held as Held;
   assertNoRootPattern(tag);
   return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
 }
