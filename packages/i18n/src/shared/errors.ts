@@ -158,7 +158,10 @@ export class CatalogNotFoundError extends I18nError {
     super(
       failure.reason === 'pseudo-in-production'
         ? `Pseudo-locale ${locale} is refused in production; serve it only with mode 'staging' or 'development'.`
-        : `No catalog for ${locale}: ASSETS answered ${String(failure.status)} for ${failure.path}. ` +
+        : failure.path.startsWith('/_i18n/intl/')
+          ? `No format data for ${locale}: ASSETS answered ${String(failure.status)} for ${failure.path}. ` +
+            "Serve the files `./build`'s `writeFormatData` writes for workerd at /_i18n/intl/."
+          : `No catalog for ${locale}: ASSETS answered ${String(failure.status)} for ${failure.path}. ` +
             'Run `gco-i18n sync` so the compiled catalog is uploaded with the static assets.',
     );
     this.name = 'CatalogNotFoundError';

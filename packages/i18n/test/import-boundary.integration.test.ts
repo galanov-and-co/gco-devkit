@@ -121,7 +121,9 @@ describe('the registry data', () => {
     expect(inputs).not.toContain('src/registry/data.generated.ts');
   });
 
-  it('keeps ./workers to the pseudo rows of the registry once minified, not its language rows', async () => {
+  // Phase 7 step 2: `formatDataSets` reads per-engine `capabilities`, so `./workers` bundles the language rows, by the
+  // executor's choice at step 4.6 (43.8 KB raw); this bounds them there.
+  it('bundles the registry’s language rows into ./workers once minified, within the rows’ raw size', async () => {
     const { metafile } = await build({
       entryPoints: [sourceOf('./workers')],
       absWorkingDir: PACKAGE_ROOT,
@@ -135,8 +137,8 @@ describe('the registry data', () => {
     });
     const output = Object.values(metafile.outputs)[0];
     const registry = output?.inputs['src/registry/data.generated.ts']?.bytesInOutput;
-    expect(registry).toBeGreaterThan(0);
-    expect(registry).toBeLessThan(1024);
+    expect(registry).toBeGreaterThan(1024);
+    expect(registry).toBeLessThan(43_800);
   });
 });
 

@@ -78,10 +78,10 @@ describe('catalogFor', () => {
   });
 
   it('throws CatalogNotFoundError with the path and status when ASSETS does not serve the file', async () => {
-    const refused = await load('de', { mode: 'production' }).catch((error: unknown) => error);
+    const refused = await load('de-AT', { mode: 'production' }).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(CatalogNotFoundError);
-    expect((refused as CatalogNotFoundError).failure).toEqual({ reason: 'not-served', path: '/_i18n/de.json', status: 404 });
-    expect((refused as Error).message).toContain('No catalog for de: ASSETS answered 404 for /_i18n/de.json');
+    expect((refused as CatalogNotFoundError).failure).toEqual({ reason: 'not-served', path: '/_i18n/de-AT.json', status: 404 });
+    expect((refused as Error).message).toContain('No catalog for de-AT: ASSETS answered 404 for /_i18n/de-AT.json');
   });
 
   it('refuses a locale that is not a canonical tag before any read, whatever the caller’s type says', async () => {

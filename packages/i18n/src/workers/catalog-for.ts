@@ -7,15 +7,22 @@
  * one request's `ASSETS` I/O and awaited by another made workerd cancel requests
  * as hung (S6, 15 of 5,000). Concurrent misses therefore each read once, and an
  * insert of a file already held replaces it, so its bytes count once.
+ *
+ * Format data (D13, option B) is pinned: counted from its first read and never evicted, since FormatJS keeps
+ * registered data for the isolate's life, so evicting the file would free no heap.
  */
+import { formatDataSets } from '../registry/format-data-sets.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
 import type { Mode } from '../registry/mode.js';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../shared/errors.js';
 import { formattersFor } from '../shared/formatters.js';
+import type { FormatData } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import type { LocaleTag } from '../shared/locale.js';
+import { assertNoRootPattern } from '../shared/root-pattern.js';
 import { createT } from '../shared/t.js';
 import type { CompiledCatalog, T } from '../shared/t.js';
+import { formatDataPath, registerWorkerFormatData } from './format-data-for.js';
 
 export interface AssetsEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -44,20 +51,36 @@ interface Held {
 /** Catalogs by path, least recently used first. */
 const catalogs = new Map<string, Held>();
 let catalogBytes = 0;
-/** Format data held for the isolate's life (Phase 7); none yet. */
-const pinnedBytes = 0;
+/** Format-data files held for the isolate's life, by path, with their bytes. */
+const pinned = new Map<string, number>();
+let pinnedBytes = 0;
 
-/** Empties this isolate's cache. Tests only; no entry exports it. */
+/** Empties this isolate's cache. Tests only; no entry exports it. Registered FormatJS data stays, as in an isolate. */
 export function resetCatalogCache(): void {
   catalogs.clear();
   catalogBytes = 0;
+  pinned.clear();
+  pinnedBytes = 0;
 }
 
-/** Bytes held now. Tests only; no entry exports it. */
-export const heldCatalogBytes = (): number => catalogBytes;
+/** Bytes held now, pinned format data included. Tests only; no entry exports it. */
+export const heldCatalogBytes = (): number => catalogBytes + pinnedBytes;
 
-function insert(path: string, held: Held, bound: { readonly locale: LocaleTag; readonly maxBytes: number }): void {
-  const { locale, maxBytes } = bound;
+interface Bound {
+  readonly locale: LocaleTag;
+  readonly maxBytes: number;
+}
+
+/** Evicts the least recently used catalogs until everything held fits `maxBytes`. */
+function evict(maxBytes: number): void {
+  for (const [evicted, { bytes }] of catalogs) {
+    if (catalogBytes + pinnedBytes <= maxBytes) break;
+    catalogs.delete(evicted);
+    catalogBytes -= bytes;
+  }
+}
+
+function insert(path: string, held: Held, { locale, maxBytes }: Bound): void {
   if (held.bytes + pinnedBytes > maxBytes) {
     throw new CatalogTooLargeError(locale, { path, bytes: held.bytes, pinnedBytes, maxBytes });
   }
@@ -68,18 +91,41 @@ function insert(path: string, held: Held, bound: { readonly locale: LocaleTag; r
   }
   catalogs.set(path, held);
   catalogBytes += held.bytes;
-  for (const [evicted, { bytes }] of catalogs) {
-    if (catalogBytes + pinnedBytes <= maxBytes) break;
-    catalogs.delete(evicted);
-    catalogBytes -= bytes;
-  }
+  evict(maxBytes);
 }
 
-async function read(env: AssetsEnv, path: string, locale: LocaleTag): Promise<Held> {
+/** Registers and pins one format-data file; it may not fit even with every catalog evicted. */
+function pin(path: string, { data, bytes }: { data: FormatData; bytes: number }, { locale, maxBytes }: Bound): void {
+  const held = pinnedBytes - (pinned.get(path) ?? 0);
+  if (bytes + held > maxBytes) throw new CatalogTooLargeError(locale, { path, bytes, pinnedBytes: held, maxBytes });
+  registerWorkerFormatData(locale, data);
+  pinned.set(path, bytes);
+  pinnedBytes = held + bytes;
+  evict(maxBytes);
+}
+
+async function fetchOk(env: AssetsEnv, path: string, locale: LocaleTag): Promise<Response> {
   const response = await env.ASSETS.fetch(new Request(`${ORIGIN}${path}`));
   if (!response.ok) throw new CatalogNotFoundError(locale, { reason: 'not-served', path, status: response.status });
+  return response;
+}
+
+async function parse<V>(response: Response): Promise<{ value: V; bytes: number }> {
   const body = await response.arrayBuffer();
-  return { catalog: JSON.parse(new TextDecoder().decode(body)) as CompiledCatalog, bytes: body.byteLength };
+  return { value: JSON.parse(new TextDecoder().decode(body)) as V, bytes: body.byteLength };
+}
+
+/** The format-data read `locale` still needs, started now, or `undefined`; only after its catalog was served. */
+function startFormatDataRead(env: AssetsEnv, locale: LocaleTag) {
+  const path = formatDataPath(locale);
+  if (pinned.has(path) || formatDataSets(locale, 'workerd').length === 0) return undefined;
+  return {
+    path,
+    read: fetchOk(env, path, locale).then(async (response) => {
+      const { value, bytes } = await parse<FormatData>(response);
+      return { data: value, bytes };
+    }),
+  };
 }
 
 /** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
@@ -93,14 +139,20 @@ export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: Cat
   if (options.mode === 'production' && isPseudoLocale(tag)) {
     throw new CatalogNotFoundError(tag, { reason: 'pseudo-in-production' });
   }
+  const bound = { locale: tag, maxBytes };
   const path = `/_i18n/${tag}.json`;
   let held = catalogs.get(path);
   if (held === undefined) {
-    held = await read(env, path, tag);
-    insert(path, held, { locale: tag, maxBytes });
+    const response = await fetchOk(env, path, tag);
+    const formatData = startFormatDataRead(env, tag);
+    const [{ value, bytes }, read] = await Promise.all([parse<CompiledCatalog>(response), formatData?.read]);
+    if (formatData !== undefined && read !== undefined) pin(formatData.path, read, bound);
+    held = { catalog: value, bytes };
+    insert(path, held, bound);
   } else {
     catalogs.delete(path);
     catalogs.set(path, held);
   }
+  assertNoRootPattern(tag);
   return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
 }

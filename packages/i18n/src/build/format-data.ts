@@ -32,9 +32,9 @@ const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; name
 
 /**
  * The payload of the first FormatJS `locale-data/<tag>.js` along `locale`'s chain (`kmr` reads `ku.js`), as the
- * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses.
+ * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses. No entry exports it; tests read a locale's own data with it.
  */
-function readPayload(set: FormatDataSet, locale: string): unknown[] {
+export function readPayload(set: FormatDataSet, locale: string): unknown[] {
   const { pkg, name } = PACKAGES[set];
   for (const candidate of localeChain(locale)) {
     let file: string;
