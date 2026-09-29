@@ -10,10 +10,11 @@ import { beforeEach, describe, expect, inject, it } from 'vitest';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { formatDate } from '../../src/shared/format/date.js';
+import { formatJsFor } from '../../src/shared/format-data.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { pluralRuleFor } from '../../src/registry/format-locale.js';
+import { pluralRuleFor, resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 import { TIME_ZONE_DATA_PATH } from '../../src/workers/format-data-for.js';
@@ -40,6 +41,8 @@ const assetsWith = (missing: readonly string[] = []): AssetsEnv => ({
 const intlReads = (): string[] => reads.filter((path) => path.startsWith('/_i18n/intl/'));
 const load = (code: string, options: CatalogForOptions, assets = assetsWith()) => catalogFor(assets, toLocaleTag(code), options);
 const tag = toLocaleTag;
+/** The FormatJS class registered for hy's date set, or `undefined` while none is. */
+const hyDate = () => formatJsFor('date', resolveFormatLocale('hy', 'date'));
 
 /** A served file's bytes, read straight from `ASSETS` (not counted). */
 async function bytes(path: string): Promise<number> {
@@ -51,6 +54,37 @@ async function bytes(path: string): Promise<number> {
 beforeEach(() => {
   resetCatalogCache();
   reads = [];
+});
+
+// First in the file: FormatJS registration outlives resetCatalogCache, and every later describe registers hy.
+describe('pinned format data under maxBytes', () => {
+  it('throws CatalogTooLargeError naming a format-data file that does not fit beside the pinned ones, and changes nothing', async () => {
+    const [hyData, kmrData] = await Promise.all([bytes('/_i18n/intl/hy.json'), bytes('/_i18n/intl/kmr.json')]);
+    await load('kmr', { mode: 'production' });
+    const held = heldCatalogBytes();
+    const maxBytes = kmrData + hyData - 1;
+    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogTooLargeError);
+    expect(refused).toMatchObject({ path: '/_i18n/intl/hy.json', bytes: hyData, pinnedBytes: kmrData, maxBytes });
+    expect(heldCatalogBytes()).toBe(held);
+    expect(hyDate()).toBeUndefined();
+  });
+
+  it('pins nothing for a catalog that does not fit beside its format data: the README’s "leaves the cache as it was"', async () => {
+    const [hyCatalog, hyData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json')]);
+    const maxBytes = hyData + hyCatalog - 1;
+    expect(hyDate()).toBeUndefined();
+    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogTooLargeError);
+    expect(refused).toMatchObject({ path: '/_i18n/hy.json', bytes: hyCatalog, pinnedBytes: hyData, maxBytes });
+    expect(heldCatalogBytes()).toBe(0);
+    // Nothing was pinned or registered: the next read of hy reads its format data again, and registers it.
+    expect(hyDate()).toBeUndefined();
+    await load('hy', { mode: 'production' });
+    expect(intlReads()).toEqual(['/_i18n/intl/hy.json', '/_i18n/intl/hy.json']);
+    expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
+    expect(hyDate()).toBeDefined();
+  });
 });
 
 describe('catalogFor reads a language’s format data once, and pins it', () => {
@@ -143,32 +177,6 @@ describe('the production path in workerd', () => {
   it('formats ny’s date as its format_locale’s, and the root-pattern assert does not fire (PD-52)', async () => {
     await load('ny', { mode: 'production' });
     expect(formatDate(DAY, tag('ny'), DATE_OPTIONS)).toBe('January 15, 2026');
-  });
-});
-
-describe('pinned format data under maxBytes', () => {
-  it('throws CatalogTooLargeError naming a format-data file that does not fit beside the pinned ones, and changes nothing', async () => {
-    const [hyData, kmrData] = await Promise.all([bytes('/_i18n/intl/hy.json'), bytes('/_i18n/intl/kmr.json')]);
-    await load('kmr', { mode: 'production' });
-    const held = heldCatalogBytes();
-    const maxBytes = kmrData + hyData - 1;
-    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(CatalogTooLargeError);
-    expect(refused).toMatchObject({ path: '/_i18n/intl/hy.json', bytes: hyData, pinnedBytes: kmrData, maxBytes });
-    expect(heldCatalogBytes()).toBe(held);
-  });
-
-  it('pins nothing for a catalog that does not fit beside its format data: the README’s "leaves the cache as it was"', async () => {
-    const [hyCatalog, hyData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json')]);
-    const maxBytes = hyData + hyCatalog - 1;
-    const refused = await load('hy', { mode: 'production', maxBytes }).catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(CatalogTooLargeError);
-    expect(refused).toMatchObject({ path: '/_i18n/hy.json', bytes: hyCatalog, pinnedBytes: hyData, maxBytes });
-    expect(heldCatalogBytes()).toBe(0);
-    // Nothing was pinned: the next read of hy reads its format data again.
-    await load('hy', { mode: 'production' });
-    expect(intlReads()).toEqual(['/_i18n/intl/hy.json', '/_i18n/intl/hy.json']);
-    expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
   });
 });
 
