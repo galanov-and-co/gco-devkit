@@ -30,15 +30,41 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
 
+The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
+`locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
+from its own install.
+
+This is safe today for three reasons:
+
+- The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
+  releases of the same major.
+- If the app's install lacks a file the tool named, the Metro build fails on that `require`. It does not fail
+  silently at runtime.
+- If the app's install has a closer file than the tool's, the app still gets the file the tool named. That is a
+  parent locale's data, which is correct, just less specific.
+
+Keep the tool's FormatJS ranges on i18n's peer majors.
+
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
 
 ## The preflight
 
 Every command runs it first and acts only when it finds nothing. It reports every problem at once, each with its
-file, key or language, the problem and the fix, in this order: installed versions, the spec, hand-edited owned files,
-the catalogs (English messages and contexts, the brief, unparsable catalogs, the lock), and the language files
-(`check` and `translate` only: `sync` writes them).
+file, key or language, the problem and the fix. The rows run in this order:
+
+1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
+   have the same major as the one the tool compiles with, and no older a minor.
+2. The spec.
+3. Hand-edited owned files.
+4. The catalogs:
+   - English messages and contexts;
+   - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
+     (names to descriptions), `tone` (a string) and `translate` (true or false);
+   - the brief;
+   - unparsable catalogs;
+   - the lock.
+5. The language files, for `check` and `translate` only, because `sync` writes them.
 
 ## `check`
 
