@@ -50,8 +50,9 @@ releases of the same major. Keep them there.
   intl-datetimeformat 7.8.0 or later".
 - The tool finds a language's date file by trimming the registry's format locale, then the tag. It misses the
   canonical alias that `@galanov-and-co/i18n`'s own lookup follows. `kmr` has no date file of its own. The web page
-  and the Worker read `ku`'s through i18n, but the tool finds none for the app. Until gco-devkit#652 gives the tool i18n's lookup, the preflight refuses an app that ships
-  `kmr` (tier 2). It names the language, the app and the ticket, and `sync` writes nothing.
+  and the Worker read `ku`'s through i18n, but the tool finds none for the app. Until gco-devkit#652 gives the tool
+  i18n's lookup, the preflight refuses an app that ships `kmr` (tier 2). It names the language, the app and the
+  ticket, and `sync` writes nothing.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
