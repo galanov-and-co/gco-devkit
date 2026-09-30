@@ -100,7 +100,8 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
     for (let dir = from; ; dir = path.posix.dirname(dir)) {
       const version = installed(dir, DATE_PACKAGE);
       if (version !== undefined) return { dir, version };
-      if (dir === '.') return undefined;
+      // `dirname` of `/` is `/`: stop there too, though the Spec row refuses an absolute path.
+      if (dir === '.' || path.posix.dirname(dir) === dir) return undefined;
     }
   };
   // Components that resolve the same install share one refusal, naming what any of them ships.

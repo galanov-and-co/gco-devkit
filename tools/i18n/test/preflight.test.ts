@@ -160,6 +160,37 @@ describe('preflight', () => {
     ]);
   });
 
+  it('Spec: refuses a component path that is absolute or outside the product root, without hanging the walk', () => {
+    // At tier 3 the web page and the Worker ship haw and ps, so the Versions row walks up from each path.
+    const product = (name: string, at: string, installs: Readonly<Record<string, string>> = {}): string => {
+      const root = copyFixture('web-mobile-worker');
+      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+      spec.i18n['maxTier'] = 3;
+      for (const c of spec.components) {
+        if (c['type'] === 'mobile') c['i18n'] = { maxTier: 0, add: ['haw'] };
+        if (c['name'] === name) c['path'] = at;
+      }
+      writeJson(root, '.gco.spec.json', spec);
+      for (const [dir, version] of Object.entries(installs)) {
+        const pkg = path.join(root, dir, 'node_modules', '@formatjs/intl-datetimeformat');
+        mkdirSync(pkg, { recursive: true });
+        writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@formatjs/intl-datetimeformat', version }));
+      }
+      return root;
+    };
+    expect(lines(runPreflight(product('web', '/frontend'), 'sync'))).toEqual([
+      '.gco.spec.json components.web.path: "/frontend" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
+    ]);
+    expect(lines(runPreflight(product('api', '../x'), 'sync'))).toEqual([
+      '.gco.spec.json components.api.path: "../x" is outside the product root. | correct it in .gco.spec.json.',
+    ]);
+    // A path written with `./` and a trailing slash is inside the root, and the walk reads its install.
+    const dotted = product('app', './mobile/app/', { 'mobile/app': '7.5.2' });
+    expect(runPreflight(dotted, 'sync').map((p) => `${p.file} ${p.key}`)).toEqual([
+      'mobile/app/package.json @formatjs/intl-datetimeformat',
+    ]);
+  });
+
   it('Spec: refuses the old shape and a missing spec', () => {
     const root = copyFixture('web-only');
     writeJson(root, '.gco.spec.json', { name: 'x', i18n: { defaultLocale: 'en', locales: ['en', 'fr'] } });

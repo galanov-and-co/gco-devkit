@@ -1,6 +1,8 @@
 /**
  * The Spec row: the `.gco.spec.json` `i18n` block validated and resolved by the registry (Phase 5's schema).
  */
+import path from 'node:path';
+
 import { I18nSpecError, LANGUAGES, PSEUDO_LOCALES, resolveSets } from '@galanov-and-co/i18n/registry';
 import type { Mode, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
@@ -38,17 +40,35 @@ export function resolveSpec(product: Product, mode: Mode): { sets?: ResolvedSets
       ],
     };
   }
+  const paths = pathProblems(product);
   try {
-    return { sets: resolveSets(spec, { mode }), problems: [] };
+    return { sets: resolveSets(spec, { mode }), problems: paths };
   } catch (error) {
     if (!(error instanceof I18nSpecError)) throw error;
     return {
-      problems: error.problems.map((text) => {
-        const at = text.indexOf(': ');
-        return { file: SPEC_FILE, key: text.slice(0, at), problem: `${text.slice(at + 2)}.`, fix: FIX };
-      }),
+      problems: [
+        ...error.problems.map((text) => {
+          const at = text.indexOf(': ');
+          return { file: SPEC_FILE, key: text.slice(0, at), problem: `${text.slice(at + 2)}.`, fix: FIX };
+        }),
+        ...paths,
+      ],
     };
   }
+}
+
+/** A component's `path` must stay inside the product: the tool reads and writes there, and walks up from it to the root. */
+function pathProblems(product: Product): Problem[] {
+  return product.components.flatMap((component) => {
+    const at = component.path;
+    const normal = path.posix.normalize(at);
+    const problem = path.posix.isAbsolute(at)
+      ? `"${at}" is absolute; a component's path is relative to the product root.`
+      : normal === '..' || normal.startsWith('../')
+        ? `"${at}" is outside the product root.`
+        : undefined;
+    return problem === undefined ? [] : [{ file: SPEC_FILE, key: `components.${component.name}.path`, problem, fix: FIX }];
+  });
 }
 
 const ORDER = new Map([...LANGUAGES, ...PSEUDO_LOCALES].map((language, index) => [language.code, index]));
