@@ -4,7 +4,8 @@ import { defineConfig } from 'vitest/config';
 import { ALLOWED_SKIPS } from './vitest.skip-allowlist.js';
 
 // The config a bare `vitest` reaches: the `test` script CI runs
-// (`pnpm -r --workspace-concurrency=1 --if-present run test`, devkit-ci.yml:221) and `test:watch`.
+// (`pnpm -r --workspace-concurrency=1 --if-present run test`, devkit-ci.yml's
+// "Run tests (if test scripts exist)" step) and `test:watch`.
 //
 // It delegates to the SAME two scoped configs `test:all` — and therefore
 // `quality:local` — runs, so every budget on the CI path has exactly one source.
