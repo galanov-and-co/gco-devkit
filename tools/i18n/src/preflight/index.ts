@@ -34,6 +34,28 @@ export interface Preflight {
 
 const catalogFile = (tag: string): string => `i18n/${tag}.json`;
 
+/** The optional fields of an `en.json` entry (design §4.3), each with the type it must have. */
+const OPTIONAL: Readonly<Record<string, readonly [string, (value: unknown) => boolean]>> = {
+  maxLength: ['a positive whole number', (v) => typeof v === 'number' && Number.isInteger(v) && v > 0],
+  placeholders: [
+    'an object of placeholder names to descriptions',
+    (v) => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((d) => typeof d === 'string'),
+  ],
+  tone: ['a string', (v) => typeof v === 'string' && v.trim() !== ''],
+  translate: ['true or false', (v) => typeof v === 'boolean'],
+};
+const FIELDS = ['message', 'context', ...Object.keys(OPTIONAL)];
+
+/** An entry's unknown or mistyped fields. */
+function fieldProblems(entry: Readonly<Record<string, unknown>>): string[] {
+  return Object.entries(entry).flatMap(([field, value]) => {
+    if (field === 'message' || field === 'context') return [];
+    const rule = OPTIONAL[field];
+    if (rule === undefined) return [`has an unknown field "${field}"; the fields are ${FIELDS.join(', ')}.`];
+    return rule[1](value) ? [] : [`"${field}" must be ${rule[0]}.`];
+  });
+}
+
 function catalogProblems(product: Product): { problems: Problem[]; source?: CompiledSource } {
   const problems: Problem[] = [];
   let source: CompiledSource | undefined;
@@ -47,13 +69,16 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
       if (typeof entry !== 'object' || entry === null || typeof entry.message !== 'string') {
         problems.push({ file: EN_FILE, key, problem: 'has no "message" string.', fix });
         shaped = false;
-      } else if (typeof entry.context !== 'string' || entry.context.trim() === '') {
-        problems.push({
-          file: EN_FILE,
-          key,
-          problem: 'has no context.',
-          fix: `write in "context" what the text is and where it appears (${EN_FILE}).`,
-        });
+      } else {
+        if (typeof entry.context !== 'string' || entry.context.trim() === '') {
+          problems.push({
+            file: EN_FILE,
+            key,
+            problem: 'has no context.',
+            fix: `write in "context" what the text is and where it appears (${EN_FILE}).`,
+          });
+        }
+        for (const problem of fieldProblems(entry)) problems.push({ file: EN_FILE, key, problem, fix });
       }
     }
     if (shaped) {
