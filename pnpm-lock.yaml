@@ -591,6 +591,9 @@ importers:
       '@galanov-and-co/i18n':
         specifier: workspace:^
         version: link:../../packages/i18n
+      '@galanov-and-co/llm':
+        specifier: workspace:^
+        version: link:../../packages/llm
     devDependencies:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
