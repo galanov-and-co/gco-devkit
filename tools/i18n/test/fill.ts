@@ -2,16 +2,14 @@
  * Test, bench and E2E helper: writes what `translate` (Phase 9) will write, without a model. Every catalog in the
  * product's sets gets a value for every English key, in the language's own script, with the lock entries and catalog
  * hashes translate records. Deterministic, so a fixture filled twice is byte-identical.
- *
- * Imports the built package (`../dist`): Node runs the bench and the E2E script straight from this file.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
-import { LOCK_FILE, preflight, readLock, readProduct, recordCatalog, sourceHash, valueHash, writeLock } from '../dist/index.js';
-import type { Entry, EntryKind, LanguageRecord } from '../dist/index.js';
+import { LOCK_FILE, preflight, readLock, readProduct, recordCatalog, sourceHash, valueHash, writeLock } from '../src/index.js';
+import type { Entry, EntryKind, LanguageRecord } from '../src/index.js';
 
 const COMPOSITE: Readonly<Record<string, string>> = { Jpan: 'Hira', Kore: 'Hang', Hans: 'Hani', Hant: 'Hani' };
 const LETTERS = new Map<string, string[]>();

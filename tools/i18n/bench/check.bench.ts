@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 
-import { LOCK_FILE, readLock, writeLock } from '../dist/index.js';
+import { LOCK_FILE, readLock, writeLock } from '../src/index.js';
 import { fill } from '../test/fill.ts';
 
 const KEYS = 1000;

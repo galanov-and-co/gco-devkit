@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { readLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { listFiles } from '../src/sync/index.js';
-import { copyFixture, read, readJson, runSync, translatedFixture } from './helpers.js';
+import { copyFixture, read, readJson, runSync, translatedFixture, writeJson } from './helpers.js';
 
 const TIER0 = LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code);
 const TIER1 = LANGUAGES.filter((l) => l.tier <= 1).map((l) => l.code);
@@ -113,6 +113,29 @@ describe('sync surfaces', () => {
       supportedLocales: ['en', 'fr', 'ru'],
       locales: { en: './native-strings/en.json', fr: './native-strings/fr.json', ru: './native-strings/ru.json' },
     });
+  });
+
+  it('keeps a catalog for every product language when no component declares one; otherwise only what a component ships', () => {
+    const catalogs = (root: string): string[] =>
+      listFiles(root, 'i18n')
+        .filter((f) => /^i18n\/[^/]+\.json$/.test(f) && f !== 'i18n/resolved-sets.json')
+        .map((f) => f.slice('i18n/'.length, -'.json'.length))
+        .sort();
+    const withComponents = (components: (spec: { components: { name: string }[] }) => unknown[]): string => {
+      const root = copyFixture('narrowed-mobile');
+      const spec = readJson<{ components: { name: string }[] }>(root, '.gco.spec.json');
+      writeJson(root, '.gco.spec.json', { ...spec, components: components(spec) });
+      runSync(root);
+      return root;
+    };
+    const pseudo = ['ar-XB', 'en-XA'];
+    // No component: the product set (tier 1).
+    expect(catalogs(withComponents(() => []))).toEqual([...TIER1, ...pseudo].sort());
+    // Only the mobile app, narrowed to tier 0: its set, not the product's.
+    expect(TIER1.length).toBeGreaterThan(TIER0.length);
+    expect(catalogs(withComponents((spec) => spec.components.filter((c) => c.name === 'app')))).toEqual(
+      [...TIER0, ...pseudo].sort(),
+    );
   });
 
   it('creates an empty catalog for a new language and never rewrites an existing one', () => {

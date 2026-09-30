@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { RUNTIME, TOOL } from '../src/preflight/versions.js';
+import { readsCatalogsOf, RUNTIME, TOOL } from '../src/preflight/versions.js';
 import { formatReport } from '../src/problem.js';
 import { copyFixture, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 
@@ -44,8 +44,25 @@ describe('preflight', () => {
     pkg('.', RUNTIME.name, RUNTIME.version);
     expect(lines(runPreflight(root))).toEqual([
       `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
-      `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | pin @galanov-and-co/i18n to ${RUNTIME.version} there, or install the gco-i18n release built on 0.0.1.`,
+      `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
+  });
+
+  it('Versions: accepts an installed i18n of the same major and a newer minor or patch; refuses an older minor or another major', () => {
+    const [major, minor] = RUNTIME.version.split('.').map(Number) as [number, number];
+    const compatible = [RUNTIME.version, `${major}.${minor}.99`, `${major}.${minor + 1}.0`];
+    // The next major is refused whatever its minor: one at this minor, which the minor rule alone would accept.
+    const incompatible = [`${major + 1}.0.0`, `${major + 1}.${minor}.0`, ...(minor > 0 ? [`${major}.${minor - 1}.0`] : [])];
+    for (const version of [...compatible, ...incompatible]) {
+      const root = translatedFixture('web-only');
+      mkdirSync(path.join(root, 'frontend/node_modules', RUNTIME.name), { recursive: true });
+      writeFileSync(path.join(root, 'frontend/node_modules', RUNTIME.name, 'package.json'), JSON.stringify({ name: RUNTIME.name, version }));
+      const refused = runPreflight(root).map((p) => p.key);
+      expect({ version, refused }).toEqual({ version, refused: incompatible.includes(version) ? [RUNTIME.name] : [] });
+    }
+    expect(incompatible.length).toBe(minor > 0 ? 3 : 2);
+    expect(readsCatalogsOf('0.3.1', '0.3.0')).toBe(true);
+    expect(readsCatalogsOf('0.4.0', '0.3.0')).toBe(false);
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {
@@ -92,6 +109,49 @@ describe('preflight', () => {
       expect.stringMatching(/^i18n\/fr\.json: not valid JSON: .+ \| correct the JSON, or restore the file \(git checkout -- i18n\/fr\.json\)\.$/),
       'i18n/translate.lock: "files" must be an object | restore it (git checkout -- i18n/translate.lock).',
     ]);
+  });
+
+  it('Spec: an index outside the set is refused on a component, and clamped to the shipped set on the product', () => {
+    const root = copyFixture('web-only');
+    const spec = readJson(root, '.gco.spec.json') as { i18n: Record<string, unknown>; components: Record<string, unknown>[] };
+    (spec.components[0] as Record<string, unknown>)['i18n'] = { index: { maxTier: 3 } };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json components.web.i18n.index: unknown field. | correct it in .gco.spec.json.',
+    ]);
+    delete (spec.components[0] as Record<string, unknown>)['i18n'];
+    spec.i18n['index'] = { maxTier: 3 };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    runSync(root);
+    const sets = readJson(root, 'i18n/resolved-sets.json') as { components: Record<string, { indexed: string[]; shipped: string[] }> };
+    expect(sets.components['web']?.indexed).toEqual(sets.components['web']?.shipped);
+  });
+
+  it("Catalogs: refuses an en.json field it does not know or of the wrong type, naming the key; accepts each field's type", () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    const valid = structuredClone(en);
+    Object.assign(en['home.title'] as Record<string, unknown>, { maxLength: '60', maxlength: 60 });
+    Object.assign(en['home.greeting'] as Record<string, unknown>, { placeholders: ['name'], tone: '' });
+    Object.assign(en['library.count'] as Record<string, unknown>, { translate: 'no', maxLength: 0 });
+    Object.assign(en['legal.terms'] as Record<string, unknown>, { maxLength: 12.5 });
+    writeJson(root, 'i18n/en.json', en);
+    const fix = 'correct it in i18n/en.json.';
+    const fields = 'message, context, maxLength, placeholders, tone, translate';
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      `i18n/en.json home.title: "maxLength" must be a positive whole number. | ${fix}`,
+      `i18n/en.json home.title: has an unknown field "maxlength"; the fields are ${fields}. | ${fix}`,
+      `i18n/en.json home.greeting: "placeholders" must be an object of placeholder names to descriptions. | ${fix}`,
+      `i18n/en.json home.greeting: "tone" must be a string. | ${fix}`,
+      `i18n/en.json library.count: "translate" must be true or false. | ${fix}`,
+      `i18n/en.json library.count: "maxLength" must be a positive whole number. | ${fix}`,
+      `i18n/en.json legal.terms: "maxLength" must be a positive whole number. | ${fix}`,
+    ]);
+    Object.assign(valid['home.title'] as Record<string, unknown>, { maxLength: 60, tone: 'warm', translate: true });
+    Object.assign(valid['home.greeting'] as Record<string, unknown>, { placeholders: { name: "the reader's name" } });
+    writeJson(root, 'i18n/en.json', valid);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([]);
   });
 
   it('Language files: a deleted catalog is refused for check, naming the fix; sync is exempt and writes it (PD-14)', () => {
