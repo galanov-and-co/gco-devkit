@@ -58,8 +58,23 @@ A web page that formats only what its browser already has, with no generated mod
 
 **FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
-package's devDependencies. The peer ranges are carets. `intl-datetimeformat`'s floor is 7.8.0 because at 7.5.2
-`haw`'s date data throws inside `__addLocaleData`.
+package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
+intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
+and 12.0.0 some languages' list, number or relative-time data do not load; and intl-datetimeformat `^7.5.2`,
+because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package reads. intl-getcanonicallocales,
+intl-locale and intl-pluralrules, which only `./react-native` uses, pass at their first releases and keep `^3.0.0`,
+`^5.0.0` and `^6.0.0`.
+
+**Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
+
+- Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0 (Node v26.5.0):
+  about 14 times the heap, which a Worker's `maxBytes` does not see, since it counts the JSON's bytes.
+- Registering `haw`'s or `ps`'s date data throws, so loading either language fails, not only its dates: in a
+  Worker `catalogFor` throws for that language, and in a browser the language's generated data module throws when
+  it is imported. `haw`'s throws FormatJS's `TypeError` inside `__addLocaleData`. `ps`'s names the Persian calendar
+  as its default but carries only Gregorian patterns, and is refused with `I18nError`.
+- Its zone data predates IANA 2026d, so `America/Bogota` on 1992-05-02 and `Asia/Tehran` on 1979-05-26 format as
+  engines on older data do, an hour apart from 7.8.0 (see "Time zones on the FormatJS date path").
 
 ## Locale tags
 
