@@ -34,16 +34,19 @@ The mobile `intl-data.ts` is built from the tool's own FormatJS install. It name
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
 from its own install.
 
-This is safe today for three reasons:
+The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
+releases of the same major. Keep them there.
 
-- The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
-  releases of the same major.
 - If the app's install lacks a file the tool named, the Metro build fails on that `require`. It does not fail
   silently at runtime.
 - If the app's install has a closer file than the tool's, the app still gets the file the tool named. That is a
   parent locale's data, which is correct, just less specific.
-
-Keep the tool's FormatJS ranges on i18n's peer majors.
+- Below `@formatjs/intl-datetimeformat` 7.8.0 two languages fail at runtime even though every `require` resolves
+  (832 of 832 at 7.5.2). `haw`'s date data throws `TypeError: skeleton.replace is not a function` when
+  `loadIntlData('haw')` requires it. `ps`'s registers, but every `new Intl.DateTimeFormat('ps', …)` throws
+  `RangeError: Calendar "persian" is not supported`. So the preflight's Versions row refuses a mobile component that
+  ships either language while the app resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README,
+  "Use intl-datetimeformat 7.8.0 or later".
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
@@ -66,7 +69,8 @@ Every command runs it first and acts only when it finds nothing. It reports ever
 file, key or language, the problem and the fix. The rows run in this order:
 
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
-   have the same major as the one the tool compiles with, and no older a minor.
+   have the same major as the one the tool compiles with, and no older a minor. A mobile component that ships `haw`
+   or `ps` must resolve `@formatjs/intl-datetimeformat` 7.8.0 or later: its own install, else the root's.
 2. The spec.
 3. Hand-edited owned files.
 4. The catalogs:

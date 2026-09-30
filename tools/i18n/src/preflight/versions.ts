@@ -3,13 +3,20 @@
  * `@galanov-and-co/i18n` must read the catalogs the tool compiles: the same major, and no older a minor (the same minor
  * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
  * installed yet has nothing to compare.
+ *
+ * A mobile component that ships haw or ps also needs `@formatjs/intl-datetimeformat` 7.8.0 or later (packages/i18n
+ * README, "Use intl-datetimeformat 7.8.0 or later"). Below it, `intl-data.ts`'s requires resolve, but the language fails
+ * at runtime, so the tool refuses the pair rather than let the app degrade.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import type { ResolvedSets } from '@galanov-and-co/i18n/registry';
+
 import type { Problem } from '../problem.js';
 import type { Product } from '../product.js';
+import { DATE_PACKAGE, dateData } from '../sync/mobile.js';
 
 const require = createRequire(import.meta.url);
 
@@ -42,7 +49,22 @@ export function readsCatalogsOf(installed: string, compiled: string): boolean {
   return major === 0 ? minor === cMinor : minor >= cMinor;
 }
 
-export function versionProblems(product: Product): Problem[] {
+/** The date data that fails below 7.8.0, measured at 7.5.2, and how it fails. */
+const NEEDS_7_8 = new Map([
+  [`${DATE_PACKAGE}/locale-data/haw.js`, "haw's date data throws on load (TypeError: skeleton.replace is not a function)"],
+  [`${DATE_PACKAGE}/locale-data/ps.js`, 'ps has no Persian calendar (RangeError: Calendar "persian" is not supported)'],
+]);
+
+const below7_8 = (version: string): boolean => {
+  const [major = Number.NaN, minor = Number.NaN] = version.split('.').map((part) => Number.parseInt(part, 10));
+  return major < 7 || (major === 7 && minor < 8);
+};
+
+const and = (items: readonly string[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) as string}`;
+
+/** The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each app ships. */
+export function versionProblems(product: Product, sets?: ResolvedSets): Problem[] {
   const problems: Problem[] = [];
   const installed = (dir: string, name: string): string | undefined =>
     versionAt(path.join(product.root, dir, 'node_modules', name, 'package.json'));
@@ -65,6 +87,23 @@ export function versionProblems(product: Product): Problem[] {
         fix: `install ${RUNTIME.name} ^${RUNTIME.version} there, or the gco-i18n release built on ${runtime}.`,
       });
     }
+  }
+  for (const component of product.components) {
+    if (component.type !== 'mobile') continue;
+    const shipped = sets?.components[component.name]?.shipped ?? [];
+    const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? '')).sort();
+    if (failing.length === 0) continue;
+    // The app resolves its own install first, then the root's.
+    const dir = installed(component.path, DATE_PACKAGE) === undefined ? '.' : component.path;
+    const version = installed(dir, DATE_PACKAGE);
+    if (version === undefined || !below7_8(version)) continue;
+    const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag) as string) as string))];
+    problems.push({
+      file: path.posix.join(dir, 'package.json'),
+      key: DATE_PACKAGE,
+      problem: `installed ${version}; ${and(failing)} cannot format dates below 7.8.0: ${reasons.join('; ')}.`,
+      fix: `use intl-datetimeformat 7.8.0 or later: install ${DATE_PACKAGE} ^7.8.0 there.`,
+    });
   }
   return problems;
 }

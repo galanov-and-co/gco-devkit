@@ -65,6 +65,39 @@ describe('preflight', () => {
     expect(readsCatalogsOf('0.4.0', '0.3.0')).toBe(false);
   });
 
+  it("Versions: refuses a mobile component shipping haw or ps on an intl-datetimeformat below 7.8.0, naming them", () => {
+    const DATE = '@formatjs/intl-datetimeformat';
+    const product = (add: readonly string[], installs: Readonly<Record<string, string>>): string => {
+      const root = copyFixture('web-mobile-worker');
+      // The product ships every tier (haw is tier 3, ps tier 1); the app narrows to tier 0 and adds `add`.
+      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+      spec.i18n['maxTier'] = 3;
+      const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
+      app['i18n'] = add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 };
+      writeJson(root, '.gco.spec.json', spec);
+      for (const [dir, version] of Object.entries(installs)) {
+        mkdirSync(path.join(root, dir, 'node_modules', DATE), { recursive: true });
+        writeFileSync(path.join(root, dir, 'node_modules', DATE, 'package.json'), JSON.stringify({ name: DATE, version }));
+      }
+      return root;
+    };
+    const HAW = "haw's date data throws on load (TypeError: skeleton.replace is not a function)";
+    const PS = 'ps has no Persian calendar (RangeError: Calendar "persian" is not supported)';
+    const refusal = (file: string, version: string, languages: string, reasons: string): string =>
+      `${file} ${DATE}: installed ${version}; ${languages} cannot format dates below 7.8.0: ${reasons}. | use intl-datetimeformat 7.8.0 or later: install ${DATE} ^7.8.0 there.`;
+    // The mobile app's own install; the frontend ships the same languages at 7.5.2 and is not refused.
+    expect(lines(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.5.2', frontend: '7.5.2' }), 'sync'))).toEqual([
+      refusal('mobile/app/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
+    ]);
+    // Hoisted to the root, which the app resolves when it has no install of its own.
+    expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([refusal('package.json', '7.7.9', 'ps', PS)]);
+    // The app's own install wins over the root's.
+    expect(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.8.0', '.': '7.5.2' }), 'sync')).toEqual([]);
+    expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
+    // Control: a product that ships neither passes at 7.5.2.
+    expect(runPreflight(product([], { 'mobile/app': '7.5.2' }), 'sync')).toEqual([]);
+  });
+
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {
     const root = copyFixture('web-only');
     const spec = readJson(root, '.gco.spec.json') as { i18n: Record<string, unknown>; components: Record<string, unknown>[] };

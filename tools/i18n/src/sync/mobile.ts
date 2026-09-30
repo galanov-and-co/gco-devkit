@@ -13,11 +13,13 @@ import type { Output } from './output.js';
 
 const require = createRequire(import.meta.url);
 
+export const DATE_PACKAGE = '@formatjs/intl-datetimeformat';
+
 /** The FormatJS packages the `./react-native` entry installs, and the data set each resolves its locale by. */
 const PACKAGES = [
   ['@formatjs/intl-pluralrules', 'number'],
   ['@formatjs/intl-numberformat', 'number'],
-  ['@formatjs/intl-datetimeformat', 'date'],
+  [DATE_PACKAGE, 'date'],
   ['@formatjs/intl-relativetimeformat', 'relativeTime'],
   ['@formatjs/intl-listformat', 'list'],
 ] as const;
@@ -25,22 +27,29 @@ const PACKAGES = [
 /** `zh-Hant-HK`, `zh-Hant`, `zh`. */
 const chain = (tag: string): string[] => tag.split('-').map((_, i, parts) => parts.slice(0, parts.length - i).join('-'));
 
-/** The `locale-data` file each package loads for `tag`: the first along its format locale's chain that exists. */
-function localeData(tag: string): string[] {
+/** The `locale-data` file `pkg` loads for `tag`: the first along its format locale's chain that exists. */
+function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string): string | undefined {
   const base = getPseudoLocale(tag)?.source ?? tag;
-  return PACKAGES.flatMap(([pkg, set]) => {
-    for (const candidate of [...chain(resolveFormatLocale(base, set)), ...chain(base)]) {
-      const id = `${pkg}/locale-data/${candidate}.js`;
-      try {
-        require.resolve(id);
-        return [id];
-      } catch {
-        // Not in this FormatJS release; try the next candidate.
-      }
+  for (const candidate of [...chain(resolveFormatLocale(base, set)), ...chain(base)]) {
+    const id = `${pkg}/locale-data/${candidate}.js`;
+    try {
+      require.resolve(id);
+      return id;
+    } catch {
+      // Not in this FormatJS release; try the next candidate.
     }
-    return [];
-  });
+  }
+  return undefined;
 }
+
+const localeData = (tag: string): string[] =>
+  PACKAGES.flatMap(([pkg, set]) => {
+    const id = dataFile(pkg, set, tag);
+    return id === undefined ? [] : [id];
+  });
+
+/** The date `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-datetimeformat/locale-data/ps.js`. */
+export const dateData = (tag: string): string | undefined => dataFile(DATE_PACKAGE, 'date', tag);
 
 export const NATIVE = /^native\.(ios|android)\.(.+)$/;
 

@@ -111,9 +111,8 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
 
 /** The rows in the design's order: versions, spec, owned files, catalogs, language files. */
 export function preflight(product: Product, command: Command): Preflight {
-  const problems: Problem[] = [...versionProblems(product)];
   const spec = resolveSpec(product, 'development');
-  problems.push(...spec.problems);
+  const problems: Problem[] = [...versionProblems(product, spec.sets), ...spec.problems];
   const catalogs = catalogProblems(product);
   if (typeof product.lock === 'object') problems.push(...ownedProblems(product, product.lock));
   problems.push(...catalogs.problems);
