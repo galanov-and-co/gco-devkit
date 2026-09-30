@@ -166,7 +166,7 @@ labels:
     means: captured, not yet groomed
     color: 'FBCA04'
     description: Captured, not yet groomed
-    applied_by: [capture]
+    applied_by: [capture, github] # github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
