@@ -196,8 +196,32 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
+      # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
+      # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
+      # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
+      # slots share those CPUs: this job got 1.1-1.5 cores. Uncapped, that is up to 12
+      # workers on about one core, and cases that take a fraction of a second alone ran
+      # past their timeouts on pull requests that did not touch them.
+      #
+      # Measured on gco-runner-6, n=3 per variant, 2026-09-30, run 36735779986 (medians
+      # [min..max]; "10 s" is the slowest case under a 10 s testTimeout, integration
+      # projects excluded):
+      #   uncapped:  wall 522 s [506..544], 10 s 3.4 s [2.1..4.2], media-lab 17.2 s [16.1..25.2]
+      #   cap 2:     wall 503 s [488..557], 10 s 1.9 s [1.4..2.8], media-lab 14.3 s [11.4..19.2]
+      #   cap 1:     wall 632 s [564..651], 10 s 0.85 s [0.76..0.89], media-lab 10.4 s [9.9..10.7]
+      # Media-lab (30 s budget) decides it: the failure on record (35.5 s) was twice that
+      # package's typical case, and twice cap 2's median is 29 s against 30 s, twice cap 1's
+      # is 21 s. Cap 1 costs about 110 s of wall time. Revisit when gco-infra#426 gives each
+      # slot a CPU quota: availableParallelism() then sizes pnpm and vitest to the slot and
+      # this cap becomes redundant.
+      #
+      # Do not set VITEST_MAX_WORKERS above 1 instead: vitest applies it after
+      # `fileParallelism: false` has forced one worker, so it silently parallelises the
+      # integration suites that serialise on purpose. A `--maxWorkers` above 1 undoes this
+      # cap from inside each package. acceptance/tests/devkit-test-fanout-contract.unit.test.ts
+      # holds the cap on every recursive test command in this file, and bans both levers.
       - name: Run tests (if test scripts exist)
-        run: pnpm -r --if-present run test
+        run: pnpm -r --workspace-concurrency=1 --if-present run test
 
       # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
       # machine's budget is 3 s; this runner's is its first measurement + 20% (AI-first localization PD-13):

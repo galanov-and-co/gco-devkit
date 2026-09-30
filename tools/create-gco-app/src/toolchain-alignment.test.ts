@@ -17,7 +17,7 @@
  * user's `docker build`.
  *
  * These are static reads of `templates/`, so they belong in the DEFAULT vitest
- * config (`src/**`), which `pnpm -r --if-present run test` runs in devkit CI.
+ * config (`src/**`), which `pnpm -r --workspace-concurrency=1 --if-present run test` runs in devkit CI.
  * The acceptance suite has its own config and is NOT wired into CI, so a guard
  * placed there would never execute — the appearance of coverage with none of
  * the substance.

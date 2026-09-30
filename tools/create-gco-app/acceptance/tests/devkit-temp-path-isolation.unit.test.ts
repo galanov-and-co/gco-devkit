@@ -31,7 +31,7 @@
  * WHY `.unit.test.ts` AND NOT `t1-…acceptance.test.ts`. It reads DEVKIT_ROOT and
  * generates no scaffold, so under `vitest.acceptance.config.ts` it would run
  * only when someone invoked the acceptance suite by hand — and devkit's CI
- * (`devkit-ci.yml` → `pnpm -r --if-present run test`) does not. Under the
+ * (`devkit-ci.yml` → `pnpm -r --workspace-concurrency=1 --if-present run test`) does not. Under the
  * DEFAULT config it gates every PR. Same argument, same shape, as the sibling
  * `devkit-*.unit.test.ts` files. `harness/devkit-root.js` and
  * `harness/temp-path-guard.js` are imported DIRECTLY rather than through
