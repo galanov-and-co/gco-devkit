@@ -14,7 +14,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe, and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
-| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, and the pseudo-locale transform `gco-i18n translate` runs (`src/build/`) | Build step (Node) |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, and the pseudo-locale and transliteration transforms `gco-i18n translate` runs (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
@@ -209,6 +209,13 @@ dropped). Only literal text changes: placeholders, tags and ICU structure stay b
 as they are. Every result opens with `PSEUDO_SENTINEL`, two U+2063 INVISIBLE SEPARATOR characters no real text
 contains; assert on it, not on accents or bidi marks, which real languages carry too. `gco-i18n translate` writes the
 pseudo catalogs with it.
+
+**Transliterated locales.** `transliterate(message, tag, { keep })` (`./build`) writes a message of the language
+`TRANSLITERATED[tag]` names in `tag`'s script: `sr-Latn` from `sr` (Serbian Cyrillic to Gaj's Latin, letter for
+letter, `љ`, `њ`, `џ` as `lj`, `nj`, `dž`) and `uz-Cyrl` from `uz` (Uzbek Latin to Cyrillic with context rules for
+`oʻ`, `gʻ`, `sh`, `ch`, `yo`, `yu`, `ya`, `ye`, `ts`, `e` and the apostrophe). Placeholders, tags, ICU structure, URLs,
+email addresses and `keep` terms stay as they are. `transliterationId(tag)` is a digest of the table and its rules;
+`gco-i18n translate` records it with each value, so a table change writes the values again.
 
 ## Formatting
 

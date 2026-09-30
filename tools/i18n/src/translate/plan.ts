@@ -3,8 +3,10 @@
  * "computes needed (unit, language) pairs; diffs a lockfile keyed by hash of source + context"). It reads only; a
  * product whose every pair is current plans no model unit, so a second run makes no call.
  */
+import { TRANSLITERATED, transliterationId } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
+import { digest } from '../lock/format.js';
 import type { Entry } from '../lock/format.js';
 import { isManual, messageOf, sourceHash } from '../lock/hash.js';
 import type { Ready } from '../preflight/index.js';
@@ -17,6 +19,8 @@ export interface Unit {
   readonly english: SourceCatalog[string];
   /** A person's text for the previous English: the `manual` value whose English changed. */
   readonly reference?: string;
+  /** A transliterated unit's source language value. */
+  readonly source?: string;
 }
 
 /**
@@ -48,22 +52,46 @@ export interface PlanOptions {
 /** The mode of `tag` in a product that ships `languages`. */
 export function modeOf(tag: string, languages: readonly string[]): { mode: Mode; from?: string } {
   if (isPseudo(tag)) return { mode: 'pseudo' };
-  void languages;
-  return { mode: 'model' };
+  const from = TRANSLITERATED[tag];
+  // Derived only from a language the product ships; otherwise a model writes it like any other.
+  return from !== undefined && languages.includes(from) ? { mode: 'transliterated', from } : { mode: 'model' };
 }
+
+/** What a transliterated value was derived from: the table's identity and the source language's value. */
+export const derivedHash = (tag: string, source: string): string => digest(`${transliterationId(tag)}\u0000${source}`);
 
 /** The entry kind a language's written values carry, by its mode. */
 const KIND: Readonly<Record<Mode, Entry['kind']>> = { model: 'model', pseudo: 'pseudo', transliterated: 'transliterated' };
 
-/** Whether `key`'s value must be written again: missing, empty, unrecorded, its English changed, or not yet of the mode's kind. */
-function stale(value: TranslationCatalog[string] | undefined, entry: Entry | undefined, context: { hash: string; mode: Mode }): boolean {
+interface StaleContext {
+  readonly hash: string;
+  readonly mode: Mode;
+  /** A transliterated unit's `derivedHash`. */
+  readonly derived?: string;
+}
+
+/**
+ * Whether `key`'s value must be written again: missing, empty, unrecorded, its English changed, not yet of the mode's
+ * kind, a model value unreviewed, or a transliterated value derived from another source value or table.
+ */
+function stale(value: TranslationCatalog[string] | undefined, entry: Entry | undefined, context: StaleContext): boolean {
   if (value === undefined || messageOf(value).trim() === '' || entry === undefined) return true;
   if (entry.source !== context.hash || entry.kind !== KIND[context.mode]) return true;
+  if (context.mode === 'transliterated') return entry['derived'] !== context.derived;
   return context.mode === 'model' && entry.review === undefined;
 }
 
-function languagePlan(tag: string, catalog: TranslationCatalog, ready: Ready): LanguagePlan {
+/** The catalogs a plan reads, by tag; a catalog the preflight let through is an object. */
+export type Catalogs = ReadonlyMap<string, TranslationCatalog | string>;
+
+/**
+ * `tag`'s plan. A transliterated language's units are those whose source value (in `catalogs`) is present and changed
+ * since it was derived; `translate` plans it after its source is written.
+ */
+export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready): LanguagePlan {
   const { mode, from } = modeOf(tag, ready.languages);
+  const catalog = catalogs.get(tag) as TranslationCatalog;
+  const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
   const needed: Unit[] = [];
   const copies: string[] = [];
@@ -82,7 +110,15 @@ function languagePlan(tag: string, catalog: TranslationCatalog, ready: Ready): L
       else if (entry?.kind !== 'manual') manual.push(key);
       continue;
     }
-    if (stale(value, entry, { hash, mode })) needed.push({ key, english });
+    if (sources === undefined) {
+      if (stale(value, entry, { hash, mode })) needed.push({ key, english });
+      continue;
+    }
+    const source = sources[key];
+    // No source value yet: nothing to derive from, and check reports the key missing.
+    if (source === undefined || messageOf(source).trim() === '') continue;
+    const derived = derivedHash(tag, messageOf(source));
+    if (stale(value, entry, { hash, mode, derived })) needed.push({ key, english, source: messageOf(source) });
   }
   const orphans = Object.keys(catalog).filter((key) => !Object.hasOwn(ready.en, key));
   return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans };
@@ -92,5 +128,5 @@ function languagePlan(tag: string, catalog: TranslationCatalog, ready: Ready): L
 export function plan(product: Product, ready: Ready, options: PlanOptions = {}): LanguagePlan[] {
   return ready.languages
     .filter((tag) => tag !== 'en' && (options.only === undefined || options.only.includes(tag)))
-    .map((tag) => languagePlan(tag, product.catalogs.get(tag) as TranslationCatalog, ready));
+    .map((tag) => languagePlan(tag, product.catalogs, ready));
 }

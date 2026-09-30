@@ -22,3 +22,5 @@ export type { CompiledMessage } from '../shared/format.js';
 export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';
 export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
 export type { PseudoOptions, PseudoTag } from './pseudo.js';
+export { TRANSLITERATED, transliterate, transliterationId } from './transliterate/index.js';
+export type { TransliterateOptions } from './transliterate/index.js';

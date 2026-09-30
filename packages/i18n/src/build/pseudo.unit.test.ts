@@ -64,7 +64,7 @@ describe('pseudoLocalize', () => {
 
   it('ar-XB forces each literal run right to left, mirrors bracket pairs and wraps the message in RLM marks', () => {
     expect(pseudoLocalize('See (all) [notes] for {name}', 'ar-XB')).toBe(
-      `${PSEUDO_SENTINEL}‏‮See )all( ]notes[ for ‬{name}‏`,
+      `${PSEUDO_SENTINEL}\u200F\u202ESee )all( ]notes[ for \u202C{name}\u200F`,
     );
   });
 

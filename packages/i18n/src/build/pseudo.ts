@@ -16,8 +16,11 @@
  */
 import { parse } from '@formatjs/icu-messageformat-parser';
 
+import { rewriteLiterals } from './literals.js';
+import type { Located, Span } from './literals.js';
+
 /** Two U+2063 INVISIBLE SEPARATOR characters: invisible, so layout tests are unaffected. */
-export const PSEUDO_SENTINEL = '⁣⁣';
+export const PSEUDO_SENTINEL = '\u2063\u2063';
 
 export type PseudoTag = 'en-XA' | 'ar-XB';
 
@@ -34,30 +37,16 @@ const ACCENTED: Readonly<Record<string, string>> = Object.fromEntries(
 );
 const MIRRORED: Readonly<Record<string, string>> = { '(': ')', ')': '(', '[': ']', ']': '[' };
 const PADDING = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen'.split(' ');
-const RLM = '‏';
-const RLO = '‮';
-const PDF = '‬';
+const RLM = '\u200F';
+const RLO = '\u202E';
+const PDF = '\u202C';
 
-interface Span {
-  readonly start: number;
-  readonly end: number;
-}
-
-interface Located {
-  readonly type: number;
-  readonly pluralType?: Intl.PluralRuleType;
-  readonly location?: { readonly start: { readonly offset: number }; readonly end: { readonly offset: number } };
-  readonly children?: readonly Located[];
-  readonly options?: Readonly<Record<string, { readonly value: readonly Located[]; readonly location?: Located['location'] }>>;
-}
-
-const LITERAL = 0;
 const PLURAL = 6;
 
 /**
  * The source spans of the plural and selectordinal variants `tag` never selects (`ar-XB` selects Arabic's
- * categories, which have no ordinal "one"), each from its keyword to the whitespace after its closing brace: the compiler refuses them,
- * as it would in a real translation.
+ * categories, which have no ordinal "one"), each from its keyword to the whitespace after its closing brace: the
+ * compiler refuses them, as it would in a real translation.
  */
 function unselectedSpans(message: string, elements: readonly Located[], tag: string, spans: Span[] = []): Span[] {
   for (const element of elements) {
@@ -82,18 +71,6 @@ function without(message: string, spans: readonly Span[]): string {
   return out;
 }
 
-/** The source span of every literal element, at any depth, in source order. */
-function literalSpans(elements: readonly Located[], spans: Span[] = []): Span[] {
-  for (const element of elements) {
-    if (element.type === LITERAL && element.location !== undefined) {
-      spans.push({ start: element.location.start.offset, end: element.location.end.offset });
-    }
-    if (element.children !== undefined) literalSpans(element.children, spans);
-    for (const option of Object.values(element.options ?? {})) literalSpans(option.value, spans);
-  }
-  return spans.sort((a, b) => a.start - b.start);
-}
-
 /** Maps each character of `text` outside the keep terms; quotes and escapes are not letters, so they stay. */
 function mapText(text: string, map: (ch: string) => string, keep: readonly string[]): string {
   let out = '';
@@ -108,18 +85,6 @@ function mapText(text: string, map: (ch: string) => string, keep: readonly strin
     }
   }
   return out;
-}
-
-/** `message` with each literal span replaced by `rewrite(span text)`. */
-function rewriteLiterals(message: string, rewrite: (text: string) => string): string {
-  const elements = parse(message, { captureLocation: true }) as unknown as Located[];
-  let out = '';
-  let at = 0;
-  for (const { start, end } of literalSpans(elements)) {
-    out += message.slice(at, start) + rewrite(message.slice(start, end));
-    at = end;
-  }
-  return out + message.slice(at);
 }
 
 /**

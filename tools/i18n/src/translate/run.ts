@@ -17,7 +17,7 @@ import type { Batch } from './batch.js';
 import { briefFor, itemOf, translatePrompt } from './brief.js';
 import type { BriefContext } from './brief.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem, Verdict } from './client.js';
-import { plan } from './plan.js';
+import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { transform } from './transform.js';
@@ -90,6 +90,8 @@ interface Session {
   readonly keep: readonly string[];
   readonly lock: Lock;
   readonly options: RunOptions;
+  /** Every catalog as this run last wrote it: a transliterated language reads its source's here. */
+  readonly catalogs: Map<string, TranslationCatalog | string>;
   calls: number;
   outputTokens: number;
   readonly written: Set<string>;
@@ -193,12 +195,14 @@ function record(session: Session, tag: string, states: readonly State[], catalog
 }
 
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
-  for (const file of writeLanguage(session.root, session.lock, { tag, catalog: ordered(catalog, session.en) })) session.written.add(file);
+  const written = ordered(catalog, session.en);
+  session.catalogs.set(tag, written);
+  for (const file of writeLanguage(session.root, session.lock, { tag, catalog: written })) session.written.add(file);
 }
 
 async function runLanguage(session: Session, language: LanguagePlan): Promise<LanguageResult | undefined> {
   const { tag } = language;
-  const catalog: Record<string, TranslationCatalog[string]> = { ...(session.product.catalogs.get(tag) as TranslationCatalog) };
+  const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
   const result = { translated: 0, disputed: [] as Outcome[], failed: [] as Outcome[], manual: [] as Outcome[], verdict: undefined as Verdict | undefined };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
@@ -242,14 +246,16 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     keep: spec.i18n.keep ?? [],
     lock: ready.lock,
     options,
+    catalogs: new Map(product.catalogs),
     calls: 0,
     outputTokens: 0,
     written: new Set(),
   };
   const languages: Record<string, LanguageResult> = {};
-  // Model languages first, then those derived from them, then the pseudo-locales.
+  // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
-  for (const language of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
+  for (const planned of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
+    const language = planned.mode === 'transliterated' ? languagePlan(planned.tag, session.catalogs, ready) : planned;
     const result = await runLanguage(session, language);
     if (result !== undefined) languages[language.tag] = result;
   }
