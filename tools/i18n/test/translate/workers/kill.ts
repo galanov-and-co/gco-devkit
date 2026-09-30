@@ -1,9 +1,7 @@
 /**
  * A translate run over the product at argv[2] that hangs on its call number argv[3], printing that call's request
  * items as JSON and then `hanging <n>`, so the test can kill the process during that call; argv[4], when given, is
- * the run's go-ahead caps as JSON; argv[5] `plants` turns the plants quality check on (the seed pool, a fixed random
- * source, and a language identifier that accepts every passage). Run as `node --import tsx`, one process, so SIGKILL
- * reaches the run.
+ * the run's go-ahead caps as JSON. Run as `node --import tsx`, one process, so SIGKILL reaches the run.
  */
 // quality-check: plants
 import path from 'node:path';
@@ -20,6 +18,7 @@ import type { Spend } from '../../../src/translate/budget.js';
 
 const [root, hangAt, spend] = process.argv.slice(2) as [string, string, string | undefined];
 // quality-check: plants
+/** argv[5] `plants` turns the plants check on: the seed pool, a fixed random source, and a language identifier that accepts every passage. */
 const check = process.argv[5];
 const fake = fakeClient({ keep: ['Nightale'] });
 let calls = 0;
