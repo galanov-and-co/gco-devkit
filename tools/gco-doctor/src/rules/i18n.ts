@@ -5,6 +5,7 @@ import type { Rule, RuleResult } from '../types.js';
 import { DEFAULT_I18N } from '../manifest.js';
 import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
+import { isNewShape, toolPreflight } from './i18n-tool.js';
 import {
   PSEUDO_LOCALE_TAG,
   checkPseudoLocaleBounds,
@@ -499,6 +500,11 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
 export const i18nRule: Rule = {
   name: 'i18n',
   async run(projectRoot, manifest) {
+    // The maxTier shape is the i18n tool's; the locales shape keeps the checks below.
+    const specSource = await readIfPresent(path.join(projectRoot, '.gco.spec.json'));
+    const spec = specSource === null ? {} : (JSON.parse(specSource) as { i18n?: unknown });
+    if (isNewShape(spec.i18n)) return toolPreflight(projectRoot);
+
     const declared = manifest.spec.i18n;
     const results: RuleResult[] = checkDeclaration(declared);
 

@@ -1,0 +1,35 @@
+{
+  "name": "web-only",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 0,
+    "omit": [
+      "ar",
+      "de",
+      "es",
+      "fa",
+      "hi",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "pl",
+      "pt",
+      "th",
+      "tr",
+      "vi",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend"
+    }
+  ]
+}

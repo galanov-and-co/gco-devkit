@@ -1,0 +1,25 @@
+{
+  "name": "narrowed-mobile",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 1,
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend"
+    },
+    {
+      "name": "app",
+      "type": "mobile",
+      "path": "mobile/app",
+      "i18n": {
+        "maxTier": 0
+      }
+    }
+  ]
+}

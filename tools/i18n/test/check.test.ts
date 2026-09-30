@@ -1,0 +1,225 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { readLock, writeLock } from '../src/lock/format.js';
+import { textHash } from '../src/lock/hash.js';
+import { FIXTURE_NAMES, lines, read, readJson, runCheck, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+
+const RETRANSLATE = 'run gco-i18n translate.';
+const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
+const cell = { model: 'fake-1', provider: 'fake', row: 'balanced' };
+
+describe('check', () => {
+  it.each(FIXTURE_NAMES)('passes the translated %s fixture', (name) => {
+    const root = translatedFixture(name, { kinds: { 'sr-Latn': 'transliterated' } });
+    expect(lines(runCheck(root))).toEqual([]);
+  });
+
+  it('missing: a key absent from a catalog', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'ru', 'legal.terms', undefined);
+    expect(lines(runCheck(root))).toEqual([`i18n/ru.json legal.terms: missing. | ${RETRANSLATE}`]);
+  });
+
+  it('stale: English edited without translating names every language', () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    (en['home.title'] as Record<string, unknown>)['message'] = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    expect(lines(runCheck(root))).toEqual(
+      ['fr', 'ru', 'en-XA', 'ar-XB'].map(
+        (tag) => `i18n/${tag}.json home.title: stale: the English, its context or its limits changed. | ${RETRANSLATE}`,
+      ),
+    );
+  });
+
+  it('stale: a value translate never recorded', () => {
+    const root = translatedFixture('web-only');
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    delete lock.entries['fr']?.['home.title'];
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
+    expect(lines(runCheck(root))).toContain(`i18n/fr.json home.title: stale: not recorded in translate.lock. | ${RETRANSLATE}`);
+  });
+
+  it('orphan: a key not in en.json, and a catalog no component ships', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'ru', 'old.key', 'Старый');
+    write(root, 'i18n/de.json', '{}\n');
+    expect(lines(runCheck(root))).toEqual([
+      'i18n/ru.json old.key: is not in i18n/en.json. | delete it from i18n/ru.json.',
+      'i18n/de.json: orphan: no component ships this language. | delete i18n/de.json, or add de to the product set in .gco.spec.json.',
+    ]);
+  });
+
+  it('empty: a blank value', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'home.title', '  ');
+    expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
+  });
+
+  it('context-less: an English key with an empty context (the Catalogs row)', () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    (en['legal.terms'] as Record<string, unknown>)['context'] = '';
+    writeJson(root, 'i18n/en.json', en);
+    expect(lines(runCheck(root))).toEqual([
+      'i18n/en.json legal.terms: has no context. | write in "context" what the text is and where it appears (i18n/en.json).',
+    ]);
+  });
+
+  it('invalid: a placeholder renamed in fr.json', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'home.greeting', 'Uryyb, {nom}!');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.greeting: invalid: argument {nom} is not in English. | ${CORRECT}`,
+      `i18n/fr.json home.greeting: invalid: argument {name} of English is missing. | ${CORRECT}`,
+    ]);
+  });
+
+  it('invalid: unbalanced tags', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'legal.terms', 'Yvfrm yrf <link>pbaqvgvbaf</b>.');
+    expect(lines(runCheck(root))).toEqual([
+      expect.stringMatching(/^i18n\/fr\.json legal\.terms: invalid: does not compile: .+\. \| correct it/),
+    ]);
+  });
+
+  it('invalid: a "one" variant in a plurals: other language', () => {
+    const root = translatedFixture('plurals-other');
+    translateWrite(root, 'tt', 'library.count', '{count, plural, one {# хикәя} other {# хикәя}}');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/tt.json library.count: invalid: plural {count} has "one"; tt is plurals: other and takes only "other". | ${CORRECT}`,
+    ]);
+  });
+
+  it('invalid: Latin text in a Cyrillic language', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'ru', 'home.title', 'Добро пожаловать в Nightale home');
+    expect(lines(runCheck(root))).toEqual([`i18n/ru.json home.title: invalid: has "h", which is not Cyrl script. | ${CORRECT}`]);
+  });
+
+  it('invalid: over maxLength, counted in code points', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'ru', 'seo.home.title', 'д'.repeat(61));
+    expect(lines(runCheck(root))).toEqual([`i18n/ru.json seo.home.title: invalid: 61 characters, over maxLength 60. | ${CORRECT}`]);
+  });
+
+  it('invalid: identical to English on a model entry, and a dropped keep term', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale');
+    translateWrite(root, 'fr', 'seo.home.title', 'Bedtime stories for every night');
+    translateWrite(root, 'ru', 'home.title', 'Добро пожаловать в Найтейл');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.title: invalid: identical to the English. | ${CORRECT}`,
+      `i18n/fr.json seo.home.title: invalid: identical to the English. | ${CORRECT}`,
+      `i18n/ru.json home.title: invalid: drops the keep term "Nightale". | ${CORRECT}`,
+    ]);
+  });
+
+  it('invalid: a translate: false value that differs from the English', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'brand.name', 'Nuitale');
+    expect(lines(runCheck(root))).toEqual([
+      'i18n/fr.json brand.name: invalid: translate is false, so it must equal the English. | copy the English message.',
+    ]);
+  });
+
+  it('unreviewed: a model entry without a review record; a transliterated entry is exempt (PD-20)', () => {
+    const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
+    translateWrite(root, 'sr', 'home.greeting', 'Здраво, {name}!', false);
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/sr.json home.greeting: unreviewed: a model translation with no review record. | ${RETRANSLATE}`,
+    ]);
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    expect(lock.entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'transliterated' });
+    expect(lock.entries['sr-Latn']?.['home.greeting']?.review).toBeUndefined();
+  });
+
+  it('stale sync output: a committed surface an older sync wrote', () => {
+    const root = translatedFixture('web-only');
+    const file = 'frontend/src/i18n/locales.ts';
+    const older = read(root, file).replace("export const RTL_LOCALES = ['ar-XB'] as const;\n", '');
+    writeFileSync(path.join(root, file), older);
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    lock.files[file] = textHash(older);
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
+    expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
+  });
+
+  it('a shipped language over the qualification threshold, naming the row', () => {
+    const root = translatedFixture('web-only', {
+      languages: {
+        ru: { keys: 100, failing: 6, lid: { ...cell, failed: 6 }, disputed: { ...cell, count: 1 } },
+        fr: { keys: 100, failing: 4, lid: { ...cell, failed: 4 }, disputed: { ...cell, count: 4 } },
+      },
+    });
+    expect(lines(runCheck(root))).toEqual([
+      'i18n/ru.json: over the qualification threshold: 6 failing keys: 6 of 100 keys fail language-ID on balanced (fake fake-1). | retranslate on max-intelligence, or omit ru in .gco.spec.json.',
+    ]);
+  });
+
+  it('a "cannot" verdict is over the threshold whatever the counts', () => {
+    const root = translatedFixture('web-only', {
+      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'no data' } } },
+    });
+    expect(lines(runCheck(root))).toEqual([
+      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | retranslate on max-intelligence, or omit fr in .gco.spec.json.',
+    ]);
+  });
+
+  it('invalid: identical to the English is refused on a model value, allowed on a "manual" one', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'home.title', 'Welcome to Nightale');
+    expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: identical to the English. | ${CORRECT}`]);
+    const catalog = readJson<Record<string, unknown>>(root, 'i18n/fr.json');
+    catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
+    writeJson(root, 'i18n/fr.json', catalog);
+    expect(lines(runCheck(root))).toEqual([]);
+  });
+
+  it('unreviewed: a model value with no review is reported; the same key overridden by a "manual" value is not', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'fr', 'home.title', 'Bienvenue sur Nightale', false);
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.title: unreviewed: a model translation with no review record. | ${RETRANSLATE}`,
+    ]);
+    const catalog = readJson<Record<string, unknown>>(root, 'i18n/fr.json');
+    catalog['home.title'] = { message: 'Bienvenue dans Nightale', manual: true };
+    writeJson(root, 'i18n/fr.json', catalog);
+    expect(lines(runCheck(root))).toEqual([]);
+  });
+
+  it('a pseudo-locale skips the script, identical and keep checks that a real language gets', () => {
+    const root = translatedFixture('web-only');
+    const tags = ['en-XA', 'ar-XB', 'fr'];
+    // Identical to the English: refused in fr, allowed in en-XA and ar-XB.
+    for (const tag of tags) translateWrite(root, tag, 'home.title', 'Welcome to Nightale');
+    expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: identical to the English. | ${CORRECT}`]);
+    // Dropping the keep term: the same.
+    for (const tag of tags) translateWrite(root, tag, 'home.title', 'Bienvenue');
+    expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: invalid: drops the keep term "Nightale". | ${CORRECT}`]);
+    // Another script: refused in fr, allowed in en-XA.
+    for (const tag of ['en-XA', 'fr']) translateWrite(root, tag, 'seo.home.title', 'Сказки на ночь');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.title: invalid: drops the keep term "Nightale". | ${CORRECT}`,
+      `i18n/fr.json seo.home.title: invalid: has "С", which is not Latn script. | ${CORRECT}`,
+    ]);
+  });
+
+  it('reports every class at once', () => {
+    const root = translatedFixture('web-only');
+    translateWrite(root, 'ru', 'legal.terms', undefined);
+    translateWrite(root, 'fr', 'home.title', '');
+    translateWrite(root, 'fr', 'home.greeting', 'Uryyb!', false);
+    write(root, 'i18n/de.json', '{}\n');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.greeting: invalid: argument {name} of English is missing. | ${CORRECT}`,
+      `i18n/fr.json home.title: empty. | ${RETRANSLATE}`,
+      `i18n/fr.json home.greeting: unreviewed: a model translation with no review record. | ${RETRANSLATE}`,
+      `i18n/ru.json legal.terms: missing. | ${RETRANSLATE}`,
+      'i18n/de.json: orphan: no component ships this language. | delete i18n/de.json, or add de to the product set in .gco.spec.json.',
+    ]);
+  });
+});

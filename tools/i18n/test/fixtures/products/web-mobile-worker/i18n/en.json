@@ -1,0 +1,41 @@
+{
+  "home.title": {
+    "message": "Welcome to Nightale",
+    "context": "Main heading on the home page.",
+    "maxLength": 40
+  },
+  "home.greeting": {
+    "message": "Hello, {name}!",
+    "context": "Greeting under the heading; name is the reader's first name.",
+    "placeholders": {
+      "name": "the reader's first name"
+    }
+  },
+  "library.count": {
+    "message": "{count, plural, one {# story} other {# stories}}",
+    "context": "Count of stories in the reader's library."
+  },
+  "legal.terms": {
+    "message": "Read the <link>terms</link> before you start.",
+    "context": "Sentence under the sign-up button; the link opens the terms page."
+  },
+  "brand.name": {
+    "message": "Nightale",
+    "context": "The product's name, shown in the header.",
+    "translate": false
+  },
+  "seo.home.title": {
+    "message": "Bedtime stories for every night",
+    "context": "The home page's title element.",
+    "maxLength": 60
+  },
+  "app.tab.home": {
+    "message": "Home",
+    "context": "Label of the first tab in the mobile app's tab bar.",
+    "maxLength": 12
+  },
+  "native.ios.NSCameraUsageDescription": {
+    "message": "Nightale uses the camera to scan a book's cover.",
+    "context": "iOS permission prompt text when the app first opens the camera."
+  }
+}

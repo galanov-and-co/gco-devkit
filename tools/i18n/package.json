@@ -1,0 +1,57 @@
+{
+  "name": "@galanov-and-co/i18n-tool",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "tools/i18n"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "gco-i18n": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
+    "test": "vitest run --config vitest.unit.config.ts",
+    "bench": "tsx bench/check.bench.ts",
+    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+  },
+  "dependencies": {
+    "@formatjs/intl-datetimeformat": "^7.8.0",
+    "@formatjs/intl-listformat": "^8.3.15",
+    "@formatjs/intl-numberformat": "^9.4.3",
+    "@formatjs/intl-pluralrules": "^6.3.15",
+    "@formatjs/intl-relativetimeformat": "^12.3.15",
+    "@galanov-and-co/i18n": "workspace:^"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "^24.0.0",
+    "prettier": "catalog:",
+    "tsx": "^4.22.5",
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0"
+  }
+}
