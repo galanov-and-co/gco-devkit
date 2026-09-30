@@ -31,6 +31,18 @@ import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
+// quality-check: error-reports
+import { errorScore, parseSpans, recordSpans, SPAN_ANSWER, wantsSpans } from './quality/error-report.js';
+// quality-check: error-reports
+import type { ParsedSpans, Score } from './quality/error-report.js';
+// quality-check: plants
+import { insertPlants, plantCount, plantCounts, plantRun, reviewEnglish, splitPlants } from './quality/plants.js';
+// quality-check: plants
+import type { PlantOptions, PlantOutcome, PlantRun } from './quality/plants.js';
+// quality-check: both
+import { callRecord } from './quality/report.js';
+// quality-check: both
+import type { QualityReport } from './quality/report.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import type { Cells } from './route.js';
 import { transform } from './transform.js';
@@ -51,6 +63,19 @@ export interface RunOptions {
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
   readonly lid?: LanguageId;
+  // quality-check: both
+  /** The experimental quality checks (quality/); absent, neither runs and a run's prompts and lockfile are unchanged. */
+  readonly quality?: QualityOptions;
+}
+
+// quality-check: both
+/** `--experimental-quality-checks` (phase-9-translate.md Design "Quality checks"). */
+export interface QualityOptions {
+  // quality-check: error-reports
+  readonly errorReports?: boolean;
+  // quality-check: plants
+  readonly plants?: PlantOptions;
+  readonly report?: QualityReport;
 }
 
 /** A key written disputed, or not written at all because no version passed the validators. */
@@ -75,6 +100,12 @@ export interface LanguageResult {
   readonly retried: readonly string[];
   /** Reviewed on the translator's provider: only one provider was logged in (PD-18). */
   readonly singleProvider?: true;
+  // quality-check: error-reports
+  /** This run's malformed spans, dropped, and the language's score over its counting cells. */
+  readonly errorReports?: { readonly malformed: number; readonly score?: Score & { readonly cells: readonly (Score & { readonly row: string; readonly provider: string; readonly model: string })[] } };
+  // quality-check: plants
+  /** This run's plant outcomes, and the language's over its counting cells. */
+  readonly plants?: { readonly run?: PlantOutcome; readonly total?: PlantOutcome };
 }
 
 export interface RunResult {
@@ -125,6 +156,45 @@ interface Session {
   calls: number;
   outputTokens: number;
   readonly written: Set<string>;
+  // quality-check: both
+  readonly quality?: Quality;
+}
+
+// quality-check: both
+/** A run's quality-check state. */
+interface Quality {
+  readonly report?: QualityReport;
+  // quality-check: error-reports
+  /** Per language, the malformed spans this run dropped. */
+  readonly malformed?: Map<string, number>;
+  // quality-check: plants
+  readonly plants?: PlantRun;
+}
+
+// quality-check: both
+function qualityOf(options: QualityOptions, productKeys: readonly string[]): Quality {
+  return {
+    ...(options.report === undefined ? {} : { report: options.report }),
+    // quality-check: error-reports
+    ...(options.errorReports === true ? { malformed: new Map<string, number>() } : {}),
+    // quality-check: plants
+    ...(options.plants === undefined ? {} : { plants: plantRun(options.plants, productKeys) }),
+  };
+}
+
+// quality-check: both
+/** A first-pass call's record in the quality report, with each check's fields. */
+function reportCall(session: Session, made: { request: Request; reply: Reply }, spans?: ParsedSpans): void {
+  const report = session.quality?.report;
+  if (report === undefined) return;
+  const plants = session.quality?.plants;
+  const extra = {
+    // quality-check: plants
+    ...(plants === undefined ? {} : { plants: plantCount(plants, made.request.items) }),
+    // quality-check: error-reports
+    ...(spans === undefined ? {} : { spanCharacters: spans.characters }),
+  };
+  report.write(callRecord(made.request, made.reply, extra));
 }
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
@@ -146,6 +216,8 @@ async function call(session: Session, request: Request, run: () => Promise<Reply
           provider: request.cell.provider,
           model: request.cell.model,
           outputTokens: request.items.reduce((n, item) => n + estimate(item.english, ratio), 0),
+          // quality-check: plants
+          ...(session.quality?.plants === undefined ? {} : { plants: plantCount(session.quality.plants, request.items) }),
         });
   if (record !== undefined) writeLock(session);
   session.calls += 1;
@@ -166,17 +238,42 @@ const check = (session: Session, tag: string, unit: Unit, message: string): stri
   validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep });
 
 /** One review call over `states`; returns the answer per key and the verdict. */
-async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells }) {
-  const items: ReviewItem[] = batch.states.map((s) => ({
+async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells; first?: true }) {
+  let items: ReviewItem[] = batch.states.map((s) => ({
     ...itemOf(s.unit, s.problems.length > 0 ? s.problems.join('; ') : undefined),
     translation: s.current,
   }));
+  // quality-check: plants
+  const plants = session.quality?.plants;
+  // quality-check: plants
+  if (plants !== undefined) items = items.map((item) => reviewEnglish(plants, item));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
-  const request = { kind: 'review' as const, language: tag, cell: batch.cells.reviewer, prompt: reviewPrompt(input, items), items, spans: false };
+  // quality-check: error-reports
+  const spans = batch.first === true && session.quality?.malformed !== undefined && wantsSpans(tag);
+  const request = {
+    kind: 'review' as const,
+    language: tag,
+    cell: batch.cells.reviewer,
+    // quality-check: error-reports
+    prompt: reviewPrompt(input, items, spans ? { extra: SPAN_ANSWER } : {}),
+    items,
+    // quality-check: error-reports
+    ...(spans ? { spans: true as const } : {}),
+  };
   const reply = await call(session, request, () => session.options.client.review(request));
   const answer = parseReview(reply.text);
+  // quality-check: error-reports
+  const parsed = spans ? parseSpans(reply.text, items) : undefined;
+  // quality-check: both
+  if (batch.first === true) reportCall(session, { request, reply }, parsed);
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
-  return { verdict, byKey: new Map(answer.items.map((item) => [item.key, item])) };
+  return {
+    verdict,
+    byKey: new Map(answer.items.map((item) => [item.key, item])),
+    items,
+    // quality-check: error-reports
+    ...(parsed === undefined ? {} : { spans: parsed }),
+  };
 }
 
 /** One batch as `runBatch` takes it: its units, its catalog, the cells it runs on and its review rounds. */
@@ -187,6 +284,9 @@ interface BatchRun extends Batch {
   readonly notes?: ReadonlyMap<string, string>;
   /** Review rounds: 2, or 1 on the option-C retry (one translate and one review call). */
   readonly rounds?: number;
+  // quality-check: both
+  /** A first-pass batch: the quality checks act on its translate call and first review only. */
+  readonly first?: true;
 }
 
 /** Translates, validates and reviews one batch; returns the final state of each unit and the batch's verdict. */
@@ -194,19 +294,44 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   const items: Item[] = batch.units.map((u) => itemOf(u, batch.notes?.get(u.key)));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   const request = { kind: 'translate' as const, language: tag, cell: batch.cells.translator, prompt: translatePrompt(input, items), items };
-  const answer = parseTranslate((await call(session, request, () => session.options.client.translate(request))).text);
+  const reply = await call(session, request, () => session.options.client.translate(request));
+  // quality-check: both
+  if (batch.first === true) reportCall(session, { request, reply });
+  const answer = parseTranslate(reply.text);
   let verdict: Judged = { ...answer.verdict, cell: request.cell };
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
-  const states: State[] = batch.units.map((unit) => {
-    const message = byKey.get(unit.key) ?? '';
-    const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
-    return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
-  });
+  // quality-check: plants
+  const planted = (key: string): boolean => session.quality?.plants?.planted.has(key) === true;
+  const states: State[] = batch.units
+    // quality-check: plants
+    .filter((unit) => !planted(unit.key) || byKey.has(unit.key))
+    .map((unit) => {
+      const message = byKey.get(unit.key) ?? '';
+      const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
+      // quality-check: plants
+      if (planted(unit.key)) problems.length = 0;
+      return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
+    });
   // Round 1: every unit; round 2: the units corrected or still failing.
   const rounds = batch.rounds ?? 2;
   let pending = states;
   for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
-    const reviewed = await review(session, tag, { states: pending, features: batch.features, catalog: batch.catalog, cells: batch.cells });
+    // quality-check: both
+    const first = round === 1 && batch.first === true;
+    const reviewed = await review(session, tag, {
+      states: pending,
+      features: batch.features,
+      catalog: batch.catalog,
+      cells: batch.cells,
+      // quality-check: both
+      ...(first ? { first: true as const } : {}),
+    });
+    // quality-check: plants
+    const plants = first ? session.quality?.plants : undefined;
+    // quality-check: plants
+    if (plants !== undefined) splitPlants(plants, session.lock, { tag, cell: batch.cells.translator, states: pending, answers: reviewed.byKey, ...splitExtras(session, reviewed) });
+    // quality-check: error-reports
+    if (reviewed.spans !== undefined) recordReviewed(session, tag, { cell: batch.cells.translator, pending, reviewed: { items: reviewed.items, spans: reviewed.spans } });
     verdict = lower(verdict, reviewed.verdict);
     const next: State[] = [];
     for (const state of pending) {
@@ -228,6 +353,27 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
     pending = next;
   }
   return { states, verdict };
+}
+
+// quality-check: plants
+/** What `splitPlants` takes beside the batch: the first review's spans and the report. */
+function splitExtras(session: Session, reviewed: { spans?: ParsedSpans }) {
+  const report = session.quality?.report;
+  return {
+    ...(report === undefined ? {} : { report }),
+    // quality-check: error-reports
+    ...(reviewed.spans === undefined ? {} : { spans: reviewed.spans.byKey }),
+  };
+}
+
+// quality-check: error-reports
+/** Adds a first review's real items (the plants split out) to the language's error-report totals. */
+function recordReviewed(session: Session, tag: string, input: { cell: Cell; pending: readonly State[]; reviewed: { items: readonly ReviewItem[]; spans: ParsedSpans } }): void {
+  const keys = new Set(input.pending.map((s) => s.unit.key));
+  const { report, malformed } = session.quality ?? {};
+  malformed?.set(tag, (malformed.get(tag) ?? 0) + input.reviewed.spans.malformed);
+  const items = input.reviewed.items.filter((item) => keys.has(item.key));
+  recordSpans(session.lock, tag, { cell: input.cell, items, spans: input.reviewed.spans, ...(report === undefined ? {} : { report }) });
 }
 
 /** The literal text of `message` as `key`'s translation: what language-ID reads. */
@@ -338,7 +484,13 @@ function requalify(session: Session, tag: string, latest: Judged | undefined): v
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
   const written = ordered(catalog, session.en);
   session.catalogs.set(tag, written);
-  for (const file of writeLanguage(session.root, session.lock, { tag, catalog: written })) session.written.add(file);
+  const language = {
+    tag,
+    catalog: written,
+    // quality-check: plants
+    ...(session.quality?.plants === undefined ? {} : { planted: session.quality.plants.planted }),
+  };
+  for (const file of writeLanguage(session.root, session.lock, language)) session.written.add(file);
 }
 
 /** What a language's run has done so far: a stopped run still reports it. */
@@ -367,7 +519,31 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
     ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
+    // quality-check: error-reports
+    ...errorReportsOf(session, tag),
+    // quality-check: plants
+    ...plantsOf(session, tag),
   };
+}
+
+// quality-check: error-reports
+function errorReportsOf(session: Session, tag: string): Pick<LanguageResult, 'errorReports'> {
+  const malformed = session.quality?.malformed;
+  if (malformed === undefined || !wantsSpans(tag)) return {};
+  const score = errorScore(session.lock, tag);
+  if (score === undefined && !malformed.has(tag)) return {};
+  return { errorReports: { malformed: malformed.get(tag) ?? 0, ...(score === undefined ? {} : { score }) } };
+}
+
+// quality-check: plants
+function plantsOf(session: Session, tag: string): Pick<LanguageResult, 'plants'> {
+  const plants = session.quality?.plants;
+  if (plants === undefined) return {};
+  const run = plants.outcomes.get(tag);
+  const total = plantCounts(session.lock, tag);
+  if (run === undefined && total === undefined) return {};
+  const { cells: _cells, ...sum } = total ?? { cells: [] };
+  return { plants: { ...(run === undefined ? {} : { run }), ...(total === undefined ? {} : { total: sum as PlantOutcome }) } };
 }
 
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
@@ -383,8 +559,19 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     write(session, tag, catalog);
   }
   const units = language.mode === 'model' ? language.needed : [];
-  for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
-    const run: BatchRun = { ...batch, catalog, cells: session.options.cells };
+  const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
+  // quality-check: plants
+  const plants = session.quality?.plants;
+  // quality-check: plants
+  const planned = plants === undefined ? batches(units, batching) : insertPlants(plants, session.lock, { tag, units, batching });
+  for (const batch of planned) {
+    const run: BatchRun = {
+      ...batch,
+      catalog,
+      cells: session.options.cells,
+      // quality-check: both
+      first: true,
+    };
     const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
     const done = await retryRow(session, tag, { batch: run, done: labelledDone });
     tally.latest = done.verdict;
@@ -437,6 +624,8 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     calls: 0,
     outputTokens: 0,
     written: new Set(),
+    // quality-check: both
+    ...(options.quality === undefined ? {} : { quality: qualityOf(options.quality, Object.keys(ready.en)) }),
   };
   const languages: Record<string, LanguageResult> = {};
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });

@@ -53,8 +53,9 @@ export interface ReviewRequest {
   readonly cell: Cell;
   readonly prompt: string;
   readonly items: readonly ReviewItem[];
-  /** Whether the prompt asks for error spans (the error-reports quality check). */
-  readonly spans: boolean;
+  // quality-check: error-reports
+  /** The prompt asks for error spans (the error-reports quality check). */
+  readonly spans?: true;
 }
 
 export type Request = TranslateRequest | ReviewRequest;
@@ -84,12 +85,6 @@ export interface TranslateAnswer {
   readonly items: readonly { readonly key: string; readonly message: string; readonly doubt?: string }[];
 }
 
-export interface Span {
-  readonly severity: string;
-  readonly category: string;
-  readonly span: string;
-}
-
 /** The JSON a review call answers with. */
 export interface ReviewAnswer {
   readonly verdict: Verdict;
@@ -98,7 +93,9 @@ export interface ReviewAnswer {
     readonly result: 'pass' | 'corrected';
     readonly message?: string;
     readonly reason?: string;
-    readonly errors?: readonly Span[];
+    // quality-check: error-reports
+    /** Error spans, when the prompt asked for them: the fake answers them as a model would. */
+    readonly errors?: readonly { readonly severity: string; readonly category: string; readonly span: string }[];
   }[];
 }
 

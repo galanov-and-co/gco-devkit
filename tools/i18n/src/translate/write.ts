@@ -50,14 +50,21 @@ export function ordered(catalog: TranslationCatalog, en: SourceCatalog): Record<
 
 /**
  * Writes `tag`'s catalog and then the lock, whose entries the caller has set for it, recording the catalog's hash.
- * Returns the product-relative paths written.
+ * Returns the product-relative paths written. A planted key (the plants quality check) reaches neither.
  */
-export function writeLanguage(root: string, lock: Lock, language: { tag: string; catalog: TranslationCatalog }): string[] {
+export function writeLanguage(root: string, lock: Lock, language: { tag: string; catalog: TranslationCatalog; planted?: ReadonlyMap<string, unknown> }): string[] {
   const file = catalogPath(language.tag);
-  recordCatalog(lock, language.tag, language.catalog);
+  // quality-check: plants
+  const planted = language.planted ?? new Map<string, unknown>();
+  // quality-check: plants
+  for (const key of planted.keys()) delete lock.entries[language.tag]?.[key];
+  let { catalog } = language;
+  // quality-check: plants
+  catalog = Object.fromEntries(Object.entries(catalog).filter(([key]) => !planted.has(key)));
+  recordCatalog(lock, language.tag, catalog);
   const catalogFile = path.join(root, file);
   const lockFile = path.join(root, LOCK_FILE);
-  const catalogChanged = stage(catalogFile, `${JSON.stringify(language.catalog, null, 2)}\n`);
+  const catalogChanged = stage(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`);
   const lockChanged = stage(lockFile, serializeLock(lock));
   if (catalogChanged) commit(catalogFile);
   if (lockChanged) commit(lockFile);

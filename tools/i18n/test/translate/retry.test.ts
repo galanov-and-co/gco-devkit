@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
+import type { Ledger } from '../../src/translate/budget.js';
 import { fakeClient } from '../../src/translate/client.js';
 import type { Cell, Request, ReviewItem, ReviewRequest } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
@@ -28,7 +29,7 @@ describe('the reviewer runs on the other provider\'s cell of the translator\'s r
   it('no review call runs on its translation\'s provider, on either row, and the lockfile records both cells', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, review: disputesOn('home.title', ['high-intelligence']) });
-    await translate(root, { client, cells: CELLS, retry: RETRY, only: ['fr', 'ru'] });
+    await translate(root, { client, cells: CELLS, retry: RETRY, only: ['fr', 'ru'], spend: { goAhead: 'g', maxCalls: 100, maxOutputTokens: 1_000_000 } });
     const translators = new Map<string, Cell>();
     for (const request of client.requests) {
       if (request.kind === 'translate') for (const item of request.items) translators.set(`${request.language} ${item.key}`, request.cell);
@@ -37,6 +38,15 @@ describe('the reviewer runs on the other provider\'s cell of the translator\'s r
     expect(new Set(client.requests.map((r) => r.cell.row))).toEqual(new Set(['high-intelligence', 'max-intelligence']));
     for (const entries of Object.values(lockOf(root).entries)) {
       for (const entry of Object.values(entries)) if (entry.kind === 'model') expect(entry.review?.provider).not.toBe(entry.translator?.provider);
+    }
+    // The ledger's per-call records: every review ran on another provider than each translate call of its language and row.
+    const log = (lockOf(root).ledger['g'] as Ledger).log;
+    const reviews = log.filter((c) => c.kind === 'review');
+    expect(new Set(reviews.map((c) => c.row))).toEqual(new Set(['high-intelligence', 'max-intelligence']));
+    for (const review of reviews) {
+      const translates = log.filter((c) => c.kind === 'translate' && c.language === review.language && c.row === review.row);
+      expect(translates.length).toBeGreaterThan(0);
+      for (const translate of translates) expect(review.provider).not.toBe(translate.provider);
     }
   });
 

@@ -22,14 +22,21 @@ export const REVIEW_ANSWER = [
   'would ("native"), understandably but not natively ("usable"), or not well enough to ship ("cannot").',
 ].join('\n');
 
+// quality-check: error-reports
 export interface ReviewPromptOptions {
   /** Extra instruction and answer text (the error-reports quality check). */
   readonly extra?: string;
 }
 
 /** The review prompt for `items`. */
-export function reviewPrompt(input: BriefInput, items: readonly ReviewItem[], options: ReviewPromptOptions = {}): string {
+export function reviewPrompt(
+  input: BriefInput,
+  items: readonly ReviewItem[],
+  // quality-check: error-reports
+  options: ReviewPromptOptions = {},
+): string {
   const units = items.map((item) => ({ ...itemView(item), translation: item.translation }));
+  // quality-check: error-reports
   const answer = options.extra === undefined ? REVIEW_ANSWER : `${REVIEW_ANSWER}\n${options.extra}`;
   return [...briefSections(input), `# Review\n\n${REVIEW_INSTRUCTIONS}\n\n${JSON.stringify(units, null, 2)}`, `# Answer\n\n${answer}`].join('\n\n') + '\n';
 }

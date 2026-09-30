@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { TRANSLATE_USAGE } from '../src/cli/translate.js';
 import { copyFixture, read, translatedFixture, write } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
@@ -76,7 +77,7 @@ describe('gco-i18n', () => {
     expect(run('translate', '--root', copyFixture('web-only'))).toEqual({
       status: 2,
       stdout: '',
-      stderr: 'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run] [--root <dir>]\n',
+      stderr: TRANSLATE_USAGE,
     });
   });
 });

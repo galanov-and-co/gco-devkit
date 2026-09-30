@@ -1,11 +1,14 @@
 /**
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>]
- *   [--issues-dry-run] [--root <dir>]
+ *   [--issues-dry-run] [--experimental-quality-checks <error-reports,plants> [--plants-per-language <n>]
+ *   [--quality-report <path>]] [--root <dir>]
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
  * `high-intelligence`, one retry on `max-intelligence`; `--category` runs every batch on that one row, with no
  * retry), GlotLID for Tiers 2–3, the go-ahead's caps (budget.ts), and the exclusion issue for each language the run
  * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
+ * `--experimental-quality-checks` turns on the quality checks the drill measures (translate/quality/); they change
+ * no exit code.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -25,10 +28,25 @@ import type { LanguageId } from '../translate/lid/index.js';
 import { DEFAULT_ROW, RETRY_ROW, route } from '../translate/route.js';
 import type { Cells, RowCell } from '../translate/route.js';
 import { labelledNeeds, translate } from '../translate/run.js';
-import type { LanguageResult, RunResult } from '../translate/run.js';
+import type { LanguageResult, QualityOptions, RunResult } from '../translate/run.js';
+// quality-check: error-reports
+import { ERROR_REPORTS } from '../translate/quality/error-report.js';
+// quality-check: plants
+import { loadPool, PLANTS, PLANTS_PER_LANGUAGE } from '../translate/quality/plants.js';
+// quality-check: plants
+import type { PoolItem } from '../translate/quality/plants.js';
+// quality-check: both
+import { qualityReport } from '../translate/quality/report.js';
 
 export const TRANSLATE_USAGE =
-  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run] [--root <dir>]\n';
+  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]' +
+  // quality-check: both
+  ' [--experimental-quality-checks <error-reports,plants>' +
+  // quality-check: plants
+  ' [--plants-per-language <n>]' +
+  // quality-check: both
+  ' [--quality-report <path>]]' +
+  ' [--root <dir>]\n';
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
@@ -41,6 +59,12 @@ export interface TranslateDeps {
   readonly now: () => Date;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
+  // quality-check: plants
+  /** The plant pool; default `dist/quality/plants.json`. */
+  readonly pool?: () => readonly PoolItem[];
+  // quality-check: plants
+  /** In [0, 1): the plants' keys and places; default `Math.random`. */
+  readonly random?: () => number;
 }
 
 interface Parsed {
@@ -51,6 +75,29 @@ interface Parsed {
   readonly only?: string[];
   readonly category?: string;
   readonly dryRun: boolean;
+  // quality-check: both
+  /** `--experimental-quality-checks`, `--plants-per-language` and `--quality-report`. */
+  readonly quality?: { readonly checks: ReadonlySet<string>; readonly perLanguage?: number; readonly report?: string };
+}
+
+// quality-check: both
+const QUALITY_CHECKS: readonly string[] = [
+  // quality-check: error-reports
+  ERROR_REPORTS,
+  // quality-check: plants
+  PLANTS,
+];
+
+// quality-check: both
+/** The quality flags; undefined when absent, 'usage' on an unknown check or a flag without the check it needs. */
+function parseQuality(values: { checks?: string; perLanguage?: string; report?: string }): Parsed['quality'] | 'usage' {
+  if (values.checks === undefined) return values.perLanguage === undefined && values.report === undefined ? undefined : 'usage';
+  const checks = new Set(values.checks.split(',').filter((c) => c !== ''));
+  if (checks.size === 0 || [...checks].some((c) => !QUALITY_CHECKS.includes(c))) return 'usage';
+  const perLanguage = count(values.perLanguage);
+  // quality-check: plants
+  if (values.perLanguage !== undefined && (perLanguage === undefined || !checks.has(PLANTS))) return 'usage';
+  return { checks, ...(perLanguage === undefined ? {} : { perLanguage }), ...(values.report === undefined ? {} : { report: path.resolve(values.report) }) };
 }
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
@@ -67,13 +114,25 @@ function parse(argv: readonly string[]): Parsed | undefined {
       only: { type: 'string' },
       category: { type: 'string' },
       'issues-dry-run': { type: 'boolean', default: false },
+      // quality-check: both
+      'experimental-quality-checks': { type: 'string' },
+      // quality-check: plants
+      'plants-per-language': { type: 'string' },
+      // quality-check: both
+      'quality-report': { type: 'string' },
     },
   });
   const goAhead = values['go-ahead'];
   const maxCalls = count(values['max-calls']);
   const maxOutputTokens = count(values['max-output-tokens']);
   if (goAhead === undefined || !GO_AHEAD.test(goAhead) || maxCalls === undefined || maxOutputTokens === undefined) return undefined;
+  // quality-check: both
+  const quality = parseQuality({ checks: values['experimental-quality-checks'], perLanguage: values['plants-per-language'], report: values['quality-report'] });
+  // quality-check: both
+  if (quality === 'usage') return undefined;
   return {
+    // quality-check: both
+    ...(quality === undefined ? {} : { quality }),
     root: path.resolve(values.root),
     goAhead,
     maxCalls,
@@ -105,8 +164,53 @@ function summary(result: RunResult): string {
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
+    // quality-check: error-reports
+    lines.push(...errorReportLines(language));
+    // quality-check: plants
+    lines.push(...plantLines(language));
   }
   return `${lines.join('\n')}\n`;
+}
+
+// quality-check: error-reports
+function errorReportLines(language: LanguageResult): string[] {
+  const reports = language.errorReports;
+  if (reports === undefined) return [];
+  const { score, malformed } = reports;
+  const scored = score === undefined ? 'no score yet' : `score ${score.score.toFixed(1)} per 100 words (${score.points} points over ${score.words} words)`;
+  return [`  error reports (experimental): ${scored}${malformed > 0 ? `; ${malformed} malformed spans dropped` : ''}`];
+}
+
+// quality-check: plants
+function plantLines(language: LanguageResult): string[] {
+  const plants = language.plants;
+  if (plants === undefined) return [];
+  const counts = (o: { caught: number; missed: number; caughtByCorrection: number }): string => `caught ${o.caught}, missed ${o.missed}, caught by correction ${o.caughtByCorrection}`;
+  return [`  plants (experimental): ${plants.run === undefined ? 'none this run' : `this run ${counts(plants.run)}`}${plants.total === undefined ? '' : `; in total ${counts(plants.total)}`}`];
+}
+
+// quality-check: plants
+/** A warning per language whose plants this run missed any; the exit code is unchanged. */
+const plantWarnings = (result: RunResult): string[] =>
+  Object.entries(result.languages).flatMap(([tag, language]) => {
+    const run = language.plants?.run;
+    return run === undefined || run.missed === 0
+      ? []
+      : [`gco-i18n: warning: ${tag}: the review missed ${run.missed} of ${run.caught + run.missed} planted errors (caught ${run.caught}, missed ${run.missed}, caught by correction ${run.caughtByCorrection})\n`];
+  });
+
+// quality-check: both
+/** The run's quality options from the flags and the deps. */
+function qualityOptions(quality: NonNullable<Parsed['quality']>, deps: TranslateDeps): QualityOptions {
+  return {
+    // quality-check: error-reports
+    ...(quality.checks.has(ERROR_REPORTS) ? { errorReports: true } : {}),
+    // quality-check: plants
+    ...(quality.checks.has(PLANTS)
+      ? { plants: { pool: deps.pool?.() ?? loadPool(), perLanguage: quality.perLanguage ?? PLANTS_PER_LANGUAGE, random: deps.random ?? Math.random } }
+      : {}),
+    ...(quality.report === undefined ? {} : { report: qualityReport(quality.report) }),
+  };
 }
 
 /** Opens or comments on each over-threshold language's exclusion issue; returns the lines to print. */
@@ -171,6 +275,8 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
       spend: { goAhead: parsed.goAhead, maxCalls: parsed.maxCalls, maxOutputTokens: parsed.maxOutputTokens },
       ...(parsed.only === undefined ? {} : { only: parsed.only }),
       ...(lid === undefined ? {} : { lid }),
+      // quality-check: both
+      ...(parsed.quality === undefined ? {} : { quality: qualityOptions(parsed.quality, deps) }),
     });
   } finally {
     if (lid !== undefined) await lid.close();
@@ -180,6 +286,8 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 1;
   }
   deps.out(summary(result));
+  // quality-check: plants
+  for (const warning of plantWarnings(result)) deps.err(warning);
   for (const line of await exclusions(deps, parsed, result)) deps.out(`${line}\n`);
   if (result.aborted !== undefined) deps.err(`gco-i18n: stopped: ${result.aborted}\n`);
   const failing = Object.values(result.languages).some((l) => l.failed.length > 0 || l.over !== undefined);

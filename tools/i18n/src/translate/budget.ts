@@ -30,6 +30,9 @@ export interface CallRecord {
   readonly model: string;
   inputTokens?: number;
   outputTokens: number;
+  // quality-check: plants
+  /** The plants among the call's items (the plants quality check). */
+  readonly plants?: number;
   /** Set until the reply arrives: `outputTokens` is the estimate. */
   estimated?: true;
 }

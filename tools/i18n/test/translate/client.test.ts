@@ -31,7 +31,7 @@ describe('fakeClient', () => {
 
   it('passes every review unless scripted, and fails a call when told to', async () => {
     const client = fakeClient({ fail: (_request, ordinal) => ordinal === 2 });
-    const review: ReviewRequest = { ...translate([]), kind: 'review', spans: false, items: [{ key: 'a', english: 'Hi', context: 'c', translation: 'Привет' }] };
+    const review: ReviewRequest = { ...translate([]), kind: 'review', items: [{ key: 'a', english: 'Hi', context: 'c', translation: 'Привет' }] };
     expect(JSON.parse((await client.review(review)).text)).toEqual({ verdict: { value: 'native' }, items: [{ key: 'a', result: 'pass' }] });
     await expect(client.review(review)).rejects.toThrow('fake: call 2 failed');
   });
