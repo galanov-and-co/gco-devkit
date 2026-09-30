@@ -145,7 +145,7 @@ issue_types:
   - name: Task
     key: task
     verify: exists
-    written_by: [capture] # the default type of `capture --type`
+    written_by: [capture, github] # the default type of `capture --type`; github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
   - name: Bug
     key: bug
     verify: exists
