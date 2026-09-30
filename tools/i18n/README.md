@@ -70,7 +70,8 @@ file, key or language, the problem and the fix. The rows run in this order:
 
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
    have the same major as the one the tool compiles with, and no older a minor. A mobile component that ships `haw`
-   or `ps` must resolve `@formatjs/intl-datetimeformat` 7.8.0 or later: its own install, else the root's.
+   or `ps` must resolve `@formatjs/intl-datetimeformat` 7.8.0 or later: the nearest install from its directory up to
+   the product root, as Node and Metro resolve it.
 2. The spec.
 3. Hand-edited owned files.
 4. The catalogs:

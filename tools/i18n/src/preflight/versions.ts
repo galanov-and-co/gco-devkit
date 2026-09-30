@@ -6,7 +6,8 @@
  *
  * A mobile component that ships haw or ps also needs `@formatjs/intl-datetimeformat` 7.8.0 or later (packages/i18n
  * README, "Use intl-datetimeformat 7.8.0 or later"). Below it, `intl-data.ts`'s requires resolve, but the language fails
- * at runtime, so the tool refuses the pair rather than let the app degrade.
+ * at runtime, so the tool refuses the pair rather than let the app degrade. The version read is the nearest install
+ * from the component's directory up to the product root.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -88,15 +89,22 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
       });
     }
   }
+  /** The install a component resolves: the first from its directory up to the product root, as Node and Metro look. */
+  const nearest = (from: string): { dir: string; version: string } | undefined => {
+    for (let dir = from; ; dir = path.posix.dirname(dir)) {
+      const version = installed(dir, DATE_PACKAGE);
+      if (version !== undefined) return { dir, version };
+      if (dir === '.') return undefined;
+    }
+  };
   for (const component of product.components) {
     if (component.type !== 'mobile') continue;
     const shipped = sets?.components[component.name]?.shipped ?? [];
     const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? '')).sort();
     if (failing.length === 0) continue;
-    // The app resolves its own install first, then the root's.
-    const dir = installed(component.path, DATE_PACKAGE) === undefined ? '.' : component.path;
-    const version = installed(dir, DATE_PACKAGE);
-    if (version === undefined || !below7_8(version)) continue;
+    const found = nearest(component.path);
+    if (found === undefined || !below7_8(found.version)) continue;
+    const { dir, version } = found;
     const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag) as string) as string))];
     problems.push({
       file: path.posix.join(dir, 'package.json'),

@@ -67,13 +67,17 @@ describe('preflight', () => {
 
   it("Versions: refuses a mobile component shipping haw or ps on an intl-datetimeformat below 7.8.0, naming them", () => {
     const DATE = '@formatjs/intl-datetimeformat';
-    const product = (add: readonly string[], installs: Readonly<Record<string, string>>): string => {
+    const product = (add: readonly string[], installs: Readonly<Record<string, string>>, appPath?: string): string => {
       const root = copyFixture('web-mobile-worker');
       // The product ships every tier (haw is tier 3, ps tier 1); the app narrows to tier 0 and adds `add`.
       const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
       spec.i18n['maxTier'] = 3;
       const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
       app['i18n'] = add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 };
+      if (appPath !== undefined) {
+        app['path'] = appPath;
+        mkdirSync(path.join(root, appPath), { recursive: true });
+      }
       writeJson(root, '.gco.spec.json', spec);
       for (const [dir, version] of Object.entries(installs)) {
         mkdirSync(path.join(root, dir, 'node_modules', DATE), { recursive: true });
@@ -91,7 +95,12 @@ describe('preflight', () => {
     ]);
     // Hoisted to the root, which the app resolves when it has no install of its own.
     expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([refusal('package.json', '7.7.9', 'ps', PS)]);
-    // The app's own install wins over the root's.
+    // Every directory between the app and the root is searched, as Node and Metro resolve: here `apps/`.
+    expect(lines(runPreflight(product(['haw', 'ps'], { apps: '7.5.2' }, 'apps/mobile'), 'sync'))).toEqual([
+      refusal('apps/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
+    ]);
+    // The nearest install wins: the app's own over `apps/`'s, and over the root's.
+    expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, 'apps/mobile'), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.8.0', '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
     // An older major is below 7.8.0 whatever its minor.
