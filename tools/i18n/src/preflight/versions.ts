@@ -4,10 +4,12 @@
  * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
  * installed yet has nothing to compare.
  *
- * A mobile component that ships haw or ps also needs `@formatjs/intl-datetimeformat` 7.8.0 or later (packages/i18n
- * README, "Use intl-datetimeformat 7.8.0 or later"). Below it, `intl-data.ts`'s requires resolve, but the language fails
- * at runtime, so the tool refuses the pair rather than let the app degrade. The version read is the nearest install
- * from the component's directory up to the product root.
+ * A component that ships haw or ps also needs `@formatjs/intl-datetimeformat` 7.8.0 or later (packages/i18n README,
+ * "Use intl-datetimeformat 7.8.0 or later"). Below it the language fails at runtime: in the app although
+ * `intl-data.ts`'s requires resolve, in a Worker's `catalogFor` and in a browser's data module. So the tool refuses the
+ * pair rather than let the component degrade. Every type loads these two languages' date data through FormatJS, from
+ * the same locale `dateData` names. The version read is the nearest install from the component's directory up to the
+ * product root.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -50,10 +52,10 @@ export function readsCatalogsOf(installed: string, compiled: string): boolean {
   return major === 0 ? minor === cMinor : minor >= cMinor;
 }
 
-/** The date data that fails below 7.8.0, measured at 7.5.2, and how it fails. */
+/** The date data that fails below 7.8.0, measured at 7.5.2, and why; each runtime then throws its own error. */
 const NEEDS_7_8 = new Map([
-  [`${DATE_PACKAGE}/locale-data/haw.js`, "haw's date data throws on load (TypeError: skeleton.replace is not a function)"],
-  [`${DATE_PACKAGE}/locale-data/ps.js`, 'ps has no Persian calendar (RangeError: Calendar "persian" is not supported)'],
+  [`${DATE_PACKAGE}/locale-data/haw.js`, "haw's date data throws when it is registered"],
+  [`${DATE_PACKAGE}/locale-data/ps.js`, "ps's date data defaults to the Persian calendar, which those releases cannot format"],
 ]);
 
 const below7_8 = (version: string): boolean => {
@@ -64,7 +66,7 @@ const below7_8 = (version: string): boolean => {
 const and = (items: readonly string[]): string =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) as string}`;
 
-/** The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each app ships. */
+/** The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component ships. */
 export function versionProblems(product: Product, sets?: ResolvedSets): Problem[] {
   const problems: Problem[] = [];
   const installed = (dir: string, name: string): string | undefined =>
@@ -97,14 +99,20 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
       if (dir === '.') return undefined;
     }
   };
+  // Components that resolve the same install share one refusal, naming what any of them ships.
+  const refused = new Map<string, { version: string; languages: Set<string> }>();
   for (const component of product.components) {
-    if (component.type !== 'mobile') continue;
     const shipped = sets?.components[component.name]?.shipped ?? [];
-    const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? '')).sort();
+    const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? ''));
     if (failing.length === 0) continue;
     const found = nearest(component.path);
     if (found === undefined || !below7_8(found.version)) continue;
-    const { dir, version } = found;
+    const entry = refused.get(found.dir) ?? { version: found.version, languages: new Set<string>() };
+    for (const tag of failing) entry.languages.add(tag);
+    refused.set(found.dir, entry);
+  }
+  for (const [dir, { version, languages }] of refused) {
+    const failing = [...languages].sort();
     const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag) as string) as string))];
     problems.push({
       file: path.posix.join(dir, 'package.json'),

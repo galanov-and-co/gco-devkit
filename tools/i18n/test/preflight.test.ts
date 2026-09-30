@@ -65,13 +65,13 @@ describe('preflight', () => {
     expect(readsCatalogsOf('0.4.0', '0.3.0')).toBe(false);
   });
 
-  it("Versions: refuses a mobile component shipping haw or ps on an intl-datetimeformat below 7.8.0, naming them", () => {
+  it('Versions: refuses any component shipping haw or ps on an intl-datetimeformat below 7.8.0, naming them', () => {
     const DATE = '@formatjs/intl-datetimeformat';
-    const product = (add: readonly string[], installs: Readonly<Record<string, string>>, appPath?: string): string => {
+    const product = (add: readonly string[], installs: Readonly<Record<string, string>>, appPath?: string, tier = 3): string => {
       const root = copyFixture('web-mobile-worker');
-      // The product ships every tier (haw is tier 3, ps tier 1); the app narrows to tier 0 and adds `add`.
+      // At tier 3 the web and Worker components ship haw (tier 3) and ps (tier 1); the app narrows to tier 0 and adds `add`.
       const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
-      spec.i18n['maxTier'] = 3;
+      spec.i18n['maxTier'] = tier;
       const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
       app['i18n'] = add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 };
       if (appPath !== undefined) {
@@ -85,30 +85,39 @@ describe('preflight', () => {
       }
       return root;
     };
-    const HAW = "haw's date data throws on load (TypeError: skeleton.replace is not a function)";
-    const PS = 'ps has no Persian calendar (RangeError: Calendar "persian" is not supported)';
+    const HAW = "haw's date data throws when it is registered";
+    const PS = "ps's date data defaults to the Persian calendar, which those releases cannot format";
     const refusal = (file: string, version: string, languages: string, reasons: string): string =>
       `${file} ${DATE}: installed ${version}; ${languages} cannot format dates below 7.8.0: ${reasons}. | use intl-datetimeformat 7.8.0 or later: install ${DATE} ^7.8.0 there.`;
-    // The mobile app's own install; the frontend ships the same languages at 7.5.2 and is not refused.
-    expect(lines(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.5.2', frontend: '7.5.2' }), 'sync'))).toEqual([
+    // Each component type, on its own install: the web page's and the Worker's date data fail as the app's do.
+    const own = { frontend: '7.5.2', 'mobile/app': '7.5.2', 'workers/api': '7.5.2' };
+    expect(lines(runPreflight(product(['haw', 'ps'], own), 'sync'))).toEqual([
+      refusal('frontend/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
       refusal('mobile/app/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
+      refusal('workers/api/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
     ]);
-    // Hoisted to the root, which the app resolves when it has no install of its own.
-    expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([refusal('package.json', '7.7.9', 'ps', PS)]);
+    expect(lines(runPreflight(product([], { 'workers/api': '7.7.9' }), 'sync'))).toEqual([
+      refusal('workers/api/package.json', '7.7.9', 'haw and ps', `${HAW}; ${PS}`),
+    ]);
+    // Hoisted to the root, which every component resolves: one refusal, naming what any of them ships.
+    expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([
+      refusal('package.json', '7.7.9', 'haw and ps', `${HAW}; ${PS}`),
+    ]);
     // Every directory between the app and the root is searched, as Node and Metro resolve: here `apps/`.
     expect(lines(runPreflight(product(['haw', 'ps'], { apps: '7.5.2' }, 'apps/mobile'), 'sync'))).toEqual([
       refusal('apps/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
     ]);
     // The nearest install wins: the app's own over `apps/`'s, and over the root's.
     expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, 'apps/mobile'), 'sync')).toEqual([]);
-    expect(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.8.0', '.': '7.5.2' }), 'sync')).toEqual([]);
+    const current = { frontend: '7.8.0', 'mobile/app': '7.8.0', 'workers/api': '7.8.0' };
+    expect(runPreflight(product(['haw', 'ps'], { ...current, '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
     // An older major is below 7.8.0 whatever its minor.
     expect(lines(runPreflight(product(['haw'], { 'mobile/app': '6.9.0' }), 'sync'))).toEqual([
       refusal('mobile/app/package.json', '6.9.0', 'haw', HAW),
     ]);
-    // Control: a product that ships neither passes at 7.5.2.
-    expect(runPreflight(product([], { 'mobile/app': '7.5.2' }), 'sync')).toEqual([]);
+    // Control: a product that ships neither passes at 7.5.2, on every component and the root.
+    expect(runPreflight(product([], { ...own, '.': '7.5.2' }, undefined, 0), 'sync')).toEqual([]);
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {
