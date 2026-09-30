@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.0.0...gco-doctor-v3.1.0) (2026-09-30)
+
+
+### Features
+
+* **i18n-tool:** add gco-i18n sync, check and lock import ([#649](https://github.com/galanov-and-co/gco-devkit/issues/649)) ([a7574ed](https://github.com/galanov-and-co/gco-devkit/commit/a7574edb1c21ea114b2afe93119d540a25f303eb))
+* **issues:** consolidate the label set to seven and drop expo-sdk ([#429](https://github.com/galanov-and-co/gco-devkit/issues/429)) ([853de03](https://github.com/galanov-and-co/gco-devkit/commit/853de03d954a41afae606c258cae87b0cb620c23))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v2.1.0...gco-doctor-v3.0.0) (2026-08-23)
 
 
