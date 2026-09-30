@@ -1,8 +1,11 @@
 /**
  * `translate`'s core (design §4.4): plan, call, validate, write. Per language, per batch: one translate call, then
  * one review call on the reviewer's cell; a correction is validated and reviewed once more, and a key still failing
- * after those two rounds is written with the reviewer's best valid version, disputed with its reason. Nothing that
- * fails a validator is written. Each batch is written with its lock entries before the next call.
+ * after those two rounds is written with the reviewer's best valid version, disputed with its reason. On Tiers 2–3
+ * language-ID follows (lid/). Under D14 option C, a key still disputed or mislabelled, or the whole batch after a
+ * `cannot` verdict, is then translated and reviewed once on the retry row (route.ts), and the signals are computed
+ * after it. Nothing that fails a validator is written. Each batch is written with its lock entries before the next
+ * call, and each call is recorded in the go-ahead's ledger before it is made (budget.ts).
  */
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
@@ -13,13 +16,15 @@ import type { Entry, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
-import { readProduct } from '../product.js';
+import { LOCK_FILE, readProduct } from '../product.js';
 import type { Product } from '../product.js';
-import { batches, outputRatio, OUTPUT_BUDGET } from './batch.js';
+import { batches, estimate, outputRatio, OUTPUT_BUDGET } from './batch.js';
 import type { Batch } from './batch.js';
 import { briefFor, itemOf, translatePrompt } from './brief.js';
 import type { BriefContext } from './brief.js';
-import type { Cell, Item, ModelClient, Reply, ReviewItem, Verdict } from './client.js';
+import { ledgerOf, reserve, settleCall, SpendStop } from './budget.js';
+import type { Spend } from './budget.js';
+import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
 import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
 import type { LanguageId } from './lid/index.js';
 import { languagePlan, plan } from './plan.js';
@@ -27,15 +32,20 @@ import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
+import type { Cells } from './route.js';
 import { transform } from './transform.js';
 import { validate } from './validate.js';
 import { dropOrphans, settle, unsettled } from './settle.js';
-import { ordered, recover, writeLanguage } from './write.js';
+import { ordered, recover, writeLanguage, writeLockFile } from './write.js';
 
 export interface RunOptions {
   readonly client: ModelClient;
-  /** The translator's and the reviewer's cells. */
-  readonly cells: { readonly translator: Cell; readonly reviewer: Cell };
+  /** The translator's and the reviewer's cells on the default row (route.ts). */
+  readonly cells: Cells;
+  /** The option-C retry row's cells; absent, there is no retry (`--category`, or options A and B). */
+  readonly retry?: Cells;
+  /** The go-ahead's caps; absent, no ledger is kept (tests). */
+  readonly spend?: Spend;
   readonly only?: readonly string[];
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
@@ -61,6 +71,10 @@ export interface LanguageResult {
   readonly verdict?: Verdict;
   /** Why the language is over the qualification threshold after this run (`overThreshold`); absent when it is not. */
   readonly over?: string;
+  /** Keys translated again on the retry row (option C). */
+  readonly retried: readonly string[];
+  /** Reviewed on the translator's provider: only one provider was logged in (PD-18). */
+  readonly singleProvider?: true;
 }
 
 export interface RunResult {
@@ -72,6 +86,8 @@ export interface RunResult {
   /** What a killed run left that this run finished or removed first (`recover`). */
   readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
+  /** Why the run stopped before a call: the go-ahead's caps were reached (budget.ts). */
+  readonly aborted?: string;
 }
 
 const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
@@ -91,6 +107,8 @@ interface State {
   reason?: string;
   /** The label language-ID still read after the corrective retry. */
   lid?: string;
+  /** The cells that translated and reviewed this version. */
+  readonly cells: Cells;
 }
 
 /** What one run holds while it works. */
@@ -109,10 +127,34 @@ interface Session {
   readonly written: Set<string>;
 }
 
-async function call(session: Session, run: () => Promise<Reply>): Promise<Reply> {
+/** Writes the lock alone: the ledger before and after a call, and an abort. */
+function writeLock(session: Session): void {
+  if (writeLockFile(session.root, session.lock)) session.written.add(LOCK_FILE);
+}
+
+/** One model call: recorded in the ledger (and the lock written) before it is made, settled after. */
+async function call(session: Session, request: Request, run: () => Promise<Reply>): Promise<Reply> {
+  const { spend } = session.options;
+  const ratio = outputRatio(request.language);
+  const record =
+    spend === undefined
+      ? undefined
+      : reserve(session.lock, spend, {
+          kind: request.kind,
+          language: request.language,
+          row: request.cell.row,
+          provider: request.cell.provider,
+          model: request.cell.model,
+          outputTokens: request.items.reduce((n, item) => n + estimate(item.english, ratio), 0),
+        });
+  if (record !== undefined) writeLock(session);
   session.calls += 1;
   const reply = await run();
   session.outputTokens += reply.outputTokens;
+  if (spend !== undefined && record !== undefined) {
+    settleCall(session.lock, spend, { record, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens });
+    writeLock(session);
+  }
   return reply;
 }
 
@@ -124,36 +166,47 @@ const check = (session: Session, tag: string, unit: Unit, message: string): stri
   validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep });
 
 /** One review call over `states`; returns the answer per key and the verdict. */
-async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog }) {
+async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells }) {
   const items: ReviewItem[] = batch.states.map((s) => ({
     ...itemOf(s.unit, s.problems.length > 0 ? s.problems.join('; ') : undefined),
     translation: s.current,
   }));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
-  const request = { kind: 'review' as const, language: tag, cell: session.options.cells.reviewer, prompt: reviewPrompt(input, items), items, spans: false };
-  const reply = await call(session, () => session.options.client.review(request));
+  const request = { kind: 'review' as const, language: tag, cell: batch.cells.reviewer, prompt: reviewPrompt(input, items), items, spans: false };
+  const reply = await call(session, request, () => session.options.client.review(request));
   const answer = parseReview(reply.text);
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
   return { verdict, byKey: new Map(answer.items.map((item) => [item.key, item])) };
 }
 
+/** One batch as `runBatch` takes it: its units, its catalog, the cells it runs on and its review rounds. */
+interface BatchRun extends Batch {
+  readonly catalog: TranslationCatalog;
+  readonly cells: Cells;
+  /** Per key, why it is asked again. */
+  readonly notes?: ReadonlyMap<string, string>;
+  /** Review rounds: 2, or 1 on the option-C retry (one translate and one review call). */
+  readonly rounds?: number;
+}
+
 /** Translates, validates and reviews one batch; returns the final state of each unit and the batch's verdict. */
-async function runBatch(session: Session, tag: string, batch: Batch & { catalog: TranslationCatalog; notes?: ReadonlyMap<string, string> }) {
+async function runBatch(session: Session, tag: string, batch: BatchRun): Promise<Done> {
   const items: Item[] = batch.units.map((u) => itemOf(u, batch.notes?.get(u.key)));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
-  const request = { kind: 'translate' as const, language: tag, cell: session.options.cells.translator, prompt: translatePrompt(input, items), items };
-  const answer = parseTranslate((await call(session, () => session.options.client.translate(request))).text);
+  const request = { kind: 'translate' as const, language: tag, cell: batch.cells.translator, prompt: translatePrompt(input, items), items };
+  const answer = parseTranslate((await call(session, request, () => session.options.client.translate(request))).text);
   let verdict: Judged = { ...answer.verdict, cell: request.cell };
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
   const states: State[] = batch.units.map((unit) => {
     const message = byKey.get(unit.key) ?? '';
     const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
-    return { unit, first: message, current: message, problems, ...(problems.length === 0 ? { valid: message } : {}) };
+    return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
   });
   // Round 1: every unit; round 2: the units corrected or still failing.
+  const rounds = batch.rounds ?? 2;
   let pending = states;
-  for (let round = 1; round <= 2 && pending.length > 0; round += 1) {
-    const reviewed = await review(session, tag, { states: pending, features: batch.features, catalog: batch.catalog });
+  for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
+    const reviewed = await review(session, tag, { states: pending, features: batch.features, catalog: batch.catalog, cells: batch.cells });
     verdict = lower(verdict, reviewed.verdict);
     const next: State[] = [];
     for (const state of pending) {
@@ -169,7 +222,7 @@ async function runBatch(session: Session, tag: string, batch: Batch & { catalog:
         state.reason = answer.reason ?? 'corrected without a reason';
       } else if (answer === undefined) state.reason = 'the reviewer returned no judgement';
       else state.reason = `passed, but ${state.problems.join('; ')}`;
-      if (round === 2) state.result = 'disputed';
+      if (round === rounds) state.result = 'disputed';
       else next.push(state);
     }
     pending = next;
@@ -194,7 +247,7 @@ interface Done {
  * translated and reviewed once more with a corrective note; the same passages are labelled again, and a key in one
  * still mislabelled keeps the label it read.
  */
-async function languageId(session: Session, tag: string, batch: Batch & { catalog: TranslationCatalog }, done: Done): Promise<Done> {
+async function languageId(session: Session, tag: string, batch: BatchRun, done: Done): Promise<Done> {
   const { lid } = session.options;
   if (lid === undefined || !labelled(tag)) return done;
   const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
@@ -203,17 +256,43 @@ async function languageId(session: Session, tag: string, batch: Batch & { catalo
   if (first.length === 0) return done;
   const notes = new Map(first.flatMap(({ passage, label }) => passage.keys.map((k) => [k, correctiveNote(tag, label)] as const)));
   const units = done.states.filter((s) => notes.has(s.unit.key)).map((s) => s.unit);
-  const retry = await runBatch(session, tag, { units, features: batch.features, catalog: batch.catalog, notes });
+  const retry = await runBatch(session, tag, { units, features: batch.features, catalog: batch.catalog, cells: batch.cells, notes });
   for (const state of retry.states) if (state.valid !== undefined) byKey.set(state.unit.key, state);
   const again = await mislabelled(lid, tag, first.map(({ passage }) => ({ keys: passage.keys, text: texts(passage.keys).map((t) => t.text).join(' ') })));
   for (const { passage, label } of again) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
   return { states: done.states.map((s) => byKey.get(s.unit.key) as State), verdict: lower(done.verdict, retry.verdict) };
 }
 
+/**
+ * The option-C retry (decisions.md PD-27): the keys still disputed or mislabelled, or every key after a `cannot`
+ * verdict, translated and reviewed once on the retry row. A retried key with a valid version takes it, with the
+ * retry's cells, and its passage is labelled again; the batch's verdict is the retry's after a `cannot`, else the
+ * lower of the two. Returns the final states, the verdict and the keys retried.
+ */
+async function retryRow(session: Session, tag: string, input: { batch: BatchRun; done: Done }): Promise<Done & { retried: string[] }> {
+  const { batch, done } = input;
+  const { retry, lid } = session.options;
+  const cannot = done.verdict.value === 'cannot';
+  const failing = done.states.filter((s) => cannot || s.result === 'disputed' || s.lid !== undefined);
+  if (retry === undefined || failing.length === 0) return { ...done, retried: [] };
+  const again = await runBatch(session, tag, { units: failing.map((s) => s.unit), features: batch.features, catalog: batch.catalog, cells: retry, rounds: 1 });
+  const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
+  const replaced = again.states.filter((s) => s.valid !== undefined);
+  for (const state of replaced) byKey.set(state.unit.key, state);
+  if (lid !== undefined && labelled(tag) && replaced.length > 0) {
+    const pooled = passages(replaced.map((s) => literalText(session, tag, s)));
+    for (const { passage, label } of await mislabelled(lid, tag, pooled)) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+  }
+  return {
+    states: done.states.map((s) => byKey.get(s.unit.key) as State),
+    verdict: cannot ? again.verdict : lower(done.verdict, again.verdict),
+    retried: failing.map((s) => s.unit.key),
+  };
+}
+
 /** Writes one batch's final states into the catalog and the lock; returns what was written and what was not. */
 function record(session: Session, tag: string, states: readonly State[], catalog: Record<string, TranslationCatalog[string]>) {
   const entries = (session.lock.entries[tag] ??= {});
-  const { translator, reviewer } = session.options.cells;
   const disputed: Outcome[] = [];
   const failed: Outcome[] = [];
   const lid: Outcome[] = [];
@@ -228,12 +307,18 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
     catalog[key] = state.valid;
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
+    const { translator, reviewer, singleProvider } = state.cells;
     const entry: Entry = {
       source: sourceHash(state.unit.english),
       value: valueHash(state.valid),
       kind: 'model',
       translator: cell(translator),
-      review: { ...cell(reviewer), result, ...(result === 'pass' || state.reason === undefined ? {} : { reason: state.reason }) },
+      review: {
+        ...cell(reviewer),
+        result,
+        ...(result === 'pass' || state.reason === undefined ? {} : { reason: state.reason }),
+        ...(singleProvider === true ? { 'single-provider': true } : {}),
+      },
       ...(state.lid === undefined ? {} : { lid: 'failed' }),
     };
     if (state.lid !== undefined) lid.push({ key, reason: `language-ID read ${state.lid}` });
@@ -256,51 +341,80 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
   for (const file of writeLanguage(session.root, session.lock, { tag, catalog: written })) session.written.add(file);
 }
 
-async function runLanguage(session: Session, language: LanguagePlan): Promise<LanguageResult | undefined> {
+/** What a language's run has done so far: a stopped run still reports it. */
+interface Tally {
+  translated: number;
+  readonly disputed: Outcome[];
+  readonly failed: Outcome[];
+  readonly manual: Outcome[];
+  readonly lid: Outcome[];
+  readonly retried: string[];
+  latest?: Judged;
+}
+
+const newTally = (): Tally => ({ translated: 0, disputed: [], failed: [], manual: [], lid: [], retried: [] });
+
+/** Whether a review of this run may run on its translator's provider (PD-18). */
+const singleProvider = (session: Session): boolean => session.options.cells.singleProvider === true || session.options.retry?.singleProvider === true;
+
+/** One language's result from its tally, with its threshold reading from the lock. */
+function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
+  const { latest, ...rest } = tally;
+  const qualification = session.lock.languages[tag];
+  const over = qualification === undefined ? undefined : overThreshold(qualification);
+  return {
+    ...rest,
+    ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
+    ...(over === undefined ? {} : { over }),
+    ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
+  };
+}
+
+async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
-  const result = {
-    translated: 0,
-    disputed: [] as Outcome[],
-    failed: [] as Outcome[],
-    manual: [] as Outcome[],
-    lid: [] as Outcome[],
-  };
-  let latest: Judged | undefined;
   const save = (): void => {
-    if (language.mode === 'model') requalify(session, tag, latest);
+    if (language.mode === 'model') requalify(session, tag, tally.latest);
     write(session, tag, catalog);
   };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
-    result.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    tally.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
     write(session, tag, catalog);
   }
   const units = language.mode === 'model' ? language.needed : [];
   for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
-    const done = await languageId(session, tag, { ...batch, catalog }, await runBatch(session, tag, { ...batch, catalog }));
-    latest = done.verdict;
+    const run: BatchRun = { ...batch, catalog, cells: session.options.cells };
+    const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
+    const done = await retryRow(session, tag, { batch: run, done: labelledDone });
+    tally.latest = done.verdict;
+    tally.retried.push(...done.retried);
     const recorded = record(session, tag, done.states, catalog);
-    result.translated += recorded.translated;
-    result.disputed.push(...recorded.disputed);
-    result.failed.push(...recorded.failed);
-    result.lid.push(...recorded.lid);
+    tally.translated += recorded.translated;
+    tally.disputed.push(...recorded.disputed);
+    tally.failed.push(...recorded.failed);
+    tally.lid.push(...recorded.lid);
     save();
   }
   if (unsettled(language)) {
     const validateManual = (key: string, message: string): string[] =>
       validate(message, { key, tag, english: session.en[key] as SourceCatalog[string], source: session.source, keep: session.keep, manual: true });
-    result.manual.push(...settle({ en: session.en, lock: session.lock, validate: validateManual }, language, catalog));
+    tally.manual.push(...settle({ en: session.en, lock: session.lock, validate: validateManual }, language, catalog));
     save();
   }
-  if (language.needed.length === 0 && !unsettled(language)) return undefined;
-  const qualification = session.lock.languages[tag];
-  const over = qualification === undefined ? undefined : overThreshold(qualification);
-  return {
-    ...result,
-    ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
-    ...(over === undefined ? {} : { over }),
-  };
+}
+
+/**
+ * The languages a run on `root` would label (Tiers 2–3 with model work to do), so the CLI starts GlotLID only when
+ * one needs it and refuses first when the model is missing. Empty when the preflight refuses: `translate` reports it.
+ */
+export function labelledNeeds(root: string, only?: readonly string[]): string[] {
+  const product = readProduct(root);
+  const { ready } = preflight(product, 'translate');
+  if (ready === undefined) return [];
+  return plan(product, ready, only === undefined ? {} : { only })
+    .filter((p) => p.mode === 'model' && p.needed.length > 0 && labelled(p.tag))
+    .map((p) => p.tag);
 }
 
 /** Runs `translate` on the product at `root`. */
@@ -336,11 +450,24 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     }));
     return { problems: refused, ...empty };
   }
-  // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
-  for (const planned of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
-    const language = planned.mode === 'transliterated' ? languagePlan(planned.tag, session.catalogs, ready) : planned;
-    const result = await runLanguage(session, language);
-    if (result !== undefined) languages[language.tag] = result;
+  const tallies = new Map<string, Tally>();
+  let aborted: string | undefined;
+  try {
+    // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
+    for (const planned of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
+      const language = planned.mode === 'transliterated' ? languagePlan(planned.tag, session.catalogs, ready) : planned;
+      if (language.needed.length === 0 && !unsettled(language)) continue;
+      const tally = newTally();
+      tallies.set(language.tag, tally);
+      await runLanguage(session, language, tally);
+    }
+  } catch (error) {
+    if (!(error instanceof SpendStop) || options.spend === undefined) throw error;
+    aborted = error.message;
+    ledgerOf(session.lock, options.spend).aborted = aborted;
+    writeLock(session);
   }
-  return { problems: [], calls: session.calls, outputTokens: session.outputTokens, written: [...session.written].sort(), recovered, languages };
+  for (const [tag, tally] of tallies) languages[tag] = resultOf(session, tag, tally);
+  const result = { problems: [], calls: session.calls, outputTokens: session.outputTokens, written: [...session.written].sort(), recovered, languages };
+  return aborted === undefined ? result : { ...result, aborted };
 }

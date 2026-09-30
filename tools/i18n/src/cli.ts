@@ -6,6 +6,8 @@
  *   check [--json]           every check class; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
  *   lock import --from <lock> [--into <lock>]
+ *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]
+ *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
  *
  * Exit 0 when there is nothing to report, 1 when there are problems, 2 on a usage error.
  */
@@ -20,7 +22,8 @@ import type { Problem } from './problem.js';
 import { LOCK_FILE, readProduct } from './product.js';
 import { sync } from './sync/index.js';
 
-const USAGE = 'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>]  [--root <dir>]\n';
+const USAGE =
+  'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> …  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -60,9 +63,19 @@ function run(argv: readonly string[]): number {
   return 2;
 }
 
-try {
-  process.exitCode = run(process.argv.slice(2));
-} catch (error) {
-  process.stderr.write(`gco-i18n: ${(error as Error).message}\n`);
-  process.exitCode = 2;
+/** `translate` is loaded only when run, so the other commands never load its modules. */
+async function main(argv: readonly string[]): Promise<number> {
+  if (argv[0] !== 'translate') return run(argv);
+  const { realDeps, translateCommand } = await import('./cli/translate.js');
+  return translateCommand(argv.slice(1), realDeps());
 }
+
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    process.stderr.write(`gco-i18n: ${(error as Error).message}\n`);
+    process.exitCode = 2;
+  },
+);

@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -12,25 +11,8 @@ import { readLock, serializeLock } from '../../src/lock/format.js';
 import type { Entry } from '../../src/lock/format.js';
 import { recordCatalog, valueHash } from '../../src/lock/hash.js';
 import { copyFixture, read, readJson, runCheck, runPreflight, runSync } from '../helpers.js';
+import { killDuring } from './killer.js';
 import { CELLS, KEEP } from './prompts.js';
-
-const PACKAGE = path.join(import.meta.dirname, '..', '..');
-const WORKER = path.join(import.meta.dirname, 'workers', 'kill.ts');
-
-/** Runs the kill worker on `root`, SIGKILLs it during call `hangAt`, and resolves once it is gone. */
-function killDuring(root: string, hangAt: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', WORKER, root, String(hangAt)], { cwd: PACKAGE });
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (chunk: Buffer) => {
-      out += String(chunk);
-      if (out.includes(`hanging ${hangAt}`)) child.kill('SIGKILL');
-    });
-    child.stderr.on('data', (chunk: Buffer) => void (err += String(chunk)));
-    child.on('exit', (code, signal) => (signal === 'SIGKILL' ? resolve(out) : reject(new Error(`worker exited ${code}: ${out}${err}`))));
-  });
-}
 
 function synced(): string {
   const root = copyFixture('web-only');

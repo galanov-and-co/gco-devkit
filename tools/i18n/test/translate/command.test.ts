@@ -1,0 +1,140 @@
+import path from 'node:path';
+
+import { models } from '@galanov-and-co/llm';
+import { describe, expect, it } from 'vitest';
+
+import { translateCommand, TRANSLATE_USAGE } from '../../src/cli/translate.js';
+import type { TranslateDeps } from '../../src/cli/translate.js';
+import { readLock } from '../../src/lock/format.js';
+import { LOCK_FILE } from '../../src/product.js';
+import { fakeClient } from '../../src/translate/client.js';
+import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
+import type { GitHub } from '../../src/translate/issue.js';
+import { lidProblems } from '../../src/translate/lid/model.js';
+import { copyFixture, runSync } from '../helpers.js';
+import { fakeLid, KEEP } from './prompts.js';
+
+const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
+
+/** Fake dependencies: a fake client with `script`, the llm routing table, a fake language identifier and GitHub. */
+function deps(script: FakeScript & { loggedIn?: Provider[] } = {}) {
+  const client = fakeClient({ keep: KEEP, ...script, ...(script.loggedIn === undefined ? {} : { providers: script.loggedIn }) });
+  const out: string[] = [];
+  const err: string[] = [];
+  const posts: unknown[] = [];
+  const github: GitHub = { get: () => Promise.resolve([]), post: (_p, body) => (posts.push(body), Promise.resolve({ html_url: 'https://github.com/x/1' })) };
+  const lids: string[][] = [];
+  const injected: TranslateDeps = {
+    client: () => Promise.resolve(client),
+    models: (row) => Promise.resolve(models(row as Parameters<typeof models>[0])),
+    lid: (languages) => {
+      lids.push([...languages]);
+      return Promise.resolve(fakeLid(languages[0] as string));
+    },
+    github: () => github,
+    now: () => new Date('2026-09-30T12:00:00Z'),
+    out: (text) => void out.push(text),
+    err: (text) => void err.push(text),
+  };
+  return { injected, client, out, err, posts, lids };
+}
+
+function synced(fixture = 'web-only'): string {
+  const root = copyFixture(fixture);
+  runSync(root);
+  return root;
+}
+
+const disputing = (item: ReviewItem) => ({ key: item.key, result: 'corrected' as const, message: item.translation, reason: 'a calque' });
+
+describe('gco-i18n translate', () => {
+  it('refuses without a go-ahead id and both caps, or with a malformed one, before any call', async () => {
+    for (const argv of [[], ['--go-ahead', 'a b', '--max-calls', '1', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls', '0', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls', '2']]) {
+      const { injected, client, err } = deps();
+      expect(await translateCommand(argv, injected)).toBe(2);
+      expect(err.join('')).toBe(TRANSLATE_USAGE);
+      expect(client.requests).toEqual([]);
+    }
+  });
+
+  it('refuses a row the routing table does not have', async () => {
+    const { injected, err } = deps();
+    expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);
+    expect(err.join('')).toMatch(/^gco-i18n: --category nope: models\(\): "nope" is not a row/);
+  });
+
+  it('fills the product on high-intelligence with the retry on max-intelligence, prints the summary, exits 0; a second run calls nothing', async () => {
+    const root = synced();
+    const { injected, client, out } = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(0);
+    expect(out[0]).toBe('high-intelligence: claude opus translates, codex gpt-5.6-sol reviews; retry max-intelligence: claude fable translates, codex astra reviews\n');
+    expect(out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, \d+ files written\nfr: 5 written, verdict native\nru: 5 written, verdict native\nen-XA: 5 written\nar-XB: 5 written\n$/);
+    expect(client.requests.map((r) => r.cell.row)).toEqual(Array(4).fill('high-intelligence'));
+    expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 4 });
+    const again = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], again.injected)).toBe(0);
+    expect(again.client.requests).toEqual([]);
+  });
+
+  it('--category runs every call on that row, with no retry', async () => {
+    const root = synced();
+    const { injected, client, out } = deps({ review: disputing });
+    await translateCommand([...FLAGS, '--category', 'max-intelligence', '--only', 'fr', '--root', root], injected);
+    expect(out[0]).toBe('max-intelligence: claude fable translates, codex astra reviews\n');
+    expect(new Set(client.requests.map((r) => r.cell.row))).toEqual(new Set(['max-intelligence']));
+  });
+
+  it('names the single-provider exception in the summary', async () => {
+    const root = synced();
+    const { injected, out } = deps({ loggedIn: ['codex'] });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
+    expect(out[0]).toBe('high-intelligence: codex gpt-5.6-sol translates, codex gpt-5.6-sol reviews; retry max-intelligence: codex astra translates, codex astra reviews\n');
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)\n");
+  });
+
+  it('exits 1 with nothing changed when no provider is logged in', async () => {
+    const { injected, err } = deps({ loggedIn: [] });
+    expect(await translateCommand([...FLAGS, '--root', synced()], injected)).toBe(1);
+    expect(err.join('')).toMatch(/no provider CLI is logged in/);
+  });
+
+  it('starts language-ID only for the Tier 2–3 languages with work, and refuses, naming the download, when the model is missing', async () => {
+    const root = synced('tier3');
+    const { injected, lids } = deps();
+    await translateCommand([...FLAGS, '--only', 'gn,uz', '--root', root], injected);
+    expect(lids).toEqual([['gn']]);
+    const missing = deps();
+    const problems = lidProblems({ model: '/nowhere/model_v3.bin', uv: true }, ['gn']);
+    const refusing: TranslateDeps = { ...missing.injected, lid: () => Promise.resolve(problems) };
+    expect(await translateCommand([...FLAGS, '--only', 'gn', '--root', synced('tier3')], refusing)).toBe(1);
+    expect(missing.err.join('')).toContain("curl -L --fail --create-dirs -o '/nowhere/model_v3.bin'");
+    expect(missing.client.requests).toEqual([]);
+  });
+
+  it('a language over the threshold: the disputes are listed, the exclusion issue is printed on a dry run, exit 1', async () => {
+    const root = synced();
+    const { injected, out, posts } = deps({ review: disputing });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--issues-dry-run', '--root', root], injected)).toBe(1);
+    const text = out.join('');
+    expect(text).toContain('\n  disputed home.title: a calque\n');
+    expect(text).toContain('\n  over the qualification threshold: 5 failing keys: 5 of 5 keys disputed on max-intelligence (codex astra)\n');
+    expect(text).toContain('exclusion issue (dry run): create repos/galanov-and-co/gco-devkit/issues\n');
+    expect(text).toContain('"title": "`fr` fails language qualification"');
+    expect(posts).toEqual([]);
+  });
+
+  it('without the dry run, the issue is sent and its URL printed', async () => {
+    const root = synced();
+    const { injected, out, posts } = deps({ review: disputing });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
+    expect(posts).toHaveLength(1);
+    expect(out.join('')).toContain('exclusion issue: opened https://github.com/x/1\n');
+  });
+
+  it('a run stopped at its cap prints the abort and exits 1', async () => {
+    const root = synced();
+    const { injected, err } = deps();
+    expect(await translateCommand(['--go-ahead', 'g1', '--max-calls', '1', '--max-output-tokens', '100000', '--root', root], injected)).toBe(1);
+    expect(err.join('')).toMatch(/^gco-i18n: stopped: go-ahead g1 is spent: 1 of 1 calls/);
+  });
+});

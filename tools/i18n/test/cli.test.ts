@@ -67,8 +67,16 @@ describe('gco-i18n', () => {
   });
 
   it('exits 2 with the usage on an unknown command', () => {
-    const result = run('translate');
+    const result = run('frobnicate');
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/^usage: gco-i18n /);
+    expect(result.stderr).toMatch(/^usage: gco-i18n sync \| check .* \| translate --go-ahead <id>/);
+  });
+
+  it('translate without its go-ahead and caps exits 2 with its usage, before creating a model client', () => {
+    expect(run('translate', '--root', copyFixture('web-only'))).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: 'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run] [--root <dir>]\n',
+    });
   });
 });

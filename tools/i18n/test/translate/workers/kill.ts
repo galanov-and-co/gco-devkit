@@ -1,12 +1,15 @@
 /**
  * A translate run over the product at argv[2] that hangs on its call number argv[3], printing `hanging <n>`, so the
- * test can kill the process during that call. Run as `node --import tsx`, one process, so SIGKILL reaches the run.
+ * test can kill the process during that call; argv[4], when given, is the run's go-ahead caps as JSON. Run as
+ * `node --import tsx`, one process, so SIGKILL reaches the run.
  */
 import { fakeClient } from '../../../src/translate/client.js';
 import type { ModelClient } from '../../../src/translate/client.js';
 import { translate } from '../../../src/translate/run.js';
 
-const [root, hangAt] = process.argv.slice(2) as [string, string];
+import type { Spend } from '../../../src/translate/budget.js';
+
+const [root, hangAt, spend] = process.argv.slice(2) as [string, string, string | undefined];
 const fake = fakeClient({ keep: ['Nightale'] });
 let calls = 0;
 function hold<T>(call: () => Promise<T>): Promise<T> {
@@ -25,5 +28,6 @@ const cell = { row: 'high-intelligence', model: 'opus', effort: 'high' } as cons
 await translate(root, {
   client,
   cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-5.6-sol' } },
+  ...(spend === undefined ? {} : { spend: JSON.parse(spend) as Spend }),
 });
 process.stdout.write('done\n');

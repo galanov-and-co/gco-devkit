@@ -24,6 +24,8 @@ export interface Review extends ModelCell {
   readonly result: 'pass' | 'corrected' | 'disputed';
   /** Why the reviewer disputed it. */
   readonly reason?: string;
+  /** Reviewed on the translator's provider: only one was logged in (decisions.md PD-18). */
+  readonly 'single-provider'?: true;
 }
 
 /** One (unit, language). */
