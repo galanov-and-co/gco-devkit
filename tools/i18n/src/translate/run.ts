@@ -386,7 +386,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
 }
 
 // quality-check: error-reports
-/** Adds a first review's real items (the plants split out) to the language's error-report totals. */
+/** Adds a first review's items to the language's error-report totals. */
 function recordReviewed(session: Session, tag: string, input: { cell: Cell; pending: readonly State[]; reviewed: { items: readonly ReviewItem[]; spans: ParsedSpans } }): void {
   const keys = new Set(input.pending.map((s) => s.unit.key));
   const { report, malformed } = session.quality ?? {};

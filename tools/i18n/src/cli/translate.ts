@@ -1,7 +1,6 @@
 /**
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>]
- *   [--issues-dry-run] [--experimental-quality-checks <error-reports,plants> [--plants-per-language <n>]
- *   [--quality-report <path>]] [--root <dir>]
+ *   [--issues-dry-run] [--experimental-quality-checks <list> …] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
  * `high-intelligence`, one retry on `max-intelligence`; `--category` runs every batch on that one row, with no
@@ -88,7 +87,7 @@ interface Parsed {
 }
 
 // quality-check: both
-/** `--experimental-quality-checks`, `--quality-report` and `--plants-per-language`. */
+/** The experimental quality-check flags. */
 interface QualityFlags {
   readonly checks: ReadonlySet<string>;
   readonly report?: string;
