@@ -164,7 +164,8 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
    picks up where it stopped.
 
 The summary prints the cells, then per language what was written, disputed, not written, failing language-ID and
-retried, and the verdict. Paste the `disputed` lines into the PR as review comments.
+retried, and the verdict. Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
+translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
 ### Who translates and who reviews
 
@@ -223,7 +224,12 @@ until the language is retranslated on `max-intelligence` or omitted.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification" and labelled `language-qualification`, with the
-product's evidence; an open issue for the language gets a comment instead. `--issues-dry-run` prints the request.
+product's evidence; an open issue for the language gets a comment instead. Either way the issue is then added to
+the GCO Portfolio project by `@galanov-and-co/issues`' `add`. `--issues-dry-run` prints the request.
+
+The label is declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `pnpm exec issues schema apply
+--apply`. GitHub would create a missing label on the POST, so while gco-devkit lacks it the run opens no issue,
+says so and exits 1.
 
 ### Experimental quality checks
 
@@ -239,7 +245,8 @@ review call (tokens, English bytes, response characters) and each check's own re
 
 The first review of each Tier 1–3 batch also returns error spans per item: `severity` (`minor`, `major`,
 `critical`), `category` and `span`, a substring of the translation (empty for an omission). A span that is not one is
-dropped and counted as malformed. The lock keeps, per language and translator cell, the points (minor 1, major 5,
+dropped and counted as malformed; so is an item whose answer has no span list, and its words stay out of the
+score. The lock keeps, per language and translator cell, the points (minor 1, major 5,
 critical 10), the English words reviewed and the span counts; the summary prints the score, points per 100 words
 over every cell behind a current translation. With plants on, a `major` or `critical` span on a plant catches it.
 
@@ -250,7 +257,7 @@ the first-pass translate calls: English with a changed meaning, under a syntheti
 original English beside the translation, so it should correct each one. The plants are split out right after
 that review: they never reach a catalog, a lock entry or another key's context. The lock's `ledger` keeps the
 caught, missed and caught-by-correction counts per translator cell under `plants:<tag>`; `lock import` drops them.
-A miss prints a warning.
+A plant the translator leaves out is a miss. A miss prints a warning.
 
 ## The brief: `i18n/brief.md`
 
