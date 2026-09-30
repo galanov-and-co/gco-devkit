@@ -1,0 +1,24 @@
+{
+  "name": "transliterated",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 1,
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend",
+      "i18n": {
+        "maxTier": 0,
+        "add": [
+          "sr",
+          "sr-Latn"
+        ]
+      }
+    }
+  ]
+}

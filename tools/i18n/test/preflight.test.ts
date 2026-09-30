@@ -1,0 +1,105 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { RUNTIME, TOOL } from '../src/preflight/versions.js';
+import { formatReport } from '../src/problem.js';
+import { copyFixture, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+
+describe('preflight', () => {
+  it('passes a synced, translated product', () => {
+    expect(runPreflight(translatedFixture('web-mobile-worker'))).toEqual([]);
+  });
+
+  it("reports the design's example, every problem at once, and nothing is changed", () => {
+    const root = translatedFixture('web-mobile-worker');
+    const locales = 'mobile/app/src/utils/i18n/locales.ts';
+    write(root, locales, `${read(root, locales)}export const EXTRA = 1;\n`);
+    rmSync(path.join(root, 'i18n/brief.md'));
+    expect(formatReport(runPreflight(root), 'nothing was changed')).toBe(
+      [
+        'i18n: 2 problems, nothing was changed',
+        '',
+        '  mobile/app/src/utils/i18n/locales.ts',
+        '    edited by hand; sync owns this file.',
+        '    fix: restore it (git checkout -- mobile/app/src/utils/i18n/locales.ts), make the change in .gco.spec.json, then run sync.',
+        '',
+        '  i18n/brief.md',
+        '    missing.',
+        '    fix: write the product brief.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('Versions: refuses a tool or i18n the product did not install', () => {
+    const root = translatedFixture('web-only');
+    const pkg = (dir: string, name: string, version: string): void => {
+      mkdirSync(path.join(root, dir, 'node_modules', name), { recursive: true });
+      writeFileSync(path.join(root, dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }));
+    };
+    pkg('.', TOOL.name, '9.9.9');
+    pkg('frontend', RUNTIME.name, '0.0.1');
+    pkg('.', RUNTIME.name, RUNTIME.version);
+    expect(lines(runPreflight(root))).toEqual([
+      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | pin @galanov-and-co/i18n to ${RUNTIME.version} there, or install the gco-i18n release built on 0.0.1.`,
+    ]);
+  });
+
+  it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {
+    const root = copyFixture('web-only');
+    const spec = readJson(root, '.gco.spec.json') as { i18n: Record<string, unknown>; components: Record<string, unknown>[] };
+    spec.i18n['colour'] = 'blue';
+    spec.i18n['omit'] = ['xx'];
+    (spec.components[0] as Record<string, unknown>)['i18n'] = { maxTier: 2, add: ['aii'] };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json i18n.colour: unknown field. | correct it in .gco.spec.json.',
+      '.gco.spec.json i18n.omit: "xx" is not a registry language. | correct it in .gco.spec.json.',
+      ".gco.spec.json components.web.i18n.maxTier: 2 is above the product's 0; a component only narrows. | correct it in .gco.spec.json.",
+      '.gco.spec.json components.web.i18n.add: "aii" is excluded from the registry; its reason is under `excluded` in registry/languages.yaml. | correct it in .gco.spec.json.',
+    ]);
+  });
+
+  it('Spec: refuses the old shape and a missing spec', () => {
+    const root = copyFixture('web-only');
+    writeJson(root, '.gco.spec.json', { name: 'x', i18n: { defaultLocale: 'en', locales: ['en', 'fr'] } });
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json i18n: has no maxTier block; gco-i18n reads the registry shape, not a locales list. | replace i18n with { "defaultLocale": "en", "maxTier": <0-3> } (portfolio/rules/i18n.md).',
+    ]);
+    rmSync(path.join(root, '.gco.spec.json'));
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json: missing. | run gco-i18n in the product root, beside .gco.spec.json.',
+    ]);
+  });
+
+  it('Catalogs: an unparsable catalog, an empty context, a message that does not compile, an empty brief and a broken lock', () => {
+    const root = translatedFixture('web-only');
+    write(root, 'i18n/fr.json', '{ "home.title": ');
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    (en['home.title'] as Record<string, unknown>)['context'] = ' ';
+    (en['home.greeting'] as Record<string, unknown>)['message'] = 'Hello, {name';
+    writeJson(root, 'i18n/en.json', en);
+    write(root, 'i18n/brief.md', '\n');
+    write(root, 'i18n/translate.lock', '{"version":1,"files":[]}');
+    const found = lines(runPreflight(root));
+    expect(found).toEqual([
+      'i18n/en.json home.title: has no context. | write in "context" what the text is and where it appears (i18n/en.json).',
+      expect.stringMatching(/^i18n\/en\.json home\.greeting: does not compile: .+\. \| correct it in i18n\/en\.json\.$/),
+      'i18n/brief.md: empty. | write the product brief.',
+      expect.stringMatching(/^i18n\/fr\.json: not valid JSON: .+ \| correct the JSON, or restore the file \(git checkout -- i18n\/fr\.json\)\.$/),
+      'i18n/translate.lock: "files" must be an object | restore it (git checkout -- i18n/translate.lock).',
+    ]);
+  });
+
+  it('Language files: a deleted catalog is refused for check, naming the fix; sync is exempt and writes it (PD-14)', () => {
+    const root = translatedFixture('web-only');
+    rmSync(path.join(root, 'i18n/ru.json'));
+    expect(lines(runPreflight(root, 'check'))).toEqual(['i18n/ru.json: missing. | run gco-i18n sync.']);
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    expect(runSync(root).written).toContain('i18n/ru.json');
+    expect(read(root, 'i18n/ru.json')).toBe('{}\n');
+  });
+});

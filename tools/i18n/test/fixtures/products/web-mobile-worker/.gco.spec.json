@@ -1,0 +1,45 @@
+{
+  "name": "web-mobile-worker",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 0,
+    "omit": [
+      "ar",
+      "de",
+      "es",
+      "fa",
+      "hi",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "pl",
+      "pt",
+      "th",
+      "tr",
+      "vi",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend"
+    },
+    {
+      "name": "app",
+      "type": "mobile",
+      "path": "mobile/app"
+    },
+    {
+      "name": "api",
+      "type": "worker",
+      "path": "workers/api"
+    }
+  ]
+}

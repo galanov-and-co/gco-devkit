@@ -1,0 +1,7 @@
+{
+  "home.greeting": {
+    "message": "Bonjour, {name} !",
+    "manual": true
+  },
+  "brand.name": "Nightale"
+}

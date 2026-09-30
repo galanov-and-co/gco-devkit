@@ -1,0 +1,106 @@
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach } from 'vitest';
+
+import { check } from '../src/check/index.js';
+import { readLock, writeLock } from '../src/lock/format.js';
+import { recordCatalog, valueHash } from '../src/lock/hash.js';
+import { preflight } from '../src/preflight/index.js';
+import type { Command } from '../src/preflight/index.js';
+import type { Problem } from '../src/problem.js';
+import { LOCK_FILE, readProduct } from '../src/product.js';
+import { sync } from '../src/sync/index.js';
+import type { SyncResult } from '../src/sync/index.js';
+import { fill } from './fill.js';
+import type { FillOptions } from './fill.js';
+
+export const FIXTURES = path.join(import.meta.dirname, 'fixtures', 'products');
+export const FIXTURE_NAMES = readdirSync(FIXTURES).sort();
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** Every `gitignore` under `dir`, as the scaffolder renames a template's to `.gitignore`. */
+function renameGitignores(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile() && entry.name === 'gitignore') {
+      renameSync(path.join(entry.parentPath, entry.name), path.join(entry.parentPath, '.gitignore'));
+    }
+  }
+}
+
+/** A scratch copy of a fixture product, removed after the test. */
+export function copyFixture(name: string): string {
+  const root = mkdtempSync(path.join(tmpdir(), `gco-i18n-${name}-`));
+  roots.push(root);
+  cpSync(path.join(FIXTURES, name), root, { recursive: true });
+  renameGitignores(root);
+  return root;
+}
+
+export function runSync(root: string): SyncResult {
+  const product = readProduct(root);
+  const { problems, ready } = preflight(product, 'sync');
+  if (ready === undefined) throw new Error(`sync refused: ${JSON.stringify(problems, null, 2)}`);
+  return sync(product, ready);
+}
+
+export const runPreflight = (root: string, command: Command = 'check'): readonly Problem[] =>
+  preflight(readProduct(root), command).problems;
+
+export const runCheck = (root: string): Problem[] => check(readProduct(root));
+
+/** A fixture synced, filled as translate would fill it, and synced again: `check` passes on it. */
+export function translatedFixture(name: string, options?: FillOptions): string {
+  const root = copyFixture(name);
+  runSync(root);
+  fill(root, options);
+  runSync(root);
+  return root;
+}
+
+export const read = (root: string, file: string): string => readFileSync(path.join(root, file), 'utf8');
+export const write = (root: string, file: string, content: string): void => writeFileSync(path.join(root, file), content);
+export const readJson = <T = Record<string, unknown>>(root: string, file: string): T => JSON.parse(read(root, file)) as T;
+export const writeJson = (root: string, file: string, value: unknown): void =>
+  write(root, file, `${JSON.stringify(value, null, 2)}\n`);
+
+/** A compact view of problems for assertions: `file [key] problem | fix`. */
+export const lines = (problems: readonly Problem[]): string[] =>
+  problems.map((p) => `${p.file}${p.key === undefined ? '' : ` ${p.key}`}: ${p.problem} | ${p.fix}`);
+
+/**
+ * Writes one value as translate would: the catalog, the lock entry (reviewed unless `review` is false) and the
+ * catalog's hash. A value written this way is a bad translation, not a hand edit.
+ */
+export function translateWrite(root: string, tag: string, key: string, message: string | undefined, review = true): void {
+  const file = `i18n/${tag}.json`;
+  const catalog = readJson<Record<string, unknown>>(root, file);
+  const lock = readLock(path.join(root, LOCK_FILE));
+  const entries = (lock.entries[tag] ??= {});
+  const previous = entries[key];
+  if (message === undefined) {
+    delete catalog[key];
+    delete entries[key];
+    writeJson(root, file, catalog);
+    recordCatalog(lock, tag, catalog as Record<string, string>);
+    writeLock(path.join(root, LOCK_FILE), lock);
+    return;
+  }
+  catalog[key] = message;
+  writeJson(root, file, catalog);
+  const cell = { model: 'fake-1', provider: 'fake', row: 'balanced' };
+  entries[key] = {
+    source: previous?.source ?? 'none',
+    value: valueHash(message),
+    kind: 'model',
+    translator: cell,
+    ...(review ? { review: { ...cell, provider: 'fake-other', result: 'pass' as const } } : {}),
+  };
+  recordCatalog(lock, tag, catalog as Record<string, string>);
+  writeLock(path.join(root, LOCK_FILE), lock);
+}

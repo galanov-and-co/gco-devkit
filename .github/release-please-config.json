@@ -84,6 +84,11 @@
       "component": "gco-doctor",
       "changelog-path": "CHANGELOG.md"
     },
+    "tools/i18n": {
+      "release-type": "node",
+      "component": "i18n-tool",
+      "changelog-path": "CHANGELOG.md"
+    },
     "tools/d1-migrate": {
       "release-type": "node",
       "component": "d1-migrate",

@@ -1,0 +1,24 @@
+{
+  "name": "plurals-other",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 2,
+    "omit": [],
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend",
+      "i18n": {
+        "maxTier": 0,
+        "add": [
+          "tt"
+        ]
+      }
+    }
+  ]
+}

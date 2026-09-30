@@ -1,0 +1,50 @@
+/**
+ * `gco-i18n lock import --from <lock> [--into <lock>]`: merges one lock's translations into another (Phase 12 step
+ * 10 merges a scaffold's lock into the template's). It reads and writes the two lock files only: no spec, no
+ * preflight, since the template's lock has no spec beside it.
+ *
+ * Imported, for every language but the pseudo-locales: each (unit, language) entry, replacing the target's; each
+ * language's signals and verdict; and the source's hash of `i18n/<tag>.json`, because the caller copies those
+ * catalogs beside the lock byte for byte, so the Owned files row protects them in the target. Dropped: the source's
+ * go-ahead ledger and every other owned-file hash (the sync surfaces and the pseudo-locale catalogs), which describe
+ * the product that wrote them; the target keeps its own. The pseudo-locales are written from each product's own
+ * `en.json`, so the target keeps its catalogs and entries for them.
+ */
+import { existsSync } from 'node:fs';
+
+import { getPseudoLocale } from '@galanov-and-co/i18n/registry';
+
+import { canonical, readLock, writeLock } from './format.js';
+import { catalogPath } from './hash.js';
+
+export interface ImportResult {
+  /** `<language> <unit>` for each entry the import added or changed, sorted. */
+  readonly changed: readonly string[];
+  /** Whether the target file was rewritten. */
+  readonly written: boolean;
+}
+
+/** @throws Error naming the path when either file does not exist; nothing is created. */
+export function importLock(from: string, into: string): ImportResult {
+  for (const file of [from, into]) {
+    if (!existsSync(file)) throw new Error(`${file}: no such lock; lock import creates no file`);
+  }
+  const source = readLock(from);
+  const target = readLock(into);
+  const changed: string[] = [];
+  const languages = Object.keys(source.entries).filter((tag) => getPseudoLocale(tag) === undefined);
+  for (const tag of languages) {
+    const entries = (target.entries[tag] ??= {});
+    for (const [unit, entry] of Object.entries(source.entries[tag] ?? {})) {
+      const before = entries[unit];
+      if (before === undefined || canonical(before) !== canonical(entry)) changed.push(`${tag} ${unit}`);
+      entries[unit] = entry;
+    }
+    const hash = source.files[catalogPath(tag)];
+    if (hash !== undefined) target.files[catalogPath(tag)] = hash;
+  }
+  for (const [tag, record] of Object.entries(source.languages)) {
+    if (getPseudoLocale(tag) === undefined) target.languages[tag] = record;
+  }
+  return { changed: changed.sort(), written: writeLock(into, target) };
+}
