@@ -3,7 +3,7 @@
  * gco-i18n <command> [--root <dir>]
  *
  *   sync                     write every locale surface; a second run writes nothing
- *   check                    every check class; never calls a model
+ *   check [--json]           every check class; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
  *   lock import --from <lock> [--into <lock>]
  *
@@ -20,7 +20,7 @@ import type { Problem } from './problem.js';
 import { LOCK_FILE, readProduct } from './product.js';
 import { sync } from './sync/index.js';
 
-const USAGE = 'usage: gco-i18n sync | check | preflight [--json] | lock import --from <lock> [--into <lock>]  [--root <dir>]\n';
+const USAGE = 'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>]  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
