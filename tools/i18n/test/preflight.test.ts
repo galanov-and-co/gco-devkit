@@ -168,7 +168,7 @@ describe('preflight', () => {
     Object.assign(en['home.title'] as Record<string, unknown>, { maxLength: '60', maxlength: 60 });
     Object.assign(en['home.greeting'] as Record<string, unknown>, { placeholders: ['name'], tone: '' });
     Object.assign(en['library.count'] as Record<string, unknown>, { translate: 'no', maxLength: 0 });
-    Object.assign(en['legal.terms'] as Record<string, unknown>, { maxLength: 12.5 });
+    Object.assign(en['legal.terms'] as Record<string, unknown>, { maxLength: 12.5, placeholders: { name: 5 } });
     writeJson(root, 'i18n/en.json', en);
     const fix = 'correct it in i18n/en.json.';
     const fields = 'message, context, maxLength, placeholders, tone, translate';
@@ -180,6 +180,7 @@ describe('preflight', () => {
       `i18n/en.json library.count: "translate" must be true or false. | ${fix}`,
       `i18n/en.json library.count: "maxLength" must be a positive whole number. | ${fix}`,
       `i18n/en.json legal.terms: "maxLength" must be a positive whole number. | ${fix}`,
+      `i18n/en.json legal.terms: "placeholders" must be an object of placeholder names to descriptions. | ${fix}`,
     ]);
     Object.assign(valid['home.title'] as Record<string, unknown>, { maxLength: 60, tone: 'warm', translate: true });
     Object.assign(valid['home.greeting'] as Record<string, unknown>, { placeholders: { name: "the reader's name" } });
