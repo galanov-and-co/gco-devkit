@@ -36,7 +36,7 @@ describe('translate: translate, validate, review', () => {
       translator: { row: 'high-intelligence', provider: 'claude', model: 'opus' },
       review: { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' },
     });
-    expect(result.written).toEqual(['i18n/fr.json', 'i18n/ru.json', LOCK_FILE]);
+    expect(result.written).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json', 'i18n/fr.json', 'i18n/ru.json', LOCK_FILE]);
   });
 
   const defects: [string, string, string][] = [

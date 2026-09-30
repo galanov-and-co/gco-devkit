@@ -21,6 +21,7 @@ import { plan } from './plan.js';
 import type { LanguagePlan, Unit } from './plan.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { validate } from './validate.js';
+import { dropOrphans, settle, unsettled } from './settle.js';
 import { ordered, writeLanguage } from './write.js';
 
 export interface RunOptions {
@@ -42,6 +43,8 @@ export interface LanguageResult {
   readonly translated: number;
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
+  /** `manual` values the validators find problems in; kept, since they are a person's. */
+  readonly manual: readonly Outcome[];
   readonly verdict?: Verdict;
 }
 
@@ -184,21 +187,34 @@ function record(session: Session, tag: string, states: readonly State[], catalog
   return { translated, disputed, failed };
 }
 
+function write(session: Session, tag: string, catalog: TranslationCatalog): void {
+  for (const file of writeLanguage(session.root, session.lock, { tag, catalog: ordered(catalog, session.en) })) session.written.add(file);
+}
+
 async function runLanguage(session: Session, language: LanguagePlan): Promise<LanguageResult | undefined> {
-  if (language.needed.length === 0) return undefined;
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.product.catalogs.get(tag) as TranslationCatalog) };
-  const result = { translated: 0, disputed: [] as Outcome[], failed: [] as Outcome[], verdict: undefined as Verdict | undefined };
-  for (const batch of batches(language.needed, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
+  const result = { translated: 0, disputed: [] as Outcome[], failed: [] as Outcome[], manual: [] as Outcome[], verdict: undefined as Verdict | undefined };
+  dropOrphans(session.lock, language, catalog);
+  const units = language.mode === 'model' ? language.needed : [];
+  for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
     const done = await runBatch(session, tag, { ...batch, catalog });
     result.verdict = lower(result.verdict, done.verdict);
     const recorded = record(session, tag, done.states, catalog);
     result.translated += recorded.translated;
     result.disputed.push(...recorded.disputed);
     result.failed.push(...recorded.failed);
-    for (const file of writeLanguage(session.root, session.lock, { tag, catalog: ordered(catalog, session.en) })) session.written.add(file);
+    write(session, tag, catalog);
   }
-  return result.verdict === undefined ? { translated: result.translated, disputed: result.disputed, failed: result.failed } : result;
+  if (unsettled(language)) {
+    const validateManual = (key: string, message: string): string[] =>
+      validate(message, { key, tag, english: session.en[key] as SourceCatalog[string], source: session.source, keep: session.keep, manual: true });
+    result.manual.push(...settle({ en: session.en, lock: session.lock, validate: validateManual }, language, catalog));
+    write(session, tag, catalog);
+  }
+  if (units.length === 0 && !unsettled(language)) return undefined;
+  const { verdict, ...rest } = result;
+  return verdict === undefined ? rest : { ...rest, verdict };
 }
 
 /** Runs `translate` on the product at `root`. */
@@ -222,7 +238,6 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
   };
   const languages: Record<string, LanguageResult> = {};
   for (const language of plan(product, ready, options.only === undefined ? {} : { only: options.only })) {
-    if (language.mode !== 'model') continue;
     const result = await runLanguage(session, language);
     if (result !== undefined) languages[language.tag] = result;
   }
