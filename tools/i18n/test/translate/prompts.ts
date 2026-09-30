@@ -12,6 +12,10 @@ import { copyFixture, runSync } from '../helpers.js';
 export const OPUS: Cell = { row: 'high-intelligence', provider: 'claude', model: 'opus', effort: 'high' };
 export const SOL: Cell = { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
 export const CELLS = { translator: OPUS, reviewer: SOL };
+export const FABLE: Cell = { row: 'max-intelligence', provider: 'claude', model: 'fable', effort: 'high' };
+export const ASTRA: Cell = { row: 'max-intelligence', provider: 'codex', model: 'astra', effort: 'high' };
+/** The option-C retry row's cells. */
+export const RETRY = { translator: FABLE, reviewer: ASTRA };
 export const KEEP = ['Nightale'];
 
 /** Per fixture, a language: `sr` is Tier 1 and `gn` Tier 3; the others Tier 0. */
@@ -27,18 +31,20 @@ export const PROMPT_CASES: readonly (readonly [fixture: string, tag: string])[] 
 export const REVIEW_CASES = PROMPT_CASES.filter(([, tag]) => tag === 'sr' || tag === 'gn');
 
 /**
- * A language identifier that reads every passage as `tag`'s accepted label, unless `read` names another; `call` counts
- * the `label` calls from 1. `texts` holds every passage it was given.
+ * A language identifier that reads every passage as its language's accepted label, unless `read` names another;
+ * `call` counts the `label` calls from 1. `texts` holds every passage it was given. `tag`, when given, is the only
+ * language it expects.
  */
-export function fakeLid(tag: string, read?: (text: string, call: number) => string | undefined): LanguageId & { texts: string[] } {
+export function fakeLid(tag?: string, read?: (text: string, call: number) => string | undefined): LanguageId & { texts: string[] } {
   const texts: string[] = [];
-  const accepted = acceptedLabels(tag)[0] as string;
   let calls = 0;
   return {
     texts,
-    label(batch: readonly string[]): Promise<Label[]> {
+    label(batch: readonly string[], language: string): Promise<Label[]> {
+      if (tag !== undefined && language !== tag) throw new Error(`fakeLid(${tag}) asked to label ${language}`);
       calls += 1;
       texts.push(...batch);
+      const accepted = acceptedLabels(language)[0] as string;
       return Promise.resolve(batch.map((text) => ({ label: read?.(text, calls) ?? accepted, p: 0.9 })));
     },
     close: () => Promise.resolve(),

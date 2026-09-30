@@ -8,11 +8,8 @@ import { fakeClient } from '../../src/translate/client.js';
 import type { Cell, Request, ReviewItem, ReviewRequest } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, runSync } from '../helpers.js';
-import { CELLS, fakeLid, KEEP, OPUS, SOL } from './prompts.js';
+import { ASTRA, CELLS, FABLE, fakeLid, KEEP, OPUS, RETRY, SOL } from './prompts.js';
 
-const FABLE: Cell = { row: 'max-intelligence', provider: 'claude', model: 'fable', effort: 'high' };
-const ASTRA: Cell = { row: 'max-intelligence', provider: 'codex', model: 'astra', effort: 'high' };
-const RETRY = { translator: FABLE, reviewer: ASTRA };
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
 const summary = (requests: readonly Request[]) => requests.map((r) => `${r.kind} ${r.language} ${r.cell.model} ${r.items.map((i) => i.key).join()}`);

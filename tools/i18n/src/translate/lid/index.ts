@@ -12,7 +12,8 @@ export interface Label {
 
 /** A language identifier: the GlotLID runtime, or a test's fake. */
 export interface LanguageId {
-  label(texts: readonly string[]): Promise<Label[]>;
+  /** The top label of each text; `tag` is the language they are meant to be in, which GlotLID never reads. */
+  label(texts: readonly string[], tag: string): Promise<Label[]>;
   close(): Promise<void>;
 }
 
@@ -72,7 +73,7 @@ export interface Mislabelled {
 export async function mislabelled(lid: LanguageId, tag: string, pooled: readonly Passage[]): Promise<Mislabelled[]> {
   if (pooled.length === 0) return [];
   const accepted = acceptedLabels(tag);
-  const labels = await lid.label(pooled.map((p) => p.text));
+  const labels = await lid.label(pooled.map((p) => p.text), tag);
   return pooled.flatMap((passage, i) => {
     const label = labels[i]?.label ?? 'none';
     return accepted.includes(label) ? [] : [{ passage, label }];
