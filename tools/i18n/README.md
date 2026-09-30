@@ -48,6 +48,10 @@ releases of the same major. Keep them there.
   same two languages. So the preflight's Versions row refuses any component, web, Worker or mobile, that ships either
   language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Use
   intl-datetimeformat 7.8.0 or later".
+- The tool finds a language's date file by trimming the tag, and misses an alias that `@galanov-and-co/i18n`
+  follows. `kmr` has no date file of its own. The web page and the Worker read `ku`'s through i18n, but the tool
+  finds none for the app. Until gco-devkit#652 gives the tool i18n's lookup, the preflight refuses an app that ships
+  `kmr` (tier 2). It names the language, the app and the ticket, and `sync` writes nothing.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
@@ -72,7 +76,8 @@ file, key or language, the problem and the fix. The rows run in this order:
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
    have the same major as the one the tool compiles with, and no older a minor. A component of any type that ships
    `haw` or `ps` must resolve `@formatjs/intl-datetimeformat` 7.8.0 or later: the nearest install from its directory
-   up to the product root, as Node and Metro resolve it.
+   up to the product root, as Node and Metro resolve it. A mobile app must not ship a language the tool finds no
+   date file for: today `kmr` (gco-devkit#652).
 2. The spec.
 3. Hand-edited owned files.
 4. The catalogs:

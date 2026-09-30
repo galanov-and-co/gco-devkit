@@ -10,6 +10,9 @@
  * pair rather than let the component degrade. Every type loads these two languages' date data through FormatJS, from
  * the same locale `dateData` names. The version read is the nearest install from the component's directory up to the
  * product root.
+ *
+ * A mobile app that ships a language `dateData` finds no file for is refused too (gco-devkit#652): today kmr, which
+ * i18n's own lookup reads as ku.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -18,6 +21,7 @@ import path from 'node:path';
 import type { ResolvedSets } from '@galanov-and-co/i18n/registry';
 
 import type { Problem } from '../problem.js';
+import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { DATE_PACKAGE, dateData } from '../sync/mobile.js';
 
@@ -103,6 +107,20 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
   const refused = new Map<string, { version: string; languages: Set<string> }>();
   for (const component of product.components) {
     const shipped = sets?.components[component.name]?.shipped ?? [];
+    // An app's intl-data.ts registers the date file dateData() finds, which misses an alias i18n's own lookup follows
+    // (kmr to ku): refuse the language rather than write an app that cannot format its dates. Web and Worker read
+    // through i18n, whose writeFormatData throws when it finds no file (gco-devkit#652).
+    if (component.type === 'mobile') {
+      for (const tag of shipped.filter((t) => dateData(t) === undefined)) {
+        problems.push({
+          file: SPEC_FILE,
+          key: `components.${component.name}.i18n`,
+          language: tag,
+          problem: `${component.name} (mobile) ships ${tag}, but its date-data lookup finds no ${DATE_PACKAGE} file for it (gco-devkit#652).`,
+          fix: `stop ${component.name} shipping ${tag} until gco-devkit#652 lands: take ${tag} out of its add, or lower its maxTier below ${tag}'s tier.`,
+        });
+      }
+    }
     const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? ''));
     if (failing.length === 0) continue;
     const found = nearest(component.path);

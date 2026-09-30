@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -118,6 +118,31 @@ describe('preflight', () => {
     ]);
     // Control: a product that ships neither passes at 7.5.2, on every component and the root.
     expect(runPreflight(product([], { ...own, '.': '7.5.2' }, undefined, 0), 'sync')).toEqual([]);
+  });
+
+  it('Versions: refuses a mobile app shipping a language its date-data lookup has no file for, and writes nothing', () => {
+    // kmr (tier 2) has no date file of its own; web and Worker reach ku's through i18n, the app finds none (gco-devkit#652).
+    const product = (appAdd: readonly string[]): string => {
+      const root = copyFixture('web-mobile-worker');
+      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+      spec.i18n['maxTier'] = 2;
+      const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
+      app['i18n'] = appAdd.length > 0 ? { maxTier: 0, add: [...appAdd] } : { maxTier: 0 };
+      writeJson(root, '.gco.spec.json', spec);
+      return root;
+    };
+    const root = product(['kmr']);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      '.gco.spec.json components.app.i18n: app (mobile) ships kmr, but its date-data lookup finds no @formatjs/intl-datetimeformat file for it (gco-devkit#652). | stop app shipping kmr until gco-devkit#652 lands: take kmr out of its add, or lower its maxTier below kmr\'s tier.',
+    ]);
+    expect(runPreflight(root, 'check').map((p) => p.language)).toContain('kmr');
+    expect(() => runSync(root)).toThrow(/gco-devkit#652/);
+    expect(existsSync(path.join(root, 'mobile/app/src/utils/i18n/intl-data.ts'))).toBe(false);
+    // Control: the web page and the Worker ship kmr here too, and are not refused; the app without kmr syncs.
+    const control = product([]);
+    expect(runPreflight(control, 'sync')).toEqual([]);
+    runSync(control);
+    expect(read(control, 'mobile/app/src/utils/i18n/intl-data.ts')).not.toContain('kmr');
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {
