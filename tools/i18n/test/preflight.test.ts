@@ -1,9 +1,13 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { readsCatalogsOf, RUNTIME, TOOL } from '../src/preflight/versions.js';
+import { writeFormatData } from '@galanov-and-co/i18n/build';
+import { LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
+
+import { browserWrites, readsCatalogsOf, RUNTIME, TOOL, WRITTEN } from '../src/preflight/versions.js';
 import { formatReport } from '../src/problem.js';
 import { copyFixture, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 
@@ -65,59 +69,95 @@ describe('preflight', () => {
     expect(readsCatalogsOf('0.4.0', '0.3.0')).toBe(false);
   });
 
-  it('Versions: refuses any component shipping haw or ps on an intl-datetimeformat below 7.8.0, naming them', () => {
+  it('Versions: refuses a FormatJS install older than the data a component loads, naming the components and languages', () => {
     const DATE = '@formatjs/intl-datetimeformat';
-    const product = (add: readonly string[], installs: Readonly<Record<string, string>>, appPath?: string, tier = 3): string => {
+    const NUMBER = '@formatjs/intl-numberformat';
+    const writer = (pkg: string): string => WRITTEN.find((w) => w.pkg === pkg)?.version as string;
+    // At tier 3 the web page and the Worker get date and number data for many languages, haw (tier 3) and ps among
+    // them; the app narrows to tier 0 and adds `app`. An install is `dir` for the date package, `number:dir` for number.
+    const product = (
+      app: readonly string[],
+      installs: Readonly<Record<string, string>>,
+      options: { appPath?: string; tier?: number; web?: readonly string[] } = {},
+    ): string => {
       const root = copyFixture('web-mobile-worker');
-      // At tier 3 the web and Worker components ship haw (tier 3) and ps (tier 1); the app narrows to tier 0 and adds `add`.
       const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
-      spec.i18n['maxTier'] = tier;
-      const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
-      app['i18n'] = add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 };
-      if (appPath !== undefined) {
-        app['path'] = appPath;
-        mkdirSync(path.join(root, appPath), { recursive: true });
+      spec.i18n['maxTier'] = options.tier ?? 3;
+      const narrow = (add: readonly string[]): Record<string, unknown> => (add.length > 0 ? { maxTier: 0, add: [...add] } : { maxTier: 0 });
+      const mobile = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
+      mobile['i18n'] = narrow(app);
+      if (options.web !== undefined) (spec.components.find((c) => c['type'] === 'frontend') as Record<string, unknown>)['i18n'] = narrow(options.web);
+      if (options.appPath !== undefined) {
+        mobile['path'] = options.appPath;
+        mkdirSync(path.join(root, options.appPath), { recursive: true });
       }
       writeJson(root, '.gco.spec.json', spec);
-      for (const [dir, version] of Object.entries(installs)) {
-        mkdirSync(path.join(root, dir, 'node_modules', DATE), { recursive: true });
-        writeFileSync(path.join(root, dir, 'node_modules', DATE, 'package.json'), JSON.stringify({ name: DATE, version }));
+      for (const [at, version] of Object.entries(installs)) {
+        const [pkg, dir] = at.startsWith('number:') ? [NUMBER, at.slice('number:'.length)] : [DATE, at];
+        mkdirSync(path.join(root, dir, 'node_modules', pkg), { recursive: true });
+        writeFileSync(path.join(root, dir, 'node_modules', pkg, 'package.json'), JSON.stringify({ name: pkg, version }));
       }
       return root;
     };
     const HAW = "haw's date data throws when it is registered";
     const PS = "ps's date data defaults to the Persian calendar, which those releases cannot format";
-    const refusal = (file: string, version: string, languages: string, reasons: string): string =>
-      `${file} ${DATE}: installed ${version}; ${languages} cannot format dates below 7.8.0: ${reasons}. | use intl-datetimeformat 7.8.0 or later: install ${DATE} ^7.8.0 there.`;
-    // Each component type, on its own install: the web page's and the Worker's date data fail as the app's do.
+    const loads = (names: string, set: string, pkg: string): string => `${names} the ${set} data sync writes with ${writer(pkg)}, which an older release may reject`;
+    const refusal = (file: string, version: string, clauses: string, pkg = DATE, floor = '7.8.0'): string =>
+      `${file} ${pkg}: installed ${version}; ${clauses}. | use ${pkg.slice(10)} ${floor} or later: install ${pkg} ^${floor} there.`;
+    const apps = (languages: string, reasons: string): string => `${languages} cannot format dates below 7.8.0: ${reasons}`;
+    // Each component type, on its own install: web and Worker for the data sync wrote them, the app for haw and ps.
     const own = { frontend: '7.5.2', 'mobile/app': '7.5.2', 'workers/api': '7.5.2' };
     expect(lines(runPreflight(product(['haw', 'ps'], own), 'sync'))).toEqual([
-      refusal('frontend/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
-      refusal('mobile/app/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
-      refusal('workers/api/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
+      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+      refusal('mobile/app/package.json', '7.5.2', apps('haw and ps', `${HAW}; ${PS}`)),
+      refusal('workers/api/package.json', '7.5.2', loads('api loads', 'date', DATE)),
     ]);
     expect(lines(runPreflight(product([], { 'workers/api': '7.7.9' }), 'sync'))).toEqual([
-      refusal('workers/api/package.json', '7.7.9', 'haw and ps', `${HAW}; ${PS}`),
+      refusal('workers/api/package.json', '7.7.9', loads('api loads', 'date', DATE)),
     ]);
-    // Hoisted to the root, which every component resolves: one refusal, naming what any of them ships.
+    // Control: a Worker on the release that wrote its data passes.
+    expect(runPreflight(product([], { 'workers/api': writer(DATE) }), 'sync')).toEqual([]);
+    // Number data, on the web page's own install: refused below the writer, accepted at it.
+    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    ]);
+    expect(runPreflight(product([], { 'number:frontend': writer(NUMBER) }), 'sync')).toEqual([]);
+    // Hoisted to the root, which every component resolves: one refusal, naming every component and language.
     expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([
-      refusal('package.json', '7.7.9', 'haw and ps', `${HAW}; ${PS}`),
+      refusal('package.json', '7.7.9', `${loads('web and api load', 'date', DATE)}; ${apps('ps', PS)}`),
     ]);
     // Every directory between the app and the root is searched, as Node and Metro resolve: here `apps/`.
-    expect(lines(runPreflight(product(['haw', 'ps'], { apps: '7.5.2' }, 'apps/mobile'), 'sync'))).toEqual([
-      refusal('apps/package.json', '7.5.2', 'haw and ps', `${HAW}; ${PS}`),
+    expect(lines(runPreflight(product(['haw', 'ps'], { apps: '7.5.2' }, { appPath: 'apps/mobile' }), 'sync'))).toEqual([
+      refusal('apps/package.json', '7.5.2', apps('haw and ps', `${HAW}; ${PS}`)),
     ]);
     // The nearest install wins: the app's own over `apps/`'s, and over the root's.
-    expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, 'apps/mobile'), 'sync')).toEqual([]);
+    expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, { appPath: 'apps/mobile' }), 'sync')).toEqual([]);
     const current = { frontend: '7.8.0', 'mobile/app': '7.8.0', 'workers/api': '7.8.0' };
     expect(runPreflight(product(['haw', 'ps'], { ...current, '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
     // An older major is below 7.8.0 whatever its minor.
     expect(lines(runPreflight(product(['haw'], { 'mobile/app': '6.9.0' }), 'sync'))).toEqual([
-      refusal('mobile/app/package.json', '6.9.0', 'haw', HAW),
+      refusal('mobile/app/package.json', '6.9.0', apps('haw', HAW)),
     ]);
-    // Control: a product that ships neither passes at 7.5.2, on every component and the root.
-    expect(runPreflight(product([], { ...own, '.': '7.5.2' }, undefined, 0), 'sync')).toEqual([]);
+    // Control: at tier 0 no component gets FormatJS data or ships haw or ps, so 7.5.2 and 9.3.14 pass everywhere.
+    const old = { ...own, '.': '7.5.2', 'number:frontend': '9.3.14', 'number:workers/api': '9.3.14' };
+    expect(runPreflight(product([], old, { tier: 0 }), 'sync')).toEqual([]);
+  });
+
+  it("Versions: which sets a browser module carries agrees with i18n's writeFormatData, for every tag", () => {
+    const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-browser-'));
+    try {
+      writeFormatData(tags, 'browser', dir);
+      const disagree = tags.flatMap((tag) => {
+        const module = readFileSync(path.join(dir, `${tag}.js`), 'utf8');
+        return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserWrites(tag, set)).map(({ set }) => `${tag} ${set}`);
+      });
+      expect(tags.length).toBe(218);
+      expect(disagree).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('Versions: refuses a mobile app shipping a language its date-data lookup has no file for, and writes nothing', () => {
