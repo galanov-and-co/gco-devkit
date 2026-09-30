@@ -8,7 +8,7 @@
  * function's return value.
  *
  * The first case is also the reason a stale copy cannot reach a merge: `devkit-ci.yml` runs
- * `pnpm -r --if-present run test`, not `quality:local`, so `sync:issues-scripts:check`
+ * `pnpm -r --workspace-concurrency=1 --if-present run test`, not `quality:local`, so `sync:issues-scripts:check`
  * itself is a LOCAL gate. Asserting the checked-in copies here puts the same question
  * inside the suite CI does run.
  *

@@ -196,8 +196,29 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
+      # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
+      # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
+      # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
+      # slots share those CPUs: this job got 1.1-1.5 cores. Uncapped, that is up to 12
+      # workers on about one core, and cases that take a fraction of a second alone ran
+      # past their timeouts on pull requests that did not touch them.
+      #
+      # Measured on gco-runner-6, n=3 per variant, 2026-09-30 (draft PR #654; medians
+      # [min..max]):
+      #   uncapped:  wall 522 s [506..544], slowest case in a 10 s-budget package 7.4 s
+      #              [7.3..7.7], media-lab 17.2 s [16.1..25.2] against 30 s
+      #   cap 2:     wall 503 s [488..557], 4.3 s [3.0..4.4], media-lab 14.3 s [11.4..19.2]
+      #   cap 1:     wall 632 s [564..651], 2.7 s [2.0..3.0], media-lab 10.4 s [9.9..10.7]
+      # Cap 1 costs about 110 s of wall time and is the only one whose worst case keeps 2x
+      # headroom under media-lab's budget; the failure on record (35.5 s) was twice that
+      # package's typical case.
+      #
+      # Do not reach for VITEST_MAX_WORKERS instead: vitest applies it after
+      # `fileParallelism: false` has forced one worker, so any value above 1 silently
+      # parallelises the integration suites that serialise on purpose.
+      # acceptance/tests/devkit-test-fanout-contract.unit.test.ts holds both.
       - name: Run tests (if test scripts exist)
-        run: pnpm -r --if-present run test
+        run: pnpm -r --workspace-concurrency=1 --if-present run test
 
       # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
       # machine's budget is 3 s; this runner's is its first measurement + 20% (AI-first localization PD-13):

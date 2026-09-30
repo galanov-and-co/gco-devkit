@@ -43,7 +43,7 @@
  * is caught here rather than in a scan.
  *
  * These are template reads plus in-process scaffolds, so they belong in the
- * DEFAULT vitest config (`src/**`), which `pnpm -r --if-present run test` runs
+ * DEFAULT vitest config (`src/**`), which `pnpm -r --workspace-concurrency=1 --if-present run test` runs
  * in devkit CI. They do NOT prove the ledger actually suppresses anything: the
  * scan skips `link:`-resolved packages, so only a `--published` scaffold can.
  */

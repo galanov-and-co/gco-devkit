@@ -23,7 +23,7 @@
  * `issues install-scripts --check` against a freshly scaffolded project.
  *
  * NOTHING RUNS IT ON A PULL REQUEST. `test:acceptance` appears in no workflow — `devkit-ci.yml`
- * runs `pnpm -r --if-present run test`, which uses `vitest.config.ts` and never
+ * runs `pnpm -r --workspace-concurrency=1 --if-present run test`, which uses `vitest.config.ts` and never
  * `vitest.acceptance.config.ts` — so that acceptance test is an operator-run check, not a gate
  * (galanov-and-co/gco-devkit#437). The gate that does run on every pull request is
  * `scripts/sync-issues-scripts.unit.test.ts`, which asserts the checked-in copies and proves
