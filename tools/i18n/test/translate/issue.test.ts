@@ -160,7 +160,7 @@ describe('exclusion issue', () => {
     const created = { ...replay([[]]), board: () => Promise.reject(failed) };
     await expect(fileExclusion(created, EVIDENCE, { dryRun: false })).rejects.toThrow(
       'galanov-and-co/gco-devkit#9999 (https://github.com/galanov-and-co/gco-devkit/issues/9999) was opened, but it is not on the GCO Portfolio project: ' +
-        'add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#9999`, or run translate again, which comments on it and adds it.\n' +
+        'add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#9999`.\n' +
         'issues add --issue galanov-and-co/gco-devkit#9999 exited 2:\nNothing was written',
     );
     expect(created.posts).toHaveLength(1);

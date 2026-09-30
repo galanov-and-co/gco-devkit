@@ -173,7 +173,7 @@ export async function fileExclusion(github: GitHub, evidence: Evidence, options:
     const what = planned.action === 'create' ? 'was opened' : 'got the evidence as a comment';
     throw new Error(
       `${boarded} (https://github.com/${ISSUE_REF}/issues/${String(issue)}) ${what}, but it is not on the GCO Portfolio project: ` +
-        `add it with \`pnpm exec issues add --issue ${boarded}\`, or run translate again, which comments on it and adds it.\n` +
+        `add it with \`pnpm exec issues add --issue ${boarded}\`.\n` +
         (error as Error).message,
     );
   }
