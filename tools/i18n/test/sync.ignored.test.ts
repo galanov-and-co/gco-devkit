@@ -1,9 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 
+import { getFileInfo } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
+import type { Product } from '../src/product.js';
 import { readProduct } from '../src/product.js';
 import { generate } from '../src/sync/index.js';
 import { preflight } from '../src/preflight/index.js';
@@ -29,6 +31,29 @@ function ignored(root: string, files: readonly string[]): string[] {
   return out === '' ? [] : out.split('\n').sort();
 }
 
+
+/**
+ * The files among `files` that prettier would format when run in their component, as the template's `format:check`
+ * runs it (`prettier --check .`, which reads the component's `.gitignore` and `.prettierignore`). A file under no
+ * component is returned too.
+ */
+async function formatted(product: Product, files: readonly string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const file of files) {
+    const component = product.components.find((c) => file.startsWith(`${c.path}/`));
+    if (component === undefined) {
+      out.push(file);
+      continue;
+    }
+    const dir = path.join(product.root, component.path);
+    const info = await getFileInfo(path.join(product.root, file), {
+      ignorePath: [path.join(dir, '.gitignore'), path.join(dir, '.prettierignore')],
+    });
+    if (!info.ignored && info.inferredParser !== null) out.push(file);
+  }
+  return out.sort();
+}
+
 describe('generated paths (gco-devkit#309)', () => {
   it.each(FIXTURE_NAMES)('%s: every file sync writes and does not commit is gitignored; sync writes no .gitignore', (name) => {
     const root = copyFixture(name);
@@ -44,4 +69,26 @@ describe('generated paths (gco-devkit#309)', () => {
     const committed = generate(product, ready!, { built: false }).map((o) => o.file);
     expect(ignored(root, committed)).toEqual([]);
   });
+
+  it.each(FIXTURE_NAMES)(
+    "%s: prettier in each component leaves every file sync writes there alone, since check compares their bytes",
+    async (name) => {
+      const root = copyFixture(name);
+      runSync(root);
+      const product = readProduct(root);
+      const ready = preflight(product, 'sync').ready;
+      expect(ready).toBeDefined();
+      const all = generate(product, ready!, { built: true }).map((o) => o.file);
+      // The files under no component are the product's own i18n/ directory, which no component's prettier reaches.
+      const inComponents = all.filter((f) => !f.startsWith('i18n/'));
+      expect(inComponents.length).toBeGreaterThan(0);
+      expect(await formatted(product, inComponents)).toEqual([]);
+      // Control: without the .prettierignore files, prettier would format the committed sources sync writes.
+      const committed = generate(product, ready!, { built: false })
+        .map((o) => o.file)
+        .filter((f) => /\.(ts|json)$/.test(f) && !f.startsWith('i18n/'));
+      for (const c of product.components) renameSync(path.join(root, c.path, '.prettierignore'), path.join(root, c.path, 'prettierignore.off'));
+      expect(await formatted(product, committed)).toEqual([...committed].sort());
+    },
+  );
 });

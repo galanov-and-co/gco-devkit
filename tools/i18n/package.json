@@ -49,6 +49,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
+    "prettier": "catalog:",
     "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
