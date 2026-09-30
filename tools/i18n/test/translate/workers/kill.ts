@@ -1,0 +1,29 @@
+/**
+ * A translate run over the product at argv[2] that hangs on its call number argv[3], printing `hanging <n>`, so the
+ * test can kill the process during that call. Run as `node --import tsx`, one process, so SIGKILL reaches the run.
+ */
+import { fakeClient } from '../../../src/translate/client.js';
+import type { ModelClient } from '../../../src/translate/client.js';
+import { translate } from '../../../src/translate/run.js';
+
+const [root, hangAt] = process.argv.slice(2) as [string, string];
+const fake = fakeClient({ keep: ['Nightale'] });
+let calls = 0;
+function hold<T>(call: () => Promise<T>): Promise<T> {
+  calls += 1;
+  if (calls !== Number(hangAt)) return call();
+  process.stdout.write(`hanging ${calls}\n`);
+  setInterval(() => undefined, 1000);
+  return new Promise<T>(() => undefined);
+}
+const client: ModelClient = {
+  loggedIn: () => fake.loggedIn(),
+  translate: (request) => hold(() => fake.translate(request)),
+  review: (request) => hold(() => fake.review(request)),
+};
+const cell = { row: 'high-intelligence', model: 'opus', effort: 'high' } as const;
+await translate(root, {
+  client,
+  cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-5.6-sol' } },
+});
+process.stdout.write('done\n');

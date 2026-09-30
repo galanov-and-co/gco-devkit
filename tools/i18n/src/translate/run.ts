@@ -22,7 +22,7 @@ import type { LanguagePlan, Unit } from './plan.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { validate } from './validate.js';
 import { dropOrphans, settle, unsettled } from './settle.js';
-import { ordered, writeLanguage } from './write.js';
+import { ordered, recover, writeLanguage } from './write.js';
 
 export interface RunOptions {
   readonly client: ModelClient;
@@ -54,6 +54,8 @@ export interface RunResult {
   readonly calls: number;
   readonly outputTokens: number;
   readonly written: readonly string[];
+  /** What a killed run left that this run finished or removed first (`recover`). */
+  readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
 }
 
@@ -219,9 +221,10 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
 
 /** Runs `translate` on the product at `root`. */
 export async function translate(root: string, options: RunOptions): Promise<RunResult> {
+  const recovered = recover(root);
   const product = readProduct(root);
   const { problems, ready } = preflight(product, 'translate');
-  const empty = { calls: 0, outputTokens: 0, written: [], languages: {} };
+  const empty = { calls: 0, outputTokens: 0, written: [], recovered, languages: {} };
   if (ready === undefined) return { problems, ...empty };
   const spec = product.spec as { i18n: { keep?: string[] } };
   const session: Session = {
@@ -241,5 +244,5 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     const result = await runLanguage(session, language);
     if (result !== undefined) languages[language.tag] = result;
   }
-  return { problems: [], calls: session.calls, outputTokens: session.outputTokens, written: [...session.written].sort(), languages };
+  return { problems: [], calls: session.calls, outputTokens: session.outputTokens, written: [...session.written].sort(), recovered, languages };
 }

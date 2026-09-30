@@ -1,25 +1,38 @@
 /**
  * Writing (design §4.4: "a failed or interrupted run leaves valid files; the next run translates only what is still
  * missing"). Each file is written whole to a temporary file beside it and renamed over it, so a kill leaves the old
- * bytes or the new, never a part. A language's catalog is written with its lock entries after each batch, and the
- * lock alone before each call, so the spend of a call that never returns is on disk (budget.ts).
+ * bytes or the new, never a part. A language's catalog and the lock recording its hash change together: both
+ * temporaries are written first, the catalog's before the lock's, then the catalog is renamed, then the lock. The lock
+ * alone is written before each call, so the spend of a call that never returns is on disk (budget.ts).
+ *
+ * A kill between the two renames would leave a catalog the lock does not record, which the preflight refuses as a
+ * hand edit; `recover` runs first in every translate run and finishes or undoes what a killed run left.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
-import { serializeLock } from '../lock/format.js';
+import { parseLock, serializeLock } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, recordCatalog } from '../lock/hash.js';
 import { LOCK_FILE } from '../product.js';
 
+const temporaryOf = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
+
+/** Writes `text` to `file`'s temporary; false when the file already holds it. */
+function stage(file: string, text: string): boolean {
+  if (existsSync(file) && readFileSync(file, 'utf8') === text) return false;
+  writeFileSync(temporaryOf(file), text);
+  return true;
+}
+
+const commit = (file: string): void => renameSync(temporaryOf(file), file);
+
 /** Writes `text` to `file` by rename; false when the file already holds it. */
 export function writeAtomic(file: string, text: string): boolean {
-  if (existsSync(file) && readFileSync(file, 'utf8') === text) return false;
-  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
-  writeFileSync(temporary, text);
-  renameSync(temporary, file);
+  if (!stage(file, text)) return false;
+  commit(file);
   return true;
 }
 
@@ -42,8 +55,46 @@ export function ordered(catalog: TranslationCatalog, en: SourceCatalog): Record<
 export function writeLanguage(root: string, lock: Lock, language: { tag: string; catalog: TranslationCatalog }): string[] {
   const file = catalogPath(language.tag);
   recordCatalog(lock, language.tag, language.catalog);
-  const written: string[] = [];
-  if (writeAtomic(path.join(root, file), `${JSON.stringify(language.catalog, null, 2)}\n`)) written.push(file);
-  if (writeLockFile(root, lock)) written.push(LOCK_FILE);
-  return written;
+  const catalogFile = path.join(root, file);
+  const lockFile = path.join(root, LOCK_FILE);
+  const catalogChanged = stage(catalogFile, `${JSON.stringify(language.catalog, null, 2)}\n`);
+  const lockChanged = stage(lockFile, serializeLock(lock));
+  if (catalogChanged) commit(catalogFile);
+  if (lockChanged) commit(lockFile);
+  return [...(catalogChanged ? [file] : []), ...(lockChanged ? [LOCK_FILE] : [])];
+}
+
+/**
+ * Finishes or undoes a killed run's write. A catalog temporary still present means no rename happened: every
+ * temporary is removed. Otherwise a lock temporary that parses is the lock of a catalog already renamed (or of a
+ * lock-only write) and is renamed into place; one that does not parse was cut short and is removed. Returns the
+ * product-relative paths it renamed or removed.
+ */
+export function recover(root: string): string[] {
+  const dir = path.join(root, 'i18n');
+  if (!existsSync(dir)) return [];
+  const lockFile = path.join(root, LOCK_FILE);
+  const lockTemporary = temporaryOf(lockFile);
+  const catalogs = readdirSync(dir).filter((name) => /^\..+\.json\.tmp$/.test(name));
+  const touched: string[] = [];
+  const remove = (file: string): void => {
+    unlinkSync(file);
+    touched.push(path.relative(root, file));
+  };
+  for (const name of catalogs) remove(path.join(dir, name));
+  if (!existsSync(lockTemporary)) return touched;
+  let complete = catalogs.length === 0;
+  if (complete) {
+    try {
+      parseLock(readFileSync(lockTemporary, 'utf8'), LOCK_FILE);
+    } catch {
+      complete = false;
+    }
+  }
+  if (!complete) remove(lockTemporary);
+  else {
+    renameSync(lockTemporary, lockFile);
+    touched.push(LOCK_FILE);
+  }
+  return touched;
 }
