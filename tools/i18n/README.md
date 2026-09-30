@@ -48,6 +48,18 @@ Keep the tool's FormatJS ranges on i18n's peer majors.
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
 
+A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
+writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
+
+```
+/src/i18n/locales.ts
+/src/i18n/messages.d.ts
+/src/i18n/astro-i18n.ts
+```
+
+The Worker's is the first two. The mobile app's is `/src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`,
+one per line, and `/expo-locales.json`.
+
 ## The preflight
 
 Every command runs it first and acts only when it finds nothing. It reports every problem at once, each with its
