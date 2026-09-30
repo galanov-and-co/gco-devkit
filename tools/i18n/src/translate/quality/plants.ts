@@ -80,14 +80,12 @@ export interface PlantOutcome {
 /** One run's plants: every synthetic key it drew, and each language's outcomes in this run. */
 export interface PlantRun {
   readonly options: PlantOptions;
-  readonly productKeys: ReadonlySet<string>;
   readonly planted: Map<string, Plant>;
   readonly outcomes: Map<string, PlantOutcome>;
 }
 
-export const plantRun = (options: PlantOptions, productKeys: readonly string[]): PlantRun => ({
+export const plantRun = (options: PlantOptions): PlantRun => ({
   options,
-  productKeys: new Set(productKeys),
   planted: new Map(),
   outcomes: new Map(),
 });
@@ -105,13 +103,22 @@ export const plantOffset = (lock: Lock, tag: string): number =>
   countsOf(lock, tag).reduce((n, c) => n + Number(c['caught'] ?? 0) + Number(c['missed'] ?? 0), 0);
 
 /** A synthetic key in `feature`, redrawn while it equals a product key or an earlier plant's. */
-function syntheticKey(run: PlantRun, feature: string): string {
+function syntheticKey(run: PlantRun, feature: string, productKeys: ReadonlySet<string>): string {
   for (;;) {
     let letters = '';
     for (let i = 0; i < 8; i += 1) letters += String.fromCharCode(97 + Math.floor(run.options.random() * 26));
     const key = `${feature}.${letters}`;
-    if (!run.productKeys.has(key) && !run.planted.has(key)) return key;
+    if (!productKeys.has(key) && !run.planted.has(key)) return key;
   }
+}
+
+/** What `insertPlants` takes: the language, its needed units, its batching and every key of the product. */
+export interface PlantInput {
+  readonly tag: string;
+  readonly units: readonly Unit[];
+  readonly batching: BatchOptions;
+  /** The English catalog's keys, which no synthetic key may equal. */
+  readonly productKeys: ReadonlySet<string>;
 }
 
 /**
@@ -120,7 +127,7 @@ function syntheticKey(run: PlantRun, feature: string): string {
  * a real key of its batch in that key's feature. The units are then batched again, so a plant adds a call only where
  * it takes a batch past the budget; it is priced as the sentence it is, its bytes times the language's ratio.
  */
-export function insertPlants(run: PlantRun, lock: Lock, input: { tag: string; units: readonly Unit[]; batching: BatchOptions }): Batch[] {
+export function insertPlants(run: PlantRun, lock: Lock, input: PlantInput): Batch[] {
   const first = batches(input.units, input.batching);
   if (!plantsFor(input.tag) || first.length === 0) return first;
   const { pool, perLanguage, random } = run.options;
@@ -134,7 +141,7 @@ export function insertPlants(run: PlantRun, lock: Lock, input: { tag: string; un
     load[b % first.length] = (load[b % first.length] as number) + 1;
     const anchor = batch.units[Math.floor(random() * batch.units.length)] as Unit;
     const item = pool[(offset + j) % pool.length] as PoolItem;
-    const key = syntheticKey(run, featureOf(anchor.key));
+    const key = syntheticKey(run, featureOf(anchor.key), input.productKeys);
     run.planted.set(key, { key, item });
     after.set(anchor.key, [...(after.get(anchor.key) ?? []), { key, english: { message: item.changed, context: item.context } }]);
   }

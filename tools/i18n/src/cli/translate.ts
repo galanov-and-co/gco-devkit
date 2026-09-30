@@ -34,7 +34,7 @@ import { ERROR_REPORTS } from '../translate/quality/error-report.js';
 // quality-check: plants
 import { loadPool, PLANTS, PLANTS_PER_LANGUAGE } from '../translate/quality/plants.js';
 // quality-check: plants
-import type { PoolItem } from '../translate/quality/plants.js';
+import type { PlantOptions, PoolItem } from '../translate/quality/plants.js';
 // quality-check: both
 import { qualityReport } from '../translate/quality/report.js';
 
@@ -210,26 +210,29 @@ function plantLines(language: LanguageResult): string[] {
 
 // quality-check: plants
 /** A warning per language whose plants this run missed any; the exit code is unchanged. */
-const plantWarnings = (result: RunResult): string[] =>
-  Object.entries(result.languages).flatMap(([tag, language]) => {
+function plantWarnings(result: RunResult): string[] {
+  return Object.entries(result.languages).flatMap(([tag, language]) => {
     const run = language.plants?.run;
     return run === undefined || run.missed === 0
       ? []
       : [`gco-i18n: warning: ${tag}: the review missed ${run.missed} of ${run.caught + run.missed} planted errors (caught ${run.caught}, missed ${run.missed}, caught by correction ${run.caughtByCorrection})\n`];
   });
+}
 
 // quality-check: both
-/** The run's quality options from the flags and the deps. */
-function qualityOptions(quality: QualityFlags, deps: TranslateDeps): QualityOptions {
+/** The run's quality options from the flags. */
+function qualityOptions(quality: QualityFlags): QualityOptions {
   return {
     // quality-check: error-reports
     ...(quality.checks.has(ERROR_REPORTS) ? { errorReports: true } : {}),
-    // quality-check: plants
-    ...(quality.checks.has(PLANTS)
-      ? { plants: { pool: deps.pool?.() ?? loadPool(), perLanguage: quality.perLanguage ?? PLANTS_PER_LANGUAGE, random: deps.random ?? Math.random } }
-      : {}),
     ...(quality.report === undefined ? {} : { report: qualityReport(quality.report) }),
   };
+}
+
+// quality-check: plants
+/** The plants' options from the flags and the deps. */
+function plantOptions(quality: QualityFlags, deps: TranslateDeps): PlantOptions {
+  return { pool: deps.pool?.() ?? loadPool(), perLanguage: quality.perLanguage ?? PLANTS_PER_LANGUAGE, random: deps.random ?? Math.random };
 }
 
 /** Opens or comments on each over-threshold language's exclusion issue; returns the lines to print. */
@@ -285,6 +288,10 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 1;
   }
   deps.out(`${cellText(cells)}${retry === undefined ? '' : `; retry ${cellText(retry)}`}\n`);
+  // quality-check: both
+  let quality = parsed.quality === undefined ? undefined : qualityOptions(parsed.quality);
+  // quality-check: plants
+  if (quality !== undefined && parsed.quality?.checks.has(PLANTS) === true) quality = { ...quality, plants: plantOptions(parsed.quality, deps) };
   let result: RunResult;
   try {
     result = await translate(parsed.root, {
@@ -295,7 +302,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
       ...(parsed.only === undefined ? {} : { only: parsed.only }),
       ...(lid === undefined ? {} : { lid }),
       // quality-check: both
-      ...(parsed.quality === undefined ? {} : { quality: qualityOptions(parsed.quality, deps) }),
+      ...(quality === undefined ? {} : { quality }),
     });
   } finally {
     if (lid !== undefined) await lid.close();

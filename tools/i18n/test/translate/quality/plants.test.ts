@@ -107,9 +107,9 @@ describe('plants: placement and rotation', () => {
     const letters = (word: string): number[] => [...word].map((ch) => (ch.charCodeAt(0) - 97 + 0.5) / 26);
     const sequence = [0, ...letters('greeting'), ...letters('abcdefgh')];
     const random = () => sequence.shift() ?? 0;
-    const run = plantRun({ pool: POOL, perLanguage: 3, random }, ['home.greeting', 'home.title']);
+    const run = plantRun({ pool: POOL, perLanguage: 3, random });
     const unit: Unit = { key: 'home.greeting', english: { message: 'Hello, {name}!', context: 'c' } };
-    const planned = insertPlants(run, emptyLock(), { tag: 'gn', units: [unit], batching: { ratio: 0.62 } });
+    const planned = insertPlants(run, emptyLock(), { tag: 'gn', units: [unit], batching: { ratio: 0.62 }, productKeys: new Set(['home.greeting', 'home.title']) });
     expect(planned.flatMap((b) => b.units.map((u) => u.key))).toEqual(['home.greeting', 'home.abcdefgh']);
     expect([...run.planted.keys()]).toEqual(['home.abcdefgh']);
   });

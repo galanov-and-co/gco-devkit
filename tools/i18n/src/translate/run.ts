@@ -172,13 +172,13 @@ interface Quality {
 }
 
 // quality-check: both
-function qualityOf(options: QualityOptions, productKeys: readonly string[]): Quality {
+function qualityOf(options: QualityOptions): Quality {
   return {
     ...(options.report === undefined ? {} : { report: options.report }),
     // quality-check: error-reports
     ...(options.errorReports === true ? { malformed: new Map<string, number>() } : {}),
     // quality-check: plants
-    ...(options.plants === undefined ? {} : { plants: plantRun(options.plants, productKeys) }),
+    ...(options.plants === undefined ? {} : { plants: plantRun(options.plants) }),
   };
 }
 
@@ -583,7 +583,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const plants = session.quality?.plants;
   let planned = batches(units, batching);
   // quality-check: plants
-  if (plants !== undefined) planned = insertPlants(plants, session.lock, { tag, units, batching });
+  if (plants !== undefined) planned = insertPlants(plants, session.lock, { tag, units, batching, productKeys: new Set(Object.keys(session.en)) });
   for (const batch of planned) {
     const run: BatchRun = {
       ...batch,
@@ -645,7 +645,7 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     outputTokens: 0,
     written: new Set(),
     // quality-check: both
-    ...(options.quality === undefined ? {} : { quality: qualityOf(options.quality, Object.keys(ready.en)) }),
+    ...(options.quality === undefined ? {} : { quality: qualityOf(options.quality) }),
   };
   const languages: Record<string, LanguageResult> = {};
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
