@@ -24,6 +24,8 @@ import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js'
 import type { LanguageId } from './lid/index.js';
 import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
+import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
+import type { Judged } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { transform } from './transform.js';
 import { validate } from './validate.js';
@@ -55,7 +57,10 @@ export interface LanguageResult {
   readonly manual: readonly Outcome[];
   /** Keys whose passage language-ID still mislabels after the corrective retry, with the label it read. */
   readonly lid: readonly Outcome[];
+  /** The latest batch's verdict, the lower of translator's and reviewer's (decisions.md PD-15). */
   readonly verdict?: Verdict;
+  /** Why the language is over the qualification threshold after this run (`overThreshold`); absent when it is not. */
+  readonly over?: string;
 }
 
 export interface RunResult {
@@ -71,10 +76,6 @@ export interface RunResult {
 
 const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
 
-const RANK: Readonly<Record<Verdict['value'], number>> = { cannot: 0, usable: 1, native: 2 };
-
-/** The lower verdict wins (decisions.md PD-15). */
-export const lower = (a: Verdict | undefined, b: Verdict): Verdict => (a === undefined || RANK[b.value] < RANK[a.value] ? b : a);
 
 /** A unit's state through the review rounds. */
 interface State {
@@ -132,7 +133,8 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
   const request = { kind: 'review' as const, language: tag, cell: session.options.cells.reviewer, prompt: reviewPrompt(input, items), items, spans: false };
   const reply = await call(session, () => session.options.client.review(request));
   const answer = parseReview(reply.text);
-  return { verdict: answer.verdict, byKey: new Map(answer.items.map((item) => [item.key, item])) };
+  const verdict: Judged = { ...answer.verdict, cell: request.cell };
+  return { verdict, byKey: new Map(answer.items.map((item) => [item.key, item])) };
 }
 
 /** Translates, validates and reviews one batch; returns the final state of each unit and the batch's verdict. */
@@ -141,7 +143,7 @@ async function runBatch(session: Session, tag: string, batch: Batch & { catalog:
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   const request = { kind: 'translate' as const, language: tag, cell: session.options.cells.translator, prompt: translatePrompt(input, items), items };
   const answer = parseTranslate((await call(session, () => session.options.client.translate(request))).text);
-  let verdict: Verdict = answer.verdict;
+  let verdict: Judged = { ...answer.verdict, cell: request.cell };
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
   const states: State[] = batch.units.map((unit) => {
     const message = byKey.get(unit.key) ?? '';
@@ -184,7 +186,7 @@ function literalText(session: Session, tag: string, state: State): { key: string
 
 interface Done {
   readonly states: State[];
-  readonly verdict: Verdict;
+  readonly verdict: Judged;
 }
 
 /**
@@ -241,6 +243,13 @@ function record(session: Session, tag: string, states: readonly State[], catalog
   return { translated, disputed, failed, lid };
 }
 
+/** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run judged it. */
+function requalify(session: Session, tag: string, latest: Judged | undefined): void {
+  const previous = session.lock.languages[tag];
+  const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
+  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...previous, ...record };
+}
+
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
   const written = ordered(catalog, session.en);
   session.catalogs.set(tag, written);
@@ -256,7 +265,11 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
     failed: [] as Outcome[],
     manual: [] as Outcome[],
     lid: [] as Outcome[],
-    verdict: undefined as Verdict | undefined,
+  };
+  let latest: Judged | undefined;
+  const save = (): void => {
+    if (language.mode === 'model') requalify(session, tag, latest);
+    write(session, tag, catalog);
   };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
@@ -266,23 +279,28 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
   const units = language.mode === 'model' ? language.needed : [];
   for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
     const done = await languageId(session, tag, { ...batch, catalog }, await runBatch(session, tag, { ...batch, catalog }));
-    result.verdict = lower(result.verdict, done.verdict);
+    latest = done.verdict;
     const recorded = record(session, tag, done.states, catalog);
     result.translated += recorded.translated;
     result.disputed.push(...recorded.disputed);
     result.failed.push(...recorded.failed);
     result.lid.push(...recorded.lid);
-    write(session, tag, catalog);
+    save();
   }
   if (unsettled(language)) {
     const validateManual = (key: string, message: string): string[] =>
       validate(message, { key, tag, english: session.en[key] as SourceCatalog[string], source: session.source, keep: session.keep, manual: true });
     result.manual.push(...settle({ en: session.en, lock: session.lock, validate: validateManual }, language, catalog));
-    write(session, tag, catalog);
+    save();
   }
   if (language.needed.length === 0 && !unsettled(language)) return undefined;
-  const { verdict, ...rest } = result;
-  return verdict === undefined ? rest : { ...rest, verdict };
+  const qualification = session.lock.languages[tag];
+  const over = qualification === undefined ? undefined : overThreshold(qualification);
+  return {
+    ...result,
+    ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
+    ...(over === undefined ? {} : { over }),
+  };
 }
 
 /** Runs `translate` on the product at `root`. */
