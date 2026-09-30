@@ -158,7 +158,7 @@ describe('schema verify', () => {
     ['organization issue fields', { issueFields: 51 }, 'organization issue fields listed 3 of 51'],
     ['organization issue types', { issueTypes: 26 }, 'organization issue types listed 3 of 26'],
     ['project fields', { projectFields: 51 }, 'project fields listed'],
-    ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 7 of 101"],
+    ["a repository's labels", { labels: { 'gco-wiki': 101 } }, "gco-wiki's labels listed 8 of 101"],
   ])('exits 2 on truncated %s, comparing nothing', async (_what, totals, message) => {
     const store = cleanStore();
     store.totals = totals;
@@ -528,7 +528,7 @@ describe('schema apply', () => {
     expect(text).not.toContain('item text');
   });
 
-  it('batches 168 creations into four requests — 24 label-less repositories × the seven labels', async () => {
+  it('batches 192 creations into four requests — 24 label-less repositories × the eight labels', async () => {
     const store = cleanStore();
     store.repositories = Array.from({ length: 24 }, (_, index) => ({ name: `repo-${index}`, labels: [] }));
     const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);

@@ -59,9 +59,9 @@ describe('the shipped issue-schema.yaml', () => {
     ]);
   });
 
-  it('declares the seven-label target set and none of the labels a later phase retires (D18)', () => {
+  it('declares the eight-label target set and none of the labels a later phase retires (D18)', () => {
     const names = loadSchema().labels.map((label) => label.name);
-    expect(names).toEqual(['needs-triage', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged']);
+    expect(names).toEqual(['needs-triage', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged', 'language-qualification']);
     // `trivial` and `expo-sdk` are on this list as RETIRED, not as renamed-away: `no-issue`
     // replaces the first and nothing replaces the second, and both old names must stay absent.
     for (const retired of ['needs-decision', 'watch', 'trivial', 'expo-sdk', 'ci', 'bug', 'enhancement']) {
@@ -82,6 +82,7 @@ describe('the shipped issue-schema.yaml', () => {
       dependencies: [],
       'autorelease-pending': [],
       'autorelease-tagged': [],
+      'language-qualification': [],
     });
   });
 
