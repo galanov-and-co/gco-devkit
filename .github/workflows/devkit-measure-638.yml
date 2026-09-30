@@ -95,26 +95,38 @@ jobs:
             ws2) set -- --workspace-concurrency=2 ;;
           esac
           samples="$RUNNER_TEMP/samples.txt"
-          ( while :; do
-              n=$(ps -eo comm= | grep -c '^node$')
-              t=$(ps -eLo comm= | grep -c '^node$')
+          : > "$samples"
+          # procps is absent from the runner image: read /proc directly, and never
+          # let set -e end the sampler on an empty count.
+          ( set +e
+            while :; do
+              n=0; t=0
+              for d in /proc/[0-9]*; do
+                [ "$(cat "$d/comm" 2>/dev/null)" = node ] || continue
+                n=$((n + 1))
+                th=$(sed -n 's/^Threads:[[:space:]]*//p' "$d/status" 2>/dev/null)
+                t=$((t + ${th:-0}))
+              done
               l=$(cut -d' ' -f1 /proc/loadavg)
               p=$(sed -n 's/^some avg10=\([0-9.]*\).*/\1/p' /proc/pressure/cpu 2>/dev/null)
-              echo "$n $t $l $p" >> "$samples"
+              echo "$n $t $l ${p:-NA}" >> "$samples"
               sleep 1
             done ) &
           sampler=$!
+          u0=$(sed -n 's/^usage_usec //p' /sys/fs/cgroup/cpu.stat)
           start=$(date +%s)
           set +e
           pnpm -r "$@" --if-present run test
           rc=$?
-          set -e
           end=$(date +%s)
-          kill "$sampler" 2>/dev/null || true
-          echo "MEASURE variant=$VARIANT rc=$rc wall_s=$((end - start))"
-          sort -n -k1 "$samples" | tail -1 | awk '{print "MEASURE peak_node_procs=" $1}'
-          sort -n -k2 "$samples" | tail -1 | awk '{print "MEASURE peak_node_threads=" $2}'
-          sort -n -k3 "$samples" | tail -1 | awk '{print "MEASURE peak_load1=" $3}'
-          awk 'NF>=4{print $4}' "$samples" | sort -n | awk '{a[NR]=$1} END{if(NR) print "MEASURE cpu_some_avg10 median=" a[int((NR+1)/2)] " p90=" a[int(NR*0.9)>0?int(NR*0.9):1] " max=" a[NR]}'
-          echo "--- /sys/fs/cgroup/cpu.stat after"; cat /sys/fs/cgroup/cpu.stat 2>/dev/null || true
+          u1=$(sed -n 's/^usage_usec //p' /sys/fs/cgroup/cpu.stat)
+          kill "$sampler" 2>/dev/null
+          wall=$((end - start))
+          echo "MEASURE variant=$VARIANT rc=$rc wall_s=$wall cpu_s=$(( (u1 - u0) / 1000000 )) samples=$(wc -l < "$samples")"
+          echo "MEASURE avg_cores_used=$(awk -v u=$((u1 - u0)) -v w=$wall 'BEGIN{printf "%.2f", u/1e6/w}')"
+          echo "MEASURE peak_node_procs=$(sort -n -k1 "$samples" | tail -1 | cut -d' ' -f1)"
+          echo "MEASURE peak_node_threads=$(sort -n -k2 "$samples" | tail -1 | cut -d' ' -f2)"
+          echo "MEASURE peak_load1=$(sort -n -k3 "$samples" | tail -1 | cut -d' ' -f3)"
+          awk '$4!="NA"{print $4}' "$samples" | sort -n | awk '{a[NR]=$1} END{if(NR){m=int((NR+1)/2); q=int(NR*0.9); if(q<1)q=1; print "MEASURE host_cpu_some_avg10 median=" a[m] " p90=" a[q] " max=" a[NR]}}'
+          echo "--- /sys/fs/cgroup/cpu.stat after"; cat /sys/fs/cgroup/cpu.stat
           exit "$rc"
