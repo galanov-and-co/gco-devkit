@@ -44,11 +44,14 @@ function flow(): { source: string; target: string; before: Lock } {
 }
 
 describe('lock import (step 9)', () => {
-  it('merges entries, signals and the imported catalogs\' hashes; check then reports no hand-edit refusal', () => {
-    const { source, target, before } = flow();
-    // The two fixtures' en.json differ, so their pseudo-locales do.
-    expect(read(source, 'i18n/en-XA.json')).not.toBe(read(target, 'i18n/en-XA.json'));
+  it('check reports no hand-edit refusal after the catalogs are copied and the lock imported', () => {
+    const { source, target } = flow();
+    importLock(path.join(source, LOCK), path.join(target, LOCK));
+    expect(lines(runCheck(target)).filter((l) => l.includes('edited by hand'))).toEqual([]);
+  });
 
+  it("merges entries, signals and the imported catalogs' hashes; drops the ledger and every other owned-file hash", () => {
+    const { source, target, before } = flow();
     const result = importLock(path.join(source, LOCK), path.join(target, LOCK));
     const src = readLock(path.join(source, LOCK));
     const after = readLock(path.join(target, LOCK));
@@ -59,16 +62,19 @@ describe('lock import (step 9)', () => {
       expect(after.files[`i18n/${tag}.json`]).toBe(src.files[`i18n/${tag}.json`]);
     }
     expect(after.languages['fr']).toEqual(src.languages['fr']);
-    // Dropped: the source's ledger and its other owned-file hashes; the target keeps its own.
     expect(after.ledger).toEqual(before.ledger);
     const kept = Object.keys(before.files).filter((f) => !IMPORTED.some((tag) => f === `i18n/${tag}.json`));
     for (const file of kept) expect(after.files[file]).toBe(before.files[file]);
     expect(Object.keys(after.files).filter((f) => f.startsWith('mobile/') || f.startsWith('workers/'))).toEqual([]);
-    // The target's pseudo-locales are unchanged.
-    expect(pseudoState(after)).toBe(pseudoState(before));
-    expect(pseudoState(src)).not.toBe(pseudoState(before));
+  });
 
-    expect(lines(runCheck(target)).filter((l) => l.includes('edited by hand'))).toEqual([]);
+  it("leaves the target's en-XA and ar-XB entries, signals and catalog hashes unchanged", () => {
+    const { source, target, before } = flow();
+    // The two fixtures' en.json differ, so their pseudo-locales do.
+    expect(read(source, 'i18n/en-XA.json')).not.toBe(read(target, 'i18n/en-XA.json'));
+    expect(pseudoState(readLock(path.join(source, LOCK)))).not.toBe(pseudoState(before));
+    importLock(path.join(source, LOCK), path.join(target, LOCK));
+    expect(pseudoState(readLock(path.join(target, LOCK)))).toBe(pseudoState(before));
   });
 
   it('prints nothing and writes nothing on a re-import', () => {
