@@ -122,6 +122,19 @@ describe('preflight', () => {
       refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     expect(runPreflight(product([], { 'number:frontend': writer(NUMBER) }), 'sync')).toEqual([]);
+    // A patch below the writer is older: 9.4.0 rejects 9.4.3's number data.
+    expect(lines(runPreflight(product([], { 'number:frontend': '9.4.0' }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '9.4.0', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    ]);
+    // cy's number data reaches only the browser modules (the Worker files carry none), and the web page is refused.
+    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['cy'] }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    ]);
+    // Both packages old on one install: one refusal each.
+    expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+      refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
+    ]);
     // Hoisted to the root, which every component resolves: one refusal, naming every component and language.
     expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([
       refusal('package.json', '7.7.9', `${loads('web and api load', 'date', DATE)}; ${apps('ps', PS)}`),
