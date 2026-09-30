@@ -48,9 +48,9 @@ releases of the same major. Keep them there.
   same two languages. So the preflight's Versions row refuses any component, web, Worker or mobile, that ships either
   language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Use
   intl-datetimeformat 7.8.0 or later".
-- The tool finds a language's date file by trimming the tag, and misses an alias that `@galanov-and-co/i18n`
-  follows. `kmr` has no date file of its own. The web page and the Worker read `ku`'s through i18n, but the tool
-  finds none for the app. Until gco-devkit#652 gives the tool i18n's lookup, the preflight refuses an app that ships
+- The tool finds a language's date file by trimming the registry's format locale, then the tag. It misses the
+  canonical alias that `@galanov-and-co/i18n`'s own lookup follows. `kmr` has no date file of its own. The web page
+  and the Worker read `ku`'s through i18n, but the tool finds none for the app. Until gco-devkit#652 gives the tool i18n's lookup, the preflight refuses an app that ships
   `kmr` (tier 2). It names the language, the app and the ticket, and `sync` writes nothing.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
