@@ -1,0 +1,105 @@
+# @galanov-and-co/i18n-tool
+
+`gco-i18n` keeps a product's locale files in step with `.gco.spec.json` and checks its translations. It reads the
+`i18n` block of the `maxTier` shape (`@galanov-and-co/i18n`'s registry) and the product catalog in `i18n/`.
+
+```
+gco-i18n sync                    write every locale surface; a second run writes nothing
+gco-i18n check [--json]          every check class; never calls a model
+gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
+gco-i18n lock import --from <lock> [--into <lock>]
+                                 merge one lock's translations into another
+        --root <dir>             the product root (default: the current directory)
+```
+
+Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
+`--json`). Exit 2: a usage error, or a lock `lock import` cannot find.
+
+Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
+
+## The product's files
+
+| Path | Written by | Committed |
+|---|---|---|
+| `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false` | yes |
+| `i18n/brief.md` | you: who the product is for and how it speaks | yes |
+| `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
+| `i18n/translate.lock` | `sync` and `translate` | yes |
+| `i18n/resolved-sets.json` | `sync`: every component's languages in production | yes |
+| frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts` | `sync` | yes |
+| mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
+| frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+
+A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
+`sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
+
+## The preflight
+
+Every command runs it first and acts only when it finds nothing. It reports every problem at once, each with its
+file, key or language, the problem and the fix, in this order: installed versions, the spec, hand-edited owned files,
+the catalogs (English messages and contexts, the brief, unparsable catalogs, the lock), and the language files
+(`check` and `translate` only: `sync` writes them).
+
+## `check`
+
+Missing, stale (the English, its context or its limits changed since the value was written, or the value was never
+recorded), orphan (a key not in `en.json`, or a catalog no component ships), empty, context-less, invalid (the
+compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
+English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
+value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
+The pseudo-locales skip the script, identical and `keep` checks.
+
+At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n bench`; the budget is 3 s).
+
+## `translate.lock`
+
+JSON, keys sorted, one record per line, so branches that translate different keys or languages merge cleanly:
+
+```json
+{
+  "entries": {
+    "fr": {
+      "home.title": {"kind":"model","review":{"model":"…","provider":"…","result":"pass","row":"balanced"},"source":"…","translator":{"model":"…","provider":"…","row":"balanced"},"value":"…"}
+    }
+  },
+  "files": {
+    "frontend/src/i18n/locales.ts": "…"
+  },
+  "languages": {
+    "fr": {"failing":0,"keys":6,"verdict":{"model":"…","provider":"…","row":"balanced","value":"native"}}
+  },
+  "ledger": {
+    "<go-ahead id>": {"calls":2,"outputTokens":1800}
+  },
+  "version": 1
+}
+```
+
+- `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
+  hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
+  reviewer's row, provider and model.
+- `files`: the hash of every file the preflight protects: the committed `sync` outputs and the catalogs `translate`
+  wrote.
+- `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
+- `ledger`: calls and output tokens spent under each owner go-ahead id.
+
+Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a
+field named here.
+
+`lock import` merges the `entries` and `languages` of every non-pseudo language, and the source's hash of each
+imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and its
+other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import.
+
+## Pre-commit
+
+Wire `check` into lefthook, so a commit that leaves the catalogs or a `sync` output stale is refused with the fix:
+
+```yaml
+pre-commit:
+  commands:
+    i18n-check:
+      run: pnpm exec gco-i18n check
+```
+
+It runs on every commit, with no `glob`: an edit to `.gco.spec.json`, `i18n/` or any `sync` output can make it
+fail, and the command is fast enough to need no filter.
