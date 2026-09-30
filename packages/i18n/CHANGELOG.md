@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.4.0...i18n-v2.4.1) (2026-09-30)
+
+
+### Bug Fixes
+
+* **i18n:** accept FormatJS datetimeformat 7.5 as a peer again ([#648](https://github.com/galanov-and-co/gco-devkit/issues/648)) ([5a54e14](https://github.com/galanov-and-co/gco-devkit/commit/5a54e149eebaf5ac133852eb6df0702741dffad8))
+
 ## [2.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.3.0...i18n-v2.4.0) (2026-09-29)
 
 
