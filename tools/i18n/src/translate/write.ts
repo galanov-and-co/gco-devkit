@@ -48,11 +48,20 @@ export function ordered(catalog: TranslationCatalog, en: SourceCatalog): Record<
   return out;
 }
 
+/** A language's catalog as `writeLanguage` writes it. */
+export interface WrittenLanguage {
+  readonly tag: string;
+  readonly catalog: TranslationCatalog;
+  // quality-check: plants
+  /** The run's planted keys (the plants quality check), which reach neither the catalog nor the lock. */
+  readonly planted?: ReadonlyMap<string, unknown>;
+}
+
 /**
  * Writes `tag`'s catalog and then the lock, whose entries the caller has set for it, recording the catalog's hash.
  * Returns the product-relative paths written. A planted key (the plants quality check) reaches neither.
  */
-export function writeLanguage(root: string, lock: Lock, language: { tag: string; catalog: TranslationCatalog; planted?: ReadonlyMap<string, unknown> }): string[] {
+export function writeLanguage(root: string, lock: Lock, language: WrittenLanguage): string[] {
   const file = catalogPath(language.tag);
   // quality-check: plants
   const planted = language.planted ?? new Map<string, unknown>();

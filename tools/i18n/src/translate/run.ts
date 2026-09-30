@@ -184,17 +184,27 @@ function qualityOf(options: QualityOptions, productKeys: readonly string[]): Qua
 
 // quality-check: both
 /** A first-pass call's record in the quality report, with each check's fields. */
-function reportCall(session: Session, made: { request: Request; reply: Reply }, spans?: ParsedSpans): void {
+function reportCall(session: Session, made: Made): void {
   const report = session.quality?.report;
   if (report === undefined) return;
+  // quality-check: plants
   const plants = session.quality?.plants;
   const extra = {
     // quality-check: plants
     ...(plants === undefined ? {} : { plants: plantCount(plants, made.request.items) }),
     // quality-check: error-reports
-    ...(spans === undefined ? {} : { spanCharacters: spans.characters }),
+    ...(made.spans === undefined ? {} : { spanCharacters: made.spans.characters }),
   };
   report.write(callRecord(made.request, made.reply, extra));
+}
+
+// quality-check: both
+/** A call as the quality report records it. */
+interface Made {
+  readonly request: Request;
+  readonly reply: Reply;
+  // quality-check: error-reports
+  readonly spans?: ParsedSpans;
 }
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
@@ -250,12 +260,14 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   // quality-check: error-reports
   const spans = batch.first === true && session.quality?.malformed !== undefined && wantsSpans(tag);
+  let prompt = reviewPrompt(input, items);
+  // quality-check: error-reports
+  if (spans) prompt = reviewPrompt(input, items, { extra: SPAN_ANSWER });
   const request = {
     kind: 'review' as const,
     language: tag,
     cell: batch.cells.reviewer,
-    // quality-check: error-reports
-    prompt: reviewPrompt(input, items, spans ? { extra: SPAN_ANSWER } : {}),
+    prompt,
     items,
     // quality-check: error-reports
     ...(spans ? { spans: true as const } : {}),
@@ -265,11 +277,19 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
   // quality-check: error-reports
   const parsed = spans ? parseSpans(reply.text, items) : undefined;
   // quality-check: both
-  if (batch.first === true) reportCall(session, { request, reply }, parsed);
+  if (batch.first === true) {
+    reportCall(session, {
+      request,
+      reply,
+      // quality-check: error-reports
+      ...(parsed === undefined ? {} : { spans: parsed }),
+    });
+  }
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
   return {
     verdict,
     byKey: new Map(answer.items.map((item) => [item.key, item])),
+    // quality-check: error-reports
     items,
     // quality-check: error-reports
     ...(parsed === undefined ? {} : { spans: parsed }),
@@ -329,7 +349,17 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
     // quality-check: plants
     const plants = first ? session.quality?.plants : undefined;
     // quality-check: plants
-    if (plants !== undefined) splitPlants(plants, session.lock, { tag, cell: batch.cells.translator, states: pending, answers: reviewed.byKey, ...splitExtras(session, reviewed) });
+    if (plants !== undefined) {
+      splitPlants(plants, session.lock, {
+        tag,
+        cell: batch.cells.translator,
+        states: pending,
+        answers: reviewed.byKey,
+        ...(session.quality?.report === undefined ? {} : { report: session.quality.report }),
+        // quality-check: error-reports
+        ...(reviewed.spans === undefined ? {} : { spans: reviewed.spans.byKey }),
+      });
+    }
     // quality-check: error-reports
     if (reviewed.spans !== undefined) recordReviewed(session, tag, { cell: batch.cells.translator, pending, reviewed: { items: reviewed.items, spans: reviewed.spans } });
     verdict = lower(verdict, reviewed.verdict);
@@ -353,17 +383,6 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
     pending = next;
   }
   return { states, verdict };
-}
-
-// quality-check: plants
-/** What `splitPlants` takes beside the batch: the first review's spans and the report. */
-function splitExtras(session: Session, reviewed: { spans?: ParsedSpans }) {
-  const report = session.quality?.report;
-  return {
-    ...(report === undefined ? {} : { report }),
-    // quality-check: error-reports
-    ...(reviewed.spans === undefined ? {} : { spans: reviewed.spans.byKey }),
-  };
 }
 
 // quality-check: error-reports
@@ -562,8 +581,9 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
   // quality-check: plants
   const plants = session.quality?.plants;
+  let planned = batches(units, batching);
   // quality-check: plants
-  const planned = plants === undefined ? batches(units, batching) : insertPlants(plants, session.lock, { tag, units, batching });
+  if (plants !== undefined) planned = insertPlants(plants, session.lock, { tag, units, batching });
   for (const batch of planned) {
     const run: BatchRun = {
       ...batch,

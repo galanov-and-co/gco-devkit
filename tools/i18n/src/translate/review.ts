@@ -36,8 +36,9 @@ export function reviewPrompt(
   options: ReviewPromptOptions = {},
 ): string {
   const units = items.map((item) => ({ ...itemView(item), translation: item.translation }));
+  let answer = REVIEW_ANSWER;
   // quality-check: error-reports
-  const answer = options.extra === undefined ? REVIEW_ANSWER : `${REVIEW_ANSWER}\n${options.extra}`;
+  if (options.extra !== undefined) answer = `${REVIEW_ANSWER}\n${options.extra}`;
   return [...briefSections(input), `# Review\n\n${REVIEW_INSTRUCTIONS}\n\n${JSON.stringify(units, null, 2)}`, `# Answer\n\n${answer}`].join('\n\n') + '\n';
 }
 

@@ -153,16 +153,20 @@ export const reviewEnglish = (run: PlantRun, item: ReviewItem): ReviewItem => {
   return plant === undefined ? item : { ...item, english: plant.item.original };
 };
 
-/** One plant's outcome from its first review's answer (and, with error reports on, its spans). */
-export function judge(
-  answer: ReviewAnswer['items'][number] | undefined,
+/** A plant's first review: its answer and, with error reports on, its spans. */
+export interface PlantReview {
+  readonly answer: ReviewAnswer['items'][number] | undefined;
   // quality-check: error-reports
-  spans: readonly ErrorSpan[] = [],
-): { caught: boolean; caughtByCorrection: boolean } {
-  const byCorrection = answer?.result === 'corrected';
+  readonly spans?: readonly ErrorSpan[];
+}
+
+/** One plant's outcome from its first review. */
+export function judge(review: PlantReview): { caught: boolean; caughtByCorrection: boolean } {
+  const byCorrection = review.answer?.result === 'corrected';
+  let caught = byCorrection;
   // quality-check: error-reports
-  const bySpan = spans.some((s) => s.severity !== 'minor');
-  return { caught: byCorrection || bySpan, caughtByCorrection: byCorrection };
+  if ((review.spans ?? []).some((s) => s.severity !== 'minor')) caught = true;
+  return { caught, caughtByCorrection: byCorrection };
 }
 
 /** What `splitPlants` takes: the first review's batch, its answers, the translator's cell and the report. */
@@ -188,7 +192,11 @@ export function splitPlants<T extends { readonly unit: { readonly key: string };
     const plant = run.planted.get(state.unit.key);
     if (plant === undefined) continue;
     split.states.splice(i, 1);
-    const outcome = judge(split.answers.get(plant.key), split.spans?.get(plant.key));
+    const outcome = judge({
+      answer: split.answers.get(plant.key),
+      // quality-check: error-reports
+      ...(split.spans === undefined ? {} : { spans: split.spans.get(plant.key) ?? [] }),
+    });
     add.caught += outcome.caught ? 1 : 0;
     add.missed += outcome.caught ? 0 : 1;
     add.caughtByCorrection += outcome.caughtByCorrection ? 1 : 0;

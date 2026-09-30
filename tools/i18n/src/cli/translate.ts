@@ -38,10 +38,18 @@ import type { PoolItem } from '../translate/quality/plants.js';
 // quality-check: both
 import { qualityReport } from '../translate/quality/report.js';
 
+// quality-check: both
+const QUALITY_CHECKS: readonly string[] = [
+  // quality-check: error-reports
+  ERROR_REPORTS,
+  // quality-check: plants
+  PLANTS,
+];
+
 export const TRANSLATE_USAGE =
   'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]' +
   // quality-check: both
-  ' [--experimental-quality-checks <error-reports,plants>' +
+  ` [--experimental-quality-checks <${QUALITY_CHECKS.join(',')}>` +
   // quality-check: plants
   ' [--plants-per-language <n>]' +
   // quality-check: both
@@ -76,28 +84,33 @@ interface Parsed {
   readonly category?: string;
   readonly dryRun: boolean;
   // quality-check: both
-  /** `--experimental-quality-checks`, `--plants-per-language` and `--quality-report`. */
-  readonly quality?: { readonly checks: ReadonlySet<string>; readonly perLanguage?: number; readonly report?: string };
+  readonly quality?: QualityFlags;
 }
 
 // quality-check: both
-const QUALITY_CHECKS: readonly string[] = [
-  // quality-check: error-reports
-  ERROR_REPORTS,
+/** `--experimental-quality-checks`, `--quality-report` and `--plants-per-language`. */
+interface QualityFlags {
+  readonly checks: ReadonlySet<string>;
+  readonly report?: string;
   // quality-check: plants
-  PLANTS,
-];
+  readonly perLanguage?: number;
+}
 
 // quality-check: both
-/** The quality flags; undefined when absent, 'usage' on an unknown check or a flag without the check it needs. */
-function parseQuality(values: { checks?: string; perLanguage?: string; report?: string }): Parsed['quality'] | 'usage' {
-  if (values.checks === undefined) return values.perLanguage === undefined && values.report === undefined ? undefined : 'usage';
+/** The quality flags; undefined when absent, 'usage' on an unknown check or a report without the flag. */
+function parseQuality(values: { checks?: string; report?: string }): QualityFlags | undefined | 'usage' {
+  if (values.checks === undefined) return values.report === undefined ? undefined : 'usage';
   const checks = new Set(values.checks.split(',').filter((c) => c !== ''));
   if (checks.size === 0 || [...checks].some((c) => !QUALITY_CHECKS.includes(c))) return 'usage';
-  const perLanguage = count(values.perLanguage);
-  // quality-check: plants
-  if (values.perLanguage !== undefined && (perLanguage === undefined || !checks.has(PLANTS))) return 'usage';
-  return { checks, ...(perLanguage === undefined ? {} : { perLanguage }), ...(values.report === undefined ? {} : { report: path.resolve(values.report) }) };
+  return { checks, ...(values.report === undefined ? {} : { report: path.resolve(values.report) }) };
+}
+
+// quality-check: plants
+/** `--plants-per-language`: a count, and only with the plants check on. */
+function plantsPerLanguage(value: string | undefined, quality: QualityFlags | undefined): number | undefined | 'usage' {
+  if (value === undefined) return undefined;
+  const n = count(value);
+  return n === undefined || quality?.checks.has(PLANTS) !== true ? 'usage' : n;
 }
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
@@ -127,9 +140,15 @@ function parse(argv: readonly string[]): Parsed | undefined {
   const maxOutputTokens = count(values['max-output-tokens']);
   if (goAhead === undefined || !GO_AHEAD.test(goAhead) || maxCalls === undefined || maxOutputTokens === undefined) return undefined;
   // quality-check: both
-  const quality = parseQuality({ checks: values['experimental-quality-checks'], perLanguage: values['plants-per-language'], report: values['quality-report'] });
+  let quality = parseQuality({ checks: values['experimental-quality-checks'], report: values['quality-report'] });
   // quality-check: both
   if (quality === 'usage') return undefined;
+  // quality-check: plants
+  const perLanguage = plantsPerLanguage(values['plants-per-language'], quality);
+  // quality-check: plants
+  if (perLanguage === 'usage') return undefined;
+  // quality-check: plants
+  if (quality !== undefined && perLanguage !== undefined) quality = { ...quality, perLanguage };
   return {
     // quality-check: both
     ...(quality === undefined ? {} : { quality }),
@@ -201,7 +220,7 @@ const plantWarnings = (result: RunResult): string[] =>
 
 // quality-check: both
 /** The run's quality options from the flags and the deps. */
-function qualityOptions(quality: NonNullable<Parsed['quality']>, deps: TranslateDeps): QualityOptions {
+function qualityOptions(quality: QualityFlags, deps: TranslateDeps): QualityOptions {
   return {
     // quality-check: error-reports
     ...(quality.checks.has(ERROR_REPORTS) ? { errorReports: true } : {}),
