@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fakeClient } from '../../src/translate/client.js';
 import type { ReviewItem } from '../../src/translate/client.js';
-import { fileExclusion, ghTransport, ISSUE_LABEL, issueBody, issueTitle, TRIAGE_LABEL } from '../../src/translate/issue.js';
+import { fileExclusion, ghTransport, ISSUE_LABEL_KEY, issueBody, issueTitle, vocabulary } from '../../src/translate/issue.js';
 import type { Evidence, GitHub } from '../../src/translate/issue.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
@@ -45,6 +45,11 @@ function replay(pages: readonly unknown[][], missing: readonly string[] = []): G
   };
 }
 
+/** The names the tool reads from the schema by key, pinned here: a rename in the schema fails these tests. */
+const ISSUE_LABEL = 'language-qualification';
+const TRIAGE_LABEL = 'needs-triage';
+const TYPE = 'Task';
+
 const LABELS = ['LABEL repos/galanov-and-co/gco-devkit language-qualification', 'LABEL repos/galanov-and-co/gco-devkit needs-triage'];
 
 const EVIDENCE: Evidence = {
@@ -75,7 +80,7 @@ describe('exclusion issue', () => {
     expect(action).toEqual({
       action: 'create',
       path: 'repos/galanov-and-co/gco-devkit/issues',
-      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification', 'needs-triage'] },
+      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification', 'needs-triage'], type: 'Task' },
       sent: false,
     });
     expect(github.calls).toEqual([...LABELS, `GET ${SEARCH}1`]);
@@ -131,21 +136,23 @@ describe('exclusion issue', () => {
     }
   });
 
-  it('a new issue carries needs-triage beside its own label, as a capture does; a comment relabels nothing (PD-93 addendum)', async () => {
+  it('a new issue carries needs-triage beside its own label and the Task type, as a capture does; a comment relabels nothing (PD-93 addendum)', async () => {
     const created = replay([[]]);
     await fileExclusion(created, EVIDENCE, { dryRun: false });
-    expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL] })]);
+    expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL], type: TYPE })]);
     const commented = replay([withExisting()]);
     await fileExclusion(commented, EVIDENCE, { dryRun: false });
     expect(commented.posts).toEqual([{ body: issueBody(EVIDENCE) }]);
   });
 
-  it('both labels are declared in the shipped issue schema, which is what makes them, and each names automation among its appliers', () => {
+  it("the labels and the type are the shipped issue schema's, read by key, and each names automation among its writers", async () => {
+    expect(await vocabulary()).toEqual({ label: ISSUE_LABEL, triage: TRIAGE_LABEL, type: TYPE });
     const schema = loadSchema();
-    expect(schema.labels.find((label) => label.name === ISSUE_LABEL)).toMatchObject({ scope: 'all', verify: 'exists', appliedBy: ['github'] });
+    expect(schema.labels.find((label) => label.key === ISSUE_LABEL_KEY)).toMatchObject({ name: ISSUE_LABEL, scope: 'all', verify: 'exists', appliedBy: ['github'] });
     const triage = schema.labels.find((label) => label.name === TRIAGE_LABEL);
     expect(triage).toMatchObject({ scope: 'all', verify: 'exists' });
     expect(triage?.appliedBy).toEqual(['capture', 'github']);
+    expect(schema.issueTypes.find((type) => type.name === TYPE)?.writtenBy).toEqual(['capture', 'github']);
   });
 
   it('a project add that fails rejects, naming it; the issue was sent', async () => {
