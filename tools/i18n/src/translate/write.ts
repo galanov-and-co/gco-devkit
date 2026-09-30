@@ -59,11 +59,12 @@ export interface WrittenLanguage {
 
 /**
  * Writes `tag`'s catalog and then the lock, whose entries the caller has set for it, recording the catalog's hash.
- * Returns the product-relative paths written. A planted key (the plants quality check) reaches neither.
+ * Returns the product-relative paths written.
  */
 export function writeLanguage(root: string, lock: Lock, language: WrittenLanguage): string[] {
   const file = catalogPath(language.tag);
   // quality-check: plants
+  // A planted key reaches neither the catalog nor the lock.
   const planted = language.planted ?? new Map<string, unknown>();
   // quality-check: plants
   for (const key of planted.keys()) delete lock.entries[language.tag]?.[key];

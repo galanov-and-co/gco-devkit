@@ -6,11 +6,10 @@
  * the first-pass translate calls, never in any key's sibling context. The first review of its batch sees the original
  * English beside the translation, so a faithful translation of the change is an error the reviewer should find.
  *
- * A plant is caught when that review does not pass it: a correction, or, with error reports on, a `major` or
- * `critical` span on it; a pass, or `minor` spans alone, is a miss. `run.ts` splits the plants out right after
- * parsing that review, so nothing downstream (disputes, re-reviews, language-ID, retries, the PD-15 signals, the
- * catalogs, the lockfile entries) sees them. The counts accumulate in the lockfile's ledger section per translator
- * cell (`plants:<tag>`), which `lock import` drops.
+ * A plant is caught when that review does not pass it (`judge`): a correction, or another check's finding on it; a
+ * pass is a miss. `run.ts` splits the plants out right after parsing that review, so nothing downstream (disputes,
+ * re-reviews, language-ID, retries, the PD-15 signals, the catalogs, the lockfile entries) sees them. The counts
+ * accumulate in the lockfile's ledger section per translator cell (`plants:<tag>`), which `lock import` drops.
  */
 import { readFileSync } from 'node:fs';
 
@@ -160,7 +159,7 @@ export const reviewEnglish = (run: PlantRun, item: ReviewItem): ReviewItem => {
   return plant === undefined ? item : { ...item, english: plant.item.original };
 };
 
-/** A plant's first review: its answer and, with error reports on, its spans. */
+/** A plant's first review: its answer, and each other check's findings on it. */
 export interface PlantReview {
   readonly answer: ReviewAnswer['items'][number] | undefined;
   // quality-check: error-reports
@@ -172,6 +171,7 @@ export function judge(review: PlantReview): { caught: boolean; caughtByCorrectio
   const byCorrection = review.answer?.result === 'corrected';
   let caught = byCorrection;
   // quality-check: error-reports
+  // A `major` or `critical` error span catches it; `minor` spans alone do not.
   if ((review.spans ?? []).some((s) => s.severity !== 'minor')) caught = true;
   return { caught, caughtByCorrection: byCorrection };
 }

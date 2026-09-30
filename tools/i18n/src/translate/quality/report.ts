@@ -1,8 +1,8 @@
 /**
  * The quality report (phase-9-translate.md Design "Quality checks"): with `--experimental-quality-checks` on,
  * `--quality-report <path>` writes one JSON record per line, outside the catalogs and the lockfile, for the drill to
- * read (phase-12-drill.md "Quality checks"). This module writes the call records; each check adds its own: the
- * reviewed items and their spans (error-report.ts), the plants and their outcomes (plants.ts).
+ * read (phase-12-drill.md "Quality checks"). This module writes the call records; each check in this directory adds
+ * its own.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 
@@ -24,7 +24,7 @@ export const characters = (text: string): number => [...text].length;
 /**
  * A first-pass translate call's or first review call's record: its cell, output tokens, the UTF-8 bytes of the
  * English its items carried (a review's are the English each translation is judged against) and its response's
- * characters. `extra` holds each check's fields (a review's span-list characters, a call's plant count).
+ * characters. `extra` holds each check's fields.
  */
 export function callRecord(request: Request, reply: Reply, extra: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   const { row, provider, model } = request.cell;
