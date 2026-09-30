@@ -3,6 +3,8 @@ name: Measure 638 (temporary)
 # THROWAWAY measurement for gco-devkit#638. It replicates the `Build & Test`
 # job's steps up to and including the test step, and varies only how the test
 # step is fanned out. Removed before the pull request leaves draft.
+# `--no-bail` on every variant: this file itself reddens two fleet-map guards in
+# create-gco-app, and a bailing run would skip whichever packages sort after it.
 
 on:
   pull_request:
@@ -102,7 +104,7 @@ jobs:
             while :; do
               n=0; t=0
               for d in /proc/[0-9]*; do
-                [ "$(cat "$d/comm" 2>/dev/null)" = node ] || continue
+                case "$(cat "$d/comm" 2>/dev/null)" in node*) ;; *) continue ;; esac
                 n=$((n + 1))
                 th=$(sed -n 's/^Threads:[[:space:]]*//p' "$d/status" 2>/dev/null)
                 t=$((t + ${th:-0}))
@@ -116,7 +118,7 @@ jobs:
           u0=$(sed -n 's/^usage_usec //p' /sys/fs/cgroup/cpu.stat)
           start=$(date +%s)
           set +e
-          pnpm -r "$@" --if-present run test
+          pnpm -r --no-bail "$@" --if-present run test
           rc=$?
           end=$(date +%s)
           u1=$(sed -n 's/^usage_usec //p' /sys/fs/cgroup/cpu.stat)
