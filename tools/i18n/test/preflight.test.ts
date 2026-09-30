@@ -94,6 +94,10 @@ describe('preflight', () => {
     // The app's own install wins over the root's.
     expect(runPreflight(product(['haw', 'ps'], { 'mobile/app': '7.8.0', '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
+    // An older major is below 7.8.0 whatever its minor.
+    expect(lines(runPreflight(product(['haw'], { 'mobile/app': '6.9.0' }), 'sync'))).toEqual([
+      refusal('mobile/app/package.json', '6.9.0', 'haw', HAW),
+    ]);
     // Control: a product that ships neither passes at 7.5.2.
     expect(runPreflight(product([], { 'mobile/app': '7.5.2' }), 'sync')).toEqual([]);
   });
