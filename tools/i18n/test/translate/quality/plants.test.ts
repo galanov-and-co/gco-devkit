@@ -4,12 +4,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { emptyLock } from '../../../src/lock/format.js';
+import { estimate, outputRatio } from '../../../src/translate/batch.js';
 import { fakeTranslation } from '../../../src/translate/client.js';
 import type { ReviewAnswer, ReviewItem, ReviewRequest } from '../../../src/translate/client.js';
 import type { Ledger } from '../../../src/translate/budget.js';
-import { insertPlants, plantRun } from '../../../src/translate/quality/plants.js';
+import { insertPlants, plantOffset, plantRun } from '../../../src/translate/quality/plants.js';
 import type { Unit } from '../../../src/translate/plan.js';
 import { read, readJson, writeJson } from '../../helpers.js';
+import { killDuring } from '../killer.js';
 import { KEEP, RETRY } from '../prompts.js';
 import { both, lockOf, plantKeysOf, plantOptions, POOL, runOn, synced } from './setup.js';
 
@@ -35,6 +37,24 @@ describe('plants: outcomes', () => {
     const root = synced();
     const { result } = await runOn(root, { review: onPlants(root, correcting) }, plantsOnly());
     for (const tag of ['ace', 'gn']) expect(result.languages[tag]?.plants?.run).toEqual({ caught: 3, missed: 0, caughtByCorrection: 3 });
+  });
+
+  it('a plant the translator leaves out is missed: counted, reported with a null translation, and the pool moves on', async () => {
+    const root = synced();
+    const known = new Set(englishKeys(root));
+    const translate = (item: { key: string; english: string }, request: { language: string }) =>
+      known.has(item.key) ? { message: fakeTranslation(item.english, request.language, KEEP) } : undefined;
+    const report: Record<string, unknown>[] = [];
+    const { client, result } = await runOn(root, { translate }, { quality: { plants: plantOptions(), report: { write: (r) => void report.push(r) } } });
+    for (const tag of ['ace', 'gn']) {
+      expect(result.languages[tag]?.plants?.run).toEqual({ caught: 0, missed: 3, caughtByCorrection: 0 });
+      expect(result.languages[tag]?.plants?.total).toEqual({ caught: 0, missed: 3, caughtByCorrection: 0 });
+      const records = report.filter((r) => r['type'] === 'plant' && r['language'] === tag);
+      expect(records.map((r) => [r['translation'], r['caught']])).toEqual([[null, false], [null, false], [null, false]]);
+    }
+    const reviewed = client.requests.filter((r) => r.kind === 'review').flatMap((r) => r.items.map((i) => i.key));
+    expect(reviewed.filter((key) => !known.has(key))).toEqual([]);
+    for (const tag of ['ace', 'gn']) expect(plantOffset(lockOf(root), tag)).toBe(3);
   });
 
   it('a pass with one minor span is a miss; a pass with a major span on it is a catch, not by correction', async () => {
@@ -145,6 +165,19 @@ describe('plants: spend', () => {
       ['translate', 'gn', 3],
       ['review', 'gn', 3],
     ]);
+  });
+
+  it('a plant-carrying translate call killed after its reserve leaves its estimate on disk, the plants priced in', async () => {
+    const root = synced();
+    const out = await killDuring(root, 5, { goAhead: 'g', maxCalls: 100, maxOutputTokens: 1_000_000 }, true);
+    const items = JSON.parse(/^items (.*)$/m.exec(out)?.[1] ?? '[]') as { key: string; english: string }[];
+    const real = new Set(englishKeys(root));
+    const record = (lockOf(root).ledger['g'] as Ledger).log.at(-1);
+    expect(record).toMatchObject({ kind: 'translate', language: 'ace', estimated: true, plants: 3 });
+    expect(items.filter((i) => !real.has(i.key))).toHaveLength(3);
+    const priced = (list: typeof items) => list.reduce((n, i) => n + estimate(i.english, outputRatio('ace')), 0);
+    expect(record?.outputTokens).toBe(priced(items));
+    expect(record?.outputTokens).toBeGreaterThan(priced(items.filter((i) => real.has(i.key))));
   });
 
   it('plants that take a run past --max-output-tokens stop it at the cap like any other output', async () => {

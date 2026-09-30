@@ -1,9 +1,14 @@
 /**
- * The exclusion issue (open-questions.md Q3, ruled 2026-09-27): when a run leaves a shipped language over the
- * qualification threshold, one issue per language in gco-devkit, through the REST API with the operator's `gh`
- * credentials. Title "`<tag>` fails language qualification", label `language-qualification`, the product's evidence
- * as the body; an open issue with that label and title gets the evidence as a comment instead. The owner's ruling
- * closes it through the registry PR that adds the `excluded` entry.
+ * The exclusion issue (open-questions.md Q3, ruled 2026-09-27; decisions.md PD-26, PD-93): when a run leaves a
+ * shipped language over the qualification threshold, one issue per language in gco-devkit, through the REST API with
+ * the operator's `gh` credentials. Title "`<tag>` fails language qualification", label `language-qualification`, the
+ * product's evidence as the body; an open issue with that label and title gets the evidence as a comment instead.
+ * Either way the issue is then put on the `GCO Portfolio` project by `@galanov-and-co/issues`' `add`, which seeds
+ * `Status=Inbox` on an issue carrying none (work-tracking §1). The owner's ruling closes it through the registry PR
+ * that adds the `excluded` entry.
+ *
+ * The label is declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `issues schema apply`. GitHub
+ * creates a missing label on a POST that names it, so the run refuses to open an issue while the repository lacks it.
  *
  * The transport is injected, so tests replay recorded API responses, and a dry run reads (to find the issue) but
  * never writes: it returns the request it would have sent.
@@ -17,10 +22,14 @@ export const ISSUE_REPO = 'repos/galanov-and-co/gco-devkit';
 export const ISSUE_LABEL = 'language-qualification';
 const PAGE = 100;
 
-/** The two REST calls the module makes. */
+/** The calls the module makes: two REST verbs, a label lookup and the project add. */
 export interface GitHub {
   get(path: string): Promise<unknown>;
   post(path: string, body: unknown): Promise<unknown>;
+  /** Whether `repo` (`repos/<owner>/<name>`) carries the label `name`. */
+  hasLabel(repo: string, name: string): Promise<boolean>;
+  /** Puts `issue` (`owner/repo#N`) on the `GCO Portfolio` project; rejects when it could not. */
+  board(issue: string): Promise<void>;
 }
 
 /** What the issue says: the product, the language, why it is over, its signals and its failing keys. */
@@ -45,6 +54,8 @@ export interface IssueAction {
   readonly sent: boolean;
   /** The created issue's or comment's URL, once sent. */
   readonly url?: string;
+  /** The issue put on the project, `owner/repo#N`, once sent. */
+  readonly boarded?: string;
 }
 
 export const issueTitle = (tag: string): string => `\`${tag}\` fails language qualification`;
@@ -93,8 +104,21 @@ async function openIssue(github: GitHub, tag: string): Promise<number | undefine
   }
 }
 
-/** Opens `evidence.tag`'s issue, or comments on the open one; on a dry run, returns the request unsent. */
+const ISSUE_REF = ISSUE_REPO.replace(/^repos\//, '');
+
+/**
+ * Opens `evidence.tag`'s issue, or comments on the open one, then puts the issue on the project; on a dry run, returns
+ * the request unsent.
+ *
+ * @throws Error naming the schema route when the repository lacks the label; nothing was sent.
+ */
 export async function fileExclusion(github: GitHub, evidence: Evidence, options: { readonly dryRun: boolean }): Promise<IssueAction> {
+  if (!(await github.hasLabel(ISSUE_REPO, ISSUE_LABEL))) {
+    throw new Error(
+      `${ISSUE_REF} has no \`${ISSUE_LABEL}\` label, so no issue was opened: it is declared in @galanov-and-co/issues' ` +
+        'issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it',
+    );
+  }
   const body = issueBody(evidence);
   const number = await openIssue(github, evidence.tag);
   const planned: IssueAction =
@@ -102,8 +126,13 @@ export async function fileExclusion(github: GitHub, evidence: Evidence, options:
       ? { action: 'create', path: `${ISSUE_REPO}/issues`, payload: { title: issueTitle(evidence.tag), body, labels: [ISSUE_LABEL] }, sent: false }
       : { action: 'comment', number, path: `${ISSUE_REPO}/issues/${number}/comments`, payload: { body }, sent: false };
   if (options.dryRun) return planned;
-  const answer = (await github.post(planned.path, planned.payload)) as { html_url?: string };
-  return { ...planned, sent: true, ...(answer.html_url === undefined ? {} : { url: answer.html_url }) };
+  const answer = (await github.post(planned.path, planned.payload)) as { html_url?: string; number?: number };
+  const sent: IssueAction = { ...planned, sent: true, ...(answer.html_url === undefined ? {} : { url: answer.html_url }) };
+  const issue = number ?? answer.number;
+  if (issue === undefined) throw new Error(`${planned.path}: GitHub returned no issue number, so the issue is not on the project`);
+  const boarded = `${ISSUE_REF}#${String(issue)}`;
+  await github.board(boarded);
+  return { ...sent, boarded };
 }
 
 /** Runs `gh api` with `args`, `input` on stdin; resolves with its parsed JSON. */
@@ -117,8 +146,26 @@ function gh(args: readonly string[], input?: string): Promise<unknown> {
   });
 }
 
-/** The REST transport over the operator's `gh` credentials. */
+/** `@galanov-and-co/issues`' `add` on `issue`, its log kept for the error. */
+async function boardIssue(issue: string): Promise<void> {
+  const { add, createVerbContext, EXIT_OK } = await import('@galanov-and-co/issues');
+  const lines: string[] = [];
+  const code = await add(createVerbContext({ flags: { issue }, log: (line = '') => void lines.push(line) }));
+  if (code !== EXIT_OK) throw new Error(`issues add --issue ${issue} exited ${String(code)}:\n${lines.join('\n')}`);
+}
+
+/** The transport over the operator's `gh` credentials: REST through `gh api`, the project add through `issues add`. */
 export const ghTransport = (): GitHub => ({
   get: (path) => gh([path]),
   post: (path, body) => gh(['-X', 'POST', path, '--input', '-'], JSON.stringify(body)),
+  hasLabel: async (repo, name) => {
+    try {
+      await gh([`${repo}/labels/${encodeURIComponent(name)}`]);
+      return true;
+    } catch (error) {
+      if (/HTTP 404/.test((error as Error).message)) return false;
+      throw error;
+    }
+  },
+  board: boardIssue,
 });

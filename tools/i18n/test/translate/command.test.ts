@@ -7,7 +7,7 @@ import { translateCommand, TRANSLATE_USAGE } from '../../src/cli/translate.js';
 import type { TranslateDeps } from '../../src/cli/translate.js';
 import { readLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
-import { fakeClient } from '../../src/translate/client.js';
+import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
@@ -17,12 +17,18 @@ import { fakeLid, KEEP } from './prompts.js';
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
 /** Fake dependencies: a fake client with `script`, the llm routing table, a fake language identifier and GitHub. */
-function deps(script: FakeScript & { loggedIn?: Provider[] } = {}) {
+function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean } = {}) {
   const client = fakeClient({ keep: KEEP, ...script, ...(script.loggedIn === undefined ? {} : { providers: script.loggedIn }) });
   const out: string[] = [];
   const err: string[] = [];
   const posts: unknown[] = [];
-  const github: GitHub = { get: () => Promise.resolve([]), post: (_p, body) => (posts.push(body), Promise.resolve({ html_url: 'https://github.com/x/1' })) };
+  const boarded: string[] = [];
+  const github: GitHub = {
+    get: () => Promise.resolve([]),
+    post: (_p, body) => (posts.push(body), Promise.resolve({ html_url: 'https://github.com/x/1', number: 1 })),
+    hasLabel: () => Promise.resolve(script.label ?? true),
+    board: (issue) => (boarded.push(issue), Promise.resolve()),
+  };
   const lids: string[][] = [];
   const injected: TranslateDeps = {
     client: () => Promise.resolve(client),
@@ -36,7 +42,7 @@ function deps(script: FakeScript & { loggedIn?: Provider[] } = {}) {
     out: (text) => void out.push(text),
     err: (text) => void err.push(text),
   };
-  return { injected, client, out, err, posts, lids };
+  return { injected, client, out, err, posts, boarded, lids };
 }
 
 function synced(fixture = 'web-only'): string {
@@ -92,6 +98,19 @@ describe('gco-i18n translate', () => {
     expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)\n");
   });
 
+  it("lists the translator's doubt notes under their language, so the English can be clarified", async () => {
+    const root = synced();
+    const { injected, out } = deps({
+      translate: (item, request) => ({
+        message: fakeTranslation(item.english, request.language, KEEP),
+        ...(item.key === 'home.title' ? { doubt: '"Home" as a page or a dwelling?' } : {}),
+      }),
+    });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
+    expect(out[1]).toContain('\n  doubt home.title: "Home" as a page or a dwelling?\n');
+    expect(out[1]?.match(/\n {2}doubt /g)).toHaveLength(1);
+  });
+
   it('exits 1 with nothing changed when no provider is logged in', async () => {
     const { injected, err } = deps({ loggedIn: [] });
     expect(await translateCommand([...FLAGS, '--root', synced()], injected)).toBe(1);
@@ -123,12 +142,23 @@ describe('gco-i18n translate', () => {
     expect(posts).toEqual([]);
   });
 
-  it('without the dry run, the issue is sent and its URL printed', async () => {
+  it('without the dry run, the issue is sent, put on the project and its URL printed', async () => {
     const root = synced();
-    const { injected, out, posts } = deps({ review: disputing });
+    const { injected, out, posts, boarded } = deps({ review: disputing });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(posts).toHaveLength(1);
-    expect(out.join('')).toContain('exclusion issue: opened https://github.com/x/1\n');
+    expect(boarded).toEqual(['galanov-and-co/gco-devkit#1']);
+    expect(out.join('')).toContain('exclusion issue: opened https://github.com/x/1; galanov-and-co/gco-devkit#1 is on the GCO Portfolio project\n');
+  });
+
+  it('a repository without the label gets no issue: the run says why, keeps its files and exits 1', async () => {
+    const root = synced();
+    const { injected, out, err, posts, boarded } = deps({ review: disputing, label: false });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected)).toBe(1);
+    expect(posts).toEqual([]);
+    expect(boarded).toEqual([]);
+    expect(out.join('')).not.toContain('exclusion issue');
+    expect(err.join('')).toContain("gco-i18n: fr: exclusion issue: galanov-and-co/gco-devkit has no `language-qualification` label, so no issue was opened");
   });
 
   it('a run stopped at its cap prints the abort and exits 1', async () => {

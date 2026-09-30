@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { loadSchema } from '@galanov-and-co/issues';
 import { describe, expect, it } from 'vitest';
 
 import { fakeClient } from '../../src/translate/client.js';
@@ -16,8 +17,8 @@ import { CELLS, KEEP } from './prompts.js';
 const recorded = (name: string): unknown[] => JSON.parse(readFileSync(path.join(FIXTURES, '..', 'github', name), 'utf8')) as unknown[];
 const SEARCH = 'repos/galanov-and-co/gco-devkit/issues?labels=language-qualification&state=open&per_page=100&page=';
 
-/** Replays `pages` of the label search; records every call. */
-function replay(pages: readonly unknown[][]): GitHub & { calls: string[]; posts: unknown[] } {
+/** Replays `pages` of the label search; records every call. The repository carries the label unless `label` is false. */
+function replay(pages: readonly unknown[][], label = true): GitHub & { calls: string[]; posts: unknown[] } {
   const calls: string[] = [];
   const posts: unknown[] = [];
   return {
@@ -31,10 +32,20 @@ function replay(pages: readonly unknown[][]): GitHub & { calls: string[]; posts:
     post(p, body) {
       calls.push(`POST ${p}`);
       posts.push(body);
-      return Promise.resolve({ html_url: 'https://github.com/galanov-and-co/gco-devkit/issues/9999' });
+      return Promise.resolve({ html_url: 'https://github.com/galanov-and-co/gco-devkit/issues/9999', number: 9999 });
+    },
+    hasLabel(repo, name) {
+      calls.push(`LABEL ${repo} ${name}`);
+      return Promise.resolve(label);
+    },
+    board(issue) {
+      calls.push(`BOARD ${issue}`);
+      return Promise.resolve();
     },
   };
 }
+
+const LABEL = 'LABEL repos/galanov-and-co/gco-devkit language-qualification';
 
 const EVIDENCE: Evidence = {
   product: 'nightale',
@@ -67,7 +78,7 @@ describe('exclusion issue', () => {
       payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification'] },
       sent: false,
     });
-    expect(github.calls).toEqual([`GET ${SEARCH}1`]);
+    expect(github.calls).toEqual([LABEL, `GET ${SEARCH}1`]);
   });
 
   it('an open issue with the label and the tag\'s title gets a comment instead (dedup)', async () => {
@@ -85,15 +96,44 @@ describe('exclusion issue', () => {
     const pr = { number: 500, title: issueTitle('gn'), pull_request: { url: 'x' } };
     const github = replay([filler, [pr, { number: 501, title: issueTitle('gn') }]]);
     expect(await fileExclusion(github, EVIDENCE, { dryRun: true })).toMatchObject({ action: 'comment', number: 501 });
-    expect(github.calls).toEqual([`GET ${SEARCH}1`, `GET ${SEARCH}2`]);
+    expect(github.calls).toEqual([LABEL, `GET ${SEARCH}1`, `GET ${SEARCH}2`]);
   });
 
-  it('a live run posts the request and returns the URL', async () => {
+  it('a live run posts the request, puts the new issue on the project and returns the URL', async () => {
     const github = replay([[]]);
     const action = await fileExclusion(github, EVIDENCE, { dryRun: false });
-    expect(github.calls.at(-1)).toBe('POST repos/galanov-and-co/gco-devkit/issues');
+    expect(github.calls.slice(-2)).toEqual(['POST repos/galanov-and-co/gco-devkit/issues', 'BOARD galanov-and-co/gco-devkit#9999']);
     expect(github.posts).toEqual([action.payload]);
-    expect(action).toMatchObject({ sent: true, url: 'https://github.com/galanov-and-co/gco-devkit/issues/9999' });
+    expect(action).toMatchObject({ sent: true, url: 'https://github.com/galanov-and-co/gco-devkit/issues/9999', boarded: 'galanov-and-co/gco-devkit#9999' });
+  });
+
+  it('a live comment puts the open issue on the project too (issues add leaves one already there as it is)', async () => {
+    const github = replay([withExisting()]);
+    const existing = (withExisting()[1] as { number: number }).number;
+    const action = await fileExclusion(github, EVIDENCE, { dryRun: false });
+    expect(github.calls.at(-1)).toBe(`BOARD galanov-and-co/gco-devkit#${String(existing)}`);
+    expect(action.boarded).toBe(`galanov-and-co/gco-devkit#${String(existing)}`);
+  });
+
+  it('a repository without the label gets no request at all, dry run or not, so GitHub never makes the label (PD-93)', async () => {
+    for (const dryRun of [true, false]) {
+      const github = replay([[]], false);
+      await expect(fileExclusion(github, EVIDENCE, { dryRun })).rejects.toThrow(
+        "galanov-and-co/gco-devkit has no `language-qualification` label, so no issue was opened: it is declared in @galanov-and-co/issues' issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it",
+      );
+      expect(github.calls).toEqual([LABEL]);
+      expect(github.posts).toEqual([]);
+    }
+  });
+
+  it('the label is declared in the shipped issue schema, which is what makes it', () => {
+    const schema = loadSchema();
+    expect(schema.labels.find((label) => label.name === ISSUE_LABEL)).toMatchObject({ scope: 'all', verify: 'exists' });
+  });
+
+  it('a project add that fails rejects, naming it; the issue was sent', async () => {
+    const github = { ...replay([[]]), board: () => Promise.reject(new Error('issues add --issue galanov-and-co/gco-devkit#9999 exited 2')) };
+    await expect(fileExclusion(github, EVIDENCE, { dryRun: false })).rejects.toThrow('exited 2');
   });
 
   it('the body carries the product, the reason, each signal with its cell and the failing keys', () => {
@@ -118,6 +158,43 @@ describe('exclusion issue', () => {
     expect(action.payload['title']).toBe('`fr` fails language qualification');
     expect(action.payload['body']).toContain(fr?.over);
     expect(github.posts).toEqual([]);
+  });
+
+  it('the gh transport reads a label as present, as absent on HTTP 404, and fails on any other error', async () => {
+    const bin = mkdtempSync(path.join(tmpdir(), 'gco-i18n-gh-'));
+    writeFileSync(
+      path.join(bin, 'gh'),
+      `#!/bin/sh\ncase "$2" in\n*/present) echo '{"name":"present"}' ;;\n*/absent) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\n*) echo 'gh: Server Error (HTTP 502)' >&2; exit 1 ;;\nesac\n`,
+    );
+    chmodSync(path.join(bin, 'gh'), 0o755);
+    const saved = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${saved ?? ''}`;
+    try {
+      const github = ghTransport();
+      expect(await github.hasLabel('repos/o/r', 'present')).toBe(true);
+      expect(await github.hasLabel('repos/o/r', 'absent')).toBe(false);
+      await expect(github.hasLabel('repos/o/r', 'broken')).rejects.toThrow('HTTP 502');
+    } finally {
+      process.env['PATH'] = saved;
+    }
+  });
+
+  it('the gh transport puts an issue on the project through @galanov-and-co/issues add, and rejects with its log when it fails', async () => {
+    const bin = mkdtempSync(path.join(tmpdir(), 'gco-i18n-gh-'));
+    const log = path.join(bin, 'log');
+    writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\necho 'gh: Bad credentials (HTTP 401)' >&2\nexit 1\n`);
+    chmodSync(path.join(bin, 'gh'), 0o755);
+    const saved = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${saved ?? ''}`;
+    try {
+      await expect(ghTransport().board('galanov-and-co/gco-devkit#9999')).rejects.toThrow(/^issues add --issue galanov-and-co\/gco-devkit#9999 exited [12]:\n[\s\S]*HTTP 401/);
+    } finally {
+      process.env['PATH'] = saved;
+    }
+    const first = readFileSync(log, 'utf8').split('\n')[0] as string;
+    expect(first).toMatch(/^api graphql /);
+    expect(first).toContain('gco-devkit');
+    expect(first).toContain('9999');
   });
 
   it('the gh transport runs gh api, POSTing the body on stdin', async () => {

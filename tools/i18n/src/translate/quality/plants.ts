@@ -7,7 +7,8 @@
  * English beside the translation, so a faithful translation of the change is an error the reviewer should find.
  *
  * A plant is caught when that review does not pass it (`judge`): a correction, or another check's finding on it; a
- * pass is a miss. `run.ts` splits the plants out right after parsing that review, so nothing downstream (disputes,
+ * pass is a miss, and so is a plant the translator left out, which no review sees (`missOmitted`). `run.ts` splits the
+ * plants out right after parsing that review, so nothing downstream (disputes,
  * re-reviews, language-ID, retries, the PD-15 signals, the catalogs, the lockfile entries) sees them. The counts
  * accumulate in the lockfile's ledger section per translator cell (`plants:<tag>`), which `lock import` drops.
  */
@@ -210,10 +211,31 @@ export function splitPlants<T extends { readonly unit: { readonly key: string };
     const { id, kind } = plant.item;
     split.report?.write({ type: 'plant', language: split.tag, key: plant.key, id, kind, translation: state.current, characters: characters(state.current), ...outcome });
   }
+  addOutcomes(run, lock, split.tag, split.cell, add);
+}
+
+/** Adds `add` to `tag`'s outcomes in this run and to its ledger counts on the translator's `cell`. */
+function addOutcomes(run: PlantRun, lock: Lock, tag: string, cell: ModelCell, add: PlantOutcome): void {
   if (add.caught + add.missed === 0) return;
-  const before = run.outcomes.get(split.tag) ?? { caught: 0, missed: 0, caughtByCorrection: 0 };
-  run.outcomes.set(split.tag, { caught: before.caught + add.caught, missed: before.missed + add.missed, caughtByCorrection: before.caughtByCorrection + add.caughtByCorrection });
-  lock.ledger[ledgerKey(split.tag)] = { cells: addToCell(countsOf(lock, split.tag), split.cell, add) } as unknown as LedgerRecord;
+  const before = run.outcomes.get(tag) ?? { caught: 0, missed: 0, caughtByCorrection: 0 };
+  run.outcomes.set(tag, { caught: before.caught + add.caught, missed: before.missed + add.missed, caughtByCorrection: before.caughtByCorrection + add.caughtByCorrection });
+  lock.ledger[ledgerKey(tag)] = { cells: addToCell(countsOf(lock, tag), cell, { ...add }) } as unknown as LedgerRecord;
+}
+
+/**
+ * Counts each plant the translator left out of its answer as missed on the translator's cell, reported with a null
+ * translation: no review sees it, and it still takes its place in the pool's rotation.
+ */
+export function missOmitted(run: PlantRun, lock: Lock, omitted: { readonly tag: string; readonly cell: ModelCell; readonly keys: readonly string[]; readonly report?: QualityReport }): void {
+  let missed = 0;
+  for (const key of omitted.keys) {
+    const plant = run.planted.get(key);
+    if (plant === undefined) continue;
+    missed += 1;
+    const { id, kind } = plant.item;
+    omitted.report?.write({ type: 'plant', language: omitted.tag, key, id, kind, translation: null, characters: 0, caught: false, caughtByCorrection: false });
+  }
+  addOutcomes(run, lock, omitted.tag, omitted.cell, { caught: 0, missed, caughtByCorrection: 0 });
 }
 
 /** `tag`'s counts over the entries that count (`countingCells`), with each counting cell's own; undefined when none. */

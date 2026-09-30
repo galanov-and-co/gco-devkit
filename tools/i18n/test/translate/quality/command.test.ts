@@ -22,7 +22,12 @@ function deps() {
     client: () => Promise.resolve(client),
     models: (row) => Promise.resolve(models(row as Parameters<typeof models>[0])),
     lid: (languages) => Promise.resolve(fakeLid(languages[0] as string)),
-    github: () => ({ get: () => Promise.resolve([]), post: () => Promise.reject(new Error('no issue expected')) }),
+    github: () => ({
+      get: () => Promise.resolve([]),
+      post: () => Promise.reject(new Error('no issue expected')),
+      hasLabel: () => Promise.reject(new Error('no issue expected')),
+      board: () => Promise.reject(new Error('no issue expected')),
+    }),
     now: () => new Date('2026-09-30T12:00:00Z'),
     out: (text) => void out.push(text),
     err: (text) => void err.push(text),

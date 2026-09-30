@@ -2,7 +2,9 @@
  * Error reports (phase-9-translate.md Design "Quality checks"; decisions.md PD-85 item 1, PD-86), behind
  * `--experimental-quality-checks error-reports`. On Tier 1 and up, a language's first review call of each first-pass
  * batch also returns, per item, a list of error spans; re-reviews and retries ask for none. A span that is not a
- * substring of the translation, or carries an unknown severity or category, is dropped and counted as malformed.
+ * substring of the translation, or carries an unknown severity or category, is dropped and counted as malformed. An
+ * item whose answer carries no list (none at all, or not an array) counts as one malformed list, and its words stay
+ * out of the totals, so a reviewer ignoring the instruction does not read as error-free.
  *
  * The first review's spans weigh minor × 1 + major × 5 + critical × 10 points. The lockfile's language record
  * accumulates, per translator cell and across runs, the points, the English words of the reviewed items and the span
@@ -64,7 +66,7 @@ export function wordsOf(english: string): number {
 export const pointsOf = (spans: readonly ErrorSpan[]): number => spans.reduce((n, s) => n + WEIGHTS[s.severity], 0);
 
 export interface ParsedSpans {
-  /** The well-formed spans, by key. */
+  /** The well-formed spans, by key: only the items whose answer carried a list. */
   readonly byKey: ReadonlyMap<string, readonly ErrorSpan[]>;
   readonly malformed: number;
   /** The characters of the reply's span lists, as JSON. */
@@ -82,24 +84,22 @@ function spanOf(raw: unknown, translation: string): ErrorSpan | undefined {
 
 /** The spans of a first review's reply, checked against the translations it was given. */
 export function parseSpans(text: string, items: readonly ReviewItem[]): ParsedSpans {
-  const translations = new Map(items.map((item) => [item.key, item.translation]));
   const raw = jsonOf(text);
   const answered = raw !== undefined && Array.isArray(raw['items']) ? (raw['items'] as unknown[]).filter(isRecord) : [];
+  const answers = new Map(answered.flatMap((answer) => (typeof answer['key'] === 'string' ? [[answer['key'], answer] as const] : [])));
   const byKey = new Map<string, ErrorSpan[]>();
   let malformed = 0;
   let characters = 0;
-  for (const item of answered) {
-    const translation = typeof item['key'] === 'string' ? translations.get(item['key']) : undefined;
-    const errors = item['errors'];
-    if (translation === undefined || errors === undefined) continue;
-    characters += [...JSON.stringify(errors)].length;
+  for (const { key, translation } of items) {
+    const errors = answers.get(key)?.['errors'];
+    if (errors !== undefined) characters += [...JSON.stringify(errors)].length;
     if (!Array.isArray(errors)) {
       malformed += 1;
       continue;
     }
     const spans = errors.flatMap((e) => spanOf(e, translation) ?? []);
     malformed += errors.length - spans.length;
-    byKey.set(item['key'] as string, spans);
+    byKey.set(key, spans);
   }
   return { byKey, malformed, characters };
 }
@@ -111,13 +111,17 @@ export const totalsOf = (lock: Lock, tag: string): readonly CellTotals[] => (loc
 
 /**
  * Adds one first review's real items to `tag`'s totals on the translator `cell`, and writes each item's record to
- * the report.
+ * the report; an item whose answer carried no span list adds nothing, and its record's `spans` is null.
  */
 export function recordSpans(lock: Lock, tag: string, input: { cell: ModelCell; items: readonly ReviewItem[]; spans: ParsedSpans; report?: QualityReport }): void {
   const add: Record<string, number> = { points: 0, words: 0, minor: 0, major: 0, critical: 0 };
   for (const item of input.items) {
-    const spans = input.spans.byKey.get(item.key) ?? [];
+    const spans = input.spans.byKey.get(item.key);
     const words = wordsOf(item.english);
+    if (spans === undefined) {
+      input.report?.write({ type: 'item', language: tag, key: item.key, words, spans: null });
+      continue;
+    }
     add['points'] = (add['points'] as number) + pointsOf(spans);
     add['words'] = (add['words'] as number) + words;
     for (const span of spans) add[span.severity] = (add[span.severity] as number) + 1;

@@ -180,7 +180,7 @@ function summary(result: RunResult): string {
     lines.push(`${tag}: ${parts.join(', ')}`);
     if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
-    lines.push(...listed('manual', language.manual));
+    lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
     // quality-check: error-reports
     lines.push(...errorReportLines(language));
@@ -196,7 +196,7 @@ function errorReportLines(language: LanguageResult): string[] {
   if (reports === undefined) return [];
   const { score, malformed } = reports;
   const scored = score === undefined ? 'no score yet' : `score ${score.score.toFixed(1)} per 100 words (${score.points} points over ${score.words} words)`;
-  return [`  error reports (experimental): ${scored}${malformed > 0 ? `; ${malformed} malformed spans dropped` : ''}`];
+  return [`  error reports (experimental): ${scored}${malformed > 0 ? `; ${malformed} malformed spans or span lists dropped` : ''}`];
 }
 
 // quality-check: plants
@@ -250,9 +250,16 @@ async function exclusions(deps: TranslateDeps, parsed: Parsed, result: RunResult
       failing: [...language.lid, ...language.disputed],
       date: deps.now().toISOString().slice(0, 10),
     };
-    const action = await fileExclusion(github, evidence, { dryRun: parsed.dryRun });
-    if (!action.sent) lines.push(`exclusion issue (dry run): ${action.action} ${action.path}\n${JSON.stringify(action.payload, null, 2)}`);
-    else lines.push(`exclusion issue: ${action.action === 'create' ? 'opened' : `commented on #${String(action.number)}`} ${action.url ?? ''}`.trimEnd());
+    try {
+      const action = await fileExclusion(github, evidence, { dryRun: parsed.dryRun });
+      if (!action.sent) lines.push(`exclusion issue (dry run): ${action.action} ${action.path}\n${JSON.stringify(action.payload, null, 2)}`);
+      else {
+        const what = action.action === 'create' ? 'opened' : `commented on #${String(action.number)}`;
+        lines.push(`exclusion issue: ${what}${action.url === undefined ? '' : ` ${action.url}`}; ${action.boarded ?? ''} is on the GCO Portfolio project`);
+      }
+    } catch (error) {
+      deps.err(`gco-i18n: ${tag}: exclusion issue: ${(error as Error).message}\n`);
+    }
   }
   return lines;
 }

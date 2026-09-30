@@ -36,7 +36,7 @@ import { errorScore, parseSpans, recordSpans, SPAN_ANSWER, wantsSpans } from './
 // quality-check: error-reports
 import type { ParsedSpans, Score } from './quality/error-report.js';
 // quality-check: plants
-import { insertPlants, plantCount, plantCounts, plantRun, reviewEnglish, splitPlants } from './quality/plants.js';
+import { insertPlants, missOmitted, plantCount, plantCounts, plantRun, reviewEnglish, splitPlants } from './quality/plants.js';
 // quality-check: plants
 import type { PlantOptions, PlantOutcome, PlantRun } from './quality/plants.js';
 // quality-check: both
@@ -100,8 +100,10 @@ export interface LanguageResult {
   readonly retried: readonly string[];
   /** Reviewed on the translator's provider: only one provider was logged in (PD-18). */
   readonly singleProvider?: true;
+  /** The translator's `doubt` notes, the English it found ambiguous, by key; absent when it raised none. */
+  readonly doubts?: readonly Outcome[];
   // quality-check: error-reports
-  /** This run's malformed spans, dropped, and the language's score over its counting cells. */
+  /** This run's malformed spans and span lists, dropped, and the language's score over its counting cells. */
   readonly errorReports?: { readonly malformed: number; readonly score?: Score & { readonly cells: readonly (Score & { readonly row: string; readonly provider: string; readonly model: string })[] } };
   // quality-check: plants
   /** This run's plant outcomes, and the language's over its counting cells. */
@@ -156,6 +158,8 @@ interface Session {
   calls: number;
   outputTokens: number;
   readonly written: Set<string>;
+  /** Per language, the translator's latest `doubt` note by key. */
+  readonly doubts: Map<string, Map<string, string>>;
   // quality-check: both
   readonly quality?: Quality;
 }
@@ -165,7 +169,7 @@ interface Session {
 interface Quality {
   readonly report?: QualityReport;
   // quality-check: error-reports
-  /** Per language, the malformed spans this run dropped. */
+  /** Per language, the malformed spans and span lists this run dropped. */
   readonly malformed?: Map<string, number>;
   // quality-check: plants
   readonly plants?: PlantRun;
@@ -322,6 +326,20 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
   // quality-check: plants
   const planted = (key: string): boolean => session.quality?.plants?.planted.has(key) === true;
+  const doubts = session.doubts.get(tag) ?? new Map<string, string>();
+  for (const item of answer.items) if (item.doubt !== undefined && !planted(item.key)) doubts.set(item.key, item.doubt);
+  if (doubts.size > 0) session.doubts.set(tag, doubts);
+  // quality-check: plants
+  const omitted = batch.units.filter((unit) => planted(unit.key) && !byKey.has(unit.key)).map((unit) => unit.key);
+  // quality-check: plants
+  if (session.quality?.plants !== undefined && omitted.length > 0) {
+    missOmitted(session.quality.plants, session.lock, {
+      tag,
+      cell: batch.cells.translator,
+      keys: omitted,
+      ...(session.quality.report === undefined ? {} : { report: session.quality.report }),
+    });
+  }
   const states: State[] = batch.units
     // quality-check: plants
     .filter((unit) => !planted(unit.key) || byKey.has(unit.key))
@@ -538,11 +556,17 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
     ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
+    ...doubtsOf(session, tag),
     // quality-check: error-reports
     ...errorReportsOf(session, tag),
     // quality-check: plants
     ...plantsOf(session, tag),
   };
+}
+
+function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'> {
+  const doubts = session.doubts.get(tag);
+  return doubts === undefined ? {} : { doubts: [...doubts].map(([key, reason]) => ({ key, reason })) };
 }
 
 // quality-check: error-reports
@@ -644,6 +668,7 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     calls: 0,
     outputTokens: 0,
     written: new Set(),
+    doubts: new Map(),
     // quality-check: both
     ...(options.quality === undefined ? {} : { quality: qualityOf(options.quality) }),
   };

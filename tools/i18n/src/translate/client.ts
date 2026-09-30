@@ -186,8 +186,8 @@ export interface FakeClient extends ModelClient {
 }
 
 /**
- * The fake: translates by `fakeTranslation` and passes every review unless scripted otherwise. Every answer is JSON
- * text, so `run` parses a fake's answer as it parses a model's.
+ * The fake: translates by `fakeTranslation` and passes every review unless scripted otherwise, with an empty error
+ * list where the review asks for one. Every answer is JSON text, so `run` parses a fake's answer as it parses a model's.
  */
 export function fakeClient(script: FakeScript = {}): FakeClient {
   const requests: Request[] = [];
@@ -212,7 +212,15 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
     async review(request) {
       record(request);
       const items = request.items.flatMap((item) => {
-        const answer = script.review === undefined ? { key: item.key, result: 'pass' as const } : script.review(item, request);
+        const answer =
+          script.review === undefined
+            ? {
+                key: item.key,
+                result: 'pass' as const,
+                // quality-check: error-reports
+                ...(request.spans === true ? { errors: [] } : {}),
+              }
+            : script.review(item, request);
         return answer === undefined ? [] : [answer];
       });
       return reply(JSON.stringify({ verdict: verdict(request), items } satisfies ReviewAnswer), request.prompt);

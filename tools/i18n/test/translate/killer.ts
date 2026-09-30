@@ -5,10 +5,13 @@ import path from 'node:path';
 const PACKAGE = path.join(import.meta.dirname, '..', '..');
 const WORKER = path.join(import.meta.dirname, 'workers', 'kill.ts');
 
-/** Runs the kill worker on `root` (under `spend`, when given), SIGKILLs it during call `hangAt`, and resolves once it is gone. */
-export function killDuring(root: string, hangAt: number, spend?: object): Promise<string> {
+/**
+ * Runs the kill worker on `root` (under `spend`, when given; with the plants check on when `plants`), SIGKILLs it during
+ * call `hangAt`, and resolves with its output once it is gone.
+ */
+export function killDuring(root: string, hangAt: number, spend?: object, plants = false): Promise<string> {
   return new Promise((resolve, reject) => {
-    const args = [WORKER, root, String(hangAt), ...(spend === undefined ? [] : [JSON.stringify(spend)])];
+    const args = [WORKER, root, String(hangAt), ...(spend === undefined ? [] : [JSON.stringify(spend)]), ...(plants ? ['plants'] : [])];
     const child = spawn(process.execPath, ['--import', 'tsx', ...args], { cwd: PACKAGE });
     let out = '';
     let err = '';

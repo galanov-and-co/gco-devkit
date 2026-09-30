@@ -57,6 +57,24 @@ describe('error reports: the score', () => {
     expect(lock.languages['uz']?.['error-reports']).toEqual([{ row: OPUS.row, provider: OPUS.provider, model: OPUS.model, points: 16, words: 100, minor: 1, major: 1, critical: 1 }]);
   });
 
+  it('an answer with no span list, or no answer, is one malformed list, and that item\'s words stay out of the totals', () => {
+    const lock = lockWith(['a', 'b', 'c']);
+    const items = [item('a', words(10), 'abc'), item('b', words(20), 'def'), item('c', words(40), 'ghi')];
+    const text = JSON.stringify({ verdict: { value: 'native' }, items: [{ key: 'a', result: 'pass', errors: [] }, { key: 'b', result: 'pass' }] });
+    const parsed = parseSpans(text, items);
+    expect(parsed.malformed).toBe(2);
+    expect([...parsed.byKey.keys()]).toEqual(['a']);
+    expect(parsed.characters).toBe(2);
+    const written: unknown[] = [];
+    recordSpans(lock, 'uz', { cell: OPUS, items, spans: parsed, report: { write: (record) => void written.push(record) } });
+    expect(errorScore(lock, 'uz')).toMatchObject({ points: 0, words: 10 });
+    expect(written).toEqual([
+      { type: 'item', language: 'uz', key: 'a', words: 10, spans: [] },
+      { type: 'item', language: 'uz', key: 'b', words: 20, spans: null },
+      { type: 'item', language: 'uz', key: 'c', words: 40, spans: null },
+    ]);
+  });
+
   it('two runs of 100 English words each, with 16 and 0 points, read 8 over 200 words', () => {
     const lock = lockWith(['a', 'b']);
     const first = [item('a', words(100), 'abc def ghi')];
@@ -104,6 +122,13 @@ describe('error reports: in a run', () => {
     const { root, result } = await runOn(synced(), { review }, { quality: both(), only: ['uz'] });
     expect(result.languages['uz']?.errorReports).toMatchObject({ malformed: 5, score: { points: 0 } });
     expect(errorScore(lockOf(root), 'uz')).toMatchObject({ points: 0 });
+  });
+
+  it('a reviewer that returns no span list is counted malformed on every item and adds no words: no error-free score', async () => {
+    const review = (reviewed: ReviewItem) => ({ key: reviewed.key, result: 'pass' as const });
+    const { root, result } = await runOn(synced(), { review }, { quality: both(), only: ['uz'] });
+    expect(result.languages['uz']?.errorReports).toMatchObject({ malformed: 5, score: { points: 0, words: 0 } });
+    expect(errorScore(lockOf(root), 'uz')).toMatchObject({ points: 0, words: 0 });
   });
 
   it('the worst score and a zero catch rate feed nothing: check passes and the signals and verdicts are the check-free run\'s', async () => {
