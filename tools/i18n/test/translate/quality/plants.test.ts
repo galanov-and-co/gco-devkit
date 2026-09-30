@@ -57,6 +57,18 @@ describe('plants: outcomes', () => {
     for (const tag of ['ace', 'gn']) expect(plantOffset(lockOf(root), tag)).toBe(3);
   });
 
+  it("a plant's doubt note is not listed: only the product's keys reach the summary", async () => {
+    const root = synced();
+    const known = new Set(englishKeys(root));
+    const translate = (item: { key: string; english: string }, request: { language: string }) => ({ message: fakeTranslation(item.english, request.language, KEEP), doubt: 'ambiguous' });
+    const { result } = await runOn(root, { translate }, plantsOnly());
+    for (const tag of ['ace', 'gn']) {
+      const keys = result.languages[tag]?.doubts?.map((d) => d.key) ?? [];
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.filter((key) => !known.has(key))).toEqual([]);
+    }
+  });
+
   it('a pass with one minor span is a miss; a pass with a major span on it is a catch, not by correction', async () => {
     const minorRoot = synced();
     const minor = await runOn(minorRoot, { review: onPlants(minorRoot, (i) => ({ key: i.key, result: 'pass', errors: [{ severity: 'minor', category: 'style', span: '' }] })) }, { quality: both() });

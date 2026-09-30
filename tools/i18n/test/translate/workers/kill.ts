@@ -9,7 +9,9 @@ import path from 'node:path';
 
 import { fakeClient } from '../../../src/translate/client.js';
 import type { ModelClient } from '../../../src/translate/client.js';
+// quality-check: plants
 import { acceptedLabels } from '../../../src/translate/lid/index.js';
+// quality-check: plants
 import { loadPool } from '../../../src/translate/quality/plants.js';
 import { translate } from '../../../src/translate/run.js';
 
@@ -30,10 +32,13 @@ const client: ModelClient = {
   translate: (request) => hold(request.items, () => fake.translate(request)),
   review: (request) => hold(request.items, () => fake.review(request)),
 };
+// quality-check: plants
 let state = 1;
+// quality-check: plants
 /** A fixed sequence in [0, 1) (a linear congruential generator), so the synthetic keys differ and the run repeats. */
 const random = (): number => (state = (state * 48271) % 2147483647) / 2147483647;
 const cell = { row: 'high-intelligence', model: 'opus', effort: 'high' } as const;
+// quality-check: plants
 const plants =
   check === 'plants'
     ? {
@@ -48,6 +53,7 @@ await translate(root, {
   client,
   cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-5.6-sol' } },
   ...(spend === undefined ? {} : { spend: JSON.parse(spend) as Spend }),
+  // quality-check: plants
   ...plants,
 });
 process.stdout.write('done\n');

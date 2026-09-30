@@ -327,7 +327,9 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   // quality-check: plants
   const planted = (key: string): boolean => session.quality?.plants?.planted.has(key) === true;
   const doubts = session.doubts.get(tag) ?? new Map<string, string>();
-  for (const item of answer.items) if (item.doubt !== undefined && !planted(item.key)) doubts.set(item.key, item.doubt);
+  for (const item of answer.items) if (item.doubt !== undefined) doubts.set(item.key, item.doubt);
+  // quality-check: plants
+  for (const key of session.quality?.plants?.planted.keys() ?? []) doubts.delete(key);
   if (doubts.size > 0) session.doubts.set(tag, doubts);
   // quality-check: plants
   const omitted = batch.units.filter((unit) => planted(unit.key) && !byKey.has(unit.key)).map((unit) => unit.key);
