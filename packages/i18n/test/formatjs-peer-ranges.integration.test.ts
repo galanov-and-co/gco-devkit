@@ -14,7 +14,8 @@
  * - intl-getcanonicallocales 3.0.0, intl-locale 5.0.0, intl-pluralrules 6.0.0: no failure was measured at .0.0.
  *   Only the React Native entry imports these three, so the suites exercise them less than the others.
  *
- * A range also refuses the next major, which no version here was measured on.
+ * A range starts exactly at its lowest supported version, so a floor lowered below a measured failure is caught
+ * too, and it refuses the next major, which no version here was measured on.
  */
 
 import { readFileSync } from 'node:fs';
@@ -53,6 +54,12 @@ describe('FormatJS peer ranges', () => {
     const lowest = LOWEST_SUPPORTED[name];
     expect(lowest, name).toBeDefined();
     expect(semver.satisfies(lowest ?? '', range), `${range} admits ${String(lowest)}`).toBe(true);
+  });
+
+  it.each(formatjsPeers)('%s (%s) starts at its lowest supported version, no lower', (name, range) => {
+    expect(semver.minVersion(range)?.version, `${range} starts at ${String(LOWEST_SUPPORTED[name])}`).toBe(
+      LOWEST_SUPPORTED[name],
+    );
   });
 
   it.each(formatjsPeers)('%s (%s) admits its exact tested version', (name, range) => {
