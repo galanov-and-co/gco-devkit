@@ -4,7 +4,10 @@
  * after those two rounds is written with the reviewer's best valid version, disputed with its reason. Nothing that
  * fails a validator is written. Each batch is written with its lock entries before the next call.
  */
+import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
+
+import { textOf } from '../check/validate.js';
 
 import type { Entry, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
@@ -17,6 +20,8 @@ import type { Batch } from './batch.js';
 import { briefFor, itemOf, translatePrompt } from './brief.js';
 import type { BriefContext } from './brief.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem, Verdict } from './client.js';
+import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
+import type { LanguageId } from './lid/index.js';
 import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
@@ -32,6 +37,8 @@ export interface RunOptions {
   readonly only?: readonly string[];
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
+  /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
+  readonly lid?: LanguageId;
 }
 
 /** A key written disputed, or not written at all because no version passed the validators. */
@@ -46,6 +53,8 @@ export interface LanguageResult {
   readonly failed: readonly Outcome[];
   /** `manual` values the validators find problems in; kept, since they are a person's. */
   readonly manual: readonly Outcome[];
+  /** Keys whose passage language-ID still mislabels after the corrective retry, with the label it read. */
+  readonly lid: readonly Outcome[];
   readonly verdict?: Verdict;
 }
 
@@ -79,6 +88,8 @@ interface State {
   problems: string[];
   result?: 'pass' | 'corrected' | 'disputed';
   reason?: string;
+  /** The label language-ID still read after the corrective retry. */
+  lid?: string;
 }
 
 /** What one run holds while it works. */
@@ -125,12 +136,12 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
 }
 
 /** Translates, validates and reviews one batch; returns the final state of each unit and the batch's verdict. */
-async function runBatch(session: Session, tag: string, batch: Batch & { catalog: TranslationCatalog }) {
-  const items: Item[] = batch.units.map((u) => itemOf(u));
+async function runBatch(session: Session, tag: string, batch: Batch & { catalog: TranslationCatalog; notes?: ReadonlyMap<string, string> }) {
+  const items: Item[] = batch.units.map((u) => itemOf(u, batch.notes?.get(u.key)));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   const request = { kind: 'translate' as const, language: tag, cell: session.options.cells.translator, prompt: translatePrompt(input, items), items };
   const answer = parseTranslate((await call(session, () => session.options.client.translate(request))).text);
-  let verdict: Verdict | undefined = answer.verdict;
+  let verdict: Verdict = answer.verdict;
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
   const states: State[] = batch.units.map((unit) => {
     const message = byKey.get(unit.key) ?? '';
@@ -164,12 +175,46 @@ async function runBatch(session: Session, tag: string, batch: Batch & { catalog:
   return { states, verdict };
 }
 
+/** The literal text of `message` as `key`'s translation: what language-ID reads. */
+function literalText(session: Session, tag: string, state: State): { key: string; text: string } {
+  const { key } = state.unit;
+  const compiled = compileTranslation({ [key]: state.valid as string }, { locale: tag, source: session.source });
+  return { key, text: textOf(compiled.catalog[key]) };
+}
+
+interface Done {
+  readonly states: State[];
+  readonly verdict: Verdict;
+}
+
+/**
+ * Language-ID of one reviewed batch (Tiers 2–3): each passage labelled outside the accepted labels has its keys
+ * translated and reviewed once more with a corrective note; the same passages are labelled again, and a key in one
+ * still mislabelled keeps the label it read.
+ */
+async function languageId(session: Session, tag: string, batch: Batch & { catalog: TranslationCatalog }, done: Done): Promise<Done> {
+  const { lid } = session.options;
+  if (lid === undefined || !labelled(tag)) return done;
+  const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
+  const texts = (keys: readonly string[]) => keys.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [literalText(session, tag, byKey.get(k) as State)]));
+  const first = await mislabelled(lid, tag, passages(texts(done.states.map((s) => s.unit.key))));
+  if (first.length === 0) return done;
+  const notes = new Map(first.flatMap(({ passage, label }) => passage.keys.map((k) => [k, correctiveNote(tag, label)] as const)));
+  const units = done.states.filter((s) => notes.has(s.unit.key)).map((s) => s.unit);
+  const retry = await runBatch(session, tag, { units, features: batch.features, catalog: batch.catalog, notes });
+  for (const state of retry.states) if (state.valid !== undefined) byKey.set(state.unit.key, state);
+  const again = await mislabelled(lid, tag, first.map(({ passage }) => ({ keys: passage.keys, text: texts(passage.keys).map((t) => t.text).join(' ') })));
+  for (const { passage, label } of again) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+  return { states: done.states.map((s) => byKey.get(s.unit.key) as State), verdict: lower(done.verdict, retry.verdict) };
+}
+
 /** Writes one batch's final states into the catalog and the lock; returns what was written and what was not. */
 function record(session: Session, tag: string, states: readonly State[], catalog: Record<string, TranslationCatalog[string]>) {
   const entries = (session.lock.entries[tag] ??= {});
   const { translator, reviewer } = session.options.cells;
   const disputed: Outcome[] = [];
   const failed: Outcome[] = [];
+  const lid: Outcome[] = [];
   let translated = 0;
   for (const state of states) {
     const { key } = state.unit;
@@ -187,11 +232,13 @@ function record(session: Session, tag: string, states: readonly State[], catalog
       kind: 'model',
       translator: cell(translator),
       review: { ...cell(reviewer), result, ...(result === 'pass' || state.reason === undefined ? {} : { reason: state.reason }) },
+      ...(state.lid === undefined ? {} : { lid: 'failed' }),
     };
+    if (state.lid !== undefined) lid.push({ key, reason: `language-ID read ${state.lid}` });
     entries[key] = entry;
     translated += 1;
   }
-  return { translated, disputed, failed };
+  return { translated, disputed, failed, lid };
 }
 
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
@@ -203,7 +250,14 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
 async function runLanguage(session: Session, language: LanguagePlan): Promise<LanguageResult | undefined> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
-  const result = { translated: 0, disputed: [] as Outcome[], failed: [] as Outcome[], manual: [] as Outcome[], verdict: undefined as Verdict | undefined };
+  const result = {
+    translated: 0,
+    disputed: [] as Outcome[],
+    failed: [] as Outcome[],
+    manual: [] as Outcome[],
+    lid: [] as Outcome[],
+    verdict: undefined as Verdict | undefined,
+  };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
     result.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
@@ -211,12 +265,13 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
   }
   const units = language.mode === 'model' ? language.needed : [];
   for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
-    const done = await runBatch(session, tag, { ...batch, catalog });
+    const done = await languageId(session, tag, { ...batch, catalog }, await runBatch(session, tag, { ...batch, catalog }));
     result.verdict = lower(result.verdict, done.verdict);
     const recorded = record(session, tag, done.states, catalog);
     result.translated += recorded.translated;
     result.disputed.push(...recorded.disputed);
     result.failed.push(...recorded.failed);
+    result.lid.push(...recorded.lid);
     write(session, tag, catalog);
   }
   if (unsettled(language)) {
@@ -252,8 +307,18 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     written: new Set(),
   };
   const languages: Record<string, LanguageResult> = {};
-  // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
+  const unlabelled = options.lid === undefined ? plans.filter((p) => p.mode === 'model' && p.needed.length > 0 && labelled(p.tag)) : [];
+  if (unlabelled.length > 0) {
+    const refused = unlabelled.map((p) => ({
+      file: `i18n/${p.tag}.json`,
+      language: p.tag,
+      problem: 'a Tier 2–3 language is checked by language-ID, and no language identifier was given.',
+      fix: 'run gco-i18n translate, which starts GlotLID, or pass a LanguageId as `lid`.',
+    }));
+    return { problems: refused, ...empty };
+  }
+  // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
   for (const planned of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
     const language = planned.mode === 'transliterated' ? languagePlan(planned.tag, session.catalogs, ready) : planned;
     const result = await runLanguage(session, language);
