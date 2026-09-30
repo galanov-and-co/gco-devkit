@@ -227,8 +227,8 @@ your credentials, titled "`<tag>` fails language qualification", labelled `langu
 `needs-triage` and typed `Task`, as a capture is, with the product's evidence; an open issue for the language gets a
 comment instead, and no label. Either way the issue is then added to the GCO Portfolio project by
 `@galanov-and-co/issues`' `add`, at `Status=Inbox` when it has none. If that add fails, the run names the issue and
-its URL; add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#<n>`, or run again, which comments on
-it and adds it. `--issues-dry-run` prints the request.
+its URL; add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#<n>`. `--issues-dry-run` prints the
+request.
 
 Both labels and the type are declared in `@galanov-and-co/issues`' `issue-schema.yaml`, which the run reads their
 names from; `pnpm exec issues schema apply --apply` makes the labels. GitHub would create a missing label on the POST, so while gco-devkit lacks either the run opens no issue,
