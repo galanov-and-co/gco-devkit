@@ -199,6 +199,13 @@ jobs:
       - name: Run tests (if test scripts exist)
         run: pnpm -r --if-present run test
 
+      # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
+      # machine's budget is 3 s; this runner's is its first measurement + 20% (AI-first localization PD-13).
+      - name: Benchmark gco-i18n check (216 x 1,000)
+        env:
+          GCO_I18N_BENCH_BUDGET_MS: 3000
+        run: pnpm -C tools/i18n bench
+
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
