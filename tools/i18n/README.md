@@ -223,12 +223,13 @@ language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same 
 until the language is retranslated on `max-intelligence` or omitted.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
-your credentials, titled "`<tag>` fails language qualification" and labelled `language-qualification`, with the
-product's evidence; an open issue for the language gets a comment instead. Either way the issue is then added to
-the GCO Portfolio project by `@galanov-and-co/issues`' `add`. `--issues-dry-run` prints the request.
+your credentials, titled "`<tag>` fails language qualification" and labelled `language-qualification` and
+`needs-triage`, as a capture is, with the product's evidence; an open issue for the language gets a comment instead,
+and no label. Either way the issue is then added to the GCO Portfolio project by `@galanov-and-co/issues`' `add`,
+at `Status=Inbox` when it has none. `--issues-dry-run` prints the request.
 
-The label is declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `pnpm exec issues schema apply
---apply`. GitHub would create a missing label on the POST, so while gco-devkit lacks it the run opens no issue,
+Both labels are declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `pnpm exec issues schema apply
+--apply`. GitHub would create a missing label on the POST, so while gco-devkit lacks either the run opens no issue,
 says so and exits 1.
 
 ### Experimental quality checks
@@ -248,7 +249,8 @@ The first review of each Tier 1–3 batch also returns error spans per item: `se
 dropped and counted as malformed; so is an item whose answer has no span list, and its words stay out of the
 score. The lock keeps, per language and translator cell, the points (minor 1, major 5,
 critical 10), the English words reviewed and the span counts; the summary prints the score, points per 100 words
-over every cell behind a current translation. With plants on, a `major` or `critical` span on a plant catches it.
+over every cell behind a current translation, or "no scored words" when no answer carried a span list. With plants
+on, a `major` or `critical` span on a plant catches it.
 
 #### Plants
 
