@@ -11,7 +11,7 @@ import type { Ledger } from '../../../src/translate/budget.js';
 import { insertPlants, plantOffset, plantRun } from '../../../src/translate/quality/plants.js';
 import type { Unit } from '../../../src/translate/plan.js';
 import { read, readJson, writeJson } from '../../helpers.js';
-import { killDuring } from '../killer.js';
+import { killDuringPlants } from '../killer.js';
 import { KEEP, RETRY } from '../prompts.js';
 import { both, lockOf, plantKeysOf, plantOptions, POOL, runOn, synced } from './setup.js';
 
@@ -181,7 +181,7 @@ describe('plants: spend', () => {
 
   it('a plant-carrying translate call killed after its reserve leaves its estimate on disk, the plants priced in', async () => {
     const root = synced();
-    const out = await killDuring(root, 5, { goAhead: 'g', maxCalls: 100, maxOutputTokens: 1_000_000 }, true);
+    const out = await killDuringPlants(root, 5, { goAhead: 'g', maxCalls: 100, maxOutputTokens: 1_000_000 });
     const items = JSON.parse(/^items (.*)$/m.exec(out)?.[1] ?? '[]') as { key: string; english: string }[];
     const real = new Set(englishKeys(root));
     const record = (lockOf(root).ledger['g'] as Ledger).log.at(-1);
