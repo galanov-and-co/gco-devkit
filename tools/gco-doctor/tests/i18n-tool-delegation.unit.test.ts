@@ -66,15 +66,29 @@ describe('i18n rule — the maxTier shape', () => {
     ]);
   });
 
+  const NOT_INSTALLED = [
+    {
+      resource: 'project',
+      file: 'package.json',
+      message:
+        'the .gco.spec.json i18n block has the maxTier shape, which @galanov-and-co/i18n-tool checks, and it is not installed',
+      action: 'Add @galanov-and-co/i18n-tool to the root devDependencies (pnpm add -D -w @galanov-and-co/i18n-tool)',
+    },
+  ];
+
   it('names the package when the product has not installed the tool, and runs none of the locales checks', async () => {
-    expect(await run(newShapeProduct(false))).toEqual([
-      {
-        resource: 'project',
-        file: 'package.json',
-        message:
-          'the .gco.spec.json i18n block has the maxTier shape, which @galanov-and-co/i18n-tool checks, and it is not installed',
-        action: 'Add @galanov-and-co/i18n-tool to the root devDependencies (pnpm add -D -w @galanov-and-co/i18n-tool)',
-      },
-    ]);
+    expect(await run(newShapeProduct(false))).toEqual(NOT_INSTALLED);
+  });
+
+  it('does not take a tool installed above the project root for the product\'s own', async () => {
+    const root = newShapeProduct(false);
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-i18n-outer-'));
+    roots.push(outer);
+    fs.mkdirSync(path.join(outer, 'node_modules/@galanov-and-co'), { recursive: true });
+    fs.symlinkSync(TOOL, path.join(outer, 'node_modules/@galanov-and-co/i18n-tool'));
+    const inner = path.join(outer, 'product');
+    fs.renameSync(root, inner);
+    expect(fs.existsSync(path.join(outer, 'node_modules/@galanov-and-co/i18n-tool/package.json'))).toBe(true);
+    expect(await run(inner)).toEqual(NOT_INSTALLED);
   });
 });

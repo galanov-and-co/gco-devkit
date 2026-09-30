@@ -27,15 +27,13 @@ interface ToolProblem {
 }
 
 /**
- * The tool's package.json in the nearest `node_modules` at or above the project root, as Node would find it, but
- * without `NODE_PATH`: `pnpm exec` sets it to the store's hoisted directory, where a workspace sibling can answer.
+ * The tool's package.json in the project root's own `node_modules`, where a root devDependency is installed. Nothing
+ * above the root counts (a parent checkout's or a stray `~/node_modules`), and neither does `NODE_PATH`, which
+ * `pnpm exec` points at the store's hoisted directory, where a workspace sibling can answer.
  */
 function findTool(projectRoot: string): string | undefined {
-  for (let dir = path.resolve(projectRoot); ; dir = path.dirname(dir)) {
-    const candidate = path.join(dir, 'node_modules', PACKAGE, 'package.json');
-    if (existsSync(candidate)) return candidate;
-    if (path.dirname(dir) === dir) return undefined;
-  }
+  const candidate = path.join(path.resolve(projectRoot), 'node_modules', PACKAGE, 'package.json');
+  return existsSync(candidate) ? candidate : undefined;
 }
 
 export function toolPreflight(projectRoot: string): RuleResult[] {
