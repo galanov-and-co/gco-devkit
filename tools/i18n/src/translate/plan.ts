@@ -30,7 +30,7 @@ export interface LanguagePlan {
   readonly mode: Mode;
   /** The language a transliterated one is derived from. */
   readonly from?: string;
-  /** Model units to translate (mode `model`). */
+  /** Units to write: by a model, by the pseudo transform, or by transliteration, per the mode. */
   readonly needed: readonly Unit[];
   /** `translate: false` keys whose copy of the English is missing or out of date. */
   readonly copies: readonly string[];
@@ -52,11 +52,14 @@ export function modeOf(tag: string, languages: readonly string[]): { mode: Mode;
   return { mode: 'model' };
 }
 
-/** Why `key` needs a model translation; undefined when its value is current. */
-function stale(value: TranslationCatalog[string] | undefined, entry: Entry | undefined, hash: string): boolean {
+/** The entry kind a language's written values carry, by its mode. */
+const KIND: Readonly<Record<Mode, Entry['kind']>> = { model: 'model', pseudo: 'pseudo', transliterated: 'transliterated' };
+
+/** Whether `key`'s value must be written again: missing, empty, unrecorded, its English changed, or not yet of the mode's kind. */
+function stale(value: TranslationCatalog[string] | undefined, entry: Entry | undefined, context: { hash: string; mode: Mode }): boolean {
   if (value === undefined || messageOf(value).trim() === '' || entry === undefined) return true;
-  if (entry.source !== hash) return true;
-  return entry.kind !== 'model' || entry.review === undefined;
+  if (entry.source !== context.hash || entry.kind !== KIND[context.mode]) return true;
+  return context.mode === 'model' && entry.review === undefined;
 }
 
 function languagePlan(tag: string, catalog: TranslationCatalog, ready: Ready): LanguagePlan {
@@ -73,14 +76,13 @@ function languagePlan(tag: string, catalog: TranslationCatalog, ready: Ready): L
       if (value === undefined || messageOf(value) !== english.message || entry?.kind !== 'copy' || entry.source !== hash) copies.push(key);
       continue;
     }
-    if (mode !== 'model') continue;
     if (isManual(value)) {
       const text = messageOf(value as TranslationCatalog[string]);
       if (entry !== undefined && entry.source !== hash) needed.push({ key, english, reference: text });
       else if (entry?.kind !== 'manual') manual.push(key);
       continue;
     }
-    if (stale(value, entry, hash)) needed.push({ key, english });
+    if (stale(value, entry, { hash, mode })) needed.push({ key, english });
   }
   const orphans = Object.keys(catalog).filter((key) => !Object.hasOwn(ready.en, key));
   return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans };

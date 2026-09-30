@@ -25,8 +25,8 @@ describe('plan', () => {
     expect(summary(planOf(root))).toEqual({
       fr: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
       ru: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
-      'en-XA': { mode: 'pseudo', needed: [], copies: ['brand.name'], manual: [], orphans: [] },
-      'ar-XB': { mode: 'pseudo', needed: [], copies: ['brand.name'], manual: [], orphans: [] },
+      'en-XA': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
+      'ar-XB': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
     });
   });
 

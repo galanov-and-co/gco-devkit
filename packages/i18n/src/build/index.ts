@@ -20,3 +20,5 @@ export { shapeOf } from './shape.js';
 export type { ArgumentKind, MessageShape } from './shape.js';
 export type { CompiledMessage } from '../shared/format.js';
 export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';
+export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
+export type { PseudoOptions, PseudoTag } from './pseudo.js';

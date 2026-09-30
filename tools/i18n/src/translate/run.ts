@@ -18,8 +18,9 @@ import { briefFor, itemOf, translatePrompt } from './brief.js';
 import type { BriefContext } from './brief.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem, Verdict } from './client.js';
 import { plan } from './plan.js';
-import type { LanguagePlan, Unit } from './plan.js';
+import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
+import { transform } from './transform.js';
 import { validate } from './validate.js';
 import { dropOrphans, settle, unsettled } from './settle.js';
 import { ordered, recover, writeLanguage } from './write.js';
@@ -58,6 +59,8 @@ export interface RunResult {
   readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
 }
+
+const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
 
 const RANK: Readonly<Record<Verdict['value'], number>> = { cannot: 0, usable: 1, native: 2 };
 
@@ -198,6 +201,10 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.product.catalogs.get(tag) as TranslationCatalog) };
   const result = { translated: 0, disputed: [] as Outcome[], failed: [] as Outcome[], manual: [] as Outcome[], verdict: undefined as Verdict | undefined };
   dropOrphans(session.lock, language, catalog);
+  if (language.mode !== 'model' && language.needed.length > 0) {
+    result.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    write(session, tag, catalog);
+  }
   const units = language.mode === 'model' ? language.needed : [];
   for (const batch of batches(units, { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET })) {
     const done = await runBatch(session, tag, { ...batch, catalog });
@@ -214,7 +221,7 @@ async function runLanguage(session: Session, language: LanguagePlan): Promise<La
     result.manual.push(...settle({ en: session.en, lock: session.lock, validate: validateManual }, language, catalog));
     write(session, tag, catalog);
   }
-  if (units.length === 0 && !unsettled(language)) return undefined;
+  if (language.needed.length === 0 && !unsettled(language)) return undefined;
   const { verdict, ...rest } = result;
   return verdict === undefined ? rest : { ...rest, verdict };
 }
@@ -240,7 +247,9 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     written: new Set(),
   };
   const languages: Record<string, LanguageResult> = {};
-  for (const language of plan(product, ready, options.only === undefined ? {} : { only: options.only })) {
+  // Model languages first, then those derived from them, then the pseudo-locales.
+  const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
+  for (const language of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
     const result = await runLanguage(session, language);
     if (result !== undefined) languages[language.tag] = result;
   }
