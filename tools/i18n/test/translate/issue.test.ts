@@ -155,9 +155,20 @@ describe('exclusion issue', () => {
     expect(schema.issueTypes.find((type) => type.name === TYPE)?.writtenBy).toEqual(['capture', 'github']);
   });
 
-  it('a project add that fails rejects, naming it; the issue was sent', async () => {
-    const github = { ...replay([[]]), board: () => Promise.reject(new Error('issues add --issue galanov-and-co/gco-devkit#9999 exited 2')) };
-    await expect(fileExclusion(github, EVIDENCE, { dryRun: false })).rejects.toThrow('exited 2');
+  it('a project add that fails rejects naming the issue it opened, its URL and how to add it, then the add\'s own error', async () => {
+    const failed = new Error('issues add --issue galanov-and-co/gco-devkit#9999 exited 2:\nNothing was written');
+    const created = { ...replay([[]]), board: () => Promise.reject(failed) };
+    await expect(fileExclusion(created, EVIDENCE, { dryRun: false })).rejects.toThrow(
+      'galanov-and-co/gco-devkit#9999 (https://github.com/galanov-and-co/gco-devkit/issues/9999) was opened, but it is not on the GCO Portfolio project: ' +
+        'add it with `pnpm exec issues add --issue galanov-and-co/gco-devkit#9999`, or run translate again, which comments on it and adds it.\n' +
+        'issues add --issue galanov-and-co/gco-devkit#9999 exited 2:\nNothing was written',
+    );
+    expect(created.posts).toHaveLength(1);
+    const existing = (withExisting()[1] as { number: number }).number;
+    const commented = { ...replay([withExisting()]), board: () => Promise.reject(failed) };
+    await expect(fileExclusion(commented, EVIDENCE, { dryRun: false })).rejects.toThrow(
+      `galanov-and-co/gco-devkit#${String(existing)} (https://github.com/galanov-and-co/gco-devkit/issues/${String(existing)}) got the evidence as a comment, but it is not on the GCO Portfolio project`,
+    );
   });
 
   it('the body carries the product, the reason, each signal with its cell and the failing keys', () => {

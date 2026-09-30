@@ -142,6 +142,7 @@ const ISSUE_REF = ISSUE_REPO.replace(/^repos\//, '');
  * the request unsent.
  *
  * @throws Error naming the schema route when the repository lacks either label; nothing was sent.
+ * @throws Error naming the issue, its URL and how to add it when the project add fails; the issue or comment was sent.
  */
 export async function fileExclusion(github: GitHub, evidence: Evidence, options: { readonly dryRun: boolean }): Promise<IssueAction> {
   const { label, triage, type } = await vocabulary();
@@ -166,7 +167,16 @@ export async function fileExclusion(github: GitHub, evidence: Evidence, options:
   const issue = number ?? answer.number;
   if (issue === undefined) throw new Error(`${planned.path}: GitHub returned no issue number, so the issue is not on the project`);
   const boarded = `${ISSUE_REF}#${String(issue)}`;
-  await github.board(boarded);
+  try {
+    await github.board(boarded);
+  } catch (error) {
+    const what = planned.action === 'create' ? 'was opened' : 'got the evidence as a comment';
+    throw new Error(
+      `${boarded} (https://github.com/${ISSUE_REF}/issues/${String(issue)}) ${what}, but it is not on the GCO Portfolio project: ` +
+        `add it with \`pnpm exec issues add --issue ${boarded}\`, or run translate again, which comments on it and adds it.\n` +
+        (error as Error).message,
+    );
+  }
   return { ...sent, boarded };
 }
 
