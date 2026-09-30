@@ -1,0 +1,80 @@
+/**
+ * The `i18n` rule on the two shapes of `.gco.spec.json`'s `i18n` block: the locales shape keeps gco-doctor 3.0.0's
+ * checks, byte for byte; the maxTier shape is the i18n tool's preflight, run from the product's own install.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readManifest } from '../src/manifest.js';
+import { i18nRule } from '../src/rules/i18n.js';
+
+const FIXTURES = path.join(import.meta.dirname, 'fixtures');
+const TOOL = path.dirname(createRequire(import.meta.url).resolve('@galanov-and-co/i18n-tool/package.json'));
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+const run = async (root: string) => i18nRule.run(root, await readManifest(root));
+
+/** A synced copy of the tool's web-only fixture, with the tool installed in it or not. */
+function newShapeProduct(installed: boolean): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-i18n-'));
+  roots.push(root);
+  fs.cpSync(path.join(TOOL, 'test/fixtures/products/web-only'), root, { recursive: true });
+  const spec = JSON.parse(fs.readFileSync(path.join(root, '.gco.spec.json'), 'utf-8')) as Record<string, unknown>;
+  fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify({ ...spec, org: 'galanov-and-co', domain: 'demo.dev' }));
+  fs.writeFileSync(path.join(root, 'package.json'), '{ "name": "web-only", "private": true }\n');
+  const sync = spawnSync(process.execPath, [path.join(TOOL, 'dist/cli.js'), 'sync', '--root', root], { encoding: 'utf-8' });
+  expect(sync.status, sync.stderr).toBe(0);
+  if (installed) {
+    fs.mkdirSync(path.join(root, 'node_modules/@galanov-and-co'), { recursive: true });
+    fs.symlinkSync(TOOL, path.join(root, 'node_modules/@galanov-and-co/i18n-tool'));
+  }
+  return root;
+}
+
+describe('i18n rule — the locales shape', () => {
+  it('reports what gco-doctor 3.0.0 reports', async () => {
+    // Recorded from the rule at gco-doctor-v3.0.0 (tools/gco-doctor/src/rules/i18n.ts blob 021809e1).
+    const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'i18n-old-shape.expected.json'), 'utf-8')) as unknown;
+    expect(await run(path.join(FIXTURES, 'i18n-old-shape'))).toEqual(expected);
+  });
+});
+
+describe('i18n rule — the maxTier shape', () => {
+  it('passes a product whose tool preflight passes', async () => {
+    expect(await run(newShapeProduct(true))).toEqual([]);
+  });
+
+  it("reports the tool's preflight problems, each with its file and fix", async () => {
+    const root = newShapeProduct(true);
+    fs.writeFileSync(path.join(root, 'i18n/brief.md'), '');
+    fs.appendFileSync(path.join(root, 'frontend/src/i18n/locales.ts'), '// edited\n');
+    expect(await run(root)).toEqual([
+      {
+        resource: 'project',
+        file: 'frontend/src/i18n/locales.ts',
+        message: 'edited by hand; sync owns this file.',
+        action: 'restore it (git checkout -- frontend/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync.',
+      },
+      { resource: 'project', file: 'i18n/brief.md', message: 'empty.', action: 'write the product brief.' },
+    ]);
+  });
+
+  it('names the package when the product has not installed the tool, and runs none of the locales checks', async () => {
+    expect(await run(newShapeProduct(false))).toEqual([
+      {
+        resource: 'project',
+        file: 'package.json',
+        message:
+          'the .gco.spec.json i18n block has the maxTier shape, which @galanov-and-co/i18n-tool checks, and it is not installed',
+        action: 'Add @galanov-and-co/i18n-tool to the root devDependencies (pnpm add -D -w @galanov-and-co/i18n-tool)',
+      },
+    ]);
+  });
+});
