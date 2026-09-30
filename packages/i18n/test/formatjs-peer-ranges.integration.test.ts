@@ -8,7 +8,9 @@
  * - intl-datetimeformat 7.5.2, measured against this package's suites. They pass apart from `haw`'s and `ps`'s
  *   date data, which the README records. 7.0.0–7.0.4 do not export `./add-golden-tz.js`, which
  *   `readTimeZoneData` imports.
- * - The other six are nightale's catalog pins.
+ * - The other six are nightale's catalog pins. Each major's first release fails the suites.
+ *
+ * A range also refuses the next major, which no version here was measured on.
  */
 
 import { readFileSync } from 'node:fs';
@@ -53,6 +55,12 @@ describe('FormatJS peer ranges', () => {
     const tested = manifest.devDependencies[name] ?? '';
     expect(semver.valid(tested), `${name} is pinned exactly in devDependencies`).toBe(tested);
     expect(semver.satisfies(tested, range), `${range} admits ${tested}`).toBe(true);
+  });
+
+  it.each(formatjsPeers)('%s (%s) refuses the next major', (name, range) => {
+    const lowest = LOWEST_SUPPORTED[name] ?? '';
+    const next = `${String(semver.major(lowest) + 1)}.0.0`;
+    expect(semver.satisfies(next, range), `${range} refuses ${next}`).toBe(false);
   });
 
   it.each(formatjsPeers)('%s stays optional', (name) => {
