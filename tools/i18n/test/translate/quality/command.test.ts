@@ -8,14 +8,15 @@ import { describe, expect, it } from 'vitest';
 import { translateCommand, TRANSLATE_USAGE } from '../../../src/cli/translate.js';
 import type { TranslateDeps } from '../../../src/cli/translate.js';
 import { fakeClient } from '../../../src/translate/client.js';
+import type { FakeScript } from '../../../src/translate/client.js';
 import { DEFAULT_POOL } from '../../../src/translate/quality/plants.js';
 import { fakeLid, KEEP } from '../prompts.js';
 import { POOL, seeded, synced } from './setup.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.q', '--max-calls', '40', '--max-output-tokens', '100000'];
 
-function deps() {
-  const client = fakeClient({ keep: KEEP });
+function deps(script: FakeScript = {}) {
+  const client = fakeClient({ keep: KEEP, ...script });
   const out: string[] = [];
   const err: string[] = [];
   const injected: TranslateDeps = {
@@ -72,6 +73,12 @@ describe('gco-i18n translate --experimental-quality-checks', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('a language with no scored words prints no score, not an error-free one', async () => {
+    const { injected, out } = deps({ review: (item) => ({ key: item.key, result: 'pass' }) });
+    await translateCommand([...FLAGS, '--only', 'uz', '--experimental-quality-checks', 'error-reports', '--root', synced()], injected);
+    expect(out.join('')).toContain('\n  error reports (experimental): no scored words (0 points); 5 malformed spans or span lists dropped\n');
   });
 
   it('reads the pool two levels above its module, which in the package is dist/quality/plants.json, where the build copies drill/plants.json', () => {

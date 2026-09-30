@@ -127,8 +127,8 @@ describe('error reports: in a run', () => {
   it('a reviewer that returns no span list is counted malformed on every item and adds no words: no error-free score', async () => {
     const review = (reviewed: ReviewItem) => ({ key: reviewed.key, result: 'pass' as const });
     const { root, result } = await runOn(synced(), { review }, { quality: both(), only: ['uz'] });
-    expect(result.languages['uz']?.errorReports).toMatchObject({ malformed: 5, score: { points: 0, words: 0 } });
-    expect(errorScore(lockOf(root), 'uz')).toMatchObject({ points: 0, words: 0 });
+    expect(result.languages['uz']?.errorReports).toMatchObject({ malformed: 5, score: { points: 0, words: 0, score: null } });
+    expect(errorScore(lockOf(root), 'uz')).toMatchObject({ points: 0, words: 0, score: null });
   });
 
   it('the worst score and a zero catch rate feed nothing: check passes and the signals and verdicts are the check-free run\'s', async () => {

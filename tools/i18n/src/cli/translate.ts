@@ -195,7 +195,12 @@ function errorReportLines(language: LanguageResult): string[] {
   const reports = language.errorReports;
   if (reports === undefined) return [];
   const { score, malformed } = reports;
-  const scored = score === undefined ? 'no score yet' : `score ${score.score.toFixed(1)} per 100 words (${score.points} points over ${score.words} words)`;
+  const scored =
+    score === undefined
+      ? 'no score yet'
+      : score.score === null
+        ? `no scored words (${score.points} points)`
+        : `score ${score.score.toFixed(1)} per 100 words (${score.points} points over ${score.words} words)`;
   return [`  error reports (experimental): ${scored}${malformed > 0 ? `; ${malformed} malformed spans or span lists dropped` : ''}`];
 }
 

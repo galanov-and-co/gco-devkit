@@ -131,14 +131,14 @@ export function recordSpans(lock: Lock, tag: string, input: { cell: ModelCell; i
   lock.languages[tag] = { ...record, [FIELD]: addToCell(totalsOf(lock, tag), input.cell, add) };
 }
 
-/** A score: points per 100 English words. */
+/** A score: points per 100 English words; null over no scored words, which is no reading, not an error-free one. */
 export interface Score {
   readonly points: number;
   readonly words: number;
-  readonly score: number;
+  readonly score: number | null;
 }
 
-const scoreOf = (points: number, words: number): Score => ({ points, words, score: words === 0 ? 0 : (points * 100) / words });
+const scoreOf = (points: number, words: number): Score => ({ points, words, score: words === 0 ? null : (points * 100) / words });
 
 /**
  * `tag`'s score over the entries that count (`countingCells`), with each counting cell's own, since an adopted check
