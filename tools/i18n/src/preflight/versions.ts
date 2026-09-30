@@ -1,7 +1,8 @@
 /**
- * The Versions row: the running tool and the `@galanov-and-co/i18n` it compiles with must be the versions the
- * product installed, so its catalogs are compiled for the runtime it ships. The installed version (the pnpm lockfile's
- * resolution) stands for the product's pin; a product with nothing installed yet has nothing to compare.
+ * The Versions row: the running tool must be the one the product installed, and each installed
+ * `@galanov-and-co/i18n` must read the catalogs the tool compiles: the same major, and no older a minor (the same minor
+ * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
+ * installed yet has nothing to compare.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,6 +33,15 @@ export const RUNTIME = {
   version: packageVersion(require.resolve('@galanov-and-co/i18n/build'), '@galanov-and-co/i18n'),
 };
 
+/** Whether a runtime at `installed` reads what one at `compiled` wrote: semver-compatible, and not older. */
+export function readsCatalogsOf(installed: string, compiled: string): boolean {
+  const [major, minor] = installed.split('.').map(Number);
+  const [cMajor, cMinor] = compiled.split('.').map(Number);
+  if (major === undefined || minor === undefined || cMajor === undefined || cMinor === undefined) return false;
+  if (major !== cMajor) return false;
+  return major === 0 ? minor === cMinor : minor >= cMinor;
+}
+
 export function versionProblems(product: Product): Problem[] {
   const problems: Problem[] = [];
   const installed = (dir: string, name: string): string | undefined =>
@@ -47,12 +57,12 @@ export function versionProblems(product: Product): Problem[] {
   }
   for (const dir of ['.', ...product.components.map((c) => c.path)]) {
     const runtime = installed(dir, RUNTIME.name);
-    if (runtime !== undefined && runtime !== RUNTIME.version) {
+    if (runtime !== undefined && !readsCatalogsOf(runtime, RUNTIME.version)) {
       problems.push({
         file: path.posix.join(dir, 'package.json'),
         key: RUNTIME.name,
         problem: `installed ${runtime}; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}.`,
-        fix: `pin ${RUNTIME.name} to ${RUNTIME.version} there, or install the gco-i18n release built on ${runtime}.`,
+        fix: `install ${RUNTIME.name} ^${RUNTIME.version} there, or the gco-i18n release built on ${runtime}.`,
       });
     }
   }

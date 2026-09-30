@@ -34,7 +34,7 @@
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
     "test": "vitest run --config vitest.unit.config.ts",
-    "bench": "node bench/check.bench.ts",
+    "bench": "tsx bench/check.bench.ts",
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
@@ -43,12 +43,13 @@
     "@formatjs/intl-numberformat": "^9.4.3",
     "@formatjs/intl-pluralrules": "^6.3.15",
     "@formatjs/intl-relativetimeformat": "^12.3.15",
-    "@galanov-and-co/i18n": "workspace:*"
+    "@galanov-and-co/i18n": "workspace:^"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
+    "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0"
   }
