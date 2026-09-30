@@ -126,6 +126,10 @@ describe('preflight', () => {
     expect(lines(runPreflight(product(['ps'], { '.': '7.7.9' }), 'sync'))).toEqual([
       refusal('package.json', '7.7.9', `${loads('web and api load', 'date', DATE)}; ${apps('ps', PS)}`),
     ]);
+    // Split: the web page adds haw and the app adds ps on the shared root; the Worker's own current install passes.
+    expect(lines(runPreflight(product(['ps'], { '.': '7.5.2', 'workers/api': writer(DATE) }, { web: ['haw'] }), 'sync'))).toEqual([
+      refusal('package.json', '7.5.2', `${loads('web loads', 'date', DATE)}; ${apps('ps', PS)}`),
+    ]);
     // Every directory between the app and the root is searched, as Node and Metro resolve: here `apps/`.
     expect(lines(runPreflight(product(['haw', 'ps'], { apps: '7.5.2' }, { appPath: 'apps/mobile' }), 'sync'))).toEqual([
       refusal('apps/package.json', '7.5.2', apps('haw and ps', `${HAW}; ${PS}`)),
