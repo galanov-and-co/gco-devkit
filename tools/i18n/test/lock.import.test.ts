@@ -115,8 +115,8 @@ describe('lock import (step 9)', () => {
     Object.assign(broken.files, src.files);
     writeLock(path.join(target, LOCK), broken);
     const refused = runPreflight(target).filter((p) => p.problem.startsWith('edited by hand')).map((p) => p.file);
-    expect(refused.length).toBeGreaterThan(0);
-    expect(differing).toEqual(expect.arrayContaining(refused));
+    // Every copied hash that differs is refused, and nothing else.
+    expect(refused.sort()).toEqual(differing);
   });
 
   it('refuses a missing --from, then a missing --into, naming the path; no file is created', () => {

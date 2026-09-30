@@ -22,6 +22,19 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(runPreflight(root)).toEqual([]);
   });
 
+  it('refuses a hand-edited i18n/resolved-sets.json, which sync owns though it sits beside the catalogs', () => {
+    const root = translatedFixture('web-only');
+    const file = 'i18n/resolved-sets.json';
+    const original = read(root, file);
+    write(root, file, original.replace('"ru"', '"de"'));
+    expect(read(root, file)).not.toBe(original);
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      `${file}: edited by hand; sync owns this file. | restore it (git checkout -- ${file}), make the change in .gco.spec.json, then run sync.`,
+    ]);
+    write(root, file, original);
+    expect(runPreflight(root)).toEqual([]);
+  });
+
   it('refuses a catalog value edited without "manual", naming the file and key', () => {
     const root = translatedFixture('web-only');
     const catalog = readJson<Catalog>(root, 'i18n/fr.json');

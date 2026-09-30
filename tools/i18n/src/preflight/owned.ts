@@ -10,6 +10,7 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import type { Lock } from '../lock/format.js';
 import { catalogHash, isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
 import type { Problem } from '../problem.js';
+import { SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
 
 const CATALOG = /^i18n\/([^/]+)\.json$/;
@@ -28,7 +29,8 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
   const problems: Problem[] = [];
   for (const file of Object.keys(lock.files).sort()) {
     const recorded = lock.files[file];
-    const tag = CATALOG.exec(file)?.[1];
+    // resolved-sets.json sits beside the catalogs, but sync writes it.
+    const tag = file === SETS_FILE ? undefined : CATALOG.exec(file)?.[1];
     if (tag !== undefined && product.catalogs.has(tag)) {
       const catalog = product.catalogs.get(tag);
       // An unreadable catalog is the Catalogs row's.
