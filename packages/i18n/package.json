@@ -70,11 +70,11 @@
   },
   "peerDependencies": {
     "@formatjs/intl-datetimeformat": "^7.5.2",
-    "@formatjs/intl-getcanonicallocales": "^3.2.12",
+    "@formatjs/intl-getcanonicallocales": "^3.0.0",
     "@formatjs/intl-listformat": "^8.3.13",
-    "@formatjs/intl-locale": "^5.3.11",
+    "@formatjs/intl-locale": "^5.0.0",
     "@formatjs/intl-numberformat": "^9.3.14",
-    "@formatjs/intl-pluralrules": "^6.3.13",
+    "@formatjs/intl-pluralrules": "^6.0.0",
     "@formatjs/intl-relativetimeformat": "^12.3.13",
     "@types/react": "^19.0.0",
     "react": "^19.0.0"

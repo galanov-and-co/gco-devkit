@@ -58,11 +58,12 @@ A web page that formats only what its browser already has, with no generated mod
 
 **FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
-package's devDependencies. Each peer range starts at the lowest version measured against this package's suites:
-intl-datetimeformat 7.5.2, intl-numberformat 9.3.14, intl-relativetimeformat 12.3.13, intl-listformat 8.3.13,
-intl-pluralrules 6.3.13, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12. The first release of each major
-fails them: some languages' number and relative-time data do not load, and intl-datetimeformat 7.0.0–7.0.4 do not
-export the time-zone data (`add-golden-tz.js`) this package reads.
+package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
+intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
+and 12.0.0 some languages' list, number or relative-time data do not load; and intl-datetimeformat `^7.5.2`,
+because 7.0.0–7.0.4 do not export the time-zone data (`add-golden-tz.js`) this package reads. intl-getcanonicallocales,
+intl-locale and intl-pluralrules, which only `./react-native` uses, pass at their first releases and keep `^3.0.0`,
+`^5.0.0` and `^6.0.0`.
 
 **Use intl-datetimeformat 7.8.0 or later.** Measured at 7.5.2:
 
