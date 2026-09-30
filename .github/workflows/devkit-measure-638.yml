@@ -1,0 +1,120 @@
+name: Measure 638 (temporary)
+
+# THROWAWAY measurement for gco-devkit#638. It replicates the `Build & Test`
+# job's steps up to and including the test step, and varies only how the test
+# step is fanned out. Removed before the pull request leaves draft.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: measure ${{ matrix.variant }} r${{ matrix.run }}
+    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+        variant: [base, ws1, ws2]
+    steps:
+      - name: Refuse a hosted runner
+        run: |
+          echo "runner.environment=${{ runner.environment }} runner.name=${{ runner.name }}"
+          [ "${{ runner.environment }}" = "self-hosted" ] || { echo "::error::hosted runner; this measurement is for the fleet class only"; exit 1; }
+
+      - name: Probe the CPUs a job sees
+        run: |
+          echo "nproc=$(nproc)"
+          echo "getconf=$(getconf _NPROCESSORS_ONLN)"
+          echo "/proc/self/cgroup: $(cat /proc/self/cgroup)"
+          for f in cpu.max cpu.weight cpuset.cpus.effective; do
+            printf '%s: ' "$f"; cat "/sys/fs/cgroup/$f" 2>/dev/null || echo "(absent)"
+          done
+          echo "--- /proc/pressure/cpu"; cat /proc/pressure/cpu 2>/dev/null || true
+          echo "--- /sys/fs/cgroup/cpu.stat"; cat /sys/fs/cgroup/cpu.stat 2>/dev/null || true
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.5.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Probe availableParallelism under Node 26.5
+        run: |
+          node -e 'const os=require("os");console.log("node",process.version,"uv",process.versions.uv,"availableParallelism",os.availableParallelism(),"cpus",os.cpus().length)'
+
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          [ -n "$TOKEN" ] || TOKEN="$FALLBACK_TOKEN"
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pre-warm ffmpeg-static binary cache
+        run: |
+          js=$(find node_modules/.pnpm -maxdepth 4 -path '*/ffmpeg-static/install.js' 2>/dev/null | head -1)
+          [ -n "$js" ] || exit 0
+          for i in 1 2 3 4 5; do node "$js" && exit 0; sleep 5; done
+
+      - name: Build packages (if build scripts exist)
+        run: pnpm -r --if-present run build
+
+      - name: Run tests (${{ matrix.variant }})
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          case "$VARIANT" in
+            base) set -- ;;
+            ws1) set -- --workspace-concurrency=1 ;;
+            ws2) set -- --workspace-concurrency=2 ;;
+          esac
+          samples="$RUNNER_TEMP/samples.txt"
+          ( while :; do
+              n=$(ps -eo comm= | grep -c '^node$')
+              t=$(ps -eLo comm= | grep -c '^node$')
+              l=$(cut -d' ' -f1 /proc/loadavg)
+              p=$(sed -n 's/^some avg10=\([0-9.]*\).*/\1/p' /proc/pressure/cpu 2>/dev/null)
+              echo "$n $t $l $p" >> "$samples"
+              sleep 1
+            done ) &
+          sampler=$!
+          start=$(date +%s)
+          set +e
+          pnpm -r "$@" --if-present run test
+          rc=$?
+          set -e
+          end=$(date +%s)
+          kill "$sampler" 2>/dev/null || true
+          echo "MEASURE variant=$VARIANT rc=$rc wall_s=$((end - start))"
+          sort -n -k1 "$samples" | tail -1 | awk '{print "MEASURE peak_node_procs=" $1}'
+          sort -n -k2 "$samples" | tail -1 | awk '{print "MEASURE peak_node_threads=" $2}'
+          sort -n -k3 "$samples" | tail -1 | awk '{print "MEASURE peak_load1=" $3}'
+          awk 'NF>=4{print $4}' "$samples" | sort -n | awk '{a[NR]=$1} END{if(NR) print "MEASURE cpu_some_avg10 median=" a[int((NR+1)/2)] " p90=" a[int(NR*0.9)>0?int(NR*0.9):1] " max=" a[NR]}'
+          echo "--- /sys/fs/cgroup/cpu.stat after"; cat /sys/fs/cgroup/cpu.stat 2>/dev/null || true
+          exit "$rc"
