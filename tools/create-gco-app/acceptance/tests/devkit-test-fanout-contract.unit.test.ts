@@ -5,10 +5,15 @@
  * WHAT IS GUARDED. Uncapped, `pnpm -r run test` runs four packages at once on a
  * fleet slot that reports four CPUs, each vitest starts three workers, and cases
  * that take a fraction of a second alone ran past their timeouts on pull requests
- * that did not touch them. T1 reads the cap off the real workflow, T2 proves the
- * real parse path sees the flag removed, T3 bans the worker-count levers that would
- * undo the cap or parallelise the serial integration suites, and T4 holds the
- * negative controls, one per shape that once slipped past the guard.
+ * that did not touch them. T1 reads the cap off the real workflow, T1b holds every
+ * other workflow to it, T2 proves the real parse path sees the flag removed, T3 bans
+ * the worker-count levers that would undo the cap or parallelise the serial
+ * integration suites, and T4 holds the negative controls, one per shape that once
+ * slipped past the guard (gco-devkit#656 added the prefix, exec, repeated-flag and
+ * other-workflow shapes).
+ *
+ * T3a flags any line that names `VITEST_MAX_WORKERS` without setting it to 1, so a
+ * line that only reads it is flagged too: a false alarm on the safe side.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process signal
  * handlers and would turn this fast PR gate into an acceptance run.
@@ -30,10 +35,12 @@ import {
   fanOutProblems,
   packageTestScriptOverrides,
   recursiveTestRuns,
+  uncappedProblems,
   workerOverrides,
 } from '../harness/test-fanout.js';
 
 const CI = '.github/workflows/devkit-ci.yml';
+const RELEASE = '.github/workflows/devkit-release.yml';
 
 /** The largest package concurrency `Build & Test` may name (gco-devkit#638). */
 const MAX_WORKSPACE_CONCURRENCY = 1;
@@ -54,6 +61,22 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
       { step: 'ci#Run tests (if test scripts exist)', concurrency: '1', parallel: false },
     ]);
     expect(fanOutProblems(doc, MAX_WORKSPACE_CONCURRENCY)).toEqual([]);
+  });
+
+  it('T1b: no workflow runs an uncapped recursive test command', async () => {
+    const files = await workflowFiles(DEVKIT_ROOT);
+    expect(files).toContain(CI);
+    expect(files).toContain(RELEASE);
+    let runs = 0;
+    const found: string[] = [];
+    for (const file of files) {
+      const doc = parseYamlDocument(await read(file));
+      runs += recursiveTestRuns(doc).length;
+      found.push(...uncappedProblems(doc, MAX_WORKSPACE_CONCURRENCY).map((p) => `${file}: ${p}`));
+    }
+    // Non-vacuity: the scan reached at least devkit-ci.yml's own run.
+    expect(runs).toBeGreaterThan(0);
+    expect(found).toEqual([]);
   });
 
   it('T2: the real file without its flag is caught', async () => {
@@ -183,12 +206,79 @@ describe('T4: negative controls', () => {
     expect(fanOutProblems(doc, 1)).toEqual(['ci#b: names no --workspace-concurrency']);
   });
 
+  it('a repeated --workspace-concurrency is read as pnpm reads it: the last one wins', () => {
+    expect(
+      fanOutProblems(
+        job('pnpm -r --workspace-concurrency=1 --workspace-concurrency=4 run test'),
+        1,
+      ),
+    ).toEqual([
+      'ci#Run tests: --workspace-concurrency must be a positive integer literal <= 1, got 4',
+    ]);
+    expect(
+      fanOutProblems(job('pnpm -r --workspace-concurrency=4 --workspace-concurrency 1 run test'), 1),
+    ).toEqual([]);
+  });
+
+  it.each([
+    'env X=1 pnpm -r test',
+    'env pnpm -r test',
+    'env -u HOME X=1 pnpm -r test',
+    'time pnpm -r test',
+    'time -p pnpm -r test',
+    'timeout 600 pnpm -r test',
+    'timeout -k 5 10m pnpm -r test',
+    'X=1 time env Y=2 pnpm -r test',
+    'if pnpm -r test; then echo ok; fi',
+    'if true; then pnpm -r test; fi',
+    'if false; then :; elif pnpm -r test; then :; fi',
+    'if false; then :; else pnpm -r test; fi',
+    'while pnpm -r test; do break; done',
+    'until false; do pnpm -r test; done',
+    '! pnpm -r test',
+    '{ pnpm -r test; }',
+    '( pnpm -r test )',
+    '(pnpm -r test)',
+  ])('a prefix word does not hide the command: %s', (run) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      'ci#Run tests: names no --workspace-concurrency',
+    ]);
+  });
+
+  it.each([
+    'pnpm -r exec vitest run',
+    'pnpm --recursive exec vitest',
+    'pnpm -r exec node --test',
+    'pnpm -r exec jest',
+    'pnpm -r exec playwright test',
+  ])('a recursive exec of a test runner is judged: %s', (run) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      'ci#Run tests: names no --workspace-concurrency',
+    ]);
+  });
+
+  it('an uncapped recursive test command in another workflow is caught', async () => {
+    const text = await read(RELEASE);
+    const mutated = text.replace('    steps:\n', '    steps:\n      - run: pnpm -r --if-present run test\n');
+    expect(mutated).not.toBe(text);
+    expect(uncappedProblems(parseYamlDocument(text), 1)).toEqual([]);
+    expect(uncappedProblems(parseYamlDocument(mutated), 1)).toHaveLength(1);
+  });
+
+  it('a line that only reads VITEST_MAX_WORKERS is flagged (a safe false alarm)', () => {
+    expect(workerOverrides('x.yml', '[ -z "${VITEST_MAX_WORKERS:-}" ] || exit 1')).toEqual([
+      'x.yml:1',
+    ]);
+  });
+
   it('accepts the capped shapes', () => {
     for (const run of [
       'pnpm -r --workspace-concurrency=1 --if-present run test',
       'pnpm --recursive --workspace-concurrency 1 run test',
       'pnpm -r run --workspace-concurrency=1 test',
       'pnpm -r --workspace-concurrency=1 --filter ./packages/x test -- --reporter=dot',
+      'env X=1 time pnpm -r --workspace-concurrency=1 test',
+      'pnpm -r --workspace-concurrency=1 exec vitest run',
     ]) {
       expect(fanOutProblems(job(run), 1)).toEqual([]);
     }
@@ -197,6 +287,12 @@ describe('T4: negative controls', () => {
     expect(
       recursiveTestRuns(job('pnpm run test && pnpm -r run build && echo pnpm -r run test')),
     ).toEqual([]);
+    // Not a test runner, or not recursive: not judged.
+    expect(recursiveTestRuns(job('pnpm -r exec tsc --noEmit && pnpm exec vitest run'))).toEqual(
+      [],
+    );
+    // An uncapped run is still a problem to uncappedProblems; no run at all is not.
+    expect(uncappedProblems({ jobs: { ci: { steps: [] } } }, 1)).toEqual([]);
   });
 
   it('VITEST_MAX_WORKERS: 1 stays allowed; comments are not settings', () => {

@@ -4,7 +4,7 @@
  * `pnpm -r run test` runs `min(4, availableParallelism())` packages at once, and
  * every vitest among them starts `availableParallelism() - 1` workers. On a fleet
  * slot that reports all four of its host's CPUs, that is twelve workers sharing the
- * one slot, and a case that takes 200 ms alone runs past its timeout. The workflow
+ * one slot, and a case that takes 200 ms alone runs past its timeout. Every workflow
  * therefore names its package concurrency on every recursive test command, and this
  * module reads it back.
  *
@@ -35,7 +35,20 @@ const VALUE_FLAGS = new Set([
 ]);
 
 /** Commands pnpm handles itself; any other first word is a script name. */
-const BUILTINS = new Set(['exec', 'install', 'i', 'add', 'remove', 'update', 'dlx', 'list', 'why']);
+const BUILTINS = new Set(['install', 'i', 'add', 'remove', 'update', 'dlx', 'list', 'why']);
+
+/** Test runners this repo's packages use, as `pnpm -r exec` would start them. */
+const EXEC_RUNNERS = new Set(['vitest', 'jest', 'playwright']);
+
+/** Shell words that may stand before a command without changing what it runs. */
+const PREFIX_WORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{', '(']);
+
+/** Options of `env`, `time` and `timeout` that take the next word as their value. */
+const WRAPPER_VALUE_FLAGS: Record<string, Set<string>> = {
+  env: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']),
+  time: new Set(['-f', '--format', '-o', '--output']),
+  timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+};
 
 export interface FanOutReading {
   /** `<job>#<step name>` of the step whose `run` holds the command. */
@@ -48,30 +61,56 @@ export interface FanOutReading {
 
 /**
  * The simple commands of one shell `run`: line continuations joined, then split on
- * newlines, `&&`, `||`, `|` and `;`. Quoting is not parsed; a separator inside a
- * quoted string splits too, which can only add commands to judge.
+ * newlines, `&&`, `||`, `|` and `;`, with a subshell's parentheses split off the
+ * words they touch. Quoting is not parsed; a separator inside a quoted string
+ * splits too, which can only add commands to judge.
  */
 function commands(run: string): string[][] {
   return run
     .replace(/\\\n/g, ' ')
     .split(/\n|&&|\|\|?|;/)
-    .map((c) => c.trim().split(/\s+/).filter((w) => w !== ''))
+    .map((c) => c.replace(/[()]/g, ' $& ').trim().split(/\s+/).filter((w) => w !== ''))
     .filter((words) => words.length > 0);
 }
 
 /**
- * The reading of one command if it is a recursive pnpm run of a `test*` script,
- * judged only on the options before the script name (pnpm hands later words to the
- * script).
+ * The index of the command word in `words`, past assignments, the shell's compound
+ * keywords, `!`, `{`, `(`, and the `env`, `time` and `timeout` wrappers with their
+ * options (and `timeout`'s duration).
+ */
+function commandStart(words: string[]): number {
+  let i = 0;
+  for (;;) {
+    const word = words[i] ?? '';
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word) || PREFIX_WORDS.has(word)) {
+      i++;
+      continue;
+    }
+    const valueFlags = WRAPPER_VALUE_FLAGS[word];
+    if (valueFlags === undefined) return i;
+    i++;
+    while ((words[i] ?? '').startsWith('-')) {
+      const flag = words[i] ?? '';
+      i += valueFlags.has(flag) ? 2 : 1;
+      if (flag === '--') break;
+    }
+    if (word === 'timeout' && i < words.length) i++;
+  }
+}
+
+/**
+ * The reading of one command if it is a recursive pnpm run of a `test*` script, or
+ * a recursive `pnpm exec` of a test runner, judged only on the options before the
+ * script or program name (pnpm hands later words to it).
  */
 function readPnpmTest(words: string[]): Omit<FanOutReading, 'step'> | undefined {
-  let i = 0;
-  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? '')) i++;
+  let i = commandStart(words);
   if (words[i] !== 'pnpm') return undefined;
   i++;
   const flags: [string, string | undefined][] = [];
   let script: string | undefined;
   let afterRun = false;
+  let afterExec = false;
   for (; i < words.length; i++) {
     const word = words[i] ?? '';
     if (word.startsWith('-')) {
@@ -81,9 +120,20 @@ function readPnpmTest(words: string[]): Omit<FanOutReading, 'step'> | undefined 
       else flags.push([word, undefined]);
       continue;
     }
-    if (!afterRun && (word === 'run' || word === 'run-script')) {
+    if (!afterRun && !afterExec && (word === 'run' || word === 'run-script')) {
       afterRun = true;
       continue;
+    }
+    if (!afterRun && !afterExec && word === 'exec') {
+      afterExec = true;
+      continue;
+    }
+    if (afterExec) {
+      const runsTests =
+        EXEC_RUNNERS.has(word) ||
+        ((word === 'node' || word === 'tsx') && words.slice(i + 1).includes('--test'));
+      script = runsTests ? 'test' : undefined;
+      break;
     }
     if (!afterRun && BUILTINS.has(word)) return undefined;
     script = !afterRun && (word === 't' || word === 'tst') ? 'test' : word;
@@ -92,7 +142,8 @@ function readPnpmTest(words: string[]): Omit<FanOutReading, 'step'> | undefined 
   if (!script?.startsWith('test')) return undefined;
   if (!flags.some(([f]) => f === '-r' || f === '--recursive')) return undefined;
   return {
-    concurrency: flags.find(([f]) => f === '--workspace-concurrency')?.[1],
+    // pnpm takes the last of a repeated option.
+    concurrency: flags.filter(([f]) => f === '--workspace-concurrency').at(-1)?.[1],
     parallel: flags.some(([f]) => f === '--parallel'),
   };
 }
@@ -122,16 +173,23 @@ export function recursiveTestRuns(doc: unknown): FanOutReading[] {
 }
 
 /**
- * One problem per recursive test command that does not cap its package concurrency
- * at a positive integer literal no greater than `max`, or that passes `--parallel`;
- * and one if the workflow has no such command at all (a rewritten command must not
- * pass by disappearing).
+ * `uncappedProblems`, plus one problem if the workflow has no recursive test command
+ * at all: for the workflow that must run one, a rewritten command must not pass by
+ * disappearing.
  */
 export function fanOutProblems(doc: unknown, max: number): string[] {
-  const runs = recursiveTestRuns(doc);
-  if (runs.length === 0) return ['no step runs a recursive pnpm test'];
+  if (recursiveTestRuns(doc).length === 0) return ['no step runs a recursive pnpm test'];
+  return uncappedProblems(doc, max);
+}
+
+/**
+ * One problem per recursive test command in one parsed workflow that does not cap
+ * its package concurrency at a positive integer literal no greater than `max`, or
+ * that passes `--parallel`. A workflow with no such command has none.
+ */
+export function uncappedProblems(doc: unknown, max: number): string[] {
   const problems: string[] = [];
-  for (const { step, concurrency, parallel } of runs) {
+  for (const { step, concurrency, parallel } of recursiveTestRuns(doc)) {
     if (parallel) {
       problems.push(`${step}: --parallel runs every package at once`);
       continue;
@@ -174,7 +232,8 @@ function raisesWorkers(line: string): boolean {
  * The lines of one workflow, action or template file that set a vitest worker
  * count other than the literal 1, as `<file>:<line>`: a `VITEST_MAX_WORKERS` env
  * key, shell assignment, `$GITHUB_ENV` write or bare export, or a `--maxWorkers`
- * passed through to vitest. A YAML or shell comment line is not a setting.
+ * passed through to vitest. A YAML or shell comment line is not a setting. A line
+ * that only reads `VITEST_MAX_WORKERS` is flagged too: a false alarm on the safe side.
  */
 export function workerOverrides(file: string, text: string): string[] {
   return text
