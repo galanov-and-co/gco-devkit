@@ -5,14 +5,21 @@
  * every vitest among them starts `availableParallelism() - 1` workers. On a fleet
  * slot that reports all four of its host's CPUs, that is twelve workers sharing the
  * one slot, and a case that takes 200 ms alone runs past its timeout. Every workflow
- * therefore names its package concurrency on every recursive test command, and this
- * module reads it back.
+ * and composite action therefore names its package concurrency on every recursive
+ * test command, and this module reads it back.
  *
  * A worker count above 1 set by hand is not the lever. Vitest applies
  * `VITEST_MAX_WORKERS` after `fileParallelism: false` has forced `maxWorkers` to 1,
  * so any value above 1 silently parallelises the integration suites that serialise
  * on purpose, and a `--maxWorkers` above 1 undoes the cap from inside each package.
  * A value of 1 stays allowed.
+ *
+ * KNOWN LIMITS. The reader is a word scanner, not a shell parser. It does not see:
+ * a recursive exec that reaches the runner indirectly (`pnpm -r exec pnpm test`,
+ * `pnpm -r exec ./node_modules/.bin/vitest`); a command inside `case … esac`, or
+ * behind `npx pnpm` or `bash -c "…"`; or a `--fileParallelism` passthrough. It
+ * counts `node`/`tsx` as a test runner when `--test` appears anywhere after it,
+ * even as the script's own argument: a false alarm on the safe side.
  *
  * Leaf module: `./reusable-contract.js` only, so the owning unit test never pulls in
  * the harness barrel.
@@ -43,11 +50,20 @@ const EXEC_RUNNERS = new Set(['vitest', 'jest', 'playwright']);
 /** Shell words that may stand before a command without changing what it runs. */
 const PREFIX_WORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{', '(']);
 
-/** Options of `env`, `time` and `timeout` that take the next word as their value. */
+/**
+ * Commands that run the rest of their words as a command, each with the options that
+ * take the next word as their value.
+ */
 const WRAPPER_VALUE_FLAGS: Record<string, Set<string>> = {
   env: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']),
   time: new Set(['-f', '--format', '-o', '--output']),
   timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+  'xvfb-run': new Set(['-e', '-f', '-n', '-p', '-s', '-w']),
+  nice: new Set(['-n', '--adjustment']),
+  nohup: new Set(),
+  stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
+  command: new Set(),
+  exec: new Set(['-a']),
 };
 
 export interface FanOutReading {
@@ -60,6 +76,27 @@ export interface FanOutReading {
 }
 
 /**
+ * One word with a subshell's parentheses split off: every `(` that opens the word,
+ * and every `)` that closes it without a partner inside it. `$(nproc)`, `$((2*2))`
+ * and `"!(foo)"` stay whole.
+ */
+function splitParens(word: string): string[] {
+  const out: string[] = [];
+  let rest = word;
+  while (rest.length > 1 && rest.startsWith('(')) {
+    out.push('(');
+    rest = rest.slice(1);
+  }
+  const closes: string[] = [];
+  const count = (c: string): number => rest.split(c).length - 1;
+  while (rest.length > 1 && rest.endsWith(')') && count(')') > count('(')) {
+    closes.push(')');
+    rest = rest.slice(0, -1);
+  }
+  return [...out, rest, ...closes];
+}
+
+/**
  * The simple commands of one shell `run`: line continuations joined, then split on
  * newlines, `&&`, `||`, `|` and `;`, with a subshell's parentheses split off the
  * words they touch. Quoting is not parsed; a separator inside a quoted string
@@ -69,13 +106,13 @@ function commands(run: string): string[][] {
   return run
     .replace(/\\\n/g, ' ')
     .split(/\n|&&|\|\|?|;/)
-    .map((c) => c.replace(/[()]/g, ' $& ').trim().split(/\s+/).filter((w) => w !== ''))
+    .map((c) => c.trim().split(/\s+/).filter((w) => w !== '').flatMap(splitParens))
     .filter((words) => words.length > 0);
 }
 
 /**
  * The index of the command word in `words`, past assignments, the shell's compound
- * keywords, `!`, `{`, `(`, and the `env`, `time` and `timeout` wrappers with their
+ * keywords, `!`, `{`, `(`, and the wrappers in `WRAPPER_VALUE_FLAGS` with their
  * options (and `timeout`'s duration).
  */
 function commandStart(words: string[]): number {
@@ -150,10 +187,13 @@ function readPnpmTest(words: string[]): Omit<FanOutReading, 'step'> | undefined 
 
 /**
  * Every recursive pnpm `test*` command in every step of every job of one parsed
- * workflow, in document order.
+ * workflow, or in the `runs.steps` of one composite action, in document order.
  */
 export function recursiveTestRuns(doc: unknown): FanOutReading[] {
-  const jobs = asRecord(asRecord(doc)?.['jobs']) ?? {};
+  const jobs: Record<string, unknown> = { ...asRecord(asRecord(doc)?.['jobs']) };
+  // A composite action's steps sit under `runs`; they are labelled `runs#<step>`.
+  const runs = asRecord(asRecord(doc)?.['runs']);
+  if (runs && Array.isArray(runs['steps'])) jobs['runs'] = runs;
   const found: FanOutReading[] = [];
   for (const [jobId, rawJob] of Object.entries(jobs)) {
     const steps = asRecord(rawJob)?.['steps'];

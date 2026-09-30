@@ -6,11 +6,11 @@
  * fleet slot that reports four CPUs, each vitest starts three workers, and cases
  * that take a fraction of a second alone ran past their timeouts on pull requests
  * that did not touch them. T1 reads the cap off the real workflow, T1b holds every
- * other workflow to it, T2 proves the real parse path sees the flag removed, T3 bans
- * the worker-count levers that would undo the cap or parallelise the serial
- * integration suites, and T4 holds the negative controls, one per shape that once
- * slipped past the guard (gco-devkit#656 added the prefix, exec, repeated-flag and
- * other-workflow shapes).
+ * other workflow and composite action to it, T2 proves the real parse path sees the
+ * flag removed, T3 bans the worker-count levers that would undo the cap or
+ * parallelise the serial integration suites, and T4 holds the negative controls, one
+ * per shape that once slipped past the guard (gco-devkit#656 added the prefix,
+ * wrapper, exec, repeated-flag, substitution and other-workflow shapes).
  *
  * T3a flags any line that names `VITEST_MAX_WORKERS` without setting it to 1, so a
  * line that only reads it is flagged too: a false alarm on the safe side.
@@ -63,10 +63,14 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
     expect(fanOutProblems(doc, MAX_WORKSPACE_CONCURRENCY)).toEqual([]);
   });
 
-  it('T1b: no workflow runs an uncapped recursive test command', async () => {
-    const files = await workflowFiles(DEVKIT_ROOT);
+  it('T1b: no workflow or composite action runs an uncapped recursive test command', async () => {
+    const files = [
+      ...(await workflowFiles(DEVKIT_ROOT)),
+      ...(await compositeActionFiles(DEVKIT_ROOT)),
+    ];
     expect(files).toContain(CI);
     expect(files).toContain(RELEASE);
+    expect(files.some((f) => f.startsWith('.github/actions/'))).toBe(true);
     let runs = 0;
     const found: string[] = [];
     for (const file of files) {
@@ -242,6 +246,52 @@ describe('T4: negative controls', () => {
   ])('a prefix word does not hide the command: %s', (run) => {
     expect(fanOutProblems(job(run), 1)).toEqual([
       'ci#Run tests: names no --workspace-concurrency',
+    ]);
+  });
+
+  it.each([
+    ['pnpm -r --workspace-concurrency=$(nproc) run test', '$(nproc)'],
+    ['pnpm -r --workspace-concurrency="$(nproc)" run test', '"$(nproc)"'],
+    ['pnpm -r --workspace-concurrency=$((2*2)) test', '$((2*2))'],
+    ['( pnpm -r --workspace-concurrency=$(nproc) test )', '$(nproc)'],
+  ])('a substitution inside an option stays one word: %s', (run, value) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      `ci#Run tests: --workspace-concurrency must be a positive integer literal <= 1, got ${value}`,
+    ]);
+  });
+
+  it('a glob pattern inside an option stays one word', () => {
+    expect(fanOutProblems(job('pnpm -r --filter "!(foo)" test'), 1)).toEqual([
+      'ci#Run tests: names no --workspace-concurrency',
+    ]);
+  });
+
+  it.each([
+    'xvfb-run pnpm -r test',
+    'xvfb-run -a -n 99 pnpm -r test',
+    'nice pnpm -r test',
+    'nice -n 10 pnpm -r test',
+    'nohup pnpm -r test',
+    'stdbuf -oL pnpm -r test',
+    'stdbuf -o L -e 0 pnpm -r test',
+    'command pnpm -r test',
+    'exec pnpm -r test',
+    'exec -a runner pnpm -r test',
+  ])('a wrapper does not hide the command: %s', (run) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      'ci#Run tests: names no --workspace-concurrency',
+    ]);
+  });
+
+  it("a composite action's runs.steps are judged", () => {
+    const action = {
+      runs: {
+        using: 'composite',
+        steps: [{ name: 'Test', run: 'pnpm -r run test', shell: 'bash' }],
+      },
+    };
+    expect(uncappedProblems(action, 1)).toEqual([
+      'runs#Test: names no --workspace-concurrency',
     ]);
   });
 
