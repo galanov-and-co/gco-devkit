@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+
+import { preflight } from '../../src/preflight/index.js';
+import { readProduct } from '../../src/product.js';
+import { plan } from '../../src/translate/plan.js';
+import type { LanguagePlan } from '../../src/translate/plan.js';
+import { copyFixture, readJson, runSync, translatedFixture, writeJson } from '../helpers.js';
+
+function planOf(root: string): LanguagePlan[] {
+  const product = readProduct(root);
+  const { ready, problems } = preflight(product, 'translate');
+  if (ready === undefined) throw new Error(JSON.stringify(problems));
+  return plan(product, ready);
+}
+
+const summary = (plans: readonly LanguagePlan[]): Record<string, unknown> =>
+  Object.fromEntries(plans.map((p) => [p.tag, { mode: p.mode, needed: p.needed.map((u) => u.key), copies: p.copies, manual: p.manual, orphans: p.orphans }]));
+
+const ALL = ['home.title', 'home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
+
+describe('plan', () => {
+  it('a synced product needs every model unit, a copy of each translate:false key, and the pseudo-locales by transform', () => {
+    const root = copyFixture('web-only');
+    runSync(root);
+    expect(summary(planOf(root))).toEqual({
+      fr: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
+      ru: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
+      'en-XA': { mode: 'pseudo', needed: [], copies: ['brand.name'], manual: [], orphans: [] },
+      'ar-XB': { mode: 'pseudo', needed: [], copies: ['brand.name'], manual: [], orphans: [] },
+    });
+  });
+
+  it('a translated product needs nothing', () => {
+    const plans = planOf(translatedFixture('web-only'));
+    expect(plans.every((p) => p.needed.length + p.copies.length + p.manual.length + p.orphans.length === 0)).toBe(true);
+  });
+
+  it('English edited: only that key; an unreviewed model entry: that key; a key English dropped: an orphan', () => {
+    const root = translatedFixture('web-only', { unreviewed: ['ru home.greeting'] });
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    delete en['seo.home.title'];
+    writeJson(root, 'i18n/en.json', en);
+    const plans = summary(planOf(root));
+    expect(plans['fr']).toMatchObject({ needed: ['home.title'], orphans: ['seo.home.title'] });
+    expect(plans['ru']).toMatchObject({ needed: ['home.title', 'home.greeting'] });
+  });
+
+  it('a manual value is recorded, not translated; when its English changes it is translated with the manual text as reference', () => {
+    const root = copyFixture('manual-entry');
+    runSync(root);
+    const first = planOf(root).find((p) => p.tag === 'fr');
+    expect(first?.manual).toEqual(['home.greeting']);
+    expect(first?.needed.map((u) => u.key)).toEqual(['home.title', 'library.count', 'legal.terms', 'seo.home.title']);
+
+    const translated = translatedFixture('manual-entry');
+    const en = readJson<Record<string, { message: string }>>(translated, 'i18n/en.json');
+    (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+    writeJson(translated, 'i18n/en.json', en);
+    const fr = planOf(translated).find((p) => p.tag === 'fr');
+    expect(fr?.needed).toEqual([{ key: 'home.greeting', english: en['home.greeting'], reference: 'Bonjour, {name} !' }]);
+  });
+});
