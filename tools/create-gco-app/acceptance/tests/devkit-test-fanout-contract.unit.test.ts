@@ -82,6 +82,10 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
     expect(fanOutProblems(job('pnpm -r --if-present run test'), 'ci', 1)).toEqual([
       'ci#Run tests: names no --workspace-concurrency',
     ]);
+    // After `run test` the flag goes to the package's script, not to pnpm.
+    expect(
+      fanOutProblems(job('pnpm -r --if-present run test --workspace-concurrency=1'), 'ci', 1),
+    ).toEqual(['ci#Run tests: names no --workspace-concurrency']);
     for (const value of ['2', '0', '-1', '"$N"', '1.5']) {
       expect(
         fanOutProblems(
