@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { writeFormatData } from '@galanov-and-co/i18n/build';
-import { LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
+import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
 
 import { browserWrites, readsCatalogsOf, RUNTIME, TOOL, WRITTEN } from '../src/preflight/versions.js';
 import { formatReport } from '../src/problem.js';
@@ -78,7 +78,7 @@ describe('preflight', () => {
     const product = (
       app: readonly string[],
       installs: Readonly<Record<string, string>>,
-      options: { appPath?: string; tier?: number; web?: readonly string[] } = {},
+      options: { appPath?: string; tier?: number; omit?: readonly string[]; web?: readonly string[] } = {},
     ): string => {
       const root = copyFixture('web-mobile-worker');
       const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
@@ -87,6 +87,7 @@ describe('preflight', () => {
       const mobile = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
       mobile['i18n'] = narrow(app);
       if (options.web !== undefined) (spec.components.find((c) => c['type'] === 'frontend') as Record<string, unknown>)['i18n'] = narrow(options.web);
+      if (options.omit !== undefined) spec.i18n['omit'] = [...options.omit];
       if (options.appPath !== undefined) {
         mobile['path'] = options.appPath;
         mkdirSync(path.join(root, options.appPath), { recursive: true });
@@ -130,6 +131,13 @@ describe('preflight', () => {
     expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['cy'] }), 'sync'))).toEqual([
       refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
+    // Control: a Worker loads no browser module. At tier 2 without the languages whose Worker files carry number data,
+    // cy's number data is browser-only, so the Worker's old number install is left alone.
+    const workerNumber = LANGUAGES.filter((l) => l.tier <= 2 && formatDataSets(l.code, 'workerd').includes('number')).map((l) => l.code);
+    expect(workerNumber.length).toBeGreaterThan(0);
+    expect(formatDataSets('cy', 'workerd')).not.toContain('number');
+    expect(browserWrites('cy', 'number')).toBe(true);
+    expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
     expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
       refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
@@ -240,6 +248,18 @@ describe('preflight', () => {
     ]);
     expect(lines(runPreflight(product('api', '../x'), 'sync'))).toEqual([
       '.gco.spec.json components.api.path: "../x" is outside the product root. | correct it in .gco.spec.json.',
+    ]);
+    expect(lines(runPreflight(product('api', '..'), 'sync'))).toEqual([
+      '.gco.spec.json components.api.path: ".." is outside the product root. | correct it in .gco.spec.json.',
+    ]);
+    // A bad path beside a spec error: both are reported at once.
+    const both = product('web', '/frontend');
+    const spec = readJson<{ i18n: Record<string, unknown> }>(both, '.gco.spec.json');
+    spec.i18n['colour'] = 'blue';
+    writeJson(both, '.gco.spec.json', spec);
+    expect(lines(runPreflight(both, 'sync'))).toEqual([
+      '.gco.spec.json i18n.colour: unknown field. | correct it in .gco.spec.json.',
+      '.gco.spec.json components.web.path: "/frontend" is absolute; a component\'s path is relative to the product root. | correct it in .gco.spec.json.',
     ]);
     // A path written with `./` and a trailing slash is inside the root, and the walk reads its install.
     const dotted = product('app', './mobile/app/', { 'mobile/app': '7.5.2' });
