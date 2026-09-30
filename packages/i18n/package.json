@@ -69,7 +69,7 @@
     "@formatjs/icu-messageformat-parser": "^3.4.0"
   },
   "peerDependencies": {
-    "@formatjs/intl-datetimeformat": "^7.0.0",
+    "@formatjs/intl-datetimeformat": "^7.5.2",
     "@formatjs/intl-getcanonicallocales": "^3.0.0",
     "@formatjs/intl-listformat": "^8.0.0",
     "@formatjs/intl-locale": "^5.0.0",
@@ -122,10 +122,12 @@
     "@types/node": "catalog:",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/semver": "^7.7.1",
     "cldr-core": "48.0.0",
     "esbuild": "^0.28.2",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "semver": "^7.7.4",
     "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0",

@@ -1,16 +1,21 @@
 /**
- * Every `@formatjs/*` peer admits its whole major line, from `M.0.0`. A consumer
- * that pins an older release of the same major under `strictPeerDependencies`
- * must still resolve this package: 2.4.0's `^7.8.0` for intl-datetimeformat
- * failed nightale's 7.5.2 with ERR_PNPM_PEER_DEP_ISSUES. The tested versions are
- * the exact devDependency pins, which must sit inside the peer's major line;
- * the README says which versions are recommended and why.
+ * Every `@formatjs/*` peer range admits both the exact version the package is tested on (its devDependency pin)
+ * and the lowest version it supports. A consumer pinned to that lowest version under `strictPeerDependencies`
+ * must still resolve this package: 2.4.0's `^7.8.0` for intl-datetimeformat failed nightale's 7.5.2 with
+ * ERR_PNPM_PEER_DEP_ISSUES.
+ *
+ * The lowest supported versions are the lowest a real consumer runs:
+ * - intl-datetimeformat 7.5.2, measured against this package's suites. They pass apart from `haw`'s and `ps`'s
+ *   date data, which the README records. 7.0.0–7.0.4 do not export `./add-golden-tz.js`, which
+ *   `readTimeZoneData` imports.
+ * - The other six are nightale's catalog pins.
  */
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,32 +26,36 @@ const manifest = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json')
   devDependencies: Record<string, string>;
 };
 
+const LOWEST_SUPPORTED: Readonly<Record<string, string>> = {
+  '@formatjs/intl-datetimeformat': '7.5.2',
+  '@formatjs/intl-getcanonicallocales': '3.2.12',
+  '@formatjs/intl-listformat': '8.3.13',
+  '@formatjs/intl-locale': '5.3.11',
+  '@formatjs/intl-numberformat': '9.3.14',
+  '@formatjs/intl-pluralrules': '6.3.13',
+  '@formatjs/intl-relativetimeformat': '12.3.13',
+};
+
 const formatjsPeers = Object.entries(manifest.peerDependencies).filter(([name]) => name.startsWith('@formatjs/'));
 
 describe('FormatJS peer ranges', () => {
-  it('covers the seven FormatJS peers', () => {
-    expect(formatjsPeers.map(([name]) => name).sort()).toEqual([
-      '@formatjs/intl-datetimeformat',
-      '@formatjs/intl-getcanonicallocales',
-      '@formatjs/intl-listformat',
-      '@formatjs/intl-locale',
-      '@formatjs/intl-numberformat',
-      '@formatjs/intl-pluralrules',
-      '@formatjs/intl-relativetimeformat',
-    ]);
+  it('names a lowest supported version for every FormatJS peer, and only for those', () => {
+    expect(formatjsPeers.map(([name]) => name).sort()).toEqual(Object.keys(LOWEST_SUPPORTED).sort());
   });
 
-  it.each(formatjsPeers)('%s admits its major line from M.0.0 (%s)', (_name, range) => {
-    expect(range).toMatch(/^\^[1-9]\d*\.0\.0$/);
+  it.each(formatjsPeers)('%s (%s) admits its lowest supported version', (name, range) => {
+    const lowest = LOWEST_SUPPORTED[name];
+    expect(lowest, name).toBeDefined();
+    expect(semver.satisfies(lowest ?? '', range), `${range} admits ${String(lowest)}`).toBe(true);
+  });
+
+  it.each(formatjsPeers)('%s (%s) admits its exact tested version', (name, range) => {
+    const tested = manifest.devDependencies[name] ?? '';
+    expect(semver.valid(tested), `${name} is pinned exactly in devDependencies`).toBe(tested);
+    expect(semver.satisfies(tested, range), `${range} admits ${tested}`).toBe(true);
   });
 
   it.each(formatjsPeers)('%s stays optional', (name) => {
     expect(manifest.peerDependenciesMeta[name]?.optional).toBe(true);
-  });
-
-  it.each(formatjsPeers)('%s is tested at an exact version inside its peer major', (name, range) => {
-    const tested = manifest.devDependencies[name];
-    expect(tested).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(tested?.split('.')[0]).toBe(range.slice(1).split('.')[0]);
   });
 });
