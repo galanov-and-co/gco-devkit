@@ -3,12 +3,14 @@
  * shipped language over the qualification threshold, one issue per language in gco-devkit, through the REST API with
  * the operator's `gh` credentials. Title "`<tag>` fails language qualification", label `language-qualification`, the
  * product's evidence as the body; an open issue with that label and title gets the evidence as a comment instead.
- * Either way the issue is then put on the `GCO Portfolio` project by `@galanov-and-co/issues`' `add`, which seeds
- * `Status=Inbox` on an issue carrying none (work-tracking §1). The owner's ruling closes it through the registry PR
- * that adds the `excluded` entry.
+ * A new issue follows capture (PD-93's addendum): it also carries `needs-triage`, so grooming lists it. Either way the
+ * issue is then put on the `GCO Portfolio` project by `@galanov-and-co/issues`' `add`, which seeds `Status=Inbox` on
+ * an issue carrying none (work-tracking §1). A comment, like a capture's dedupe hit, relabels nothing. The owner's
+ * ruling closes the issue through the registry PR that adds the `excluded` entry.
  *
- * The label is declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `issues schema apply`. GitHub
- * creates a missing label on a POST that names it, so the run refuses to open an issue while the repository lacks it.
+ * Both labels are declared in `@galanov-and-co/issues`' `issue-schema.yaml` and made by `issues schema apply`. GitHub
+ * creates a missing label on a POST that names it, so the run refuses to open an issue while the repository lacks
+ * either.
  *
  * The transport is injected, so tests replay recorded API responses, and a dry run reads (to find the issue) but
  * never writes: it returns the request it would have sent.
@@ -20,6 +22,8 @@ import type { Outcome } from './run.js';
 
 export const ISSUE_REPO = 'repos/galanov-and-co/gco-devkit';
 export const ISSUE_LABEL = 'language-qualification';
+/** The schema's triage label, which capture applies. */
+export const TRIAGE_LABEL = 'needs-triage';
 const PAGE = 100;
 
 /** The calls the module makes: two REST verbs, a label lookup and the project add. */
@@ -110,20 +114,23 @@ const ISSUE_REF = ISSUE_REPO.replace(/^repos\//, '');
  * Opens `evidence.tag`'s issue, or comments on the open one, then puts the issue on the project; on a dry run, returns
  * the request unsent.
  *
- * @throws Error naming the schema route when the repository lacks the label; nothing was sent.
+ * @throws Error naming the schema route when the repository lacks either label; nothing was sent.
  */
 export async function fileExclusion(github: GitHub, evidence: Evidence, options: { readonly dryRun: boolean }): Promise<IssueAction> {
-  if (!(await github.hasLabel(ISSUE_REPO, ISSUE_LABEL))) {
+  const missing: string[] = [];
+  for (const name of [ISSUE_LABEL, TRIAGE_LABEL]) if (!(await github.hasLabel(ISSUE_REPO, name))) missing.push(name);
+  if (missing.length > 0) {
+    const [they, are, them] = missing.length === 1 ? ['it', 'is', 'it'] : ['they', 'are', 'them'];
     throw new Error(
-      `${ISSUE_REF} has no \`${ISSUE_LABEL}\` label, so no issue was opened: it is declared in @galanov-and-co/issues' ` +
-        'issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it',
+      `${ISSUE_REF} has no ${missing.map((name) => `\`${name}\``).join(' or ')} label, so no issue was opened: ` +
+        `${they} ${are} declared in @galanov-and-co/issues' issue-schema.yaml, and \`pnpm exec issues schema apply --apply\` makes ${them}`,
     );
   }
   const body = issueBody(evidence);
   const number = await openIssue(github, evidence.tag);
   const planned: IssueAction =
     number === undefined
-      ? { action: 'create', path: `${ISSUE_REPO}/issues`, payload: { title: issueTitle(evidence.tag), body, labels: [ISSUE_LABEL] }, sent: false }
+      ? { action: 'create', path: `${ISSUE_REPO}/issues`, payload: { title: issueTitle(evidence.tag), body, labels: [ISSUE_LABEL, TRIAGE_LABEL] }, sent: false }
       : { action: 'comment', number, path: `${ISSUE_REPO}/issues/${number}/comments`, payload: { body }, sent: false };
   if (options.dryRun) return planned;
   const answer = (await github.post(planned.path, planned.payload)) as { html_url?: string; number?: number };

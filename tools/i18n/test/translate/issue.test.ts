@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fakeClient } from '../../src/translate/client.js';
 import type { ReviewItem } from '../../src/translate/client.js';
-import { fileExclusion, ghTransport, ISSUE_LABEL, issueBody, issueTitle } from '../../src/translate/issue.js';
+import { fileExclusion, ghTransport, ISSUE_LABEL, issueBody, issueTitle, TRIAGE_LABEL } from '../../src/translate/issue.js';
 import type { Evidence, GitHub } from '../../src/translate/issue.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
@@ -17,8 +17,8 @@ import { CELLS, KEEP } from './prompts.js';
 const recorded = (name: string): unknown[] => JSON.parse(readFileSync(path.join(FIXTURES, '..', 'github', name), 'utf8')) as unknown[];
 const SEARCH = 'repos/galanov-and-co/gco-devkit/issues?labels=language-qualification&state=open&per_page=100&page=';
 
-/** Replays `pages` of the label search; records every call. The repository carries the label unless `label` is false. */
-function replay(pages: readonly unknown[][], label = true): GitHub & { calls: string[]; posts: unknown[] } {
+/** Replays `pages` of the label search; records every call. The repository carries every label but the `missing`. */
+function replay(pages: readonly unknown[][], missing: readonly string[] = []): GitHub & { calls: string[]; posts: unknown[] } {
   const calls: string[] = [];
   const posts: unknown[] = [];
   return {
@@ -36,7 +36,7 @@ function replay(pages: readonly unknown[][], label = true): GitHub & { calls: st
     },
     hasLabel(repo, name) {
       calls.push(`LABEL ${repo} ${name}`);
-      return Promise.resolve(label);
+      return Promise.resolve(!missing.includes(name));
     },
     board(issue) {
       calls.push(`BOARD ${issue}`);
@@ -45,7 +45,7 @@ function replay(pages: readonly unknown[][], label = true): GitHub & { calls: st
   };
 }
 
-const LABEL = 'LABEL repos/galanov-and-co/gco-devkit language-qualification';
+const LABELS = ['LABEL repos/galanov-and-co/gco-devkit language-qualification', 'LABEL repos/galanov-and-co/gco-devkit needs-triage'];
 
 const EVIDENCE: Evidence = {
   product: 'nightale',
@@ -75,10 +75,10 @@ describe('exclusion issue', () => {
     expect(action).toEqual({
       action: 'create',
       path: 'repos/galanov-and-co/gco-devkit/issues',
-      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification'] },
+      payload: { title: '`gn` fails language qualification', body: issueBody(EVIDENCE), labels: ['language-qualification', 'needs-triage'] },
       sent: false,
     });
-    expect(github.calls).toEqual([LABEL, `GET ${SEARCH}1`]);
+    expect(github.calls).toEqual([...LABELS, `GET ${SEARCH}1`]);
   });
 
   it('an open issue with the label and the tag\'s title gets a comment instead (dedup)', async () => {
@@ -96,7 +96,7 @@ describe('exclusion issue', () => {
     const pr = { number: 500, title: issueTitle('gn'), pull_request: { url: 'x' } };
     const github = replay([filler, [pr, { number: 501, title: issueTitle('gn') }]]);
     expect(await fileExclusion(github, EVIDENCE, { dryRun: true })).toMatchObject({ action: 'comment', number: 501 });
-    expect(github.calls).toEqual([LABEL, `GET ${SEARCH}1`, `GET ${SEARCH}2`]);
+    expect(github.calls).toEqual([...LABELS, `GET ${SEARCH}1`, `GET ${SEARCH}2`]);
   });
 
   it('a live run posts the request, puts the new issue on the project and returns the URL', async () => {
@@ -115,20 +115,37 @@ describe('exclusion issue', () => {
     expect(action.boarded).toBe(`galanov-and-co/gco-devkit#${String(existing)}`);
   });
 
-  it('a repository without the label gets no request at all, dry run or not, so GitHub never makes the label (PD-93)', async () => {
-    for (const dryRun of [true, false]) {
-      const github = replay([[]], false);
-      await expect(fileExclusion(github, EVIDENCE, { dryRun })).rejects.toThrow(
-        "galanov-and-co/gco-devkit has no `language-qualification` label, so no issue was opened: it is declared in @galanov-and-co/issues' issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it",
-      );
-      expect(github.calls).toEqual([LABEL]);
-      expect(github.posts).toEqual([]);
+  it('a repository without either label gets no request at all, dry run or not, so GitHub never makes a label (PD-93)', async () => {
+    const cases: [string[], string][] = [
+      [[ISSUE_LABEL], "has no `language-qualification` label, so no issue was opened: it is declared in @galanov-and-co/issues' issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it"],
+      [[TRIAGE_LABEL], 'has no `needs-triage` label, so no issue was opened: it is declared'],
+      [[ISSUE_LABEL, TRIAGE_LABEL], 'has no `language-qualification` or `needs-triage` label, so no issue was opened: they are declared'],
+    ];
+    for (const [missing, message] of cases) {
+      for (const dryRun of [true, false]) {
+        const github = replay([[]], missing);
+        await expect(fileExclusion(github, EVIDENCE, { dryRun })).rejects.toThrow(`galanov-and-co/gco-devkit ${message}`);
+        expect(github.calls).toEqual(LABELS);
+        expect(github.posts).toEqual([]);
+      }
     }
   });
 
-  it('the label is declared in the shipped issue schema, which is what makes it', () => {
+  it('a new issue carries needs-triage beside its own label, as a capture does; a comment relabels nothing (PD-93 addendum)', async () => {
+    const created = replay([[]]);
+    await fileExclusion(created, EVIDENCE, { dryRun: false });
+    expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL] })]);
+    const commented = replay([withExisting()]);
+    await fileExclusion(commented, EVIDENCE, { dryRun: false });
+    expect(commented.posts).toEqual([{ body: issueBody(EVIDENCE) }]);
+  });
+
+  it('both labels are declared in the shipped issue schema, which is what makes them, and each names automation among its appliers', () => {
     const schema = loadSchema();
-    expect(schema.labels.find((label) => label.name === ISSUE_LABEL)).toMatchObject({ scope: 'all', verify: 'exists' });
+    expect(schema.labels.find((label) => label.name === ISSUE_LABEL)).toMatchObject({ scope: 'all', verify: 'exists', appliedBy: ['github'] });
+    const triage = schema.labels.find((label) => label.name === TRIAGE_LABEL);
+    expect(triage).toMatchObject({ scope: 'all', verify: 'exists' });
+    expect(triage?.appliedBy).toEqual(['capture', 'github']);
   });
 
   it('a project add that fails rejects, naming it; the issue was sent', async () => {
