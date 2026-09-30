@@ -143,9 +143,9 @@ describe('T4: negative controls', () => {
   });
 
   it('a flag after the script name goes to the script, not to pnpm', () => {
-    expect(fanOutProblems(job('pnpm -r --if-present run test --workspace-concurrency=1'), 1)).toEqual(
-      ['ci#Run tests: names no --workspace-concurrency'],
-    );
+    expect(
+      fanOutProblems(job('pnpm -r --if-present run test --workspace-concurrency=1'), 1),
+    ).toEqual(['ci#Run tests: names no --workspace-concurrency']);
   });
 
   it.each(['2', '0', '-1', '"$N"', '1.5'])('--workspace-concurrency=%s is refused', (value) => {
@@ -157,9 +157,9 @@ describe('T4: negative controls', () => {
   });
 
   it('--parallel is refused even beside a cap (it means unlimited)', () => {
-    expect(fanOutProblems(job('pnpm -r --workspace-concurrency=1 --parallel run test'), 1)).toEqual([
-      'ci#Run tests: --parallel runs every package at once',
-    ]);
+    expect(fanOutProblems(job('pnpm -r --workspace-concurrency=1 --parallel run test'), 1)).toEqual(
+      ['ci#Run tests: --parallel runs every package at once'],
+    );
   });
 
   it('pnpm test without run is judged', () => {
@@ -220,7 +220,10 @@ describe('T4: negative controls', () => {
       'ci#Run tests: --workspace-concurrency must be a positive integer literal <= 1, got 4',
     ]);
     expect(
-      fanOutProblems(job('pnpm -r --workspace-concurrency=4 --workspace-concurrency 1 run test'), 1),
+      fanOutProblems(
+        job('pnpm -r --workspace-concurrency=4 --workspace-concurrency 1 run test'),
+        1,
+      ),
     ).toEqual([]);
   });
 
@@ -244,9 +247,7 @@ describe('T4: negative controls', () => {
     '( pnpm -r test )',
     '(pnpm -r test)',
   ])('a prefix word does not hide the command: %s', (run) => {
-    expect(fanOutProblems(job(run), 1)).toEqual([
-      'ci#Run tests: names no --workspace-concurrency',
-    ]);
+    expect(fanOutProblems(job(run), 1)).toEqual(['ci#Run tests: names no --workspace-concurrency']);
   });
 
   it.each([
@@ -258,6 +259,35 @@ describe('T4: negative controls', () => {
     expect(fanOutProblems(job(run), 1)).toEqual([
       `ci#Run tests: --workspace-concurrency must be a positive integer literal <= 1, got ${value}`,
     ]);
+  });
+
+  it.each([
+    ['pnpm -r --workspace-concurrency=$(nproc --all) test', '$(nproc --all)'],
+    ['pnpm -r --workspace-concurrency=$(( 2*2 )) test', '$(( 2*2 ))'],
+    [
+      'pnpm -r --workspace-concurrency=$(node -p "os.cpus().length") test',
+      '$(node -p "os.cpus().length")',
+    ],
+    [
+      'pnpm -r --workspace-concurrency=$(getconf _NPROCESSORS_ONLN) test',
+      '$(getconf _NPROCESSORS_ONLN)',
+    ],
+    ['( pnpm -r --workspace-concurrency=$(nproc --all) test )', '$(nproc --all)'],
+  ])('a substitution with spaces stays one word: %s', (run, value) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      `ci#Run tests: --workspace-concurrency must be a positive integer literal <= 1, got ${value}`,
+    ]);
+  });
+
+  it('a recursive command whose script word cannot be read is refused, not ignored', () => {
+    expect(fanOutProblems(job('pnpm -r --filter "a b" test'), 1)).toEqual([
+      'ci#Run tests: cannot read the script name in a recursive pnpm command (got b"); write it so this guard can judge it',
+    ]);
+    expect(fanOutProblems(job('pnpm -r --workspace-concurrency=1 "test"'), 1)).toEqual([
+      'ci#Run tests: cannot read the script name in a recursive pnpm command (got "test"); write it so this guard can judge it',
+    ]);
+    // Readable script words are judged as before; non-test ones are not judged.
+    expect(recursiveTestRuns(job('pnpm -r run build && pnpm -r exec tsc --noEmit'))).toEqual([]);
   });
 
   it('a glob pattern inside an option stays one word', () => {
@@ -278,9 +308,7 @@ describe('T4: negative controls', () => {
     'exec pnpm -r test',
     'exec -a runner pnpm -r test',
   ])('a wrapper does not hide the command: %s', (run) => {
-    expect(fanOutProblems(job(run), 1)).toEqual([
-      'ci#Run tests: names no --workspace-concurrency',
-    ]);
+    expect(fanOutProblems(job(run), 1)).toEqual(['ci#Run tests: names no --workspace-concurrency']);
   });
 
   it("a composite action's runs.steps are judged", () => {
@@ -290,9 +318,7 @@ describe('T4: negative controls', () => {
         steps: [{ name: 'Test', run: 'pnpm -r run test', shell: 'bash' }],
       },
     };
-    expect(uncappedProblems(action, 1)).toEqual([
-      'runs#Test: names no --workspace-concurrency',
-    ]);
+    expect(uncappedProblems(action, 1)).toEqual(['runs#Test: names no --workspace-concurrency']);
   });
 
   it.each([
@@ -302,14 +328,15 @@ describe('T4: negative controls', () => {
     'pnpm -r exec jest',
     'pnpm -r exec playwright test',
   ])('a recursive exec of a test runner is judged: %s', (run) => {
-    expect(fanOutProblems(job(run), 1)).toEqual([
-      'ci#Run tests: names no --workspace-concurrency',
-    ]);
+    expect(fanOutProblems(job(run), 1)).toEqual(['ci#Run tests: names no --workspace-concurrency']);
   });
 
   it('an uncapped recursive test command in another workflow is caught', async () => {
     const text = await read(RELEASE);
-    const mutated = text.replace('    steps:\n', '    steps:\n      - run: pnpm -r --if-present run test\n');
+    const mutated = text.replace(
+      '    steps:\n',
+      '    steps:\n      - run: pnpm -r --if-present run test\n',
+    );
     expect(mutated).not.toBe(text);
     expect(uncappedProblems(parseYamlDocument(text), 1)).toEqual([]);
     expect(uncappedProblems(parseYamlDocument(mutated), 1)).toHaveLength(1);
@@ -338,9 +365,7 @@ describe('T4: negative controls', () => {
       recursiveTestRuns(job('pnpm run test && pnpm -r run build && echo pnpm -r run test')),
     ).toEqual([]);
     // Not a test runner, or not recursive: not judged.
-    expect(recursiveTestRuns(job('pnpm -r exec tsc --noEmit && pnpm exec vitest run'))).toEqual(
-      [],
-    );
+    expect(recursiveTestRuns(job('pnpm -r exec tsc --noEmit && pnpm exec vitest run'))).toEqual([]);
     // An uncapped run is still a problem to uncappedProblems; no run at all is not.
     expect(uncappedProblems({ jobs: { ci: { steps: [] } } }, 1)).toEqual([]);
   });
