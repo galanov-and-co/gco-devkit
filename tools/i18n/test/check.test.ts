@@ -90,8 +90,14 @@ describe('check', () => {
     const root = translatedFixture('plurals-other');
     translateWrite(root, 'tt', 'library.count', '{count, plural, one {# хикәя} other {# хикәя}}');
     expect(lines(runCheck(root))).toEqual([
-      `i18n/tt.json library.count: invalid: plural {count} has "one"; tt is plurals: other and takes only "other". | ${CORRECT}`,
+      `i18n/tt.json library.count: invalid: plural {count} has "one"; tt is plurals: other and takes only "other" and exact =N. | ${CORRECT}`,
     ]);
+  });
+
+  it('valid: an exact =N variant in a plurals: other language (PD-97)', () => {
+    const root = translatedFixture('plurals-other');
+    translateWrite(root, 'tt', 'library.count', '{count, plural, =0 {хикәя юк} other {# хикәя}}');
+    expect(lines(runCheck(root))).toEqual([]);
   });
 
   it('invalid: Latin text in a Cyrillic language', () => {

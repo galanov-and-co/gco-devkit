@@ -44,8 +44,11 @@ describe('fakeClient', () => {
     await expect(client.review(review)).rejects.toThrow('fake: call 2 failed');
   });
 
-  it('reduces plurals to other, which every language selects', () => {
+  it('reduces plurals to their exact =N branches and other, which every language takes', () => {
     expect(fakeTranslation('{count, plural, one {# story} other {# stories}}', 'fr')).toBe('{count, plural, other {# fgbevrf}}');
+    expect(fakeTranslation('{count, plural, =0 {none} one {# story} other {# stories}}', 'fr')).toBe(
+      '{count, plural, =0 {abar} other {# fgbevrf}}',
+    );
   });
 });
 

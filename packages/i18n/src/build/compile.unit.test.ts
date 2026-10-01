@@ -139,7 +139,7 @@ describe('compileTranslation', () => {
       { locale: 'mi', source: EN },
     );
     expect(one.problems).toEqual([
-      { key: 'items', problem: 'plural {count} has "one"; mi is plurals: other and takes only "other"' },
+      { key: 'items', problem: 'plural {count} has "one"; mi is plurals: other and takes only "other" and exact =N' },
     ]);
     const other = compileTranslation(
       { title: 'Nau mai', greeting: 'Kia ora {name}', items: '{count, plural, other {# y}}', terms: '<terms>x</terms>' },
@@ -148,12 +148,19 @@ describe('compileTranslation', () => {
     expect(other.problems).toEqual([]);
   });
 
-  it('refuses an exact =N variant in a plurals: other language', () => {
+  it('keeps an exact =N variant in a plurals: other language and still refuses `one` (PD-97)', () => {
     const exact = compileTranslation(
-      { title: 'a', greeting: '{name}', items: '{count, plural, =0 {none} other {# y}}', terms: '<terms>x</terms>' },
-      { locale: 'mi', source: EN },
+      { title: 'a', greeting: '{name}', items: '{count, plural, =0 {none} =1 {single} other {# y}}', terms: '<terms>x</terms>' },
+      { locale: 'ace', source: EN },
     );
-    expect(exact.problems.map((p) => p.problem)).toEqual(['plural {count} has "=0"; mi is plurals: other and takes only "other"']);
+    expect(exact.problems).toEqual([]);
+    const one = compileTranslation(
+      { title: 'a', greeting: '{name}', items: '{count, plural, =0 {none} one {# x} other {# y}}', terms: '<terms>x</terms>' },
+      { locale: 'ace', source: EN },
+    );
+    expect(one.problems).toEqual([
+      { key: 'items', problem: 'plural {count} has "one"; ace is plurals: other and takes only "other" and exact =N' },
+    ]);
   });
 
   it('refuses a missing translation, an extra key, a changed argument and a changed tag', () => {

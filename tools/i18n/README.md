@@ -150,8 +150,9 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
 2. Batches each model language's keys: one call when the estimated output fits 8,000 tokens, else split along
    feature namespaces (`home.*`), a feature split by key order only when it alone is over.
 3. Translates each batch with the brief: the fixed instructions, `i18n/brief.md`, the language as the registry
-   describes it (script, direction, plural categories), the `keep` terms, the language's current catalog, the
-   English of the batch's features, and each key's English, `context`, `maxLength`, `placeholders` and `tone`.
+   describes it (script, direction, plural categories; every exact `=N` branch is kept), the `keep` terms, the
+   language's current catalog, the English of the batch's features, and each key's English, `context`,
+   `maxLength`, `placeholders` and `tone`.
 4. Validates every translation with `check`'s validators. A value that fails one is never written.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked

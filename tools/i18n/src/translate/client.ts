@@ -146,9 +146,12 @@ function mapLiterals(message: string, map: (ch: string) => string, keep: readonl
   return out;
 }
 
-/** Every plural and selectordinal reduced to its `other` branch, which every language selects. */
+/** Every plural and selectordinal reduced to its exact `=N` branches and `other`, which every language takes. */
 const otherOnly = (message: string): string =>
-  message.replace(/(\{\w+, (?:plural|selectordinal),)((?:\s*(?:=\d+|zero|one|two|few|many)\s*\{[^{}]*\})+)/g, '$1');
+  message.replace(
+    /(\{\w+, (?:plural|selectordinal),)((?:\s*(?:=\d+|zero|one|two|few|many)\s*\{[^{}]*\})+)/g,
+    (_, head: string, branches: string) => head + (branches.match(/\s*=\d+\s*\{[^{}]*\}/g) ?? []).join(''),
+  );
 
 /**
  * The fake's translation of `message` into `tag`: its literal letters in the language's script (rot13 for Latin),

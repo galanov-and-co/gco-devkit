@@ -197,8 +197,8 @@ them. A catalog compiles whole or not at all: write nothing while `problems` is 
 - a message that does not parse (unbalanced tags included), or a named style it does not know;
 - an argument and a tag sharing a name, and an argument used as two kinds no value satisfies (`select`
   and `number`, say);
-- in a `plurals: other` language, any plural or ordinal variant but `other`, an exact `=N` included;
-  elsewhere, a category the language never selects;
+- in a `plurals: other` language, any plural or ordinal category but `other`; elsewhere, a category the language
+  never selects. An exact `=N` variant is kept in every language: the formatter matches it before the plural rule;
 - a translation key not in English, an English key with no translation, and a translation whose arguments or
   tags differ from English's.
 
