@@ -9,7 +9,7 @@
  * `LOCALES` may or may not carry a pseudo-locale depending on what the project
  * declared, and the exclusion below must be provable either way.
  */
-import { maximizeLocale } from '@galanov-and-co/i18n';
+import { canonicalizeLocaleTag } from '@galanov-and-co/i18n';
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 /** One entry in a language switcher. */
@@ -32,6 +32,9 @@ export interface LocaleChoice {
  */
 const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
 
+/** A region subtag in a canonical tag: two capitals or three digits, never a variant. */
+const REGION_SUBTAG = /^(?:[A-Z]{2}|[0-9]{3})$/;
+
 /**
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
@@ -46,11 +49,15 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  *
  * A tag that does not parse is not a pseudo-locale: it is a malformed tag, and
  * the manifest is what rejects those.
+ *
+ * The region is the tag's OWN subtag, read from its canonical spelling. CLDR's
+ * likely-subtags fill (`maximizeLocale`) would not do: it replaces `ZZ`, the
+ * unknown region, with the language's likely one (`es-ZZ` → `es-Latn-ES`).
  */
 export function isPseudoLocale(tag: string): boolean {
-  // A tag's own region subtag survives the likely-subtags fill, and no likely
-  // region CLDR supplies falls in the private-use range.
-  const region = maximizeLocale(tag)?.region;
+  const region = canonicalizeLocaleTag(tag)
+    ?.split('-')
+    .find((subtag) => REGION_SUBTAG.test(subtag));
   return region !== undefined && PRIVATE_USE_REGION.test(region);
 }
 
