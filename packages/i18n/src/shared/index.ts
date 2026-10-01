@@ -26,6 +26,8 @@ export { canonicalizeLocaleTag, isLocaleTag, toLocaleTag } from './locale.js';
 export type { LocaleTag } from './locale.js';
 
 export { createComparator, getCollator } from './format/collator.js';
+export { maximizeLocale } from './format/subtags.js';
+export type { MaximizedLocale } from './format/subtags.js';
 export { formatDate, formatDateToParts, getDateTimeFormat } from './format/date.js';
 export { formatList, getListFormat } from './format/list.js';
 export { getPluralRules, selectPlural } from './format/plural.js';
