@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, truncateSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_BUDGET, budgetOf, usage } from '../src/check/budget.js';
+import { DEFAULT_BUDGET, GITHUB_FILE_LIMIT, budgetOf, usage } from '../src/check/budget.js';
 import { check, checkGitClass } from '../src/check/index.js';
 import { SPEC_FILE, readProduct } from '../src/product.js';
 import { copyFixture, lines, readJson, translatedFixture, writeJson } from './helpers.js';
@@ -45,6 +45,17 @@ describe('budgetOf', () => {
     expect(problem({ files: 0, reason: 'r' })).toBe('files must be a positive integer.');
     expect(problem([])).toBe('must be an object.');
   });
+
+  it('holds one file to 50 MiB by default, and refuses a raise of fileBytes to 100 MiB or more (PD-100)', () => {
+    expect(DEFAULT_BUDGET.fileBytes).toBe(52_428_800);
+    expect(GITHUB_FILE_LIMIT).toBe(104_857_600);
+    const raise = (fileBytes: number) => budgetOf({ i18n: { budget: { fileBytes, reason: 'the lock until gco-devkit#669 splits it' } } });
+    expect(raise(GITHUB_FILE_LIMIT - 1)).toEqual({ budget: { ...DEFAULT_BUDGET, fileBytes: GITHUB_FILE_LIMIT - 1 }, problems: [] });
+    expect(raise(GITHUB_FILE_LIMIT).problems[0]?.problem).toBe(
+      'fileBytes must be under 104857600: GitHub refuses a push that carries a file that large.',
+    );
+    expect(raise(GITHUB_FILE_LIMIT).budget).toEqual(DEFAULT_BUDGET);
+  });
 });
 
 describe('check --class budget', () => {
@@ -84,6 +95,24 @@ describe('check --class budget', () => {
     expect(budget(root)).toEqual([
       `i18n: over the repository budget: ${bytes} bytes tracked, over ${bytes - 1}. | move content out of i18n/, or raise i18n.budget.bytes in ${SPEC_FILE} with a reason.`,
       `i18n: over the repository budget: ${files} files tracked, over ${files - 1}. | move content out of i18n/, or raise i18n.budget.files in ${SPEC_FILE} with a reason.`,
+    ]);
+  });
+
+  it('is red on one file over 50 MiB, green at 50 MiB, and green over it when the spec raises fileBytes with a reason', () => {
+    const root = copyFixture('web-only');
+    const lock = path.join(root, 'i18n', 'translate.lock');
+    writeFileSync(lock, '');
+    truncateSync(lock, DEFAULT_BUDGET.fileBytes);
+    expect(budget(root)).toEqual([]);
+    truncateSync(lock, DEFAULT_BUDGET.fileBytes + 1);
+    expect(budget(root)).toEqual([
+      `i18n/translate.lock: over the repository budget: 52428801 bytes in one file, over 52428800. | split the file, or raise i18n.budget.fileBytes in ${SPEC_FILE} with a reason (under 104857600, which GitHub refuses).`,
+    ]);
+    setBudget(root, { fileBytes: 62_914_560, reason: 'the lock until gco-devkit#669 splits it per language' });
+    expect(budget(root)).toEqual([]);
+    setBudget(root, { fileBytes: 104_857_600, reason: 'GitHub would refuse the push' });
+    expect(budget(root)).toEqual([
+      `${SPEC_FILE} i18n.budget: fileBytes must be under 104857600: GitHub refuses a push that carries a file that large. | correct i18n.budget in ${SPEC_FILE}: positive integers for bytes, files, entries or fileBytes (under 104857600), with a non-empty reason.`,
     ]);
   });
 

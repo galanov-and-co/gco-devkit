@@ -128,15 +128,17 @@ At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tool
 `stale-sync`, `qualification`, `budget` or `scope-shrink`. Two classes read git as well as the files:
 
 - **`budget`**, the repository budget. The files git tracks under `i18n/` may total at most 300,000,000 bytes and
-  30,000 files, and no directory there may hold more than 2,500 entries. Outside a git checkout every file there
-  counts. Raise a limit in the spec, with the reason:
+  30,000 files, no directory there may hold more than 2,500 entries, and no one file may exceed 52,428,800 bytes
+  (`fileBytes`, GitHub's 50 MiB warning). Outside a git checkout every file there counts. Raise a limit in the spec,
+  with the reason:
 
   ```json
   "i18n": { "budget": { "entries": 4000, "reason": "one directory per article until the content split" } }
   ```
 
-  The limits are on the total, not on one file. At 216 languages x 1,000 keys `i18n/translate.lock` is one file of
-  54,395,188 bytes, which the budget passes; GitHub warns on a file over 50 MB.
+  `fileBytes` is never raised to 104,857,600 (100 MiB) or more: GitHub refuses a push that carries such a file, and
+  `check` refuses the spec. At 216 languages x 1,000 keys `i18n/translate.lock` is one file of 54,395,188 bytes, so
+  such a product raises `fileBytes` with its reason until the lock is split per language (gco-devkit#669).
 - **`scope-shrink`**, only with `--base <ref>`. It compares `i18n/resolved-sets.json` with the base's and names every
   language that left a component's shipped or indexed set. A removal passes when the registry excludes the
   language, or when a commit in `<base>..HEAD` or the message in `--message-file` carries a non-empty
