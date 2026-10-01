@@ -72,6 +72,7 @@
  * @see ./string-coverage-allowlist.ts — the committed exception list
  */
 
+import { createComparator, toLocaleTag } from '@galanov-and-co/i18n';
 import { JSDOM } from 'jsdom';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -103,6 +104,12 @@ export interface ScanResult {
   readonly metasNonCopy: number;
 }
 
+/**
+ * Orders directory entries. The locale is stated, never the runtime's, so two hosts
+ * walk `dist/` in one order (`portfolio/rules/i18n.md` §4).
+ */
+const compareEntryNames = createComparator(toLocaleTag('en'));
+
 /** Every `.html` file in `dist/`, depth-first, in a stable order. */
 async function collectHtml(distDir: string): Promise<{ file: string; content: string }[]> {
   const found: { file: string; content: string }[] = [];
@@ -118,7 +125,7 @@ async function collectHtml(distDir: string): Promise<{ file: string; content: st
       if ((error as NodeJS.ErrnoException).code === 'ENOENT' && dir === distDir) return;
       throw error;
     }
-    for (const entry of listing.sort((left, right) => left.name.localeCompare(right.name))) {
+    for (const entry of listing.sort((left, right) => compareEntryNames(left.name, right.name))) {
       const absolute = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         await walk(absolute);

@@ -9,6 +9,8 @@
  * `LOCALES` may or may not carry a pseudo-locale depending on what the project
  * declared, and the exclusion below must be provable either way.
  */
+import { maximizeLocale } from '@galanov-and-co/i18n';
+import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 /** One entry in a language switcher. */
 export interface LocaleChoice {
@@ -46,12 +48,9 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  * the manifest is what rejects those.
  */
 export function isPseudoLocale(tag: string): boolean {
-  let region: string | undefined;
-  try {
-    region = new Intl.Locale(tag).region;
-  } catch {
-    return false;
-  }
+  // A tag's own region subtag survives the likely-subtags fill, and no likely
+  // region CLDR supplies falls in the private-use range.
+  const region = maximizeLocale(tag)?.region;
   return region !== undefined && PRIVATE_USE_REGION.test(region);
 }
 
@@ -63,23 +62,15 @@ export function isPseudoLocale(tag: string): boolean {
  * is the one using this control, so the one string that must not be in the
  * current language is the name of the language they are looking for.
  *
- * Resolved through CLDR rather than a hand-written map, and so never through
- * the message catalog: a language name is data, not copy, and a catalog entry
- * for it would need re-translating in every locale for every locale added.
- *
- * `fallback: 'none'` makes an unknown-but-well-formed tag return `undefined`
- * instead of echoing the tag back, so the fallback to the tag is this module's
- * decision rather than ICU's — and a malformed tag throws, which is the same
- * outcome by a different route.
+ * Resolved through the language registry's `nativeName` rather than a
+ * hand-written map or `Intl.DisplayNames`, and so never through the message
+ * catalog: a language name is data, not copy, and a catalog entry for it would
+ * need re-translating in every locale for every locale added. The registry's
+ * codes are the tags a product declares; a tag it does not list is offered
+ * under the tag itself.
  */
 export function localeLabel(tag: string): string {
-  let label: string | undefined;
-  try {
-    label = new Intl.DisplayNames([tag], { type: 'language', fallback: 'none' }).of(tag);
-  } catch {
-    return tag;
-  }
-  return label ?? tag;
+  return getLanguage(tag)?.nativeName ?? tag;
 }
 
 /** Every locale a reader may switch to, in declaration order, named in itself. */

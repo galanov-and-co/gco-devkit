@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { openGraphLocale, textDirection } from './document-locale.ts';
+import { localeScript, openGraphLocale, textDirection } from './document-locale.ts';
 
 /**
  * ONE ROW PER ENTRY IN `RTL_SCRIPTS`. Do not add an entry there without adding
@@ -77,7 +77,7 @@ describe('textDirection', () => {
     // casting past the shared tsconfig's lib and coupling the suite to the
     // runtime's ICU data, which is the coupling this module exists to avoid.
     expect(textDirection('ur-Aran')).toBe('rtl');
-    expect(new Intl.Locale('ur-Aran').maximize().script).toBe('Aran');
+    expect(localeScript('ur-Aran')).toBe('Aran');
   });
 
   it('lets an explicit script subtag override the language default', () => {
@@ -95,6 +95,25 @@ describe('textDirection', () => {
   it('falls back to ltr on an unparseable tag instead of throwing', () => {
     expect(() => textDirection('not a tag')).not.toThrow();
     expect(textDirection('not a tag')).toBe('ltr');
+  });
+});
+
+describe('localeScript', () => {
+  it.each([
+    // Registry codes: the registry's `script`.
+    ['ar', 'Arab'],
+    ['zh-Hant', 'Hant'],
+    ['ja', 'Jpan'],
+    // Tags the registry does not list: CLDR's likely subtags, own script kept.
+    ['ar-EG', 'Arab'],
+    ['ar-Latn', 'Latn'],
+    ['rhg', 'Rohg'],
+  ])('resolves %s to %s', (locale, expected) => {
+    expect(localeScript(locale)).toBe(expected);
+  });
+
+  it('answers undefined for an unparseable tag instead of throwing', () => {
+    expect(localeScript('not a tag')).toBeUndefined();
   });
 });
 

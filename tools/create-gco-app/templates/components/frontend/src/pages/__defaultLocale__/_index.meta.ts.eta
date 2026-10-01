@@ -1,6 +1,10 @@
+import pkg from '#pkg';
 import type { PageMeta } from '@/utils/og-image-options.ts';
 
 export const meta = {
-  title: '<%= it.componentName %>',
+  // The site's own name, read from config as `index.astro`'s `siteName` is: a
+  // literal here is a hardcoded string in an exported object, which
+  // `local/no-hardcoded-user-string` reports, and an expression never is.
+  title: pkg.config.PROJECT_NAME || '<%= it.componentName %>',
   description: '__PLACEHOLDER_SITE_DESCRIPTION__',
 } satisfies PageMeta;

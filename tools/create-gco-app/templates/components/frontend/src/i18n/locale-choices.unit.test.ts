@@ -45,15 +45,16 @@ describe('isPseudoLocale', () => {
 describe('localeLabel', () => {
   it('names a language in itself, not in the current page language', () => {
     expect(localeLabel('de')).toBe('Deutsch');
-    expect(localeLabel('fr')).toBe('français');
+    expect(localeLabel('fr')).toBe('Français');
   });
 
-  it('names a regional variant in itself', () => {
-    expect(localeLabel('pt-BR')).toBe('português (Brasil)');
+  it('names a script variant in itself', () => {
+    expect(localeLabel('zh-Hant')).toBe('繁體中文');
   });
 
-  it('falls back to the tag when CLDR has no name for it', () => {
+  it('falls back to the tag when the registry does not list it', () => {
     expect(localeLabel('zz')).toBe('zz');
+    expect(localeLabel('pt-BR')).toBe('pt-BR');
   });
 
   it('falls back to the tag when the tag does not parse', () => {
@@ -63,10 +64,10 @@ describe('localeLabel', () => {
 
 describe('localeChoices', () => {
   it('offers every user-facing declared locale, in declaration order', () => {
-    expect(localeChoices(['en', 'de', 'pt-BR'])).toEqual([
+    expect(localeChoices(['en', 'de', 'pt'])).toEqual([
       { tag: 'en', label: 'English' },
       { tag: 'de', label: 'Deutsch' },
-      { tag: 'pt-BR', label: 'português (Brasil)' },
+      { tag: 'pt', label: 'Português' },
     ]);
   });
 

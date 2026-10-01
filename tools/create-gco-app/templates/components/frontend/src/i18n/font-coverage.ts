@@ -6,6 +6,8 @@
  * covers it; `assertOGFontCoverage` keeps a newly declared market from silently
  * producing missing glyphs in social previews.
  */
+import { localeScript } from './document-locale.ts';
+
 export const OG_FONT_SCRIPTS = new Set(['Latn']);
 
 /** Return the declared locale scripts that the OG font set does not cover. */
@@ -13,7 +15,7 @@ export function missingOGFontScripts(
   locales: readonly string[],
   coveredScripts: ReadonlySet<string> = OG_FONT_SCRIPTS,
 ): string[] {
-  return [...new Set(locales.map(localeScript).filter((script) => !coveredScripts.has(script)))];
+  return [...new Set(locales.map(ogScript).filter((script) => !coveredScripts.has(script)))];
 }
 
 /** Fail the build-time image contract with the locales that require a font addition. */
@@ -27,10 +29,7 @@ export function assertOGFontCoverage(
   }
 }
 
-function localeScript(locale: string): string {
-  try {
-    return new Intl.Locale(locale).maximize().script ?? 'Zzzz';
-  } catch {
-    return 'Zzzz';
-  }
+/** A locale's script, or `Zzzz` (unknown) when it has none, so the gate fails closed. */
+function ogScript(locale: string): string {
+  return localeScript(locale) ?? 'Zzzz';
 }
