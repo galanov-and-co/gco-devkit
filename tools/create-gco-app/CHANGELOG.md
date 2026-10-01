@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.4.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.4.0...create-gco-app-v4.4.1) (2026-10-01)
+
+
+### Bug Fixes
+
+* **create-gco-app:** route template Intl through i18n, logical CSS ([#668](https://github.com/galanov-and-co/gco-devkit/issues/668)) ([27d50ac](https://github.com/galanov-and-co/gco-devkit/commit/27d50ac8e9871bfa14a9f63cd5951d597220fec3))
+
 ## [4.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.3.0...create-gco-app-v4.4.0) (2026-10-01)
 
 
