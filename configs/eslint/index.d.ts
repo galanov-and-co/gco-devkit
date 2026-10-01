@@ -6,10 +6,11 @@ import type { Linter } from 'eslint';
 
 /**
  * Shared `no-restricted-syntax` entries for `portfolio/rules/i18n.md` §4: inline `Intl`
- * constructors, bare `localeCompare`, and digit strips (`.replace(/\D/…)`, `[^0-9]`,
- * `[^\d]`) that erase native digits. `baseJsConfig` and `baseTsConfig` (and so both
- * helpers) turn them on. A block declaring its own `no-restricted-syntax` replaces
- * them; spread these into it instead:
+ * constructors, `localeCompare`, and digit strips (`.replace(/\D/…)`, `[^0-9]`,
+ * `[^\d]`) that erase native digits; a strip after `toAsciiDigits(…)` passes.
+ * `baseJsConfig` and `baseTsConfig` (and so both helpers) turn them on. A block, or a
+ * helper's `additionalRules`, declaring its own `no-restricted-syntax` replaces them;
+ * spread these into it instead:
  * `'no-restricted-syntax': ['error', ...i18nRestrictedSyntax, ownEntry]`.
  */
 export const i18nRestrictedSyntax: ReadonlyArray<{ readonly selector: string; readonly message: string }>;

@@ -15,12 +15,12 @@ import tseslint from 'typescript-eslint';
 
 /**
  * Shared `no-restricted-syntax` entries for `portfolio/rules/i18n.md` §4: no inline
- * `Intl` constructor, no bare `localeCompare`, no digit strip that erases native
+ * `Intl` constructor, no `localeCompare`, no digit strip that erases native
  * digits. Format, sort and normalize through `@galanov-and-co/i18n` instead.
  *
  * Flat config replaces a rule's options wholesale: a later block that declares its own
- * `no-restricted-syntax` for the same files drops these. Such a block spreads them
- * into its own entries instead:
+ * `no-restricted-syntax` for the same files drops these, and so does one passed in
+ * `createTsConfig`'s `additionalRules`. Spread them into its own entries instead:
  *
  *   'no-restricted-syntax': ['error', ...i18nRestrictedSyntax, { selector, message }]
  */
@@ -30,28 +30,38 @@ const INTL_CONSTRUCTORS =
 const INTL_MESSAGE =
   'Inline `Intl` constructor. Format and sort through `@galanov-and-co/i18n` with an explicit locale; never construct `Intl` objects inline (portfolio/rules/i18n.md §4).';
 
+// `Intl` itself, or reached through `globalThis`.
+const INTL_OBJECT =
+  ":matches([callee.object.name='Intl'], [callee.object.object.name='globalThis'][callee.object.property.name='Intl'])";
+
+// A `replace`/`replaceAll` call whose receiver is `toAsciiDigits(…)` (or `i18n.toAsciiDigits(…)`):
+// native digits are already ASCII, so the strip that follows is the documented remedy.
+const AFTER_TO_ASCII_DIGITS =
+  "CallExpression[callee.property.name=/^replace(?:All)?$/]:matches([callee.object.callee.name='toAsciiDigits'], [callee.object.callee.property.name='toAsciiDigits'])";
+
 const DIGIT_STRIP_MESSAGE =
   'This strip erases Persian, Arabic-Indic and other native digits along with the non-digits. Normalize first with `toAsciiDigits` from `@galanov-and-co/i18n`, then strip (portfolio/rules/i18n.md §4).';
 
 export const i18nRestrictedSyntax = Object.freeze([
-  { selector: "NewExpression[callee.type='MemberExpression'][callee.object.name='Intl']", message: INTL_MESSAGE },
+  { selector: `NewExpression[callee.type='MemberExpression']${INTL_OBJECT}`, message: INTL_MESSAGE },
   {
-    selector: `CallExpression[callee.type='MemberExpression'][callee.object.name='Intl'][callee.property.name=/^(?:${INTL_CONSTRUCTORS})$/]`,
+    selector: `CallExpression[callee.type='MemberExpression']${INTL_OBJECT}[callee.property.name=/^(?:${INTL_CONSTRUCTORS})$/]`,
     message: INTL_MESSAGE,
   },
   {
     selector: "CallExpression[callee.property.name='localeCompare']",
     message:
-      'Bare `localeCompare` resolves against the runtime locale, so order differs between a Worker and Node. Sort with `createComparator(locale)` from `@galanov-and-co/i18n`, or a code-unit comparator for ASCII identifiers (portfolio/rules/i18n.md §4).',
+      'Without a locale, `localeCompare` resolves against the runtime locale, so order differs between a Worker and Node; with one, it still bypasses the shared comparator. Sort with `createComparator(locale)` from `@galanov-and-co/i18n`, or a code-unit comparator for ASCII identifiers (portfolio/rules/i18n.md §4).',
   },
   {
-    selector: 'CallExpression[callee.property.name=/^replace(?:All)?$/][arguments.0.regex.pattern=/\\\\D/]',
+    selector: `CallExpression[callee.property.name=/^replace(?:All)?$/][arguments.0.regex.pattern=/\\\\D/]:not(${AFTER_TO_ASCII_DIGITS})`,
     message: DIGIT_STRIP_MESSAGE,
   },
   {
     // A negated class keeping digits (`[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]`) and no
-    // letters: a slug class such as `[^a-z0-9-]` is not a digit strip.
-    selector: 'Literal[regex.pattern=/\\[\\^(?:\\\\.|[^\\]a-zA-Z\\\\])*(?:0-9|\\\\d)(?:\\\\.|[^\\]a-zA-Z\\\\])*\\]/]',
+    // letters: a slug class such as `[^a-z0-9-]` is not a digit strip. Not as the pattern
+    // of a strip after `toAsciiDigits`.
+    selector: `Literal[regex.pattern=/\\[\\^(?:\\\\.|[^\\]a-zA-Z\\\\])*(?:0-9|\\\\d)(?:\\\\.|[^\\]a-zA-Z\\\\])*\\]/]:not(${AFTER_TO_ASCII_DIGITS} > Literal)`,
     message: DIGIT_STRIP_MESSAGE,
   },
 ]);

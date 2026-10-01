@@ -53,13 +53,14 @@ The `no-restricted-syntax` entries `baseJsConfig` and `baseTsConfig` turn on (`p
 
 | Reported | Use instead |
 | -------- | ----------- |
-| `new Intl.X(…)`, and `Intl.X(…)` for a formatter, collator or locale constructor | `@galanov-and-co/i18n` formatters with an explicit locale |
-| `.localeCompare(…)` | `createComparator(locale)`, or a code-unit comparator for ASCII identifiers |
-| `.replace(/\D/g, …)`, `.replaceAll(/\D/g, …)` | `toAsciiDigits` first, then strip |
-| a regex with a negated class that keeps digits and no letters: `[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]` | the same; a slug class (`[^a-z0-9-]`) passes |
+| `new Intl.X(…)`, and `Intl.X(…)` for a formatter, collator or locale constructor, `globalThis.Intl` included | `@galanov-and-co/i18n` formatters with an explicit locale |
+| `.localeCompare(…)`, with or without a locale | `createComparator(locale)`, or a code-unit comparator for ASCII identifiers |
+| `.replace(/\D/g, …)`, `.replaceAll(/\D/g, …)` | `toAsciiDigits` first, then strip: `toAsciiDigits(v).replace(/\D/g, '')` passes |
+| a regex with a negated class that keeps digits and no letters: `[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]` | the same; a slug class (`[^a-z0-9-]`) and `[^\p{Nd}]` pass |
 
 Flat config replaces a rule's options wholesale, so a later block that declares its own `no-restricted-syntax`
-for the same files drops these entries. Spread them into the local list:
+for the same files drops these entries, and so does a `no-restricted-syntax` passed in `createTsConfig`'s or
+`createTestConfig`'s `rules`. Spread them into the local list:
 
 ```javascript
 import {i18nRestrictedSyntax} from '@galanov-and-co/config-eslint';
@@ -101,11 +102,11 @@ a source block for the same files.
 
 4.0 turns on `i18nRestrictedSyntax` in `baseJsConfig`, `baseTsConfig`, `createTsConfig` and `createTestConfig`.
 
-1. **Run the lint.** Each hit is an inline `Intl` constructor, a bare `localeCompare` or a digit strip; fix it
+1. **Run the lint.** Each hit is an inline `Intl` constructor, a `localeCompare` or a digit strip; fix it
    through `@galanov-and-co/i18n`. A deliberate one (a code-unit sort of ASCII ids written as `localeCompare`)
    takes `// eslint-disable-next-line no-restricted-syntax -- <reason>`.
-2. **A local `no-restricted-syntax`** for the same files: spread `i18nRestrictedSyntax` into it (above), or it
-   silently drops the shared entries.
+2. **A local `no-restricted-syntax`** for the same files, in a later block or in `createTsConfig`'s `rules`:
+   spread `i18nRestrictedSyntax` into it (above), or it silently drops the shared entries.
 3. **The direction rule** (optional): pass `{plugin}` (and `platform: 'mobile'` for React Native) to
    `createTsConfig`. Pass the same plugin object the config registers elsewhere: a second copy of
    `@galanov-and-co/eslint-rules` fails the run with:

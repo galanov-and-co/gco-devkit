@@ -210,6 +210,14 @@ const RESTRICTED_CASES = [
   ['new Intl.Locale', "new Intl.Locale('en').maximize();", 'Intl'],
   ['Intl.DateTimeFormat without new', "Intl.DateTimeFormat('en');", 'Intl'],
   ['a bare localeCompare', 'a.localeCompare(b);', 'localeCompare'],
+  ['a localeCompare with a locale', "a.localeCompare(b, 'en');", 'localeCompare'],
+  ['new globalThis.Intl.NumberFormat', "new globalThis.Intl.NumberFormat('de-DE');", 'Intl'],
+  // Red controls for the toAsciiDigits exemption: only that receiver is exempt.
+  ['a \\D strip on another receiver', "x.replace(/\\D/g, '');", 'toAsciiDigits'],
+  ['a [^0-9] strip on another call', "foo(x).replace(/[^0-9]/g, '');", 'toAsciiDigits'],
+  ['a strip nested inside toAsciiDigits', "toAsciiDigits(x.replace(/\\D/g, ''));", 'toAsciiDigits'],
+  // A partial native-digit list still erases every script it does not name (Devanagari, Bengali, …).
+  ['a class naming some native digits', "x.replace(/[^0-9\u0660-\u0669]/g, '');", 'toAsciiDigits'],
 ];
 
 const UNRESTRICTED_CASES = [
@@ -221,7 +229,15 @@ const UNRESTRICTED_CASES = [
   ['a hex class', "x.replace(/[^\\dA-F]/g, '');"],
   ['a digit test', '/\\d+/.test(x);'],
   ['Intl.getCanonicalLocales', "Intl.getCanonicalLocales('en');"],
-  ['the helper', "toAsciiDigits(raw).replace(/[^0-9]/g, '');"],
+  ['a Unicode digit class', "x.replace(/[^\\p{Nd}]/gu, '');"],
+  // The documented remedy: normalize with toAsciiDigits, then strip.
+  ['the helper, then a [^0-9] strip', "toAsciiDigits(raw).replace(/[^0-9]/g, '');"],
+  ['the helper, then a \\D strip', "toAsciiDigits(raw).replace(/\\D/g, '');"],
+  ['the namespaced helper, then replaceAll', "i18n.toAsciiDigits(raw).replaceAll(/\\D/g, '');"],
+  [
+    'the SignIn.svelte:286 line after its Phase 13 fix',
+    "    code = toAsciiDigits(target.value).replace(/\\D/g, '').slice(0, CODE_LENGTH);",
+  ],
 ];
 
 for (const [label, config, fixture] of [
@@ -243,15 +259,9 @@ for (const [label, config, fixture] of [
 
 test('(h) the digit-strip, Intl and localeCompare controls stay green', async () => {
   const config = createTsConfig({}, FIXTURES);
-  for (const [name, code] of UNRESTRICTED_CASES.slice(0, -1)) {
+  for (const [name, code] of UNRESTRICTED_CASES) {
     assert.deepStrictEqual(await restricted(config, 'i18n.ts', code), [], name);
   }
-  // The helper's own line is green; its trailing strip is the shape the rule
-  // wants, but a [^0-9] class is reported wherever it appears.
-  assert.equal(
-    (await restricted(config, 'i18n.ts', UNRESTRICTED_CASES.at(-1)[1])).length,
-    1,
-  );
 });
 
 test('(i) a local block keeps the shared entries by spreading the export', async () => {
@@ -271,7 +281,10 @@ test('(i) a local block keeps the shared entries by spreading the export', async
     createTsConfig({}, FIXTURES),
     { files: ['**/*.ts'], rules: { 'no-restricted-syntax': ['error', colour] } },
   ]);
+  const viaRules = createTsConfig({}, FIXTURES, { 'no-restricted-syntax': ['error', colour] });
   assert.equal((await restricted(merged, 'i18n.ts', code)).length, 2);
+  // A `no-restricted-syntax` in createTsConfig's additionalRules drops them the same way.
+  assert.equal((await restricted(viaRules, 'i18n.ts', code)).length, 1);
   // Respread without the export, the local block silently drops the shared entries.
   assert.equal((await restricted(respread, 'i18n.ts', code)).length, 1);
 });
