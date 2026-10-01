@@ -8,13 +8,19 @@
  *   lock import --from <lock> [--into <lock>]
  *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]
  *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
+ *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
+ *                            what a Worker script was built from, and its gzip size (cli/gates.ts)
+ *   pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
+ *                            a pseudo-locale path or text in an upload or an export (cli/gates.ts)
  *
- * Exit 0 when there is nothing to report, 1 when there are problems, 2 on a usage error.
+ * Exit 0 when there is nothing to report, 1 when there are problems, 2 on a usage error or when a gate could not
+ * check anything.
  */
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { check } from './check/index.js';
+import { bundleInputsCommand, pseudoScanCommand } from './cli/gates.js';
 import { importLock } from './lock/import.js';
 import { preflight } from './preflight/index.js';
 import { formatReport } from './problem.js';
@@ -23,7 +29,7 @@ import { LOCK_FILE, readProduct } from './product.js';
 import { sync } from './sync/index.js';
 
 const USAGE =
-  'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> …  [--root <dir>]\n';
+  'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -63,8 +69,12 @@ function run(argv: readonly string[]): number {
   return 2;
 }
 
+const STDIO = { out: (text: string) => process.stdout.write(text), err: (text: string) => process.stderr.write(text) };
+
 /** `translate` is loaded only when run, so the other commands never load its modules. */
 async function main(argv: readonly string[]): Promise<number> {
+  if (argv[0] === 'bundle-inputs') return bundleInputsCommand(argv.slice(1), STDIO);
+  if (argv[0] === 'pseudo-scan') return pseudoScanCommand(argv.slice(1), STDIO);
   if (argv[0] !== 'translate') return run(argv);
   const { realDeps, translateCommand } = await import('./cli/translate.js');
   return translateCommand(argv.slice(1), realDeps());
