@@ -45,6 +45,19 @@ describe('readLogins', () => {
     expect(readLogins(RECORDED['claude-out'], { code: 0, stdout: '', stderr: 'Not logged in\n' })).toEqual([]);
   });
 
+  it('does not take "Logged in using" for a login with a non-zero exit, on either stream', () => {
+    expect(readLogins(RECORDED['claude-out'], { ...RECORDED['codex-in'], code: 1 })).toEqual([]);
+    expect(readLogins(RECORDED['claude-out'], { code: 1, stdout: 'Logged in using ChatGPT\n', stderr: '' })).toEqual([]);
+  });
+
+  it('reads codex on stdout too', () => {
+    expect(readLogins(RECORDED['claude-out'], { code: 0, stdout: 'Logged in using ChatGPT\n', stderr: '' })).toEqual(['codex']);
+  });
+
+  it('reads claude on stdout only, where it prints logged in or not', () => {
+    expect(readLogins({ code: 0, stdout: '', stderr: RECORDED['claude-in'].stdout }, RECORDED['codex-out'])).toEqual([]);
+  });
+
   it('does not take loggedIn true with a non-zero exit', () => {
     expect(readLogins({ ...RECORDED['claude-in'], code: 1 }, RECORDED['codex-out'])).toEqual([]);
   });

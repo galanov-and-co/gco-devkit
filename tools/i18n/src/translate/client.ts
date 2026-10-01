@@ -249,21 +249,17 @@ function run(command: string, args: readonly string[]): Promise<StatusOutput> {
 }
 
 /**
- * The logged-in providers, from `claude auth status` and `codex login status`. Both streams of each are read: claude
- * prints its JSON on stdout, codex prints "Logged in using …" (exit 0) or "Not logged in" (exit 1) on stderr.
+ * The logged-in providers, from `claude auth status` and `codex login status`, each read on the stream it uses:
+ * claude prints its JSON on stdout, logged in or not; codex prints "Logged in using …" (exit 0) or "Not logged in"
+ * (exit 1) on stderr. Both of codex's streams are read.
  */
 export function readLogins(claude: StatusOutput, codex: StatusOutput): Provider[] {
   const found: Provider[] = [];
   if (claude.code === 0) {
-    for (const text of [claude.stdout, claude.stderr]) {
-      try {
-        if ((JSON.parse(text) as { loggedIn?: unknown }).loggedIn === true) {
-          found.push('claude');
-          break;
-        }
-      } catch {
-        // Not JSON: not logged in as far as this reader can tell.
-      }
+    try {
+      if ((JSON.parse(claude.stdout) as { loggedIn?: unknown }).loggedIn === true) found.push('claude');
+    } catch {
+      // Not JSON: not logged in as far as this reader can tell.
     }
   }
   if (codex.code === 0 && /^Logged in using /m.test(`${codex.stdout}\n${codex.stderr}`)) found.push('codex');
@@ -277,11 +273,10 @@ export async function cliLogins(): Promise<Provider[]> {
 }
 
 /**
- * A vendor error's cause as text: its own message when it has one, else compact JSON, which keeps a nested
- * `error.message` (a codex HTTP 400 names the refused model there).
+ * A vendor error's cause as text: its own message when it has one (an Error's included), else compact JSON, which
+ * keeps a nested `error.message` (a codex HTTP 400 names the refused model there).
  */
 export function causeText(cause: unknown): string {
-  if (cause instanceof Error) return cause.message;
   if (typeof cause === 'string') return cause;
   if (typeof cause === 'object' && cause !== null && typeof (cause as { message?: unknown }).message === 'string') {
     return (cause as { message: string }).message;

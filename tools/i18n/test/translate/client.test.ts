@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { fakeClient, fakeTranslation, llmClient } from '../../src/translate/client.js';
+import { causeText, fakeClient, fakeTranslation, llmClient } from '../../src/translate/client.js';
 import type { Cell, ReviewRequest, TranslateRequest } from '../../src/translate/client.js';
 
 /** No test reaches a provider: `prompt` is replaced, and each test counts what it received. */
@@ -78,5 +78,18 @@ describe('llmClient', () => {
     await expect(failed).rejects.toThrow("codex astra: fatal error: ");
     await expect(failed).rejects.toThrow("The 'astra' model is not supported when using Codex with a ChatGPT account.");
     await expect(failed).rejects.not.toThrow('[object Object]');
+  });
+});
+
+describe('causeText', () => {
+  it('gives a message where there is one, the string as is, else compact JSON or String()', () => {
+    const circular: Record<string, unknown> = {};
+    circular['self'] = circular;
+    expect(causeText(new Error('boom'))).toBe('boom');
+    expect(causeText('plain')).toBe('plain');
+    expect(causeText({ message: 'nested', code: 1 })).toBe('nested');
+    expect(causeText({ error: { message: 'deep' } })).toBe('{"error":{"message":"deep"}}');
+    expect(causeText(undefined)).toBe('undefined');
+    expect(causeText(circular)).toBe('[object Object]');
   });
 });
