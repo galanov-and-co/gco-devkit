@@ -290,6 +290,17 @@ describe('T4: negative controls', () => {
     expect(recursiveTestRuns(job('pnpm -r run build && pnpm -r exec tsc --noEmit'))).toEqual([]);
   });
 
+  it.each([
+    // `||` splits the command before the substitution closes, leaving `…=$(nproc`.
+    'pnpm -r --workspace-concurrency=$(nproc || echo 4) test',
+    // The quoted `(` never closes, so the rest of the command joins the filter value.
+    'pnpm -r --filter "(" test',
+  ])('a recursive command that ends before its script name is refused: %s', (run) => {
+    expect(fanOutProblems(job(run), 1)).toEqual([
+      'ci#Run tests: a recursive pnpm command ends before its script name; write it so this guard can judge it',
+    ]);
+  });
+
   it('a glob pattern inside an option stays one word', () => {
     expect(fanOutProblems(job('pnpm -r --filter "!(foo)" test'), 1)).toEqual([
       'ci#Run tests: names no --workspace-concurrency',

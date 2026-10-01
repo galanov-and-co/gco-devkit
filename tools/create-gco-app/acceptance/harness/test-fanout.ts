@@ -82,8 +82,11 @@ export interface FanOutReading {
   concurrency: string | undefined;
   /** Whether the command passes `--parallel`, which ignores the concurrency. */
   parallel: boolean;
-  /** The script or program word, when it is not one this guard can read. */
-  unreadable?: string;
+  /**
+   * Why a recursive command cannot be judged: the script or program word this guard
+   * cannot read, or `null` when the command ends before any script word.
+   */
+  unreadable?: string | null;
 }
 
 /**
@@ -215,10 +218,12 @@ function readPnpmTest(words: string[]): Omit<FanOutReading, 'step'> | undefined 
     break;
   }
   const recursive = flags.some(([f]) => f === '-r' || f === '--recursive');
-  // Fail closed: a recursive command whose script word is not a plain name may be a
-  // test run this reader cannot see, so it is refused rather than ignored.
-  if (recursive && scriptWord !== undefined && !READABLE_SCRIPT.test(scriptWord)) {
-    return { concurrency: undefined, parallel: false, unreadable: scriptWord };
+  // Fail closed: a recursive command with no script word, or one that is not a plain
+  // name, may be a test run this reader cannot see, so it is refused rather than
+  // ignored. A command ends early when a separator inside a substitution or quotes
+  // cut it (`=$(nproc || echo 4) test`), or an unclosed `(` swallowed the rest.
+  if (recursive && (scriptWord === undefined || !READABLE_SCRIPT.test(scriptWord))) {
+    return { concurrency: undefined, parallel: false, unreadable: scriptWord ?? null };
   }
   if (!script?.startsWith('test')) return undefined;
   if (!recursive) return undefined;
@@ -274,6 +279,12 @@ export function fanOutProblems(doc: unknown, max: number): string[] {
 export function uncappedProblems(doc: unknown, max: number): string[] {
   const problems: string[] = [];
   for (const { step, concurrency, parallel, unreadable } of recursiveTestRuns(doc)) {
+    if (unreadable === null) {
+      problems.push(
+        `${step}: a recursive pnpm command ends before its script name; write it so this guard can judge it`,
+      );
+      continue;
+    }
     if (unreadable !== undefined) {
       problems.push(
         `${step}: cannot read the script name in a recursive pnpm command (got ${unreadable}); write it so this guard can judge it`,
