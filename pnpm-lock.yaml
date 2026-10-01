@@ -479,6 +479,9 @@ importers:
       '@clack/prompts':
         specifier: ^1.3.0
         version: 1.3.0
+      '@galanov-and-co/i18n-tool':
+        specifier: workspace:^
+        version: link:../i18n
       commander:
         specifier: ^15.0.0
         version: 15.0.0

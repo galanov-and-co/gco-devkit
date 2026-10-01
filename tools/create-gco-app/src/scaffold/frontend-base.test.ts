@@ -126,21 +126,6 @@ const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
 const MAIN: Component = { type: 'frontend', name: 'main', path: 'frontend/main' };
 const ADMIN: Component = { type: 'frontend', name: 'admin', path: 'frontend/admin' };
 
-/**
- * The locale declarations the base-dependence derivation is run under.
- *
- * Two, not one, and the second is why: without a pseudo-declaring manifest this
- * inventory is derived entirely from templates rendered under a declaration
- * that carries no pseudo-locale, so every pseudo-conditional branch is
- * unreachable and the inventory cannot see whether one of them made a template
- * newly base-dependent — or stopped one from being so. The two are compared, so
- * the answer must be the same set under both.
- */
-const LOCALE_DECLARATIONS: readonly { label: string; locales: string[] }[] = [
-  { label: 'no pseudo-locale', locales: ['en'] },
-  { label: 'a declared pseudo-locale', locales: ['en', 'en-XA'] },
-];
-
 /** The `run_worker_first` line of a rendered wrangler template. */
 function workerFirstLine(rendered: string): string {
   const line = rendered.split('\n').find((l) => l.startsWith('run_worker_first'));
@@ -148,13 +133,12 @@ function workerFirstLine(rendered: string): string {
   return line;
 }
 
-function contextFor(components: Component[], locales: string[] = ['en']): TemplateContext {
+function contextFor(components: Component[]): TemplateContext {
   return {
     projectName: 'acceptance-app',
     org: 'galanov-and-co',
     orgRepo: 'galanov-and-co/acceptance-app',
     domain: 'example.com',
-    i18n: { defaultLocale: 'en', locales },
     componentName: MAIN.name,
     componentPath: MAIN.path,
     components,
@@ -178,13 +162,10 @@ async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
 }
 
 /** Templates whose render differs between a sole-frontend and a 2-frontend graph. */
-async function templatesThatDependOnFrontendCount(
-  dir: string,
-  locales: string[] = ['en'],
-): Promise<string[]> {
+async function templatesThatDependOnFrontendCount(dir: string): Promise<string[]> {
   const templates = await collectEtaTemplates(dir);
-  const sole = contextFor([MAIN], locales);
-  const multi = contextFor([MAIN, ADMIN], locales);
+  const sole = contextFor([MAIN]);
+  const multi = contextFor([MAIN, ADMIN]);
 
   const differing: string[] = [];
   for (const relPath of templates) {
@@ -199,16 +180,14 @@ async function templatesThatDependOnFrontendCount(
 }
 
 describe('frontend base — the re-render list is derived from the templates', () => {
-  for (const { label, locales } of LOCALE_DECLARATIONS) {
-    it(`every base-dependent frontend template is declared, and no stale entry is — under ${label}`, async () => {
-      const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR, locales);
+  it('every base-dependent frontend template is declared, and no stale entry is', async () => {
+    const differing = await templatesThatDependOnFrontendCount(FRONTEND_TEMPLATE_DIR);
 
-      // Denominator: an empty diff would satisfy `toEqual([])` against an empty
-      // list, and an empty list is what a broken renderer produces.
-      expect(differing.length).toBeGreaterThan(0);
-      expect(differing).toEqual([...FRONTEND_BASE_DEPENDENT_ETA].sort());
-    });
-  }
+    // Denominator: an empty diff would satisfy `toEqual([])` against an empty
+    // list, and an empty list is what a broken renderer produces.
+    expect(differing.length).toBeGreaterThan(0);
+    expect(differing).toEqual([...FRONTEND_BASE_DEPENDENT_ETA].sort());
+  });
 
   it('the declared list names templates that exist', async () => {
     const templates = await collectEtaTemplates(FRONTEND_TEMPLATE_DIR);

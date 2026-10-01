@@ -45,9 +45,9 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import type { DatabaseResource, DatabaseType, I18nConfig } from './manifest/read.js';
-import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
-import { resolveLocaleFlags } from './i18n/locales.js';
+import { DEFAULT_I18N } from './manifest/read.js';
+import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
+import { requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -69,18 +69,10 @@ export interface CreateOptions {
   /** Absolute path where the project is created */
   targetDir: string;
   /**
-   * The project's locale declaration.
-   *
-   * OMITTED ⇒ the scaffolder authors one, through `resolveLocaleFlags({})` —
-   * today `{ defaultLocale: 'en', locales: ['en', 'en-XA'] }`, one market locale
-   * plus the pseudo-locale. There is no i18n-less scaffold, so every project
-   * gets the block.
-   *
-   * SUPPLIED ⇒ passed through VERBATIM, and that is how a caller opts OUT of the
-   * pseudo-locale: an explicit `{ defaultLocale: 'en', locales: ['en'] }` is the
-   * shape every "no-ops when none is declared" proof in this repository rests on.
+   * The spec's `i18n` block, written as given; omitted, `DEFAULT_I18N` (`maxTier: 1`). It must be of the `maxTier`
+   * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
-  i18n?: I18nConfig;
+  i18n?: I18nBlock;
   components: {
     frontend?: string[];
     worker?: string[];
@@ -188,7 +180,7 @@ async function preflight(targetDir: string): Promise<void> {
 
 async function writeRootManifest(
   targetDir: string,
-  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'>,
+  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'> & { i18n: I18nBlock },
   context: TemplateContext,
 ): Promise<void> {
   const pkgTemplatePath = path.join(TEMPLATES_DIR, 'root', 'package.json.eta');
@@ -201,15 +193,13 @@ async function writeRootManifest(
   // with `package.json`'s `name`. It is the authoritative identity field
   // (gco-doctor hard-errors when absent), so it must be emitted here and
   // survive every `writeManifest` round-trip.
-  // `i18n` is read off the render context rather than re-derived, so the block
-  // the manifest declares and the one the templates rendered against cannot
-  // diverge. Key order matches `writeManifest`'s fixed re-emit, so the first
-  // `gco add` produces no spurious diff.
+  // Key order matches `writeManifest`'s fixed re-emit, so the first `gco add`
+  // produces no spurious diff.
   const spec = {
     name: options.projectName,
     org: options.org,
     domain: options.domain,
-    i18n: context.i18n,
+    i18n: options.i18n,
     components: [],
     databases: [],
   };
@@ -467,15 +457,8 @@ export interface CreateProjectResult {
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
   const seedWiki = options.seedWiki ?? true;
-  // A caller-supplied block passes through VERBATIM; only the absent case gets a
-  // scaffolder-authored declaration, and it gets it from the same resolver the
-  // `create` CLI uses, so there is one producer of a default declaration rather
-  // than two that can drift. `resolveLocaleFlags({})` is what `gco create` with
-  // no locale flags resolves to — today `{ defaultLocale: 'en', locales: ['en',
-  // 'en-XA'] }`. Passing an explicit block is how a caller opts OUT of the
-  // pseudo-locale, which is what every "no-ops when none is declared" proof in
-  // this repo depends on.
-  const i18n: I18nConfig = options.i18n ?? resolveLocaleFlags({});
+  const i18n: I18nBlock = options.i18n ?? DEFAULT_I18N;
+  requireMaxTierShape(i18n, 'the i18n option');
 
   // Validate: check for duplicate names within each component type
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
@@ -518,12 +501,6 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     projectName,
     componentEntries.map(([type, name]) => ({ type, name })),
   );
-
-  // Fail before creating the target directory: mobile must be able to emit a
-  // real static locale-data import for every declared locale and Intl package.
-  if ((components.mobile?.length ?? 0) > 0) {
-    resolveFormatJsLocaleData(i18n.locales);
-  }
 
   const databaseEntries: [DatabaseType, string][] = [
     ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),
@@ -572,7 +549,6 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     org,
     orgRepo: `${org}/${projectName}`,
     domain,
-    i18n,
     componentName: '',
     componentPath: '',
     components: requestedComponents,
@@ -591,7 +567,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   };
 
   // 4. Write root manifest
-  await writeRootManifest(targetDir, { projectName, org, domain }, rootContext);
+  await writeRootManifest(targetDir, { projectName, org, domain, i18n }, rootContext);
 
   // 5. Scaffold root files (includes e2e/ subtree)
   await scaffoldRoot(targetDir, rootContext);
@@ -612,11 +588,16 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       projectRoot: targetDir,
       skipInstall: true,
       skipWorkflowRender: true,
+      skipI18nSync: true,
     });
   }
 
   // 9. Render GitHub workflows once at the end (after all components are added)
   await renderWorkflows(targetDir, rootContext);
+
+  // 9.2 Write every file `gco-i18n sync` owns, once, over the finished component list: the templates import the
+  // committed ones, and the built ones let a `--no-install` scaffold build after its first install.
+  syncProduct(targetDir);
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.

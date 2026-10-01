@@ -234,25 +234,6 @@ describe('frontend component templates', () => {
     expect(alternateLinks).not.toContain('Array<{ hrefLang: string; href: string }>');
   });
 
-  it('renders SEO locale overrides in Prettier-safe single- and multi-locale forms', async () => {
-    const tplPath = path.join(
-      TEMPLATES_DIR,
-      'components/frontend/scripts/seo/seo-validation.config.ts.eta',
-    );
-    const singleLocale = await renderTemplate(tplPath, {
-      ...fixtureContext,
-      i18n: { defaultLocale: 'en', locales: ['en'] },
-    });
-    const multiLocale = await renderTemplate(tplPath, fixtureContext);
-
-    // A multi-line empty object is a Prettier violation in a generated app.
-    // The single-locale scaffold must emit the canonical one-line form.
-    expect(singleLocale).toContain('overrides: {},');
-    expect(singleLocale).not.toContain('overrides: {\n    },');
-    // Non-default locales keep their explicit, reviewable threshold entry.
-    expect(multiLocale).toContain('overrides: {\n      de: DEFAULT_SEO_THRESHOLDS,\n    },');
-  });
-
   it('renders psi.config.json.eta with domain + the path its base implies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/psi.config.json.eta');
 

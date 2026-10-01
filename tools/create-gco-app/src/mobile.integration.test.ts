@@ -551,7 +551,6 @@ describe('createProject — mobile component', () => {
       targetDir,
       components: { mobile: ['app'] },
       databases: {},
-      i18n: { defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] },
       install: false,
       git: false,
     });
@@ -573,7 +572,6 @@ describe('createProject — mobile component', () => {
       targetDir,
       components: { mobile: ['app'] },
       databases: {},
-      i18n: { defaultLocale: 'en', locales: ['en', 'de', 'pt-BR'] },
       install: false,
       git: false,
     });
@@ -623,7 +621,6 @@ describe('createProject — mobile component', () => {
       targetDir,
       components: { mobile: ['app'] },
       databases: {},
-      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
       install: false,
       git: false,
     });
@@ -642,7 +639,6 @@ describe('createProject — mobile component', () => {
       org: 'galanov-and-co',
       orgRepo: 'galanov-and-co',
       domain: 'my-product.dev',
-      i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
       // Required since the frontend-base batch: an omitted graph used to
       // default to `[]` at the call sites, which silently selected the
       // multi-frontend branch. This project has no frontend, so `[]` is the

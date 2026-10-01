@@ -1,7 +1,7 @@
 <% const components = it.components; -%>
 <% const frontend = components.find((c) => c.type === 'frontend'); -%>
 <% const frontendBase = components.filter((c) => c.type === 'frontend').length === 1 ? '/' : `/${frontend?.name ?? ''}/`; -%>
-<% const frontendHome = `${frontendBase}${it.i18n.defaultLocale}/`; -%>
+<% const frontendHome = `${frontendBase}en/`; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
 <% const worker = components.find((c) => c.type === 'worker'); -%>
 <% const hasHttpComponent = Boolean(frontend || backend || worker); -%>

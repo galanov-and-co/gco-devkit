@@ -39,7 +39,6 @@ function contextFor(component: Component): TemplateContext {
     org: 'galanov-and-co',
     orgRepo: 'galanov-and-co/acceptance-app',
     domain: 'example.com',
-    i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
     componentName: component.name,
     componentPath: component.path,
     components: [FRONTEND],
