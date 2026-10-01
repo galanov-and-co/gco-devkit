@@ -38,16 +38,16 @@ on:
         description: >-
           When environment is production, scan a production-env wrangler dry run of the release artifact for a
           pseudo-locale (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs
-          @galanov-and-co/i18n-tool.
+          @galanov-and-co/i18n-tool, so the caller maps PACKAGES_READ_TOKEN.
         required: false
         type: boolean
         default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
-      # `migrate-d1` installs workspace dependencies (apply-d1-migrations needs the
-      # lockfile-pinned wrangler), and the workspace carries private @galanov-and-co/*
-      # packages. Optional because a project with no `migrations-path` never installs.
+      # `migrate-d1` and `pseudo-scan` install workspace dependencies (apply-d1-migrations needs the
+      # lockfile-pinned wrangler; the scan needs gco-i18n), and the workspace carries private
+      # @galanov-and-co/* packages. Optional because a project with neither never installs.
       PACKAGES_READ_TOKEN:
         required: false
 
@@ -161,8 +161,11 @@ jobs:
 
   migrate-d1:
     name: Apply D1 Migrations (${{ inputs.environment }})
-    needs: validate
-    if: inputs.migrations-path != ''
+    # After the scan: a release the scan refuses must not leave its migrations applied.
+    needs: [validate, pseudo-scan]
+    if: >-
+      always() && needs.validate.result == 'success' && inputs.migrations-path != '' &&
+      (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` (DA-7) and applies migrations to a production D1
     #   database.
