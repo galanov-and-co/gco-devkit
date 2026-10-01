@@ -12,6 +12,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import * as tsParser from '@typescript-eslint/parser';
 import { Eta } from 'eta';
 import { Linter, RuleTester } from 'eslint';
 import * as astroParser from 'astro-eslint-parser';
@@ -198,9 +199,18 @@ jsxRuleTester.run('no-hardcoded-user-string (.tsx)', rule, {
       errors: [{ messageId: 'hardcodedText' }],
     },
     {
+      // React Native's own user-facing surface reports beside `aria-label` (#234 (a)).
       code: 'const a = <Pressable accessibilityLabel="x" aria-label="Increase the count" />;',
       filename: 'x.tsx',
-      errors: [{ messageId: 'hardcodedAttribute' }],
+      errors: [
+        { messageId: 'hardcodedAttribute', data: { attribute: 'accessibilityLabel', text: 'x' } },
+        { messageId: 'hardcodedAttribute', data: { attribute: 'aria-label', text: 'Increase the count' } },
+      ],
+    },
+    {
+      code: 'const a = <Pressable accessibilityHint="Opens the settings" />;',
+      filename: 'x.tsx',
+      errors: [{ messageId: 'hardcodedAttribute', data: { attribute: 'accessibilityHint', text: 'Opens the settings' } }],
     },
     {
       code: 'const a = <Image alt="A smiling team" />;',
@@ -211,6 +221,151 @@ jsxRuleTester.run('no-hardcoded-user-string (.tsx)', rule, {
       code: 'const a = <TextInput placeholder="Your email address" />;',
       filename: 'x.tsx',
       errors: [{ messageId: 'hardcodedAttribute' }],
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Astro islands: every string-literal prop of a `client:*` component.
+// ---------------------------------------------------------------------------
+
+astroRuleTester.run('no-hardcoded-user-string (client:* islands)', rule, {
+  valid: [
+    // Expressions, developer props, enum values and code tokens pass.
+    { code: '<Greeting client:load message={m.hello()} />', filename: 'x.astro' },
+    {
+      code: '<Chart client:visible class="w-full" id="sales chart" data-kind="Big chart" href="/en/x" />',
+      filename: 'x.astro',
+    },
+    { code: '<Button client:idle variant="primary" size="sm" locale="en" />', filename: 'x.astro' },
+    { code: '<Map client:only="svelte" tileUrl="https://tiles.example.com" count="42" />', filename: 'x.astro' },
+    // Without a `client:*` directive a component is server-rendered and a
+    // non-user-facing prop is not reported.
+    { code: '<Greeting message="Hello there" />', filename: 'x.astro' },
+  ],
+  invalid: [
+    {
+      code: '<Greeting client:load message="Hello there" heading="Welcome" />',
+      filename: 'x.astro',
+      errors: [
+        { messageId: 'hardcodedIslandProp', data: { attribute: 'message', text: 'Hello there' } },
+        { messageId: 'hardcodedIslandProp', data: { attribute: 'heading', text: 'Welcome' } },
+      ],
+    },
+    // A user-facing attribute on an island reports once, as an attribute.
+    {
+      code: '<Counter client:visible label="Count" />',
+      filename: 'x.astro',
+      errors: [{ messageId: 'hardcodedAttribute', data: { attribute: 'label', text: 'Count' } }],
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Script shapes: React Native alerts, router titles, exported copy in `.ts`.
+// ---------------------------------------------------------------------------
+
+const tsRuleTester = new RuleTester({
+  languageOptions: {
+    parser: tsParser,
+    ecmaVersion: 2022,
+    sourceType: 'module',
+    parserOptions: { ecmaFeatures: { jsx: true } },
+  },
+});
+
+tsRuleTester.run('no-hardcoded-user-string (scripts)', rule, {
+  valid: [
+    { code: "Alert.alert(t('errors.title'), t('errors.body'), [{ text: t('common.ok') }]);", filename: 'x.tsx' },
+    { code: "Alert.alert(title, message, [{ text: label, style: 'cancel' }]);", filename: 'x.tsx' },
+    // Not React Native's Alert.
+    { code: "window.alert('Saved your changes');", filename: 'x.ts' },
+    { code: "const a = <Stack.Screen options={{ title: t('home.title') }} />;", filename: 'x.tsx' },
+    // A `title` outside screen options is not a router title.
+    { code: "const meta = { title: 'Developer note' };", filename: 'x.ts' },
+    { code: "const a = <Stack.Screen name=\"index\" options={{ headerShown: false, animation: 'fade' }} />;", filename: 'x.tsx' },
+    // Exported developer strings: enum-like values, class strings, keys,
+    // paths, and anything that is not exported.
+    {
+      code: "export const CONFIG = { mode: 'cors', method: 'GET', route: '/en/about', key: 'user.profile.name' } as const;",
+      filename: 'config.ts',
+    },
+    { code: "export const STYLES = { card: 'flex-1 items-center bg-[#1A1A2E] px-4' };", filename: 'styles.ts' },
+    { code: "const COPY = { title: 'Not exported, not reported' };", filename: 'copy.ts' },
+    { code: "export const COPY = { title: t('home.title'), body: m.body() };", filename: 'copy.ts' },
+    { code: 'export const LIMITS = { max: 42, label: `${count} items` };', filename: 'copy.ts' },
+    { code: "export function greet() { return { title: 'Inside a function' }; }", filename: 'copy.ts' },
+  ],
+  invalid: [
+    {
+      code: "Alert.alert('Delete story?', 'This cannot be undone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete' }]);",
+      filename: 'x.tsx',
+      errors: [
+        { messageId: 'hardcodedAlert', data: { method: 'alert', text: 'Delete story?' } },
+        { messageId: 'hardcodedAlert', data: { method: 'alert', text: 'This cannot be undone.' } },
+        { messageId: 'hardcodedAlert', data: { method: 'alert', text: 'Cancel' } },
+        { messageId: 'hardcodedAlert', data: { method: 'alert', text: 'Delete' } },
+      ],
+    },
+    {
+      code: 'Alert.prompt(`Rename`, undefined);',
+      filename: 'x.tsx',
+      errors: [{ messageId: 'hardcodedAlert', data: { method: 'prompt', text: 'Rename' } }],
+    },
+    {
+      code: "const a = <Stack.Screen name=\"index\" options={{ title: 'Home', headerBackTitle: 'Back' }} />;",
+      filename: 'x.tsx',
+      errors: [
+        { messageId: 'hardcodedRouterTitle', data: { attribute: 'title', text: 'Home' } },
+        { messageId: 'hardcodedRouterTitle', data: { attribute: 'headerBackTitle', text: 'Back' } },
+      ],
+    },
+    {
+      code: "const a = <Tabs screenOptions={() => ({ tabBarLabel: 'Library' })} />;",
+      filename: 'x.tsx',
+      errors: [{ messageId: 'hardcodedRouterTitle', data: { attribute: 'tabBarLabel', text: 'Library' } }],
+    },
+    {
+      code: "navigation.setOptions({ headerTitle: 'Settings' });",
+      filename: 'x.ts',
+      errors: [{ messageId: 'hardcodedRouterTitle', data: { attribute: 'headerTitle', text: 'Settings' } }],
+    },
+    {
+      code: "const screens = { profile: { options: { title: 'Profile' } } };",
+      filename: 'x.ts',
+      errors: [{ messageId: 'hardcodedRouterTitle', data: { attribute: 'title', text: 'Profile' } }],
+    },
+    // #234 (a): a literal seeded in a `.ts` copy module reports.
+    {
+      code: "export const COPY = { greeting: 'Welcome back to your library', cta: { title: 'Start' } } as const;",
+      filename: 'copy.ts',
+      errors: [
+        { messageId: 'hardcodedExportedString', data: { text: 'Welcome back to your library' } },
+        { messageId: 'hardcodedExportedString', data: { text: 'Start' } },
+      ],
+    },
+    {
+      code: "export default Object.freeze({ steps: ['Pick a story', `Read it aloud`] }) satisfies Copy;",
+      filename: 'copy.ts',
+      errors: [
+        { messageId: 'hardcodedExportedString', data: { text: 'Pick a story' } },
+        { messageId: 'hardcodedExportedString', data: { text: 'Read it aloud' } },
+      ],
+    },
+    {
+      code: "export const ITEMS = [{ label: 'Library', accessibilityHint: 'Opens your saved stories' }];",
+      filename: 'items.ts',
+      errors: [
+        { messageId: 'hardcodedExportedString', data: { text: 'Library' } },
+        { messageId: 'hardcodedExportedString', data: { text: 'Opens your saved stories' } },
+      ],
+    },
+    // A router title inside an exported object meets both visitors and reports
+    // once: the export visitor runs first, on the enclosing declaration.
+    {
+      code: "export const SCREEN = { options: { title: 'Profile' } };",
+      filename: 'x.ts',
+      errors: [{ messageId: 'hardcodedExportedString', data: { text: 'Profile' } }],
     },
   ],
 });

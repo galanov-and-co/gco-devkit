@@ -37,23 +37,89 @@ export default defineConfig([
 
 ### `baseJsConfig`
 
-Base JavaScript configuration for config/script files with import ordering.
+Base JavaScript configuration for config/script files with import ordering and `i18nRestrictedSyntax`.
 
 ### `baseTsConfig`
 
-TypeScript type-checked configuration with Promise plugin and import ordering.
+TypeScript type-checked configuration with Promise plugin, import ordering and `i18nRestrictedSyntax`.
 
 ### `prettierConfig`
 
 Prettier conflict resolution. **Always apply last** in your config array.
 
-### `createTsConfig(globals, rootDir, rules?)`
+### `i18nRestrictedSyntax`
 
-Helper function to create TypeScript config with runtime-specific globals.
+The `no-restricted-syntax` entries `baseJsConfig` and `baseTsConfig` turn on (`portfolio/rules/i18n.md` §4):
+
+| Reported | Use instead |
+| -------- | ----------- |
+| `new Intl.X(…)`, and `Intl.X(…)` for a formatter, collator or locale constructor, `globalThis.Intl` included | `@galanov-and-co/i18n` formatters with an explicit locale |
+| `.localeCompare(…)`, with or without a locale | `createComparator(locale)`, or a code-unit comparator for ASCII identifiers |
+| `.replace(/\D/g, …)`, `.replaceAll(/\D/g, …)` | `toAsciiDigits` first, then strip: `toAsciiDigits(v).replace(/\D/g, '')` passes |
+| a regex with a negated class that keeps digits and no letters: `[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]` | the same; a slug class (`[^a-z0-9-]`) and `[^\p{Nd}]` pass |
+
+Write the strip's regex inline, as the direct argument of the `replace` after `toAsciiDigits(…)`. A hoisted class
+(`const RE = /[^0-9]/g; toAsciiDigits(v).replace(RE, '')`) is still reported where it is written, and a hoisted
+`/\D/` is not seen at all, with or without the helper.
+
+Flat config replaces a rule's options wholesale, so a later block that declares its own `no-restricted-syntax`
+for the same files drops these entries, and so does a `no-restricted-syntax` passed in `createTsConfig`'s or
+`createTestConfig`'s `rules`. Spread them into the local list:
+
+```javascript
+import {i18nRestrictedSyntax} from '@galanov-and-co/config-eslint';
+
+{
+    files: ['src/**/*.ts'],
+    rules: {
+        'no-restricted-syntax': ['error', ...i18nRestrictedSyntax, {selector: '…', message: '…'}],
+    },
+},
+```
+
+### `createTsConfig(globals, rootDir, rules?, options?)`
+
+Creates the TypeScript config with runtime-specific globals. `options`:
+
+| Option | Default | Effect |
+| ------ | ------- | ------ |
+| `plugin` | none | Registers it as `local` and turns on `local/no-physical-direction-class` |
+| `platform` | `'web'` | `'web'`: `{direction: true, textCase: false}`; `'mobile'`: `{direction: false, textCase: true}` |
+
+Pass the project's own `@galanov-and-co/eslint-rules` plugin, the object its other blocks register as `local`;
+this package does not depend on eslint-rules. Without `plugin`, only `i18nRestrictedSyntax` is added. `rules`
+apply after the direction rule, so they can override it. Any other `platform` throws a `TypeError`.
+
+```javascript
+import localRules from '@galanov-and-co/eslint-rules';
+
+createTsConfig(globals.browser, import.meta.dirname, {}, {plugin: localRules});
+createTsConfig(globals.node, import.meta.dirname, {}, {plugin: localRules, platform: 'mobile'});
+```
 
 ### `createTestConfig(plugin, globals, rootDir, rules?)`
 
-Helper function to create test file config with custom plugin.
+Creates the test file config with the custom plugin; `local/no-physical-direction-class` is off in it, even over
+a source block for the same files.
+
+## Migrating from 3.x
+
+4.0 turns on `i18nRestrictedSyntax` in `baseJsConfig`, `baseTsConfig`, `createTsConfig` and `createTestConfig`.
+
+1. **Run the lint.** Each hit is an inline `Intl` constructor, a `localeCompare` or a digit strip; fix it
+   through `@galanov-and-co/i18n`. A deliberate one (a code-unit sort of ASCII ids written as `localeCompare`)
+   takes `// eslint-disable-next-line no-restricted-syntax -- <reason>`.
+2. **A local `no-restricted-syntax`** for the same files, in a later block or in `createTsConfig`'s `rules`:
+   spread `i18nRestrictedSyntax` into it (above), or it silently drops the shared entries.
+3. **The direction rule** (optional): pass `{plugin}` (and `platform: 'mobile'` for React Native) to
+   `createTsConfig`. Pass the same plugin object the config registers elsewhere: a second copy of
+   `@galanov-and-co/eslint-rules` fails the run with:
+
+   ```
+   ConfigError: Config (unnamed): Key "plugins": Cannot redefine plugin "local".
+   ```
+
+   `createTestConfig` sets the rule to `off`, which loads with an eslint-rules release that lacks it.
 
 ## Migrating from 2.x
 

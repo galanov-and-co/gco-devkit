@@ -150,8 +150,22 @@ export default [
 ```
 
 **Attributes checked** — a fixed list, no options: `alt`, `aria-label`, `label`, `placeholder`,
-`title`. `class`, `data-testid`, `href` and everything else carry developer strings and are not
-reported. Only static string values report; `title={meta.title}` already routes through code.
+`title`, and React Native's `accessibilityLabel` and `accessibilityHint`. `class`, `data-testid`,
+`href` and everything else carry developer strings and are not reported. Only static string values
+report; `title={meta.title}` already routes through code.
+
+**Script shapes checked** — copy a rendered-page sweep cannot see:
+
+| Shape | Reported | Not reported |
+| ----- | -------- | ------------ |
+| Astro `client:*` island | every string-literal prop (`message="Hello there"`) | developer props (`class`, `className`, `id`, `key`, `slot`, `href`, `src`, `style`, `testID`, `name`, `data-*`), a single lowercase token (`variant="primary"`) |
+| React Native `Alert.alert` / `Alert.prompt` | the title, the message, each button's `text` | expressions (`t('…')`) |
+| Router screen options | `title`, `headerTitle`, `headerBackTitle`, `tabBarLabel`, `drawerLabel` in an `options`/`screenOptions` object (or an arrow function returning one) or a `setOptions(…)` argument | the same keys outside screen options |
+| Exported object or array (`export const X = { … }`, `export default { … }`, through `as const`, `satisfies`, `Object.freeze`) | a value under a user-facing key (the attributes above and the router keys) by the markup heuristic; any other value when it is a phrase (has whitespace) and not a class string | `mode: 'cors'`, `className: 'flex-1 items-center'`, values inside functions, unexported objects |
+
+The exported-object visitor is #234 (a): copy kept in a plain `.ts` module was structurally invisible to the
+markup visitors. It is a phrase heuristic, so developer prose kept in an exported object (an SQL statement, a
+prompt, a design note) reports too: lint such modules with the rule off, or silence the line with a reason.
 
 **Examples:**
 
@@ -171,6 +185,40 @@ reported. Only static string values report; `title={meta.title}` already routes 
 path, a kebab/snake/dotted identifier) are skipped. A one-word brand name still reports — silence it
 with an `eslint-disable-next-line` that says why, so the exception is visible in review rather than
 inferred from a heuristic.
+
+### `no-physical-direction-class` Rule
+
+Forbids Tailwind/Uniwind utilities that do not follow the writing direction (`portfolio/rules/i18n.md` §5)
+and, on React Native, the case utilities React Native applies without the locale.
+
+**Options:** `{ direction?: boolean, textCase?: boolean }`.
+
+| Option | Default | Tokens | Where they are matched |
+| ------ | ------- | ------ | ---------------------- |
+| `direction` | `true` | inline-axis physical utilities: `ml-*`, `mr-*`, `pl-*`, `pr-*`, `scroll-m[lr]-*`, `scroll-p[lr]-*`, `left-*`, `right-*`, `translate-x-*`, `text-left`, `text-right`, `float-left`/`-right`, `clear-left`/`-right`, `border-l`/`border-r` (and `-*`), `rounded-l`/`-r`/`-tl`/`-tr`/`-bl`/`-br` (and `-*`), `bg-`/`object-`/`origin-` `left`/`right` positions | every whitespace-separated token of class shape in every string literal, template quasi and Svelte attribute value; a token under an `rtl:` or `ltr:` variant is exempt |
+| `textCase` | `false` | `uppercase`, `lowercase`, `capitalize` | a class-shaped literal (two or more tokens, each of Tailwind's class shape: lowercase letters, digits, `-:/.!`, anything inside `[...]` or `(...)`), a JSX `className` (or Svelte `class`) value or any literal inside a `className` expression (`cn(…)` arguments included), or a `textTransform` value |
+
+Block-axis (`mt-*`, `top-*`), sizing (`w-*`) and symmetric (`mx-*`, `inset-x-*`, `border-x`) utilities pass.
+The shared config runs `{ direction: true, textCase: false }` for web (frontend and Worker) code and
+`{ direction: false, textCase: true }` for React Native, which mirrors physical styles once `I18nManager` is set,
+and turns the rule off in tests (`@galanov-and-co/config-eslint`, `createTsConfig`'s `platform`).
+
+```typescript
+const CARD = `ml-4 text-left ${tone}`;            // Error (web): `ml-4`, `text-left`
+const CARD = 'ms-4 text-start mt-4 top-0 rtl:-translate-x-4'; // Valid
+const TIER = 'bg-[#1A1A2E] uppercase';             // Error (mobile): `uppercase`
+<Text className={cn('uppercase', x)} />            // Error (mobile)
+const style = { textTransform: 'uppercase' };      // Error (mobile), also through `as`, `satisfies` or `? :`
+const HINT = 'Type your name in uppercase.';       // Valid: prose, not a class string
+track('uppercase');                                // Valid: one word, not a class string
+```
+
+A lowercase phrase that is class-shaped (`'type it in uppercase'`) is an accepted false positive on mobile:
+silence it with `// eslint-disable-next-line local/no-physical-direction-class -- <reason>`. A template quasi
+whose value is an expression (`` `ml-${size}` ``) cannot be judged and passes.
+
+The centring idiom `left-1/2 -translate-x-1/2` is reported on both tokens. Centre with `inset-x-0 mx-auto` (and a
+width), or write an `rtl:` pair; `start-1/2` with the translate kept moves the box the wrong way in right-to-left.
 
 ## Installation
 
@@ -267,15 +315,18 @@ packages/eslint-local/
 │   │   └── rules/
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
 │   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
+│   │       ├── no-physical-direction-class.ts  # Logical direction classes; locale-aware case on mobile
 │   │       ├── schema-ownership.ts     # Domain-scoped schema import enforcement
 │   │       └── test-filename-pattern.ts  # Test filename convention enforcement
 │   └── utils/
+│       ├── class-tokens.ts             # Tailwind class-string shape
 │       └── path.ts                     # Path utilities
 ├── dist/                               # Compiled output (generated)
 ├── tests/
 │   └── rules/
 │       ├── module-boundary.unit.test.ts
 │       ├── no-hardcoded-user-string.unit.test.ts
+│       ├── no-physical-direction-class.unit.test.ts
 │       ├── schema-ownership.unit.test.ts
 │       └── test-filename-pattern.unit.test.ts
 ├── tsconfig.json
