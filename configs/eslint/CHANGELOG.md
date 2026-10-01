@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v3.0.0...config-eslint-v4.0.0) (2026-10-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **eslint-rules:** every config now reports inline `Intl` constructors, `localeCompare` and digit strips. A later block that declares its own `no-restricted-syntax`, or one passed in `createTsConfig`'s `additionalRules`, drops the shared entries unless it spreads `i18nRestrictedSyntax`. `no-hardcoded-user-string` reports shapes it passed before: accessibility attributes, island props, Alert arguments, router titles and phrases in exported objects; lint a module of developer prose (SQL, prompts) with the rule off, or disable the line with a reason.
+
+### Features
+
+* **eslint-rules:** physical-direction rule, i18n restricted syntax ([#667](https://github.com/galanov-and-co/gco-devkit/issues/667)) ([9a6e838](https://github.com/galanov-and-co/gco-devkit/commit/9a6e838829dbfb2dda5f4db1d1c2068ccd55d752))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v2.0.1...config-eslint-v3.0.0) (2026-09-24)
 
 

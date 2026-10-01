@@ -1,6 +1,6 @@
 {
   "configs/typescript": "2.0.1",
-  "configs/eslint": "3.0.0",
+  "configs/eslint": "4.0.0",
   "configs/prettier": "2.0.1",
   "configs/playwright": "2.0.1",
   "packages/workers-logging": "2.0.1",
