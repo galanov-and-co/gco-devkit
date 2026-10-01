@@ -1,3 +1,4 @@
+import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
   baseJsConfig,
   createTsConfig,
@@ -168,6 +169,19 @@ export default defineConfig([
       // Playwright E2E layer remains the runtime a11y net.
       'svelte/valid-compile': 'error',
     },
+  },
+
+  // ============================================================================
+  // i18n restricted syntax in components (portfolio/rules/i18n.md §4)
+  // ============================================================================
+  {
+    // The shared TypeScript block covers `.ts` and `.tsx` only, so a component
+    // could still build an `Intl` object inline. This adds the same entries to
+    // `.astro` frontmatter and `.svelte` scripts and markup, through the parsers
+    // set above. `i18nRestrictedSyntax` ships in config-eslint 4; under 3 it is
+    // absent and this block adds no entries, so read it from the namespace.
+    files: ['src/**/*.{astro,svelte}'],
+    rules: { 'no-restricted-syntax': ['error', ...(sharedConfig.i18nRestrictedSyntax ?? [])] },
   },
 
   // ============================================================================
