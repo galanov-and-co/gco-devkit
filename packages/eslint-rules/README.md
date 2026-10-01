@@ -208,7 +208,7 @@ const CARD = `ml-4 text-left ${tone}`;            // Error (web): `ml-4`, `text-
 const CARD = 'ms-4 text-start mt-4 top-0 rtl:-translate-x-4'; // Valid
 const TIER = 'bg-[#1A1A2E] uppercase';             // Error (mobile): `uppercase`
 <Text className={cn('uppercase', x)} />            // Error (mobile)
-const style = { textTransform: 'uppercase' };      // Error (mobile)
+const style = { textTransform: 'uppercase' };      // Error (mobile), also through `as`, `satisfies` or `? :`
 const HINT = 'Type your name in uppercase.';       // Valid: prose, not a class string
 track('uppercase');                                // Valid: one word, not a class string
 ```
@@ -216,6 +216,9 @@ track('uppercase');                                // Valid: one word, not a cla
 A lowercase phrase that is class-shaped (`'type it in uppercase'`) is an accepted false positive on mobile:
 silence it with `// eslint-disable-next-line local/no-physical-direction-class -- <reason>`. A template quasi
 whose value is an expression (`` `ml-${size}` ``) cannot be judged and passes.
+
+The centring idiom `left-1/2 -translate-x-1/2` is reported on both tokens. Centre with `inset-x-0 mx-auto` (and a
+width), or write an `rtl:` pair; `start-1/2` with the translate kept moves the box the wrong way in right-to-left.
 
 ## Installation
 

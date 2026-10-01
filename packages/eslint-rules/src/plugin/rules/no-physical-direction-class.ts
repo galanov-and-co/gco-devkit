@@ -95,8 +95,33 @@ function isInClassAttribute(node: AstNode): boolean {
   return false;
 }
 
+interface WrapperNode extends AstNode {
+  readonly expression?: unknown;
+  readonly consequent?: unknown;
+  readonly alternate?: unknown;
+}
+
+/**
+ * The expression a `textTransform` value is written as: `node`, lifted through
+ * `as`/`satisfies` and either branch of a conditional (`up ? 'uppercase' : 'none'`).
+ */
+function valueExpression(node: AstNode): AstNode {
+  let current = node;
+  for (let parent = current.parent as WrapperNode | null | undefined; parent; parent = parent.parent as WrapperNode | null | undefined) {
+    const wraps =
+      ((parent.type === 'TSAsExpression' || parent.type === 'TSSatisfiesExpression') && parent.expression === current) ||
+      (parent.type === 'ConditionalExpression' && (parent.consequent === current || parent.alternate === current));
+    if (!wraps) {
+      break;
+    }
+    current = parent;
+  }
+  return current;
+}
+
 /** Whether `node` is the value of a `textTransform` property. */
-function isTextTransformValue(node: AstNode): boolean {
+function isTextTransformValue(literal: AstNode): boolean {
+  const node = valueExpression(literal);
   const parent = node.parent;
   if (!parent || parent.type !== 'Property' || parent.value !== node) {
     return false;

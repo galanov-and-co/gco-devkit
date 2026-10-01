@@ -174,6 +174,8 @@ tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
     // Neutral case utilities and an unrelated textTransform.
     { code: "const a = 'font-label normal-case';", filename: 'a.ts', options: MOBILE },
     { code: "const style = { textTransform: 'none' };", filename: 'a.ts', options: MOBILE },
+    // A case word in a conditional's test, not its value, is not a textTransform value.
+    { code: "const style = { textTransform: mode === 'uppercase' ? t : 'none' };", filename: 'a.ts', options: MOBILE },
     // A word that only contains a case token.
     { code: "const a = 'font-label uppercased-label';", filename: 'a.ts', options: MOBILE },
   ],
@@ -223,6 +225,31 @@ tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
     {
       code: "const a = <Text style={{ textTransform: 'capitalize' }} />;",
       filename: 'a.tsx',
+      options: MOBILE,
+      errors: [textCase('capitalize')],
+    },
+    // A `textTransform` value written through `as`, `satisfies` or either branch of a conditional.
+    {
+      code: "const style = { textTransform: 'uppercase' as const };",
+      filename: 'a.ts',
+      options: MOBILE,
+      errors: [textCase('uppercase')],
+    },
+    {
+      code: "const style = { textTransform: 'lowercase' satisfies string };",
+      filename: 'a.ts',
+      options: MOBILE,
+      errors: [textCase('lowercase')],
+    },
+    {
+      code: "const style = { textTransform: up ? 'uppercase' : 'none' };",
+      filename: 'a.ts',
+      options: MOBILE,
+      errors: [textCase('uppercase')],
+    },
+    {
+      code: "const style = { textTransform: up ? 'none' : ('capitalize' as const) };",
+      filename: 'a.ts',
       options: MOBILE,
       errors: [textCase('capitalize')],
     },
