@@ -20,8 +20,11 @@ describe('dependency sources', () => {
 
     // A bare version defeats the maturity-gate fallback: if that exact publish
     // is still younger than seven days, pnpm has no mature version to choose.
-    expect(sources.catalogVersion('@galanov-and-co/i18n')).toMatch(/^\^\d+\.\d+\.0$/);
-    expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(/^\^\d+\.\d+\.0$/);
+    // Route B's range (the phase floor commit) is a ` || ` list of such floors.
+    const floors = /^\^\d+\.\d+\.0(?: \|\| \^\d+\.\d+\.0)*$/;
+    for (const loose of ['2.2.0', '^2.2.1', '^3.0.0 || 2.2.0']) expect(loose).not.toMatch(floors);
+    expect(sources.catalogVersion('@galanov-and-co/i18n')).toMatch(floors);
+    expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(floors);
   });
 
   it('provides every React Native Intl polyfill peer from the catalog', async () => {
