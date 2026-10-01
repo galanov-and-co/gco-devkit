@@ -1,0 +1,166 @@
+/// <reference types="node" />
+/**
+ * The pseudo-locale scan (phase-10-gates.md "Pseudo production exclusion"): whether a production upload or an exported
+ * app carries a pseudo-locale, by path or by text.
+ *
+ * Text is found by the pseudo transform's sentinel alone, never by accents, brackets or bidi marks, which real French,
+ * Vietnamese, Arabic and Hebrew carry too. The sentinel is looked for in every encoding a build may leave it in: UTF-8
+ * (pages, JSON, CSS), UTF-16 (Hermes bytecode keeps non-ASCII strings that way; there with the character every pseudo
+ * message has after it), and the escapes a bundler or an HTML serializer writes for it. A pseudo path is a path segment named for a pseudo-locale (`en-XA/`, `en-XA.json`), in
+ * the upload list or written in a file (`/en-XA/`, `en-XA.json`): a tag alone is not one, since the registry and a
+ * `LOCALES` list name the pseudo-locales legitimately.
+ */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+
+import { PSEUDO_LOCALES } from '../registry/languages.js';
+import { I18nError } from '../shared/errors.js';
+import { PSEUDO_SENTINEL } from './pseudo.js';
+
+const SENTINEL_CODE = PSEUDO_SENTINEL.codePointAt(0) as number;
+const SENTINEL_HEX = SENTINEL_CODE.toString(16);
+
+/** Every byte form of the sentinel the scan looks for, by name. */
+export const SENTINEL_FORMS: ReadonlyArray<readonly [string, Uint8Array]> = Object.freeze([
+  ['UTF-8', Buffer.from(PSEUDO_SENTINEL, 'utf8')],
+  // In UTF-16 the sentinel alone is ASCII-shaped (U+2063 is the bytes of "c "), so these forms carry what every
+  // pseudo message has next: `[` for en-XA, U+200F RIGHT-TO-LEFT MARK for ar-XB. Both hold a byte ASCII never does.
+  // Little-endian only: Hermes writes it, and nothing a build emits is big-endian (measured, phase 10 step 4: a
+  // big-endian form matched the little-endian bytes one byte out of step).
+  ...(['[', '\u200F'] as const).map((next) => ['UTF-16LE', Buffer.from(`${PSEUDO_SENTINEL}${next}`, 'utf16le')] as const),
+  // U+2063's hex has no letter, so no escape has a second case.
+  [`\\u${SENTINEL_HEX}`, Buffer.from(`\\u${SENTINEL_HEX}`.repeat(2))],
+  [`\\u{${SENTINEL_HEX}}`, Buffer.from(`\\u{${SENTINEL_HEX}}`.repeat(2))],
+  [`&#x${SENTINEL_HEX};`, Buffer.from(`&#x${SENTINEL_HEX};`.repeat(2))],
+  [`&#${SENTINEL_CODE};`, Buffer.from(`&#${SENTINEL_CODE};`.repeat(2))],
+]);
+
+const PSEUDO_TAGS = PSEUDO_LOCALES.map((pseudo) => pseudo.code);
+
+/** The pseudo paths a file's text may hold: `/en-XA/` and `en-XA.json` for each pseudo-locale. */
+const PATH_TEXTS: ReadonlyArray<Buffer> = PSEUDO_TAGS.flatMap((tag) => [Buffer.from(`/${tag}/`), Buffer.from(`${tag}.json`)]);
+
+export type PseudoFindingKind = 'path' | 'sentinel' | 'path-in-text';
+
+export interface PseudoFinding {
+  /** The file, relative to what was scanned. */
+  readonly file: string;
+  readonly kind: PseudoFindingKind;
+  /** The segment, the sentinel's form or the path text found. */
+  readonly found: string;
+}
+
+/** The pseudo-locale a relative path names in one of its segments (`en-XA/…`, `…/ar-XB.json`), if any. */
+export function pseudoPathSegment(relative: string): string | undefined {
+  for (const segment of relative.split(/[/\\]/)) {
+    const tag = PSEUDO_TAGS.find((t) => segment === t || segment.startsWith(`${t}.`));
+    if (tag !== undefined) return segment;
+  }
+  return undefined;
+}
+
+/** What `content` carries of a pseudo-locale: the sentinel's forms and the pseudo paths written in it. */
+export function scanContent(file: string, bytes: Uint8Array): PseudoFinding[] {
+  const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const findings: PseudoFinding[] = [];
+  const forms = new Set<string>();
+  for (const [form, bytes] of SENTINEL_FORMS) if (content.includes(bytes)) forms.add(form);
+  for (const form of forms) findings.push({ file, kind: 'sentinel', found: form });
+  for (const text of PATH_TEXTS) {
+    if (content.includes(text)) findings.push({ file, kind: 'path-in-text', found: text.toString() });
+  }
+  return findings;
+}
+
+export interface ScanResult {
+  readonly files: number;
+  readonly bytes: number;
+  readonly findings: readonly PseudoFinding[];
+}
+
+/** Scan `files` (relative to `dir`): each path, then each file's bytes. */
+export function scanFiles(dir: string, files: readonly string[]): ScanResult {
+  const findings: PseudoFinding[] = [];
+  let bytes = 0;
+  for (const file of files) {
+    const segment = pseudoPathSegment(file);
+    if (segment !== undefined) findings.push({ file, kind: 'path', found: segment });
+    let content: Buffer;
+    try {
+      content = readFileSync(path.join(dir, file));
+    } catch (error) {
+      throw new I18nError(`pseudo scan: cannot read ${path.join(dir, file)}: ${(error as Error).message}`);
+    }
+    bytes += content.length;
+    findings.push(...scanContent(file, content));
+  }
+  return { files: files.length, bytes, findings };
+}
+
+/** Every file under `dir`, relative to it, sorted. */
+export function listFiles(dir: string): string[] {
+  const files: string[] = [];
+  const walk = (relative: string): void => {
+    for (const entry of readdirSync(path.join(dir, relative), { withFileTypes: true })) {
+      const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(child);
+      else files.push(child);
+    }
+  };
+  try {
+    walk('');
+  } catch (error) {
+    throw new I18nError(`pseudo scan: cannot read ${dir}: ${(error as Error).message}`);
+  }
+  return files.sort();
+}
+
+export interface UploadList {
+  /** The assets directory wrangler read. */
+  readonly assetsDir: string;
+  /** The files it uploads, relative to `assetsDir`. */
+  readonly files: readonly string[];
+  /** The files `.assetsignore` kept back. */
+  readonly ignored: readonly string[];
+}
+
+const READ_LINE = /^.*Read (\d+) files? from the assets directory (.+?)\s*$/m;
+
+/**
+ * The asset upload list from a `WRANGLER_LOG=debug wrangler deploy --dry-run` log: the entries listed after its
+ * "Read N files from the assets directory" line (directories included in N), minus each "Ignoring asset:" entry.
+ * Throws when the log has no such line (wrangler was not run at debug level, or uploads no assets) or the listing does
+ * not hold N entries.
+ */
+export function uploadListFromWranglerLog(log: string): UploadList {
+  const read = READ_LINE.exec(log);
+  if (read === null) {
+    throw new I18nError(
+      'pseudo scan: the wrangler log has no "Read N files from the assets directory" line; run `wrangler deploy --dry-run` with WRANGLER_LOG=debug.',
+    );
+  }
+  const count = Number(read[1]);
+  const assetsDir = read[2] as string;
+  const lines = log.slice(read.index + read[0].length).split(/\r?\n/).slice(1);
+  const listed: string[] = [];
+  for (const line of lines) {
+    if (!line.startsWith('/')) break;
+    listed.push(line.slice(1).trimEnd());
+  }
+  if (listed.length !== count) {
+    throw new I18nError(`pseudo scan: wrangler read ${count} asset entries but the log lists ${listed.length}; run it with WRANGLER_LOG=debug.`);
+  }
+  const ignored = [...log.matchAll(/^Ignoring asset: (.+?)\s*$/gm)].map((m) => (m[1] as string).replace(/^\//, ''));
+  const ignoredSet = new Set(ignored);
+  const files: string[] = [];
+  for (const entry of listed) {
+    let isFile: boolean;
+    try {
+      isFile = statSync(path.join(assetsDir, entry)).isFile();
+    } catch (error) {
+      throw new I18nError(`pseudo scan: the listed asset ${entry} is not in ${assetsDir}: ${(error as Error).message}`);
+    }
+    if (isFile && !ignoredSet.has(entry)) files.push(entry);
+  }
+  return { assetsDir, files: files.sort(), ignored };
+}

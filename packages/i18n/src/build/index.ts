@@ -24,3 +24,24 @@ export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
 export type { PseudoOptions, PseudoTag } from './pseudo.js';
 export { TRANSLITERATED, transliterate, transliterationId } from './transliterate/index.js';
 export type { TransliterateOptions } from './transliterate/index.js';
+export {
+  BUNDLE_INPUT_REASONS,
+  assertBundleInputs,
+  bundleInputProblems,
+  bundleInputsPlugin,
+  classifyBundleInput,
+  inputsFromMetafile,
+  inputsFromRecord,
+  scriptSize,
+  SCRIPT_GZIP_BUDGETS,
+} from './bundle-inputs.js';
+export type {
+  BundleInputProblem,
+  BundleInputReason,
+  BundleInputsOptions,
+  BundleInputsPluginOptions,
+  BundleInputsRecord,
+  ScriptSize,
+} from './bundle-inputs.js';
+export { SENTINEL_FORMS, listFiles, pseudoPathSegment, scanContent, scanFiles, uploadListFromWranglerLog } from './pseudo-scan.js';
+export type { PseudoFinding, PseudoFindingKind, ScanResult, UploadList } from './pseudo-scan.js';
