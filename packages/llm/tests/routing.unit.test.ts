@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { models, TABLE } from '../src/routing.js';
@@ -45,15 +46,15 @@ describe('routing', () => {
     expect(first?.priority).toBe(second?.priority);
   });
 
-  it('every row reproduces the RFC §16 table verbatim except retrieval (owner decision, gco-wiki#350)', () => {
+  it('every row reproduces the RFC §16 table, retrieval repointed (gco-wiki#350) and astra written gpt-6-astra (#658)', () => {
     expect(TABLE).toMatchObject({
       orchestration: {
         claude: { model: 'fable', effort: 'high', priority: 0 },
-        codex: { model: 'astra', effort: 'high', priority: 0 },
+        codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
       },
       planning: {
         claude: { model: 'fable', effort: 'high', priority: 0 },
-        codex: { model: 'astra', effort: 'high', priority: 0 },
+        codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
       },
       implementation: {
         claude: { model: 'opus', effort: 'medium', priority: 1 },
@@ -65,7 +66,7 @@ describe('routing', () => {
       },
       'max-intelligence': {
         claude: { model: 'fable', effort: 'high', priority: 0 },
-        codex: { model: 'astra', effort: 'high', priority: 0 },
+        codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
       },
       'high-intelligence': {
         claude: { model: 'opus', effort: 'high', priority: 0 },
@@ -84,6 +85,19 @@ describe('routing', () => {
         codex: { model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
       },
     });
+  });
+
+  it('every codex model id is in the recorded codex model listing (#658)', () => {
+    // The slugs codex itself lists, recorded with their fetch date and client
+    // version: an id outside it (`astra`) is refused by codex with HTTP 400.
+    const listing = JSON.parse(
+      readFileSync(new URL('./fixtures/codex-models.json', import.meta.url), 'utf8'),
+    ) as { slugs: string[] };
+    const codexIds = Object.entries(TABLE).map(([category, row]) => [category, row.codex.model]);
+    expect(codexIds).toHaveLength(CATEGORIES.length);
+    for (const [category, model] of codexIds) {
+      expect(listing.slugs, `${category}: codex model "${model}"`).toContain(model);
+    }
   });
 
   it('models("nope") is both a type error and a runtime refusal', () => {

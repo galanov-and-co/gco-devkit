@@ -18,21 +18,21 @@ interface Row {
 }
 
 /**
- * The runtime RFC §16 category table, verbatim. The `retrieval` row was
- * repointed by owner decision on 2026-09-20, measured in gco-wiki's ask
- * calibration (galanov-and-co/gco-wiki#350), to luna · medium · 0 (codex) and
- * haiku · high · 1 (claude); the RFC row changed with it.
+ * The runtime RFC §16 category table (its `retrieval` row repointed by owner
+ * decision, galanov-and-co/gco-wiki#350, to gpt-5.6-luna · medium · 0 (codex)
+ * and haiku · high · 1 (claude)), except that codex `astra` is written
+ * `gpt-6-astra`, the id codex accepts (galanov-and-co/gco-devkit#658).
  * `satisfies Record<Category, Row>` makes the table total at compile time: a
  * `Category` with no row here is a type error, not a runtime gap.
  */
 export const TABLE = {
   orchestration: {
     claude: { model: 'fable', effort: 'high', priority: 0 },
-    codex: { model: 'astra', effort: 'high', priority: 0 },
+    codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
   },
   planning: {
     claude: { model: 'fable', effort: 'high', priority: 0 },
-    codex: { model: 'astra', effort: 'high', priority: 0 },
+    codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
   },
   implementation: {
     claude: { model: 'opus', effort: 'medium', priority: 1 },
@@ -44,7 +44,7 @@ export const TABLE = {
   },
   'max-intelligence': {
     claude: { model: 'fable', effort: 'high', priority: 0 },
-    codex: { model: 'astra', effort: 'high', priority: 0 },
+    codex: { model: 'gpt-6-astra', effort: 'high', priority: 0 },
   },
   'high-intelligence': {
     claude: { model: 'opus', effort: 'high', priority: 0 },
