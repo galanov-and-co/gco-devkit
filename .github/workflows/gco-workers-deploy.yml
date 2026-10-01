@@ -161,10 +161,11 @@ jobs:
 
   migrate-d1:
     name: Apply D1 Migrations (${{ inputs.environment }})
-    # After the scan: a release the scan refuses must not leave its migrations applied.
+    # After the scan: a release the scan refuses must not leave its migrations applied. `!cancelled()`, not
+    # `always()`: a skipped scan would otherwise skip this job, and a cancelled run must not start migrations.
     needs: [validate, pseudo-scan]
     if: >-
-      always() && needs.validate.result == 'success' && inputs.migrations-path != '' &&
+      !cancelled() && needs.validate.result == 'success' && inputs.migrations-path != '' &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` (DA-7) and applies migrations to a production D1
