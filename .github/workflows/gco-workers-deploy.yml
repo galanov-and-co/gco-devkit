@@ -266,8 +266,9 @@ jobs:
   deploy:
     name: Deploy Workers (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
     needs: [validate, migrate-d1, pseudo-scan]
+    # `!cancelled()`, not `always()`: a cancel can leave `migrate-d1` skipped, and the Worker must not ship without it.
     if: >-
-      always() && needs.validate.result == 'success' &&
+      !cancelled() && needs.validate.result == 'success' &&
       (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped') &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
