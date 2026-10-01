@@ -81,7 +81,8 @@ const CATEGORIES = new Map<string, readonly string[] | undefined>();
 
 /**
  * Problems with each plural's and selectordinal's variants: a category the language never selects, and, for a
- * `plurals: other` language, any variant but `other` (an exact `=N` included).
+ * `plurals: other` language, any category but `other`. An exact `=N` is not a category: the formatter matches it
+ * before the plural rule, so it is kept in every language.
  */
 export function pluralProblems(shape: MessageShape, locale: string): string[] {
   const problems: string[] = [];
@@ -91,9 +92,10 @@ export function pluralProblems(shape: MessageShape, locale: string): string[] {
     if (branch.kind === 'select') continue;
     const categories = pluralCategories(locale, branch.kind === 'plural' ? 'cardinal' : 'ordinal');
     for (const key of branch.keys) {
+      if (key.startsWith('=')) continue;
       if (otherOnly && key !== 'other') {
-        problems.push(`${branch.kind} {${branch.name}} has "${key}"; ${locale} is plurals: other and takes only "other"`);
-      } else if (!key.startsWith('=') && categories !== undefined && !categories.includes(key)) {
+        problems.push(`${branch.kind} {${branch.name}} has "${key}"; ${locale} is plurals: other and takes only "other" and exact =N`);
+      } else if (categories !== undefined && !categories.includes(key)) {
         problems.push(`${branch.kind} {${branch.name}} has "${key}", which ${locale} never selects (${categories.join(', ')})`);
       }
     }

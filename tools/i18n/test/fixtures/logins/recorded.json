@@ -1,0 +1,23 @@
+{
+  "_recorded": "2026-10-01 on macOS: claude 2.1.283 `claude auth status`, codex-cli 0.155.0-alpha.16.3 `codex login status`; logged out = an empty CLAUDE_CONFIG_DIR / CODEX_HOME. Personal fields replaced.",
+  "claude-in": {
+    "code": 0,
+    "stdout": "{\n  \"loggedIn\": true,\n  \"authMethod\": \"claude.ai\",\n  \"apiProvider\": \"firstParty\",\n  \"analyticsDisabled\": false,\n  \"projectsDirectory\": \"/Users/user/.claude/projects\",\n  \"configDirectory\": \"/Users/user/.claude\",\n  \"email\": \"user@example.invalid\",\n  \"orgId\": \"00000000-0000-0000-0000-000000000000\",\n  \"orgName\": \"Example Organization\",\n  \"subscriptionType\": \"max\"\n}\n",
+    "stderr": ""
+  },
+  "claude-out": {
+    "code": 1,
+    "stdout": "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\",\n  \"apiProvider\": \"firstParty\",\n  \"analyticsDisabled\": false,\n  \"projectsDirectory\": \"/tmp/empty-config/projects\",\n  \"configDirectory\": \"/tmp/empty-config\"\n}\n",
+    "stderr": ""
+  },
+  "codex-in": {
+    "code": 0,
+    "stdout": "",
+    "stderr": "Logged in using ChatGPT\n"
+  },
+  "codex-out": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "Not logged in\n"
+  }
+}

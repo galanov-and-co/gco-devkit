@@ -145,7 +145,7 @@ issue_types:
   - name: Task
     key: task
     verify: exists
-    written_by: [capture] # the default type of `capture --type`
+    written_by: [capture, github] # the default type of `capture --type`; github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
   - name: Bug
     key: bug
     verify: exists
@@ -166,7 +166,7 @@ labels:
     means: captured, not yet groomed
     color: 'FBCA04'
     description: Captured, not yet groomed
-    applied_by: [capture]
+    applied_by: [capture, github] # github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
@@ -238,6 +238,20 @@ labels:
     color: 'EDEDED'
     applied_by: [github] # release-please
     removed_by: []
+    verify: exists
+
+  # gco-i18n translate's exclusion issue (AI-first localization PD-26, PD-93): one open issue
+  # per language over the qualification threshold, found again by this label and its title.
+  # The tool refuses to open one while the repository lacks the label, so GitHub never makes
+  # it on the POST; `schema apply` does.
+  - name: language-qualification
+    key: language-qualification
+    scope: all
+    means: a language over the translation qualification threshold, awaiting the owner's ruling
+    color: 'C5DEF5'
+    description: A language over the gco-i18n qualification threshold
+    applied_by: [github] # gco-i18n translate, automation outside this package
+    removed_by: [hand]
     verify: exists
 
 # The project's built-in workflows, by the name its Workflows page shows, and whether each is

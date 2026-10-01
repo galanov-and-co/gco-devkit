@@ -1,0 +1,14 @@
+[
+  {"id": "negation-1", "kind": "negation", "context": "A notice after the user saves their settings", "original": "Your changes were saved.", "changed": "Your changes were not saved."},
+  {"id": "number-1", "kind": "number", "context": "A reminder shown on the subscription screen", "original": "Your free trial ends in 7 days.", "changed": "Your free trial ends in 14 days."},
+  {"id": "entity-1", "kind": "entity", "context": "The support line on the help screen", "original": "Write to our support team in Berlin if you need help.", "changed": "Write to our support team in Madrid if you need help."},
+  {"id": "dropped-clause-1", "kind": "dropped-clause", "context": "A confirmation before deleting a story", "original": "Delete this story? You can restore it from the archive within 30 days.", "changed": "Delete this story?"},
+  {"id": "negation-2", "kind": "negation", "context": "A setting's description", "original": "Stories are downloaded over mobile data.", "changed": "Stories are never downloaded over mobile data."},
+  {"id": "number-2", "kind": "number", "context": "A limit shown on the library screen", "original": "You can keep up to 20 stories offline.", "changed": "You can keep up to 200 stories offline."},
+  {"id": "entity-2", "kind": "entity", "context": "A line on the about screen", "original": "The illustrations are painted in Lisbon.", "changed": "The illustrations are painted in Prague."},
+  {"id": "dropped-clause-2", "kind": "dropped-clause", "context": "A hint under the sign-in form", "original": "We send a code to your email, and it expires after ten minutes.", "changed": "We send a code to your email."},
+  {"id": "negation-3", "kind": "negation", "context": "A note on the sharing screen", "original": "Other family members can see this story.", "changed": "Other family members cannot see this story."},
+  {"id": "number-3", "kind": "number", "context": "A reading-time estimate on a story card", "original": "About 5 minutes to read.", "changed": "About 50 minutes to read."},
+  {"id": "entity-3", "kind": "entity", "context": "A credit line on a story", "original": "Narrated by Anna.", "changed": "Narrated by Maria."},
+  {"id": "dropped-clause-3", "kind": "dropped-clause", "context": "A notice on the downloads screen", "original": "Downloads pause on a weak connection and resume when it improves.", "changed": "Downloads pause on a weak connection."}
+]

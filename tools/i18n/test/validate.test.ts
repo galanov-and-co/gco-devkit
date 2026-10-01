@@ -1,4 +1,4 @@
-import { compileSource } from '@galanov-and-co/i18n/build';
+import { compileSource, PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
 import { scriptProblem, textOf } from '../src/check/validate.js';
@@ -35,5 +35,14 @@ describe('the script validator (decisions.md PD-21)', () => {
   it('reads every branch of a plural and the text inside tags, never argument names', () => {
     const found = text('{n, plural, one {# <b>story</b>} other {# stories}} for {name}');
     expect(found.replace(/\s+/g, ' ').trim()).toBe('story stories for');
+  });
+
+  it('fails the pseudo-locales\' sentinel in every real language, and never in en-XA or ar-XB', () => {
+    for (const tag of ['fr', 'ru', 'ar', 'ja', 'vi', 'he']) {
+      expect(scriptProblem(text(`${PSEUDO_SENTINEL}{name}`), tag, [])).toMatch(/pseudo-locale sentinel/);
+    }
+    for (const tag of ['en-XA', 'ar-XB'] as const) {
+      expect(scriptProblem(text(pseudoLocalize('Hello, {name}!', tag)), tag, [])).toBeUndefined();
+    }
   });
 });

@@ -3,8 +3,8 @@
  * that translate different keys or languages merge without conflict.
  *
  * Records are open: a field this version does not name is kept, sorted, on read and write. Phase 9 extends the
- * format that way, never by changing a field named here: the `single-provider` marker on a review, the error-report
- * totals per translator cell beside a language's signals, and the plant counts in the ledger.
+ * format that way, never by changing a field named here: the `single-provider` marker on a review, and the
+ * experimental quality checks' totals (translate/quality/) beside a language's signals and in the ledger.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,6 +24,8 @@ export interface Review extends ModelCell {
   readonly result: 'pass' | 'corrected' | 'disputed';
   /** Why the reviewer disputed it. */
   readonly reason?: string;
+  /** Reviewed on the translator's provider: only one was logged in (decisions.md PD-18). */
+  readonly 'single-provider'?: true;
 }
 
 /** One (unit, language). */

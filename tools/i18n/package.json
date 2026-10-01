@@ -29,7 +29,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && mkdir -p dist/quality && cp drill/plants.json dist/quality/plants.json",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
@@ -43,7 +43,9 @@
     "@formatjs/intl-numberformat": "^9.4.3",
     "@formatjs/intl-pluralrules": "^6.3.15",
     "@formatjs/intl-relativetimeformat": "^12.3.15",
-    "@galanov-and-co/i18n": "workspace:^"
+    "@galanov-and-co/i18n": "workspace:^",
+    "@galanov-and-co/issues": "workspace:^",
+    "@galanov-and-co/llm": "workspace:^"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",

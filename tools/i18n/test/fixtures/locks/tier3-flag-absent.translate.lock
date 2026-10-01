@@ -1,0 +1,84 @@
+{
+  "entries": {
+    "ace": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"ElYloj25a9cqwQpK","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"rvX4k_CM2PWYN0I0"},
+      "home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"RdPzHnecm2t3kRxe","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"AlSsOwU013FWmHyU"},
+      "legal.terms": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"TbPP35uMH5ESG3Bb","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"_PLxZWK_7GNskbxc"},
+      "library.count": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"1Vcpu34asg3LxA86","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"q2zgdtz0Cep7oapb"},
+      "seo.home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"uyXQpyZKGj2IeZeR","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"a08yC2BkzbWsTxHi"}
+    },
+    "ar-XB": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"pseudo","source":"ElYloj25a9cqwQpK","value":"tWWvSUDjArhey74f"},
+      "home.title": {"kind":"pseudo","source":"RdPzHnecm2t3kRxe","value":"oqYRVhTBJ3zE8ycZ"},
+      "legal.terms": {"kind":"pseudo","source":"TbPP35uMH5ESG3Bb","value":"tSUKzE4vAVEr-q3i"},
+      "library.count": {"kind":"pseudo","source":"1Vcpu34asg3LxA86","value":"OKCGSBYu3gcLz_Eu"},
+      "seo.home.title": {"kind":"pseudo","source":"uyXQpyZKGj2IeZeR","value":"OKhVwGAVzZ5g8R0B"}
+    },
+    "en-XA": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"pseudo","source":"ElYloj25a9cqwQpK","value":"Mon4SYLH2RbsqdcB"},
+      "home.title": {"kind":"pseudo","source":"RdPzHnecm2t3kRxe","value":"28_zYVTWt4QP5nr0"},
+      "legal.terms": {"kind":"pseudo","source":"TbPP35uMH5ESG3Bb","value":"VVGcacMm6P6rrzeh"},
+      "library.count": {"kind":"pseudo","source":"1Vcpu34asg3LxA86","value":"3GJpq2TX-vko0m3j"},
+      "seo.home.title": {"kind":"pseudo","source":"uyXQpyZKGj2IeZeR","value":"hvT0UBSEOXp0aHsR"}
+    },
+    "fr": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"ElYloj25a9cqwQpK","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"rvX4k_CM2PWYN0I0"},
+      "home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"RdPzHnecm2t3kRxe","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"AlSsOwU013FWmHyU"},
+      "legal.terms": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"TbPP35uMH5ESG3Bb","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"_PLxZWK_7GNskbxc"},
+      "library.count": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"1Vcpu34asg3LxA86","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"q2zgdtz0Cep7oapb"},
+      "seo.home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"uyXQpyZKGj2IeZeR","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"a08yC2BkzbWsTxHi"}
+    },
+    "gn": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"model","review":{"model":"astra","provider":"codex","result":"pass","row":"max-intelligence"},"source":"ElYloj25a9cqwQpK","translator":{"model":"fable","provider":"claude","row":"max-intelligence"},"value":"rvX4k_CM2PWYN0I0"},
+      "home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"RdPzHnecm2t3kRxe","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"AlSsOwU013FWmHyU"},
+      "legal.terms": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"TbPP35uMH5ESG3Bb","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"_PLxZWK_7GNskbxc"},
+      "library.count": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"1Vcpu34asg3LxA86","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"q2zgdtz0Cep7oapb"},
+      "seo.home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"uyXQpyZKGj2IeZeR","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"a08yC2BkzbWsTxHi"}
+    },
+    "uz": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"ElYloj25a9cqwQpK","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"rvX4k_CM2PWYN0I0"},
+      "home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"RdPzHnecm2t3kRxe","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"AlSsOwU013FWmHyU"},
+      "legal.terms": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"TbPP35uMH5ESG3Bb","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"_PLxZWK_7GNskbxc"},
+      "library.count": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"1Vcpu34asg3LxA86","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"q2zgdtz0Cep7oapb"},
+      "seo.home.title": {"kind":"model","review":{"model":"gpt-5.6-sol","provider":"codex","result":"pass","row":"high-intelligence"},"source":"uyXQpyZKGj2IeZeR","translator":{"model":"opus","provider":"claude","row":"high-intelligence"},"value":"a08yC2BkzbWsTxHi"}
+    },
+    "uz-Cyrl": {
+      "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
+      "home.greeting": {"derived":"FUUKNrK9w-RcjUM4","kind":"transliterated","source":"ElYloj25a9cqwQpK","value":"qM-yAPJ4DQF8GrOQ"},
+      "home.title": {"derived":"7dTRKWHwE_BTwZg1","kind":"transliterated","source":"RdPzHnecm2t3kRxe","value":"IWz-WQaNIiRsr04X"},
+      "legal.terms": {"derived":"4fxpsoNw-arL3H0_","kind":"transliterated","source":"TbPP35uMH5ESG3Bb","value":"vxyP7K0Hdi6G-Dzo"},
+      "library.count": {"derived":"huyN0MOgNz6b8KDy","kind":"transliterated","source":"1Vcpu34asg3LxA86","value":"nC8-uZFcoYqfMhWa"},
+      "seo.home.title": {"derived":"tVjotLrnzB8ClVcJ","kind":"transliterated","source":"uyXQpyZKGj2IeZeR","value":"mLd_0_iWJa8wXixB"}
+    }
+  },
+  "files": {
+    "frontend/public/.assetsignore": "QFYKJmqby-N03BHR",
+    "frontend/src/i18n/astro-i18n.ts": "yZitGlU5SSsCtbHZ",
+    "frontend/src/i18n/locales.ts": "Ca1Vyn44r_h5yNZP",
+    "frontend/src/i18n/messages.d.ts": "oQZAqbCQ_P9QimsO",
+    "i18n/ace.json": "pV76ah3Dp0avHutP",
+    "i18n/ar-XB.json": "5ljNP2yFwN4He_kl",
+    "i18n/en-XA.json": "2EvkqiqP6XDyhWj7",
+    "i18n/fr.json": "pV76ah3Dp0avHutP",
+    "i18n/gn.json": "pV76ah3Dp0avHutP",
+    "i18n/resolved-sets.json": "wI_uMEcYGTz_GWIY",
+    "i18n/uz-Cyrl.json": "pEGfSdusO24urhR3",
+    "i18n/uz.json": "pV76ah3Dp0avHutP"
+  },
+  "languages": {
+    "ace": {"disputed":{"count":0,"model":"gpt-5.6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"lid":{"failed":0,"model":"opus","provider":"claude","row":"high-intelligence"},"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}},
+    "fr": {"disputed":{"count":0,"model":"gpt-5.6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}},
+    "gn": {"disputed":{"count":0,"model":"gpt-5.6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"lid":{"failed":0,"model":"opus","provider":"claude","row":"high-intelligence"},"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}},
+    "uz": {"disputed":{"count":0,"model":"gpt-5.6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}}
+  },
+  "ledger": {
+    "fixture-go-ahead": {"calls":11,"log":[{"inputTokens":605,"kind":"translate","language":"fr","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":802,"kind":"review","language":"fr","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":604,"kind":"translate","language":"uz","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":800,"kind":"review","language":"uz","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":604,"kind":"translate","language":"ace","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":800,"kind":"review","language":"ace","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":606,"kind":"translate","language":"gn","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":802,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":72,"provider":"codex","row":"high-intelligence"},{"inputTokens":758,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":33,"provider":"codex","row":"high-intelligence"},{"inputTokens":617,"kind":"translate","language":"gn","model":"fable","outputTokens":23,"provider":"claude","row":"max-intelligence"},{"inputTokens":758,"kind":"review","language":"gn","model":"astra","outputTokens":20,"provider":"codex","row":"max-intelligence"}],"outputTokens":689}
+  },
+  "version": 1
+}

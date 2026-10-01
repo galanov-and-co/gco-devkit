@@ -1,0 +1,45 @@
+{
+  "name": "tier3",
+  "i18n": {
+    "defaultLocale": "en",
+    "maxTier": 3,
+    "omit": [
+      "ar",
+      "de",
+      "es",
+      "fa",
+      "hi",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "pl",
+      "pt",
+      "ru",
+      "th",
+      "tr",
+      "vi",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "keep": [
+      "Nightale"
+    ]
+  },
+  "components": [
+    {
+      "name": "web",
+      "type": "frontend",
+      "path": "frontend",
+      "i18n": {
+        "maxTier": 0,
+        "add": [
+          "ace",
+          "gn",
+          "uz",
+          "uz-Cyrl"
+        ]
+      }
+    }
+  ]
+}

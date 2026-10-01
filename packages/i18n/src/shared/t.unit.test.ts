@@ -130,6 +130,11 @@ describe('t', () => {
     expect(tFor('en', compiled(plural))('p', { n: 1 })).toBe('one');
   });
 
+  it('renders an exact =N branch in a plurals: other language before the plural rule (PD-97)', () => {
+    const ace = tFor('ace', translated('ace', { p: '{n, plural, =0 {kosong} =1 {sa} other {# boh}}' }));
+    expect([0, 1, 2].map((n) => ace('p', { n }))).toEqual(['kosong', 'sa', `${FSI}2${PDI} boh`]);
+  });
+
   it('exposes its locale', () => {
     expect(en.locale).toBe('en');
   });

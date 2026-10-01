@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { TRANSLATE_USAGE } from '../src/cli/translate.js';
 import { copyFixture, read, translatedFixture, write } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
@@ -67,8 +68,16 @@ describe('gco-i18n', () => {
   });
 
   it('exits 2 with the usage on an unknown command', () => {
-    const result = run('translate');
+    const result = run('frobnicate');
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/^usage: gco-i18n /);
+    expect(result.stderr).toMatch(/^usage: gco-i18n sync \| check .* \| translate --go-ahead <id>/);
+  });
+
+  it('translate without its go-ahead and caps exits 2 with its usage, before creating a model client', () => {
+    expect(run('translate', '--root', copyFixture('web-only'))).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: TRANSLATE_USAGE,
+    });
   });
 });

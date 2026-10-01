@@ -1,0 +1,38 @@
+/**
+ * The lockfile with the quality checks absent (phase-9-translate.md step 16, "Quality checks"): recorded from the
+ * step 13 code before any quality check existed, and compared byte for byte ever since, so the checks change nothing
+ * while their flag is absent. The run covers Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with
+ * language-ID), an option-C retry, the pseudo-locales and a go-ahead ledger; its go-ahead id is fixed and the fake is
+ * deterministic, so the bytes are.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { LOCK_FILE } from '../../src/product.js';
+import { fakeClient } from '../../src/translate/client.js';
+import type { ReviewItem, ReviewRequest } from '../../src/translate/client.js';
+import { translate } from '../../src/translate/run.js';
+import type { RunOptions } from '../../src/translate/run.js';
+import { copyFixture, FIXTURES, runSync } from '../helpers.js';
+import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
+
+export const FLAG_ABSENT_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-flag-absent.translate.lock');
+
+/** The recorded run: gn's home.greeting disputed on the default row, passed on the retry row. */
+export async function recordedRun(extra: Partial<RunOptions> = {}): Promise<string> {
+  const root = copyFixture('tier3');
+  runSync(root);
+  const review = (item: ReviewItem, request: ReviewRequest) =>
+    request.language === 'gn' && item.key === 'home.greeting' && request.cell.row === 'high-intelligence'
+      ? { key: item.key, result: 'corrected' as const, message: item.translation, reason: 'stiff' }
+      : { key: item.key, result: 'pass' as const };
+  await translate(root, {
+    client: fakeClient({ keep: KEEP, review }),
+    cells: CELLS,
+    retry: RETRY,
+    lid: fakeLid(),
+    spend: { goAhead: 'fixture-go-ahead', maxCalls: 100, maxOutputTokens: 1_000_000 },
+    ...extra,
+  });
+  return readFileSync(path.join(root, LOCK_FILE), 'utf8');
+}
