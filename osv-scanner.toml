@@ -451,8 +451,8 @@ reason = "image-size@1.2.1 via expo -> @expo/metro -> metro@0.84.4, a devkit-onl
 # @expo/code-signing-certificates `build/main.js`: `:176` checks the developer's
 # own local self-signed certificate (reached from @expo/cli
 # `utils/codesigning.js:308`), `:203` checks a signature the CLI has just made
-# with its own key (`signManifestString`, `:398`), and `:246` is a CSR helper
-# the CLI never calls. @expo/cli's other node-forge use,
+# with its own key (`signManifestString`, @expo/cli `utils/codesigning.js:398`),
+# and `:246` is a CSR helper the CLI never calls. @expo/cli's other node-forge use,
 # `run/ios/codeSigning/Security.js:70`, only parses a PEM from the local
 # keychain. No attacker-supplied signature reaches verify — read from the
 # installed packages. nightale carries the same advisory on the same reading.
