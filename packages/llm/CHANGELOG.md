@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.0...llm-v0.3.1) (2026-10-01)
+
+
+### Bug Fixes
+
+* **llm:** name codex's gpt-6-astra, not astra ([#660](https://github.com/galanov-and-co/gco-devkit/issues/660)) ([2d8965e](https://github.com/galanov-and-co/gco-devkit/commit/2d8965e8df2e0fcac21d9f7580aa993ab2f17042))
+
 ## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.2.0...llm-v0.3.0) (2026-09-20)
 
 
