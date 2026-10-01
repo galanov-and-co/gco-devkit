@@ -53,7 +53,7 @@ export default defineConfig([
     // rule is a parser-agnostic ESTree visitor (ImportDeclaration / Export*), so
     // the `svelte-eslint-parser` set on `.svelte` files below feeds it standard
     // import nodes -- no shared-package change is required.
-    files: ['src/**/*.{ts,tsx,astro,svelte}'],
+    files: ['src/**/*.{ts,tsx,jsx,astro,svelte}'],
     plugins: { local: rules },
     rules: {
       // allowedInfraModules: [] -- add infrastructure modules here
