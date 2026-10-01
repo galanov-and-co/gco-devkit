@@ -273,6 +273,23 @@ export async function cliLogins(): Promise<Provider[]> {
   return readLogins(claude, codex);
 }
 
+/**
+ * A vendor error's cause as text: its own message when it has one, else compact JSON, which keeps a nested
+ * `error.message` (a codex HTTP 400 names the refused model there).
+ */
+export function causeText(cause: unknown): string {
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === 'string') return cause;
+  if (typeof cause === 'object' && cause !== null && typeof (cause as { message?: unknown }).message === 'string') {
+    return (cause as { message: string }).message;
+  }
+  try {
+    return JSON.stringify(cause) ?? String(cause);
+  } catch {
+    return String(cause);
+  }
+}
+
 /** The real client, with a count of the calls it started (each a paid call). */
 export interface LlmClient extends ModelClient {
   readonly calls: () => number;
@@ -298,8 +315,7 @@ export async function llmClient(): Promise<LlmClient> {
       if (event.kind === 'text') text += event.text;
       else if (event.kind === 'done') return { text, inputTokens: event.usage.input + event.usage.cached, outputTokens: event.usage.output };
       else if (event.kind === 'error') {
-        const cause = event.classified.cause instanceof Error ? event.classified.cause.message : String(event.classified.cause);
-        throw new Error(`${request.cell.provider} ${request.cell.model}: ${event.classified.kind} error: ${cause}`);
+        throw new Error(`${request.cell.provider} ${request.cell.model}: ${event.classified.kind} error: ${causeText(event.classified.cause)}`);
       }
     }
     throw new Error(`${request.cell.provider} ${request.cell.model}: the stream ended without a result`);

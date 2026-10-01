@@ -5,9 +5,17 @@ import type { Cell, ReviewRequest, TranslateRequest } from '../../src/translate/
 
 /** No test reaches a provider: `prompt` is replaced, and each test counts what it received. */
 const prompts: unknown[] = [];
+/** When set, the next prompt fails with this classified error instead of answering. */
+let failWith: unknown;
 vi.mock('@galanov-and-co/llm', () => ({
   prompt: async function* (args: unknown) {
     prompts.push(args);
+    if (failWith !== undefined) {
+      const classified = failWith;
+      failWith = undefined;
+      yield { kind: 'error', classified };
+      return;
+    }
     yield { kind: 'init', vendorSessionId: 's' };
     yield { kind: 'text', text: '{"verdict":{"value":"native"},' };
     yield { kind: 'text', text: '"items":[]}' };
@@ -48,5 +56,24 @@ describe('llmClient', () => {
     expect(reply).toEqual({ text: '{"verdict":{"value":"native"},"items":[]}', inputTokens: 120, outputTokens: 7 });
     expect(prompts).toEqual([{ provider: 'claude', model: 'opus', effort: 'high', input: 'p', tooling: { builtin: false } }]);
     expect(client.calls()).toBe(1);
+  });
+
+  it.each([
+    [
+      'a codex turn error, its own message',
+      { message: "The 'astra' model is not supported when using Codex with a ChatGPT account.", codexErrorInfo: 'badRequest' },
+    ],
+    [
+      'a codex HTTP 400 body, the nested error.message',
+      { type: 'error', status: 400, error: { type: 'invalid_request_error', message: "The 'astra' model is not supported when using Codex with a ChatGPT account." } },
+    ],
+  ])('names the cause of a failed call readably: %s', async (_what, cause) => {
+    // What classifyError returns for { provider: 'codex', info: 'badRequest', cause } (packages/llm errors.ts).
+    failWith = { kind: 'fatal', cause };
+    const client = await llmClient();
+    const failed = client.translate({ ...translate([]), cell: { row: 'max-intelligence', provider: 'codex', model: 'astra', effort: 'high' } });
+    await expect(failed).rejects.toThrow("codex astra: fatal error: ");
+    await expect(failed).rejects.toThrow("The 'astra' model is not supported when using Codex with a ChatGPT account.");
+    await expect(failed).rejects.not.toThrow('[object Object]');
   });
 });
