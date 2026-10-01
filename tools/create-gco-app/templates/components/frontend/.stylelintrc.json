@@ -85,9 +85,9 @@
     "declaration-property-value-disallowed-list": [
       {
         "/^(margin|padding|inset)$/": [
-          "/^\\s*(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(?!\\2\\s*$)(\\S+)\\s*$/"
+          "/^\\s*((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+(?!\\2\\s*$)((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s*$/"
         ],
-        "/^(background-position|transform-origin)$/": ["/\\b(left|right)\\b/"]
+        "/^(background-position|transform-origin)$/": ["/(?<![\\w-])(left|right)(?![\\w-])/"]
       },
       {
         "message": "Physical inline-axis value: a four-value shorthand whose right and left differ, or `left`/`right` in a position, does not mirror in right-to-left languages. Use logical longhands (`margin-inline-start`, `inset-inline-end`) and keep `left`/`right` out of positions (portfolio/rules/i18n.md §5)"
