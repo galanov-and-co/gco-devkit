@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.1.0...i18n-tool-v2.2.0) (2026-10-01)
+
+
+### Features
+
+* **i18n:** build gates, git check classes and CI pseudo-locale scan ([#666](https://github.com/galanov-and-co/gco-devkit/issues/666)) ([63ecc8c](https://github.com/galanov-and-co/gco-devkit/commit/63ecc8cb81495ef90b4e18af788e9ec732bf6546))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.0.1...i18n-tool-v2.1.0) (2026-10-01)
 
 
