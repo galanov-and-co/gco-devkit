@@ -16,10 +16,10 @@ describe('route (D14 option C; the reviewer on the other provider\'s cell of the
   it('on max-intelligence, astra reviews fable\'s translation, and fable reviews astra\'s when only... both logged in', () => {
     expect(route(RETRY_ROW, models(RETRY_ROW), ['claude', 'codex'])).toEqual({
       translator: cell(RETRY_ROW, 'claude', 'fable'),
-      reviewer: cell(RETRY_ROW, 'codex', 'astra'),
+      reviewer: cell(RETRY_ROW, 'codex', 'gpt-6-astra'),
     });
     const reversed = [...models(RETRY_ROW)].reverse();
-    expect(route(RETRY_ROW, reversed, ['codex', 'claude'])).toEqual({ translator: cell(RETRY_ROW, 'codex', 'astra'), reviewer: cell(RETRY_ROW, 'claude', 'fable') });
+    expect(route(RETRY_ROW, reversed, ['codex', 'claude'])).toEqual({ translator: cell(RETRY_ROW, 'codex', 'gpt-6-astra'), reviewer: cell(RETRY_ROW, 'claude', 'fable') });
   });
 
   it('translates on the first logged-in cell in the row\'s order', () => {

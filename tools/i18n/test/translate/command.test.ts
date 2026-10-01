@@ -73,7 +73,7 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, client, out } = deps();
     expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(0);
-    expect(out[0]).toBe('high-intelligence: claude opus translates, codex gpt-5.6-sol reviews; retry max-intelligence: claude fable translates, codex astra reviews\n');
+    expect(out[0]).toBe('high-intelligence: claude opus translates, codex gpt-5.6-sol reviews; retry max-intelligence: claude fable translates, codex gpt-6-astra reviews\n');
     expect(out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, \d+ files written\nfr: 5 written, verdict native\nru: 5 written, verdict native\nen-XA: 5 written\nar-XB: 5 written\n$/);
     expect(client.requests.map((r) => r.cell.row)).toEqual(Array(4).fill('high-intelligence'));
     expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 4 });
@@ -86,7 +86,7 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, client, out } = deps({ review: disputing });
     await translateCommand([...FLAGS, '--category', 'max-intelligence', '--only', 'fr', '--root', root], injected);
-    expect(out[0]).toBe('max-intelligence: claude fable translates, codex astra reviews\n');
+    expect(out[0]).toBe('max-intelligence: claude fable translates, codex gpt-6-astra reviews\n');
     expect(new Set(client.requests.map((r) => r.cell.row))).toEqual(new Set(['max-intelligence']));
   });
 
@@ -94,7 +94,7 @@ describe('gco-i18n translate', () => {
     const root = synced();
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
-    expect(out[0]).toBe('high-intelligence: codex gpt-5.6-sol translates, codex gpt-5.6-sol reviews; retry max-intelligence: codex astra translates, codex astra reviews\n');
+    expect(out[0]).toBe('high-intelligence: codex gpt-5.6-sol translates, codex gpt-5.6-sol reviews; retry max-intelligence: codex gpt-6-astra translates, codex gpt-6-astra reviews\n');
     expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)\n");
   });
 
@@ -136,7 +136,7 @@ describe('gco-i18n translate', () => {
     expect(await translateCommand([...FLAGS, '--only', 'fr', '--issues-dry-run', '--root', root], injected)).toBe(1);
     const text = out.join('');
     expect(text).toContain('\n  disputed home.title: a calque\n');
-    expect(text).toContain('\n  over the qualification threshold: 5 failing keys: 5 of 5 keys disputed on max-intelligence (codex astra)\n');
+    expect(text).toContain('\n  over the qualification threshold: 5 failing keys: 5 of 5 keys disputed on max-intelligence (codex gpt-6-astra)\n');
     expect(text).toContain('exclusion issue (dry run): create repos/galanov-and-co/gco-devkit/issues\n');
     expect(text).toContain('"title": "`fr` fails language qualification"');
     expect(posts).toEqual([]);
