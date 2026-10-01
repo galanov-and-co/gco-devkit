@@ -65,6 +65,8 @@ describe('buildRunsGate', () => {
 
   it('follows no package manager but pnpm and npm', () => {
     expect(buildRunsGate({ build: 'yarn b', b: 'gco-i18n bundle-inputs --record r' })).toBe(false);
+    expect(buildRunsGate({ build: 'xpnpm b', b: 'gco-i18n bundle-inputs --record r' })).toBe(false);
+    expect(buildRunsGate({ build: 'astro build&&pnpm b', b: 'gco-i18n bundle-inputs --record r' })).toBe(true);
   });
 
   it('reads a script name that is an Object.prototype key as absent', () => {

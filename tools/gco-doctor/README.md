@@ -38,7 +38,8 @@ A static frontend, a mobile app and a Go service build no Worker script and are
 not asked. The check reads the script text: it does not see the order of the
 commands or whether a failure stops the build, so `gco-i18n bundle-inputs || true`,
 or the gate placed before the build, passes it. A flag whose value is a separate
-token (`pnpm --filter web build`) is not followed.
+token is read as the script name: `pnpm --filter web build` is followed to `web`,
+not `build`, and a filtered call runs another package's script anyway.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,
