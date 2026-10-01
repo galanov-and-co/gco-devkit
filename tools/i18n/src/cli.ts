@@ -3,7 +3,8 @@
  * gco-i18n <command> [--root <dir>]
  *
  *   sync                     write every locale surface; a second run writes nothing
- *   check [--json]           every check class; never calls a model
+ *   check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
+ *                            every check class (scope shrink only with --base), or one; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
  *   lock import --from <lock> [--into <lock>]
  *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]
@@ -19,7 +20,8 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { check } from './check/index.js';
+import { CHECK_CLASSES, check, checkGitClass } from './check/index.js';
+import type { CheckClass } from './check/index.js';
 import { bundleInputsCommand, pseudoScanCommand } from './cli/gates.js';
 import { importLock } from './lock/import.js';
 import { preflight } from './preflight/index.js';
@@ -28,8 +30,9 @@ import type { Problem } from './problem.js';
 import { LOCK_FILE, readProduct } from './product.js';
 import { sync } from './sync/index.js';
 
+const CHECK_USAGE = `usage: gco-i18n check [--json] [--base <ref> [--message-file <file>]] [--class ${CHECK_CLASSES.join(' | ')}] [--root <dir>]\n`;
 const USAGE =
-  'usage: gco-i18n sync | check [--json] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
+  'usage: gco-i18n sync | check [--json] [--base <ref>] [--class <name>] [--message-file <f>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -46,6 +49,9 @@ function run(argv: readonly string[]): number {
       json: { type: 'boolean', default: false },
       from: { type: 'string' },
       into: { type: 'string' },
+      base: { type: 'string' },
+      class: { type: 'string' },
+      'message-file': { type: 'string' },
     },
   });
   const root = path.resolve(values.root);
@@ -55,6 +61,16 @@ function run(argv: readonly string[]): number {
     for (const pair of result.changed) process.stdout.write(`${pair}\n`);
     return 0;
   }
+  if (command === 'check') {
+    const only = values.class as CheckClass | undefined;
+    if ((only !== undefined && !CHECK_CLASSES.includes(only)) || (only === 'scope-shrink' && values.base === undefined)) {
+      process.stderr.write(CHECK_USAGE);
+      return 2;
+    }
+    const options = { base: values.base, messageFile: values['message-file'], only };
+    const problems = only === 'budget' || only === 'scope-shrink' ? checkGitClass(root, only, options) : check(readProduct(root), options);
+    return report(problems, 'check failed', values.json);
+  }
   const product = readProduct(root);
   if (command === 'sync') {
     const { problems, ready } = preflight(product, 'sync');
@@ -63,7 +79,6 @@ function run(argv: readonly string[]): number {
     process.stdout.write(`i18n sync: ${result.written.length} written, ${result.removed.length} removed\n`);
     return 0;
   }
-  if (command === 'check') return report(check(product), 'check failed', values.json);
   if (command === 'preflight') return report(preflight(product, 'doctor').problems, 'nothing was changed', values.json);
   process.stderr.write(USAGE);
   return 2;
