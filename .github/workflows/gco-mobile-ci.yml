@@ -21,6 +21,13 @@ on:
         required: false
         type: string
         default: '26.5.0'
+      enable-pseudo-scan:
+        description: >-
+          Scan a production export of each platform for a pseudo-locale (gco-i18n pseudo-scan). The app installs
+          @galanov-and-co/i18n-tool. Off by default, so the moving `v1` tag reddens nothing.
+        required: false
+        type: boolean
+        default: false
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -286,6 +293,24 @@ jobs:
           }
           MJS
           node "${RUNNER_TEMP}/assert-expo-graded.mjs" "$PWD" "${EXPO_DOCTOR_LOG}"
+
+      # Both platforms: the two exports bundle different code. Here rather than in a job of their own, beside
+      # the other checks of the installed app, so the fleet's job map stays as it is.
+      - name: Pseudo-locale scan of the iOS production export
+        if: inputs.enable-pseudo-scan
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.service-path }}
+          target: expo
+          expo-platform: ios
+
+      - name: Pseudo-locale scan of the Android production export
+        if: inputs.enable-pseudo-scan
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.service-path }}
+          target: expo
+          expo-platform: android
 
   unit-tests:
     name: Unit Tests

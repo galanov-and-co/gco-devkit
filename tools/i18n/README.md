@@ -6,19 +6,25 @@ catalog in `i18n/`.
 
 ```
 gco-i18n sync                    write every locale surface; a second run writes nothing
-gco-i18n check [--json]          every check class; never calls a model
+gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
+                                 every check class (scope shrink only with --base), or one;
+                                 never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
                    [--only <tag,…>] [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
 gco-i18n lock import --from <lock> [--into <lock>]
                                  merge one lock's translations into another
+gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
+                                 what a Worker script was built from, and its gzip size
+gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
+                                 a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
 ```
 
 Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
-`--json`). Exit 2: a usage error, or a lock `lock import` cannot find. `translate`'s codes are under
-[`translate`](#translate).
+`--json`). Exit 2: a usage error, a lock `lock import` cannot find, or a [build gate](#build-gates) that could not
+check anything. `translate`'s codes are under [`translate`](#translate).
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 
@@ -117,6 +123,54 @@ value with no review record), out-of-date `sync` output, and a shipped language 
 The pseudo-locales skip the script, identical and `keep` checks.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n bench`; the budget is 3 s).
+
+`--class <name>` runs one class: `preflight`, `missing`, `stale`, `orphan`, `empty`, `invalid`, `unreviewed`,
+`stale-sync`, `qualification`, `budget` or `scope-shrink`. Two classes read git as well as the files:
+
+- **`budget`**, the repository budget. The files git tracks under `i18n/` may total at most 300,000,000 bytes and
+  30,000 files, no directory there may hold more than 2,500 entries, and no one file may exceed 52,428,800 bytes
+  (`fileBytes`, GitHub's 50 MiB warning). Outside a git checkout every file there counts. Raise a limit in the spec,
+  with the reason:
+
+  ```json
+  "i18n": { "budget": { "entries": 4000, "reason": "one directory per article until the content split" } }
+  ```
+
+  `fileBytes` is never raised to 104,857,600 (100 MiB) or more: GitHub refuses a push that carries such a file, and
+  `check` refuses the spec. At 216 languages x 1,000 keys `i18n/translate.lock` is one file of 54,395,188 bytes, so
+  such a product raises `fileBytes` with its reason until the lock is split per language (gco-devkit#669).
+- **`scope-shrink`**, only with `--base <ref>`. It compares `i18n/resolved-sets.json` with the base's and names every
+  language that left a component's shipped or indexed set. A removal passes when the registry excludes the
+  language, or when a commit in `<base>..HEAD` or the message in `--message-file` carries a non-empty
+  `i18n-scope: <reason>` trailer. `check` without `--base` runs every class but this one.
+
+At 216 languages x 1,000 keys, `--class scope-shrink --base main --message-file <f>` takes 0.16 s, `--class budget`
+0.09 s and the full `check --base main` 1.3 s on an Apple M4 (medians of five runs, before the per-file limit). With
+the limit and the lock's `fileBytes` raise, `--class budget` took 0.14 s on the same machine under a load average
+of 9.
+
+### Scope shrink in CI
+
+A CI checkout is shallow, and the class needs the base and every commit since it. Fetch both before the check:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 1
+- name: Scope shrink
+  env:
+    BASE: ${{ github.base_ref }}
+    COMMITS: ${{ github.event.pull_request.commits }}
+    PR: ${{ github.event.pull_request.number }}
+  run: |
+    git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+    git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    pnpm exec gco-i18n check --class scope-shrink --base "origin/$BASE"
+```
+
+The base is the pull request's own, `github.base_ref`, so a PR into a branch other than `main` is compared with that
+branch. Without the deepen, `origin/$BASE..HEAD` holds only the merge commit, and a trailer on a branch commit is not
+seen.
 
 ## `translate`
 
@@ -331,3 +385,50 @@ pre-commit:
 
 It runs on every commit, with no `glob`: an edit to `.gco.spec.json`, `i18n/` or any `sync` output can make it
 fail, and the command is fast enough to need no filter.
+
+Scope shrink runs at `commit-msg`, where the message being written is readable, so a narrowing commit passes on its
+own trailer:
+
+```yaml
+commit-msg:
+  commands:
+    i18n-scope:
+      run: pnpm exec gco-i18n check --class scope-shrink --base origin/main --message-file {1}
+```
+
+A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2).
+
+## Build gates
+
+Both gates read what a build left, never the spec, so they run on any component's output. Each exits 2 when it read
+nothing, so a gate that checked nothing never passes.
+
+**`bundle-inputs`** refuses a Worker script built from the product's `i18n/`, a built catalog (`_i18n/`), Astro's
+content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`. The inputs come from the
+esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record
+`@galanov-and-co/i18n/build`'s `bundleInputsPlugin` writes (an Astro server build, which wrangler does not bundle).
+With `--outdir`, the dry run's output directory, it also refuses a script over its gzip budget: `--max-gzip`, else
+171,269 bytes for a metafile and 1,234,967 for a record.
+
+```sh
+pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --metafile=/tmp/meta.json
+pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
+```
+
+**`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
+segment named for one in any case, or the pseudo transform's sentinel in any file. `--wrangler-log` reads the asset upload list
+from a `WRANGLER_LOG=debug` dry run's log and scans the files wrangler would upload, not those `.assetsignore`
+keeps back; each `--dir` scans
+every file under it.
+
+```sh
+WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out > /tmp/wrangler.log 2>&1
+pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --dir /tmp/out
+EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --platform ios --output-dir /tmp/ios
+pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
+```
+
+In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-frontend-ci`, `gco-workers-ci` and `gco-mobile-ci`
+reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers-deploy` (the deploy scan, which
+fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
+needs this package among the product's devDependencies.

@@ -1,7 +1,8 @@
 /**
  * `gco-i18n check`: deterministic, never calls a model (design §4.4). After the preflight, the classes: missing,
  * stale, orphan, empty, context-less (the preflight's Catalogs row), invalid, unreviewed, stale sync output and a
- * shipped language over the qualification threshold. Scope shrink and the repository budget are Phase 10's.
+ * shipped language over the qualification threshold; then the repository budget, and scope shrink against `--base`.
+ * `--class` runs one class (decisions.md PD-43: lefthook's `commit-msg` runs scope shrink alone).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,21 +17,53 @@ import type { Problem } from '../problem.js';
 import type { Product } from '../product.js';
 import { generate } from '../sync/index.js';
 import { isPseudo } from '../sync/output.js';
+import { SPEC_FILE } from '../product.js';
+import { repositoryBudget } from './budget.js';
 import { overThreshold } from './qualify.js';
+import { scopeShrink } from './scope.js';
 import { codePoints, hasLetters, scriptProblem, textOf } from './validate.js';
 
 const RETRANSLATE = 'run gco-i18n translate.';
 
+/** The classes `check --class` names. `preflight` is the preflight's rows, which every catalog class needs first. */
+export const CHECK_CLASSES = [
+  'preflight',
+  'missing',
+  'stale',
+  'orphan',
+  'empty',
+  'invalid',
+  'unreviewed',
+  'stale-sync',
+  'qualification',
+  'budget',
+  'scope-shrink',
+] as const;
+export type CheckClass = (typeof CHECK_CLASSES)[number];
+
+export interface CheckOptions {
+  /** The ref scope shrink compares with; without it, scope shrink does not run. */
+  readonly base?: string | undefined;
+  /** A commit message file whose `i18n-scope` trailer counts (lefthook's `commit-msg`). */
+  readonly messageFile?: string | undefined;
+  /** Run this class only. */
+  readonly only?: CheckClass | undefined;
+}
+
+type Classed = Problem & { readonly class: CheckClass };
+const strip = ({ class: _class, ...problem }: Classed): Problem => problem;
+
 /** The problems of one language's catalog. */
-function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready, keep: readonly string[]): Problem[] {
+function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready, keep: readonly string[]): Classed[] {
   const file = `i18n/${tag}.json`;
-  const problems: Problem[] = [];
-  const add = (key: string, problem: string, fix: string): void => void problems.push({ file, key, language: tag, problem, fix });
+  const problems: Classed[] = [];
+  const add = (key: string, problem: string, fix: string, cls: CheckClass = 'invalid'): void =>
+    void problems.push({ file, key, language: tag, problem, fix, class: cls });
   const pseudo = isPseudo(tag);
   const compiled = compileTranslation(catalog, { locale: tag, source: ready.source });
   for (const { key, problem } of compiled.problems) {
-    if (problem === 'has no translation') add(key, 'missing.', RETRANSLATE);
-    else if (problem === 'is not in English') add(key, 'is not in i18n/en.json.', `delete it from ${file}.`);
+    if (problem === 'has no translation') add(key, 'missing.', RETRANSLATE, 'missing');
+    else if (problem === 'is not in English') add(key, 'is not in i18n/en.json.', `delete it from ${file}.`, 'orphan');
     else add(key, `invalid: ${problem}.`, `correct it, marking it "manual": true, or ${RETRANSLATE}`);
   }
   const entries = ready.lock.entries[tag] ?? {};
@@ -40,17 +73,17 @@ function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready
     const value = catalog[key] as TranslationCatalog[string];
     const message = messageOf(value);
     if (message.trim() === '') {
-      add(key, 'empty.', RETRANSLATE);
+      add(key, 'empty.', RETRANSLATE, 'empty');
       continue;
     }
     const manual = isManual(value);
     const entry = entries[key];
     if (entry !== undefined) {
-      if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', RETRANSLATE);
+      if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', RETRANSLATE, 'stale');
       else if (!manual && entry.kind === 'model' && entry.review === undefined) {
-        add(key, 'unreviewed: a model translation with no review record.', RETRANSLATE);
+        add(key, 'unreviewed: a model translation with no review record.', RETRANSLATE, 'unreviewed');
       }
-    } else if (!manual) add(key, 'stale: not recorded in translate.lock.', RETRANSLATE);
+    } else if (!manual) add(key, 'stale: not recorded in translate.lock.', RETRANSLATE, 'stale');
     const kind = manual ? 'manual' : entry?.kind;
     const fix = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
     const text = typeof compiled.catalog[key] === 'undefined' ? undefined : textOf(compiled.catalog[key]);
@@ -83,22 +116,21 @@ function sourceHashOf(entry: SourceCatalog[string]): string {
 }
 
 /** Committed sync surfaces that differ from what sync would write now. */
-function staleSync(product: Product, ready: Ready): Problem[] {
+function staleSync(product: Product, ready: Ready): Classed[] {
   return generate(product, ready, { built: false })
     .filter((o) => o.kind === 'committed')
     .filter((o) => {
       const file = path.join(product.root, o.file);
       return !existsSync(file) || readFileSync(file, 'utf8') !== o.content;
     })
-    .map((o) => ({ file: o.file, problem: 'out of date: sync would write it differently.', fix: 'run gco-i18n sync.' }));
+    .map((o) => ({ file: o.file, problem: 'out of date: sync would write it differently.', fix: 'run gco-i18n sync.', class: 'stale-sync' as const }));
 }
 
-export function check(product: Product): Problem[] {
-  const { problems, ready } = preflight(product, 'check');
-  if (ready === undefined) return [...problems];
+/** The catalog classes: everything after the preflight that reads the catalogs and the lock. */
+function catalogProblems(product: Product, ready: Ready): Classed[] {
   const spec = product.spec as Record<string, unknown>;
   const keep = ((spec['i18n'] as Record<string, unknown>)['keep'] as string[] | undefined) ?? [];
-  const found: Problem[] = [];
+  const found: Classed[] = [];
   for (const tag of ready.languages) {
     const catalog = product.catalogs.get(tag);
     if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, ready, keep));
@@ -110,6 +142,7 @@ export function check(product: Product): Problem[] {
         language: tag,
         problem: `over the qualification threshold: ${over}.`,
         fix: `retranslate on max-intelligence, or omit ${tag} in .gco.spec.json.`,
+        class: 'qualification',
       });
     }
   }
@@ -121,9 +154,49 @@ export function check(product: Product): Problem[] {
         language: tag,
         problem: 'orphan: no component ships this language.',
         fix: `delete i18n/${tag}.json, or add ${tag} to the product set in .gco.spec.json.`,
+        class: 'orphan',
       });
     }
   }
   found.push(...staleSync(product, ready));
   return found;
+}
+
+/**
+ * Every class, or `options.only`. Scope shrink runs only with `options.base`. The budget and scope shrink read git and
+ * the spec, not the catalogs, so they run whatever the preflight finds ({@link checkGitClass} runs either alone without
+ * reading the product).
+ */
+export function check(product: Product, options: CheckOptions = {}): Problem[] {
+  const runs = (cls: CheckClass): boolean => options.only === undefined || options.only === cls;
+  const found: Problem[] = [];
+  if (options.only === undefined || !['budget', 'scope-shrink'].includes(options.only)) {
+    const { problems, ready } = preflight(product, 'check');
+    if (ready === undefined) found.push(...problems);
+    else if (options.only !== 'preflight') found.push(...catalogProblems(product, ready).filter((p) => runs(p.class)).map(strip));
+  }
+  if (runs('budget')) found.push(...repositoryBudget(product.root, product.spec));
+  if (runs('scope-shrink') && options.base !== undefined) {
+    found.push(...scopeShrink(product.root, { base: options.base, messageFile: options.messageFile }));
+  }
+  return found;
+}
+
+/**
+ * `check --class budget` or `--class scope-shrink` for the product at `root`, reading only the spec and git: the
+ * `commit-msg` hook's path, which must stay within PD-13's 3 s at 216 languages, so it never parses a catalog or the
+ * lock.
+ */
+export function checkGitClass(root: string, only: 'budget' | 'scope-shrink', options: CheckOptions = {}): Problem[] {
+  if (only === 'scope-shrink') {
+    if (options.base === undefined) throw new Error('check --class scope-shrink needs --base <ref>.');
+    return scopeShrink(root, { base: options.base, messageFile: options.messageFile });
+  }
+  let spec: Record<string, unknown> | string;
+  try {
+    spec = JSON.parse(readFileSync(path.join(root, SPEC_FILE), 'utf8')) as Record<string, unknown>;
+  } catch (error) {
+    spec = (error as Error).message;
+  }
+  return repositoryBudget(root, spec);
 }

@@ -55,6 +55,7 @@
     "@galanov-and-co/config-prettier": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/i18n": "workspace:*",
     "@galanov-and-co/issues": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",

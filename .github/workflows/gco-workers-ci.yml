@@ -24,6 +24,13 @@ on:
         required: false
         type: boolean
         default: true
+      enable-pseudo-scan:
+        description: >-
+          Scan a production-env wrangler dry run of the built Worker for a pseudo-locale (gco-i18n pseudo-scan).
+          The product installs @galanov-and-co/i18n-tool. Off by default, so the moving `v1` tag reddens nothing.
+        required: false
+        type: boolean
+        default: false
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -97,6 +104,14 @@ jobs:
           path: ${{ inputs.service-path }}/dist/
           if-no-files-found: warn
           retention-days: 7
+
+      # The production env deploys this build's dist/ unbundled, so its dry run uploads what production would.
+      - name: Pseudo-locale scan of the production upload
+        if: inputs.enable-pseudo-scan
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.service-path }}
+          target: wrangler
 
   unit-tests:
     name: Unit Tests

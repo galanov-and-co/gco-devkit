@@ -1,0 +1,174 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, renameSync, unlinkSync } from 'node:fs';
+import path from 'node:path';
+
+import { EXCLUDED } from '@galanov-and-co/i18n/registry';
+import { describe, expect, it } from 'vitest';
+
+import { checkGitClass } from '../src/check/index.js';
+import { scopeReasons } from '../src/check/scope.js';
+import { SETS_FILE, SPEC_FILE } from '../src/product.js';
+import { copyFixture, lines, read, readJson, runSync, write, writeJson } from './helpers.js';
+
+const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+/**
+ * web-only (en, fr, ru), synced and committed on `main`, then on a branch. `nested` puts the product in a
+ * subdirectory of the repository, as a product inside a monorepo is.
+ */
+function repo(nested = false): { top: string; root: string } {
+  const top = copyFixture('web-only');
+  let root = top;
+  if (nested) {
+    root = path.join(top, 'products', 'web');
+    mkdirSync(root, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(root, name));
+  }
+  runSync(root);
+  git(top, 'init', '-q', '-b', 'main');
+  git(top, 'add', '-A');
+  git(top, 'commit', '-q', '-m', 'base');
+  git(top, 'switch', '-q', '-c', 'work');
+  return { top, root };
+}
+
+/** Omit `tag` in the spec and sync, as narrowing the product does. */
+function omit(root: string, tag: string): void {
+  const spec = readJson<{ i18n: { omit: string[] } }>(root, SPEC_FILE);
+  spec.i18n.omit.push(tag);
+  writeJson(root, SPEC_FILE, spec);
+  runSync(root);
+}
+
+const commit = (top: string, message: string): string => git(top, 'commit', '-q', '-a', '-m', message);
+const scope = (root: string, messageFile?: string): string[] => lines(checkGitClass(root, 'scope-shrink', { base: 'main', messageFile }));
+
+describe('check --class scope-shrink', () => {
+  it('is green with no change, and red naming the language a narrowing removed', () => {
+    const { top, root } = repo();
+    expect(scope(root)).toEqual([]);
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    expect(scope(root)).toEqual([
+      `${SETS_FILE}: scope shrink: ru left web shipped, web indexed since main. | add an "i18n-scope: <reason>" trailer to the commit message, or restore ru in ${SPEC_FILE} and run gco-i18n sync.`,
+    ]);
+  });
+
+  it('passes on an i18n-scope trailer in base..HEAD, not on an empty one or one in the body', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    commit(top, 'narrow\n\nWe mention i18n-scope: here in the body, which is not a trailer.\n\ni18n-scope:');
+    expect(scope(root)).toHaveLength(1);
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'explain\n\nI18n-Scope: ru readers moved to the app');
+    expect(scope(root)).toEqual([]);
+    expect(scopeReasons(root, 'main')).toEqual(['ru readers moved to the app']);
+  });
+
+  it('reads the trailer of the message being written (--message-file), comments left out', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    const message = path.join(top, '.git', 'COMMIT_EDITMSG');
+    write(top, '.git/COMMIT_EDITMSG', 'narrow\n\ni18n-scope: ru is not ready\n# Please enter the commit message\n');
+    expect(scope(root, message)).toEqual([]);
+    write(top, '.git/COMMIT_EDITMSG', 'narrow\n\n# i18n-scope: ru is not ready\n');
+    expect(scope(root, message)).toHaveLength(1);
+  });
+
+  it('reads the trailer above the scissors line and the diff that git commit -v writes', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    git(top, 'add', '-A');
+    const message = path.join(top, '.git', 'COMMIT_EDITMSG');
+    const verbose = [
+      'narrow',
+      '',
+      'i18n-scope: ru readers moved',
+      '',
+      '# Please enter the commit message for your changes.',
+      '# ------------------------ >8 ------------------------',
+      '# Do not modify or remove the line above.',
+      '# Everything below it will be ignored.',
+      git(top, 'diff', '--cached'),
+    ].join('\n');
+    write(top, '.git/COMMIT_EDITMSG', verbose);
+    expect(scope(root, message)).toEqual([]);
+    write(top, '.git/COMMIT_EDITMSG', verbose.replace('i18n-scope: ru readers moved\n', ''));
+    expect(scope(root, message)).toHaveLength(1);
+  });
+
+  it('passes a language the installed registry excludes, with no trailer', () => {
+    const { top, root } = repo();
+    const excluded = (EXCLUDED[0] as { code: string }).code;
+    const sets = readJson<{ components: Record<string, { shipped: string[]; indexed: string[] }> }>(root, SETS_FILE);
+    (sets.components['web'] as { shipped: string[] }).shipped.push(excluded);
+    writeJson(root, SETS_FILE, sets);
+    git(top, 'commit', '-q', '-a', '-m', 'a base that shipped a language since excluded');
+    git(top, 'branch', '-f', 'main', 'HEAD');
+    git(top, 'checkout', 'HEAD~1', '--', SETS_FILE);
+    expect(read(root, SETS_FILE)).not.toContain(`"${excluded}"`);
+    expect(scope(root)).toEqual([]);
+  });
+
+  it('works for a product in a subdirectory of the repository', () => {
+    const { top, root } = repo(true);
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    expect(scope(root)).toHaveLength(1);
+  });
+
+  it('is green when the base has no resolved-sets file, and asks for sync when the tree has none', () => {
+    const { top, root } = repo();
+    git(top, 'rm', '-q', SETS_FILE);
+    commit(top, 'drop');
+    git(top, 'branch', '-f', 'main', 'HEAD');
+    runSync(root);
+    expect(scope(root)).toEqual([]);
+    unlinkSync(path.join(root, SETS_FILE));
+    expect(scope(root)).toEqual([`${SETS_FILE}: missing, so scope shrink cannot be checked. | run gco-i18n sync.`]);
+  });
+
+  it('refuses a base that is not a commit', () => {
+    const { root } = repo();
+    expect(() => checkGitClass(root, 'scope-shrink', { base: 'nope' })).toThrow('the base nope is not a commit here');
+    expect(() => checkGitClass(root, 'scope-shrink', {})).toThrow('needs --base');
+  });
+});
+
+describe('gco-i18n check --class', () => {
+  const run = (root: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'check', '--root', root, ...args], { encoding: 'utf8' });
+
+  it('runs scope shrink alone at commit-msg: red without the trailer, green with it in --message-file', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    write(top, 'msg', 'narrow\n');
+    const red = run(root, '--class', 'scope-shrink', '--base', 'main', '--message-file', path.join(top, 'msg'));
+    expect(red.status).toBe(1);
+    expect(red.stderr).toMatch(/^i18n: 1 problem, check failed\n\n {2}i18n\/resolved-sets\.json\n {4}scope shrink: ru left web shipped/);
+    write(top, 'msg', 'narrow\n\ni18n-scope: ru moves to Phase 2\n');
+    expect(run(root, '--class', 'scope-shrink', '--base', 'main', '--message-file', path.join(top, 'msg'))).toMatchObject({ status: 0, stderr: '' });
+  });
+
+  it('runs every class but scope shrink without --base, and scope shrink with it', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    expect(run(root, '--class', 'stale-sync')).toMatchObject({ status: 0 });
+    expect(run(root, '--class', 'scope-shrink', '--base', 'main').status).toBe(1);
+    expect(run(root, '--base', 'main').stderr).toMatch(/scope shrink: ru left/);
+    expect(run(root).stderr).not.toMatch(/scope shrink/);
+  });
+
+  it('exits 2 on an unknown class, or scope shrink or --message-file without --base', () => {
+    const { top, root } = repo();
+    expect(run(root, '--class', 'nope')).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
+    expect(run(root, '--class', 'scope-shrink')).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
+    write(top, 'msg', 'narrow\n\ni18n-scope: ru moves to Phase 2\n');
+    expect(run(root, '--message-file', path.join(top, 'msg'))).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
+  });
+});

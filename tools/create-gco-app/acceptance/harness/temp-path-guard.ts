@@ -44,6 +44,7 @@
  * asserts it still *finds* those call sites rather than silently matching zero.
  */
 
+import { createComparator, toLocaleTag } from '@galanov-and-co/i18n';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -499,12 +500,21 @@ const SKIPPED_DIRS = new Set([
   'test-results',
 ]);
 
+/**
+ * Orders directory entries, and therefore the order violations are reported in.
+ *
+ * `portfolio/rules/i18n.md` §4 prohibits a bare `localeCompare`: it resolves against the runtime's locale, so two
+ * hosts walk the tree in two orders and a failure message is not reproducible between them. Nothing here is
+ * user-facing; what matters is that the locale is stated, as gco-iam's mirror (`utils/temp-path-guard.ts`) does.
+ */
+const compareEntryNames = createComparator(toLocaleTag('en'));
+
 /** Every scannable source file under `root`, absolute, in a stable order. */
 export async function collectSourceFiles(root: string): Promise<string[]> {
   const found: string[] = [];
   const walk = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of entries.sort((a, b) => compareEntryNames(a.name, b.name))) {
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (SKIPPED_DIRS.has(entry.name)) continue;

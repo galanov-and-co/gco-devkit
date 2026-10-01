@@ -86,6 +86,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-deploy-production.yml#validate-inputs",
   "gco-frontend-deploy-production.yml#check-release-exists",
   "gco-frontend-deploy-production.yml#deploy-frontend-production",
+  // The opt-in pseudo-locale scans before a production deploy: pinned with every other job of
+  // their workflows by `CLOUDFLARE_API_TOKEN`, and jobs of their own so the deploy job installs nothing.
+  "gco-frontend-deploy-production.yml#pseudo-scan",
   "gco-frontend-deploy-staging.yml#validate-inputs",
   "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
   "gco-go-deploy.yml#validate",
@@ -100,6 +103,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-workers-deploy.yml#validate",
   "gco-workers-deploy.yml#migrate-d1",
   "gco-workers-deploy.yml#deploy",
+  "gco-workers-deploy.yml#pseudo-scan",
   "devkit-publish-manual.yml#publish",
   "devkit-release.yml#release-please",
   "devkit-release.yml#classify",
@@ -227,7 +231,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the Light route: its
     // fork pull request exclusion cannot occur in a private repository with forking
     // disabled (gco-devkit#631).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
+    // 58 -> 60: the two `#pseudo-scan` jobs of the production deploy reusables joined, pinned
+    // with the rest of their workflows (recorded beside their entries above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

@@ -14,7 +14,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe, and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
-| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, and the pseudo-locale and transliteration transforms `gco-i18n translate` runs (`src/build/`) | Build step (Node) |
+| `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
@@ -249,6 +249,11 @@ A fractional amount throws — `19.99` minor units is a caller that already divi
 list sorts differently in a Worker than on a developer's machine and no single-environment test can
 see it.
 
+`maximizeLocale(tag)` gives a tag's language, script and region after CLDR's likely-subtags fill (`ar` →
+`ar`, `Arab`, `EG`), or `undefined` when the runtime cannot parse it. Use it to ask which script a tag writes in or
+which territory it most likely means (an `og:locale`, a font subset) instead of constructing `Intl.Locale` inline.
+On a runtime with no `Intl.Locale` it throws `IntlCapabilityError` rather than answer `undefined`.
+
 **Format resolution.** Each formatter formats with the locale `resolveFormatLocale(locale, set)` gives its
 data set (`number`, `date`, `relativeTime`, `list`): the language's own tag where CLDR has its data, else the
 registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as `id`, and `ny`'s dates, whose
@@ -324,6 +329,26 @@ Each runtime gets the data one way:
 | Node, at build | `loadFormatData` adds the full set with the first date set it loads. |
 | Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats UTC and offsets, and refuses a named zone and a visitor's own non-UTC zone. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
+
+## Build gates
+
+`./build` checks what a build produced, so a production upload carries no catalog in its script and no
+pseudo-locale. `gco-i18n bundle-inputs` and `gco-i18n pseudo-scan` (`@galanov-and-co/i18n-tool`) run them from the
+command line.
+
+- **Bundle inputs.** `bundleInputProblems(inputs, { productRoot, baseDir })` names every input a Worker script may
+  not be built from: anything under the product's `i18n/`, a built catalog (`_i18n/`), Astro's content data store,
+  and FormatJS locale data, which a Worker reads through `ASSETS`. `assertBundleInputs` throws on any, and on an
+  empty list. The inputs come from an esbuild metafile (`inputsFromMetafile`, a Worker's `wrangler deploy
+  --dry-run --metafile`), or, for an Astro server build, which wrangler does not bundle, from the record
+  `bundleInputsPlugin({ outFile })` writes as a Vite plugin (`inputsFromRecord`).
+- **Script size.** `scriptSize(outDir)` sums the gzip size of a dry run's script files, source maps left out.
+  `SCRIPT_GZIP_BUDGETS` holds the defaults: 171,269 bytes for a bundled Worker, 1,234,967 for an Astro server build.
+- **Pseudo-locales.** `scanFiles(dir, files)` finds a path segment named for a pseudo-locale (`en-XA/`,
+  `ar-XB.json`, in any case), such a path written in a file, or `PSEUDO_SENTINEL` in any encoding a build leaves it in
+  (`SENTINEL_FORMS`: UTF-8, Hermes's UTF-16, and the JavaScript and HTML escapes). It never matches accents,
+  brackets or bidi marks, so real French, Vietnamese, Arabic and Hebrew pass. `uploadListFromWranglerLog` reads the
+  files a `WRANGLER_LOG=debug` dry run would upload; `listFiles(dir)` lists a directory.
 
 ## The capability probe
 

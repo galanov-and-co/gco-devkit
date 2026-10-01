@@ -105,7 +105,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       ).toBe(false);
     }
 
-    // The tripwire. 14 is what the derivation currently yields; a shrunk set
+    // The tripwire. 15 is what the derivation currently yields; a shrunk set
     // means a reusable was deleted, stopped being emitted, or stopped
     // installing, and a grown one means a new installer needs the declaration
     // above. Either way the list must be re-derived deliberately, not silently.
@@ -116,11 +116,15 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // wrangler-action then falls back to `npm i wrangler@4` — which cannot parse
     // the workspace's `catalog:` specifiers and took the whole staging deploy
     // down. This test caught the arrival and is why the secret is declared.
+    //
+    // 14 -> 15: `gco-frontend-deploy-production.yml` joined. Its opt-in pseudo-locale
+    // scan job installs the product to run `gco-i18n pseudo-scan`, so it declares the
+    // secret; the deploy job beside it still installs nothing.
     expect(
       installing,
       'the set of scaffold-reachable INSTALLING reusables changed — re-derive it, ' +
         'do not adjust the count',
-    ).toHaveLength(14);
+    ).toHaveLength(15);
 
     // §6.4 — the derivation must be doing real work in BOTH directions, or the
     // count above is a tautology wearing a function call.

@@ -50,7 +50,12 @@ try {
   const maxTier = Math.max(...LANGUAGES.map((l) => l.tier));
   const spec = {
     name: 'bench',
-    i18n: { defaultLocale: 'en', maxTier },
+    // At 216 × 1,000 the lock is about 54 MB, over the per-file limit (PD-100) until gco-devkit#669 splits it.
+    i18n: {
+      defaultLocale: 'en',
+      maxTier,
+      budget: { fileBytes: 62_914_560, reason: 'one lock for 216 languages x 1,000 keys until gco-devkit#669 splits it per language' },
+    },
     components: [{ name: 'web', type: 'frontend', path: 'frontend' }],
   };
   mkdirSync(path.join(root, 'i18n'), { recursive: true });
