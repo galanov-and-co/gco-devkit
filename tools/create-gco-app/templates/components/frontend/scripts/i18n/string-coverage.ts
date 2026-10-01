@@ -89,9 +89,9 @@ export const COVERAGE_REMEDIES: Readonly<Record<'uncovered' | 'unproven', string
  *
  * The set `local/no-hardcoded-user-string` enforces at source
  * level (`packages/eslint-rules/src/plugin/rules/no-hardcoded-user-string.ts`,
- * `USER_FACING_ATTRIBUTES`), less React Native's `accessibilityLabel` and
- * `accessibilityHint`, which the rule also grades and which a rendered web page
- * never carries. Restated rather than imported because a scaffolded
+ * `USER_FACING_ATTRIBUTES`), less any React Native prop the rule grades there
+ * (`accessibilityLabel`, `accessibilityHint`), which a rendered web page never
+ * carries. Restated rather than imported because a scaffolded
  * project's `scripts/` cannot import from devkit's `packages/` — the template is
  * not a package. The two lists agreeing is what makes 5.6's "same property, two
  * levels" claim true rather than approximate, so the two FILES are read and
