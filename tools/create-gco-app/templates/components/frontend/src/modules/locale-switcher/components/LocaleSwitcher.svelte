@@ -5,18 +5,19 @@
   / `$:`. The island ROI gate — why this is an island at all, and what it would
   cost as an inline `<script>` — is in `../index.ts`.
 
-  Takes NO props, on purpose. Everything it needs it resolves itself: the
-  declared locales from the scaffolder-rendered module, and the ACTIVE locale
-  from the message runtime, on whichever side is rendering. A prop would carry
-  the server's answer across the hydration boundary, and an island that hydrated
+  Takes ONE prop, `choices`: the user-facing locales, each named in itself,
+  which the page resolves at build (decisions.md PD-99). Resolving the names
+  here would bundle the language registry into the island; `../types.ts` has the
+  measurement. The ACTIVE locale is not a prop: the switcher reads it from the
+  message runtime, on whichever side is rendering. A prop would carry the
+  server's answer across the hydration boundary, and an island that hydrated
   under the wrong locale would have no way to say so — the same reason
   `../../counter/components/Counter.svelte` resolves its own label.
 -->
 <script lang="ts">
-  import { localeChoices } from '@/i18n/locale-choices.ts';
   import { basePrefixFromBaseUrl, swapLocaleInPath } from '@/i18n/locale-path.ts';
   import { localeCookie } from '@/i18n/locale-preference.ts';
-  import { LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
+  import { LOCALES } from '@/i18n/locales.ts';
 
   import type { LocaleLink, LocaleSwitcherProps } from '../types';
 
@@ -27,27 +28,18 @@
   import { m } from '@/paraglide/messages.js';
   import { getLocale } from '@/paraglide/runtime.js';
 
-  // Declaring the (empty) prop contract is the point: without a TYPED
-  // `$props()` Svelte widens this component's props to `Record<string, any>`,
-  // and the "takes no props" assertion in the unit test can never fail. See
-  // `../types.ts`.
-  const {}: LocaleSwitcherProps = $props();
+  // Typed, so the unit test's "takes only its choices" assertion can fail: an
+  // untyped `$props()` widens to `Record<string, any>`. See `../types.ts`.
+  const { choices }: LocaleSwitcherProps = $props();
 
   const basePrefix = basePrefixFromBaseUrl(import.meta.env.BASE_URL);
 
-  // Static for the life of the page: the declared locales cannot change, and
-  // the href is each locale's root rather than the current address (see
-  // `LocaleLink.href`). Nothing here reads the active locale — that is asked
-  // per render, in the markup below.
-  //
-  // `USER_FACING_LOCALES` — the offered set, and `portfolio/rules/i18n.md` §3 bars a
-  // pseudo-locale from a switcher outright. **This changes NO behaviour today**:
-  // `localeChoices` already filters pseudo-locales itself, and deliberately
-  // keeps doing so, because it also guards a pseudo-locale arriving through some
-  // OTHER list. What this buys is one classification home — the narrowed view is
-  // named at the argument rather than performed out of sight. A reviewer must
-  // not read it as a live fix.
-  const links: LocaleLink[] = localeChoices(USER_FACING_LOCALES).map((choice) => ({
+  // Static for the life of the page: the choices cannot change, and the href is
+  // each locale's root rather than the current address (see `LocaleLink.href`).
+  // Nothing here reads the active locale — that is asked per render, in the
+  // markup below. The page passes `localeChoices(USER_FACING_LOCALES)`: the
+  // offered set, with no pseudo-locale (`portfolio/rules/i18n.md` §3).
+  const links: LocaleLink[] = choices.map((choice) => ({
     ...choice,
     href: `/${basePrefix}${choice.tag}/`,
   }));
@@ -72,7 +64,7 @@
     let target: string;
     try {
       // `LOCALES`, the FULL declared list, and it must stay that way. This
-      // argument is not the offered set — that is `USER_FACING_LOCALES` above.
+      // argument is not the offered set — that is the page's `choices`.
       // It is the list the CURRENT path's prefix is recognised from, and
       // `swapLocaleInPath`'s guard validates only the TARGET locale. Narrow it
       // and a reader standing on `/en-XA/about/` gets `/de/en-XA/about/`: the

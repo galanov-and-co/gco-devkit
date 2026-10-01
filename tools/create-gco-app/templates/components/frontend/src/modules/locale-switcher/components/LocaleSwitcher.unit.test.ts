@@ -10,7 +10,8 @@
  * none, so this component's input covers at most one case and possibly zero.
  * What is left here is what only a rendered component can answer.
  *
- * Every case is driven off `USER_FACING_LOCALES`/`LOCALES`/`DEFAULT_LOCALE`
+ * The choices are the ones the home page passes, `localeChoices(USER_FACING_LOCALES)`
+ * (decisions.md PD-99). Every case is driven off `USER_FACING_LOCALES`/`LOCALES`/`DEFAULT_LOCALE`
  * rather than named locales, so the file is truthful in a single-locale project
  * and in a many-locale one without an edit. Which of the two lists a case names
  * is the assertion: the switcher OFFERS the user-facing view and does its path
@@ -30,9 +31,16 @@ import LocaleSwitcher from './LocaleSwitcher.svelte';
 // every listed one. Any other arrangement is an `import-x/order` warning, which
 // `lint:code`'s `--max-warnings 0` fails. See
 // `../../counter/components/Counter.unit.test.ts` for the full account.
+import { localeChoices } from '@/i18n/locale-choices.ts';
 import { LOCALE_COOKIE_NAME } from '@/i18n/locale-preference.ts';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { m } from '@/paraglide/messages.js';
+
+/** What the home page passes the island. */
+const CHOICES = localeChoices(USER_FACING_LOCALES);
+
+/** The switcher as the home page mounts it. */
+const mount = () => render(LocaleSwitcher, { props: { choices: CHOICES } });
 
 /** The serving prefix, computed independently of the component. */
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -79,7 +87,7 @@ describe('LocaleSwitcher', () => {
     // The name is READ from the message the component reads, never written out
     // — `portfolio/rules/i18n.md` §9 forbids asserting on user-facing copy, and the
     // subject here is that the label goes through the runtime at all.
-    render(LocaleSwitcher);
+    mount();
 
     expect(screen.getByRole('navigation', { name: m['localeSwitcher.label']() })).toBeVisible();
   });
@@ -89,7 +97,7 @@ describe('LocaleSwitcher', () => {
     // assertion on a project that declares a pseudo-locale: §3 bars one from a
     // switcher outright. On a project that declares none the two lists are
     // equal and this reads exactly as it did before.
-    render(LocaleSwitcher);
+    mount();
 
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('hreflang'))).toEqual([
       ...USER_FACING_LOCALES,
@@ -103,7 +111,7 @@ describe('LocaleSwitcher', () => {
     // is built from. This compares against the OTHER one, so a
     // `USER_FACING_LOCALES` that had silently grown a tag `LOCALES` never
     // declared fails here.
-    render(LocaleSwitcher);
+    mount();
 
     const offered = screen.getAllByRole('link').map((link) => link.getAttribute('hreflang'));
     for (const tag of offered) {
@@ -117,7 +125,7 @@ describe('LocaleSwitcher', () => {
     // rendered identically on both sides of hydration. Carrying the reader's
     // exact path is the click handler's job, out of values that exist only
     // then.
-    render(LocaleSwitcher);
+    mount();
 
     for (const link of screen.getAllByRole('link')) {
       expect(link.getAttribute('href')).toBe(`${BASE}/${link.getAttribute('hreflang')}/`);
@@ -125,7 +133,7 @@ describe('LocaleSwitcher', () => {
   });
 
   it('marks the active locale, and only it', () => {
-    render(LocaleSwitcher);
+    mount();
 
     const current = screen
       .getAllByRole('link')
@@ -136,7 +144,7 @@ describe('LocaleSwitcher', () => {
   });
 
   it('declares each link own language so its name is announced in it', () => {
-    render(LocaleSwitcher);
+    mount();
 
     for (const link of screen.getAllByRole('link')) {
       expect(link.getAttribute('lang')).toBe(link.getAttribute('hreflang'));
@@ -144,7 +152,7 @@ describe('LocaleSwitcher', () => {
   });
 
   it('stores the choice when a locale is picked', async () => {
-    render(LocaleSwitcher);
+    mount();
     const link = screen.getAllByRole('link')[0]!;
     const chosen = link.getAttribute('hreflang');
 
@@ -157,7 +165,7 @@ describe('LocaleSwitcher', () => {
     // The href says `/<locale>/`; this says the click goes somewhere else — the
     // page the reader was actually on, with the query and fragment they had.
     // That difference IS the enhancement the island exists for.
-    render(LocaleSwitcher);
+    mount();
     const link = screen.getAllByRole('link')[0]!;
     const chosen = link.getAttribute('hreflang');
 
@@ -171,7 +179,7 @@ describe('LocaleSwitcher', () => {
   it('leaves a modified click to the browser', async () => {
     // A command-click opens a new tab. Preventing it, or recording a
     // preference from it, would both be wrong: the current page did not change.
-    render(LocaleSwitcher);
+    mount();
     // The whole point is that the anchor's default action survives, so jsdom
     // reaches it and logs `Not implemented: navigation`. Cancelled in the
     // BUBBLE phase, after the component's own handler has already run and
@@ -184,23 +192,30 @@ describe('LocaleSwitcher', () => {
     expect(document.cookie).not.toContain(`${LOCALE_COOKIE_NAME}=`);
   });
 
-  it('takes no props', () => {
+  it('names each locale with the label it is given', () => {
+    // The endonyms arrive as a prop; the island resolves none itself (PD-99).
+    mount();
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent?.trim())).toEqual(
+      CHOICES.map((choice) => choice.label),
+    );
+  });
+
+  it('takes its choices as a prop, and nothing else', () => {
     // Asserted against the prop TYPE the component annotates `$props()` with,
     // not against a `render(LocaleSwitcher, { locale: 'de' })` call — measured,
     // that call compiles even with an empty prop type, because
     // `@testing-library/svelte` widens the props parameter and the excess
-    // property check never runs. A `keyof` assertion is inert for a different
-    // reason: it fails today and keeps failing after a prop is added, which is
-    // the wrong direction.
+    // property check never runs.
     //
-    // This form inverts. The moment `LocaleSwitcherProps` gains a member,
-    // `{ locale }` becomes assignable, the directive goes unused, and
+    // This form inverts. The moment `LocaleSwitcherProps` gains a `locale`,
+    // the literal becomes assignable, the directive goes unused, and
     // `reportUnusedDisableDirectives` (flat-config default `warn`) fails
     // `lint:code` — with `lint:tsc` and `lint:svelte` reporting it too.
     //
     // @ts-expect-error -- the switcher resolves the active locale itself; a
     // prop would carry the server's answer across the hydration boundary.
-    const rejected: LocaleSwitcherProps = { locale: 'de' };
+    const rejected: LocaleSwitcherProps = { choices: CHOICES, locale: 'de' };
 
     expect(rejected).toBeDefined();
   });

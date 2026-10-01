@@ -65,8 +65,9 @@ export const LOCALES = [<%= it.i18n.locales.map((l) => `'${l}'`).join(', ') %>] 
  *    segment is not in the list it was given, so narrowing it leaves the pseudo
  *    route's own prefix unstripped and every hreflang on that page is emitted
  *    double-prefixed — `/en/en-XA/about/`. The URLs simply 404 for crawlers.
- *  - `modules/locale-switcher/components/LocaleSwitcher.svelte`. `localeChoices`
- *    takes THIS list; `swapLocaleInPath({ locales })` takes the full one,
+ *  - the language switcher. The home page's `localeChoices` takes THIS list
+ *    and passes the choices to `LocaleSwitcher.svelte`, whose
+ *    `swapLocaleInPath({ locales })` takes the full one,
  *    because its guard validates only the TARGET locale. Omit the CURRENT
  *    page's locale and it returns `/de/en-XA/about/`; the surrounding
  *    `try`/`catch` cannot catch it, since nothing was thrown.

@@ -1,28 +1,27 @@
 import type { LocaleChoice } from '@/i18n/locale-choices.ts';
 
 /**
- * The switcher's prop contract: it has none.
+ * The switcher's prop contract: the choices it offers, and nothing else.
  *
- * Declared rather than left implicit, and that is load-bearing. A Svelte
- * component that never calls `$props()` is typed `Record<string, any>` — the
- * widest type there is — so `LocaleSwitcher.unit.test.ts`'s "takes no props"
- * assertion would compile no matter what was passed and could never fail.
- * Annotating `$props()` with this is what gives that assertion something to
- * bite on.
+ * The page resolves them at build, `localeChoices(USER_FACING_LOCALES)`, and
+ * passes them in (decisions.md PD-99). Each label is the language's ENDONYM from
+ * the language registry, and resolving it in the island would bundle the
+ * registry into it: measured, a two-locale page's JavaScript went from 22.3 KB
+ * to 30.6 KB gzip, over its 25 KB budget. So the island imports neither the
+ * registry nor `Intl.DisplayNames`; `src/scaffold/frontend-locale.test.ts` holds
+ * it to that.
  *
- * `Record<string, never>` and not `{}` or `Record<never, never>`, both of which
- * REDUCE to the empty object type: TypeScript assigns any object literal to
- * that, so the assertion would still never fail (measured). An index signature
- * whose value type is `never` is what makes `{ locale: 'de' }` a type error —
- * and `@typescript-eslint/no-empty-object-type` reports `{}` besides.
- *
- * Why no props at all: the switcher resolves the active locale itself, from the
- * message runtime, on whichever side is rendering. A prop would carry the
- * SERVER's answer across the hydration boundary, and an island that hydrated
- * under the wrong locale would then have no way to say so — the failure this
- * whole phase exists to make visible.
+ * A choice is safe to carry across the hydration boundary because it does not
+ * depend on the active locale: an endonym is the same on every page. The active
+ * locale itself is still NOT a prop. The switcher reads it from the message
+ * runtime on whichever side is rendering, since a prop would carry the SERVER's
+ * answer, and an island that hydrated under the wrong locale would have no way
+ * to say so.
  */
-export type LocaleSwitcherProps = Record<string, never>;
+export interface LocaleSwitcherProps {
+  /** The user-facing locales, in declaration order, each named in itself. */
+  readonly choices: readonly LocaleChoice[];
+}
 
 /**
  * One rendered entry of the switcher: a locale, named in itself, plus the

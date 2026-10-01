@@ -8,6 +8,7 @@
  * depending on locale.
  */
 
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -21,6 +22,11 @@ import {
   scaffoldComponent,
 } from './component.js';
 import { templateDestPath } from './template-path.js';
+
+/** A template that renders to `file`: the file itself, or its `.eta` source. */
+function existsEta(file: string): string {
+  return existsSync(file) ? file : `${file}.eta`;
+}
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TEMPLATE_DIR = path.join(PACKAGE_ROOT, 'templates', 'components', 'frontend');
@@ -302,6 +308,34 @@ describe('frontend locale — the pseudo-locale narrowing, at render time', () =
     const output = await render(PSEUDO_MARKETS, 'src/pages/__defaultLocale__/index.astro.eta');
 
     expect(output).toContain("import { LocaleSwitcher } from '@/modules/locale-switcher';");
+  });
+
+  it('resolves the switcher names on the page and passes them in; the island bundles no registry (PD-99)', async () => {
+    // The endonyms come from the language registry. Imported into the island,
+    // it took a two-locale page's JavaScript from 22.3 KB to 30.6 KB gzip, over
+    // the 25 KB budget, so the page resolves them at build and passes them as a
+    // prop. Asserted on the island's IMPORTS and on what they pull in: each
+    // `@/` import the island makes is read, and none may reach the registry,
+    // `locale-choices.ts` (which imports it) or `Intl.DisplayNames`.
+    const page = await render(PSEUDO_MARKETS, 'src/pages/__defaultLocale__/index.astro.eta');
+    expect(page).toContain("import { localeChoices } from '@/i18n/locale-choices.ts';");
+    expect(page).toContain('<LocaleSwitcher client:load choices={localeChoices(USER_FACING_LOCALES)} />');
+
+    const island = await readFile(
+      path.join(TEMPLATE_DIR, 'src', 'modules', 'locale-switcher', 'components', 'LocaleSwitcher.svelte'),
+      'utf8',
+    );
+    const imports = [...island.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)';/gm)].map((match) => match[1]!);
+    expect(imports.length).toBeGreaterThan(0);
+    for (const specifier of imports) {
+      expect(specifier).not.toMatch(/registry|locale-choices/);
+      if (!specifier.startsWith('@/i18n/')) continue;
+      const file = path.join(TEMPLATE_DIR, 'src', specifier.slice(2));
+      const source = await readFile(existsEta(file), 'utf8');
+      expect(source, specifier).not.toMatch(/from '@galanov-and-co\/i18n\/registry'|from '@\/i18n\/locale-choices/);
+      expect(source, specifier).not.toContain('DisplayNames');
+    }
+    expect(island).not.toContain('DisplayNames');
   });
 
   it('declares only frontend Eta templates that exist', async () => {

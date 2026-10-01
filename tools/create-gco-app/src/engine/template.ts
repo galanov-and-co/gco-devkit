@@ -52,9 +52,10 @@ export interface TemplateContext {
    * callers must NOT set it.
    *
    * Which templates take this view and which take the full `it.i18n.locales` is
-   * a PER-ARGUMENT decision, not a per-file one: `BaseLayout.astro.eta` and
-   * `LocaleSwitcher.svelte` each pass a locale list twice with opposite
-   * requirements. See `templates/components/frontend/src/i18n/locales.ts.eta`.
+   * a PER-ARGUMENT decision, not a per-file one: `BaseLayout.astro.eta` passes
+   * a locale list twice with opposite requirements, and the language switcher
+   * takes the narrow list on the home page and the full one in
+   * `LocaleSwitcher.svelte`. See `templates/components/frontend/src/i18n/locales.ts.eta`.
    */
   userFacingLocales?: readonly string[];
   /**
