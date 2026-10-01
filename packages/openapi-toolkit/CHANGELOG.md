@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.1...openapi-toolkit-v2.1.2) (2026-10-01)
+
+
+### Bug Fixes
+
+* **create-gco-app:** route template Intl through i18n, logical CSS ([#668](https://github.com/galanov-and-co/gco-devkit/issues/668)) ([27d50ac](https://github.com/galanov-and-co/gco-devkit/commit/27d50ac8e9871bfa14a9f63cd5951d597220fec3))
+* **openapi-toolkit:** correct Worker scaffold contracts ([f0e9d9a](https://github.com/galanov-and-co/gco-devkit/commit/f0e9d9a535732fc329a178a23578913b24a83743)), closes [#291](https://github.com/galanov-and-co/gco-devkit/issues/291) [#499](https://github.com/galanov-and-co/gco-devkit/issues/499)
+
 ## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.0...openapi-toolkit-v2.1.1) (2026-09-26)
 
 
