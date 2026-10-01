@@ -14,8 +14,61 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 /**
+ * Shared `no-restricted-syntax` entries for `portfolio/rules/i18n.md` §4: no inline
+ * `Intl` constructor, no bare `localeCompare`, no digit strip that erases native
+ * digits. Format, sort and normalize through `@galanov-and-co/i18n` instead.
+ *
+ * Flat config replaces a rule's options wholesale: a later block that declares its own
+ * `no-restricted-syntax` for the same files drops these. Such a block spreads them
+ * into its own entries instead:
+ *
+ *   'no-restricted-syntax': ['error', ...i18nRestrictedSyntax, { selector, message }]
+ */
+const INTL_CONSTRUCTORS =
+  'Collator|DateTimeFormat|DisplayNames|DurationFormat|ListFormat|Locale|NumberFormat|PluralRules|RelativeTimeFormat|Segmenter';
+
+const INTL_MESSAGE =
+  'Inline `Intl` constructor. Format and sort through `@galanov-and-co/i18n` with an explicit locale; never construct `Intl` objects inline (portfolio/rules/i18n.md §4).';
+
+const DIGIT_STRIP_MESSAGE =
+  'This strip erases Persian, Arabic-Indic and other native digits along with the non-digits. Normalize first with `toAsciiDigits` from `@galanov-and-co/i18n`, then strip (portfolio/rules/i18n.md §4).';
+
+export const i18nRestrictedSyntax = Object.freeze([
+  { selector: "NewExpression[callee.type='MemberExpression'][callee.object.name='Intl']", message: INTL_MESSAGE },
+  {
+    selector: `CallExpression[callee.type='MemberExpression'][callee.object.name='Intl'][callee.property.name=/^(?:${INTL_CONSTRUCTORS})$/]`,
+    message: INTL_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.property.name='localeCompare']",
+    message:
+      'Bare `localeCompare` resolves against the runtime locale, so order differs between a Worker and Node. Sort with `createComparator(locale)` from `@galanov-and-co/i18n`, or a code-unit comparator for ASCII identifiers (portfolio/rules/i18n.md §4).',
+  },
+  {
+    selector: 'CallExpression[callee.property.name=/^replace(?:All)?$/][arguments.0.regex.pattern=/\\\\D/]',
+    message: DIGIT_STRIP_MESSAGE,
+  },
+  {
+    // A negated class keeping digits (`[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]`) and no
+    // letters: a slug class such as `[^a-z0-9-]` is not a digit strip.
+    selector: 'Literal[regex.pattern=/\\[\\^(?:\\\\.|[^\\]a-zA-Z\\\\])*(?:0-9|\\\\d)(?:\\\\.|[^\\]a-zA-Z\\\\])*\\]/]',
+    message: DIGIT_STRIP_MESSAGE,
+  },
+]);
+
+/**
+ * `no-physical-direction-class` options per platform. Web (frontend and Worker) runs
+ * the physical-direction tokens; React Native mirrors physical styles once
+ * `I18nManager` is set, so mobile runs only the locale-blind case tokens.
+ */
+const PHYSICAL_DIRECTION_OPTIONS = {
+  web: { direction: true, textCase: false },
+  mobile: { direction: false, textCase: true },
+};
+
+/**
  * Base JavaScript configuration for config files and scripts.
- * Includes: JS recommendations + import ordering
+ * Includes: JS recommendations + import ordering + the i18n restricted syntax
  */
 export const baseJsConfig = {
   files: ['**/*.{js,cjs,mjs}'],
@@ -38,6 +91,9 @@ export const baseJsConfig = {
         alphabetize: { order: 'asc', caseInsensitive: true },
       },
     ],
+
+    // Formatting boundary (portfolio/rules/i18n.md §4)
+    'no-restricted-syntax': ['error', ...i18nRestrictedSyntax],
   },
 };
 
@@ -84,6 +140,9 @@ export const baseTsConfig = {
         alphabetize: { order: 'asc', caseInsensitive: true },
       },
     ],
+
+    // Formatting boundary (portfolio/rules/i18n.md §4)
+    'no-restricted-syntax': ['error', ...i18nRestrictedSyntax],
   },
 };
 
@@ -96,13 +155,28 @@ export const prettierConfig = prettier;
 /**
  * Helper to create TypeScript config with project-specific globals.
  *
+ * Pass the project's own `@galanov-and-co/eslint-rules` plugin object as
+ * `options.plugin` to register it as `local` and turn on
+ * `local/no-physical-direction-class` for `options.platform` (`'web'`, the default,
+ * for frontend and Worker code; `'mobile'` for React Native). The plugin is a
+ * parameter, never a dependency of this package: a second, separately resolved copy
+ * registered under `local` fails with "Cannot redefine plugin". Without it, no
+ * `local/*` rule is on.
+ *
  * @param {Object} globalsToMerge - Runtime-specific globals (e.g., globals.browser, globals.serviceworker)
  * @param {string} tsconfigRootDir - Root directory for tsconfig (use import.meta.dirname)
- * @param {Object} additionalRules - Optional rule overrides
+ * @param {Object} additionalRules - Optional rule overrides (applied last)
+ * @param {{ plugin?: Object, platform?: 'web' | 'mobile' }} options - The local plugin and the platform
  * @returns {Object} Complete TypeScript config object
  */
-export function createTsConfig(globalsToMerge, tsconfigRootDir, additionalRules = {}) {
-  return {
+export function createTsConfig(globalsToMerge, tsconfigRootDir, additionalRules = {}, options = {}) {
+  const { plugin, platform = 'web' } = options;
+  if (!Object.hasOwn(PHYSICAL_DIRECTION_OPTIONS, platform)) {
+    throw new TypeError(
+      `createTsConfig: unknown platform ${JSON.stringify(platform)}; expected 'web' or 'mobile'`,
+    );
+  }
+  const config = {
     ...baseTsConfig,
     languageOptions: {
       parserOptions: {
@@ -116,12 +190,31 @@ export function createTsConfig(globalsToMerge, tsconfigRootDir, additionalRules 
       ...additionalRules,
     },
   };
+  if (plugin === undefined) {
+    return config;
+  }
+  return {
+    ...config,
+    plugins: {
+      ...baseTsConfig.plugins,
+      local: plugin,
+    },
+    rules: {
+      ...baseTsConfig.rules,
+      'local/no-physical-direction-class': ['error', PHYSICAL_DIRECTION_OPTIONS[platform]],
+      ...additionalRules,
+    },
+  };
 }
 
 /**
  * Helper to create test file config with custom plugin.
  *
- * @param {Object} localPlugin - Custom ESLint plugin (e.g., @packages/eslint-local)
+ * `local/no-physical-direction-class` is off here: a test asserts on class strings
+ * it does not ship. Set explicitly, so a source block that turns it on for the same
+ * files does not leak into tests.
+ *
+ * @param {Object} localPlugin - Custom ESLint plugin (e.g., @galanov-and-co/eslint-rules)
  * @param {Object} globalsToMerge - Runtime-specific globals
  * @param {string} tsconfigRootDir - Root directory for tsconfig
  * @param {Object} additionalRules - Optional rule overrides
@@ -136,6 +229,7 @@ export function createTestConfig(localPlugin, globalsToMerge, tsconfigRootDir, a
     },
     rules: {
       ...baseTsConfig.rules,
+      'local/no-physical-direction-class': 'off',
       ...additionalRules,
       'local/test-filename-pattern': 'error',
     },
