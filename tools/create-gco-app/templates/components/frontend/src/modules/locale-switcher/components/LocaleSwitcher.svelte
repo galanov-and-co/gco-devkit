@@ -34,15 +34,18 @@
 
   const basePrefix = basePrefixFromBaseUrl(import.meta.env.BASE_URL);
 
-  // Static for the life of the page: the choices cannot change, and the href is
-  // each locale's root rather than the current address (see `LocaleLink.href`).
-  // Nothing here reads the active locale — that is asked per render, in the
-  // markup below. The page passes `localeChoices(USER_FACING_LOCALES)`: the
-  // offered set, with no pseudo-locale (`portfolio/rules/i18n.md` §3).
-  const links: LocaleLink[] = choices.map((choice) => ({
-    ...choice,
-    href: `/${basePrefix}${choice.tag}/`,
-  }));
+  // Derived from the prop, as Svelte requires of a value read from one. The
+  // href is each locale's root rather than the current address (see
+  // `LocaleLink.href`). Nothing here reads the active locale — that is asked per
+  // render, in the markup below. The page passes
+  // `localeChoices(USER_FACING_LOCALES)`: the offered set, with no
+  // pseudo-locale (`portfolio/rules/i18n.md` §3).
+  const links: LocaleLink[] = $derived(
+    choices.map((choice) => ({
+      ...choice,
+      href: `/${basePrefix}${choice.tag}/`,
+    })),
+  );
 
   /**
    * Upgrade the anchor's navigation: remember the choice, and keep the reader
