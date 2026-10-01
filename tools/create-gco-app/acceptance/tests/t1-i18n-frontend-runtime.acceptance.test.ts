@@ -561,7 +561,7 @@ describe('T1 — the pseudo-locale narrowing is per-argument [T1]', () => {
     ).not.toContain('stripLocalePrefix(Astro.originPathname, USER_FACING_LOCALES)');
   });
 
-  it('the switcher narrows its choices and keeps swapLocaleInPath FULL', async () => {
+  it('the page narrows the switcher choices and the switcher keeps swapLocaleInPath FULL', async () => {
     const source = await read(
       scaffold,
       FE,
@@ -572,7 +572,11 @@ describe('T1 — the pseudo-locale narrowing is per-argument [T1]', () => {
       'LocaleSwitcher.svelte',
     );
 
-    expect(source).toContain('localeChoices(USER_FACING_LOCALES)');
+    // The page narrows the choices at build and passes them in (PD-99); the
+    // island resolves none itself.
+    const page = await read(scaffold, FE, 'src', 'pages', 'en', 'index.astro');
+    expect(page).toContain('choices={localeChoices(USER_FACING_LOCALES)}');
+    expect(source).not.toContain('localeChoices(');
     // `swapLocaleInPath`'s guard validates only the TARGET locale, so omitting
     // the CURRENT page's locale returns `/de/en-XA/about/` and the surrounding
     // try/catch cannot see it — nothing was thrown.

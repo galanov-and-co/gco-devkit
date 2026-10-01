@@ -182,7 +182,7 @@ export const STRING_COVERAGE_ALLOWLIST: readonly AllowlistEntry[] = [
     reason:
       'locale endonyms in the switcher — `English`, `Deutsch`. Each is deliberately written in ' +
       'ITS OWN language, so it is the same string in every catalog and belongs in none: ' +
-      '`src/i18n/locale-choices.ts` derives them from `Intl.DisplayNames` in the target locale, ' +
+      "`src/i18n/locale-choices.ts` reads them from the language registry's `nativeName`, " +
       "not from the message catalog. `portfolio/rules/i18n.md` §3's loanword clause is why",
   },
 ];

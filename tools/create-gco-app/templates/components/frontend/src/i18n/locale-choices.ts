@@ -9,6 +9,8 @@
  * `LOCALES` may or may not carry a pseudo-locale depending on what the project
  * declared, and the exclusion below must be provable either way.
  */
+import { canonicalizeLocaleTag, maximizeLocale } from '@galanov-and-co/i18n';
+import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 /** One entry in a language switcher. */
 export interface LocaleChoice {
@@ -30,6 +32,9 @@ export interface LocaleChoice {
  */
 const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
 
+/** A region subtag in a canonical tag: two capitals or three digits, never a variant. */
+const REGION_SUBTAG = /^(?:[A-Z]{2}|[0-9]{3})$/;
+
 /**
  * True for a pseudo-locale — a mechanically generated catalog used to find
  * untranslated strings and clipped layouts, never a language anyone reads.
@@ -44,14 +49,15 @@ const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
  *
  * A tag that does not parse is not a pseudo-locale: it is a malformed tag, and
  * the manifest is what rejects those.
+ *
+ * The region is the tag's OWN subtag, read from its canonical spelling. CLDR's
+ * likely-subtags fill (`maximizeLocale`) would not do: it replaces `ZZ`, the
+ * unknown region, with the language's likely one (`es-ZZ` → `es-Latn-ES`).
  */
 export function isPseudoLocale(tag: string): boolean {
-  let region: string | undefined;
-  try {
-    region = new Intl.Locale(tag).region;
-  } catch {
-    return false;
-  }
+  const region = canonicalizeLocaleTag(tag)
+    ?.split('-')
+    .find((subtag) => REGION_SUBTAG.test(subtag));
   return region !== undefined && PRIVATE_USE_REGION.test(region);
 }
 
@@ -63,23 +69,41 @@ export function isPseudoLocale(tag: string): boolean {
  * is the one using this control, so the one string that must not be in the
  * current language is the name of the language they are looking for.
  *
- * Resolved through CLDR rather than a hand-written map, and so never through
- * the message catalog: a language name is data, not copy, and a catalog entry
- * for it would need re-translating in every locale for every locale added.
+ * Resolved through the language registry's `nativeName` rather than a
+ * hand-written map or `Intl.DisplayNames`, and so never through the message
+ * catalog: a language name is data, not copy, and a catalog entry for it would
+ * need re-translating in every locale for every locale added.
  *
- * `fallback: 'none'` makes an unknown-but-well-formed tag return `undefined`
- * instead of echoing the tag back, so the fallback to the tag is this module's
- * decision rather than ICU's — and a malformed tag throws, which is the same
- * outcome by a different route.
+ * The registry lists a language once, not every regional tag a product may
+ * declare, so a tag it does not list is looked up again through its likely
+ * subtags (`maximizeLocale`), from the most specific spelling to the base
+ * language: `zh` → `zh-Hans`, `zh-TW` → `zh-Hant`, `pt-BR` → `pt`,
+ * `es-419` → `es`. Only a tag none of those reach is offered under itself.
+ *
+ * This runs at build: the page passes the result to the switcher island, which
+ * bundles neither the registry nor this module (PD-99).
  */
 export function localeLabel(tag: string): string {
-  let label: string | undefined;
-  try {
-    label = new Intl.DisplayNames([tag], { type: 'language', fallback: 'none' }).of(tag);
-  } catch {
-    return tag;
+  for (const candidate of labelCandidates(tag)) {
+    const name = getLanguage(candidate)?.nativeName;
+    if (name !== undefined) return name;
   }
-  return label ?? tag;
+  return tag;
+}
+
+/** The registry codes to try for `tag`, most specific first, without repeats. */
+function labelCandidates(tag: string): string[] {
+  const likely = maximizeLocale(tag);
+  if (likely === undefined) return [tag];
+  const { language, script, region } = likely;
+  const spellings = [
+    tag,
+    script !== undefined && region !== undefined ? `${language}-${script}-${region}` : undefined,
+    script !== undefined ? `${language}-${script}` : undefined,
+    region !== undefined ? `${language}-${region}` : undefined,
+    language,
+  ];
+  return [...new Set(spellings.filter((spelling) => spelling !== undefined))];
 }
 
 /** Every locale a reader may switch to, in declaration order, named in itself. */

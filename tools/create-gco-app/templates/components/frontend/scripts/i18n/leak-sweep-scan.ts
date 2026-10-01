@@ -42,6 +42,7 @@
  * is fully in scope.
  */
 
+import { createComparator, toLocaleTag } from '@galanov-and-co/i18n';
 import { JSDOM } from 'jsdom';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -75,6 +76,12 @@ interface RawDocument {
   content: string;
 }
 
+/**
+ * Orders directory entries. The locale is stated, never the runtime's, so two hosts
+ * walk `dist/` in one order (`portfolio/rules/i18n.md` §4).
+ */
+const compareEntryNames = createComparator(toLocaleTag('en'));
+
 /** Every file in `dist/` the sweep reads, depth-first, in a stable order. */
 async function collectDocuments(distDir: string): Promise<RawDocument[]> {
   const documents: RawDocument[] = [];
@@ -90,7 +97,7 @@ async function collectDocuments(distDir: string): Promise<RawDocument[]> {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT' && dir === distDir) return;
       throw error;
     }
-    const entries = listing.sort((left, right) => left.name.localeCompare(right.name));
+    const entries = listing.sort((left, right) => compareEntryNames(left.name, right.name));
     for (const entry of entries) {
       const absolute = path.join(dir, entry.name);
       if (entry.isDirectory()) {

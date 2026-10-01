@@ -6,10 +6,13 @@
  * the active locale. `lang` is the tag, so it needs nothing computed; `dir` and
  * the Open Graph locale do.
  *
- * Both derivations go through `Intl.Locale`, which resolves against CLDR's
- * likely-subtags data, rather than through a hand-maintained language list. The
- * language list would be the thing that rots: `ckb`, `ug`, `yi` and `dv` are all
- * right-to-left and all easy to leave out of one. The SCRIPT list below does not
+ * Both derivations go through `@galanov-and-co/i18n` rather than through a
+ * hand-maintained language list: a script is the language registry's `script`
+ * for a registry code, and otherwise CLDR's likely-subtags fill
+ * (`maximizeLocale`); the territory is always the latter. The shared lint refuses
+ * an inline `Intl` constructor (`portfolio/rules/i18n.md` §4), so no `Intl` object
+ * is built here. A language list would be the thing that rots: `ckb`, `ug`, `yi`
+ * and `dv` are all right-to-left and all easy to leave out of one. The SCRIPT list below does not
  * rot the same way — a script's direction is a property of the writing system,
  * so no entry needs revisiting because a project entered a new market. What the
  * list is scoped to, and what it deliberately leaves out, is stated on it.
@@ -19,8 +22,8 @@
  * projects target, TypeScript types it only under an `esnext` lib the shared
  * tsconfig does not enable, and its absence in a runtime is not a throw — a
  * missing method reached through a cast is a `TypeError` at render time, in
- * production, on the one locale nobody tested. `maximize()` is ES2020 and is
- * present everywhere this code runs.
+ * production, on the one locale nobody tested. `maximize()`, which
+ * `maximizeLocale` wraps, is ES2020 and is present everywhere this code runs.
  *
  * Takes its locale as an ARGUMENT for the same reason `./locale-path.ts` does:
  * the project's declared locales live in a scaffolder-rendered module, and a
@@ -29,6 +32,8 @@
  * which is the locale the page's MESSAGES resolved in, so `lang` cannot claim a
  * language the copy is not written in.
  */
+import { maximizeLocale } from '@galanov-and-co/i18n';
+import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 /** The writing direction of a document. */
 export type TextDirection = 'ltr' | 'rtl';
@@ -88,13 +93,22 @@ const RTL_SCRIPTS = new Set([
  * is caught by the manifest, not here.
  */
 export function textDirection(locale: string): TextDirection {
-  let script: string | undefined;
-  try {
-    script = new Intl.Locale(locale).maximize().script;
-  } catch {
-    return 'ltr';
-  }
+  const script = localeScript(locale);
   return script !== undefined && RTL_SCRIPTS.has(script) ? 'rtl' : 'ltr';
+}
+
+/**
+ * The ISO 15924 script a BCP 47 locale tag writes in, or `undefined` when the
+ * tag does not parse or CLDR knows no script for it.
+ *
+ * A registry code (`ar`, `zh-Hant`) answers from the registry's `script`, the
+ * one the product's catalogs are written in. Any other tag — a regional variant
+ * (`ar-EG`), an explicit script subtag (`ur-Aran`, `ar-Latn`) or a language the
+ * registry does not list (`rhg`) — answers from CLDR's likely subtags, which keep
+ * a tag's own script subtag.
+ */
+export function localeScript(locale: string): string | undefined {
+  return getLanguage(locale)?.script ?? maximizeLocale(locale)?.script;
 }
 
 /**
@@ -102,7 +116,7 @@ export function textDirection(locale: string): TextDirection {
  *
  * Open Graph wants `language_TERRITORY` (`en_US`), which is not a BCP 47 tag
  * and cannot be produced by string-munging one: `en` carries no territory at
- * all. `maximize()` supplies the territory CLDR considers most likely, which is
+ * all. `maximizeLocale` supplies the territory CLDR considers most likely, which is
  * exactly the guess `en_US` was hardcoding — only now it tracks the locale the
  * page is actually in.
  *
@@ -110,10 +124,8 @@ export function textDirection(locale: string): TextDirection {
  * to the tag as given when it does not parse.
  */
 export function openGraphLocale(locale: string): string {
-  let maximized: Intl.Locale;
-  try {
-    maximized = new Intl.Locale(locale).maximize();
-  } catch {
+  const maximized = maximizeLocale(locale);
+  if (maximized === undefined) {
     return locale;
   }
   return maximized.region === undefined

@@ -873,7 +873,7 @@ export async function mutateFrontendSeo(
 ): Promise<void> {
   const meta = await defaultLocalePageFile(projectDir, name, '_index.meta.ts');
   await patchFile(meta, (content) =>
-    content.replace(/title: '[^']*'/, "title: 'untitled'"),
+    content.replace(/title: [^\n]*,/, "title: 'untitled',"),
   );
 }
 

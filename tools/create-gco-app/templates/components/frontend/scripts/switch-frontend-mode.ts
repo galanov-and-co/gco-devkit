@@ -361,9 +361,13 @@ async function switchDependencies(mode: Mode): Promise<void> {
   // remove` can rewrite the catalog/lockfile; editing catalog declarations in
   // package.json first lets a plain install resolve against the unchanged
   // source-of-truth catalog. Sorting matches the scaffold template and avoids
-  // a package diff caused only by pnpm's key normalization.
+  // a package diff caused only by pnpm's key normalization. Package names are
+  // ASCII identifiers, so they compare by code unit, never the runtime's locale
+  // (`portfolio/rules/i18n.md` §4).
   const sortedDevDependencies = Object.fromEntries(
-    Object.entries(devDependencies).sort(([left], [right]) => left.localeCompare(right)),
+    Object.entries(devDependencies).sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    ),
   );
   await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
 

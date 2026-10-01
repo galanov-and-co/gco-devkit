@@ -79,6 +79,13 @@ import process from 'node:process';
  */
 const HERE = import.meta.dirname ?? __dirname;
 
+/**
+ * Orders package names and version strings, both ASCII, by code unit: never by
+ * the runtime's locale, so two hosts report findings in one order
+ * (`portfolio/rules/i18n.md` §4).
+ */
+const byCodeUnit = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
+
 /** The package directory this gate is anchored to — R4's pinned resolution root. */
 export const MOBILE_DIR = path.resolve(HERE, '..');
 
@@ -679,7 +686,7 @@ export function boundaryFindings({ tree, catalogExpo, exclusions = BOUNDARY_EXCL
   const excluded = new Set(exclusions.map((entry) => entry.name));
   const findings = [];
 
-  for (const [name, entry] of [...tree.members].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, entry] of [...tree.members].sort(byCodeUnit)) {
     if (excluded.has(name)) continue;
     const reference = tree.declared[name];
     if (reference === undefined) continue; // derived but not declared — out of scope
@@ -704,9 +711,7 @@ export function boundaryFindings({ tree, catalogExpo, exclusions = BOUNDARY_EXCL
     }
   }
 
-  for (const [name, reference] of Object.entries(tree.declared).sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
+  for (const [name, reference] of Object.entries(tree.declared).sort(byCodeUnit)) {
     if (reference !== 'catalog:expo' || excluded.has(name)) continue;
     if (!tree.members.has(name)) {
       findings.push(
@@ -763,12 +768,12 @@ export function singletonFindings({ tree, subtree, exclusions = SINGLETON_EXCLUS
       .map((entry) => entry.name),
   );
   const findings = [];
-  for (const [name, entry] of [...tree.members].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, entry] of [...tree.members].sort(byCodeUnit)) {
     if (excluded.has(name)) continue;
     const installed = subtree.get(name);
     if (installed === undefined || installed.size <= 1) continue;
     const copies = [...installed]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(byCodeUnit)
       .map(([version, { via }]) => `${version} (via ${via})`)
       .join(', ');
     findings.push(

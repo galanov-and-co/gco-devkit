@@ -47,6 +47,13 @@ const RULE_SOURCE = path.join(
 );
 
 /**
+ * React Native props the rule may also grade. They never reach a rendered web
+ * page, so the sweep's set leaves them out on purpose, and the rule's set is
+ * compared without them.
+ */
+const NATIVE_ONLY_ATTRIBUTES = ['accessibilityHint', 'accessibilityLabel'] as const;
+
+/**
  * Pull `USER_FACING_ATTRIBUTES`' string members out of a module's text.
  *
  * Anchored on the DECLARATION (`const USER_FACING_ATTRIBUTES … = [` or
@@ -74,7 +81,9 @@ function declaredAttributes(source: string, file: string): string[] {
 describe('`no-hardcoded-user-string` and the string-coverage sweep grade the same attributes', () => {
   it('the two restated sets are the SAME set', async () => {
     const template = declaredAttributes(await readFile(TEMPLATE_SOURCE, 'utf-8'), TEMPLATE_SOURCE);
-    const rule = declaredAttributes(await readFile(RULE_SOURCE, 'utf-8'), RULE_SOURCE);
+    const rule = declaredAttributes(await readFile(RULE_SOURCE, 'utf-8'), RULE_SOURCE).filter(
+      (attribute) => !(NATIVE_ONLY_ATTRIBUTES as readonly string[]).includes(attribute),
+    );
 
     // Denominators, both sides. `declaredAttributes` already rejects an empty
     // set; this pins the size so a parse that found one member — which would
