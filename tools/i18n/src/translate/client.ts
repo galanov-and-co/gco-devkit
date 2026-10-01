@@ -228,27 +228,49 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
   };
 }
 
-/** Runs a command; resolves with its exit code and stdout, never rejects. */
-function run(command: string, args: readonly string[]): Promise<{ code: number; stdout: string }> {
+/** What a status command printed and its exit code. */
+export interface StatusOutput {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** Runs a command; resolves with its exit code, stdout and stderr, never rejects. */
+function run(command: string, args: readonly string[]): Promise<StatusOutput> {
   return new Promise((resolve) => {
-    execFile(command, [...args], { timeout: 30_000 }, (error, stdout) => {
+    execFile(command, [...args], { timeout: 30_000 }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 127;
-      resolve({ code, stdout: String(stdout) });
+      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
     });
   });
+}
+
+/**
+ * The logged-in providers, from `claude auth status` and `codex login status`. Both streams of each are read: claude
+ * prints its JSON on stdout, codex prints "Logged in using …" (exit 0) or "Not logged in" (exit 1) on stderr.
+ */
+export function readLogins(claude: StatusOutput, codex: StatusOutput): Provider[] {
+  const found: Provider[] = [];
+  if (claude.code === 0) {
+    for (const text of [claude.stdout, claude.stderr]) {
+      try {
+        if ((JSON.parse(text) as { loggedIn?: unknown }).loggedIn === true) {
+          found.push('claude');
+          break;
+        }
+      } catch {
+        // Not JSON: not logged in as far as this reader can tell.
+      }
+    }
+  }
+  if (codex.code === 0 && /^Logged in using /m.test(`${codex.stdout}\n${codex.stderr}`)) found.push('codex');
+  return found;
 }
 
 /** Whether each provider's CLI is installed and logged in, read from the CLIs' own status commands. */
 export async function cliLogins(): Promise<Provider[]> {
   const [claude, codex] = await Promise.all([run('claude', ['auth', 'status']), run('codex', ['login', 'status'])]);
-  const found: Provider[] = [];
-  try {
-    if (claude.code === 0 && (JSON.parse(claude.stdout) as { loggedIn?: unknown }).loggedIn === true) found.push('claude');
-  } catch {
-    // Not JSON: not logged in as far as this reader can tell.
-  }
-  if (codex.code === 0 && /logged in/i.test(codex.stdout)) found.push('codex');
-  return found;
+  return readLogins(claude, codex);
 }
 
 /** The real client, with a count of the calls it started (each a paid call). */
