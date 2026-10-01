@@ -80,6 +80,28 @@ describe('check --class scope-shrink', () => {
     expect(scope(root, message)).toHaveLength(1);
   });
 
+  it('reads the trailer above the scissors line and the diff that git commit -v writes', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    git(top, 'add', '-A');
+    const message = path.join(top, '.git', 'COMMIT_EDITMSG');
+    const verbose = [
+      'narrow',
+      '',
+      'i18n-scope: ru readers moved',
+      '',
+      '# Please enter the commit message for your changes.',
+      '# ------------------------ >8 ------------------------',
+      '# Do not modify or remove the line above.',
+      '# Everything below it will be ignored.',
+      git(top, 'diff', '--cached'),
+    ].join('\n');
+    write(top, '.git/COMMIT_EDITMSG', verbose);
+    expect(scope(root, message)).toEqual([]);
+    write(top, '.git/COMMIT_EDITMSG', verbose.replace('i18n-scope: ru readers moved\n', ''));
+    expect(scope(root, message)).toHaveLength(1);
+  });
+
   it('passes a language the installed registry excludes, with no trailer', () => {
     const { top, root } = repo();
     const excluded = (EXCLUDED[0] as { code: string }).code;
@@ -142,9 +164,11 @@ describe('gco-i18n check --class', () => {
     expect(run(root).stderr).not.toMatch(/scope shrink/);
   });
 
-  it('exits 2 on an unknown class or scope shrink without --base', () => {
-    const { root } = repo();
+  it('exits 2 on an unknown class, or scope shrink or --message-file without --base', () => {
+    const { top, root } = repo();
     expect(run(root, '--class', 'nope')).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
     expect(run(root, '--class', 'scope-shrink')).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
+    write(top, 'msg', 'narrow\n\ni18n-scope: ru moves to Phase 2\n');
+    expect(run(root, '--message-file', path.join(top, 'msg'))).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
   });
 });

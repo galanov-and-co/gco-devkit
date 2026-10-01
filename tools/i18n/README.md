@@ -145,7 +145,9 @@ At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tool
   `i18n-scope: <reason>` trailer. `check` without `--base` runs every class but this one.
 
 At 216 languages x 1,000 keys, `--class scope-shrink --base main --message-file <f>` takes 0.16 s, `--class budget`
-0.09 s and the full `check --base main` 1.3 s on an Apple M4 (medians of five runs).
+0.09 s and the full `check --base main` 1.3 s on an Apple M4 (medians of five runs, before the per-file limit). With
+the limit and the lock's `fileBytes` raise, `--class budget` took 0.14 s on the same machine under a load average
+of 9.
 
 ### Scope shrink in CI
 
@@ -157,15 +159,18 @@ A CI checkout is shallow, and the class needs the base and every commit since it
     fetch-depth: 1
 - name: Scope shrink
   env:
+    BASE: ${{ github.base_ref }}
     COMMITS: ${{ github.event.pull_request.commits }}
     PR: ${{ github.event.pull_request.number }}
   run: |
-    git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+    git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
-    pnpm exec gco-i18n check --class scope-shrink --base origin/main
+    pnpm exec gco-i18n check --class scope-shrink --base "origin/$BASE"
 ```
 
-Without the deepen, `origin/main..HEAD` holds only the merge commit, and a trailer on a branch commit is not seen.
+The base is the pull request's own, `github.base_ref`, so a PR into a branch other than `main` is compared with that
+branch. Without the deepen, `origin/$BASE..HEAD` holds only the merge commit, and a trailer on a branch commit is not
+seen.
 
 ## `translate`
 
@@ -391,7 +396,7 @@ commit-msg:
       run: pnpm exec gco-i18n check --class scope-shrink --base origin/main --message-file {1}
 ```
 
-A missing `origin/main` is fetched once.
+A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2).
 
 ## Build gates
 
@@ -411,7 +416,7 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 ```
 
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
-segment named for one, or the pseudo transform's sentinel in any file. `--wrangler-log` reads the asset upload list
+segment named for one in any case, or the pseudo transform's sentinel in any file. `--wrangler-log` reads the asset upload list
 from a `WRANGLER_LOG=debug` dry run's log and scans the files wrangler would upload, not those `.assetsignore`
 keeps back; each `--dir` scans
 every file under it.

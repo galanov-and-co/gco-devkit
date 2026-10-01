@@ -55,13 +55,14 @@ function components(text: string, where: string): Sets {
   return parsed.components as Sets;
 }
 
-/** The non-empty `i18n-scope` trailer values of `message`, as git parses its trailer block. */
+/**
+ * The non-empty `i18n-scope` trailer values of `message`, as git parses its trailer block. The message goes to git
+ * whole: it already leaves out comment lines (`core.commentChar`) and everything below the scissors line that
+ * `git commit -v` writes above its diff. Stripping `#` lines here would strip the scissors line too, and the diff
+ * would then end the message.
+ */
 function messageTrailers(root: string, message: string): string[] {
-  const body = message
-    .split('\n')
-    .filter((line) => !line.startsWith('#'))
-    .join('\n');
-  return git(root, ['interpret-trailers', '--parse'], body)
+  return git(root, ['interpret-trailers', '--parse'], message)
     .split('\n')
     .map((line) => /^([^:]+):\s*(.*)$/.exec(line))
     .filter((m): m is RegExpExecArray => m !== null && (m[1] as string).trim().toLowerCase() === SCOPE_TRAILER)

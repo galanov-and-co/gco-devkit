@@ -32,7 +32,7 @@ import { sync } from './sync/index.js';
 
 const CHECK_USAGE = `usage: gco-i18n check [--json] [--base <ref> [--message-file <file>]] [--class ${CHECK_CLASSES.join(' | ')}] [--root <dir>]\n`;
 const USAGE =
-  'usage: gco-i18n sync | check [--json] [--base <ref>] [--class <name>] [--message-file <f>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
+  'usage: gco-i18n sync | check [--json] [--base <ref> [--message-file <f>]] [--class <name>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -63,7 +63,9 @@ function run(argv: readonly string[]): number {
   }
   if (command === 'check') {
     const only = values.class as CheckClass | undefined;
-    if ((only !== undefined && !CHECK_CLASSES.includes(only)) || (only === 'scope-shrink' && values.base === undefined)) {
+    // --message-file is read only by scope shrink, which runs only with --base; alone it would be ignored in silence.
+    const scopeWithoutBase = values.base === undefined && (only === 'scope-shrink' || values['message-file'] !== undefined);
+    if ((only !== undefined && !CHECK_CLASSES.includes(only)) || scopeWithoutBase) {
       process.stderr.write(CHECK_USAGE);
       return 2;
     }
