@@ -12,9 +12,19 @@ on:
         description: 'Frontend release tag to deploy (e.g., frontend-v1.3.0) — <release-please component>-v<version>'
         required: true
         type: string
+      enable-pseudo-scan:
+        description: >-
+          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-tool.
+        required: false
+        type: boolean
+        default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      PACKAGES_READ_TOKEN:
+        description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        required: false
   workflow_dispatch:
     inputs:
       frontend-path:
@@ -26,9 +36,21 @@ on:
         description: 'Frontend release tag to deploy (e.g., frontend-v1.3.0) — <release-please component>-v<version>. Find available releases in the GitHub Releases page'
         required: true
         type: string
+      enable-pseudo-scan:
+        description: >-
+          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-tool.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# setup-node-pnpm reads GH_PACKAGES_TOKEN from the inherited job env — a composite cannot
+# read `secrets`. Only the pseudo-scan job installs anything.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 # portfolio/rules/devops/cicd.md §12 — one deploy per service+environment at a time; never cancel
 # an in-progress deploy. This reusable always targets production (no environment input), so the
@@ -218,10 +240,65 @@ jobs:
             exit 1
           fi
 
+  pseudo-scan:
+    name: Pseudo-locale Scan
+    needs: [validate-inputs, check-release-exists]
+    if: inputs.enable-pseudo-scan && needs.check-release-exists.outputs.release-exists == 'true'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   As `validate-inputs` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN` (DA-7).
+    #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download and verify release artifact
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
+        with:
+          release-tag: ${{ inputs.release_tag }}
+          package-name: ${{ needs.validate-inputs.outputs.package-name }}
+          version: ${{ needs.validate-inputs.outputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          VERSION: ${{ needs.validate-inputs.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate-inputs.outputs.package-name }}
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          mkdir -p "$FRONTEND_PATH/dist"
+          tar -xzf "$SAFE_NAME-$VERSION.tar.gz" -C "$FRONTEND_PATH/dist/"
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pseudo-locale scan of the production upload
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.frontend-path }}
+          target: wrangler
+
   deploy-frontend-production:
     name: Frontend Deploy Production
-    needs: [validate-inputs, check-release-exists]
-    if: needs.check-release-exists.outputs.release-exists == 'true'
+    needs: [validate-inputs, check-release-exists, pseudo-scan]
+    # The scan is skipped when it is off; a skipped need would skip this job without `!cancelled()`.
+    if: >-
+      !cancelled() && needs.check-release-exists.outputs.release-exists == 'true' &&
+      (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7). A CI compromise here escalates
     #   straight into a production one, which is what settles it.

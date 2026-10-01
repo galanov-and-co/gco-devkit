@@ -1,0 +1,96 @@
+name: Pseudo-locale Scan
+description: >-
+  Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
+  transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
+  upload list and its script outdir) or over an `expo export` of one platform. The product installs
+  @galanov-and-co/i18n-tool; the job has installed the product's dependencies.
+
+inputs:
+  working-directory:
+    description: 'The component directory: a built Worker or frontend, its dist/ in place (wrangler), or an Expo app (expo)'
+    required: true
+  target:
+    description: '`wrangler` (a production-env dry run) or `expo` (a production export)'
+    required: true
+  wrangler-env:
+    description: 'For wrangler: the wrangler environment the dry run builds'
+    required: false
+    default: 'production'
+  expo-platform:
+    description: 'For expo: `ios` or `android` (the two exports differ)'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check that the product installs gco-i18n
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if ! pnpm exec sh -c 'command -v gco-i18n' >/dev/null; then
+          echo "::error::enable-pseudo-scan needs @galanov-and-co/i18n-tool, which provides gco-i18n; add it to the product's devDependencies."
+          exit 1
+        fi
+
+    - name: Build what production would ship
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TARGET: ${{ inputs.target }}
+        WRANGLER_ENV: ${{ inputs.wrangler-env }}
+        EXPO_PLATFORM: ${{ inputs.expo-platform }}
+      run: |
+        set -euo pipefail
+        # A fresh directory per run: a reused wrangler outdir keeps the last run's chunks, which the scan would read.
+        out="$(mktemp -d "${RUNNER_TEMP:?}/gco-pseudo-scan-XXXXXX")"
+        echo "dir=$out" >> "$GITHUB_OUTPUT"
+        case "$TARGET" in
+          wrangler)
+            # An Astro SSR build writes its Worker's config to dist/server/wrangler.json and points wrangler at
+            # it from .wrangler/deploy/config.json, outside dist/. A dist/ downloaded as an artifact or extracted
+            # from a release lacks that pointer, and wrangler.toml's entry point exists only in the build.
+            config=()
+            if [[ ! -f .wrangler/deploy/config.json && -f dist/server/wrangler.json ]]; then
+              config=(--config dist/server/wrangler.json)
+              echo "Using dist/server/wrangler.json, the config the build wrote"
+            fi
+            # The upload list is printed only at debug level; the dry run holds no Cloudflare token.
+            if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" > "$out/wrangler.log" 2>&1; then
+              tail -n 60 "$out/wrangler.log"
+              echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
+              exit 1
+            fi
+            ;;
+          expo)
+            if [[ "$EXPO_PLATFORM" != ios && "$EXPO_PLATFORM" != android ]]; then
+              echo "::error::expo-platform must be ios or android, got '$EXPO_PLATFORM'"
+              exit 1
+            fi
+            # --clear: Metro caches transforms across EXPO_PUBLIC_APP_ENV values, so a warm cache can bundle the
+            # pseudo catalogs a production export resolves to nothing.
+            EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 \
+              pnpm exec expo export --clear --platform "$EXPO_PLATFORM" --output-dir "$out/export"
+            ;;
+          *)
+            echo "::error::target must be wrangler or expo, got '$TARGET'"
+            exit 1
+            ;;
+        esac
+
+    - name: Scan for a pseudo-locale
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TARGET: ${{ inputs.target }}
+        OUT: ${{ steps.build.outputs.dir }}
+      run: |
+        set -euo pipefail
+        # gco-i18n exits 1 on a finding and 2 when it read nothing, so a scan that checked nothing never passes.
+        if [[ "$TARGET" == wrangler ]]; then
+          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" --dir "$OUT/outdir"
+        else
+          pnpm exec gco-i18n pseudo-scan --dir "$OUT/export"
+        fi

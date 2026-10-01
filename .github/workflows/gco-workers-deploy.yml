@@ -34,6 +34,14 @@ on:
         required: false
         type: string
         default: ''
+      enable-pseudo-scan:
+        description: >-
+          When environment is production, scan a production-env wrangler dry run of the release artifact for a
+          pseudo-locale (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs
+          @galanov-and-co/i18n-tool.
+        required: false
+        type: boolean
+        default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -197,10 +205,67 @@ jobs:
           migrations-path: ${{ inputs.migrations-path }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
+  pseudo-scan:
+    name: Pseudo-locale Scan (${{ inputs.service-path }} v${{ inputs.version }})
+    needs: validate
+    if: inputs.enable-pseudo-scan && inputs.environment == 'production'
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN` (DA-7).
+    #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout at release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Download and verify artifact integrity
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-artifact-integrity@v1
+        with:
+          release-tag: ${{ needs.validate.outputs.tag }}
+          package-name: ${{ needs.validate.outputs.package-name }}
+          version: ${{ inputs.version }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-repository: ${{ github.repository }}
+
+      - name: Extract artifact
+        env:
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          VERSION: ${{ inputs.version }}
+          SERVICE_PATH: ${{ inputs.service-path }}
+        run: |
+          SAFE_NAME="${PACKAGE_NAME#@}"
+          SAFE_NAME="${SAFE_NAME//\//-}"
+          mkdir -p "$SERVICE_PATH/dist"
+          tar -xzf "${SAFE_NAME}-${VERSION}.tar.gz" -C "$SERVICE_PATH/dist/"
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pseudo-locale scan of the production upload
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.service-path }}
+          target: wrangler
+
   deploy:
     name: Deploy Workers (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
-    needs: [validate, migrate-d1]
-    if: always() && needs.validate.result == 'success' && (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped')
+    needs: [validate, migrate-d1, pseudo-scan]
+    if: >-
+      always() && needs.validate.result == 'success' &&
+      (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped') &&
+      (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7).
     runs-on: ubuntu-latest
