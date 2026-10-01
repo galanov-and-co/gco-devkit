@@ -58,6 +58,10 @@ The `no-restricted-syntax` entries `baseJsConfig` and `baseTsConfig` turn on (`p
 | `.replace(/\D/g, …)`, `.replaceAll(/\D/g, …)` | `toAsciiDigits` first, then strip: `toAsciiDigits(v).replace(/\D/g, '')` passes |
 | a regex with a negated class that keeps digits and no letters: `[^0-9]`, `[^\d]`, `[^0-9.]`, `[^\d\s]` | the same; a slug class (`[^a-z0-9-]`) and `[^\p{Nd}]` pass |
 
+Write the strip's regex inline, as the direct argument of the `replace` after `toAsciiDigits(…)`. A hoisted class
+(`const RE = /[^0-9]/g; toAsciiDigits(v).replace(RE, '')`) is still reported where it is written, and a hoisted
+`/\D/` is not seen at all, with or without the helper.
+
 Flat config replaces a rule's options wholesale, so a later block that declares its own `no-restricted-syntax`
 for the same files drops these entries, and so does a `no-restricted-syntax` passed in `createTsConfig`'s or
 `createTestConfig`'s `rules`. Spread them into the local list:
