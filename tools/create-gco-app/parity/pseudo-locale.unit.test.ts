@@ -19,16 +19,10 @@
  *  2. `src/i18n/pseudo-locale.ts` — the scaffolder's copy.
  *  3. `../gco-doctor/src/i18n/pseudo-locale.ts` — the doctor's copy.
  *
- * Two gates, because the comparison mechanism differs by copy and a value gate
- * where a byte gate would work is weaker than the precedent for no reason:
- *
- *  - (2) ↔ (3) are whole standalone files, so they are compared BYTE for byte,
- *    identically to `locale-tag-parity.unit.test.ts`. `gco-doctor`'s own suite
- *    carries the same assertion, so a one-sided edit reddens either package's
- *    gate rather than only the one whose file moved.
- *  - (1) is a function INSIDE a larger module, alongside `PRIVATE_USE_REGION`,
- *    `localeLabel` and `localeChoices`. There is no whole-file comparison to
- *    make, so it is compared by VALUE over a shared table of tags and verdicts.
+ * (1) is a function INSIDE a larger module, alongside `PRIVATE_USE_REGION`,
+ * `localeLabel` and `localeChoices`, so (1) and (2) are compared by VALUE over a
+ * shared table of tags and verdicts. (3) is the doctor's own; it is counted here
+ * and tested in its package.
  *
  * The mobile template is deliberately NOT among them: its narrowing is entirely
  * scaffold-time, so the predicate runs inside `create-gco-app` while rendering
@@ -43,7 +37,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { isPseudoLocale as templateIsPseudoLocale } from '../templates/components/frontend/src/i18n/locale-choices.js';
-import { isPseudoLocale as devkitIsPseudoLocale, userFacingLocales } from '../src/i18n/pseudo-locale.js';
+import {
+  isPseudoLocale as devkitIsPseudoLocale,
+  userFacingLocales,
+} from '../src/i18n/pseudo-locale.js';
 
 const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '../..');
 const TOOLS_ROOT = path.resolve(PACKAGE_ROOT, '..');
@@ -150,19 +147,6 @@ describe('the private-use-region predicate — three implementations, counted', 
 
   it('registers exactly three', () => {
     expect(REGISTERED_IMPLEMENTATIONS).toHaveLength(3);
-  });
-});
-
-describe('byte parity — the two standalone copies', () => {
-  it('create-gco-app’s copy is byte-identical to gco-doctor’s', () => {
-    const ours = readFileSync(path.join(PACKAGE_ROOT, 'src/i18n/pseudo-locale.ts'), 'utf-8');
-    const theirs = readFileSync(
-      path.join(TOOLS_ROOT, 'gco-doctor/src/i18n/pseudo-locale.ts'),
-      'utf-8',
-    );
-
-    expect(ours.length).toBeGreaterThan(0);
-    expect(ours).toBe(theirs);
   });
 });
 

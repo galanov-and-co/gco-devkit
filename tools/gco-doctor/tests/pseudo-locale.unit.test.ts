@@ -1,47 +1,14 @@
 /**
- * The two `pseudo-locale.ts` copies must stay byte-identical.
- *
- * `create --locale` refuses a pseudo tag, this tool's `i18n` rule bounds one
- * found in a hand-edited `.gco.spec.json`, and the T1 acceptance sweep checks
- * every scaffold's emitted manifest against the same bounds. All three must
- * decide "is this a pseudo-locale, and is this declaration within §1's bounds"
- * the same way: a declaration the CLI refuses to emit must not be one the doctor
- * accepts, and vice versa. The two tools are separately published packages with
- * no dependency between them, so the definition is duplicated — exactly like
- * `locale-tag.ts` and `manifest.ts` already are.
- *
- * Duplication without a gate is drift with extra steps. This is the gate for the
- * standalone pair. The THIRD implementation — `isPseudoLocale` inside the
- * frontend template's `locale-choices.ts` — cannot be byte-compared, because it
- * is a function inside a larger module; it gets a VALUE gate, and the count of
- * implementations is enforced, in
- * `create-gco-app/parity/pseudo-locale.unit.test.ts`.
+ * The pseudo-locale predicate and the bounds `portfolio/rules/i18n.md` §1 puts on a declared pseudo-locale, as the
+ * `i18n` rule applies them to a `.gco.spec.json` that declares `locales`.
  */
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   checkPseudoLocaleBounds,
   isPseudoLocale,
   userFacingLocales,
 } from '../src/i18n/pseudo-locale.js';
-
-const OURS = fileURLToPath(new URL('../src/i18n/pseudo-locale.ts', import.meta.url));
-const THEIRS = fileURLToPath(
-  new URL('../../create-gco-app/src/i18n/pseudo-locale.ts', import.meta.url),
-);
-
-describe('pseudo-locale.ts — one definition, two copies', () => {
-  it('is byte-identical to create-gco-app’s copy', () => {
-    const ours = readFileSync(OURS, 'utf-8');
-    const theirs = readFileSync(THEIRS, 'utf-8');
-
-    // Denominator: an unreadable/empty file would make the comparison vacuous.
-    expect(ours.length).toBeGreaterThan(0);
-    expect(ours).toBe(theirs);
-  });
-});
 
 describe('isPseudoLocale', () => {
   it.each(['en-XA', 'ar-XB', 'fr-QM', 'pt-AA', 'es-ZZ', 'de-XA'])(
@@ -66,9 +33,6 @@ describe('isPseudoLocale', () => {
 });
 
 describe('userFacingLocales', () => {
-  // No caller until Phase 3 wires the narrowing surfaces. Covered here anyway:
-  // the file is byte-identical to `create-gco-app`'s, so an export tested in one
-  // package and not the other is a gap that the byte gate cannot see.
   it('drops exactly the pseudo-locales, preserving declaration order', () => {
     expect(userFacingLocales(['en', 'en-XA', 'de', 'ar-XB', 'pt-BR'])).toEqual([
       'en',

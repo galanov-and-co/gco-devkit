@@ -2,30 +2,9 @@
  * The private-use-region predicate, and the bounds `portfolio/rules/i18n.md` §1 puts
  * on a declared pseudo-locale.
  *
- * THIS FILE IS DUPLICATED, BYTE FOR BYTE, IN `gco-doctor`. Three callers need
- * the predicate and no two of them can import from one place: the frontend
- * TEMPLATE (`templates/components/frontend/src/i18n/locale-choices.ts`, the
- * nominated source of truth) is project source rather than a package, and
- * `create-gco-app` and `gco-doctor` are separately published packages with no
- * dependency between them. So the definition is duplicated, exactly as
- * `locale-tag.ts` and `manifest.ts` already are, and held by parity gates:
- *
- *  - BYTE parity between this file and `gco-doctor`'s copy
- *    (`gco-doctor/tests/pseudo-locale-parity.unit.test.ts`), matching the
- *    `locale-tag-parity` precedent.
- *  - VALUE parity against the template source
- *    (`create-gco-app/parity/pseudo-locale.unit.test.ts`), which cannot be
- *    byte-compared: `isPseudoLocale` there is a function inside a larger module.
- *
- * That same test COUNTS the implementations. There are three. A fourth added
- * without registering it fails the gate — the mobile template deliberately has
- * none, because its narrowing is entirely scaffold-time and the predicate never
- * runs in mobile runtime code.
- *
- * Promotion to `@galanov-and-co/i18n` is the better end state and is recorded as
- * a follow-up, not a prerequisite: publishing drags in the 7-day
- * `minimumReleaseAge` gate for a correctness property the parity gate already
- * buys.
+ * `parity/pseudo-locale.unit.test.ts` holds its predicate to the frontend
+ * template's `isPseudoLocale` by value and counts the implementations under
+ * `tools/`; `gco-doctor` keeps its own.
  */
 
 /**

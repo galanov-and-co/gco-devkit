@@ -1,16 +1,13 @@
 /**
  * The single definition of a well-formed locale tag.
  *
- * Three callers need one and must not disagree: the `create --locale` flags, the
- * `gco-doctor` i18n rule that checks a hand-edited `.gco.spec.json`, and the T1
- * acceptance sweep over every scaffold's emitted manifest. A second definition
- * is how `--locale` came to reject tags the doctor accepted.
+ * The `i18n` rule checks the locales a `.gco.spec.json` declares against it.
  *
  * `Intl.getCanonicalLocales` alone is not enough, in either direction:
  *
  * - BCP 47 allows a 4–8 letter primary subtag (reserved / registered for future
  *   use), so `english` and `German` pass it unchanged — exactly the typo a
- *   `--locale` flag invites. No assigned ISO 639 language code is longer than 3
+ *   hand-edited declaration invites. No assigned ISO 639 language code is longer than 3
  *   letters.
  * - It also blesses Unicode extension sequences: `en-US-u-ca-buddhist` is
  *   canonical BCP 47, and would become the catalog filename
