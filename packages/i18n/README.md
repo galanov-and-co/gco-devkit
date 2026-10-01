@@ -252,6 +252,7 @@ see it.
 `maximizeLocale(tag)` gives a tag's language, script and region after CLDR's likely-subtags fill (`ar` →
 `ar`, `Arab`, `EG`), or `undefined` when the runtime cannot parse it. Use it to ask which script a tag writes in or
 which territory it most likely means (an `og:locale`, a font subset) instead of constructing `Intl.Locale` inline.
+On a runtime with no `Intl.Locale` it throws `IntlCapabilityError` rather than answer `undefined`.
 
 **Format resolution.** Each formatter formats with the locale `resolveFormatLocale(locale, set)` gives its
 data set (`number`, `date`, `relativeTime`, `list`): the language's own tag where CLDR has its data, else the
@@ -344,7 +345,7 @@ command line.
 - **Script size.** `scriptSize(outDir)` sums the gzip size of a dry run's script files, source maps left out.
   `SCRIPT_GZIP_BUDGETS` holds the defaults: 171,269 bytes for a bundled Worker, 1,234,967 for an Astro server build.
 - **Pseudo-locales.** `scanFiles(dir, files)` finds a path segment named for a pseudo-locale (`en-XA/`,
-  `ar-XB.json`), such a path written in a file, or `PSEUDO_SENTINEL` in any encoding a build leaves it in
+  `ar-XB.json`, in any case), such a path written in a file, or `PSEUDO_SENTINEL` in any encoding a build leaves it in
   (`SENTINEL_FORMS`: UTF-8, Hermes's UTF-16, and the JavaScript and HTML escapes). It never matches accents,
   brackets or bidi marks, so real French, Vietnamese, Arabic and Hebrew pass. `uploadListFromWranglerLog` reads the
   files a `WRANGLER_LOG=debug` dry run would upload; `listFiles(dir)` lists a directory.

@@ -37,8 +37,14 @@ export const SENTINEL_FORMS: ReadonlyArray<readonly [string, Uint8Array]> = Obje
 
 const PSEUDO_TAGS = PSEUDO_LOCALES.map((pseudo) => pseudo.code);
 
-/** The pseudo paths a file's text may hold: `/en-XA/` and `en-XA.json` for each pseudo-locale. */
-const PATH_TEXTS: ReadonlyArray<Buffer> = PSEUDO_TAGS.flatMap((tag) => [Buffer.from(`/${tag}/`), Buffer.from(`${tag}.json`)]);
+/**
+ * The pseudo paths a file's text may hold: `/en-XA/` and `en-XA.json` for each pseudo-locale, in any case, as a URL or
+ * a file system that ignores case reaches `/EN-xa/` too. Matched over the bytes read as latin1, one character a byte.
+ * A pseudo tag is letters and a hyphen, so it needs no escaping.
+ */
+const TAG_ALTERNATION = PSEUDO_TAGS.join('|');
+const PATH_TEXT = new RegExp(`/(?:${TAG_ALTERNATION})/|(?:${TAG_ALTERNATION})\\.json`, 'gi');
+const LOWER_TAGS = PSEUDO_TAGS.map((tag) => tag.toLowerCase());
 
 export type PseudoFindingKind = 'path' | 'sentinel' | 'path-in-text';
 
@@ -50,11 +56,11 @@ export interface PseudoFinding {
   readonly found: string;
 }
 
-/** The pseudo-locale a relative path names in one of its segments (`en-XA/…`, `…/ar-XB.json`), if any. */
+/** The pseudo-locale a relative path names in one of its segments (`en-XA/…`, `…/ar-XB.json`, any case), if any. */
 export function pseudoPathSegment(relative: string): string | undefined {
   for (const segment of relative.split(/[/\\]/)) {
-    const tag = PSEUDO_TAGS.find((t) => segment === t || segment.startsWith(`${t}.`));
-    if (tag !== undefined) return segment;
+    const lower = segment.toLowerCase();
+    if (LOWER_TAGS.some((t) => lower === t || lower.startsWith(`${t}.`))) return segment;
   }
   return undefined;
 }
@@ -66,9 +72,8 @@ export function scanContent(file: string, bytes: Uint8Array): PseudoFinding[] {
   const forms = new Set<string>();
   for (const [form, bytes] of SENTINEL_FORMS) if (content.includes(bytes)) forms.add(form);
   for (const form of forms) findings.push({ file, kind: 'sentinel', found: form });
-  for (const text of PATH_TEXTS) {
-    if (content.includes(text)) findings.push({ file, kind: 'path-in-text', found: text.toString() });
-  }
+  const texts = new Set(content.toString('latin1').match(PATH_TEXT) ?? []);
+  for (const text of texts) findings.push({ file, kind: 'path-in-text', found: text });
   return findings;
 }
 

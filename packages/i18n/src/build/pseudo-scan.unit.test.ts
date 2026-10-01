@@ -76,10 +76,22 @@ describe('pseudo paths', () => {
     expect(pseudoPathSegment('_i18n/en.json')).toBeUndefined();
   });
 
+  it('names a pseudo segment in any case, as the template leak sweep does', () => {
+    expect(pseudoPathSegment('EN-xa/index.html')).toBe('EN-xa');
+    expect(pseudoPathSegment('_i18n/ar-xb.json')).toBe('ar-xb.json');
+  });
+
   it('finds a pseudo path written in a file, and not a pseudo tag alone', () => {
     expect(scanContent('a.js', Buffer.from('fetch(`/_i18n/en-XA.json`)'))).toEqual([{ file: 'a.js', kind: 'path-in-text', found: 'en-XA.json' }]);
     expect(scanContent('s.xml', Buffer.from('<loc>https://x.test/ar-XB/</loc>'))).toEqual([{ file: 's.xml', kind: 'path-in-text', found: '/ar-XB/' }]);
     expect(scanContent('l.js', Buffer.from("export const LOCALES=['en','fr','en-XA','ar-XB']"))).toEqual([]);
+  });
+
+  it('finds a pseudo path written in a file in any case, each spelling once', () => {
+    expect(scanContent('a.js', Buffer.from('go("/EN-xa/"); go("/EN-xa/"); fetch("/_i18n/ar-xb.json")'))).toEqual([
+      { file: 'a.js', kind: 'path-in-text', found: '/EN-xa/' },
+      { file: 'a.js', kind: 'path-in-text', found: 'ar-xb.json' },
+    ]);
   });
 });
 
