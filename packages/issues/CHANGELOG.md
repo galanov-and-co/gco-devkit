@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.3...issues-v3.2.0) (2026-10-01)
+
+
+### Features
+
+* **i18n-tool:** gco-i18n translate, pseudo and transliterated locales ([#655](https://github.com/galanov-and-co/gco-devkit/issues/655)) ([5af4747](https://github.com/galanov-and-co/gco-devkit/commit/5af4747fec255a891cccfa9e0e81e038de62cd12))
+
 ## [3.1.3](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.2...issues-v3.1.3) (2026-09-25)
 
 
