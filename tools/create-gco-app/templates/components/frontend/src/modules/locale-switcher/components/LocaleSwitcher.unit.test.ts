@@ -18,7 +18,7 @@
  * arithmetic over the full declared one.
  */
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 // One group, so no blank line between them: the shared config's `import-x/order`
 // puts `parent`, `sibling` and `index` in a single group.
@@ -31,7 +31,7 @@ import LocaleSwitcher from './LocaleSwitcher.svelte';
 // every listed one. Any other arrangement is an `import-x/order` warning, which
 // `lint:code`'s `--max-warnings 0` fails. See
 // `../../counter/components/Counter.unit.test.ts` for the full account.
-import { localeChoices } from '@/i18n/locale-choices.ts';
+import { type LocaleChoice, localeChoices } from '@/i18n/locale-choices.ts';
 import { LOCALE_COOKIE_NAME } from '@/i18n/locale-preference.ts';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { m } from '@/paraglide/messages.js';
@@ -206,17 +206,12 @@ describe('LocaleSwitcher', () => {
     // not against a `render(LocaleSwitcher, { locale: 'de' })` call — measured,
     // that call compiles even with an empty prop type, because
     // `@testing-library/svelte` widens the props parameter and the excess
-    // property check never runs.
-    //
-    // This form inverts. The moment `LocaleSwitcherProps` gains a `locale`,
-    // the literal becomes assignable, the directive goes unused, and
-    // `reportUnusedDisableDirectives` (flat-config default `warn`) fails
-    // `lint:code` — with `lint:tsc` and `lint:svelte` reporting it too.
-    //
-    // @ts-expect-error -- the switcher resolves the active locale itself; a
-    // prop would carry the server's answer across the hydration boundary.
-    const rejected: LocaleSwitcherProps = { choices: CHOICES, locale: 'de' };
-
-    expect(rejected).toBeDefined();
+    // property check never runs. The type must EQUAL the one-prop shape, so a
+    // second prop, optional or not, fails `lint:tsc` and `lint:svelte`. A
+    // `locale` prop in particular would carry the server's answer across the
+    // hydration boundary; the switcher resolves the active locale itself.
+    expectTypeOf<LocaleSwitcherProps>().toEqualTypeOf<{
+      readonly choices: readonly LocaleChoice[];
+    }>();
   });
 });
