@@ -12,8 +12,13 @@ import type { RuleResult } from '../types.js';
  */
 const GATE = /(?:^|[\s;&|(])gco-i18n\s+bundle-inputs(?:\s|$)/;
 
-/** `pnpm run x`, `pnpm x`, `npm run x`: the same package's script names a script body runs. */
-const SCRIPT_CALL = /(?:^|[\s;&|(])(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:.-]+)/g;
+/**
+ * `pnpm [flags] x`, `pnpm [flags] run [flags] x`, `npm [flags] run [flags] x`: the same package's script names a
+ * script body runs.
+ * A flag is one token (`--silent`, `--if-present`, `--reporter=silent`); a flag whose value is a separate token
+ * (`--filter web build`) is read as the script name, and a filtered call runs another package's script anyway.
+ */
+const SCRIPT_CALL = /(?:^|[\s;&|(])(?:pnpm(?:\s+-\S+)*(?:\s+run)?|npm(?:\s+-\S+)*\s+run)(?:\s+-\S+)*\s+(\w[\w:.-]*)/g;
 
 interface PackageJson {
   scripts?: Record<string, string>;
@@ -29,8 +34,8 @@ export function buildRunsGate(scripts: Record<string, string>): boolean {
     const name = queue.shift() as string;
     if (seen.has(name)) continue;
     seen.add(name);
-    const body = scripts[name];
-    if (body === undefined) continue;
+    if (!Object.hasOwn(scripts, name)) continue;
+    const body = scripts[name] as string;
     if (GATE.test(body)) return true;
     for (const call of body.matchAll(SCRIPT_CALL)) queue.push(call[1] as string);
   }

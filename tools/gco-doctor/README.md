@@ -32,9 +32,13 @@ translation dependencies it would otherwise carry into every project.
 On the `maxTier` shape the rule also asks for the bundle-input gate in every
 component whose build makes a Worker script: a `worker`, and a `frontend` that
 depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
-`build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`),
-must run `gco-i18n bundle-inputs`. A static frontend, a mobile app and a Go
-service build no Worker script and are not asked.
+`build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`,
+each with one-token flags such as `--silent`), must run `gco-i18n bundle-inputs`.
+A static frontend, a mobile app and a Go service build no Worker script and are
+not asked. The check reads the script text: it does not see the order of the
+commands or whether a failure stops the build, so `gco-i18n bundle-inputs || true`,
+or the gate placed before the build, passes it. A flag whose value is a separate
+token (`pnpm --filter web build`) is not followed.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,

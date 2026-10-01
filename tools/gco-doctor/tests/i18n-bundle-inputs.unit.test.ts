@@ -49,6 +49,28 @@ describe('buildRunsGate', () => {
     expect(buildRunsGate({ build: 'npm run a', a: 'pnpm run b', b: 'pnpm exec gco-i18n bundle-inputs --record r' })).toBe(true);
   });
 
+  it('follows script calls with flags before and after run', () => {
+    const b = { b: 'gco-i18n bundle-inputs --record r' };
+    expect(buildRunsGate({ build: 'pnpm --silent b', ...b })).toBe(true);
+    expect(buildRunsGate({ build: 'pnpm run --if-present b', ...b })).toBe(true);
+    expect(buildRunsGate({ build: 'pnpm --silent run --reporter=silent b', ...b })).toBe(true);
+    expect(buildRunsGate({ build: 'npm --silent run --if-present b', ...b })).toBe(true);
+  });
+
+  it('matches the command only as a whole word', () => {
+    expect(buildRunsGate({ build: 'xgco-i18n bundle-inputs --record r' })).toBe(false);
+    expect(buildRunsGate({ build: 'gco-i18n bundle-inputsx --record r' })).toBe(false);
+    expect(buildRunsGate({ build: 'astro build;gco-i18n bundle-inputs' })).toBe(true);
+  });
+
+  it('follows no package manager but pnpm and npm', () => {
+    expect(buildRunsGate({ build: 'yarn b', b: 'gco-i18n bundle-inputs --record r' })).toBe(false);
+  });
+
+  it('reads a script name that is an Object.prototype key as absent', () => {
+    expect(buildRunsGate({ build: 'pnpm constructor && pnpm toString' })).toBe(false);
+  });
+
   it('does not count a gate no build path reaches, a different command, or a cycle', () => {
     expect(buildRunsGate({ build: 'wrangler deploy --dry-run', gate: 'gco-i18n bundle-inputs --metafile m' })).toBe(false);
     expect(buildRunsGate({ build: 'gco-i18n pseudo-scan --dir dist' })).toBe(false);
@@ -66,11 +88,17 @@ describe('bundleInputGate', () => {
         type: 'frontend',
         pkg: { scripts: { build: 'astro build' }, dependencies: { '@astrojs/cloudflare': 'catalog:' } },
       },
+      // Where `pnpm mode:ssr` puts the adapter in a scaffold.
+      'frontend/dev': {
+        type: 'frontend',
+        pkg: { scripts: { build: 'astro build' }, devDependencies: { '@astrojs/cloudflare': 'catalog:' } },
+      },
     });
     const results = await gate(root);
     expect(results.map((r) => [r.resource, r.file])).toEqual([
       ['edge/workers/api', 'package.json'],
       ['frontend/web', 'package.json'],
+      ['frontend/dev', 'package.json'],
     ]);
     expect(results[0]?.message).toContain('does not run the bundle-input gate (gco-i18n bundle-inputs)');
     expect(results[0]?.action).toContain('--metafile');
