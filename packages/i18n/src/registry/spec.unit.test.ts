@@ -167,6 +167,10 @@ describe('resolveSets', () => {
     expect(sets.components['web']?.shipped).toEqual(tier(1));
   });
 
+  it("leaves budget to the i18n tool: the key is accepted and changes no set", () => {
+    expect(resolveSets(spec({ maxTier: 0, budget: { files: 40000, reason: 'long-form' } }), { mode: 'production' }).product).toEqual(tier(0));
+  });
+
   it('accepts keep terms and resolves', () => {
     expect(resolveSets(spec({ maxTier: 0, keep: ['GCO', 'Nightale'] }), { mode: 'production' }).product).toEqual(tier(0));
   });
