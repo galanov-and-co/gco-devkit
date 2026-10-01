@@ -29,6 +29,13 @@ project's installed `gco-i18n preflight --json` and reports its problems, or ask
 for the tool to be installed. The doctor does not depend on the tool, whose
 translation dependencies it would otherwise carry into every project.
 
+On the `maxTier` shape the rule also asks for the bundle-input gate in every
+component whose build makes a Worker script: a `worker`, and a `frontend` that
+depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
+`build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`),
+must run `gco-i18n bundle-inputs`. A static frontend, a mobile app and a Go
+service build no Worker script and are not asked.
+
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,
 a reachable `gco-wiki` checkout with the project's section, and wiki wiring in
