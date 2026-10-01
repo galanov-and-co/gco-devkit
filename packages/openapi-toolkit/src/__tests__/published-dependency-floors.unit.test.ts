@@ -124,8 +124,10 @@ describe('published dependency floors', () => {
   test('no published floor admits a version below its first advisory-clean release', () => {
     const offenders: string[] = [];
 
+    // Package names are ASCII identifiers: order them by code unit, never by the
+    // runtime's locale (`portfolio/rules/i18n.md` §4).
     for (const [name, range] of Object.entries(dependencies).sort(([a], [b]) =>
-      a.localeCompare(b),
+      a < b ? -1 : a > b ? 1 : 0,
     )) {
       const floor = caretFloor(range);
       const firstClean = ADVISORY_CLEAN_AS_OF_2026_09_26[name]?.firstClean ?? null;
