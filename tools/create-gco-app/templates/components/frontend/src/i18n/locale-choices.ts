@@ -9,7 +9,7 @@
  * `LOCALES` may or may not carry a pseudo-locale depending on what the project
  * declared, and the exclusion below must be provable either way.
  */
-import { canonicalizeLocaleTag } from '@galanov-and-co/i18n';
+import { canonicalizeLocaleTag, maximizeLocale } from '@galanov-and-co/i18n';
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 
 /** One entry in a language switcher. */
@@ -72,12 +72,38 @@ export function isPseudoLocale(tag: string): boolean {
  * Resolved through the language registry's `nativeName` rather than a
  * hand-written map or `Intl.DisplayNames`, and so never through the message
  * catalog: a language name is data, not copy, and a catalog entry for it would
- * need re-translating in every locale for every locale added. The registry's
- * codes are the tags a product declares; a tag it does not list is offered
- * under the tag itself.
+ * need re-translating in every locale for every locale added.
+ *
+ * The registry lists a language once, not every regional tag a product may
+ * declare, so a tag it does not list is looked up again through its likely
+ * subtags (`maximizeLocale`), from the most specific spelling to the base
+ * language: `zh` → `zh-Hans`, `zh-TW` → `zh-Hant`, `pt-BR` → `pt`,
+ * `es-419` → `es`. Only a tag none of those reach is offered under itself.
+ *
+ * This runs at build: the page passes the result to the switcher island, which
+ * bundles neither the registry nor this module (PD-99).
  */
 export function localeLabel(tag: string): string {
-  return getLanguage(tag)?.nativeName ?? tag;
+  for (const candidate of labelCandidates(tag)) {
+    const name = getLanguage(candidate)?.nativeName;
+    if (name !== undefined) return name;
+  }
+  return tag;
+}
+
+/** The registry codes to try for `tag`, most specific first, without repeats. */
+function labelCandidates(tag: string): string[] {
+  const likely = maximizeLocale(tag);
+  if (likely === undefined) return [tag];
+  const { language, script, region } = likely;
+  const spellings = [
+    tag,
+    script !== undefined && region !== undefined ? `${language}-${script}-${region}` : undefined,
+    script !== undefined ? `${language}-${script}` : undefined,
+    region !== undefined ? `${language}-${region}` : undefined,
+    language,
+  ];
+  return [...new Set(spellings.filter((spelling) => spelling !== undefined))];
 }
 
 /** Every locale a reader may switch to, in declaration order, named in itself. */

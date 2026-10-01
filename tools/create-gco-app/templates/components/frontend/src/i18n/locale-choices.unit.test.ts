@@ -52,9 +52,23 @@ describe('localeLabel', () => {
     expect(localeLabel('zh-Hant')).toBe('繁體中文');
   });
 
-  it('falls back to the tag when the registry does not list it', () => {
+  it('names a tag the registry does not list through its likely script', () => {
+    expect(localeLabel('zh')).toBe('简体中文');
+    expect(localeLabel('zh-TW')).toBe('繁體中文');
+    expect(localeLabel('sr-ME')).toBe('Srpski');
+  });
+
+  it('names a regional tag the registry does not list through its base language', () => {
+    expect(localeLabel('pt-BR')).toBe('Português');
+    expect(localeLabel('es-419')).toBe('Español');
+  });
+
+  it('prefers the regional entry when the registry lists one', () => {
+    expect(localeLabel('pt-PT')).toBe('Português (Portugal)');
+  });
+
+  it('falls back to the tag when nothing in the registry reaches it', () => {
     expect(localeLabel('zz')).toBe('zz');
-    expect(localeLabel('pt-BR')).toBe('pt-BR');
   });
 
   it('falls back to the tag when the tag does not parse', () => {
@@ -64,10 +78,11 @@ describe('localeLabel', () => {
 
 describe('localeChoices', () => {
   it('offers every user-facing declared locale, in declaration order', () => {
-    expect(localeChoices(['en', 'de', 'pt'])).toEqual([
+    expect(localeChoices(['en', 'de', 'pt-BR', 'zh'])).toEqual([
       { tag: 'en', label: 'English' },
       { tag: 'de', label: 'Deutsch' },
-      { tag: 'pt', label: 'Português' },
+      { tag: 'pt-BR', label: 'Português' },
+      { tag: 'zh', label: '简体中文' },
     ]);
   });
 
