@@ -169,11 +169,10 @@ change under this package without a semver-major.
 
 ## The category table
 
-The runtime RFC §16 table, verbatim except for `retrieval` — repointed by owner decision on
-2026-09-20, measured in gco-wiki's ask calibration (galanov-and-co/gco-wiki#350) — the constant
-`models(category)` reads. The RFC's codex `astra` is written `gpt-6-astra`, the id codex accepts:
-with a ChatGPT login, codex answers `astra` with HTTP 400. A category with no row is refused: the
-table is total, never open-ended.
+The runtime RFC §16 table, the constant `models(category)` reads, with two departures: `retrieval`
+is repointed by owner decision (galanov-and-co/gco-wiki#350), and the codex `astra` is written
+`gpt-6-astra`, the id codex accepts (#658). A category with no row is refused: the table is total,
+never open-ended.
 
 | Category            | claude            | codex                    |
 | -------------------- | ------------------ | ------------------------- |
