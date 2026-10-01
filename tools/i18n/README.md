@@ -242,8 +242,9 @@ says so and exits 1.
 ```
 
 Off by default: without the flag, no prompt and no lock byte changes. Neither check changes the exit code, `check`
-or qualification. `--quality-report <path>` writes one JSON record per line: each first-pass translate and first
-review call (tokens, English bytes, response characters) and each check's own records.
+or qualification. `--quality-report <path>` writes one JSON record per line: a `go-ahead` record naming the run's
+id, each first-pass translate and first review call (tokens, English bytes, response characters) and each check's
+own records. A run resumed under the same go-ahead id adds to the report; another id starts it afresh.
 
 #### Error reports
 

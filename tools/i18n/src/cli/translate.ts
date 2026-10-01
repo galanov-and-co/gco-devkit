@@ -225,11 +225,11 @@ function plantWarnings(result: RunResult): string[] {
 
 // quality-check: both
 /** The run's quality options from the flags. */
-function qualityOptions(quality: QualityFlags): QualityOptions {
+function qualityOptions(quality: QualityFlags, goAhead: string): QualityOptions {
   return {
     // quality-check: error-reports
     ...(quality.checks.has(ERROR_REPORTS) ? { errorReports: true } : {}),
-    ...(quality.report === undefined ? {} : { report: qualityReport(quality.report) }),
+    ...(quality.report === undefined ? {} : { report: qualityReport(quality.report, goAhead) }),
   };
 }
 
@@ -300,7 +300,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   deps.out(`${cellText(cells)}${retry === undefined ? '' : `; retry ${cellText(retry)}`}\n`);
   // quality-check: both
-  let quality = parsed.quality === undefined ? undefined : qualityOptions(parsed.quality);
+  let quality = parsed.quality === undefined ? undefined : qualityOptions(parsed.quality, parsed.goAhead);
   // quality-check: plants
   if (quality !== undefined && parsed.quality?.checks.has(PLANTS) === true) quality = { ...quality, plants: plantOptions(parsed.quality, deps) };
   let result: RunResult;

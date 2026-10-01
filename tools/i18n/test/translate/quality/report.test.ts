@@ -82,4 +82,18 @@ describe('the quality report', () => {
       expect(plant['characters']).toBe(chars(plant['translation'] as string));
     }
   });
+
+  it('adds to the report of a run resumed under the same go-ahead id, and starts afresh for another id', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-report-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'quality.jsonl');
+    const lines = (): unknown[] => readFileSync(file, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line) as unknown);
+    qualityReport(file, 'run-a').write({ type: 'call', language: 'ar' });
+    qualityReport(file, 'run-a').write({ type: 'call', language: 'fr' });
+    expect(lines()).toEqual([{ type: 'go-ahead', id: 'run-a' }, { type: 'call', language: 'ar' }, { type: 'call', language: 'fr' }]);
+    qualityReport(file, 'run-b').write({ type: 'call', language: 'hi' });
+    expect(lines()).toEqual([{ type: 'go-ahead', id: 'run-b' }, { type: 'call', language: 'hi' }]);
+    qualityReport(file).write({ type: 'call', language: 'ja' });
+    expect(lines()).toEqual([{ type: 'call', language: 'ja' }]);
+  });
 });
