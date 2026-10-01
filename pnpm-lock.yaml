@@ -458,6 +458,9 @@ importers:
       '@galanov-and-co/eslint-rules':
         specifier: workspace:*
         version: link:../../packages/eslint-rules
+      '@galanov-and-co/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@galanov-and-co/issues':
         specifier: workspace:*
         version: link:../../packages/issues
