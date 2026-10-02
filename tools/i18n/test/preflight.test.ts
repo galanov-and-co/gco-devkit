@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -9,7 +9,7 @@ import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/
 
 import { resolveSpec } from '../src/preflight/spec.js';
 import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
-import { readProduct } from '../src/product.js';
+import { readProduct, SPEC_FILE } from '../src/product.js';
 import { dateData, missingData } from '../src/sync/mobile.js';
 import { formatReport } from '../src/problem.js';
 import { copyFixture, install, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
@@ -223,10 +223,21 @@ describe('preflight', () => {
     const LIST = '@formatjs/intl-listformat';
     expect(lines(runPreflight(root, 'sync'))).toEqual([missing(DATE, 'date', version(DATE)), missing(LIST, 'list', version(LIST))]);
     expect(() => runSync(root)).toThrow(/not installed/);
-    // Control: the two packages installed in the component (number and relative time it gets no data for) pass.
+    // One of the two installed: the other is still refused.
     install(root, 'frontend', DATE, version(DATE));
+    expect(lines(runPreflight(root, 'sync'))).toEqual([missing(LIST, 'list', version(LIST))]);
+    // Control: the two packages installed in the component (number and relative time it gets no data for) pass.
     install(root, 'frontend', LIST, version(LIST));
     expect(runPreflight(root, 'sync')).toEqual([]);
+    // A product nested in a workspace resolves the workspace's hoisted install, as Node does: no refusal; and an old
+    // hoisted release is refused at its own package.json, above the product root.
+    const top = copyFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    expect(runPreflight(nested, 'sync')).toEqual([]);
+    install(top, '.', DATE, '7.5.2');
+    expect(runPreflight(nested, 'sync').map((p) => `${p.file} ${p.key}`)).toEqual([`../../package.json ${DATE}`]);
     // A Worker at tier 3 gets all four sets' data, and is refused each package it lacks.
     const worker = copyFixture('web-mobile-worker', { formatJs: false });
     const spec = readJson<{ i18n: Record<string, unknown> }>(worker, '.gco.spec.json');
@@ -248,6 +259,8 @@ describe('preflight', () => {
         if (pkg !== 'intl-listformat') writeFileSync(path.join(at, 'locale-data', 'en.js'), '');
         // ba is plurals: other, so FormatJS has no pluralrules file for it; give it every other package's.
         if (pkg !== 'intl-pluralrules') writeFileSync(path.join(at, 'locale-data', 'ba.js'), '');
+        // mi is plurals: other too, but lacks its date and list files: only the plural rules are exempt.
+        if (pkg === 'intl-numberformat' || pkg === 'intl-relativetimeformat') writeFileSync(path.join(at, 'locale-data', 'mi.js'), '');
       }
       // The fixture's files only: Node's own resolution would also search NODE_PATH, which reaches the workspace's.
       const resolve = (id: string): string => {
@@ -257,6 +270,7 @@ describe('preflight', () => {
       };
       expect(missingData('en', resolve)).toEqual(['@formatjs/intl-listformat']);
       expect(missingData('ba', resolve)).toEqual([]);
+      expect(missingData('mi', resolve)).toEqual(['@formatjs/intl-datetimeformat', '@formatjs/intl-listformat']);
       // The tool's own install has every file: no shipped tag is refused (see the kmr test).
       expect(missingData('en')).toEqual([]);
       const root = copyFixture('web-mobile-worker');

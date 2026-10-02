@@ -28,7 +28,7 @@ function repo(nested = false): { top: string; root: string } {
   if (nested) {
     root = path.join(top, 'products', 'web');
     mkdirSync(root, { recursive: true });
-    for (const name of [SPEC_FILE, 'i18n', 'frontend', 'node_modules']) renameSync(path.join(top, name), path.join(root, name));
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(root, name));
   }
   runSync(root);
   git(top, 'init', '-q', '-b', 'main');

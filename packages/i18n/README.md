@@ -375,6 +375,17 @@ polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListForm
 entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
 until a user reports it.
 
+`DateTimeFormat`, `NumberFormat`, `RelativeTimeFormat` and `ListFormat` are each checked at the locale
+that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s dates format as `id`, so
+`id`'s date data is what `ace` needs, and a miss is named `DateTimeFormat:id`.
+
+Two checks are constructor-only:
+
+- `Intl.Collator` must exist, but its locale data is never checked. About half the registry has no
+  collation of its own (`ba`, `mi`, …), reports none, and sorts correctly in root order.
+- `Intl.PluralRules` data is not checked for a `plurals: other` language (`ba`, `mi`, `zgh`, …). It
+  pluralizes through `getPluralRules`'s fixed `other` rule, and FormatJS ships no data for it.
+
 ## React Native
 
 Import the `./react-native` entry **first**, then locale data, then assert:

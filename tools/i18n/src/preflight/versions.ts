@@ -13,8 +13,8 @@
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
  * date data throws when registered, and ps's defaults to a calendar those releases cannot format.
  *
- * The version read is the nearest install from the component's directory up to the product root, and components on
- * the same install share one refusal per package.
+ * The version read is the nearest install from the component's directory up to the filesystem root, as Node resolves
+ * it, and components on the same install share one refusal per package.
  *
  * A mobile app is refused a language for which the tool's FormatJS has no `locale-data` file in a package the app
  * needs it from (`missingData`): `intl-data.ts` would leave the file out, and the app would fail at runtime.
@@ -30,6 +30,7 @@ import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry'
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
+import { pathOutside } from './spec.js';
 import { DATE_PACKAGE, dateData, missingData } from '../sync/mobile.js';
 import type { Resolve } from '../sync/mobile.js';
 
@@ -142,13 +143,15 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       });
     }
   }
-  /** The install a component resolves: the first from its directory up to the product root, as Node and Metro look. */
+  /**
+   * The install a component resolves: the first from its directory up to the filesystem root, as Node and Metro look,
+   * so a product nested in a workspace takes the workspace's hoisted install. `dir` is relative to the product root.
+   */
   const nearest = (from: string, pkg: string): { dir: string; version: string } | undefined => {
-    for (let dir = from; ; dir = path.posix.dirname(dir)) {
-      const version = installed(dir, pkg);
-      if (version !== undefined) return { dir, version };
-      // `dirname` of `/` is `/`: stop there too, though the Spec row refuses an absolute path.
-      if (dir === '.' || path.posix.dirname(dir) === dir) return undefined;
+    for (let abs = path.resolve(product.root, from); ; abs = path.dirname(abs)) {
+      const version = versionAt(path.join(abs, 'node_modules', pkg, 'package.json'));
+      if (version !== undefined) return { dir: path.relative(product.root, abs).split(path.sep).join('/') || '.', version };
+      if (path.dirname(abs) === abs) return undefined;
     }
   };
   // Components that resolve the same install share one refusal per package, naming what any of them needs.
@@ -170,6 +173,8 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     return merged;
   };
   for (const component of product.components) {
+    // The Spec row refuses a path that leaves the product; walking up from it would read another tree's installs.
+    if (pathOutside(component.path) !== undefined) continue;
     const shipped = sets?.components[component.name]?.shipped ?? [];
     if (component.type === 'mobile') {
       for (const tag of shipped) {
