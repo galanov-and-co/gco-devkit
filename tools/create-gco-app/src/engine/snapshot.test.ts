@@ -389,6 +389,25 @@ describe('mobile component templates', () => {
   });
 });
 
+describe('frontend component templates', () => {
+  // `gco-i18n sync` writes a web component's per-language format-data module (`src/i18n/intl/<tag>.js`) importing
+  // these four FormatJS packages; a frontend that does not declare them builds a module that resolves nothing, and
+  // the preflight refuses it (decisions.md PD-110).
+  it('renders the FormatJS packages the synced format data imports as catalog dependencies', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/frontend/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
+
+    for (const dependency of [
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-relativetimeformat',
+      '@formatjs/intl-listformat',
+    ]) {
+      expect(pkg.dependencies?.[dependency]).toBe('catalog:');
+    }
+  });
+});
+
 describe('worker component templates', () => {
   it('renders package.json.eta with component name', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');

@@ -130,6 +130,10 @@
     "@fontsource/noto-sans-nko": "catalog:",
     "@fontsource/noto-sans-ol-chiki": "catalog:",
     "@fontsource/noto-sans-tifinagh": "catalog:",
+    "@formatjs/intl-datetimeformat": "catalog:",
+    "@formatjs/intl-listformat": "catalog:",
+    "@formatjs/intl-numberformat": "catalog:",
+    "@formatjs/intl-relativetimeformat": "catalog:",
     "@galanov-and-co/i18n": "catalog:"
   }
 }
