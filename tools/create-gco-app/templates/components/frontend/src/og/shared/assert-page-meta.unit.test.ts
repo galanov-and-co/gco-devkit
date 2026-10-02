@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertEveryAstroPageHasMeta } from './assert-page-meta';
+import {
+  assertEveryAstroPageHasMeta,
+  metaSiblingForAstroKey,
+  routeKeyFromGlobKey,
+} from './assert-page-meta';
+
+describe('routeKeyFromGlobKey', () => {
+  it.each([
+    ['/src/pages/_index.meta.ts', 'index'],
+    ['/src/pages/[locale]/index.astro', '[locale]'],
+    ['/src/pages/[locale]/_index.meta.ts', '[locale]'],
+    ['/src/pages/[locale]/_languages.meta.ts', '[locale]/languages'],
+    ['/src/pages/blog/_index.meta.ts', 'blog'],
+    ['/src/pages/guide.md', 'guide'],
+    ['/src/pages/my_page.astro', 'my_page'],
+  ])('maps %s -> %s', (globKey, expected) => {
+    expect(routeKeyFromGlobKey(globKey)).toBe(expected);
+  });
+});
+
+describe('metaSiblingForAstroKey', () => {
+  it('maps an .astro page to its underscore-prefixed .meta.ts sibling', () => {
+    expect(metaSiblingForAstroKey('/src/pages/[locale]/languages.astro')).toBe(
+      '/src/pages/[locale]/_languages.meta.ts',
+    );
+  });
+});
 
 describe('assertEveryAstroPageHasMeta', () => {
   it('passes when every .astro page has an underscore-prefixed meta sibling', () => {

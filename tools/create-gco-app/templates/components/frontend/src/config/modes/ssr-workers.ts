@@ -28,19 +28,9 @@ export const modeConfig: ModeConfig = {
       // Pre-bundle, for the workerd SSR environment, packages vite would
       // otherwise discover mid-request. A mid-request discovery re-optimizes
       // and reloads the workerd program, and the request in flight answers 200
-      // with an empty body.
-      //
-      // - `@inlang/paraglide-js/urlpattern-polyfill`: imported by the runtime
-      //   the paraglide vite plugin writes into `src/paraglide/` at dev start
-      //   (custom `urlPatterns` make it import the polyfill). Without it, the
-      //   first `astro dev` after `pnpm mode:ssr` answered its first page empty
-      //   (gco-devkit#552, Astro 7.3.5).
-      // - `astro-seo`: imported only from .astro frontmatter, which the
-      //   dependency scanner skips. Its mid-request discovery was measured in
-      //   gco-iam 7d99a47 (gco-iam#59, Astro 7.1.6) with this block and the
-      //   client `optimizeDeps.include` both removed. gco-devkit#552 removed
-      //   this entry alone, kept the client block, and saw no discovery on
-      //   7.3.5; that does not show the entry is unneeded.
+      // with an empty body. `astro-seo` is imported only from .astro
+      // frontmatter, which the dependency scanner skips; its mid-request
+      // discovery was measured in gco-iam 7d99a47 (gco-iam#59, Astro 7.1.6).
       //
       // This include belongs to this mode only. In static mode Node runs SSR
       // and externalizes `astro-seo`, so nothing is re-optimized. From Astro
@@ -50,7 +40,7 @@ export const modeConfig: ModeConfig = {
       // "Unexpectedly unable to find a component instance for route".
       // SSR Workers mode serves 200 with it.
       optimizeDeps: {
-        include: ['astro-seo', '@inlang/paraglide-js/urlpattern-polyfill'],
+        include: ['astro-seo'],
       },
     },
   },

@@ -1,0 +1,156 @@
+---
+import { stripIsolates, type T } from '@galanov-and-co/i18n';
+import { getLanguage } from '@galanov-and-co/i18n/registry';
+import { SEO } from 'astro-seo';
+
+import pkg from '#pkg';
+import { localeScript, openGraphLocale, textDirection } from '@/i18n/document-locale.ts';
+import { fontStack } from '@/i18n/fonts.ts';
+import { SELF_HOSTED_FONT_CSS } from '@/i18n/self-hosted-fonts.ts';
+import { isIndexable } from '@/i18n/indexing.ts';
+import { basePrefixFromLocalizedPath, stripLocalePrefix } from '@/i18n/locale-path.ts';
+import { INDEXED_LOCALES, LOCALES, type Locale } from '@/i18n/locales.ts';
+import type { PageMeta } from '@/utils/og-image-options.ts';
+import { createWebPageSchema, formatTitle, getOGImagePath } from '@/utils/seo.ts';
+import { siteName } from '@/utils/site.ts';
+import '../styles/global.css';
+
+export interface Props {
+  /** The language this page is in: its `[locale]` route parameter, checked by the page. */
+  locale: Locale;
+  /** The page language's `t`, from `serverT(locale)`. */
+  t: T;
+  /** The page's `_<page>.meta.ts` export. */
+  meta: PageMeta;
+  ogType?: 'website' | 'article';
+  structuredData?: 'WebPage' | 'Article';
+}
+
+const { locale, t, meta, ogType = 'website', structuredData = 'WebPage' } = Astro.props;
+
+// Every head tag takes `stripIsolates()` of its text (decisions.md PD-47): `t` wraps each interpolated value in
+// U+2068/U+2069 for the page body, and a search result or link preview would show them as stray marks.
+const title = meta.title === undefined ? siteName : stripIsolates(meta.title(t));
+const description = stripIsolates(meta.description(t));
+const formattedTitle = formatTitle(title, siteName);
+const ogImageAlt = stripIsolates(t('seo.ogImageAlt', { title }));
+
+// The serving prefix (`''` or `main/`), read from where the language segment sits in the request path: during
+// prerendering `import.meta.env.BASE_URL` can be `/` when the configured base is `/main` (Astro 7.1.3).
+const servingBasePrefix = basePrefixFromLocalizedPath(
+  Astro.url.pathname,
+  Astro.originPathname,
+  LOCALES,
+);
+if (servingBasePrefix === undefined) {
+  throw new Error(`Localized page path has no declared locale segment: ${Astro.url.pathname}`);
+}
+const servingBasePath = `/${servingBasePrefix}`;
+
+// The page's route after its language segment: what `APP_SCREENS` lists.
+const route = stripLocalePrefix(Astro.originPathname, LOCALES).replace(/^\//, '');
+
+// `noindex` on every page of a language outside `index` and on every app screen; the sitemap leaves out the same
+// pages (`astro.config.ts`).
+const noindex = !isIndexable(locale, route, INDEXED_LOCALES);
+
+// Self-canonical: the page's own URL, in its own language. There is no hreflang in the head; the sitemap
+// carries the alternates.
+const canonicalURL = new URL(
+  `${servingBasePath}${Astro.originPathname.replace(/^\//, '')}`,
+  Astro.site,
+);
+// Absolute: a link preview resolves `og:image` without the page's URL.
+const ogImage = new URL(getOGImagePath(servingBasePrefix), Astro.site).href;
+const siteUrl = pkg.config.PROD_SITE_URL;
+
+const direction = textDirection(locale);
+const scriptFonts = fontStack(locale);
+const scriptFontCss = SELF_HOSTED_FONT_CSS[localeScript(locale) ?? ''];
+
+// A Tier 3 language's translations are machine-made and no person reviews them: every page says so.
+const machineTranslated = getLanguage(locale)?.tier === 3;
+
+const structuredDataJSON =
+  structuredData === 'WebPage'
+    ? createWebPageSchema({
+        name: formattedTitle,
+        description,
+        url: canonicalURL.href,
+        inLanguage: locale,
+        publisher: { name: siteName, url: siteUrl, logo: `${siteUrl}${servingBasePath}logo.svg` },
+      })
+    : undefined;
+---
+
+<!doctype html>
+<html lang={locale} dir={direction} style={scriptFonts && `--font-script: ${scriptFonts}`}>
+  <!--suppress HtmlRequiredTitleElement -->
+  <head>
+    <link rel="icon" type="image/png" href={`${servingBasePath}favicon-96x96.png`} sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href={`${servingBasePath}favicon.svg`} />
+    <link rel="shortcut icon" href={`${servingBasePath}favicon.ico`} />
+    {scriptFontCss && <link rel="stylesheet" href={scriptFontCss} />}
+    <link rel="apple-touch-icon" sizes="180x180" href={`${servingBasePath}apple-touch-icon.png`} />
+    <meta name="apple-mobile-web-app-title" content={siteName} />
+    <link rel="manifest" href={`${servingBasePath}site.webmanifest`} />
+
+    <SEO
+      charset="utf-8"
+      title={formattedTitle}
+      description={description}
+      canonical={canonicalURL.href}
+      noindex={noindex}
+      openGraph={{
+        basic: { title, type: ogType, image: ogImage, url: canonicalURL.href },
+        optional: { description, locale: openGraphLocale(locale), siteName },
+        image: { alt: ogImageAlt, width: 1200, height: 630 },
+      }}
+      twitter={{
+        card: 'summary_large_image',
+        ...(process.env['TWITTER_SITE'] && { site: process.env['TWITTER_SITE'] }),
+        ...(process.env['TWITTER_CREATOR'] && { creator: process.env['TWITTER_CREATOR'] }),
+        title,
+        description,
+        image: ogImage,
+        imageAlt: ogImageAlt,
+      }}
+      extend={{
+        meta: [
+          { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+          { name: 'generator', content: Astro.generator },
+          ...(process.env['AUTHOR_NAME']
+            ? [{ name: 'author', content: process.env['AUTHOR_NAME'] }]
+            : []),
+          ...(process.env['THEME_COLOR']
+            ? [{ name: 'theme-color', content: process.env['THEME_COLOR'] }]
+            : []),
+        ],
+        link: [{ rel: 'sitemap', href: `${servingBasePath}sitemap-index.xml` }],
+      }}
+    />
+
+    {
+      structuredDataJSON && (
+        <script
+          type="application/ld+json"
+          is:inline
+          set:html={JSON.stringify(structuredDataJSON)}
+        />
+      )
+    }
+  </head>
+  <body>
+    <header class="mx-auto flex max-w-4xl justify-end p-4">
+      <a class="link" href={`${servingBasePath}${locale}/languages/`}>{t('web.nav.languages')}</a>
+    </header>
+    {
+      machineTranslated && (
+        <p class="mx-auto max-w-4xl px-4 text-sm opacity-70" role="note">
+          {t('web.notice.machineTranslation')}
+        </p>
+      )
+    }
+    <slot />
+  </body>
+</html>

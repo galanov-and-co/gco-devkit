@@ -13,9 +13,6 @@ import {
   validateSEOData,
 } from '../../src/utils/seo';
 
-/** Named here rather than read off the project's manifest — see `locale-path.unit.test.ts`. */
-const LOCALES = ['en', 'de'];
-
 describe('formatTitle', () => {
   it('returns the bare title when no site name is given', () => {
     expect(formatTitle('About')).toBe('About');
@@ -201,154 +198,12 @@ describe('createOrganizationSchema', () => {
 });
 
 describe('getOGImagePath', () => {
-  it('returns the default image when site is undefined', () => {
-    const path = getOGImagePath({ url: { pathname: '/' }, site: undefined, locales: LOCALES });
-    expect(path).toContain('images/og-default.jpg');
+  it('is the one site image at the root', () => {
+    expect(getOGImagePath('')).toBe('/og/site.png');
   });
 
-  it('maps the home route to og/index.png', () => {
-    const path = getOGImagePath({
-      url: { pathname: '/' },
-      site: new URL('https://example.com'),
-      locales: LOCALES,
-    });
-    expect(path.endsWith('og/index.png')).toBe(true);
-  });
-
-  it('maps a nested route to its og/<route>.png path', () => {
-    const path = getOGImagePath({
-      url: { pathname: '/blog/post/' },
-      site: new URL('https://example.com'),
-      locales: LOCALES,
-    });
-    expect(path.endsWith('og/blog/post.png')).toBe(true);
-  });
-
-  /**
-   * The Astro `base` is `/` for a project's sole frontend and `/<name>` when it
-   * shares the domain with another. `getOGImagePath` has to strip the base off
-   * `url.pathname` before deriving the OG route key and then re-prefix it — and
-   * the guard that does so is `base !== '/'`, so the two shapes take different
-   * branches. The assertions above all use `endsWith`, which cannot tell the
-   * branches apart; these pin the whole path.
-   */
-  describe('under each base shape', () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-    });
-
-    it("root base: leaves the route alone and prefixes with '/'", () => {
-      vi.stubEnv('BASE_URL', '/');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/og/index.png');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/blog/post/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/og/blog/post.png');
-    });
-
-    it('prefixed base: strips the base from the route and re-prefixes it', () => {
-      vi.stubEnv('BASE_URL', '/main/');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/main/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/main/og/index.png');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/main/blog/post/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/main/og/blog/post.png');
-    });
-
-    it('prefixed base: the default image is base-prefixed too', () => {
-      vi.stubEnv('BASE_URL', '/main/');
-      expect(
-        getOGImagePath({ url: { pathname: '/main/' }, site: undefined, locales: LOCALES }),
-      ).toBe('/main/images/og-default.jpg');
-    });
-
-    /**
-     * `import.meta.env.BASE_URL` is NOT normalized: `base: '/main'` in
-     * `astro.config.ts` arrives here as `/main`, measured on Astro 7.1.3. The
-     * cases above pass with a naive concatenation because they hand it the
-     * already-slashed form — the shape the app never actually sees.
-     */
-    it('prefixed base with NO trailing slash: still emits exactly one separator', () => {
-      vi.stubEnv('BASE_URL', '/main');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/main/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/main/og/index.png');
-      expect(
-        getOGImagePath({
-          url: { pathname: '/main/blog/post/' },
-          site: new URL('https://example.com'),
-          locales: LOCALES,
-        }),
-      ).toBe('/main/og/blog/post.png');
-      expect(
-        getOGImagePath({ url: { pathname: '/main/' }, site: undefined, locales: LOCALES }),
-      ).toBe('/main/images/og-default.jpg');
-    });
-
-    describe('under a locale prefix', () => {
-      it('root base: every locale shares one image', () => {
-        vi.stubEnv('BASE_URL', '/');
-        for (const locale of LOCALES) {
-          expect(
-            getOGImagePath({
-              url: { pathname: `/${locale}/` },
-              site: new URL('https://example.com'),
-              locales: LOCALES,
-            }),
-          ).toBe('/og/index.png');
-          expect(
-            getOGImagePath({
-              url: { pathname: `/${locale}/blog/post/` },
-              site: new URL('https://example.com'),
-              locales: LOCALES,
-            }),
-          ).toBe('/og/blog/post.png');
-        }
-      });
-
-      it('prefixed base: the base comes off, then the locale', () => {
-        // The pathname shape a two-frontend, multi-locale project actually
-        // serves. Getting either strip wrong points og:image at a file the
-        // build never emits — and `seo:check` passes either way, because it
-        // asserts the tag is present, not that it resolves.
-        // Astro 7.1.3 can expose `/` here during an Astro-layout prerender even
-        // though the runtime pathname still carries `/main/<locale>/`. The
-        // layout-derived prefix must win over that environment value.
-        vi.stubEnv('BASE_URL', '/');
-        for (const locale of LOCALES) {
-          expect(
-            getOGImagePath({
-              url: { pathname: `/main/${locale}/` },
-              site: new URL('https://example.com'),
-              locales: LOCALES,
-              basePrefix: 'main/',
-            }),
-          ).toBe('/main/og/index.png');
-        }
-      });
-    });
+  it('is prefixed with the serving base', () => {
+    expect(getOGImagePath('main/')).toBe('/main/og/site.png');
   });
 });
 

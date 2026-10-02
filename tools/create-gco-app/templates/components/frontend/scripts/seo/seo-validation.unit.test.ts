@@ -2,15 +2,21 @@
  * Unit tests for SEO validation functions
  */
 
+import { stripIsolates } from '@galanov-and-co/i18n';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import { loadConfig } from './seo-validation.config.ts';
 import type { SeoValidationConfig } from './seo-validation.config.ts';
 import {
   extractSeoData,
-  validateHreflangAlternates,
+  validateHTMLFile,
+  validateSitemap,
   type SEOValidationResult,
 } from './seo-validation.ts';
+import { serverT } from '../../src/i18n/server-t.ts';
 
 // Mock HTML content for testing
 // noinspection HtmlUnknownTarget,HtmlRequiredLangAttribute
@@ -82,8 +88,8 @@ describe('SEO Validation Configuration', () => {
   it('should load default configuration', () => {
     const config = loadConfig();
 
-    expect(config.thresholds.default.title).toEqual({ minLength: 30, maxLength: 60 });
-    expect(config.thresholds.default.description).toEqual({ minLength: 120, maxLength: 160 });
+    expect(config.thresholds.title).toEqual({ minLength: 30, maxLength: 60 });
+    expect(config.thresholds.description).toEqual({ minLength: 120, maxLength: 160 });
     expect(config.placeholderPatterns).toContain('untitled');
     expect(config.enhanced.checkViewport).toBe(true);
     expect(config.reporting.outputDir).toBe('.seo');
@@ -92,11 +98,8 @@ describe('SEO Validation Configuration', () => {
   it('should merge configuration overrides', () => {
     const config = loadConfig({
       thresholds: {
-        default: {
-          title: { minLength: 25, maxLength: 70 },
-          description: { minLength: 120, maxLength: 160 },
-        },
-        overrides: {},
+        title: { minLength: 25, maxLength: 70 },
+        description: { minLength: 120, maxLength: 160 },
       },
       reporting: {
         outputDir: '.seo-test',
@@ -105,91 +108,39 @@ describe('SEO Validation Configuration', () => {
       },
     });
 
-    expect(config.thresholds.default.title).toEqual({ minLength: 25, maxLength: 70 });
-    expect(config.thresholds.default.description).toEqual({ minLength: 120, maxLength: 160 });
+    expect(config.thresholds.title).toEqual({ minLength: 25, maxLength: 70 });
+    expect(config.thresholds.description).toEqual({ minLength: 120, maxLength: 160 });
     expect(config.reporting.coloredOutput).toBe(false);
     expect(config.reporting.outputDir).toBe('.seo-test');
   });
 });
 
-describe('hreflang validation', () => {
-  const en = 'https://example.com/en/about/';
-  const de = 'https://example.com/de/about/';
+describe('the sitemap agrees with the pages', () => {
+  const en = 'https://example.com/en/';
+  const pseudo = 'https://example.com/en-XA/';
+  const page = (canonical: string, noindex: boolean): SEOValidationResult => ({
+    file: 'dist/x/index.html',
+    canonical,
+    noindex,
+    issues: [],
+    warnings: [],
+  });
+  const listed = (loc: string) => ({ loc, links: new Map<string, string>() });
 
-  function page(
-    file: string,
-    language: string,
-    canonical: string,
-    alternates: SEOValidationResult['alternates'],
-  ): SEOValidationResult {
-    return { file, language, canonical, alternates, issues: [], warnings: [] };
-  }
-
-  it('accepts reciprocal locale alternates and x-default', () => {
-    const results = [
-      page('dist/en/about/index.html', 'en', en, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'de', href: de },
-        { hrefLang: 'x-default', href: en },
-      ]),
-      page('dist/de/about/index.html', 'de', de, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'de', href: de },
-        { hrefLang: 'x-default', href: en },
-      ]),
-    ];
-    validateHreflangAlternates(results, 'en');
-    expect(results.flatMap((result) => result.issues)).toEqual([]);
+  it('accepts an indexable page listed and a noindex page left out', () => {
+    expect(validateSitemap([listed(en)], [page(en, false), page(pseudo, true)])).toEqual([]);
   });
 
-  it('reports a removed reciprocal alternate as an issue', () => {
-    const results = [
-      page('dist/en/about/index.html', 'en', en, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'x-default', href: en },
-      ]),
-      page('dist/de/about/index.html', 'de', de, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'de', href: de },
-        { hrefLang: 'x-default', href: en },
-      ]),
-    ];
-    validateHreflangAlternates(results, 'en');
-    expect(results[0]!.issues).toContain('Missing reciprocal hreflang alternate for de');
+  it('reports an indexable page missing from the sitemap', () => {
+    expect(validateSitemap([], [page(en, false)])).toEqual([
+      `${en}: indexable, but missing from the sitemap`,
+    ]);
   });
 
-  it('reports a missing x-default as an issue', () => {
-    const results = [page('dist/en/about/index.html', 'en', en, [{ hrefLang: 'en', href: en }])];
-    validateHreflangAlternates(results, 'en');
-    expect(results[0]!.issues).toContain('Missing x-default hreflang alternate');
-  });
-
-  it('reports x-default pointing to a non-default locale', () => {
-    const results = [
-      page('dist/en/about/index.html', 'en', en, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'de', href: de },
-        { hrefLang: 'x-default', href: de },
-      ]),
-      page('dist/de/about/index.html', 'de', de, [
-        { hrefLang: 'en', href: en },
-        { hrefLang: 'de', href: de },
-        { hrefLang: 'x-default', href: de },
-      ]),
-    ];
-
-    validateHreflangAlternates(results, 'en');
-    expect(results.flatMap((result) => result.issues)).toContain(
-      `x-default hreflang must point to ${en}, found ${de}`,
+  it('reports a noindex page that is listed', () => {
+    expect(validateSitemap([listed(en)], [page(en, true)])).toContain(
+      `${en}: listed in the sitemap, but the page carries noindex`,
     );
-  });
-
-  it('does not require alternates on the noindex root negotiation stub', () => {
-    const root = page('dist/index.html', 'en', 'https://example.com/', []);
-    root.noindex = true;
-
-    validateHreflangAlternates([root], 'en');
-    expect(root.issues).toEqual([]);
   });
 });
 
@@ -313,5 +264,31 @@ describe('Error Handling', () => {
 
     expect(seoData.title).toBeUndefined();
     expect(seoData.description).toBeUndefined();
+  });
+});
+
+describe('the length band counts what a reader sees (decisions.md PD-47)', () => {
+  it("counts an interpolated en title without the argument's isolation marks", async () => {
+    const t = await serverT('en');
+    const title = t('seo.languages.title', {
+      site: 'A site name long enough to push the title past the band',
+    });
+    expect(title).toContain('\u2068');
+    const stripped = stripIsolates(title);
+    expect(title.length).toBe(stripped.length + 2);
+
+    const dist = mkdtempSync(path.join(tmpdir(), 'seo-count-'));
+    mkdirSync(path.join(dist, 'en'));
+    const file = path.join(dist, 'en', 'index.html');
+    writeFileSync(
+      file,
+      `<html lang="en"><head><title>${title}</title><meta name="description" content="${'d'.repeat(130)}">` +
+        '<link rel="canonical" href="https://example.com/en/"></head><body></body></html>',
+    );
+
+    const result = await validateHTMLFile(file, loadConfig(), dist);
+    expect(result.warnings).toContain(
+      `Title too long (${stripped.length} chars). Recommended: 30-60 characters.`,
+    );
   });
 });

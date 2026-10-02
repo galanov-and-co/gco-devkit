@@ -1,7 +1,7 @@
 <% /* Production URL follows the Astro `base` plus the default locale. */ -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
-<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
+<% const localePath = `${basePath}en/`; -%>
 {
   "urls": [{ "url": "https://<%= it.domain %><%= localePath %>", "label": "Example Page" }],
   "strategies": ["mobile", "desktop"],

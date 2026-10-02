@@ -1,13 +1,17 @@
+import { PSEUDO_LOCALES, match } from '@galanov-and-co/i18n/registry';
+
 import { LOCALE_COOKIE_NAME } from './locale-preference.ts';
-import { negotiateLocale } from './negotiate-locale.ts';
+
+/** The registry's pseudo-locales, lower-cased: a request for one is no request at all. */
+const PSEUDO = new Set(PSEUDO_LOCALES.map((pseudo) => pseudo.code.toLowerCase()));
 
 export interface RouterEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
 export interface LocaleRouterOptions {
+  /** The languages a reader can be sent to: the user-facing ones. */
   locales: readonly string[];
-  defaultLocale: string;
   /** Exact component root, always leading- and trailing-slashed. */
   componentRoot: string;
 }
@@ -28,6 +32,26 @@ export function cookieValue(header: string | null, name: string): string | undef
   return undefined;
 }
 
+/**
+ * The tags of an `Accept-Language` header, most preferred first: by quality, then by position. A wildcard,
+ * an empty range and a range with quality 0 or a malformed quality are dropped.
+ */
+export function acceptLanguageTags(header: string | null): string[] {
+  if (header === null) return [];
+  return header
+    .split(',')
+    .map((part, position) => {
+      const [rawTag, ...parameters] = part.trim().split(';');
+      const tag = rawTag?.trim() ?? '';
+      const q = parameters.map((p) => p.trim()).find((p) => p.startsWith('q='));
+      const quality = q === undefined ? 1 : Number(q.slice(2));
+      return { tag, quality, position };
+    })
+    .filter(({ tag, quality }) => tag !== '' && tag !== '*' && quality > 0 && quality <= 1)
+    .sort((a, b) => b.quality - a.quality || a.position - b.position)
+    .map(({ tag }) => tag);
+}
+
 /** Match only this frontend's root, accepting the no-slash multi-frontend spelling. */
 export function isComponentRoot(pathname: string, componentRoot: string): boolean {
   if (componentRoot === '/') return pathname === '/';
@@ -35,6 +59,12 @@ export function isComponentRoot(pathname: string, componentRoot: string): boolea
   return pathname === componentRoot || pathname === withoutTrailingSlash;
 }
 
+/**
+ * The redirect from this frontend's root to a language, or `undefined` for any other path
+ * (`portfolio/rules/i18n.md` §8). The stored choice comes first, then `Accept-Language`, through the
+ * package matcher over `locales`, the user-facing languages; `en` when nothing matches. A pseudo-locale is
+ * dropped before matching, so `ar-XB` does not reach `ar` (`portfolio/rules/i18n.md` §3; decisions.md PD-106).
+ */
 export function localeRedirect(
   request: Request,
   options: LocaleRouterOptions,
@@ -42,26 +72,14 @@ export function localeRedirect(
   const url = new URL(request.url);
   if (!isComponentRoot(url.pathname, options.componentRoot)) return undefined;
 
-  const locale = negotiateLocale({
-    cookie: cookieValue(request.headers.get('Cookie'), LOCALE_COOKIE_NAME),
-    header: request.headers.get('Accept-Language'),
-    locales: options.locales,
-    defaultLocale: options.defaultLocale,
-  });
+  const stored = cookieValue(request.headers.get('Cookie'), LOCALE_COOKIE_NAME);
+  const requested = [
+    ...(stored === undefined ? [] : [stored]),
+    ...acceptLanguageTags(request.headers.get('Accept-Language')),
+  ].filter((tag) => !PSEUDO.has(tag.toLowerCase()));
+  const locale = match(requested, options.locales, { mode: 'production' });
 
-  // The query string rides along. The component root is the address campaign
-  // links, referrals and shared deep links land on, so dropping `url.search`
-  // here silently discards the parameters that were the point of the link —
-  // and the visitor still gets a page, which is what kept it unnoticed.
-  //
-  // Assigned rather than interpolated: `new URL('/de/' + url.search, origin)`
-  // re-parses the search as part of the path, and `url.search` is already the
-  // exact, encoded text the client sent. An absent query is `''`, so the target
-  // is byte-identical to the previous behaviour when there is nothing to carry.
-  //
-  // A fragment is not handled because it cannot be: browsers never transmit one
-  // to the origin, and they re-apply the original fragment to the redirect
-  // target themselves.
+  // The query string rides along: campaign and referral links land on the root.
   const target = new URL(`${options.componentRoot}${locale}/`, url.origin);
   target.search = url.search;
 
@@ -75,21 +93,7 @@ export function localeRedirect(
   });
 }
 
-/**
- * Astro's SSR fallback rewrite can carry status 302 while returning the
- * fallback page body with no Location header. A rewrite is not a redirect;
- * normalize only that impossible redirect shape and preserve real redirects.
- */
-export function normalizeFallbackRewriteResponse(response: Response): Response {
-  if (response.status !== 302 || response.headers.has('Location')) return response;
-  return new Response(response.body, {
-    status: 200,
-    statusText: 'OK',
-    headers: response.headers,
-  });
-}
-
-/** Create a Worker fetch handler; every non-root path delegates to free asset serving. */
+/** Create a Worker fetch handler; every non-root path delegates to asset serving. */
 export function createLocaleRouter(options: LocaleRouterOptions) {
   return {
     async fetch(request: Request, env: RouterEnv): Promise<Response> {

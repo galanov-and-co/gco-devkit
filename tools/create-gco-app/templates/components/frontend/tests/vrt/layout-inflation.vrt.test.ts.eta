@@ -1,9 +1,10 @@
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
-<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
+<% const localePath = `${basePath}en/`; -%>
 import { expect, test } from '@playwright/test';
 
-import { PSEUDO_PADDING_RATIO } from '../../scripts/i18n/pseudo-transform.ts';
+/** The ~35% the `en-XA` pseudo-locale lengthens copy by (`portfolio/overview/i18n.md`, "The pseudo-locale"). */
+const PSEUDO_PADDING_RATIO = 0.35;
 
 /**
  * TEXT-INFLATION LAYOUT ASSERTION.
@@ -200,9 +201,9 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
 
       let addedCharacters = 0;
       for (const text of targets) {
-        // Padded with the same ` ·` run the pseudo transform uses, so the
-        // inflated text breaks across lines the way padded catalog copy does
-        // rather than becoming one unbreakable word.
+        // Padded with a breakable ` ·` run, so the inflated text breaks across
+        // lines the way padded catalog copy does rather than becoming one
+        // unbreakable word.
         const extra = Math.ceil([...text.data].length * ratio);
         let padding = '';
         while ([...padding].length < extra) padding += ' ·';

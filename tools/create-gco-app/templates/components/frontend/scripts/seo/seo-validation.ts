@@ -1,11 +1,19 @@
 #!/usr/bin/env tsx
 
+import { stripIsolates } from '@galanov-and-co/i18n';
 import { readFile, readdir, stat, mkdir, writeFile } from 'fs/promises';
 import { JSDOM } from 'jsdom';
-import { join, extname, relative } from 'path';
+import { join, extname, relative, basename, dirname, sep } from 'path';
 
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
-import { thresholdsFor } from '../../src/i18n/seo-thresholds.ts';
+import {
+  parseSitemap,
+  parseSitemapIndex,
+  validateSitemapAlternates,
+  type SitemapEntry,
+} from './sitemap-validation.ts';
+import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
+import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
 import { validateSEOData } from '../../src/utils/seo.ts';
 
 // ANSI color codes for colored output
@@ -163,71 +171,49 @@ export function extractSeoData(htmlContent: string, config: SeoValidationConfig)
 }
 
 /**
- * Add cross-document alternate-link failures after every generated document has
- * been parsed. A document must link to every locale version of its canonical
- * route, those hrefs must be reciprocal, and each page must carry x-default.
+ * The sitemap's problems: its alternates (`sitemap-validation.ts`), and its agreement with the pages, where
+ * every page without `noindex` is listed and no page with it is.
  */
-export function validateHreflangAlternates(
-  results: SEOValidationResult[],
-  defaultLocale: string,
-): void {
-  const pages = results
-    .filter((result): result is SEOValidationResult & { canonical: string; language: string } =>
-      Boolean(result.canonical && result.language),
-    )
-    .filter(
-      // The site root is a noindex negotiation/redirect stub, not an indexable
-      // localized document. It correctly carries neither reciprocal alternates
-      // nor x-default; requiring them there makes a clean scaffold fail SEO.
-      (result) => result.noindex !== true,
-    );
-
-  const pagesByRoute = new Map<string, typeof pages>();
+export function validateSitemap(
+  entries: readonly SitemapEntry[],
+  pages: readonly SEOValidationResult[],
+): string[] {
+  const issues = validateSitemapAlternates(entries, {
+    indexed: INDEXED_LOCALES,
+    defaultLocale: DEFAULT_LOCALE,
+    languageOf: (url) =>
+      new URL(url).pathname.split('/').find((segment) => LOCALES.includes(segment as never)),
+  });
+  const listed = new Set(entries.map((entry) => entry.loc));
   for (const page of pages) {
-    const route = localeIndependentRoute(page.canonical, page.language);
-    pagesByRoute.set(route, [...(pagesByRoute.get(route) ?? []), page]);
-  }
-
-  for (const group of pagesByRoute.values()) {
-    const expectedByLanguage = new Map(group.map((page) => [page.language, page.canonical]));
-    for (const page of group) {
-      const alternates = new Map((page.alternates ?? []).map((link) => [link.hrefLang, link.href]));
-      const xDefault = alternates.get('x-default');
-      if (!xDefault) {
-        page.issues.push('Missing x-default hreflang alternate');
-      } else {
-        const expectedDefault = expectedByLanguage.get(defaultLocale);
-        if (expectedDefault === undefined) {
-          page.issues.push(`No canonical page found for default locale ${defaultLocale}`);
-        } else if (xDefault !== expectedDefault) {
-          page.issues.push(
-            `x-default hreflang must point to ${expectedDefault}, found ${xDefault}`,
-          );
-        }
-      }
-
-      for (const [language, canonical] of expectedByLanguage) {
-        const href = alternates.get(language);
-        if (!href) {
-          page.issues.push(`Missing reciprocal hreflang alternate for ${language}`);
-        } else if (href !== canonical) {
-          page.issues.push(`hreflang ${language} must point to ${canonical}, found ${href}`);
-        }
-      }
+    if (page.canonical === undefined) continue;
+    if (page.noindex === true && listed.has(page.canonical)) {
+      issues.push(`${page.canonical}: listed in the sitemap, but the page carries noindex`);
+    } else if (page.noindex !== true && !listed.has(page.canonical)) {
+      issues.push(`${page.canonical}: indexable, but missing from the sitemap`);
     }
   }
+  return issues;
 }
 
-function localeIndependentRoute(canonical: string, language: string): string {
-  try {
-    const url = new URL(canonical);
-    const segments = url.pathname.split('/');
-    const localeIndex = segments.indexOf(language);
-    if (localeIndex !== -1) segments.splice(localeIndex, 1);
-    return `${url.origin}${segments.join('/')}${url.search}${url.hash}`;
-  } catch {
-    return canonical;
-  }
+/** Every `<url>` of the sitemap files `dist/sitemap-index.xml` lists. */
+async function readSitemaps(distDir: string): Promise<SitemapEntry[]> {
+  const index = await readFile(join(distDir, 'sitemap-index.xml'), 'utf-8');
+  const files = parseSitemapIndex(index).map((loc) =>
+    join(distDir, basename(new URL(loc).pathname)),
+  );
+  const entries: SitemapEntry[] = [];
+  for (const file of files) entries.push(...parseSitemap(await readFile(file, 'utf-8')));
+  return entries;
+}
+
+/**
+ * The URL path a built page is served at, read from its path under `dist/`: `en/languages/index.html` is
+ * `en/languages/`.
+ */
+function servedPath(file: string, distDir: string): string {
+  const dir = dirname(relative(distDir, file)).split(sep).join('/');
+  return dir === '.' ? '' : `${dir}/`;
 }
 
 /**
@@ -241,9 +227,10 @@ function isPlaceholderText(text: string, patterns: string[]): boolean {
 /**
  * Validate individual HTML file for SEO best practices
  */
-async function validateHTMLFile(
+export async function validateHTMLFile(
   filePath: string,
   config: SeoValidationConfig,
+  distDir: string,
 ): Promise<SEOValidationResult> {
   const result: SEOValidationResult = {
     file: relative(process.cwd(), filePath),
@@ -280,6 +267,13 @@ async function validateHTMLFile(
 
     if (!seoData.canonical) {
       result.issues.push('Missing canonical URL');
+    } else if (!new URL(seoData.canonical).pathname.endsWith(`/${servedPath(filePath, distDir)}`)) {
+      // Self-canonical: a page names its own URL, in its own language, never another page's.
+      result.issues.push(`Canonical URL ${seoData.canonical} is not this page's own URL`);
+    }
+
+    if ((seoData.alternates ?? []).length > 0) {
+      result.issues.push('hreflang alternates in <head>: they belong in the sitemap only');
     }
 
     // Enhanced validation checks
@@ -303,15 +297,16 @@ async function validateHTMLFile(
       }
     }
 
-    // SEO data validation using utility
-    if (seoData.title && seoData.description) {
+    // The length band on English pages only, counted without the isolation marks an interpolated value
+    // carries (decisions.md PD-29, PD-47). Other languages are held to it through the catalog's maxLength.
+    if (seoData.title && seoData.description && seoData.language === SEO_LENGTH_LANGUAGE) {
       const validation = validateSEOData(
         {
-          title: seoData.title,
-          description: seoData.description,
+          title: stripIsolates(seoData.title),
+          description: stripIsolates(seoData.description),
           canonical: seoData.canonical,
         },
-        thresholdsFor(seoData.language, config.thresholds),
+        config.thresholds,
       );
 
       result.warnings.push(...validation.warnings);
@@ -627,11 +622,19 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
   // Process files with concurrency control
   const results = await processFilesInBatches(
     htmlFiles,
-    (file) => validateHTMLFile(file, config),
+    (file) => validateHTMLFile(file, config, distDir),
     config.processing.maxConcurrency,
   );
 
-  validateHreflangAlternates(results, config.defaultLocale);
+  const sitemap: SEOValidationResult = { file: 'dist/sitemap-index.xml', issues: [], warnings: [] };
+  try {
+    sitemap.issues.push(...validateSitemap(await readSitemaps(distDir), results));
+  } catch (error) {
+    sitemap.issues.push(
+      `Cannot read the sitemap: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  results.push(sitemap);
 
   // Display results and get summary
   const summary = formatResults(results, config);

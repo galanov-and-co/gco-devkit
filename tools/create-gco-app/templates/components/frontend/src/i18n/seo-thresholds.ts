@@ -1,9 +1,7 @@
 /**
- * Locale-aware SEO length bands.
- *
- * The validator reads the document's own `lang` and resolves it through this
- * table. Keeping the resolver here, rather than in scaffolder-rendered locale
- * data, lets devkit test the fallback behaviour without a generated project.
+ * The SEO length band, checked on English pages only (decisions.md PD-29). Every other language's title and
+ * description are translations of the English ones, held to the same band by the `maxLength` each `seo.*` key
+ * carries in `i18n/en.json`, which the translator and `gco-i18n check` enforce. A test holds the two together.
  */
 
 export interface SeoLengthThresholds {
@@ -11,21 +9,11 @@ export interface SeoLengthThresholds {
   description: { minLength: number; maxLength: number };
 }
 
-export interface SeoThresholdTable {
-  default: SeoLengthThresholds;
-  overrides: Readonly<Record<string, SeoLengthThresholds>>;
-}
+/** The language whose pages the SEO validator measures. */
+export const SEO_LENGTH_LANGUAGE = 'en';
 
-/** English-calibrated bands used when a locale has no project-specific override. */
+/** The English band. */
 export const DEFAULT_SEO_THRESHOLDS: SeoLengthThresholds = {
   title: { minLength: 30, maxLength: 60 },
   description: { minLength: 120, maxLength: 160 },
 };
-
-/** Resolve a locale's calibration, falling back to the project's default band. */
-export function thresholdsFor(
-  locale: string | undefined,
-  table: SeoThresholdTable,
-): SeoLengthThresholds {
-  return locale === undefined ? table.default : (table.overrides[locale] ?? table.default);
-}

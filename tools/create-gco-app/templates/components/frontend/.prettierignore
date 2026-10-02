@@ -12,20 +12,11 @@ coverage/
 # Generated API clients — formatted by their own codegen step.
 src/generated/
 
-# Paraglide's compiled message runtime — regenerated on every build.
-src/paraglide/
-
-# The inlang SDK writes its own metadata and README beside the settings it
-# reads. It ships a `project.inlang/.gitignore` covering them for git; prettier
-# needs telling separately. `settings.json` is hand-authored and stays checked.
-#
-# The pattern excludes the directory's CONTENTS (`project.inlang/*`), never the
-# directory (`project.inlang/`). Prettier reads this file with gitignore
-# semantics, and those cannot re-include a path underneath an excluded
-# directory: excluding the directory makes the negation below match nothing, and
-# settings.json goes unchecked with no error to say so.
-project.inlang/*
-!project.inlang/settings.json
+# The committed files `gco-i18n sync` writes: a formatter's rewrite would count as a hand edit, and `gco-i18n
+# check` would report it (the i18n-tool README). The built ones are in .gitignore, which prettier also reads.
+/src/i18n/locales.ts
+/src/i18n/messages.d.ts
+/src/i18n/astro-i18n.ts
 
 # Lockfile-adjacent / dependency dirs
 node_modules/

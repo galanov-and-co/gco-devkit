@@ -1,18 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  acceptLanguageTags,
   cookieValue,
   createLocaleRouter,
   isComponentRoot,
   localeRedirect,
-  normalizeFallbackRewriteResponse,
 } from './locale-router.ts';
 
 const options = {
   locales: ['en', 'de'] as const,
-  defaultLocale: 'en',
   componentRoot: '/marketing/',
 };
+
+/** The language the root redirects to for these request headers. */
+function negotiated(
+  headers: Record<string, string>,
+  locales: readonly string[],
+): string | undefined {
+  const response = localeRedirect(new Request('https://example.test/', { headers }), {
+    locales,
+    componentRoot: '/',
+  });
+  return response?.headers.get('Location')?.replace('https://example.test/', '').replace(/\/$/, '');
+}
 
 describe('locale router', () => {
   it('reads and percent-decodes the shared locale cookie', () => {
@@ -117,16 +128,45 @@ describe('locale router', () => {
     ).toBeUndefined();
   });
 
-  it('normalizes Astro fallback rewrites without swallowing real redirects', async () => {
-    const rewrite = normalizeFallbackRewriteResponse(
-      new Response('fallback body', { status: 302, headers: { 'Content-Type': 'text/html' } }),
-    );
-    expect(rewrite.status).toBe(200);
-    expect(rewrite.headers.get('Content-Type')).toBe('text/html');
-    expect(await rewrite.text()).toBe('fallback body');
+  it('orders Accept-Language by quality, then position, and drops wildcards and q=0', () => {
+    expect(acceptLanguageTags('de;q=0.5, fr-CH, *, it;q=0, en;q=0.5, x;q=2')).toEqual([
+      'fr-CH',
+      'de',
+      'en',
+    ]);
+    expect(acceptLanguageTags(null)).toEqual([]);
+  });
 
-    const redirect = new Response(null, { status: 302, headers: { Location: '/en/' } });
-    expect(normalizeFallbackRewriteResponse(redirect)).toBe(redirect);
+  it.each([
+    [
+      'a stored choice outranks Accept-Language',
+      { Cookie: 'locale=de', 'Accept-Language': 'fr' },
+      'de',
+    ],
+    ['Accept-Language through the package matcher', { 'Accept-Language': 'fr-CH, de;q=0.8' }, 'fr'],
+    [
+      'a stored choice not served falls to Accept-Language',
+      { Cookie: 'locale=ja', 'Accept-Language': 'de' },
+      'de',
+    ],
+    ['nothing served: en', { 'Accept-Language': 'xx' }, 'en'],
+    ['no headers: en', {}, 'en'],
+    ['zh-TW takes the Traditional script', { 'Accept-Language': 'zh-TW' }, 'zh-Hant'],
+    ['a pseudo-locale header is never served', { 'Accept-Language': 'en-XA' }, 'en'],
+    [
+      'a pseudo-locale cookie is never served',
+      { Cookie: 'locale=ar-XB', 'Accept-Language': 'fr' },
+      'fr',
+    ],
+  ])('negotiates the root: %s', (_label, headers, expected) => {
+    expect(negotiated(headers, ['en', 'fr', 'de', 'zh-Hans', 'zh-Hant'])).toBe(expected);
+  });
+
+  it('drops a pseudo-locale before matching, so ar-XB never reaches ar', () => {
+    expect(negotiated({ 'Accept-Language': 'ar-XB' }, ['en', 'ar'])).toBe('en');
+    expect(negotiated({ Cookie: 'locale=AR-xb', 'Accept-Language': 'ar' }, ['en', 'ar'])).toBe(
+      'ar',
+    );
   });
 
   it('delegates every non-root request to static assets', async () => {

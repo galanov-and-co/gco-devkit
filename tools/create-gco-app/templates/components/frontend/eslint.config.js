@@ -39,10 +39,8 @@ export default defineConfig([
       '.seo',
       '.wrangler',
       'src/generated/**/*',
-      // Paraglide's compiled message runtime — generated on every build from
-      // `messages/<locale>.json`. It already carries its own `/* eslint-disable */`
-      // header; ignoring it here keeps a `--max-warnings 0` gate off generated code.
-      'src/paraglide/**/*',
+      // What `gco-i18n sync` builds: the format-data modules, regenerated on every sync.
+      'src/i18n/intl',
     ],
   },
 
@@ -95,8 +93,10 @@ export default defineConfig([
   // TypeScript in Astro <script> tags
   // ============================================================================
   {
+    // The shared TypeScript block's `**/*.ts` already matches these virtual files and registers the plugin; a
+    // second `recommendedTypeChecked` here redefines it ("Cannot redefine plugin") once the shared config
+    // resolves its own `typescript-eslint`.
     files: ['**/*.astro/*.ts'],
-    extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: { ...globals.browser },
@@ -190,6 +190,16 @@ export default defineConfig([
   {
     ...createTestConfig(rules, globals.browser, import.meta.dirname),
     files: ['**/*.{test,spec}.{ts,js}'],
+  },
+  {
+    // `.build.test.ts`: the tests that read the built output (`vitest.build.config.ts`).
+    files: ['**/*.{test,spec}.{ts,js}'],
+    rules: {
+      'local/test-filename-pattern': [
+        'error',
+        { pattern: '^.+\\.(unit|integration|build|e2e|vrt)\\.test\\.(ts|js)$' },
+      ],
+    },
   },
 
   // Prettier last to disable conflicting rules
