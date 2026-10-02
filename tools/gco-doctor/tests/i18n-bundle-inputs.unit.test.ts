@@ -125,7 +125,8 @@ describe('i18n rule and the gate', () => {
       'edge/workers/api': { type: 'worker', pkg: { scripts: { build: 'wrangler deploy --dry-run' } } },
     });
     const results = await i18nRule.run(root, await readManifest(root));
-    expect(results.map((r) => r.resource)).toContain('edge/workers/api');
+    // By file as well: the pseudo-wiring check reports this Worker too, against its workflows.
+    expect(results.map((r) => `${r.resource} ${r.file}`)).toContain('edge/workers/api package.json');
   });
 
   it('does not check it on the locales shape', async () => {

@@ -1,0 +1,269 @@
+/**
+ * The pseudo-locale wiring check of the `i18n` rule (decisions.md PD-111 gap 1): on the maxTier shape, a product with
+ * a frontend and no `e2e/i18n-sweep.e2e.test.ts`, or a component whose CI or deploy calls no gco-devkit reusable with
+ * `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates' (Phase 11).
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readManifest } from '../src/manifest.js';
+import { SWEEP_FILE, callersIn, pseudoWiring } from '../src/rules/i18n-pseudo-wiring.js';
+import { i18nRule } from '../src/rules/i18n.js';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+const DEVKIT = 'galanov-and-co/gco-devkit/.github/workflows';
+
+/** A thin caller, as the templates render it. */
+function caller(reusable: string, inputs: Record<string, string>): string {
+  const lines = Object.entries(inputs).map(([key, value]) => `      ${key}: ${value}`);
+  return [
+    'name: caller',
+    'on:',
+    '  pull_request:',
+    'jobs:',
+    '  call:',
+    `    uses: ${DEVKIT}/${reusable}@v1`,
+    '    with:',
+    ...lines,
+    '    secrets: inherit',
+    '',
+  ].join('\n');
+}
+
+/** The callers a scaffold with a frontend `frontend/web`, a Worker `edge/workers/api` and a mobile app has. */
+const WIRED: Record<string, string> = {
+  'frontend-web-ci.yml': caller('gco-frontend-ci.yml', { 'frontend-path': 'frontend/web', 'enable-pseudo-scan': 'true' }),
+  'frontend-web-deploy-production.yml': caller('gco-frontend-deploy-production.yml', {
+    'frontend-path': 'frontend/web',
+    'enable-pseudo-scan': 'true',
+  }),
+  'worker-api-ci.yml': caller('gco-workers-ci.yml', {
+    'service-path': 'edge/workers/api',
+    'service-name': 'api',
+    'enable-pseudo-scan': 'true',
+  }),
+  'worker-deploy.yml': caller('gco-workers-deploy.yml', {
+    'service-path': '${{ inputs.service-path }}',
+    environment: '${{ inputs.environment }}',
+    'enable-pseudo-scan': 'true',
+  }),
+  'mobile-app-ci.yml': caller('gco-mobile-ci.yml', {
+    'service-path': 'mobile/app',
+    'service-name': 'app',
+    'enable-pseudo-scan': 'true',
+  }),
+  'e2e-ci.yml': caller('gco-e2e-ci.yml', {}),
+};
+
+const COMPONENTS = { 'frontend/web': 'frontend', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' };
+const NEW_SHAPE = { defaultLocale: 'en', maxTier: 1 };
+
+interface Shape {
+  i18n?: unknown;
+  components?: Record<string, string>;
+  workflows?: Record<string, string>;
+  sweep?: boolean;
+}
+
+function product({ i18n = NEW_SHAPE, components = COMPONENTS, workflows = WIRED, sweep = true }: Shape = {}): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-pseudo-wiring-'));
+  roots.push(root);
+  const spec = {
+    name: 'demo',
+    org: 'galanov-and-co',
+    domain: 'demo.dev',
+    i18n,
+    components: Object.entries(components).map(([p, type]) => ({ name: path.basename(p), type, path: p })),
+  };
+  fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
+  for (const p of Object.keys(components)) {
+    fs.mkdirSync(path.join(root, p), { recursive: true });
+    fs.writeFileSync(path.join(root, p, 'package.json'), '{}');
+  }
+  fs.mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
+  for (const [name, text] of Object.entries(workflows)) fs.writeFileSync(path.join(root, '.github/workflows', name), text);
+  if (sweep) {
+    fs.mkdirSync(path.join(root, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(root, SWEEP_FILE), "test('en-XA', () => {});\n");
+  }
+  return root;
+}
+
+const wiring = async (root: string) => pseudoWiring(root, (await readManifest(root)).spec.components);
+const rows = async (root: string) => (await wiring(root)).map((r) => `${r.resource} ${r.file}: ${r.message}`);
+const without = (name: string, extra: Record<string, string> = {}): Record<string, string> => {
+  const rest = { ...WIRED, ...extra };
+  delete rest[name];
+  return rest;
+};
+
+describe('pseudoWiring', () => {
+  it('passes a product wired as the templates wire it (the control every case below departs from)', async () => {
+    expect(await wiring(product())).toEqual([]);
+  });
+
+  it('reports a missing sweep once, naming every frontend', async () => {
+    const root = product({ sweep: false, components: { ...COMPONENTS, 'frontend/admin': 'frontend' } });
+    const results = (await wiring(root)).filter((r) => r.file === SWEEP_FILE);
+    expect(results).toEqual([
+      {
+        resource: 'project',
+        file: SWEEP_FILE,
+        message: `no pseudo-locale sweep: ${SWEEP_FILE} is missing, so no en-XA or ar-XB page of frontend/web, frontend/admin is swept`,
+        action: `Restore ${SWEEP_FILE} from the create-gco-app template; the e2e workflow runs it`,
+      },
+    ]);
+  });
+
+  it('does not ask a product with no frontend for the sweep', async () => {
+    const root = product({ sweep: false, components: { 'edge/workers/api': 'worker' } });
+    expect(await rows(root)).toEqual([]);
+  });
+
+  it.each([
+    ['frontend-web-ci.yml', 'frontend/web', 'gco-frontend-ci.yml', 'CI'],
+    ['frontend-web-deploy-production.yml', 'frontend/web', 'gco-frontend-deploy-production.yml', 'production deploy'],
+    ['worker-api-ci.yml', 'edge/workers/api', 'gco-workers-ci.yml', 'CI'],
+    ['worker-deploy.yml', 'edge/workers/api', 'gco-workers-deploy.yml', 'deploy'],
+    ['mobile-app-ci.yml', 'mobile/app', 'gco-mobile-ci.yml', 'CI'],
+  ])('reports %s without enable-pseudo-scan, naming the file; deleted, names none', async (file, resource, reusable, what) => {
+    const unarmed = WIRED[file]!.replace('      enable-pseudo-scan: true\n', '');
+    expect(unarmed).not.toBe(WIRED[file]);
+    expect(await rows(product({ workflows: { ...WIRED, [file]: unarmed } }))).toEqual([
+      `${resource} .github/workflows/${file}: .github/workflows/${file} calls ${reusable} for ${resource} without enable-pseudo-scan: true, so its ${what} runs no pseudo-locale scan`,
+    ]);
+    const results = await wiring(product({ workflows: without(file) }));
+    expect(results.map((r) => `${r.resource} ${r.file}: ${r.message}`)).toEqual([
+      `${resource} .github/workflows: no workflow calls ${reusable} for ${resource} with enable-pseudo-scan: true, so its ${what} runs no pseudo-locale scan`,
+    ]);
+    expect(results[0]?.action).toContain(`${DEVKIT}/${reusable}@v1`);
+  });
+
+  it('matches a caller by the reusable and its inputs, not its file name or ref', async () => {
+    const renamed = without('frontend-web-ci.yml', {
+      'pr.yaml': WIRED['frontend-web-ci.yml']!.replace('@v1', '@0123456789abcdef0123456789abcdef01234567'),
+    });
+    expect(await rows(product({ workflows: renamed }))).toEqual([]);
+  });
+
+  it('counts no other reusable passing the input, and no caller of another component', async () => {
+    const psi = caller('gco-frontend-psi.yml', { 'frontend-path': 'frontend/web', 'enable-pseudo-scan': 'true' });
+    expect(await rows(product({ workflows: without('frontend-web-ci.yml', { 'psi.yml': psi }) }))).toEqual([
+      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    ]);
+    const other = WIRED['frontend-web-ci.yml']!.replace('frontend-path: frontend/web', 'frontend-path: frontend/admin');
+    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': other } }))).toEqual([
+      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    ]);
+  });
+
+  it("reads an omitted frontend-path as the reusable's default, frontend", async () => {
+    const omitted = (text: string) => text.replace('      frontend-path: frontend/web\n', '');
+    const workflows = {
+      ...WIRED,
+      'frontend-web-ci.yml': omitted(WIRED['frontend-web-ci.yml']!),
+      'frontend-web-deploy-production.yml': omitted(WIRED['frontend-web-deploy-production.yml']!),
+    };
+    const at = (p: string) => ({ [p]: 'frontend', 'edge/workers/api': 'worker', 'mobile/app': 'mobile' });
+    expect(await rows(product({ workflows, components: at('frontend') }))).toEqual([]);
+    expect((await wiring(product({ workflows, components: at('frontend/web') }))).map((r) => r.resource)).toEqual([
+      'frontend/web',
+      'frontend/web',
+    ]);
+  });
+
+  it('reads ./frontend/web/ as frontend/web', async () => {
+    const dotted = WIRED['frontend-web-ci.yml']!.replace('frontend-path: frontend/web', 'frontend-path: ./frontend/web/');
+    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': dotted } }))).toEqual([]);
+  });
+
+  it('counts only true or \'true\': false, an expression, another string and a commented-out line are reported', async () => {
+    for (const value of ['false', "${{ github.event_name == 'push' }}", '"yes"']) {
+      const text = WIRED['mobile-app-ci.yml']!.replace('enable-pseudo-scan: true', `enable-pseudo-scan: ${value}`);
+      expect((await wiring(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': text } }))).map((r) => r.file)).toEqual([
+        '.github/workflows/mobile-app-ci.yml',
+      ]);
+    }
+    const commented = WIRED['mobile-app-ci.yml']!.replace('      enable-pseudo-scan: true', '      # enable-pseudo-scan: true');
+    expect((await wiring(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': commented } }))).map((r) => r.file)).toEqual([
+      '.github/workflows/mobile-app-ci.yml',
+    ]);
+    const quoted = WIRED['mobile-app-ci.yml']!.replace('enable-pseudo-scan: true', "enable-pseudo-scan: 'true'");
+    expect(await rows(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': quoted } }))).toEqual([]);
+  });
+
+  it('reads only .yml and .yaml files: a disabled copy does not count', async () => {
+    const workflows = without('mobile-app-ci.yml', { 'mobile-app-ci.yml.disabled': WIRED['mobile-app-ci.yml']! });
+    expect((await wiring(product({ workflows }))).map((r) => r.resource)).toEqual(['mobile/app']);
+  });
+
+  it('reports every component when the product has no workflows and no sweep', async () => {
+    expect((await wiring(product({ workflows: {}, sweep: false }))).map((r) => r.resource)).toEqual([
+      'project',
+      'frontend/web',
+      'frontend/web',
+      'edge/workers/api',
+      'edge/workers/api',
+      'mobile/app',
+    ]);
+  });
+});
+
+describe('callersIn', () => {
+  it('reads the called reusable and its inputs', () => {
+    expect(callersIn('f.yml', WIRED['worker-api-ci.yml']!)).toEqual([
+      {
+        file: 'f.yml',
+        reusable: 'gco-workers-ci.yml',
+        with: { 'service-path': 'edge/workers/api', 'service-name': 'api', 'enable-pseudo-scan': true },
+      },
+    ]);
+  });
+
+  it('reads only a whole owner/repo/.github/workflows/<file>@<ref> reference', () => {
+    const uses = (ref: string) => `jobs:\n  a:\n    uses: '${ref}'\n`;
+    expect(callersIn('f.yml', uses(`https://github.com/${DEVKIT}/gco-frontend-ci.yml@v1`))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1 extra`))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@`))).toEqual([]);
+    expect(callersIn('f.yml', uses('./.github/workflows/gco-frontend-ci.yml'))).toEqual([]);
+    expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1`)).map((c) => c.reusable)).toEqual([
+      'gco-frontend-ci.yml',
+    ]);
+  });
+
+  it('reads nothing from a workflow that does not parse, has no jobs, or runs steps', () => {
+    expect(callersIn('f.yml', 'jobs: [\n')).toEqual([]);
+    expect(callersIn('f.yml', 'name: x\n')).toEqual([]);
+    expect(callersIn('f.yml', '')).toEqual([]);
+    expect(callersIn('f.yml', 'jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: []\n  b: null\n')).toEqual([]);
+  });
+});
+
+describe('i18n rule and the pseudo wiring', () => {
+  it('checks it on the maxTier shape', async () => {
+    const root = product({ sweep: false });
+    const results = await i18nRule.run(root, await readManifest(root));
+    expect(results.map((r) => r.file)).toContain(SWEEP_FILE);
+  });
+
+  // gco-iam and nightale on main: the locales shape, no sweep and no pseudo-scan caller.
+  it.each([
+    ['gco-iam', { defaultLocale: 'en', locales: ['en', 'en-XA'] }, { frontend: 'frontend', 'cloudflare/workers/iam': 'worker' }],
+    [
+      'nightale',
+      { defaultLocale: 'en', locales: ['en'] },
+      { 'mobile/nightale': 'mobile', 'edge/workers/api': 'worker', 'frontend/nightale': 'frontend' },
+    ],
+  ])('does not check it on the locales shape (%s)', async (_name, i18n, components) => {
+    const root = product({ i18n, components, workflows: {}, sweep: false });
+    const results = await i18nRule.run(root, await readManifest(root));
+    expect(results.filter((r) => r.file === SWEEP_FILE || r.file.startsWith('.github/workflows'))).toEqual([]);
+    // The control: the same product on the maxTier shape is reported.
+    expect((await wiring(root)).length).toBeGreaterThan(0);
+  });
+});

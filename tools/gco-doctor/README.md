@@ -41,6 +41,16 @@ or the gate placed before the build, passes it. A flag whose value is a separate
 token is read as the script name: `pnpm --filter web build` is followed to `web`,
 not `build`, and a filtered call runs another package's script anyway.
 
+On the `maxTier` shape the rule also reports a pseudo-locale gate that is not wired, since each is off until the
+product turns it on and a removed one leaves every job green. A product with a frontend must have the `en-XA` and
+`ar-XB` sweep, `e2e/i18n-sweep.e2e.test.ts`. Each component must have a workflow calling gco-devkit's reusable with
+`enable-pseudo-scan: true` (the YAML `true`, or the string `'true'`; an expression does not count) for its
+directory: a frontend `gco-frontend-ci.yml` and `gco-frontend-deploy-production.yml` (`frontend-path`, default
+`frontend`), a Worker `gco-workers-ci.yml` and `gco-workers-deploy.yml`, a mobile app `gco-mobile-ci.yml`
+(`service-path`). A caller is matched by the reusable it calls, at any owner and ref, and the inputs it passes, never
+by its own file name. A path given as an expression, as a deploy chosen at dispatch passes it, covers every component
+of the type. The `locales` shape is not checked: its products predate these gates.
+
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,
 a reachable `gco-wiki` checkout with the project's section, and wiki wiring in
