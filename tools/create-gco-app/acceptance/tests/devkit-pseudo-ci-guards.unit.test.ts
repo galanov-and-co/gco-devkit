@@ -3,7 +3,8 @@
  * workflow — demonstrated rather than reasoned about.
  *
  * Several steps carry it, added by different phases and to different ends — the
- * catalog drift check, the two dist sweeps, and the gate status report. They are
+ * catalog drift check, the two dist sweeps, the gate status report, and the
+ * built-output tests (`test:build`, decisions.md PD-111 gap 6). They are
  * covered together because the guard is the same mechanism with the same failure
  * modes, and a copy of it that nobody executed is exactly how the next one would
  * rot. The table below is the arity: a guarded step missing from it is executed
@@ -76,11 +77,26 @@ const GUARDED_STEPS = [
     script: 'i18n:pseudo:status',
     skipPhrase: 'scaffolded before the pseudo-locale gate status report',
   },
+  // Not a pseudo-locale step: it reads the build's output (`dist/`) in the build job itself.
+  {
+    step: 'Built-output tests',
+    script: 'test:build',
+    skipPhrase: 'scaffolded before the built-output tests',
+  },
 ] as const;
+
+/**
+ * The guarded scripts the frontend template on `main` does not declare yet, so the
+ * step skips on every scaffold until it does. `test:build` arrives with the Phase 11
+ * template PR (create-gco-app i18n, phase-11-scaffolder.md); the tie test below
+ * goes red the day the template declares it, so the entry is removed here and the
+ * tie pinned, rather than the exemption outliving its reason.
+ */
+const NOT_YET_IN_TEMPLATE: ReadonlySet<string> = new Set(['test:build']);
 
 interface WorkflowJob {
   defaults?: { run?: { 'working-directory'?: string } };
-  steps?: { name?: string; run?: string; 'working-directory'?: string }[];
+  steps?: { name?: string; run?: string; uses?: string; 'working-directory'?: string }[];
 }
 
 interface WorkflowShape {
@@ -174,8 +190,35 @@ async function runGuard(
  */
 const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
 
-describe('the guarded-step table covers every pseudo-locale step in the workflow', () => {
-  it('matches the workflow’s own set, both ways', async () => {
+/**
+ * The guard itself, as the body's first line: whatever a step is named, a body
+ * opening with the script-presence test is a guarded step, and one missing from
+ * `GUARDED_STEPS` is executed by nothing. The captured group is the script.
+ */
+const GUARD_OPENING =
+  /^if \[ "\$\(node -p "!!\(require\('\.\/package\.json'\)\.scripts \|\| \{\}\)\['([^']+)'\]"\)" != "true" \]; then$/;
+
+describe('the guarded-step table covers every guarded step in the workflow', () => {
+  it('registers every step whose body opens with the script-presence guard, both ways', async () => {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+    const guarded = Object.values(doc.jobs)
+      .flatMap((body) => body.steps ?? [])
+      .flatMap((step) => {
+        const script = GUARD_OPENING.exec((step.run ?? '').split('\n')[0] ?? '')?.[1];
+        return script === undefined ? [] : [`${step.name ?? ''} -> ${script}`];
+      });
+
+    // Denominator: the shape must match the registered guards, or a drifted
+    // regex would read as "no guarded steps" and the equality below as complete.
+    expect(guarded.length, 'no step body opens with the script-presence guard').toBeGreaterThan(0);
+    expect(
+      new Set(guarded),
+      'a step guarded on a script is not in `GUARDED_STEPS` — so nothing executes its guard — ' +
+        'or a registered one is gone from the workflow or guards another script',
+    ).toEqual(new Set(GUARDED_STEPS.map((entry) => `${entry.step} -> ${entry.script}`)));
+  });
+
+  it('registers every `Pseudo-locale …` step', async () => {
     const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
     const named = Object.values(doc.jobs)
       .flatMap((body) => body.steps ?? [])
@@ -193,7 +236,9 @@ describe('the guarded-step table covers every pseudo-locale step in the workflow
       new Set(named),
       'a `Pseudo-locale …` step exists in the workflow that `GUARDED_STEPS` does not register — ' +
         'so nothing executes its guard — or a registered one is gone from the workflow',
-    ).toEqual(new Set(GUARDED_STEPS.map((entry) => entry.step)));
+    ).toEqual(
+      new Set(GUARDED_STEPS.map((entry) => entry.step).filter((step) => PSEUDO_STEP_NAME.test(step))),
+    );
   });
 
   it('hands over to a script whose name the frontend template declares', async () => {
@@ -243,7 +288,14 @@ describe.each(GUARDED_STEPS)(
         path.join(PACKAGE_ROOT, 'templates/components/frontend/package.json.eta'),
         'utf-8',
       );
-      expect(template).toContain(`"${script}":`);
+      if (NOT_YET_IN_TEMPLATE.has(script)) {
+        expect(
+          template,
+          `the frontend template now declares \`${script}\`: remove it from NOT_YET_IN_TEMPLATE so this tie is pinned`,
+        ).not.toContain(`"${script}":`);
+      } else {
+        expect(template).toContain(`"${script}":`);
+      }
     });
 
     it('NO-OPS with a named reason on a project scaffolded before this plan', async () => {
@@ -403,5 +455,26 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
         download,
       );
     }
+  });
+});
+
+/**
+ * `test:build` reads the pages the build writes, so its step must follow the
+ * build in the build's own job: before it, or in a job that never built, there
+ * is no `dist/` and the tests fail on a missing directory rather than on a page.
+ */
+describe('the built-output tests run on the build they test', () => {
+  it('follows the `Build Frontend` step in the same job', async () => {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+    const owners = Object.entries(doc.jobs).filter(([, body]) =>
+      (body.steps ?? []).some((step) => step.name === 'Built-output tests'),
+    );
+    expect(owners.map(([job]) => job)).toEqual(['build_frontend']);
+    const steps = owners[0]![1].steps ?? [];
+    const names = steps.map((step) => step.name);
+    const build = names.indexOf('Build Frontend');
+    expect(build, 'build_frontend has no `Build Frontend` step').toBeGreaterThanOrEqual(0);
+    expect(steps[build]!.uses ?? '').toMatch(/\/\.github\/actions\/build-frontend@/);
+    expect(names.indexOf('Built-output tests')).toBeGreaterThan(build);
   });
 });

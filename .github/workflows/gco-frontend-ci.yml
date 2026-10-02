@@ -143,6 +143,24 @@ jobs:
           node-version: ${{ inputs.node-version }}
           frontend-path: ${{ inputs.frontend-path }}
 
+      # The built-output tests (`test:build`, the noindex and hreflang tests among them) read the pages
+      # the build step above just wrote, so they sit here, in the build's own tree, as `quality:local`
+      # orders `pnpm build && pnpm test:build`. Guarded on the script's presence exactly as the
+      # pseudo-locale steps in `lint_checks` are, and for the same reason: this workflow reaches every
+      # consumer when the moving `v1` tag moves, and `pnpm run` on a script a project does not declare
+      # exits 1. The `if [` opening buckets the step `infra` in the acceptance suite's CI classifier, and
+      # `devkit-pseudo-ci-guards.unit.test.ts` executes this guard against both project shapes.
+      # Its own `working-directory`: this job has no run default, and at the repository root the guard
+      # would find no script and skip for every consumer.
+      - name: Built-output tests
+        working-directory: ${{ inputs.frontend-path }}
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {})['test:build']")" != "true" ]; then
+            echo "test:build — SKIPPED: this project declares no \`test:build\` script — typically one scaffolded before the built-output tests existed, or one that removed the script deliberately."
+            exit 0
+          fi
+          pnpm run test:build
+
   unit_tests:
     name: Unit Tests
     needs: setup
