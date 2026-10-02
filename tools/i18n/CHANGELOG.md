@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.2.0...i18n-tool-v2.2.1) (2026-10-02)
+
+
+### Bug Fixes
+
+* **i18n-tool:** load the data a mobile pseudo-locale's own tag formats by ([#691](https://github.com/galanov-and-co/gco-devkit/issues/691)) ([c78d994](https://github.com/galanov-and-co/gco-devkit/commit/c78d99493a418f8bc352ae29f83de28deed4db96))
+
 ## [2.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.1.0...i18n-tool-v2.2.0) (2026-10-01)
 
 
