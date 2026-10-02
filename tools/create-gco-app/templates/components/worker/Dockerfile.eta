@@ -40,6 +40,14 @@ COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
 
+# The product's languages and messages: `gco-i18n sync` reads them to build the Worker's catalogs and
+# format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are generated, never
+# committed. Sync runs here, on this stage's install (the component's own devDependency provides gco-i18n, since
+# the install is filtered to it), before the component's sources are copied over it.
+COPY .gco.spec.json ./
+COPY i18n/ ./i18n/
+RUN pnpm --dir <%= it.componentPath %> exec gco-i18n sync --root /app
+
 # --- Dev stage: run wrangler dev server ---
 FROM base AS dev
 
