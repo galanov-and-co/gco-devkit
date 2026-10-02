@@ -28,10 +28,11 @@ export function metaSiblingForAstroKey(astroKey: string): string {
  * Route keys of pages that need no `_<page>.meta.ts` sibling (a bare redirect, say). Add a page's
  * `routeKeyFromGlobKey` key to opt it out of the build-time invariant below.
  *
- * EMPTY, and deliberately so: the component root is answered by the locale router rather than an Astro page, so
- * every `.astro` page in `src/pages/` is a real page whose title and description are messages.
+ * Only `500`: it is the route a server error renders through, answering an empty 500 with no page to describe
+ * (`src/pages/500.astro`). The component root is answered by the locale router rather than an Astro page, so every
+ * other `.astro` page in `src/pages/` is a real page whose title and description are messages.
  */
-export const OG_EXEMPT_ROUTES: ReadonlySet<string> = new Set<string>([]);
+export const OG_EXEMPT_ROUTES: ReadonlySet<string> = new Set<string>(['500']);
 
 /**
  * Build-time invariant: every `.astro` page under `src/pages` has a co-located `_<page>.meta.ts` sibling naming

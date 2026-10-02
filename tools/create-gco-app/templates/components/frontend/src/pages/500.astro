@@ -1,0 +1,9 @@
+---
+/**
+ * The route Astro renders a server error through. Without it the error path `/500/` matches `[locale]/index.astro`
+ * as the locale `500`, and that page's not-served answer, an empty 404, replaces the 500. This page answers an empty
+ * 500 and reads no catalog, since a catalog that cannot be read is one cause of a server error. A static build writes
+ * no file for an empty response, so the page adds nothing to `dist/` or the sitemap.
+ */
+return new Response(null, { status: 500 });
+---
