@@ -62,6 +62,7 @@
     "uniwind": "catalog:"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "catalog:",
     "@eslint/js": "catalog:mobile",
     "@galanov-and-co/config-eslint": "catalog:",
     "@galanov-and-co/config-prettier": "catalog:",

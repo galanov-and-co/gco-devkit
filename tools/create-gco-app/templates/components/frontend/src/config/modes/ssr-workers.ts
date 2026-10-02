@@ -15,7 +15,7 @@ import type { ModeConfig } from './types.ts';
  */
 export const modeConfig: ModeConfig = {
   astro: {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- the adapter is untyped until `pnpm mode:ssr` installs it
     adapter: cloudflare({ imageService: 'compile' }),
     output: 'server',
   },

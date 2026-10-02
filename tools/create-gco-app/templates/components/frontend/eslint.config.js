@@ -1,3 +1,4 @@
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
   baseJsConfig,
@@ -51,6 +52,23 @@ export default defineConfig([
       // What `gco-i18n sync` builds: the format-data modules, regenerated on every sync.
       'src/i18n/intl',
     ],
+  },
+
+  // ============================================================================
+  // Disable directives
+  // ============================================================================
+  {
+    // A directive that silences nothing is an error in its own right, not a warning that
+    // `--max-warnings 0` happens to catch. Every disable says why after ` -- `, so an exception to
+    // `local/no-hardcoded-user-string` reaches review with its reason (portfolio/rules/i18n.md §2).
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    plugins: { '@eslint-community/eslint-comments': eslintComments },
+    rules: {
+      '@eslint-community/eslint-comments/require-description': [
+        'error',
+        { ignore: ['eslint-enable'] },
+      ],
+    },
   },
 
   // ============================================================================

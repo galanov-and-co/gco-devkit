@@ -89,7 +89,7 @@ export function I18nProvider({
       void restart();
     }
     // Startup only: a change made later prompts instead (see `apply`).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once at startup by design
   }, []);
 
   const apply = useCallback(
