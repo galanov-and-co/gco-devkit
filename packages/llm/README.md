@@ -169,9 +169,7 @@ change under this package without a semver-major.
 
 ## The category table
 
-The runtime RFC §16 table (its `retrieval` row repointed by owner decision,
-galanov-and-co/gco-wiki#350), except that codex `astra` is written `gpt-6-astra`, the id codex
-accepts (galanov-and-co/gco-devkit#658) — the constant `models(category)` reads. A category with
+The runtime RFC §16 table — the constant `models(category)` reads. A category with
 no row is refused: the table is total, never open-ended.
 
 | Category            | claude            | codex                    |

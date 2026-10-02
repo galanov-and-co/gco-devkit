@@ -18,10 +18,7 @@ interface Row {
 }
 
 /**
- * The runtime RFC §16 category table (its `retrieval` row repointed by owner
- * decision, galanov-and-co/gco-wiki#350, to gpt-5.6-luna · medium · 0 (codex)
- * and haiku · high · 1 (claude)), except that codex `astra` is written
- * `gpt-6-astra`, the id codex accepts (galanov-and-co/gco-devkit#658).
+ * The runtime RFC §16 category table.
  * `satisfies Record<Category, Row>` makes the table total at compile time: a
  * `Category` with no row here is a type error, not a runtime gap.
  */
