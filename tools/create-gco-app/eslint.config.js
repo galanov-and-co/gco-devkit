@@ -27,8 +27,8 @@ const sourceBase = withEslintTsConfig(createTsConfig(globals.node, import.meta.d
 
 export default defineConfig([
   {
-    // The live-count and hy-e2e fixtures' module, pages and routes are scaffold source, like `templates/`: they
-    // resolve the scaffold's aliases and dependencies and are built there.
+    // The live-count, hy-e2e and probe-island fixtures' module, pages and routes are scaffold source, like
+    // `templates/`: they resolve the scaffold's aliases and dependencies and are built there.
     ignores: [
       "node_modules",
       "dist",
@@ -40,6 +40,7 @@ export default defineConfig([
       "acceptance/fixtures/hy-e2e/frontend/**",
       "acceptance/fixtures/hy-e2e/worker/**",
       "acceptance/fixtures/ssr-format/frontend/**",
+      "acceptance/fixtures/probe-island/**",
     ],
   },
 

@@ -1064,6 +1064,10 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
   frontend: [
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    // The build's last step, `scripts/i18n/assert-build.ts`, on an emptied
+    // compiled catalog. The script and the catalogs it reads render the same for
+    // every frontend.
+    { key: 'build:assert:p3', check: 'build', laterInstances: false },
     // The Tailwind scan boundary (gco-devkit#217). Both rows read the CSS the
     // build EMITS, so they run the `build` check. `laterInstances: false` on
     // both: `src/styles/global.css` ships verbatim to every frontend and the
@@ -1106,15 +1110,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // The per-page budget KEY is the instance-derived page path — the one
     // page-weight row a later frontend keeps.
     { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
-    // The pseudo-locale string-coverage sweep on the DEFAULT project shape —
-    // one market plus the pseudo-locale, which is what the shared scaffolds are
-    // (globalSetup seeds no `i18n`). The sibling rows in
-    // `t3-i18n-frontend-runtime` all seed TWO markets, and that difference is
-    // load-bearing: at one user-facing locale no switcher is mounted, so the
-    // allowlist's endonym entry matches nothing and the sweep's dead-entry rule
-    // is what has to excuse it. That arm shipped red once.
-    { key: 'i18n:string-coverage:default:p2', check: 'i18n:string-coverage', laterInstances: false },
-    { key: 'i18n:string-coverage:default:p3', check: 'i18n:string-coverage', laterInstances: false },
+    // The built pages' own tests (`tests/build/*.build.test.ts`). They and the
+    // two sources the negatives break (`BaseLayout.astro`, `languages.astro`)
+    // ship verbatim to every frontend.
+    { key: 'test:build:p2', check: 'test:build', laterInstances: false },
+    { key: 'test:build:head:p3', check: 'test:build', laterInstances: false },
+    { key: 'test:build:languages:p3', check: 'test:build', laterInstances: false },
     { key: 'vrt:check:p2', check: 'vrt:check', laterInstances: false },
     { key: 'vrt:check:p3', check: 'vrt:check', laterInstances: false },
     { key: 'performance:lighthouse:p2', check: 'performance:lighthouse', laterInstances: false },

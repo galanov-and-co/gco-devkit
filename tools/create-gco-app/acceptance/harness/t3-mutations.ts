@@ -84,19 +84,12 @@ export async function projectDefaultLocale(projectDir: string): Promise<string> 
   return locale;
 }
 
-/** Resolve a file co-located under the generated default-locale page. */
-async function defaultLocalePageFile(
-  projectDir: string,
-  name: string,
-  file: string,
-): Promise<string> {
-  return path.join(
-    projectDir,
-    frontendDir(name),
-    'src/pages',
-    await projectDefaultLocale(projectDir),
-    file,
-  );
+/**
+ * Resolve a file of the frontend's `src/pages/[locale]/` route, which renders every page once per language; a
+ * mutation there reaches every language's build of the page.
+ */
+function localePageFile(projectDir: string, name: string, file: string): string {
+  return path.join(projectDir, frontendDir(name), 'src/pages/[locale]', file);
 }
 
 // ─── root checks ─────────────────────────────────────────────────────────────
@@ -723,7 +716,7 @@ export async function mutateFrontendLintAstro(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
       '---\n',
@@ -821,7 +814,7 @@ export async function mutateFrontendA11y(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
       '<main class="mx-auto max-w-4xl p-8">',
@@ -845,7 +838,7 @@ export async function mutateFrontendA11yTargetSize(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const page = localePageFile(projectDir, name, 'index.astro');
   const button = (n: number): string =>
     `<button type="button" class="btn" style="min-height:0;height:40px">Option ${n}</button>`;
   await patchFile(page, (content) =>
@@ -859,21 +852,85 @@ export async function mutateFrontendA11yTargetSize(
 }
 
 /**
- * FE `seo:check` ← break a `<title>` / meta tag. The SEO validator flags a
- * placeholder/too-short title. We replace the index page title with a
- * placeholder pattern the validator rejects (`untitled`).
+ * FE `seo:check` ← break a `<title>`. The SEO validator flags a title containing
+ * a placeholder pattern (`untitled`).
  *
- * The title now lives in the page's co-located `_index.meta.ts` module
- * (`.astro` pages no longer export frontmatter), so the placeholder must be
- * injected there for the built HTML `<title>` to change.
+ * The home page's `_index.meta.ts` has no `title` (it is titled with the site's
+ * name alone), so the mutation gives it one, through the `(t) => string` shape
+ * `PageMeta` takes; every language's home page then builds the placeholder.
  */
 export async function mutateFrontendSeo(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const meta = await defaultLocalePageFile(projectDir, name, '_index.meta.ts');
+  const meta = localePageFile(projectDir, name, '_index.meta.ts');
   await patchFile(meta, (content) =>
-    content.replace(/title: [^\n]*,/, "title: 'untitled',"),
+    content.replace(
+      'export const meta = {\n',
+      "export const meta = {\n  title: () => 'untitled',\n",
+    ),
+  );
+}
+
+/**
+ * FE `build` (its `assert-build.ts` step) ← an emptied compiled catalog. Writes
+ * `{}` over one non-default language's `public/_i18n/<tag>.json`, the file
+ * `gco-i18n sync` compiles, and returns that tag: the build assert must name it.
+ *
+ * The caller runs the chain's last step, `tsx scripts/i18n/assert-build.ts`,
+ * after a build, not `pnpm build` again: the build starts with `i18n:sync`,
+ * which recompiles every catalog and would repair the mutation before the
+ * assert read it.
+ */
+export async function mutateFrontendEmptyCatalog(
+  projectDir: string,
+  name: string,
+): Promise<string> {
+  const catalogs = path.join(projectDir, frontendDir(name), 'public/_i18n');
+  if (!(await isDirectory(catalogs))) missing(catalogs);
+  const defaultLocale = await projectDefaultLocale(projectDir);
+  const tag = (await readdir(catalogs))
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => file.slice(0, -'.json'.length))
+    .sort()
+    .find((candidate) => candidate !== defaultLocale);
+  if (tag === undefined) missing(path.join(catalogs, '<non-default tag>.json'));
+  await patchFile(path.join(catalogs, `${tag}.json`), () => '{}\n');
+  return tag;
+}
+
+/**
+ * FE `test:build` (`head.build.test.ts`) ← a head tag without `stripIsolates`.
+ * The page title goes into `<title>`, `og:title` and `twitter:title` as
+ * `meta.title(t)` itself, so the languages page, whose title interpolates the
+ * site's name, carries U+2068/U+2069 in its head.
+ */
+export async function mutateFrontendHeadIsolates(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const layout = path.join(projectDir, frontendDir(name), 'src/layouts/BaseLayout.astro');
+  await patchFile(layout, (content) =>
+    content.replace('stripIsolates(meta.title(t))', 'meta.title(t)'),
+  );
+}
+
+/**
+ * FE `test:build` (`languages-page.build.test.ts`) ← one entry's `lang`
+ * changed. The `/languages/` entry for `tag` is given another language's `lang`
+ * while its `data-locale`, `dir` and name stay its own.
+ */
+export async function mutateFrontendLanguageEntryLang(
+  projectDir: string,
+  name: string,
+  tag: string,
+): Promise<void> {
+  const page = localePageFile(projectDir, name, 'languages.astro');
+  await patchFile(page, (content) =>
+    content.replace(
+      'lang={entry.tag}',
+      `lang={entry.tag === '${tag}' ? 'x-t3-probe' : entry.tag}`,
+    ),
   );
 }
 
@@ -897,14 +954,16 @@ export async function mutateFrontendPerfBudget(
   name: string,
 ): Promise<void> {
   const bloat = buildBudgetBreachingMarkup();
-  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace('</main>', `  ${bloat}</main>`),
   );
 }
 
 /**
- * FE `performance:page-weight` ← bloat the `Counter` island's IMPORT GRAPH.
+ * FE `performance:page-weight` ← bloat the probe `Counter` island's IMPORT GRAPH.
+ * The caller installs the island first (`installProbeIsland`): the template
+ * ships none.
  *
  * The sibling `mutateFrontendPerfBudget` above breaches through the rendered
  * HTML document, which the checker has measured since long before this tool
@@ -954,7 +1013,7 @@ export async function mutateFrontendIslandPayload(
  * Page path the React-fallback proof's probe page builds to.
  *
  * NOT `/react-probe`. Astro is configured with `base: '/<componentName>'`, and
- * pages live below the generated default-locale directory, so the checker's
+ * the probe page is written below `src/pages/<defaultLocale>/`, so the checker's
  * `htmlFileToPagePath` yields
  * `/<componentName>/<defaultLocale>/react-probe`. A per-page budget entry keyed
  * `/react-probe` matches nothing and falls through to `/*` — decisions §4
@@ -991,6 +1050,10 @@ export const REACT_PROBE_ROUTE = 'react-probe';
  * The `_<page>.meta.ts` sibling is mandatory, not decorative: the OG endpoint's
  * build-time `assertEveryAstroPageHasMeta` invariant throws for any
  * `src/pages/*.astro` without one, and the build would fail before the gate ran.
+ *
+ * The page sits in the static `src/pages/<defaultLocale>/` directory beside the
+ * `[locale]` route, so it builds once, in the default language: one page, one
+ * budget key.
  */
 export async function mutateFrontendReactIsland(
   projectDir: string,
@@ -1017,22 +1080,22 @@ export async function mutateFrontendReactIsland(
     'utf-8',
   );
 
+  const localeRoute = localePageFile(projectDir, name, 'index.astro');
+  if (!(await isFile(localeRoute))) missing(localeRoute);
   const pagesDir = path.join(
     fe,
     'src/pages',
     await projectDefaultLocale(projectDir),
   );
-  if (!(await isFile(path.join(pagesDir, 'index.astro')))) {
-    missing(path.join(pagesDir, 'index.astro'));
-  }
+  await mkdir(pagesDir, { recursive: true });
   await writeFile(
     path.join(pagesDir, `_${REACT_PROBE_ROUTE}.meta.ts`),
     [
       "import type { PageMeta } from '@/utils/og-image-options.ts';",
       '',
       'export const meta = {',
-      "  title: 'react probe',",
-      "  description: 'T3 React-fallback island probe page (decisions §4).',",
+      "  title: () => 'react probe',",
+      "  description: () => 'T3 React-fallback island probe page (decisions §4).',",
       '} satisfies PageMeta;',
       '',
     ].join('\n'),
@@ -1042,12 +1105,16 @@ export async function mutateFrontendReactIsland(
     path.join(pagesDir, `${REACT_PROBE_ROUTE}.astro`),
     [
       '---',
-      "import BaseLayout from '../../layouts/BaseLayout.astro';",
+      "import BaseLayout from '@/layouts/BaseLayout.astro';",
+      "import { DEFAULT_LOCALE } from '@/i18n/locales.ts';",
+      "import { serverT } from '@/i18n/server-t.ts';",
       "import { ReactProbe } from '@/modules/react-probe/ReactProbe.tsx';",
       `import { meta } from './_${REACT_PROBE_ROUTE}.meta.ts';`,
+      '',
+      'const t = await serverT(DEFAULT_LOCALE);',
       '---',
       '',
-      '<BaseLayout title={meta.title} description={meta.description}>',
+      '<BaseLayout locale={DEFAULT_LOCALE} t={t} meta={meta}>',
       '  <main class="mx-auto max-w-4xl p-8">',
       '    <ReactProbe client:load label="Count" />',
       '  </main>',
@@ -1211,11 +1278,12 @@ export async function mutateCopyleftLockfileEntry(
 }
 
 // ─── frontend Svelte-island checks ───────────────────────────────────────────
+//
+// The template ships no island: these mutate the probe island the caller
+// installs into its copy first (`installProbeIsland`). `patchFile` throws when
+// the island is absent, so a caller that forgot the install fails loudly.
 
-/**
- * Path to the removable example island's `.svelte` source in a frontend.
- * (`src/modules/counter/components/Counter.svelte` — the Phase-3 example.)
- */
+/** Path to the probe island's `.svelte` source in a frontend. */
 function svelteIsland(projectDir: string, name: string): string {
   return path.join(
     projectDir,
@@ -1224,7 +1292,7 @@ function svelteIsland(projectDir: string, name: string): string {
   );
 }
 
-/** Path to the example island's co-located `@testing-library/svelte` unit test. */
+/** Path to the probe island's co-located `@testing-library/svelte` unit test. */
 function svelteIslandTest(projectDir: string, name: string): string {
   return path.join(
     projectDir,
@@ -1234,7 +1302,7 @@ function svelteIslandTest(projectDir: string, name: string): string {
 }
 
 /**
- * FE `lint:svelte` ← a `svelte-check` type error inside the example island.
+ * FE `lint:svelte` ← a `svelte-check` type error inside the probe island.
  * `lint:svelte` runs `svelte-check --tsconfig ./tsconfig.json`, which deep-
  * typechecks the island's `<script lang="ts">`. Annotating `count` as `number`
  * while initializing it from `$state('...')` (a `string`) is a TS2322 that
@@ -1268,7 +1336,7 @@ export async function mutateFrontendSvelteTest(
   name: string,
 ): Promise<void> {
   await patchFile(svelteIslandTest(projectDir, name), (content) =>
-    content.replace('`${defaultLabel()}: 0`', '`${defaultLabel()}: 999`'),
+    content.replace('`${label}: 0`', '`${label}: 999`'),
   );
 }
 
@@ -2098,7 +2166,7 @@ export async function mutateFrontendVrtStyle(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const page = await defaultLocalePageFile(projectDir, name, 'index.astro');
+  const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
       '<main class="mx-auto max-w-4xl p-8">',
