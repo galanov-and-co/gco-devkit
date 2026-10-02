@@ -57,6 +57,11 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 
 WORKDIR /app/<%= it.componentPath %>
 
+# `gco-i18n sync` writes every component's outputs, siblings included, and the `node` user below
+# owns only this component's tree. So it runs here, as root, as the Worker image's does. The
+# server starts without re-running it: a change under `i18n/` needs an image rebuild.
+RUN pnpm i18n:sync
+
 EXPOSE 4321
 
 # Give the node user ownership so Vite and Astro can write their caches
@@ -64,7 +69,7 @@ RUN chown -R node:node /app/<%= it.componentPath %>
 
 USER node
 
-CMD ["pnpm", "dev", "--host"]
+CMD ["pnpm", "exec", "dotenv", "--", "astro", "dev", "--host"]
 
 # --- Build stage: compile for production ---
 FROM base AS build
