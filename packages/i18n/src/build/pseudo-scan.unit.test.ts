@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -121,6 +121,8 @@ describe('scanContent: a path naming a file the same dry run ignored (PD-115)', 
     const pages = ['en-XA/about/index.html', 'main/en-XA/about/index.html'];
     expect(scan('go("/en-XA/about")', pages)).toEqual(['path-in-text /en-XA/']);
     expect(scan('go("/main/en-XA/about")', pages)).toEqual(['path-in-text /en-XA/']);
+    // A string closes on the quote that opened it.
+    expect(scan('"/_i18n/en-XA.json\'', CATALOGS)).toEqual(['path-in-text en-XA.json']);
     // One leading slash is the assets root; two are not.
     expect(scan('"//_i18n/en-XA.json"', CATALOGS)).toEqual(['path-in-text en-XA.json']);
     // A path in a longer string, or no string at all.
@@ -201,6 +203,11 @@ describe('uploadListFromWranglerLog', () => {
       files: ['_astro/a.js', '_i18n/en.json', 'robots.txt'],
       ignored: ['.assetsignore', '_headers', '_i18n/en-XA.json'],
     });
+  });
+
+  it('lists a symlink to a file among the files: its entry is read through the link', () => {
+    symlinkSync('robots.txt', path.join(assets, 'linked.txt'));
+    expect(uploadListFromWranglerLog(log(9, [...listing, '/linked.txt'])).files).toEqual(['_astro/a.js', '_i18n/en.json', 'linked.txt', 'robots.txt']);
   });
 
   it("lists the ignored files only: wrangler logs a pseudo page's folder as ignored too", () => {
