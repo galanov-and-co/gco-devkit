@@ -74,16 +74,16 @@ function messageTrailers(root: string, message: string): string[] {
 
 /**
  * A shallow checkout's edge reachable from `base` or from HEAD, if any. Git treats an edge commit as parentless, so
- * `base..HEAD` can no longer tell the branch's commits from the base's: an edge in the range can drop the branch's own
- * commits or hold the branch point (the base moved further than the history was deepened), and an edge in the base's
- * history (the base fetched at depth 1) lets the range run on into the base's own commits. Either way a base commit's
- * trailer could count, so any edge is refused, even one far below the branch point.
+ * `base..HEAD` can no longer tell the branch's commits from the base's. An edge in the range can cut off the branch's
+ * own commits, so their trailers are missed (a false red), or be the branch point itself (the base moved further than
+ * the history was deepened), whose trailer then counts. An edge in the base's history (the base fetched at depth 1)
+ * lets the range run on into the base's own commits, whose trailers count. Any edge is refused, even one far below
+ * the branch point.
  */
 function shallowEdge(root: string, base: string): string | undefined {
   const file = git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'shallow']).trim();
   if (!existsSync(file)) return undefined;
   const edge = new Set(readFileSync(file, 'utf8').split('\n').filter((sha) => sha !== ''));
-  if (edge.size === 0) return undefined;
   return git(root, ['rev-list', base, 'HEAD'])
     .split('\n')
     .find((sha) => edge.has(sha));

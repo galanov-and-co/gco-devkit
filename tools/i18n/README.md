@@ -174,9 +174,9 @@ branch. With the full history, `origin/$BASE..HEAD` holds the merge commit and t
 nothing the base already has. A partial deepen cannot promise that: git treats the commit where shallow history ends
 as parentless, so when the base has moved further than the deepen reached, the range runs on into the branch point,
 and that base commit's trailer would count. The same happens when the base alone is shallow (a complete clone, then
-the base fetched at depth 1). So unless the message being written carries a trailer, the check refuses (exit 2) any
-history in which a shallow checkout's edge is reachable from the base or from HEAD, and asks for
-`git fetch --unshallow`.
+the base fetched at depth 1). So when a language left a set and the message being written carries no trailer, the
+check refuses (exit 2) any history in which a shallow checkout's edge is reachable from the base or from HEAD, and asks
+for `git fetch --unshallow`. When no language left a set, no trailer is read and the check passes.
 
 ## `translate`
 
