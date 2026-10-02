@@ -46,7 +46,7 @@ describe('routing', () => {
     expect(first?.priority).toBe(second?.priority);
   });
 
-  it('every row reproduces the RFC §16 table, retrieval repointed (gco-wiki#350) and astra written gpt-6-astra (#658)', () => {
+  it('every row reproduces the RFC §16 table, retrieval repointed (gco-wiki#350)', () => {
     expect(TABLE).toMatchObject({
       orchestration: {
         claude: { model: 'fable', effort: 'high', priority: 0 },
