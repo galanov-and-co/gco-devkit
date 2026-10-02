@@ -78,7 +78,9 @@ the release that wrote the data it gets. A component that gets none of that pack
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`. A pseudo-locale's catalog
-(`en-XA`, `ar-XB`) takes no `"manual"` value: `translate` writes it from English.
+(`en-XA`, `ar-XB`) takes no `"manual"` value: `translate` writes it from English. Where restoring the file would bring
+a mark back (the lock records the value as `manual`, or does not record the catalog yet), the preflight asks for the
+key to be deleted instead, and `translate` writes it again.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
@@ -121,7 +123,8 @@ recorded), orphan (a key not in `en.json`, or a catalog no component ships), emp
 compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
 English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
-The pseudo-locales skip the script, identical and `keep` checks.
+The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
+alone.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n bench`; the budget is 3 s).
 

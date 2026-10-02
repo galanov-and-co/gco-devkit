@@ -78,6 +78,18 @@ describe('check', () => {
     ]);
   });
 
+  // decisions.md PD-111: translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
+  it('invalid: a pseudo-locale value is fixed by translate alone; a real language may also be corrected by hand', () => {
+    const root = translatedFixture('web-only');
+    for (const tag of ['en-XA', 'fr']) translateWrite(root, tag, 'home.greeting', 'Uryyb, {nom}!');
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json home.greeting: invalid: argument {nom} is not in English. | ${CORRECT}`,
+      `i18n/fr.json home.greeting: invalid: argument {name} of English is missing. | ${CORRECT}`,
+      `i18n/en-XA.json home.greeting: invalid: argument {nom} is not in English. | ${RETRANSLATE}`,
+      `i18n/en-XA.json home.greeting: invalid: argument {name} of English is missing. | ${RETRANSLATE}`,
+    ]);
+  });
+
   it('invalid: unbalanced tags', () => {
     const root = translatedFixture('web-only');
     translateWrite(root, 'fr', 'legal.terms', 'Yvfrm yrf <link>pbaqvgvbaf</b>.');

@@ -3,7 +3,16 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { pseudoLocalize } from '@galanov-and-co/i18n/build';
+import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
+
+import { readLock, writeLock } from '../src/lock/format.js';
+import { recordCatalog, valueHash } from '../src/lock/hash.js';
+import { LOCK_FILE } from '../src/product.js';
+import { fakeClient } from '../src/translate/client.js';
+import { translate } from '../src/translate/run.js';
+import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { CELLS, KEEP } from './translate/prompts.js';
 
 type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 
@@ -61,10 +70,12 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const original = read(root, file);
     const catalog = readJson<Catalog>(root, file);
     catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
+    catalog['seo.home.title'] = { message: 'Bedtime stories for every night', manual: true };
     writeJson(root, file, catalog);
     const problems = runPreflight(root);
+    // The lock records the catalog as translate wrote it, so restoring it removes the marks.
     expect(lines(problems)).toEqual([
-      `${file}: marks home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | restore the file (git checkout -- ${file}).`,
+      `${file}: marks home.title, seo.home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | restore the file (git checkout -- ${file}); if the committed file carries the mark, delete home.title, seo.home.title from ${file}, then run gco-i18n translate, which writes each from English.`,
     ]);
     expect(problems[0]?.language).toBe(tag);
     // The control: the same edit, marked the same way, in a real language passes.
@@ -86,7 +97,43 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const catalog = readJson<Catalog>(root, 'i18n/en-XA.json');
     catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
     writeJson(root, 'i18n/en-XA.json', catalog);
-    expect(lines(runPreflight(root)).map((line) => line.split(';')[0])).toEqual(['i18n/en-XA.json: marks home.title "manual": true']);
+    // No translate recorded the file, so the committed file may carry the mark: restoring cannot be the way out.
+    expect(lines(runPreflight(root))).toEqual([
+      'i18n/en-XA.json: marks home.title "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | delete home.title from i18n/en-XA.json, then run gco-i18n translate, which writes each from English.',
+    ]);
+  });
+
+  // A translate before PD-111 kept the mark and recorded the entry as manual: the committed file carries it.
+  it('leads a mark an earlier translate settled out by deleting the key, not by restoring', async () => {
+    const root = copyFixture('web-only');
+    runSync(root);
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+    const file = 'i18n/en-XA.json';
+    const lockFile = path.join(root, LOCK_FILE);
+    const catalog = readJson<Catalog>(root, file);
+    catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
+    const lock = readLock(lockFile);
+    const entries = lock.entries['en-XA'] ?? {};
+    entries['home.title'] = { source: entries['home.title']?.source ?? '', value: valueHash('Welcome to Nightale'), kind: 'manual' };
+    recordCatalog(lock, 'en-XA', catalog as TranslationCatalog);
+    writeLock(lockFile, lock);
+    writeJson(root, file, catalog);
+    const deleteIt = 'delete home.title from i18n/en-XA.json, then run gco-i18n translate, which writes each from English.';
+    expect(lines(runPreflight(root))).toEqual([
+      `${file}: marks home.title "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | ${deleteIt}`,
+    ]);
+    // The mark removed by hand: the value still differs from what the lock records for translate's file.
+    catalog['home.title'] = 'Welcome to Nightale';
+    writeJson(root, file, catalog);
+    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; translate owns this file. | ${deleteIt}`]);
+    // The advice taken: the preflight passes, and translate writes the key from English.
+    delete catalog['home.title'];
+    writeJson(root, file, catalog);
+    expect(runPreflight(root)).toEqual([]);
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+    expect(readJson<Catalog>(root, file)['home.title']).toBe(pseudoLocalize('Welcome to Nightale', 'en-XA', { keep: KEEP }));
+    expect(readLock(lockFile).entries['en-XA']?.['home.title']?.kind).toBe('pseudo');
+    expect(runPreflight(root)).toEqual([]);
   });
 
   it('refuses an unmarked edit to a pseudo-locale without advising "manual"', () => {

@@ -60,11 +60,13 @@ function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready
   const add = (key: string, problem: string, fix: string, cls: CheckClass = 'invalid'): void =>
     void problems.push({ file, key, language: tag, problem, fix, class: cls });
   const pseudo = isPseudo(tag);
+  // translate writes a pseudo-locale's catalog from English, so none of its values is corrected by hand (PD-111).
+  const fix = pseudo ? RETRANSLATE : `correct it, marking it "manual": true, or ${RETRANSLATE}`;
   const compiled = compileTranslation(catalog, { locale: tag, source: ready.source });
   for (const { key, problem } of compiled.problems) {
     if (problem === 'has no translation') add(key, 'missing.', RETRANSLATE, 'missing');
     else if (problem === 'is not in English') add(key, 'is not in i18n/en.json.', `delete it from ${file}.`, 'orphan');
-    else add(key, `invalid: ${problem}.`, `correct it, marking it "manual": true, or ${RETRANSLATE}`);
+    else add(key, `invalid: ${problem}.`, fix);
   }
   const entries = ready.lock.entries[tag] ?? {};
   for (const key of Object.keys(catalog)) {
@@ -85,7 +87,6 @@ function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready
       }
     } else if (!manual) add(key, 'stale: not recorded in translate.lock.', RETRANSLATE, 'stale');
     const kind = manual ? 'manual' : entry?.kind;
-    const fix = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
     const text = typeof compiled.catalog[key] === 'undefined' ? undefined : textOf(compiled.catalog[key]);
     if (english['translate'] === false) {
       if (message !== english.message) add(key, 'invalid: translate is false, so it must equal the English.', 'copy the English message.');
