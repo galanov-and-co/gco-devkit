@@ -23,8 +23,9 @@ gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
 ```
 
 Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
-`--json`). Exit 2: a usage error, a lock `lock import` cannot find, or a [build gate](#build-gates) that could not
-check anything. `translate`'s codes are under [`translate`](#translate).
+`--json`). Exit 2: a usage error, a lock `lock import` cannot find, a [build gate](#build-gates) that could not
+check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
+([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate).
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 
@@ -172,7 +173,10 @@ The base is the pull request's own, `github.base_ref`, so a PR into a branch oth
 branch. With the full history, `origin/$BASE..HEAD` holds the merge commit and the pull request's own commits, and
 nothing the base already has. A partial deepen cannot promise that: git treats the commit where shallow history ends
 as parentless, so when the base has moved further than the deepen reached, the range runs on into the branch point,
-and that base commit's trailer would count. The check refuses a range that reaches a shallow checkout's edge.
+and that base commit's trailer would count. The same happens when the base alone is shallow (a complete clone, then
+the base fetched at depth 1). So unless the message being written carries a trailer, the check refuses (exit 2) any
+history in which a shallow checkout's edge is reachable from the base or from HEAD, and asks for
+`git fetch --unshallow`.
 
 ## `translate`
 
