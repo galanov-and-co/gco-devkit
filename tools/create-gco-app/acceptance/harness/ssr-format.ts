@@ -8,7 +8,7 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { SSR_FORMAT_PATTERN_TYPES } from '../fixtures/ssr-format/frontend/pattern-types.js';
-import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
+import { PACKAGE_ROOT } from './devkit-root.js';
 import { runCommand } from './exec.js';
 
 export const SSR_FORMAT_FIXTURE = path.join(PACKAGE_ROOT, 'acceptance', 'fixtures', 'ssr-format');
@@ -23,7 +23,8 @@ type Entries = Record<string, unknown>;
 /**
  * Copies the fixture in: the island and its declared type under `src/modules/ssr-format/`, the page and its meta
  * under `src/pages/[locale]/`, and the fixture's three keys merged into the product's `en` and `hy` catalogs (the
- * `hy` values are `manual`, so translation leaves them as written). Run `fillCatalogs` and `writeSsrFormatData` after.
+ * `hy` values are `manual`, so translation leaves them as written). Run `pseudoFill` (`pseudo-fill.ts`) and
+ * `writeSsrFormatData` after.
  */
 export async function installSsrFormat(projectRoot: string, frontendRoot: string): Promise<void> {
   const module = path.join(frontendRoot, SSR_FORMAT_MODULE);
@@ -40,32 +41,6 @@ export async function installSsrFormat(projectRoot: string, frontendRoot: string
     const catalog = JSON.parse(await readFile(catalogPath, 'utf-8')) as Entries;
     await writeFile(catalogPath, `${JSON.stringify({ ...catalog, ...entries }, null, 2)}\n`, 'utf-8');
   }
-}
-
-/**
- * Fills every language's missing keys with this checkout's `gco-i18n` translate run on its fake client, which
- * calls no model: a static build renders every shipped language, and `t` throws on a missing key. Returns the run's
- * summary; throws on a problem.
- */
-export async function fillCatalogs(projectRoot: string, scratchDir: string): Promise<string> {
-  const source = path.join(DEVKIT_ROOT, 'tools', 'i18n', 'src', 'translate');
-  const script = path.join(scratchDir, 'ssr-format-fill.mts');
-  await writeFile(
-    script,
-    [
-      `import { translate } from ${JSON.stringify(path.join(source, 'run.ts'))};`,
-      `import { fakeClient } from ${JSON.stringify(path.join(source, 'client.ts'))};`,
-      "const cell = { row: 'default', provider: 'claude', model: 'fake', effort: 'high' } as const;",
-      `const result = await translate(${JSON.stringify(projectRoot)}, { client: fakeClient(), cells: { translator: cell, reviewer: cell } });`,
-      'if (result.problems.length > 0) throw new Error(JSON.stringify(result.problems));',
-      'console.log(JSON.stringify({ calls: result.calls, written: result.written.length }));',
-    ].join('\n'),
-    'utf-8',
-  );
-  const tsx = path.join(PACKAGE_ROOT, 'node_modules', '.bin', 'tsx');
-  const result = await runCommand(tsx, [script], { cwd: projectRoot, timeout: 5 * 60_000 });
-  if (result.exitCode !== 0) throw new Error(`the fake translate run failed:\n${result.output.slice(-3000)}`);
-  return result.stdout.trim();
 }
 
 /**

@@ -33,12 +33,12 @@ import {
 } from '../harness/index.js';
 import {
   assertSameElements,
-  fillCatalogs,
   installSsrFormat,
   ssrFormatElements,
   writeSsrFormatData,
   type SsrFormatElement,
 } from '../harness/ssr-format.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 
 // It builds and serves in workerd; it needs no container or browser, so it asks for the two tools it runs.
 const gate = requireCapabilities('node', 'pnpm');
@@ -131,7 +131,7 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
     frontend = path.join(scaffold.projectDir, frontendDir(FRONTEND));
     await installSsrFormat(scaffold.projectDir, frontend);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
-    console.log(`ssr-format catalogs: ${await fillCatalogs(scaffold.projectDir, scaffold.scenarioDir)}`);
+    console.log(`ssr-format catalogs: ${JSON.stringify(await pseudoFill(scaffold.projectDir, scaffold.scenarioDir))}`);
     console.log(`ssr-format data: ${(await writeSsrFormatData(frontend)).join(' ')}`);
     await build('static build');
     const html = await readFile(path.join(frontend, 'dist', 'hy', 'ssr-format', 'index.html'), 'utf-8');
