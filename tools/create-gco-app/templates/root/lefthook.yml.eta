@@ -3,9 +3,9 @@
 glob_matcher: gobwas
 
 # Static skeleton. It carries exactly the UNCONDITIONAL hooks — the ones every project has
-# from birth, whatever components it does or does not gain: `prevent-commit-to-main` and
-# `secret-scan` (pre-commit), `prevent-push-to-main` and `gco-doctor` (pre-push), and
-# `commitlint` (commit-msg).
+# from birth, whatever components it does or does not gain: `prevent-commit-to-main`,
+# `secret-scan` and `i18n-check` (pre-commit), `prevent-push-to-main` and `gco-doctor`
+# (pre-push), and `commitlint` and `i18n-scope` (commit-msg).
 #
 # Everything CONDITIONAL is the single responsibility of `updateLefthook`
 # (src/scaffold/project-files/lefthook.ts), which appends it as components are scaffolded —
@@ -78,6 +78,12 @@ pre-commit:
     secret-scan:
       run: pnpm scan:secrets:staged
 
+    # The product's language gates (`gco-i18n check`): the spec, the catalogs, the lock and the
+    # repository budget, every class but scope shrink, which needs the commit message and runs
+    # at commit-msg as `i18n-scope`. Unconditional: every project has a root `i18n/`.
+    i18n-check:
+      run: pnpm exec gco-i18n check
+
 pre-push:
   parallel: true
   commands:
@@ -116,3 +122,10 @@ commit-msg:
     # non-conventional merge message: `$1` exits 0, `{1}` exits 1.
     commitlint:
       run: npx commitlint --edit {1}
+
+    # Scope shrink: a language removed from a component's shipped or indexed set against
+    # `origin/main` (fetched when missing) fails unless the message being written, or a commit
+    # already on the branch, carries an `i18n-scope: <reason>` trailer. `{1}` is the message
+    # file, for the reason given above.
+    i18n-scope:
+      run: pnpm exec gco-i18n check --class scope-shrink --base origin/main --message-file {1}
