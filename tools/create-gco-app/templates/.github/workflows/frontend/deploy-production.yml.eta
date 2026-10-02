@@ -29,4 +29,6 @@ jobs:
       # Several frontends share the host and none serves its `/`, so the verify checks this one's path.
       verify-url: https://<%= it.domain %>/<%= it.componentName %>/
 <% } -%>
+      # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
+      enable-pseudo-scan: true
     secrets: inherit

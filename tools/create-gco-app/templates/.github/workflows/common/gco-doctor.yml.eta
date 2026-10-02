@@ -18,6 +18,10 @@ permissions:
 jobs:
   checks:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1
+    with:
+      # `gco-i18n check` before the doctor: `--base` the pull request base on a pull request,
+      # every class but scope shrink on a push to main.
+      enable-i18n-check: true
     # Explicit one-line mapping, one per secret gco-doctor.yml declares. Jobs in that
     # reusable route to the self-hosted fleet (vars.GCO_RUNNER), and `secrets: inherit`
     # delivers UNDECLARED organization secrets to a self-hosted host — the caller's
