@@ -102,6 +102,19 @@ describe('sync surfaces', () => {
     expect(listFiles(root, 'mobile/app/src/utils/i18n/catalogs')).toHaveLength(TIER0.length + 2);
   });
 
+  it('loads each pseudo-locale on mobile with the data its own tag formats by: ar-XB Arabic, en-XA English', () => {
+    const root = copyFixture('narrowed-mobile');
+    runSync(root);
+    const intl = read(root, 'mobile/app/src/utils/i18n/intl-data.ts');
+    const loader = (tag: string): string => intl.slice(intl.indexOf(`case '${tag}':`)).split('return;')[0] ?? '';
+    for (const [tag, data] of [['ar-XB', 'ar'], ['en-XA', 'en']] as const) {
+      expect(loader(tag).match(/require\(/g)).toHaveLength(5);
+      for (const pkg of ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat']) {
+        expect(loader(tag)).toContain(`require('@formatjs/${pkg}/locale-data/${data}.js');`);
+      }
+    }
+  });
+
   it('writes the OS strings from native.* keys, and points Expo at them', () => {
     const root = translatedFixture('web-mobile-worker');
     const ru = readJson<Record<string, string>>(root, 'i18n/ru.json');
