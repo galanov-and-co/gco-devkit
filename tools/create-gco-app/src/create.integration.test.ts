@@ -682,9 +682,11 @@ describe('createProject — frontend ported parity files', () => {
       const name = /^pnpm (?:run )?(\S+)$/.exec(step)?.[1];
       if (name !== undefined && !stepOf.has(name)) stepOf.set(name, step);
     }
+    // Every script is examined, not just the chain's: the chain now holds one module-run step, so its own
+    // scripts can no longer show the rule discriminating.
     const scan = await distConsumingScripts(
       pkg.scripts,
-      [...stepOf.keys()],
+      Object.keys(pkg.scripts),
       async (modulePath) => {
         const absolute = path.join(feRoot, modulePath);
         return (await fileExists(absolute)) ? readText(absolute) : undefined;
@@ -703,23 +705,31 @@ describe('createProject — frontend ported parity files', () => {
       scan.examined.length,
       `every examined script was called a dist reader: ${scan.examined.join(', ')}`,
     ).toBeGreaterThan(scan.consumers.length);
-    // A FLOOR, not the membership: these three read `dist/` today, so a rule
+    // A FLOOR, not the membership: this one reads `dist/` today, so a rule
     // that silently stopped matching must fail here rather than pass over an
-    // empty set. A fourth dist reader needs no edit to this line — that is what
+    // empty set. A second dist reader needs no edit to this line — that is what
     // separates a floor from the hand-kept list this replaced.
-    for (const known of ['performance:page-weight', 'i18n:leak-sweep', 'i18n:string-coverage']) {
+    for (const known of ['performance:page-weight']) {
       expect(
         scan.consumers,
         `the derivation stopped recognising \`${known}\` as a dist reader`,
       ).toContain(known);
     }
 
-    for (const distConsumer of scan.consumers) {
+    const chained = scan.consumers.filter((name) => stepOf.has(name));
+    expect(chained, 'quality:local runs no dist reader the rule can see').toContain('performance:page-weight');
+    for (const distConsumer of chained) {
       expect(
         steps.indexOf(stepOf.get(distConsumer)!),
         `${distConsumer} reads dist/ and must run after the build`,
       ).toBeGreaterThan(build);
     }
+    // Two dist readers the rule cannot see, because no script names their module: the build's own asserts run
+    // inside `build`, after `astro build`, and `test:build` runs a vitest config whose tests read the output.
+    expect(pkg.scripts['build']).toMatch(/astro build && tsx scripts\/i18n\/assert-build\.ts$/);
+    expect(steps.indexOf('pnpm test:build'), 'test:build reads dist/ and must run after the build').toBeGreaterThan(
+      build,
+    );
   });
 
   it('ports SEO, OG, test setup, and config files into the frontend component', async () => {
@@ -751,21 +761,16 @@ describe('createProject — frontend ported parity files', () => {
       'src/og/endpoints/ssr-workers.ts',
       'src/og/endpoints/static.ts',
       'src/og/shared/og-config.ts',
-      'src/og/shared/og-fonts.ts',
       'src/og/shared/og-template.ts',
-      'src/og/shared/resolve-page-key.ts',
       'src/og/shared/resolve-site-origin.ts',
       'src/og/shared/assert-page-meta.ts',
-      // Under `prefixDefaultLocale: true` the authored page and its co-located
-      // OG metadata live in the default locale's directory, not at the pages
-      // root. `createProject` here declares no `i18n`, so the default is `en`.
-      'src/pages/en/_index.meta.ts',
-      'src/pages/en/index.astro',
+      // Every page renders under `[locale]`, its OG metadata beside it. The OG
+      // image is text-free, so it ships no fonts.
+      'src/pages/[locale]/_index.meta.ts',
+      'src/pages/[locale]/index.astro',
       'src/pages/og/[...route].png.ts',
       'src/config/templates/wrangler.template.toml',
       'src/assets/brand/logo.svg',
-      'src/assets/fonts/roboto-400.ttf',
-      'src/assets/fonts/roboto-700.ttf',
     ];
     for (const f of ogFiles) {
       expect(await fileExists(path.join(feRoot, f)), `missing: ${f}`).toBe(true);
@@ -1159,7 +1164,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { worker: ['api'], go: ['api'] },
+      components: { worker: ['api'], go: ['server'] },
       databases: {},
       install: false,
       git: false,
@@ -1212,24 +1217,23 @@ describe('createProject — duplicate component prevention', () => {
     ).rejects.toThrow(/Duplicate component name/);
   });
 
-  it('allows same name across different types', async () => {
+  it('refuses the same name across different types before writing anything', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    await createProject({
-      projectName: 'cross-type-test',
-      org: 'test-org',
-      domain: 'test.dev',
-      targetDir,
-      components: { frontend: ['main'], worker: ['main'] },
-      databases: {},
-      install: false,
-      git: false,
-    });
-
-    const workflowsDir = path.join(targetDir, '.github', 'workflows');
-    expect(await fileExists(path.join(workflowsDir, 'frontend-main-ci.yml'))).toBe(true);
-    expect(await fileExists(path.join(workflowsDir, 'worker-main-ci.yml'))).toBe(true);
+    await expect(
+      createProject({
+        projectName: 'cross-type-test',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { frontend: ['main'], worker: ['main'] },
+        databases: {},
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow('Duplicate component name "main" for types "frontend" and "worker".');
+    expect(await fileExists(targetDir)).toBe(false);
   });
 });
 

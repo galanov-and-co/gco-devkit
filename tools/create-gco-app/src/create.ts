@@ -460,17 +460,22 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   const i18n: I18nBlock = options.i18n ?? DEFAULT_I18N;
   requireMaxTierShape(i18n, 'the i18n option');
 
-  // Validate: check for duplicate names within each component type
+  // Validate: a component name is unique across types. The language spec keys components by name (`gco-i18n sync`
+  // refuses a duplicate), and `add --binding` looks a component up by name alone.
+  const seenAt = new Map<string, ComponentType>();
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
     if (!names) continue;
-    const seen = new Set<string>();
     for (const name of names) {
-      if (seen.has(name)) {
+      const first = seenAt.get(name);
+      if (first !== undefined) {
         throw new Error(
-          `Duplicate component name "${name}" for type "${type}". Each component name must be unique within its type.`,
+          first === type
+            ? `Duplicate component name "${name}" for type "${type}". Each component name must be unique.`
+            : `Duplicate component name "${name}" for types "${first}" and "${type}". Each component name must be ` +
+                'unique across types.',
         );
       }
-      seen.add(name);
+      seenAt.set(name, type);
     }
   }
 

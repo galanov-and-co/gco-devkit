@@ -326,7 +326,8 @@ function defaultNameFor(type: string): string {
     case 'worker':
       return 'api';
     case 'go':
-      return 'api';
+      // Not the worker's `api`: a component name is unique across types.
+      return 'server';
     case 'mobile':
       return 'app';
     case 'd1':

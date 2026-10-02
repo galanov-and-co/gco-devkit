@@ -373,13 +373,13 @@ export async function addComponent(
     requireMaxTierShape(manifest.spec.i18n, path.join(projectRoot, '.gco.spec.json'));
   }
 
-  // 3. Validate — no duplicate type+name
-  const duplicate = manifest.spec.components.find(
-    (c) => c.type === type && c.name === name,
-  );
+  // 3. Validate — no duplicate name, whatever the type: the language spec keys components by name (`gco-i18n sync`
+  // refuses a duplicate), and `addBinding` looks a component up by name alone.
+  const duplicate = manifest.spec.components.find((c) => c.name === name);
   if (duplicate) {
     throw new Error(
-      `Component "${type}/${name}" already exists in the manifest (path: ${duplicate.path})`,
+      `Component "${type}/${name}" already exists in the manifest (path: ${duplicate.path})` +
+        (duplicate.type === type ? '' : `: a component name is unique across types; pick another name`),
     );
   }
 

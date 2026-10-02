@@ -4,7 +4,7 @@
  * Each test sets up a minimal fixture project in a temp directory, calls
  * addComponent() directly, and asserts the expected files and config changes.
  */
-import { mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -38,7 +38,11 @@ const FIXTURE_SPEC = {
   domain: 'test.example.com',
   components: [],
   databases: [],
+  i18n: { defaultLocale: 'en', maxTier: 1 },
 };
+
+/** The `i18n/` a created project starts with, which `add` runs `gco-i18n sync` against. */
+const ROOT_I18N = path.join(import.meta.dirname, '../templates/root/i18n');
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -75,6 +79,7 @@ beforeEach(async () => {
     JSON.stringify(FIXTURE_SPEC, null, 2),
     'utf-8',
   );
+  await cp(ROOT_I18N, path.join(tmpDir, 'i18n'), { recursive: true });
 });
 
 afterEach(async () => {
@@ -1388,11 +1393,13 @@ describe('duplicate detection', () => {
     expect(components).toHaveLength(2);
   });
 
-  it('allows same name for different types', async () => {
+  it('refuses a name another type already holds, before writing anything', async () => {
     await addComponent('frontend', 'api', { projectRoot: tmpDir });
-    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
-    expect(result.component.type).toBe('worker');
+    await expect(addComponent('worker', 'api', { projectRoot: tmpDir })).rejects.toThrow(
+      /already exists in the manifest \(path: frontend\/api\): a component name is unique across types/,
+    );
+    expect(await fileExists(path.join(tmpDir, 'edge/workers/api'))).toBe(false);
   });
 });
 
