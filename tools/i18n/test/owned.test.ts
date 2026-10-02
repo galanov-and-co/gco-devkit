@@ -16,6 +16,15 @@ import { CELLS, KEEP } from './translate/prompts.js';
 
 type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 
+const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
+  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
+
+function del(root: string, file: string, keys: string[]): void {
+  const catalog = readJson<Catalog>(root, file);
+  for (const key of keys) delete catalog[key];
+  writeJson(root, file, catalog);
+}
+
 describe('Owned files: the hand-edit refusal and the manual exception', () => {
   it('refuses a hand-edited sync surface, naming the file and the fix; restored, no refusal', () => {
     const root = translatedFixture('web-mobile-worker');
@@ -63,7 +72,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(runCheck(root)).toEqual([]);
   });
 
-  // decisions.md PD-111 gap 2: translate writes a pseudo-locale from English, so no value in it is manual.
+  // decisions.md PD-111 gap 2: translate writes a pseudo-locale from English, so no value in it is manual. Every fix
+  // is to delete the keys: the Owned row reads a deleted key as what translate recorded, and translate writes it again.
   it.each(['en-XA', 'ar-XB'])('refuses a value marked "manual": true in the pseudo-locale %s, naming the catalog', (tag) => {
     const root = translatedFixture('web-only');
     const file = `i18n/${tag}.json`;
@@ -73,9 +83,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['seo.home.title'] = { message: 'Bedtime stories for every night', manual: true };
     writeJson(root, file, catalog);
     const problems = runPreflight(root);
-    // The lock records the catalog as translate wrote it, so restoring it removes the marks.
     expect(lines(problems)).toEqual([
-      `${file}: marks home.title, seo.home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | restore the file (git checkout -- ${file}); if the committed file carries the mark, delete home.title, seo.home.title from ${file}, then run gco-i18n translate, which writes each from English.`,
+      `${file}: marks home.title, seo.home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | delete home.title, seo.home.title from ${file}, then run gco-i18n translate, which writes each from English.`,
     ]);
     expect(problems[0]?.language).toBe(tag);
     // The control: the same edit, marked the same way, in a real language passes.
@@ -84,6 +93,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     writeJson(root, 'i18n/fr.json', fr);
     expect(lines(runPreflight(root))).toEqual(lines(problems));
     write(root, file, original);
+    expect(runPreflight(root)).toEqual([]);
+    // The advice taken: deleted, the keys are no edit.
+    del(root, file, ['home.title', 'seo.home.title']);
     expect(runPreflight(root)).toEqual([]);
   });
 
@@ -97,53 +109,120 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const catalog = readJson<Catalog>(root, 'i18n/en-XA.json');
     catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
     writeJson(root, 'i18n/en-XA.json', catalog);
-    // No translate recorded the file, so the committed file may carry the mark: restoring cannot be the way out.
     expect(lines(runPreflight(root))).toEqual([
-      'i18n/en-XA.json: marks home.title "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | delete home.title from i18n/en-XA.json, then run gco-i18n translate, which writes each from English.',
+      `i18n/en-XA.json: marks home.title "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | ${deleteAdvice(['home.title'])}`,
     ]);
   });
 
-  // A translate before PD-111 kept the mark and recorded the entry as manual: the committed file carries it.
-  it('leads a mark an earlier translate settled out by deleting the key, not by restoring', async () => {
-    const root = copyFixture('web-only');
-    runSync(root);
-    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
-    const file = 'i18n/en-XA.json';
-    const lockFile = path.join(root, LOCK_FILE);
-    const catalog = readJson<Catalog>(root, file);
-    catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };
-    const lock = readLock(lockFile);
-    const entries = lock.entries['en-XA'] ?? {};
-    entries['home.title'] = { source: entries['home.title']?.source ?? '', value: valueHash('Welcome to Nightale'), kind: 'manual' };
-    recordCatalog(lock, 'en-XA', catalog as TranslationCatalog);
-    writeLock(lockFile, lock);
-    writeJson(root, file, catalog);
-    const deleteIt = 'delete home.title from i18n/en-XA.json, then run gco-i18n translate, which writes each from English.';
-    expect(lines(runPreflight(root))).toEqual([
-      `${file}: marks home.title "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | ${deleteIt}`,
-    ]);
-    // The mark removed by hand: the value still differs from what the lock records for translate's file.
-    catalog['home.title'] = 'Welcome to Nightale';
-    writeJson(root, file, catalog);
-    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; translate owns this file. | ${deleteIt}`]);
-    // The advice taken: the preflight passes, and translate writes the key from English.
-    delete catalog['home.title'];
-    writeJson(root, file, catalog);
-    expect(runPreflight(root)).toEqual([]);
-    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
-    expect(readJson<Catalog>(root, file)['home.title']).toBe(pseudoLocalize('Welcome to Nightale', 'en-XA', { keep: KEEP }));
-    expect(readLock(lockFile).entries['en-XA']?.['home.title']?.kind).toBe('pseudo');
-    expect(runPreflight(root)).toEqual([]);
-  });
-
-  it('refuses an unmarked edit to a pseudo-locale without advising "manual"', () => {
+  it('refuses an unmarked edit to a pseudo-locale without advising "manual"; deleted, the key is no edit', () => {
     const root = translatedFixture('web-only');
     const catalog = readJson<Catalog>(root, 'i18n/en-XA.json');
     catalog['home.title'] = 'Welcome to Nightale';
     writeJson(root, 'i18n/en-XA.json', catalog);
     expect(lines(runPreflight(root))).toEqual([
-      'i18n/en-XA.json: edited by hand (home.title); translate owns this file. | restore the file (git checkout -- i18n/en-XA.json); a pseudo-locale takes no "manual" value.',
+      `i18n/en-XA.json: edited by hand (home.title); translate owns this file. | ${deleteAdvice(['home.title'])}`,
     ]);
+    del(root, 'i18n/en-XA.json', ['home.title']);
+    expect(runPreflight(root)).toEqual([]);
+  });
+
+  it('still counts a deleted key as an edit in a real language', () => {
+    const root = translatedFixture('web-only');
+    del(root, 'i18n/fr.json', ['home.title']);
+    expect(lines(runPreflight(root))).toEqual([
+      'i18n/fr.json: edited by hand; translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
+    ]);
+  });
+
+  describe('a pseudo-locale mark already committed: one delete, then translate, clears it', () => {
+    const file = 'i18n/en-XA.json';
+    const refusal = (keys: string[]) =>
+      `${file}: marks ${keys.join(', ')} "manual": true; en-XA is a pseudo-locale, which translate writes from English, so none of its values is manual. | ${deleteAdvice(keys)}`;
+
+    async function translated(): Promise<string> {
+      const root = copyFixture('web-only');
+      runSync(root);
+      await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+      expect(runPreflight(root)).toEqual([]);
+      return root;
+    }
+
+    function mark(root: string, key: string, message: string): void {
+      const catalog = readJson<Catalog>(root, file);
+      catalog[key] = { message, manual: true };
+      writeJson(root, file, catalog);
+    }
+
+    /** What a translate before PD-111 did with the mark: recorded the entry as manual and the file's hash. */
+    function settle(root: string, key: string, message: string): void {
+      const lockFile = path.join(root, LOCK_FILE);
+      const lock = readLock(lockFile);
+      const entries = lock.entries['en-XA'] ?? {};
+      entries[key] = { source: entries[key]?.source ?? '', value: valueHash(message), kind: 'manual' };
+      recordCatalog(lock, 'en-XA', readJson<TranslationCatalog>(root, file));
+      writeLock(lockFile, lock);
+    }
+
+    async function translatesBack(root: string, keys: string[]): Promise<void> {
+      expect(runPreflight(root)).toEqual([]);
+      await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      const entries = readLock(path.join(root, LOCK_FILE)).entries['en-XA'] ?? {};
+      for (const key of keys) {
+        expect(readJson<Catalog>(root, file)[key]).toBe(pseudoLocalize(en[key]?.message ?? '', 'en-XA', { keep: KEEP }));
+        expect(entries[key]?.kind).toBe('pseudo');
+      }
+      expect(runPreflight(root)).toEqual([]);
+    }
+
+    it('a mark committed without a translate: the lock still records the key as pseudo', async () => {
+      const root = await translated();
+      mark(root, 'home.title', 'Hand');
+      expect(lines(runPreflight(root))).toEqual([refusal(['home.title'])]);
+      del(root, file, ['home.title']);
+      await translatesBack(root, ['home.title']);
+    });
+
+    // A translate before PD-111 kept the mark and recorded the entry as manual.
+    it('a mark an earlier translate settled, also when the mark is then removed by hand', async () => {
+      const root = await translated();
+      mark(root, 'home.title', 'Hand');
+      settle(root, 'home.title', 'Hand');
+      expect(lines(runPreflight(root))).toEqual([refusal(['home.title'])]);
+      const catalog = readJson<Catalog>(root, file);
+      catalog['home.title'] = 'Hand';
+      writeJson(root, file, catalog);
+      expect(lines(runPreflight(root))).toEqual([
+        `${file}: edited by hand (home.title); translate owns this file. | ${deleteAdvice(['home.title'])}`,
+      ]);
+      del(root, file, ['home.title']);
+      await translatesBack(root, ['home.title']);
+    });
+
+    it('a settled mark beside a fresh one', async () => {
+      const root = await translated();
+      mark(root, 'home.title', 'Hand');
+      settle(root, 'home.title', 'Hand');
+      mark(root, 'home.greeting', 'Hand {name}');
+      expect(lines(runPreflight(root))).toEqual([refusal(['home.title', 'home.greeting'])]);
+      del(root, file, ['home.title', 'home.greeting']);
+      await translatesBack(root, ['home.title', 'home.greeting']);
+    });
+
+    it('a settled mark removed by hand beside an unmarked edit', async () => {
+      const root = await translated();
+      mark(root, 'home.title', 'Hand');
+      settle(root, 'home.title', 'Hand');
+      const catalog = readJson<Catalog>(root, file);
+      catalog['home.title'] = 'Hand';
+      catalog['home.greeting'] = 'Edited {name}';
+      writeJson(root, file, catalog);
+      expect(lines(runPreflight(root))).toEqual([
+        `${file}: edited by hand (home.title, home.greeting); translate owns this file. | ${deleteAdvice(['home.title', 'home.greeting'])}`,
+      ]);
+      del(root, file, ['home.title', 'home.greeting']);
+      await translatesBack(root, ['home.title', 'home.greeting']);
+    });
   });
 
   it('allows the manual entry a fixture was translated with (manual-entry fixture)', () => {

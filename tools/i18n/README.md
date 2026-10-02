@@ -78,9 +78,8 @@ the release that wrote the data it gets. A component that gets none of that pack
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`. A pseudo-locale's catalog
-(`en-XA`, `ar-XB`) takes no `"manual"` value: `translate` writes it from English. Where restoring the file would bring
-a mark back (the lock records the value as `manual`, or does not record the catalog yet), the preflight asks for the
-key to be deleted instead, and `translate` writes it again.
+(`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
+writes them again from English.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:

@@ -17,24 +17,23 @@ import { isPseudo } from '../sync/output.js';
 
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
-/** The keys whose values differ from the lock's record, where the lock can tell. */
+/**
+ * The keys whose values differ from the lock's record, where the lock can tell: a value translate never recorded, one
+ * that differs from its record, or one a person wrote (recorded `manual`) whose mark has gone.
+ */
 function editedKeys(catalog: TranslationCatalog, lock: Lock, tag: string): string[] {
   const entries = lock.entries[tag] ?? {};
   return Object.keys(catalog).filter((key) => {
     const value = catalog[key] as TranslationCatalog[string];
     const entry = entries[key];
-    return !isManual(value) && (entry === undefined || entry.value !== valueHash(messageOf(value)));
+    return !isManual(value) && (entry === undefined || entry.kind === 'manual' || entry.value !== valueHash(messageOf(value)));
   });
 }
 
 /**
- * A pseudo-locale's keys the lock records as `manual`: a translate before PD-111 settled the mark, so the committed file
- * carries it and restoring the file brings it back.
+ * A pseudo-locale's way out of a hand edit, whether or not it was committed: translate writes a deleted key again from
+ * English, and `check` reports it missing until then, so the Owned row reads a deleted key as what translate wrote.
  */
-const settledManual = (catalog: TranslationCatalog, lock: Lock, tag: string): string[] =>
-  Object.keys(catalog).filter((key) => lock.entries[tag]?.[key]?.kind === 'manual');
-
-/** The way out when restoring cannot help: translate writes a deleted key again, from English. */
 const rewrite = (keys: readonly string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
 
@@ -47,16 +46,17 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
     if (tag !== undefined && product.catalogs.has(tag)) {
       const catalog = product.catalogs.get(tag);
       // An unreadable catalog is the Catalogs row's.
-      if (typeof catalog !== 'object' || catalogHash(catalog, lock.entries[tag]) === recorded) continue;
+      const pseudo = isPseudo(tag);
+      if (typeof catalog !== 'object') continue;
+      if (catalogHash(catalog, lock.entries[tag], { deletedAsRecorded: pseudo }) === recorded) continue;
       const keys = editedKeys(catalog, lock, tag);
-      const settled = isPseudo(tag) ? settledManual(catalog, lock, tag) : [];
       problems.push({
         file,
         problem: `edited by hand${keys.length > 0 ? ` (${keys.join(', ')})` : ''}; translate owns this file.`,
-        fix: !isPseudo(tag)
+        fix: !pseudo
           ? `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`
-          : settled.length > 0
-            ? rewrite([...new Set([...settled, ...keys])], file)
+          : keys.length > 0
+            ? rewrite(keys, file)
             : `restore the file (git checkout -- ${file}); a pseudo-locale takes no "manual" value.`,
       });
     } else if (tag === undefined) {
@@ -76,15 +76,11 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
     const keys = Object.keys(catalog).filter((key) => isManual(catalog[key]));
     if (keys.length === 0) continue;
     const file = `i18n/${tag}.json`;
-    // Restoring brings the mark back when the lock settled it, or when no translate recorded the file.
-    const committed = lock.files[file] === undefined || keys.some((key) => lock.entries[tag]?.[key]?.kind === 'manual');
     problems.push({
       file,
       language: tag,
       problem: `marks ${keys.join(', ')} "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual.`,
-      fix: committed
-        ? rewrite(keys, file)
-        : `restore the file (git checkout -- ${file}); if the committed file carries the mark, ${rewrite(keys, file)}`,
+      fix: rewrite(keys, file),
     });
   }
   return problems;
