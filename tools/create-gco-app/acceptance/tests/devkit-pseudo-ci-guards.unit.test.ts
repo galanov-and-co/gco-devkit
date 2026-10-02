@@ -94,9 +94,19 @@ const GUARDED_STEPS = [
  */
 const NOT_YET_IN_TEMPLATE: ReadonlySet<string> = new Set(['test:build']);
 
+interface WorkflowStep {
+  name?: string;
+  run?: string;
+  uses?: string;
+  if?: unknown;
+  'continue-on-error'?: unknown;
+  'working-directory'?: string;
+}
+
 interface WorkflowJob {
+  'continue-on-error'?: unknown;
   defaults?: { run?: { 'working-directory'?: string } };
-  steps?: { name?: string; run?: string; uses?: string; 'working-directory'?: string }[];
+  steps?: WorkflowStep[];
 }
 
 interface WorkflowShape {
@@ -104,9 +114,15 @@ interface WorkflowShape {
 }
 
 /** Every job carrying the step, with the working directory that step resolves to. */
-async function findGuard(
-  stepName: string,
-): Promise<{ job: string; run: string; workingDirectory: string | undefined }[]> {
+async function findGuard(stepName: string): Promise<
+  {
+    job: string;
+    run: string;
+    workingDirectory: string | undefined;
+    step: WorkflowStep;
+    jobBody: WorkflowJob;
+  }[]
+> {
   const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
   return Object.entries(doc.jobs).flatMap(([job, body]) =>
     (body.steps ?? [])
@@ -117,6 +133,8 @@ async function findGuard(
         // A step-level `working-directory` wins over the job default; neither
         // present means the repository root.
         workingDirectory: step['working-directory'] ?? body.defaults?.run?.['working-directory'],
+        step,
+        jobBody: body,
       })),
   );
 }
@@ -152,15 +170,19 @@ async function makeProject(scripts: Record<string, string>): Promise<string> {
 /**
  * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
  * guard DECIDED — skip, or hand over to the script — without needing an
- * installed project.
+ * installed project. `pnpmExit` is the status the stubbed script returns, so a
+ * failing script can be shown to fail the step.
  */
 async function runGuard(
   stepName: string,
   cwd: string,
+  pnpmExit = 0,
 ): Promise<{ status: number; out: string; ranPnpm: boolean }> {
-  await writeFile(path.join(cwd, 'pnpm'), '#!/bin/sh\necho "PNPM-INVOKED $*"\nexit 0\n', {
-    mode: 0o755,
-  });
+  await writeFile(
+    path.join(cwd, 'pnpm'),
+    `#!/bin/sh\necho "PNPM-INVOKED $*"\nexit ${pnpmExit}\n`,
+    { mode: 0o755 },
+  );
   const result = spawnSync('sh', ['-e', '-c', await readGuard(stepName)], {
     cwd,
     encoding: 'utf-8',
@@ -194,6 +216,14 @@ const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
  * The guard itself, as the body's first line: whatever a step is named, a body
  * opening with the script-presence test is a guarded step, and one missing from
  * `GUARDED_STEPS` is executed by nothing. The captured group is the script.
+ *
+ * **The residual bound:** this matches ONE spelling of the guard, byte for byte.
+ * A guard written any other way — `test` for `[`, double quotes inside `node -p`,
+ * a `scripts?.` chain, a leading comment line — is invisible here; a step so
+ * guarded is still seen only if it is a `Pseudo-locale …` step, by the name
+ * derivation above. That is a spelling
+ * this file enforces for the guards that exist, not a property it can prove of a
+ * guard written differently.
  */
 const GUARD_OPENING =
   /^if \[ "\$\(node -p "!!\(require\('\.\/package\.json'\)\.scripts \|\| \{\}\)\['([^']+)'\]"\)" != "true" \]; then$/;
@@ -319,6 +349,35 @@ describe.each(GUARDED_STEPS)(
       // Positive control on the negative above: the skip message must be absent
       // here, or "SKIPPED" would be an assertion about nothing.
       expect(result.out).not.toContain('SKIPPED');
+    });
+
+    it('FAILS with the script’s own status when the script fails', async () => {
+      // The HANDS OVER case above stubs a passing script, so it cannot tell a step
+      // that reports the script's result from one that swallows it (`|| true`).
+      // A distinctive status (not 1, which `pnpm run <missing>` also returns)
+      // shows the step's exit IS the script's.
+      const result = await runGuard(step, await makeProject({ [script]: 'tsx some-cli.ts' }), 3);
+
+      expect(result.ranPnpm).toBe(true);
+      expect(result.status).toBe(3);
+    });
+
+    it('is neither conditional nor allowed to fail', async () => {
+      // A body that fails correctly is still no gate if the step never runs
+      // (`if:`) or its failure is ignored (`continue-on-error`): the job stays
+      // green and nothing that executes the body can see it. Asserted on the
+      // step's own keys and on the owning job's `continue-on-error`.
+      const [found] = await findGuard(step);
+
+      expect(found, `${step} is gone from the workflow`).toBeDefined();
+      expect(Object.keys(found!.step), `${step} carries a condition`).not.toContain('if');
+      expect(Object.keys(found!.step), `${step} may fail without failing CI`).not.toContain(
+        'continue-on-error',
+      );
+      expect(
+        Object.keys(found!.jobBody),
+        `${found!.job}, the job running ${step}, may fail without failing CI`,
+      ).not.toContain('continue-on-error');
     });
   },
 );
