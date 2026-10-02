@@ -2,6 +2,7 @@ import {
   baseJsConfig,
   createTestConfig,
   createTsConfig,
+  i18nRestrictedSyntax,
   prettierConfig,
 } from '@galanov-and-co/config-eslint';
 import localPlugin from '@galanov-and-co/eslint-rules';
@@ -66,6 +67,13 @@ export default defineConfig([
       // typings (regenerated each build) are not hand-authored source.
       'uniwind-env.d.ts',
       'src/uniwind-types.d.ts',
+      // Written by `gco-i18n sync`, never by hand: `catalogs.ts` and
+      // `intl-data.ts` are `switch`es of `require`s so each language loads when
+      // it becomes active, which `no-require-imports` would refuse.
+      'src/utils/i18n/locales.ts',
+      'src/utils/i18n/messages.d.ts',
+      'src/utils/i18n/catalogs.ts',
+      'src/utils/i18n/intl-data.ts',
     ],
   },
 
@@ -95,11 +103,23 @@ export default defineConfig([
   },
 
   // 3. Shared strict type-aware TypeScript config (owns import-x + @typescript-eslint)
-  //    The internal-regex setting classifies `@/` imports as internal.
+  //    Given the local plugin and `platform: 'mobile'`, it turns on
+  //    `local/no-physical-direction-class` with the text-case tokens
+  //    (`uppercase`, `lowercase`, `capitalize`): React Native mirrors physical
+  //    styles itself once `I18nManager` is set, but case transforms are
+  //    locale-blind. The internal-regex setting classifies `@/` imports as internal.
   //    eslint-plugin-import-x ignores expo's `import/*` resolver settings, so
   //    without it `@/` imports are `unknown` and order after `./` imports.
   {
-    ...createTsConfig({ ...globals.browser }, import.meta.dirname),
+    ...createTsConfig(
+      { ...globals.browser },
+      import.meta.dirname,
+      {},
+      {
+        plugin: localPlugin,
+        platform: 'mobile',
+      },
+    ),
     files: ['**/*.{ts,tsx}'],
     settings: { 'import-x/internal-regex': '^@/' },
   },
@@ -177,11 +197,27 @@ export default defineConfig([
   //    `border-[hsl(…)]`) in `className`; colors must flow through the theme
   //    tokens defined once in `src/global.css`. `global.css` is not linted
   //    TS/TSX, so the token definitions themselves are unaffected.
+  //    The same rule carries the shared i18n entries (`i18nRestrictedSyntax`:
+  //    `Intl` constructors, `localeCompare`, digit strips) and bans letter
+  //    spacing: iOS spaces Arabic letters apart and breaks their joins, and
+  //    any text in the app can be Arabic. A rule given here REPLACES the
+  //    shared config's, so the shared entries are spread in, not inherited.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
+        ...i18nRestrictedSyntax,
+        {
+          selector: "Property[key.name='letterSpacing']",
+          message:
+            'letterSpacing breaks Arabic joins on iOS, and any text in the app can be Arabic. Leave letter spacing at the font default.',
+        },
+        {
+          selector: "JSXAttribute[name.name='className'] Literal[value=/(?:^|\\s|:)tracking-/]",
+          message:
+            'A tracking-* class sets letterSpacing, which breaks Arabic joins on iOS. Leave letter spacing at the font default.',
+        },
         {
           selector:
             "JSXAttribute[name.name='style'] Literal[value=/#[0-9a-fA-F]{3,8}|rgba?\\(|hsla?\\(/i]",
