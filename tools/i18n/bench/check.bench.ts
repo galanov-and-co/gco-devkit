@@ -15,6 +15,7 @@ import path from 'node:path';
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 
 import { LOCK_FILE, readLock, writeLock } from '../src/index.js';
+import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import { fill } from '../test/fill.ts';
 
 const KEYS = 1000;
@@ -63,6 +64,11 @@ try {
   writeFileSync(path.join(root, '.gco.spec.json'), `${JSON.stringify(spec, null, 2)}\n`);
   writeFileSync(path.join(root, 'i18n', 'brief.md'), 'Bedtime stories for children; calm, warm, simple words.\n');
   writeFileSync(path.join(root, 'i18n', 'en.json'), `${JSON.stringify(english(), null, 2)}\n`);
+  // The page loads the format data sync writes, so it installs FormatJS (PD-110); a manifest is all preflight reads.
+  for (const { pkg, version } of DATA_PACKAGES) {
+    mkdirSync(path.join(root, 'node_modules', pkg), { recursive: true });
+    writeFileSync(path.join(root, 'node_modules', pkg, 'package.json'), JSON.stringify({ name: pkg, version }));
+  }
 
   const syncFirst = time(['sync', '--root', root]);
   if (syncFirst.status !== 0) throw new Error(`sync failed: ${syncFirst.stderr}`);

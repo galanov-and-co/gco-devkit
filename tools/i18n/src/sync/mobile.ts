@@ -5,13 +5,17 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { resolveFormatLocale } from '@galanov-and-co/i18n/registry';
+import { localeChain } from '@galanov-and-co/i18n/build';
+import { hasOtherOnlyPlurals, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
 import { HEADER, isPseudo, localesModule } from './output.js';
 import type { Output } from './output.js';
 
 const require = createRequire(import.meta.url);
+
+/** Resolves a module id to a file, throwing when there is none: the tool's own install's `require.resolve` by default. */
+export type Resolve = (id: string) => string;
 
 export const DATE_PACKAGE = '@formatjs/intl-datetimeformat';
 
@@ -24,18 +28,16 @@ const PACKAGES = [
   ['@formatjs/intl-listformat', 'list'],
 ] as const;
 
-/** `zh-Hant-HK`, `zh-Hant`, `zh`. */
-const chain = (tag: string): string[] => tag.split('-').map((_, i, parts) => parts.slice(0, parts.length - i).join('-'));
-
 /**
- * The `locale-data` file `pkg` loads for `tag`: the first along its format locale's chain that exists. A pseudo tag
- * goes by its own tag too, as the runtime formats it: FormatJS looks `ar-XB` up as `ar`, never as its English source.
+ * The `locale-data` file `pkg` loads for `tag`: the first along its format locale's `localeChain` that exists, the
+ * lookup web and Worker data take (`kmr` reads `ku.js`, its canonical alias's; gco-devkit#652). A pseudo tag goes by
+ * its own tag too, as the runtime formats it: FormatJS looks `ar-XB` up as `ar`, never as its English source.
  */
-function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string): string | undefined {
-  for (const candidate of [...chain(resolveFormatLocale(tag, set)), ...chain(tag)]) {
+function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string, resolve: Resolve = require.resolve): string | undefined {
+  for (const candidate of new Set([...localeChain(resolveFormatLocale(tag, set)), ...localeChain(tag)])) {
     const id = `${pkg}/locale-data/${candidate}.js`;
     try {
-      require.resolve(id);
+      resolve(id);
       return id;
     } catch {
       // Not in this FormatJS release; try the next candidate.
@@ -52,6 +54,16 @@ const localeData = (tag: string): string[] =>
 
 /** The date `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-datetimeformat/locale-data/ps.js`. */
 export const dateData = (tag: string): string | undefined => dataFile(DATE_PACKAGE, 'date', tag);
+
+/**
+ * The FormatJS packages `resolve` finds no `locale-data` file for along `tag`'s chain, which `intl-data.ts` would then
+ * leave out. `@formatjs/intl-pluralrules` is exempt for a `plurals: other` language: CLDR has no rules for it, and the
+ * package has no file.
+ */
+export const missingData = (tag: string, resolve: Resolve = require.resolve): string[] =>
+  PACKAGES.filter(([pkg, set]) => dataFile(pkg, set, tag, resolve) === undefined)
+    .map(([pkg]) => pkg)
+    .filter((pkg) => !(pkg === '@formatjs/intl-pluralrules' && hasOtherOnlyPlurals(tag)));
 
 export const NATIVE = /^native\.(ios|android)\.(.+)$/;
 

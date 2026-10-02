@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 
-import { formatDataSets } from '../registry/format-data-sets.js';
+import { formatDataLanguage, formatDataSets } from '../registry/format-data-sets.js';
 import { resolveFormatLocale } from '../registry/format-locale.js';
 import { BROWSER_ALLOWLIST, getPseudoLocale } from '../registry/languages.js';
 import { FORMAT_DATA_SETS } from '../registry/sets.js';
@@ -83,9 +83,13 @@ export function readFormatData(tag: string, sets: readonly FormatDataSet[]): For
   return Object.fromEntries(sets.map((set) => [set, readPayload(set, resolveFormatLocale(tag, set))]));
 }
 
-/** The sets a browser page in `tag` bundles: every set but those its resolved locale has on the allowlist (PD-44). */
+/**
+ * The sets a browser page in `tag` bundles: every set but those its resolved locale has on the allowlist (PD-44). A
+ * pseudo page bundles its own language's (`ar-XB`: `ar`'s date and list; PD-108); any other tag goes as itself, so a
+ * tag outside the registry (`pt-BR`) bundles every set.
+ */
 export function browserFormatDataSets(tag: string): readonly FormatDataSet[] {
-  const code = getPseudoLocale(tag)?.source ?? tag;
+  const code = getPseudoLocale(tag) === undefined ? tag : formatDataLanguage(tag);
   return FORMAT_DATA_SETS.filter((set) => !BROWSER_ALLOWLIST[resolveFormatLocale(code, set)]?.includes(set));
 }
 

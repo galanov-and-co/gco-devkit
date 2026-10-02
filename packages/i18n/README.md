@@ -1,8 +1,8 @@
 # @galanov-and-co/i18n
 
 The message runtime and its compiler, locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl`
-capability probe, and the language registry with its matcher — shared by every GCO runtime: the browser,
-a Cloudflare Worker, a build step, and React Native on Hermes.
+capability probe for React Native, and the language registry with its matcher — shared by every GCO
+runtime: the browser, a Cloudflare Worker, a build step, and React Native on Hermes.
 
 ## Entry points
 
@@ -11,7 +11,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 
 | Entry point | Holds | Runs in |
 |---|---|---|
-| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe, and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
@@ -274,8 +274,15 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 |---|---|
 | Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty. `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
 | Node, at build | `await loadFormatData(tag)` (`./build`) before the build formats in `tag`. |
-| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
+| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
 | React Native | The `./react-native` entry and the locale data it is given (see "React Native"). |
+
+- **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
+  source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
+  `ar-XB` page bundles `ar`'s date and list data.
+- **Which data file a locale reads.** `localeChain(locale)` (`./build`) is the order `writeFormatData`,
+  `loadFormatData` and `gco-i18n sync`'s mobile app data look for a FormatJS `locale-data` file in: the locale, its
+  truncations, then its canonical alias and the alias's. `kmr` has no file of its own and reads `ku.js`.
 
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
@@ -356,6 +363,10 @@ React Native's Hermes engine implements `Intl` in part: `Collator` is complete, 
 `NumberFormat` delegate to the platform's own ICU (so iOS and Android disagree), and `PluralRules`,
 `RelativeTimeFormat` and `ListFormat` are absent entirely.
 
+Call the probe on React Native only. A web page or a Worker formats a set its engine lacks through the
+FormatJS classes `registerFormatData` holds (see "Format data a runtime lacks"), which the probe cannot
+see. There it would refuse 45 registry languages that format correctly.
+
 ```ts
 import { assertIntlCapabilities, detectIntlCapabilities } from '@galanov-and-co/i18n';
 
@@ -367,6 +378,17 @@ Passing the project's locales checks **locale data** as well as the constructors
 polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListFormat` check misses
 entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
 until a user reports it.
+
+`DateTimeFormat`, `NumberFormat`, `RelativeTimeFormat` and `ListFormat` are each checked at the locale
+that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s dates format as `id`, so
+`id`'s date data is what `ace` needs, and a miss is named `DateTimeFormat:id`.
+
+Two checks are constructor-only:
+
+- `Intl.Collator` must exist, but its locale data is never checked. About half the registry has no
+  collation of its own (`ba`, `mi`, …), reports none, and sorts correctly in root order.
+- `Intl.PluralRules` data is not checked for a `plurals: other` language (`ba`, `mi`, `zgh`, …). It
+  pluralizes through `getPluralRules`'s fixed `other` rule, and FormatJS ships no data for it.
 
 ## React Native
 

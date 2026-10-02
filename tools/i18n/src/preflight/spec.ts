@@ -57,16 +57,20 @@ export function resolveSpec(product: Product, mode: Mode): { sets?: ResolvedSets
   }
 }
 
+/** Why a component's `path` leaves the product, or undefined when it stays inside. */
+export function pathOutside(at: string): string | undefined {
+  const normal = path.posix.normalize(at);
+  return path.posix.isAbsolute(at)
+    ? `"${at}" is absolute; a component's path is relative to the product root.`
+    : normal === '..' || normal.startsWith('../')
+      ? `"${at}" is outside the product root.`
+      : undefined;
+}
+
 /** A component's `path` must stay inside the product: the tool reads and writes there, and walks up from it to the root. */
 function pathProblems(product: Product): Problem[] {
   return product.components.flatMap((component) => {
-    const at = component.path;
-    const normal = path.posix.normalize(at);
-    const problem = path.posix.isAbsolute(at)
-      ? `"${at}" is absolute; a component's path is relative to the product root.`
-      : normal === '..' || normal.startsWith('../')
-        ? `"${at}" is outside the product root.`
-        : undefined;
+    const problem = pathOutside(component.path);
     return problem === undefined ? [] : [{ file: SPEC_FILE, key: `components.${component.name}.path`, problem, fix: FIX }];
   });
 }

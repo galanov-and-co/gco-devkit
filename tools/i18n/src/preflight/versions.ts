@@ -1,34 +1,38 @@
 /**
- * The Versions row: the running tool must be the one the product installed, and each installed
+ * The Versions row: the running tool must be the one the product resolves, and each installed
  * `@galanov-and-co/i18n` must read the catalogs the tool compiles: the same major, and no older a minor (the same minor
  * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
  * installed yet has nothing to compare.
  *
  * A web page or a Worker loads FormatJS data sync writes, with the classes of its own install. Each needs that
  * install at least as new as the release sync wrote the data with (`WRITTEN`), for every package whose data it gets:
- * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. A component that gets none is not checked.
+ * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also install every FormatJS package
+ * whose data it gets, whatever the set (decisions.md PD-110). A component that gets none is not checked.
  *
  * A mobile app registers its own install's locale-data, so data and runtime match. Only haw and ps fail there, below
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
  * date data throws when registered, and ps's defaults to a calendar those releases cannot format.
  *
- * The version read is the nearest install from the component's directory up to the product root, and components on
- * the same install share one refusal per package.
+ * The version read is the nearest install from the component's directory up to the filesystem root, as Node resolves
+ * it, and components on the same install share one refusal per package.
  *
- * A mobile app that ships a language `dateData` finds no file for is refused too (gco-devkit#652): today kmr, which
- * i18n's own lookup reads as ku.
+ * A mobile app is refused a language for which the tool's FormatJS has no `locale-data` file in a package the app
+ * needs it from (`missingData`): `intl-data.ts` would leave the file out, and the app would fail at runtime.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { BROWSER_ALLOWLIST, formatDataSets, getPseudoLocale, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
+import { browserFormatDataSets } from '@galanov-and-co/i18n/build';
+import { formatDataSets } from '@galanov-and-co/i18n/registry';
 import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
-import { DATE_PACKAGE, dateData } from '../sync/mobile.js';
+import { pathOutside } from './spec.js';
+import { DATE_PACKAGE, dateData, missingData } from '../sync/mobile.js';
+import type { Resolve } from '../sync/mobile.js';
 
 const require = createRequire(import.meta.url);
 
@@ -81,54 +85,76 @@ export function olderThan(a: string, b: string): boolean {
 }
 
 /**
- * The FormatJS data sync writes for a web page or a Worker, and the release it writes it with: the one i18n's
- * `writeFormatData` resolves. A runtime older than that release may reject it: measured, 7.6.1 and earlier reject
- * every date file 7.8.0 writes, and 9.4.0 and earlier reject 9.4.3's number data for native-digit languages. So the
- * floor is the writer's own version, whatever it is. `relativeTime` and `list` data read on i18n's peer floors.
+ * The FormatJS package each data set sync writes for a web page or a Worker comes through, and the release it writes
+ * it with: the one i18n's `writeFormatData` resolves. A component that gets a set's data must install its package.
  */
 const i18nRequire = createRequire(require.resolve('@galanov-and-co/i18n/build'));
-export const WRITTEN: readonly { set: FormatDataSet; pkg: string; version: string }[] = (
+export const DATA_PACKAGES: readonly { set: FormatDataSet; pkg: string; version: string }[] = (
   [
     ['date', DATE_PACKAGE],
     ['number', '@formatjs/intl-numberformat'],
+    ['relativeTime', '@formatjs/intl-relativetimeformat'],
+    ['list', '@formatjs/intl-listformat'],
   ] as const
 ).map(([set, pkg]) => ({ set, pkg, version: packageVersion(i18nRequire.resolve(pkg), pkg) }));
 
 /**
- * Whether sync writes `set`'s data for `tag` into a browser module: every set off the browser allowlist, as i18n's
- * `browserFormatDataSets` (not exported) decides. A test holds the two equal over every registry and pseudo tag.
+ * The packages whose install must be at least the writer's release. A runtime older than that release may reject the
+ * data: measured, 7.6.1 and earlier reject every date file 7.8.0 writes, and 9.4.0 and earlier reject 9.4.3's number
+ * data for native-digit languages. So the floor is the writer's own version, whatever it is. `relativeTime` and
+ * `list` data read on i18n's peer floors.
  */
-export function browserWrites(tag: string, set: FormatDataSet): boolean {
-  const code = getPseudoLocale(tag)?.source ?? tag;
-  return !BROWSER_ALLOWLIST[resolveFormatLocale(code, set)]?.includes(set);
-}
+export const WRITTEN = DATA_PACKAGES.filter(({ set }) => set === 'date' || set === 'number');
 
 /** Whether sync writes `set`'s FormatJS data for `tag` into a component of `type`. */
 function writes(type: string, tag: string, set: FormatDataSet): boolean {
   if (type !== 'frontend' && type !== 'worker') return false;
-  return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserWrites(tag, set));
+  return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserFormatDataSets(tag).includes(set));
 }
 
 const and = (items: readonly string[]): string =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) as string}`;
 
-/** The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component ships. */
-export function versionProblems(product: Product, sets?: ResolvedSets): Problem[] {
+/**
+ * The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component
+ * ships. `resolve` finds the tool's FormatJS `locale-data` files; tests pass a fixture install's.
+ */
+export function versionProblems(product: Product, sets?: ResolvedSets, resolve?: Resolve): Problem[] {
   const problems: Problem[] = [];
-  const installed = (dir: string, name: string): string | undefined =>
-    versionAt(path.join(product.root, dir, 'node_modules', name, 'package.json'));
-  const tool = installed('.', TOOL.name);
-  if (tool !== undefined && tool !== TOOL.version) {
+  /**
+   * The install `from` resolves: the first from that directory up to the filesystem root, as Node and Metro look, so
+   * a product nested in a workspace takes the workspace's hoisted install. `dir` is relative to the product root.
+   */
+  const nearest = (from: string, pkg: string): { dir: string; version: string } | undefined => {
+    for (let abs = path.resolve(product.root, from); ; abs = path.dirname(abs)) {
+      const version = versionAt(path.join(abs, 'node_modules', pkg, 'package.json'));
+      if (version !== undefined) return { dir: path.relative(product.root, abs).split(path.sep).join('/') || '.', version };
+      if (path.dirname(abs) === abs) return undefined;
+    }
+  };
+  const tool = nearest('.', TOOL.name);
+  if (tool !== undefined && tool.version !== TOOL.version) {
     problems.push({
-      file: 'package.json',
+      file: path.posix.join(tool.dir, 'package.json'),
       key: TOOL.name,
-      problem: `this is gco-i18n ${TOOL.version}; the product installed ${tool}.`,
+      problem: `this is gco-i18n ${TOOL.version}; the product resolves ${tool.version}.`,
       fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
     });
   }
-  for (const dir of ['.', ...product.components.map((c) => c.path)]) {
-    const runtime = installed(dir, RUNTIME.name);
-    if (runtime !== undefined && !readsCatalogsOf(runtime, RUNTIME.version)) {
+  // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
+  const inside = product.components.filter((component) => pathOutside(component.path) === undefined);
+  // i18n is what each component loads, from its directory up as Node resolves it, plus one installed at the product
+  // root itself. An i18n at the product root is read there only; one above it is read only through a component that
+  // loads it. Components that resolve the same install share one refusal.
+  const runtimes = new Map<string, string>();
+  const atRoot = versionAt(path.join(product.root, 'node_modules', RUNTIME.name, 'package.json'));
+  if (atRoot !== undefined) runtimes.set('.', atRoot);
+  for (const component of inside) {
+    const found = nearest(component.path, RUNTIME.name);
+    if (found !== undefined) runtimes.set(found.dir, found.version);
+  }
+  for (const [dir, runtime] of runtimes) {
+    if (!readsCatalogsOf(runtime, RUNTIME.version)) {
       problems.push({
         file: path.posix.join(dir, 'package.json'),
         key: RUNTIME.name,
@@ -137,15 +163,6 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
       });
     }
   }
-  /** The install a component resolves: the first from its directory up to the product root, as Node and Metro look. */
-  const nearest = (from: string, pkg: string): { dir: string; version: string } | undefined => {
-    for (let dir = from; ; dir = path.posix.dirname(dir)) {
-      const version = installed(dir, pkg);
-      if (version !== undefined) return { dir, version };
-      // `dirname` of `/` is `/`: stop there too, though the Spec row refuses an absolute path.
-      if (dir === '.' || path.posix.dirname(dir) === dir) return undefined;
-    }
-  };
   // Components that resolve the same install share one refusal per package, naming what any of them needs.
   interface Refusal {
     readonly dir: string;
@@ -164,18 +181,18 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
     refused.set(key, merged);
     return merged;
   };
-  for (const component of product.components) {
+  for (const component of inside) {
     const shipped = sets?.components[component.name]?.shipped ?? [];
     if (component.type === 'mobile') {
-      // An app's intl-data.ts registers the date file dateData() finds, which misses an alias i18n's own lookup follows
-      // (kmr to ku): refuse the language rather than write an app that cannot format its dates (gco-devkit#652).
-      for (const tag of shipped.filter((t) => dateData(t) === undefined)) {
+      for (const tag of shipped) {
+        const missing = missingData(tag, resolve);
+        if (missing.length === 0) continue;
         problems.push({
           file: SPEC_FILE,
           key: `components.${component.name}.i18n`,
           language: tag,
-          problem: `${component.name} (mobile) ships ${tag}, but its date-data lookup finds no ${DATE_PACKAGE} file for it (gco-devkit#652).`,
-          fix: `stop ${component.name} shipping ${tag} until gco-devkit#652 lands: take ${tag} out of its add, or lower its maxTier below ${tag}'s tier.`,
+          problem: `${component.name} (mobile) ships ${tag}, but gco-i18n's FormatJS has no locale-data file for it in ${and(missing)}.`,
+          fix: `install a gco-i18n whose FormatJS has ${tag}'s data, or stop ${component.name} shipping ${tag}.`,
         });
       }
       // The app registers its own install's locale-data, so data and runtime match; haw and ps still fail below 7.8.0.
@@ -187,11 +204,23 @@ export function versionProblems(product: Product, sets?: ResolvedSets): Problem[
       }
       continue;
     }
-    // A web page or a Worker loads the data sync wrote, with its own install's classes.
-    for (const { set, pkg, version: writer } of WRITTEN) {
-      if (!shipped.some((tag) => writes(component.type, tag, set))) continue;
+    // A web page or a Worker loads the data sync wrote, with its own install's classes: it must install each package
+    // it gets data for (decisions.md PD-110), and date and number at least at the writer's release.
+    for (const { set, pkg, version: writer } of DATA_PACKAGES) {
+      const tags = shipped.filter((tag) => writes(component.type, tag, set));
+      if (tags.length === 0) continue;
       const found = nearest(component.path, pkg);
-      if (found === undefined || !olderThan(found.version, writer)) continue;
+      if (found === undefined) {
+        const named = tags.length <= 3 ? and(tags) : `${tags.slice(0, 3).join(', ')} and ${tags.length - 3} more`;
+        problems.push({
+          file: path.posix.join(component.path, 'package.json'),
+          key: pkg,
+          problem: `not installed; ${component.name} loads the ${set} data sync writes for ${named}, which needs ${pkg}.`,
+          fix: `install ${pkg} ^${writer} there.`,
+        });
+        continue;
+      }
+      if (!WRITTEN.some((w) => w.pkg === pkg) || !olderThan(found.version, writer)) continue;
       refuse(found, pkg, { set, writer }).components.add(component.name);
     }
   }
