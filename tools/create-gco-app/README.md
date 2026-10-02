@@ -54,7 +54,7 @@ npx @galanov-and-co/create-gco-app create my-site \
 ```
 
 A component name is unique across types: `--worker api --go api` is refused before anything is written, and so is
-`add go api` in a project that has a worker `api`. The Go default name is `server`.
+`add go api` in a project that has a worker `api`. The interactive prompt suggests `server` for a Go service.
 
 Interactive mode (no flags — prompts for all values):
 ```bash
