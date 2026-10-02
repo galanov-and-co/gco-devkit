@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { getPseudoLocale, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
+import { resolveFormatLocale } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
 import { HEADER, isPseudo, localesModule } from './output.js';
@@ -27,10 +27,12 @@ const PACKAGES = [
 /** `zh-Hant-HK`, `zh-Hant`, `zh`. */
 const chain = (tag: string): string[] => tag.split('-').map((_, i, parts) => parts.slice(0, parts.length - i).join('-'));
 
-/** The `locale-data` file `pkg` loads for `tag`: the first along its format locale's chain that exists. */
+/**
+ * The `locale-data` file `pkg` loads for `tag`: the first along its format locale's chain that exists. A pseudo tag
+ * goes by its own tag too, as the runtime formats it: FormatJS looks `ar-XB` up as `ar`, never as its English source.
+ */
 function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string): string | undefined {
-  const base = getPseudoLocale(tag)?.source ?? tag;
-  for (const candidate of [...chain(resolveFormatLocale(base, set)), ...chain(base)]) {
+  for (const candidate of [...chain(resolveFormatLocale(tag, set)), ...chain(tag)]) {
     const id = `${pkg}/locale-data/${candidate}.js`;
     try {
       require.resolve(id);
