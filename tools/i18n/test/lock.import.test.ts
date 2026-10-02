@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { canonical, readLock, writeLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
+import { textHash } from '../src/lock/hash.js';
 import { importLock } from '../src/lock/import.js';
-import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, lines, recoveryLine, SEE_RECOVERY, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 import { fill } from './fill.js';
 
 const LOCK = 'i18n/translate.lock';
@@ -93,13 +94,14 @@ describe('lock import (step 9)', () => {
     catalog['home.title'] = 'Bienvenue sur Nightale';
     writeJson(target, 'i18n/fr.json', catalog);
     expect(lines(runPreflight(target))).toEqual([
-      'i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json). ${SEE_RECOVERY}`,
+      recoveryLine(target),
     ]);
     write(target, 'i18n/fr.json', original);
     expect(runPreflight(target)).toEqual([]);
   });
 
-  it('control: importing the sync-owned and pseudo hashes as well is caught by the hand-edit refusal', () => {
+  it('control: importing the sync-owned hashes as well records hashes of no file the target has; sync records its own', () => {
     const { source, target } = flow();
     const src = readLock(path.join(source, LOCK));
     const own = readLock(path.join(target, LOCK));
@@ -114,9 +116,13 @@ describe('lock import (step 9)', () => {
     const broken = readLock(path.join(target, LOCK));
     Object.assign(broken.files, src.files);
     writeLock(path.join(target, LOCK), broken);
-    const refused = runPreflight(target).filter((p) => p.problem.startsWith('edited by hand')).map((p) => p.file);
-    // Every copied hash that differs is refused, and nothing else.
-    expect(refused.sort()).toEqual(differing);
+    const syncOwned = differing.filter((file) => !/^i18n\/[^/]+\.json$/.test(file) || file === 'i18n/resolved-sets.json');
+    for (const file of syncOwned) expect(readLock(path.join(target, LOCK)).files[file]).not.toBe(textHash(read(target, file)));
+    // Each is what sync writes now, so the Owned row takes it as sync's (a merge leaves the same), and the next sync
+    // records its hash; a pseudo-locale's catalog still agrees with its own entries.
+    expect(runPreflight(target)).toEqual([]);
+    runSync(target);
+    for (const file of syncOwned) expect(readLock(path.join(target, LOCK)).files[file]).toBe(textHash(read(target, file)));
   });
 
   it('refuses a missing --from, then a missing --into, naming the path; no file is created', () => {

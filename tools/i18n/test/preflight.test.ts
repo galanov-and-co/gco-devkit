@@ -9,10 +9,10 @@ import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/
 
 import { resolveSpec } from '../src/preflight/spec.js';
 import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
-import { readProduct, SPEC_FILE } from '../src/product.js';
+import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
 import { dateData, missingData } from '../src/sync/mobile.js';
 import { formatReport } from '../src/problem.js';
-import { copyFixture, install, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, install, lines, read, readJson, runPreflight, recoveryLine, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
 
 describe('preflight', () => {
   it('passes a synced, translated product', () => {
@@ -30,11 +30,14 @@ describe('preflight', () => {
         '',
         '  mobile/app/src/utils/i18n/locales.ts',
         '    edited by hand; sync owns this file.',
-        '    fix: restore it (git checkout -- mobile/app/src/utils/i18n/locales.ts), make the change in .gco.spec.json, then run sync.',
+        `    fix: ${syncEditAdvice(locales)}`,
         '',
         '  i18n/brief.md',
         '    missing.',
         '    fix: write the product brief.',
+        '',
+        `  ${LOCK_FILE}`,
+        `    ${recoveryLine(root).slice(`${LOCK_FILE}: `.length).replace(' | ', '\n    fix: ')}`,
         '',
       ].join('\n'),
     );

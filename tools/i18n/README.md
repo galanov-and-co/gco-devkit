@@ -85,7 +85,12 @@ and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-date
 whatever its languages. A component that gets none of a package's data is not checked for it.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
-`sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
+`sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
+`sync` records its hash. A catalog value that no longer matches its lock entry (edited or added) is refused, naming
+the key, unless it carries `"manual": true`; so is a key deleted outside a pseudo-locale while English still has it,
+which restoring the file brings back. A pseudo-locale's catalog
+(`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
+writes them again from English. A value with no lock entry takes the same fix in any language.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
@@ -114,7 +119,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
    only; one above it is read only through a component that loads it.
 2. The spec.
-3. Hand-edited owned files.
+3. Hand-edited owned files, and any `"manual": true` value in a pseudo-locale's catalog.
 4. The catalogs:
    - English messages and contexts;
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
@@ -131,7 +136,8 @@ recorded), orphan (a key not in `en.json`, or a catalog no component ships), emp
 compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
 English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
-The pseudo-locales skip the script, identical and `keep` checks.
+The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
+alone.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n bench`; the budget is 3 s).
 
@@ -258,9 +264,13 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 |---|---|
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
-| `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed |
+| `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value |
 | a `manual` value the validators reject | keeps it and lists it under `manual` in the summary |
+| a `manual` value whose key English dropped | removes it from the catalog and the lock, like any key English dropped |
+
+The lock records what `translate` wrote; it is no tamper seal. A value edited together with its lock entry passes the
+preflight, so keep a value of your own with `"manual": true`.
 
 ### Derived languages
 
@@ -351,7 +361,32 @@ and each key's `context`, `maxLength`, `placeholders` and `tone`. Say per key wh
 
 ## `translate.lock`
 
-JSON, keys sorted, one record per line, so branches that translate different keys or languages merge cleanly:
+JSON, keys sorted, one record per line, so two branches' changes conflict only where their lines are neighbours. A
+conflict in `files` lines alone resolves by taking either side's conflicting lines (`git merge -X ours|theirs`): a
+`sync` output equal to what `sync` writes now passes under either side's hash. Taking the whole lock from one side
+(`git checkout --ours|--theirs i18n/translate.lock`) leaves the other side's values under this side's entries, which
+needs the recovery below.
+Branches that translate neighbouring keys conflict on their entry lines too, and either side's lines leave values that
+differ from their entries. Then take the lock and every file it records from one side, keep the merged
+`i18n/en.json`, and run `sync` and `translate`; an `i18n/en.json` with conflict markers is resolved by hand first,
+keeping both sides' keys. Each refusal a merge may have caused ends "see the merge recovery below", and the report's
+last entry, once, is the command with your lock's paths; `<side>` is `HEAD^1` for yours or `HEAD^2` for theirs once
+the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that entry carries `"kind": "merge-recovery"`, and
+the report's count leaves it out:
+
+```sh
+git add -- <every file the lock records that git lists as unmerged>   # only when there is one
+git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records that git tracks>
+pnpm exec gco-i18n sync
+pnpm exec gco-i18n translate
+```
+
+`git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
+It refuses the whole command for a path in neither the side nor the index, so the command names only the recorded
+files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
+not have, such as the catalog of a language one branch dropped while the other translated it, taken from the side
+that dropped it, so the printed command stages those first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
+says to delete it. The lock:
 
 ```json
 {
@@ -376,8 +411,8 @@ JSON, keys sorted, one record per line, so branches that translate different key
 - `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
-- `files`: the hash of every file the preflight protects: the committed `sync` outputs and the catalogs `translate`
-  wrote.
+- `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
+  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
 - `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 

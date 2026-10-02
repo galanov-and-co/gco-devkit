@@ -9,6 +9,11 @@ export interface Problem {
   readonly language?: string;
   readonly problem: string;
   readonly fix: string;
+  /**
+   * `merge-recovery`: not a problem but the way out of the refusals before it that a merge caused, printed once, last,
+   * and readable on its own like any entry. The report's count leaves it out.
+   */
+  readonly kind?: 'merge-recovery';
 }
 
 const plural = (n: number): string => `${n} problem${n === 1 ? '' : 's'}`;
@@ -21,5 +26,6 @@ export function formatReport(problems: readonly Problem[], header: string): stri
     const where = [p.file, p.key].filter((part) => part !== undefined).join('  ');
     return `  ${where}\n    ${p.problem}\n    fix: ${p.fix}`;
   });
-  return [`i18n: ${plural(problems.length)}, ${header}`, ...blocks].join('\n\n') + '\n';
+  const count = problems.filter((p) => p.kind === undefined).length;
+  return [`i18n: ${plural(count)}, ${header}`, ...blocks].join('\n\n') + '\n';
 }
