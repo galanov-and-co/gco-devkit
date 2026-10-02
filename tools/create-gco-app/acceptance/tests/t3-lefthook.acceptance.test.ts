@@ -2798,7 +2798,10 @@ async function thenResetTo(worktree: string, body: () => Promise<void>): Promise
 
 /**
  * Stage a scope shrink: one language the product ships, omitted in the spec and
- * re-synced, so `i18n/resolved-sets.json` no longer lists it. Returns the tag.
+ * re-synced, so `i18n/resolved-sets.json` no longer lists it, and its catalog
+ * deleted, as `check` requires of a language no component ships (an `orphan`
+ * otherwise, which `i18n-check` blocks at pre-commit, before `i18n-scope` runs
+ * at commit-msg). Returns the tag.
  */
 async function stageScopeShrink(worktree: string): Promise<string> {
   const sets = JSON.parse(await readFile(path.join(worktree, RESOLVED_SETS), 'utf-8')) as {
@@ -2820,7 +2823,10 @@ async function stageScopeShrink(worktree: string): Promise<string> {
   expect(sync.exitCode, `gco-i18n sync after omitting ${tag}:\n${sync.output.slice(-2000)}`).toBe(0);
   const after = await readFile(path.join(worktree, RESOLVED_SETS), 'utf-8');
   expect(after, `sync left ${tag} in ${RESOLVED_SETS}`).not.toContain(`"${tag}"`);
-  await gitStage(worktree, ['.gco.spec.json', RESOLVED_SETS]);
+  const catalog = `i18n/${tag}.json`;
+  await rm(path.join(worktree, catalog));
+  // `git add` on a deleted tracked path stages its removal.
+  await gitStage(worktree, ['.gco.spec.json', RESOLVED_SETS, catalog]);
   return tag;
 }
 
