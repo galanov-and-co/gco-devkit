@@ -73,7 +73,8 @@ export interface Caller {
 
 /** Every job in a workflow's text that calls a gco-devkit reusable workflow, with what it passes; throws when the text does not parse. */
 export function callersIn(file: string, text: string): Caller[] {
-  const jobs = (parse(text) as { jobs?: unknown } | null)?.jobs;
+  // Warnings (an unresolved tag) would reach the doctor's stderr; only an error stops a workflow from running.
+  const jobs = (parse(text, { logLevel: 'error' }) as { jobs?: unknown } | null)?.jobs;
   if (typeof jobs !== 'object' || jobs === null) return [];
   return Object.values(jobs).flatMap((job: unknown) => {
     const { uses, with: inputs, if: condition } = (job ?? {}) as { uses?: unknown; with?: unknown; if?: unknown };
@@ -126,7 +127,7 @@ async function workflowCallers(projectRoot: string): Promise<{ callers: Caller[]
         resource: 'project',
         file,
         message: `cannot parse ${file}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`,
-        action: 'Correct the YAML; until it parses, its pseudo-locale callers cannot be read',
+        action: 'Correct the YAML; until every workflow parses, no caller is reported missing, since it may be the one',
       });
     }
   }
@@ -148,7 +149,9 @@ export async function pseudoWiring(projectRoot: string, components: Component[])
   }
   const { callers, unparsed } = await workflowCallers(projectRoot);
   results.push(...unparsed);
-  if (frontends.length > 0 && !callers.some((caller) => covers(caller, E2E, E2E_DIR))) {
+  // A workflow that does not parse may hold the caller: asking for another would make a duplicate.
+  const unread = unparsed.length > 0;
+  if (frontends.length > 0 && !unread && !callers.some((caller) => covers(caller, E2E, E2E_DIR))) {
     results.push({
       resource: 'project',
       file: '.github/workflows',
@@ -161,6 +164,7 @@ export async function pseudoWiring(projectRoot: string, components: Component[])
       const reaching = callers.filter((caller) => covers(caller, gate, component.path));
       if (reaching.some(armed)) continue;
       const unarmed = reaching[0];
+      if (unarmed === undefined && unread) continue;
       results.push({
         resource: component.path,
         file: unarmed?.file ?? '.github/workflows',

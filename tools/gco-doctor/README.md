@@ -51,8 +51,8 @@ directory: a frontend `gco-frontend-ci.yml` and `gco-frontend-deploy-production.
 (`service-path`). A caller is matched by the `galanov-and-co/gco-devkit` reusable it calls, at any ref, and the
 inputs it passes, never by its own file name; a fork's copy and a job whose `if` is the literal `false` do not count.
 A deploy's path given as an expression, as a deploy chosen at dispatch passes it, covers every component of the type;
-a CI caller's does not. A workflow that does not parse is reported; a directory or broken link with a workflow's name
-is skipped. The `locales` shape is not checked: its products predate these gates.
+a CI caller's does not. A workflow that does not parse is reported, and while one does not, no caller is reported
+missing, since it may be the one; a directory or broken link with a workflow's name is skipped. The `locales` shape is not checked: its products predate these gates.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,

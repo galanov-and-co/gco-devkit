@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 import { readManifest } from '../src/manifest.js';
 import { SWEEP_FILE, callersIn, pseudoWiring } from '../src/rules/i18n-pseudo-wiring.js';
 import { i18nRule } from '../src/rules/i18n.js';
@@ -211,6 +212,47 @@ describe('pseudoWiring', () => {
     expect(results.map((r) => `${r.resource} ${r.file}`)).toEqual(['project .github/workflows/broken.yml']);
     expect(results[0]?.message).toMatch(/^cannot parse \.github\/workflows\/broken\.yml: \S/);
     expect(results[0]?.message).not.toContain('\n');
+    // The others are read: a caller there without the input is still reported beside it.
+    const unarmed = WIRED['mobile-app-ci.yml']!.replace('      enable-pseudo-scan: true\n', '');
+    const beside = await wiring(product({ workflows: { ...WIRED, 'broken.yml': 'jobs: [\n', 'mobile-app-ci.yml': unarmed } }));
+    expect(beside.map((r) => r.file)).toEqual(['.github/workflows/broken.yml', '.github/workflows/mobile-app-ci.yml']);
+  });
+
+  it('asks for no missing caller while a workflow does not parse, since it may be the one', async () => {
+    const broken = { ...WIRED, 'mobile-app-ci.yml': `${WIRED['mobile-app-ci.yml']!}  stray: [\n`, 'e2e-ci.yml': 'jobs: [\n' };
+    expect((await wiring(product({ workflows: broken }))).map((r) => r.file)).toEqual([
+      '.github/workflows/e2e-ci.yml',
+      '.github/workflows/mobile-app-ci.yml',
+    ]);
+    // The control: the same callers absent from well-formed workflows are reported.
+    const absent = without('mobile-app-ci.yml');
+    delete absent['e2e-ci.yml'];
+    expect((await wiring(product({ workflows: absent }))).map((r) => r.message)).toEqual([
+      'no workflow calls gco-e2e-ci.yml on e2e, so e2e/i18n-sweep.e2e.test.ts never runs',
+      'no workflow calls gco-mobile-ci.yml for mobile/app with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    ]);
+  });
+
+  it('writes no YAML warning to stderr: an unresolved tag still reads', async () => {
+    const tagged = WIRED['mobile-app-ci.yml']!.replace('service-name: app', 'service-name: !custom app');
+    expect(tagged).not.toBe(WIRED['mobile-app-ci.yml']);
+    const warnings = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      // The control: the parser's default does warn on this text, on the channel the spies watch.
+      parse(tagged);
+      expect(warnings.mock.calls.length + stderr.mock.calls.length + warn.mock.calls.length).toBeGreaterThan(0);
+      warnings.mockClear();
+      stderr.mockClear();
+      warn.mockClear();
+      expect(await rows(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': tagged } }))).toEqual([]);
+      expect([...warnings.mock.calls, ...stderr.mock.calls, ...warn.mock.calls]).toEqual([]);
+    } finally {
+      warnings.mockRestore();
+      stderr.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it('skips a directory or a broken link with a workflow name, and reads the others', async () => {
