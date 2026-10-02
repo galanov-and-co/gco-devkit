@@ -363,6 +363,10 @@ React Native's Hermes engine implements `Intl` in part: `Collator` is complete, 
 `NumberFormat` delegate to the platform's own ICU (so iOS and Android disagree), and `PluralRules`,
 `RelativeTimeFormat` and `ListFormat` are absent entirely.
 
+Call the probe on React Native only. A web page or a Worker formats a set its engine lacks through the
+FormatJS classes `registerFormatData` holds (see "Format data a runtime lacks"), which the probe cannot
+see. There it would refuse 45 registry languages that format correctly.
+
 ```ts
 import { assertIntlCapabilities, detectIntlCapabilities } from '@galanov-and-co/i18n';
 

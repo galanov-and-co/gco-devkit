@@ -9,6 +9,10 @@
  * finds out the polyfill did not run — at startup, loudly, instead of shipping
  * a subtly wrong date to a market nobody on the team reads.
  *
+ * Call it on React Native only. A web page or a Worker formats a set its engine
+ * lacks through the FormatJS classes `registerFormatData` holds, which the probe
+ * cannot see: there it would refuse 45 registry languages that format correctly.
+ *
  * `Intl.PluralRules` is required even though this package ships no plural
  * helper: the message runtimes on both platforms pluralize through it. Its
  * locale data is not checked for a language whose plurals are only `other`:
@@ -48,8 +52,9 @@ export interface IntlCapabilityReport {
    * `<Api>:<locale>` pairs whose constructor exists but reports no data for the
    * locale (never `Collator`, nor `PluralRules` for a plurals: other language).
    * A data-bearing constructor is checked, and named, at the locale that formats
-   * the set: `DateTimeFormat:id` for `ace`, whose dates format as Indonesian. This is the polyfill-installed-but-locale-data-forgotten case, the
-   * single most common React Native i18n defect.
+   * the set: `DateTimeFormat:id` for `ace`, whose dates format as Indonesian.
+   * This is the polyfill-installed-but-locale-data-forgotten case, the single
+   * most common React Native i18n defect.
    */
   readonly missingLocaleData: readonly string[];
 }

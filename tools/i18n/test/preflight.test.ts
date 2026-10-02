@@ -55,6 +55,28 @@ describe('preflight', () => {
     ]);
   });
 
+  it('Versions: reads the tool and i18n a nested product resolves from its workspace, as Node does', () => {
+    // A product in an npm or yarn workspace: the tool and i18n hoisted two levels above its root.
+    const top = translatedFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    // Control: the tool and i18n this tool is built with pass.
+    install(top, '.', TOOL.name, TOOL.version);
+    install(top, '.', RUNTIME.name, RUNTIME.version);
+    expect(runPreflight(nested)).toEqual([]);
+    install(top, '.', TOOL.name, '9.9.9');
+    install(top, '.', RUNTIME.name, '0.0.1');
+    expect(lines(runPreflight(nested))).toEqual([
+      `../../package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `../../package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
+    ]);
+    // The product root resolves i18n too: a component's own compatible install leaves the hoisted one refused.
+    install(nested, 'frontend', RUNTIME.name, RUNTIME.version);
+    install(top, '.', TOOL.name, TOOL.version);
+    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`../../package.json ${RUNTIME.name}`]);
+  });
+
   it('Versions: accepts an installed i18n of the same major and a newer minor or patch; refuses an older minor or another major', () => {
     const [major, minor] = RUNTIME.version.split('.').map(Number) as [number, number];
     const compatible = [RUNTIME.version, `${major}.${minor}.99`, `${major}.${minor + 1}.0`];

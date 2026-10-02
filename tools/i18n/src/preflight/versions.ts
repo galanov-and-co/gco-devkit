@@ -121,31 +121,9 @@ const and = (items: readonly string[]): string =>
  */
 export function versionProblems(product: Product, sets?: ResolvedSets, resolve?: Resolve): Problem[] {
   const problems: Problem[] = [];
-  const installed = (dir: string, name: string): string | undefined =>
-    versionAt(path.join(product.root, dir, 'node_modules', name, 'package.json'));
-  const tool = installed('.', TOOL.name);
-  if (tool !== undefined && tool !== TOOL.version) {
-    problems.push({
-      file: 'package.json',
-      key: TOOL.name,
-      problem: `this is gco-i18n ${TOOL.version}; the product installed ${tool}.`,
-      fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
-    });
-  }
-  for (const dir of ['.', ...product.components.map((c) => c.path)]) {
-    const runtime = installed(dir, RUNTIME.name);
-    if (runtime !== undefined && !readsCatalogsOf(runtime, RUNTIME.version)) {
-      problems.push({
-        file: path.posix.join(dir, 'package.json'),
-        key: RUNTIME.name,
-        problem: `installed ${runtime}; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}.`,
-        fix: `install ${RUNTIME.name} ^${RUNTIME.version} there, or the gco-i18n release built on ${runtime}.`,
-      });
-    }
-  }
   /**
-   * The install a component resolves: the first from its directory up to the filesystem root, as Node and Metro look,
-   * so a product nested in a workspace takes the workspace's hoisted install. `dir` is relative to the product root.
+   * The install `from` resolves: the first from that directory up to the filesystem root, as Node and Metro look, so
+   * a product nested in a workspace takes the workspace's hoisted install. `dir` is relative to the product root.
    */
   const nearest = (from: string, pkg: string): { dir: string; version: string } | undefined => {
     for (let abs = path.resolve(product.root, from); ; abs = path.dirname(abs)) {
@@ -154,6 +132,33 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       if (path.dirname(abs) === abs) return undefined;
     }
   };
+  const tool = nearest('.', TOOL.name);
+  if (tool !== undefined && tool.version !== TOOL.version) {
+    problems.push({
+      file: path.posix.join(tool.dir, 'package.json'),
+      key: TOOL.name,
+      problem: `this is gco-i18n ${TOOL.version}; the product installed ${tool.version}.`,
+      fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
+    });
+  }
+  // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
+  const inside = product.components.filter((component) => pathOutside(component.path) === undefined);
+  // The product root and each component share one refusal per install they resolve.
+  const runtimes = new Map<string, string>();
+  for (const from of ['.', ...inside.map((c) => c.path)]) {
+    const found = nearest(from, RUNTIME.name);
+    if (found !== undefined) runtimes.set(found.dir, found.version);
+  }
+  for (const [dir, runtime] of runtimes) {
+    if (!readsCatalogsOf(runtime, RUNTIME.version)) {
+      problems.push({
+        file: path.posix.join(dir, 'package.json'),
+        key: RUNTIME.name,
+        problem: `installed ${runtime}; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}.`,
+        fix: `install ${RUNTIME.name} ^${RUNTIME.version} there, or the gco-i18n release built on ${runtime}.`,
+      });
+    }
+  }
   // Components that resolve the same install share one refusal per package, naming what any of them needs.
   interface Refusal {
     readonly dir: string;
@@ -172,9 +177,7 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     refused.set(key, merged);
     return merged;
   };
-  for (const component of product.components) {
-    // The Spec row refuses a path that leaves the product; walking up from it would read another tree's installs.
-    if (pathOutside(component.path) !== undefined) continue;
+  for (const component of inside) {
     const shipped = sets?.components[component.name]?.shipped ?? [];
     if (component.type === 'mobile') {
       for (const tag of shipped) {
