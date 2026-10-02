@@ -24,6 +24,8 @@ interface ToolProblem {
   key?: string;
   problem: string;
   fix: string;
+  /** `merge-recovery`: the way out of the refusals before it, which the tool's own count leaves out. */
+  kind?: string;
 }
 
 /**
@@ -74,5 +76,7 @@ export function toolPreflight(projectRoot: string): RuleResult[] {
     file: p.file,
     message: p.key === undefined ? p.problem : `${p.key}: ${p.problem}`,
     action: p.fix,
+    // Not a problem: counted as one, the summary's errors would exceed the tool's own count.
+    ...(p.kind === 'merge-recovery' ? { severity: 'warn' as const } : {}),
   }));
 }
