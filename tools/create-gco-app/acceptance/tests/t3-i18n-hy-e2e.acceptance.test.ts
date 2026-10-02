@@ -28,6 +28,7 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { HY_E2E_COMPILED_MODULE, installHyE2e, writeHyE2eData } from '../harness/hy-e2e.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 
 const gate = requireCapabilities('node', 'pnpm');
 const LOCALE = 'en';
@@ -66,6 +67,9 @@ describe('T3 — hy end to end: the Worker, a page as props and a runtime island
     worker = path.join(scaffold.projectDir, workerDir('api'));
     await installHyE2e(frontend, worker, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
+    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+    console.log(`[t3-i18n-hy-e2e] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
     const written = await writeHyE2eData(frontend, worker);
     console.log(`hy E2E data: ${written.join(' ')}`);
   }, 30 * 60_000);

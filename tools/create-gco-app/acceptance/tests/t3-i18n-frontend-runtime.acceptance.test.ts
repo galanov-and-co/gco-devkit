@@ -42,6 +42,7 @@ import {
   withMutatedCopy,
   type GeneratedScaffold,
 } from "../harness/index.js";
+import { pseudoFill } from "../harness/pseudo-fill.js";
 
 const gate = requireTier(Tier.T3);
 const I18N = { defaultLocale: "en", maxTier: 0 };
@@ -152,6 +153,9 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
       i18n: I18N,
     });
     await install(scaffold);
+    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+    console.log(`[t3-i18n-frontend-runtime] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
   }, 30 * 60_000);
 
   afterAll(async () => {

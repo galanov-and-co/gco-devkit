@@ -38,6 +38,7 @@ import {
   type IslandGraph,
   type LiveCountPage,
 } from '../harness/live-count-island.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 
 // It builds and measures; it needs no container or browser, so it asks for the two tools it runs.
 const gate = requireCapabilities('node', 'pnpm');
@@ -76,6 +77,9 @@ describe('T3 — the live-count island’s format data follows the browser allow
     root = path.join(scaffold.projectDir, frontendDir('main'));
     await installLiveCountIsland(root, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
+    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+    console.log(`[t3-i18n-live-count-island] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
     await writeLiveCountFormatData(root);
   }, 30 * 60_000);
 

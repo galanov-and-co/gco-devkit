@@ -58,6 +58,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
+import { pseudoFill } from './harness/pseudo-fill.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
   digestProtectedSet,
@@ -101,7 +102,7 @@ interface Fixture {
 }
 
 /**
- * Build one shared scaffold: scaffold → lockfile → frozen install.
+ * Build one shared scaffold: scaffold → lockfile → frozen install → pseudo-fill.
  *
  * The `generateLockfile: true` step is what `generateViaCreate` calls
  * `pnpm install --lockfile-only` for; the explicit `--frozen-lockfile`
@@ -122,6 +123,14 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
         `${install.exitCode}):\n${install.output}`,
     );
   }
+  // The pseudo-filled fixture (decisions.md PD-32): a fresh scaffold's
+  // catalogs are empty, so its build (`t` throws on a missing message) and
+  // `gco-i18n check` fail closed. Filled once here, before the protected set
+  // is digested, so every T2/T3 row reads a filled tree.
+  const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+  console.log(
+    `[globalSetup] "${slug}" pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,
+  );
   console.log(`[globalSetup] "${slug}" ready at ${scaffold.projectDir}`);
   return {
     slug,

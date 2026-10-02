@@ -172,6 +172,7 @@ import {
   withMutatedCopy,
   withUnpushedCommit,
 } from '../harness/index.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 
 const gate = requireTier(Tier.T3);
 
@@ -1367,6 +1368,12 @@ function hookProtocol(mode: GenerationMode): void {
         }
       }
 
+      // The pseudo-filled fixture, inside the baseline commit: a fresh scaffold's
+      // catalogs are empty until its first translate run (PD-32), so
+      // `i18n-check` would refuse every commit below for that reason instead of
+      // for the payload under test.
+      const fill = await pseudoFill(worktree, path.dirname(worktree));
+      console.log(`[t3-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
       gitRepo = await initGitScaffold(worktree);
     }, 30 * 60_000);
 
@@ -2821,8 +2828,9 @@ async function stageScopeShrink(worktree: string): Promise<string> {
  * The product's language gates, both through REAL commits, the only path that
  * proves git calls them at all.
  *
- * `i18n-check` (pre-commit, `gco-i18n check`): a docs-only commit on the fresh
- * scaffold passes with lefthook's pass marker on the command, and a key planted
+ * `i18n-check` (pre-commit, `gco-i18n check`): a docs-only commit on the
+ * pseudo-filled baseline (`pseudoFill`) passes with lefthook's pass marker on
+ * the command, and a key planted
  * in the pseudo catalog that no English message has blocks it, the output
  * naming the key.
  *
@@ -2841,7 +2849,7 @@ function registerLanguageGateTests(
 ): void {
   if (gateKind === 'check') {
     it.skipIf(gate.skip)(
-      'CLEAN-PASSES — a docs-only commit on the fresh scaffold passes gco-i18n check',
+      'CLEAN-PASSES — a docs-only commit on the pseudo-filled baseline passes gco-i18n check',
       async () => {
         const worktree = getWorktree();
         await thenResetTo(worktree, async () => {
@@ -3124,6 +3132,9 @@ function mobileHookProtocol(mode: GenerationMode): void {
           ? await generateViaCreate(scenario, { generateLockfile: true })
           : await generateViaAdd(scenario, { generateLockfile: true });
       worktree = await installCopy(scaffold.projectDir, `lefthook-mobile-${mode}`);
+      // The pseudo-filled fixture, for the reason `hookProtocol` gives.
+      const fill = await pseudoFill(worktree, path.dirname(worktree));
+      console.log(`[t3-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
       gitRepo = await initGitScaffold(worktree);
     }, 30 * 60_000);
 
