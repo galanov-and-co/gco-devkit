@@ -46,7 +46,7 @@ describe('routing', () => {
     expect(first?.priority).toBe(second?.priority);
   });
 
-  it('every row reproduces the RFC §16 table, retrieval repointed (gco-wiki#350)', () => {
+  it('every row reproduces the RFC §16 table', () => {
     expect(TABLE).toMatchObject({
       orchestration: {
         claude: { model: 'fable', effort: 'high', priority: 0 },
