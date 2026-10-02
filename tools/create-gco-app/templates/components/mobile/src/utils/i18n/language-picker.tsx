@@ -4,10 +4,15 @@
  * text, with its own `writingDirection` and accessibility language, whatever
  * the app's language is. React Native's `Text` has no `lang` prop;
  * `accessibilityLanguage` is what tells VoiceOver which voice reads it.
+ *
+ * The list scrolls: the default spec ships more languages than a screen holds.
+ * The heading takes the app's own direction as its `writingDirection`: iOS
+ * aligns text by its writing direction, not by the layout's, so without it an
+ * Arabic heading sits on the left of a right-to-left screen.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 import type { Direction } from '@galanov-and-co/i18n/registry';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 
 import { USER_FACING_LOCALES } from './locales';
 import { useI18n } from './provider';
@@ -31,10 +36,18 @@ export function languageEntries(tags: readonly string[] = USER_FACING_LOCALES): 
 }
 
 export function LanguagePicker({ onChosen }: { readonly onChosen?: () => void }) {
-  const { locale, t, setLanguage } = useI18n();
+  const { locale, direction, t, setLanguage } = useI18n();
   return (
-    <View className="flex-1 gap-md bg-background p-safe-offset-lg">
-      <Text accessibilityRole="header" className="text-title font-semibold text-foreground">
+    <ScrollView
+      testID="language-picker"
+      className="flex-1 bg-background"
+      contentContainerClassName="gap-md p-safe-offset-lg"
+    >
+      <Text
+        accessibilityRole="header"
+        style={{ writingDirection: direction }}
+        className="text-title font-semibold text-foreground"
+      >
         {t('app.language.title')}
       </Text>
       {languageEntries().map((entry) => (
@@ -60,6 +73,6 @@ export function LanguagePicker({ onChosen }: { readonly onChosen?: () => void })
           </Text>
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }

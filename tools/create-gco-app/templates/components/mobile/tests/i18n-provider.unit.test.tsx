@@ -17,10 +17,12 @@ import {
   useLanguageLink,
 } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
+import type * as IntlData from '@/utils/i18n/intl-data';
 import type { StoredLanguage } from '@/utils/i18n/storage';
 
 let mockStored: StoredLanguage = {};
 let mockDevice = ['en-US'];
+let mockUnloadable: string | undefined;
 
 jest.mock('@/utils/i18n/storage', () => ({
   readStored: () => mockStored,
@@ -41,6 +43,15 @@ jest.mock('@/utils/i18n/catalogs', () => {
           typeof message === 'string' && locale !== 'en' ? `${locale}:${message}` : message,
         ]),
       ),
+  };
+});
+jest.mock('@/utils/i18n/intl-data', () => {
+  const actual = jest.requireActual<typeof IntlData>('@/utils/i18n/intl-data');
+  return {
+    loadIntlData: (locale: string) => {
+      if (locale === mockUnloadable) throw new Error(`no Intl data for ${locale}`);
+      actual.loadIntlData(locale);
+    },
   };
 });
 
@@ -76,6 +87,7 @@ function renderApp(children: ReactNode, restart = jest.fn(() => Promise.resolve(
 beforeEach(() => {
   mockStored = {};
   mockDevice = ['en-US'];
+  mockUnloadable = undefined;
   layoutReports(false);
 });
 
@@ -134,6 +146,18 @@ describe('the picker', () => {
     ]);
   });
 
+  it('scrolls, so every language stays reachable', () => {
+    renderApp(<LanguagePicker />);
+    expect(screen.getByTestId('language-picker').type).toBe('RCTScrollView');
+  });
+
+  it('writes its heading in the app’s direction', () => {
+    renderApp(<LanguagePicker />);
+    expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'ltr' });
+    fireEvent.press(screen.getByTestId('language-ar'));
+    expect(screen.getByRole('header').props['style']).toEqual({ writingDirection: 'rtl' });
+  });
+
   it('applies a same-direction language at once and keeps it', () => {
     const onChosen = jest.fn();
     renderApp(<LanguagePicker onChosen={onChosen} />);
@@ -156,6 +180,15 @@ describe('the picker', () => {
     buttons?.[0]?.onPress?.();
     expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
     expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing when the chosen language fails to load', () => {
+    mockStored = { language: 'en' };
+    mockUnloadable = 'fr';
+    renderApp(<LanguagePicker />);
+    expect(() => fireEvent.press(screen.getByTestId('language-fr'))).toThrow('no Intl data for fr');
+    expect(mockStored).toEqual({ language: 'en' });
+    expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
   });
 
   it('keeps a choice of the current language without re-rendering it', () => {

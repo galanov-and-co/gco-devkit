@@ -119,8 +119,10 @@ export function I18nProvider({
     (tag: string): boolean => {
       const locale = linkedLanguage(tag, MODE);
       if (locale === undefined) return false;
-      writeStored({ language: locale });
+      // Kept only once it applies: a language that fails to load must not be
+      // the one every later start resolves to.
       if (locale !== active.locale) apply(locale);
+      writeStored({ language: locale });
       return true;
     },
     [active.locale, apply],
