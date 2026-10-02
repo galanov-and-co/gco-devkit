@@ -38,10 +38,14 @@ export const RESOLVE_ENGLISH = `resolve the conflict in ${EN_FILE} by hand, keep
 
 /**
  * The recovery as one trailing entry, naming each side by what git calls it before and after the merge commit. It
- * reads on its own, so a consumer that lists entries one by one (gco-doctor, `--json`) needs nothing else.
+ * reads on its own, so a consumer that lists entries one by one (gco-doctor, `--json`) needs nothing else. `git restore`
+ * refuses an unmerged path, as a modify/delete conflict leaves a catalog, so the recorded paths in `unmerged` are
+ * staged first.
  */
-export function mergeRecovery(files: readonly string[]): Problem {
+export function mergeRecovery(files: readonly string[], unmerged: readonly string[] = []): Problem {
   const paths = [LOCK_FILE, ...[...new Set(files)].filter((file) => file !== LOCK_FILE).sort()];
+  const add = [...new Set(unmerged)].filter((file) => paths.includes(file)).sort();
+  const stage = add.length === 0 ? '' : `git add -- ${add.join(' ')} && `;
   return {
     file: LOCK_FILE,
     kind: 'merge-recovery',
@@ -49,7 +53,7 @@ export function mergeRecovery(files: readonly string[]): Problem {
       'merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ' +
       'keeping the merged i18n/en.json.',
     fix:
-      `run git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and gco-i18n translate, ` +
+      `run ${stage}git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and gco-i18n translate, ` +
       'where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
   };
 }
@@ -57,7 +61,7 @@ export function mergeRecovery(files: readonly string[]): Problem {
 /**
  * The recorded paths git tracks in `root`'s index, unmerged ones included. `git restore --source=<side>` refuses the
  * whole command for a path in neither the side nor the index, an untracked worktree file included, and removes a path
- * in the index that the side lacks. A merge, committed or not, puts every file either side has in the index, so no
+ * in the index that the side lacks, an unmerged one once staged. A merge, committed or not, puts every file either side has in the index, so no
  * path a side needs is left out. Outside a git repository the paths are returned as recorded.
  */
 export function tracked(root: string, files: readonly string[]): string[] {
@@ -76,8 +80,26 @@ export function tracked(root: string, files: readonly string[]): string[] {
   return files.filter((file) => indexed.has(file));
 }
 
+/** Which of `files` are unmerged in `root`'s index; none outside a git repository. */
+export function unmergedPaths(root: string, files: readonly string[]): string[] {
+  if (files.length === 0) return [];
+  let out: string;
+  try {
+    out = execFileSync('git', ['-C', root, 'ls-files', '-z', '--unmerged', '--', ...files], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return [];
+  }
+  // Each entry is `<mode> <object> <stage>\t<path>`, one per stage.
+  const unmerged = new Set(out.split('\0').map((entry) => entry.slice(entry.indexOf('\t') + 1)));
+  return files.filter((file) => unmerged.has(file));
+}
+
 /** `problems` with the recovery appended once when any of them points at it. */
-export function withRecovery(problems: readonly Problem[], files: readonly string[]): Problem[] {
+export function withRecovery(problems: readonly Problem[], files: readonly string[], unmerged: readonly string[] = []): Problem[] {
   const pointed = problems.some((p) => p.fix.endsWith(POINTER));
-  return pointed ? [...problems, mergeRecovery(files)] : [...problems];
+  return pointed ? [...problems, mergeRecovery(files, unmerged)] : [...problems];
 }

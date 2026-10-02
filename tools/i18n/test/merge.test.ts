@@ -60,6 +60,14 @@ const SCENARIOS = {
     b: (en: English) => void ((en['legal.terms'] as { message: string }).message = 'Read the <link>terms</link> before you begin.'),
     kept: { 'home.title': 'Welcome back to Nightale', 'legal.terms': 'Read the <link>terms</link> before you begin.' },
   },
+  // A language branch a drops (its catalog deleted) while branch b's translate rewrites that catalog: the merge stops on
+  // a modify/delete conflict, and git restore refuses the unmerged catalog until it is staged.
+  deleted: {
+    aSpec: (spec: Spec) => void spec.i18n.omit.push('ru'),
+    a: (en: English) => void ((en['home.title'] as { message: string }).message = 'Welcome back to Nightale'),
+    b: (en: English) => void ((en['legal.terms'] as { message: string }).message = 'Read the <link>terms</link> before you begin.'),
+    kept: { 'home.title': 'Welcome back to Nightale', 'legal.terms': 'Read the <link>terms</link> before you begin.' },
+  },
 } as const satisfies Record<string, { a: (en: English) => void; b: (en: English) => void; kept: Record<string, string>; base?: (spec: Spec) => void; aSpec?: (spec: Spec) => void }>;
 type Scenario = keyof typeof SCENARIOS;
 type Spec = { i18n: { omit: string[] } };
@@ -113,18 +121,27 @@ const NAMED: Record<string, string> = {
   HEAD: 'HEAD or MERGE_HEAD before.',
   MERGE_HEAD: 'HEAD or MERGE_HEAD before.',
 };
-const RESTORE = /run git restore --source=<side> --staged --worktree -- (.+?), then gco-i18n sync and gco-i18n translate, /;
+const RESTORE = /run (?:git add -- (.+?) && )?git restore --source=<side> --staged --worktree -- (.+?), then gco-i18n sync and gco-i18n translate, /;
 const DELETE = /^delete (.+) from (\S+), then run gco-i18n translate/;
+const ORPHAN = /^delete (i18n\/[^ ]+\.json), or add \S+ to the product set in \.gco\.spec\.json\.$/;
 
 /**
  * Runs translate, and while it refuses, does what the first followable fix says, as printed: the recovery with `side`,
- * or a delete. Fails on a refusal with neither, or after four rounds. Returns each refusal it acted on, as `lines` prints it.
+ * or a delete. Once translate passes, deletes each catalog check calls an orphan, as its fix says. Fails on a refusal
+ * with no such fix, or after four rounds. Returns each refusal it acted on, as `lines` prints it.
  */
 async function follow(root: string, side: string): Promise<string[]> {
   const followed: string[] = [];
   for (let round = 0; round < 4; round++) {
     const { problems } = await tr(root);
-    if (problems.length === 0) return followed;
+    if (problems.length === 0) {
+      const orphans = runCheck(root).filter((p) => ORPHAN.test(p.fix));
+      if (orphans.length === 0) return followed;
+      followed.push(...lines(orphans));
+      for (const p of orphans) rmSync(path.join(root, (ORPHAN.exec(p.fix) as RegExpExecArray)[1] as string));
+      runSync(root);
+      continue;
+    }
     // The recovery is one trailing entry, whatever number of refusals point at it, and only refusals point at it.
     const pointing = problems.filter((p) => p.fix.endsWith(SEE_RECOVERY) || p.fix === TAKE_ONE_SIDE);
     const entries = problems.filter((p) => RESTORE.test(p.fix));
@@ -135,8 +152,9 @@ async function follow(root: string, side: string): Promise<string[]> {
       expect(problems.at(-1)).toBe(recovery);
       expect(recovery.kind).toBe('merge-recovery');
       expect(recovery.fix).toContain(NAMED[side]);
-      const paths = (RESTORE.exec(recovery.fix) as RegExpExecArray)[1] as string;
-      git(root, 'restore', `--source=${side}`, '--staged', '--worktree', '--', ...paths.split(' '));
+      const [, staged, paths] = RESTORE.exec(recovery.fix) as RegExpExecArray;
+      if (staged !== undefined) git(root, 'add', '--', ...staged.split(' '));
+      git(root, 'restore', `--source=${side}`, '--staged', '--worktree', '--', ...(paths as string).split(' '));
       runSync(root);
       followed.push(...lines(problems));
       continue;
@@ -177,7 +195,7 @@ function takeHunks(text: string, keep: 'ours' | 'theirs'): string {
  */
 function expectRu(root: string, scenario: Scenario, followed: readonly string[], recorded: boolean): void {
   if (scenario !== 'dropped' && scenario !== 'language') return;
-  const restores = followed.flatMap((line) => RESTORE.exec(line)?.[1]?.split(' ') ?? []);
+  const restores = followed.flatMap((line) => RESTORE.exec(line)?.[2]?.split(' ') ?? []);
   expect(restores.length).toBeGreaterThan(0);
   expect(restores.includes('i18n/ru.json')).toBe(scenario === 'language' && recorded);
   expect(existsSync(path.join(root, 'i18n/ru.json'))).toBe(scenario === 'language');
@@ -190,7 +208,7 @@ const SIDES_AFTER = ['HEAD^1', 'HEAD^2'] as const;
 const SIDES_BEFORE = ['HEAD', 'MERGE_HEAD'] as const;
 
 describe('a merge of two translated branches: following the printed advice ends clean', () => {
-  for (const scenario of Object.keys(SCENARIOS) as Scenario[]) {
+  for (const scenario of (Object.keys(SCENARIOS) as Scenario[]).filter((name) => name !== 'deleted')) {
     describe(scenario, () => {
       for (const strategy of ['ours', 'theirs']) {
         it.each(SIDES_AFTER)(`-X ${strategy}, committed, taking %s`, async (side) => {
@@ -232,6 +250,64 @@ describe('a merge of two translated branches: following the printed advice ends 
       });
     });
   }
+
+  // Branch a drops ru and deletes its catalog; b's translate rewrites it. Every merge stops on the modify/delete
+  // conflict, which git restore refuses until the catalog is staged; the recovery stages it first, and only then.
+  describe('deleted: a modify/delete conflict on a catalog', () => {
+    const DIRECTIONS = [
+      ['b merges a', 'b', 'a'],
+      ['a merges b', 'a', 'b'],
+    ] as const;
+    const MODES = [
+      ['plain', []],
+      ['-X ours', ['-X', 'ours']],
+      ['-X theirs', ['-X', 'theirs']],
+    ] as const;
+
+    /** The merge, stopped on the conflict: ru unmerged, and the lock too in a plain merge. */
+    async function stopped(into: string, other: string, args: readonly string[]): Promise<string> {
+      const root = await branched('deleted');
+      git(root, 'switch', '-q', into);
+      expect(() => git(root, 'merge', '-q', '--no-edit', ...args, other)).toThrow();
+      const unmerged = git(root, 'diff', '--name-only', '--diff-filter=U').trim().split('\n');
+      expect(unmerged).toEqual(args.length === 0 ? ['i18n/ru.json', LOCK_FILE] : ['i18n/ru.json']);
+      return root;
+    }
+
+    /** The `git add` part of each recovery followed, path by path. */
+    const staged = (followed: readonly string[]): string[] => followed.flatMap((line) => RESTORE.exec(line)?.[1]?.split(' ') ?? []);
+    const restored = (followed: readonly string[]): string[] => followed.flatMap((line) => RESTORE.exec(line)?.[2]?.split(' ') ?? []);
+
+    for (const [direction, into, other] of DIRECTIONS) {
+      for (const [mode, args] of MODES) {
+        it.each(SIDES_BEFORE)(`${direction}, ${mode}, before the commit, taking %s`, async (side) => {
+          const root = await stopped(into, other, args);
+          const recorded = recordsRu(root);
+          const followed = await follow(root, side);
+          expect(restored(followed).length).toBeGreaterThan(0);
+          // The recovery stages ru exactly when it restores it, which is when the merged lock records it.
+          expect(staged(followed)).toEqual(recorded ? ['i18n/ru.json'] : []);
+          expect(restored(followed).includes('i18n/ru.json')).toBe(recorded);
+          await clean(root, 'deleted');
+          expect(existsSync(path.join(root, 'i18n/ru.json'))).toBe(false);
+          git(root, 'add', '-A');
+          git(root, 'commit', '-q', '--no-edit');
+          expect(runPreflight(root)).toEqual([]);
+        });
+
+        it.each(SIDES_AFTER)(`${direction}, ${mode}, committed with the conflict staged as is, taking %s`, async (side) => {
+          const root = await stopped(into, other, args);
+          git(root, 'add', '-A');
+          git(root, 'commit', '-q', '--no-edit');
+          const followed = await follow(root, side);
+          // Nothing is unmerged once committed, so the recovery stages nothing.
+          expect(staged(followed)).toEqual([]);
+          await clean(root, 'deleted');
+          expect(existsSync(path.join(root, 'i18n/ru.json'))).toBe(false);
+        });
+      }
+    }
+  });
 
   // The commonest merge: one branch adds a key, the other changes one far from it. Only the files lines conflict, and
   // either side of them leaves sync's own output under the other side's hash, which the preflight takes as sync's.

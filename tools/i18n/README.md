@@ -375,14 +375,18 @@ the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that entry ca
 the report's count leaves it out:
 
 ```sh
+git add -- <every file the lock records that git lists as unmerged>   # only when there is one
 git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records that git tracks>
 pnpm exec gco-i18n sync
 pnpm exec gco-i18n translate
 ```
 
-`git restore` removes a file the index has and the side does not, where `git checkout <side> --` refuses the whole
-command; it too refuses the whole command for a path in neither the side nor the index, so the command names only the
-recorded files git tracks, and `sync` stops recording a catalog no component ships or one deleted. The lock:
+`git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
+It refuses the whole command for a path in neither the side nor the index, so the command names only the recorded
+files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path, such as
+the catalog of a language one branch dropped while the other translated it, so the printed command stages those
+first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
+says to delete it. The lock:
 
 ```json
 {

@@ -184,11 +184,10 @@ export function sync(product: Product, ready: Ready): SyncResult {
       if (!committed.has(file)) delete lock.files[file];
       continue;
     }
-    // A catalog no component ships, or one deleted before this run (which writes it again, empty), leaves the lock with
-    // its file: the merge recovery restores every recorded path, and git refuses the whole command for one that matches
-    // nothing.
+    // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so a
+    // copy restored from git and edited by hand is still judged against what translate wrote.
     const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
-    if (tag === undefined || !shipped.has(tag) || !product.catalogs.has(tag)) delete lock.files[file];
+    if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
   }
   for (const [file, hash] of committed) lock.files[file] = hash;
   if (writeLock(path.join(product.root, LOCK_FILE), lock)) written.push(LOCK_FILE);

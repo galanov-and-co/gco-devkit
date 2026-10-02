@@ -137,8 +137,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
   it('names in the recovery only the recorded paths git tracks, so the printed restore runs as printed', () => {
     const root = committed(translatedFixture('web-only'));
-    // A catalog the lock still records after its file was deleted and committed: a lock written before sync dropped such
-    // hashes.
+    // A catalog the lock records whose file was deleted and committed with no sync run since.
     const recorded = Object.keys(readLock(path.join(root, LOCK_FILE)).files);
     expect(recorded).toContain('i18n/ru.json');
     git(root, 'rm', '-q', 'i18n/ru.json');
@@ -159,19 +158,31 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(readJson<Catalog>(root, 'i18n/fr.json')['home.title']).not.toBe('Bonjour à la main');
   });
 
-  it("sync stops recording a catalog no component ships or the tree lacks", () => {
+  it('sync stops recording a catalog no component ships, and keeps the hash of one the tree lacks', () => {
     const root = translatedFixture('web-only');
     const lockFile = path.join(root, LOCK_FILE);
+    const before = readLock(lockFile).files;
     rmSync(path.join(root, 'i18n/fr.json'));
     const spec = readJson<{ i18n: { omit: string[] } }>(root, SPEC_FILE);
     spec.i18n.omit.push('ru');
     writeJson(root, SPEC_FILE, spec);
-    expect(Object.keys(readLock(lockFile).files)).toEqual(expect.arrayContaining(['i18n/fr.json', 'i18n/ru.json']));
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(['i18n/fr.json', 'i18n/ru.json']));
     runSync(root);
-    const files = Object.keys(readLock(lockFile).files);
-    expect(files).not.toContain('i18n/fr.json');
-    expect(files).not.toContain('i18n/ru.json');
-    expect(files).toEqual(expect.arrayContaining(['i18n/en-XA.json', 'i18n/ar-XB.json']));
+    const files = readLock(lockFile).files;
+    expect(files['i18n/fr.json']).toBe(before['i18n/fr.json']);
+    expect(Object.keys(files)).not.toContain('i18n/ru.json');
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(['i18n/en-XA.json', 'i18n/ar-XB.json']));
+  });
+
+  it('refuses a hand edit to a catalog deleted, synced, then restored from git', () => {
+    const root = committed(translatedFixture('web-only'));
+    rmSync(path.join(root, 'i18n/fr.json'));
+    runSync(root);
+    git(root, 'checkout', '--', 'i18n/fr.json');
+    const fr = readJson<Catalog>(root, 'i18n/fr.json');
+    fr['legal.terms'] = 'Lisez les <link>conditions</link> faites main.';
+    writeJson(root, 'i18n/fr.json', fr);
+    expect(lines(runPreflight(root))).toEqual([expect.stringMatching(/^i18n\/fr\.json: edited by hand \(legal\.terms\); translate owns this file\. \| /), recoveryLine(root)]);
   });
 
   it('refuses an i18n/en.json holding conflict markers: resolve it by hand, then the recovery', () => {
