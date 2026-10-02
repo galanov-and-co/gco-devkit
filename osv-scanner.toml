@@ -190,6 +190,19 @@ name = "stdlib"
 license.override = ["BSD-3-Clause"]
 reason = "The Go standard library, BSD-3-Clause per the LICENSE file shipped in every Go distribution. deps.dev holds no record for the synthetic `stdlib` module, so the scan reports UNKNOWN. Name collision to watch: an npm package named `stdlib` also exists (stdlib-js, Apache-2.0), and since `ecosystem` is omitted portfolio-wide this entry would cover it too — still allowlisted, but the reason would then be false. Split this entry if an npm `stdlib` ever enters the graph."
 
+# Vulnerabilities. node-forge reaches every project that installs `expo` only
+# through the Expo CLI: `expo -> @expo/cli`, directly and through
+# `@expo/code-signing-certificates`. No upgrade clears it: the advisory affects
+# every node-forge release through 1.4.0, the latest, and @expo/cli still
+# declares `^1.3.3`. The CLI's verify calls check the developer's own local
+# certificate or a signature it has just made with its own key, so no
+# attacker-supplied signature reaches verify. Remove this entry here, once, when
+# a fixed node-forge release resolves or Expo drops the dependency.
+
+[[IgnoredVulns]]
+id = "GHSA-86w9-cpqp-85rv"
+reason = "node-forge via expo -> @expo/cli, directly and through @expo/code-signing-certificates: the Expo CLI's development-time code-signing tooling, never bundled into an app. No released version fixes this: the advisory affects every version through 1.4.0, the latest release, and @expo/cli still declares ^1.3.3. Forged RSA PKCS#1 v1.5 signatures; the CLI's only verify call sites check the developer's own local certificate or a signature it has just made with its own key, so no attacker-supplied signature reaches verify."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
@@ -391,41 +404,6 @@ reason = "Unicode-3.0, correctly reported and OSI-approved permissive, on CLDR d
 id = "GHSA-w5hq-g745-h8pq"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-only devDependency that is never published and never resolved by a scaffolded project. The advisory affects the v3/v5/v6 API methods when given a caller-supplied output buffer; xcode calls uuid.v4() exclusively, which validates bounds and throws, so the vulnerable path is unreachable here."
-
-# node-forge@1.4.0, reached only through `expo@57.0.20 -> @expo/cli@57.0.24`,
-# directly and through `@expo/code-signing-certificates@0.0.6` (both from
-# `pnpm why -r node-forge`). Same devDependency as the uuid entry above: `expo`
-# exists in `tools/create-gco-app` so `bundled-natives.test.ts` can read
-# `bundledNativeModules.json` offline, it is excluded from the published package,
-# and this repo never runs the Expo CLI over its own graph.
-#
-# THERE IS NO UPGRADE THAT CLEARS THIS. The advisory affects every version
-# through 1.4.0, the latest node-forge release, and lists no fixed version.
-# @expo/cli 57.0.27 (latest) and 58.1.1 (next) still declare
-# `node-forge: ^1.3.3`, and @expo/code-signing-certificates 0.0.7 declares
-# `^1.4.0` — checked on the registry.
-#
-# Impact class: forged RSA PKCS#1 v1.5 signatures, accepted because verify
-# tolerates extra nested DigestAlgorithm elements. Only a verify over an
-# attacker-supplied signature is exposed. The Expo CLI's verify calls sit in
-# @expo/code-signing-certificates `build/main.js`: `:176` checks the developer's
-# own local self-signed certificate (reached from @expo/cli
-# `utils/codesigning.js:308`), `:203` checks a signature the CLI has just made
-# with its own key (`signManifestString`, @expo/cli `utils/codesigning.js:398`),
-# and `:246` is a CSR helper the CLI never calls. @expo/cli's other node-forge use,
-# `run/ios/codeSigning/Security.js:70`, only parses a PEM from the local
-# keychain. No attacker-supplied signature reaches verify — read from the
-# installed packages. nightale carries the same advisory on the same reading.
-#
-# A short review date, not a long one: the advisory is new and node-forge is
-# maintained, so a fixed release is plausible soon. Re-derive on the date —
-# a node-forge release above 1.4.0 that the graph resolves, or an Expo release
-# that drops it, retires the entry; otherwise re-check the call sites above.
-
-[[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-ignoreUntil = 2026-11-01T00:00:00Z
-reason = "node-forge@1.4.0 via expo -> @expo/cli@57.0.24 (directly and through @expo/code-signing-certificates@0.0.6), a devkit-only devDependency that is never published and never run over this repo's graph. No released version fixes this: the advisory affects all versions through 1.4.0, the latest release, and no Expo 57/58 release drops node-forge. Forged RSA PKCS#1 v1.5 signatures; the only verify call sites check the developer's own local certificate or a signature the CLI just made with its own key, so no attacker-supplied signature reaches verify. Review 2026-11-01."
 
 # braces@3.0.3, reached only through `micromatch@4.0.8`, from
 # `@expo/metro-file-map@57.0.3` and `metro-file-map@0.84.5` — the file watchers
