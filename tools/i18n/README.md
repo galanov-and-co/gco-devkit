@@ -5,7 +5,9 @@ translations. It reads the `i18n` block of the `maxTier` shape (`@galanov-and-co
 catalog in `i18n/`.
 
 ```
-gco-i18n sync                    write every locale surface; a second run writes nothing
+gco-i18n sync [--component <name>]…
+                                 write every locale surface; a second run writes nothing.
+                                 --component: the named components' surfaces only
 gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
@@ -41,6 +43,43 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 | frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+
+`public/.assetsignore` keeps the pseudo-locales' pages and catalogs out of the upload. Its patterns are anchored with
+`**/`, one pair per pseudo-locale the registry knows:
+
+```
+**/en-XA/
+**/ar-XB/
+**/_i18n/en-XA.json
+**/_i18n/ar-XB.json
+```
+
+wrangler's matcher (the `ignore` package) applies them at the assets root and under any directory, so a frontend
+built under `base: '/<name>'` keeps `<name>/en-XA/` and `<name>/_i18n/en-XA.json` back as well. Releases up to 2.3.0
+anchored them at the root (`/en-XA/`), which a based frontend's files never match. The next `sync` rewrites the file:
+the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
+
+### One component: `--component`
+
+A component's image builds from a context that holds that component alone: the root manifests, `.gco.spec.json`,
+`i18n/` and the component's directory. It still runs `sync`, because the compiled catalogs and the format data are
+built, not committed. A plain `sync` there refuses every sibling whose `package.json` is absent (the Versions row),
+so the image runs
+
+```sh
+gco-i18n sync --root ../.. --component <name>
+```
+
+`--component` (repeatable) scopes the run to the named components and the product-level files:
+
+- the Versions row checks the named components only; the Spec, Owned files and Catalogs rows judge the whole
+  product, as a plain `sync` does;
+- `sync` writes and prunes the named components' files, creates any missing `i18n/<tag>.json` and writes
+  `i18n/resolved-sets.json`;
+- the lock records the named components' hashes and keeps every other recorded hash.
+
+A name the spec does not list exits 2. Without the flag `sync` is unchanged. `check` and `preflight` take no
+`--component` (exit 2): they judge the whole checkout, and a check that skipped a component could pass a stale one.
 
 The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
@@ -482,4 +521,6 @@ pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-frontend-ci`, `gco-workers-ci` and `gco-mobile-ci`
 reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers-deploy` (the deploy scan, which
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
-needs this package among the product's devDependencies.
+needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
+pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
+`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.

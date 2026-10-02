@@ -70,7 +70,7 @@ describe('gco-i18n', () => {
   it('exits 2 with the usage on an unknown command', () => {
     const result = run('frobnicate');
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/^usage: gco-i18n sync \| check .* \| translate --go-ahead <id>/);
+    expect(result.stderr).toMatch(/^usage: gco-i18n sync \[--component <name>\]… \| check .* \| translate --go-ahead <id>/);
   });
 
   it('translate without its go-ahead and caps exits 2 with its usage, before creating a model client', () => {
