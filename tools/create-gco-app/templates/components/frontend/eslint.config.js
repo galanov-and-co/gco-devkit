@@ -16,10 +16,19 @@ import globals from 'globals';
 import svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
 
-const frontendTsConfig = createTsConfig(globals.browser, import.meta.dirname, {
-  // Frontend-specific override for React attributes
-  '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
-});
+// The fourth argument turns on `local/no-physical-direction-class` for web class strings (decisions.md PD-102).
+const frontendTsConfig = createTsConfig(
+  globals.browser,
+  import.meta.dirname,
+  {
+    // Frontend-specific override for React attributes
+    '@typescript-eslint/no-misused-promises': [
+      'error',
+      { checksVoidReturn: { attributes: false } },
+    ],
+  },
+  { plugin: rules, platform: 'web' },
+);
 
 export default defineConfig([
   {
