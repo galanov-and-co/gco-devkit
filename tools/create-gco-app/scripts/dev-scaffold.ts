@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createProject } from '../src/create.js';
+import { createProject, OPENAPI_CODEGEN_PENDING_NOTICE } from '../src/create.js';
 import type { CreateOptions } from '../src/create.js';
 import { formatUnboundNotice } from '../src/add.js';
 import { useLocalDeps } from '../src/dev/deps.js';
@@ -149,6 +149,9 @@ export async function regenerateDevScaffold(
   const unboundNotice = formatUnboundNotice(result.unboundComponents);
   if (unboundNotice.length > 0) {
     console.warn(`\n${unboundNotice.join('\n')}\n`);
+  }
+  if (result.openapiCodegenPending) {
+    console.warn(`\n${OPENAPI_CODEGEN_PENDING_NOTICE}\n`);
   }
 }
 

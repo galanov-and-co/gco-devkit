@@ -1,7 +1,7 @@
 import * as p from '@clack/prompts';
 import path from 'node:path';
 import type { Command } from 'commander';
-import { createProject } from '../create.js';
+import { createProject, OPENAPI_CODEGEN_PENDING_NOTICE } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nBlock } from '../manifest/read.js';
@@ -207,6 +207,9 @@ export function registerCreate(program: Command): void {
         const unboundNotice = formatUnboundNotice(result.unboundComponents);
         if (unboundNotice.length > 0) {
           p.log.warn(unboundNotice.join('\n'));
+        }
+        if (result.openapiCodegenPending) {
+          p.log.warn(OPENAPI_CODEGEN_PENDING_NOTICE);
         }
 
         // Step 7.6: the work-tracking schema for the new repository. Printed

@@ -1612,7 +1612,7 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    await createProject({
+    const result = await createProject({
       projectName: 'worker-only',
       org: 'test-org',
       domain: 'test.dev',
@@ -1629,13 +1629,15 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
       expect(await fileExists(path.join(openapiDir, f)), `missing: ${f}`).toBe(true);
     }
     expect(await fileExists(path.join(openapiDir, 'README.md'))).toBe(true);
+    // install: false — the operator is told to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
+    expect(result.openapiCodegenPending).toBe(true);
   });
 
   it('go-only: scaffolds packages/openapi/ with all yaml stubs + README', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    await createProject({
+    const result = await createProject({
       projectName: 'go-only',
       org: 'test-org',
       domain: 'test.dev',
@@ -1652,13 +1654,15 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
       expect(await fileExists(path.join(openapiDir, f)), `missing: ${f}`).toBe(true);
     }
     expect(await fileExists(path.join(openapiDir, 'README.md'))).toBe(true);
+    // install: false — the operator is told to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
+    expect(result.openapiCodegenPending).toBe(true);
   });
 
   it('frontend-only: does NOT create packages/openapi/ (gate fires)', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    await createProject({
+    const result = await createProject({
       projectName: 'fe-only',
       org: 'test-org',
       domain: 'test.dev',
@@ -1670,6 +1674,8 @@ describe('createProject — packages/openapi/ scaffold gate', () => {
     });
 
     expect(await dirExists(path.join(targetDir, 'packages', 'openapi'))).toBe(false);
+    // install: false — no OpenAPI consumer, so nothing to generate and no notice (gco-devkit#659).
+    expect(result.openapiCodegenPending).toBe(false);
   });
 
   it('worker scaffold: each yaml parses with its expected top-level shape', async () => {

@@ -13,7 +13,7 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install)
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present
  * 11. git init + initial commit (if options.git)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
@@ -401,11 +401,11 @@ async function writeInitialConfigs(
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
-async function runPnpmInstall(targetDir: string): Promise<void> {
+async function runPnpm(targetDir: string, args: string[]): Promise<void> {
   const { spawn } = await import('node:child_process');
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn('pnpm', ['install'], {
+    const child = spawn('pnpm', args, {
       cwd: targetDir,
       stdio: 'inherit',
       shell: false,
@@ -415,7 +415,7 @@ async function runPnpmInstall(targetDir: string): Promise<void> {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`pnpm install exited with code ${code}`));
+        reject(new Error(`pnpm ${args.join(' ')} exited with code ${code}`));
       }
     });
   });
@@ -435,6 +435,16 @@ async function runGitInit(targetDir: string): Promise<void> {
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
+/** A worker (orval) or a go service (oapi-codegen) consumes `packages/openapi`. */
+function hasOpenapiConsumer(context: TemplateContext): boolean {
+  return context.hasComponentType?.worker === true || context.hasComponentType?.go === true;
+}
+
+/** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
+export const OPENAPI_CODEGEN_PENDING_NOTICE =
+  'The OpenAPI artifacts are not generated yet: once `pnpm install` has run, run ' +
+  '`pnpm openapi:codegen` before the first commit, or the `openapi-codegen-check` hook refuses it.';
+
 export interface CreateProjectResult {
   /**
    * Worker/go components left unbound by an ambiguous DB spec (F15) — the
@@ -452,6 +462,12 @@ export interface CreateProjectResult {
    * must not do.
    */
   issueSchema?: ApplyIssueSchemaResult;
+  /**
+   * True when the project has an OpenAPI consumer (worker or go) and step 10.1 did not generate
+   * the committed OpenAPI artifacts, because `install` was off or the codegen failed: the caller
+   * tells the operator to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
+   */
+  openapiCodegenPending: boolean;
 }
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
@@ -630,8 +646,25 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   }
 
   // 10. pnpm install
+  let openapiCodegenPending = false;
   if (install) {
-    await runPnpmInstall(targetDir);
+    await runPnpm(targetDir, ['install']);
+    // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
+    // `src/generated/clients`) are committed, and `openapi-codegen-check` refuses any commit that
+    // touches the API specs while they are missing, a first commit made through the hooks included
+    // (gco-devkit#659). No template ships them, because they carry the project's name, so generate
+    // them here, where the dependencies first exist, for the initial commit to take in. A failure
+    // does not abort the scaffold: a go service's codegen needs `oapi-codegen` on PATH, which this
+    // machine may lack, and the tree is already written. It is reported instead.
+    if (hasOpenapiConsumer(rootContext)) {
+      try {
+        await runPnpm(targetDir, ['openapi:codegen']);
+      } catch {
+        openapiCodegenPending = true;
+      }
+    }
+  } else {
+    openapiCodegenPending = hasOpenapiConsumer(rootContext);
   }
 
   // 11. git init
@@ -654,5 +687,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       })
     : undefined;
 
-  return { unboundComponents, ...(issueSchema === undefined ? {} : { issueSchema }) };
+  return {
+    unboundComponents,
+    openapiCodegenPending,
+    ...(issueSchema === undefined ? {} : { issueSchema }),
+  };
 }
