@@ -329,6 +329,28 @@ describe('preflight', () => {
       expect(refused(product()), label).toEqual(notInstalled);
       expect(refused(product({ name: 'component' })), label).toEqual(notInstalled);
       expect(refused(product(deps('peerDependencies', pkgs))), label).toEqual(notInstalled);
+      // A declaration counts only in the component's own package.json: one in the product root's alone is refused.
+      const atRoot = product();
+      writeJson(atRoot, 'package.json', deps('dependencies', pkgs));
+      expect(refused(atRoot), label).toEqual(notInstalled);
+      // A byte-order mark is read past, as Node reads a package.json.
+      const bom = product();
+      writeFileSync(path.join(bom, component, 'package.json'), `\uFEFF${JSON.stringify(deps('dependencies', pkgs))}`);
+      expect(refused(bom), label).toEqual([]);
+      // A package.json that is not a readable JSON object is refused once, naming the file and asking for a repair.
+      const unreadable = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key ?? '-'}: ${p.problem} | ${p.fix}`);
+      const repair = (why: string): string =>
+        `-: ${why}; gco-i18n reads it for the FormatJS packages ${component === 'frontend' ? 'web' : 'api'} declares. | repair ${component}/package.json so it is a JSON object, then run gco-i18n again.`;
+      const comma = product();
+      writeFileSync(path.join(comma, component, 'package.json'), `{ "dependencies": { "${DATE}": "catalog:", } }`);
+      expect(unreadable(comma), label).toEqual([repair('is not valid JSON')]);
+      const nil = product();
+      writeFileSync(path.join(nil, component, 'package.json'), 'null');
+      expect(unreadable(nil), label).toEqual([repair('is not a JSON object')]);
+      const folder = product();
+      mkdirSync(path.join(folder, component, 'package.json'));
+      expect(unreadable(folder), label).toEqual([repair('cannot be read (EISDIR)')]);
       // One declared, the rest not: only the rest are refused, with the same message and fix as before.
       const partial = product(deps('dependencies', [DATE]));
       const rest = runPreflight(partial, 'sync').filter((p) => p.file === `${component}/package.json`);

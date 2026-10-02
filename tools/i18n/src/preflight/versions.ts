@@ -8,8 +8,10 @@
  * install at least as new as the release sync wrote the data with (`WRITTEN`), for every package whose data it gets:
  * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or install every
  * FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the component's own
- * `dependencies` or `devDependencies` passes before the first install, since `create-gco-app` syncs a product before
- * installing it, and one neither declared nor installed is refused. A component that gets none is not checked.
+ * `dependencies` or `devDependencies` passes while it is not installed (before the first install, as `create-gco-app`
+ * syncs a product before installing it, or under a filtered install such as the template Dockerfile's), and one neither
+ * declared nor installed is refused. A declaration counts only in the component's own package.json, and one that
+ * cannot be read is refused with its file. A component that gets none is not checked.
  *
  * A mobile app registers its own install's locale-data, so data and runtime match. Only haw and ps fail there, below
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
@@ -88,7 +90,8 @@ export function olderThan(a: string, b: string): boolean {
 
 /**
  * The FormatJS package each data set sync writes for a web page or a Worker comes through, and the release it writes
- * it with: the one i18n's `writeFormatData` resolves. A component that gets a set's data must install its package.
+ * it with: the one i18n's `writeFormatData` resolves. A component that gets a set's data must declare or install its
+ * package.
  */
 const i18nRequire = createRequire(require.resolve('@galanov-and-co/i18n/build'));
 export const DATA_PACKAGES: readonly { set: FormatDataSet; pkg: string; version: string }[] = (
@@ -114,17 +117,28 @@ function writes(type: string, tag: string, set: FormatDataSet): boolean {
   return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserFormatDataSets(tag).includes(set));
 }
 
-/** Whether the package.json in `dir` names `pkg` in `dependencies` or `devDependencies`, which an install provides. */
-function declares(dir: string, pkg: string): boolean {
+/**
+ * The packages the package.json in `dir` names in `dependencies` or `devDependencies`, the two an install provides:
+ * none when there is no package.json, and why when there is one that is not a readable JSON object.
+ */
+function declared(dir: string): { names: ReadonlySet<string> } | { unreadable: string } {
+  const file = path.join(dir, 'package.json');
+  if (!existsSync(file)) return { names: new Set() };
+  let json: unknown;
   try {
-    const json = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as Record<string, unknown>;
-    return ['dependencies', 'devDependencies'].some((field) => {
-      const deps = json[field];
-      return typeof deps === 'object' && deps !== null && Object.hasOwn(deps, pkg);
-    });
-  } catch {
-    return false;
+    json = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    if (error instanceof SyntaxError) return { unreadable: 'is not valid JSON' };
+    return { unreadable: `cannot be read (${(error as NodeJS.ErrnoException).code ?? String(error)})` };
   }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return { unreadable: 'is not a JSON object' };
+  const names = new Set<string>();
+  for (const field of ['dependencies', 'devDependencies']) {
+    const deps = (json as Record<string, unknown>)[field];
+    if (typeof deps !== 'object' || deps === null || Array.isArray(deps)) continue;
+    for (const name of Object.keys(deps)) names.add(name);
+  }
+  return { names };
 }
 
 const and = (items: readonly string[]): string =>
@@ -221,13 +235,29 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     }
     // A web page or a Worker loads the data sync wrote, with its own install's classes: it must declare or install each
     // package it gets data for (decisions.md PD-110), and date and number at least at the writer's release.
+    let own: ReturnType<typeof declared> | undefined;
+    let unreadableTold = false;
     for (const { set, pkg, version: writer } of DATA_PACKAGES) {
       const tags = shipped.filter((tag) => writes(component.type, tag, set));
       if (tags.length === 0) continue;
       const found = nearest(component.path, pkg);
       if (found === undefined) {
-        // Declared but not yet installed: the install provides it, and the floor is read once it is there.
-        if (declares(path.resolve(product.root, component.path), pkg)) continue;
+        // Declared but not installed: an install provides it, and date and number are then held to the floor.
+        own ??= declared(path.resolve(product.root, component.path));
+        if ('unreadable' in own) {
+          // Once per component: what it declares is unknown until the file is repaired.
+          const file = path.posix.join(component.path, 'package.json');
+          if (!unreadableTold) {
+            unreadableTold = true;
+            problems.push({
+              file,
+              problem: `${own.unreadable}; gco-i18n reads it for the FormatJS packages ${component.name} declares.`,
+              fix: `repair ${file} so it is a JSON object, then run gco-i18n again.`,
+            });
+          }
+          continue;
+        }
+        if (own.names.has(pkg)) continue;
         const named = tags.length <= 3 ? and(tags) : `${tags.slice(0, 3).join(', ')} and ${tags.length - 3} more`;
         problems.push({
           file: path.posix.join(component.path, 'package.json'),
