@@ -2,13 +2,13 @@
  * The dist-consumer DERIVATION, pinned — including the edges where it is wrong.
  *
  * `dist-consumers.ts` is a hand-rolled lexer whose whole value is that it must
- * not go blind: two ordering assertions (`src/create.integration.test.ts` and
- * `acceptance/tests/devkit-pseudo-ci-guards.unit.test.ts`) derive their subject
- * from it, and a derivation that silently returns fewer consumers turns both
- * into assertions about a smaller set while every denominator they print stays
- * healthy. Both callers exercise it, but only on the template as it is today;
- * nothing pinned what it does to a literal in a comment, a template literal, or
- * a script written in a shape the module regex does not know.
+ * not go blind: the ordering assertion in `src/create.integration.test.ts`
+ * derives its subject from it, and a derivation that silently returns fewer
+ * consumers turns it into an assertion about a smaller set while every
+ * denominator it prints stays healthy. The caller exercises it, but only on the
+ * template as it is today; nothing else pins what it does to a literal in a
+ * comment, a template literal, or a script written in a shape the module regex
+ * does not know.
  *
  * TWO KINDS OF ROW HERE, kept apart deliberately:
  *
@@ -20,14 +20,11 @@
  *    is a visible decision rather than an accident, and so the docblock's
  *    statement of them cannot drift from the code.
  *
- * The comment-skipping justification is EXECUTED against a real template module
- * whose verdict DEPENDS on it — `string-coverage-cli.ts`, where deleting the
- * comment branches empties the collected `dist` literals — rather than against a
- * module that merely happens to be a non-consumer. Earlier drafts named files as
- * prose that would false-positive; none of those claims survived being checked,
- * and `pseudo-catalog-cli.ts` is kept here as the non-consumer it is, under a
- * name that does not credit the stripper for a verdict the anchored `DIST_PATH`
- * produces on its own.
+ * The comment-skipping justification is EXECUTED against real template modules
+ * whose verdicts DEPEND on it, one in each direction: `scripts/i18n/assert-build.ts`,
+ * a dist reader whose `dist` literal the comment's quotes would swallow, and
+ * `scripts/frontend-mode.ts`, a non-reader whose only quoted `dist/` is in a
+ * comment.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -102,11 +99,11 @@ describe('readsBuildOutput — the path-literal rule', () => {
 
 describe('scriptModule — the shapes a script can be written in', () => {
   it('resolves a direct invocation, with or without arguments', () => {
-    expect(scriptModule('tsx scripts/i18n/string-coverage-cli.ts')).toBe(
-      'scripts/i18n/string-coverage-cli.ts',
+    expect(scriptModule('tsx scripts/performance/assert-page-weight-budgets.ts')).toBe(
+      'scripts/performance/assert-page-weight-budgets.ts',
     );
-    expect(scriptModule('tsx scripts/i18n/pseudo-catalog-cli.ts --check')).toBe(
-      'scripts/i18n/pseudo-catalog-cli.ts',
+    expect(scriptModule('tsx scripts/switch-frontend-mode.ts static')).toBe(
+      'scripts/switch-frontend-mode.ts',
     );
     expect(scriptModule('node scripts/x.mts')).toBe('scripts/x.mts');
   });
@@ -121,8 +118,8 @@ describe('scriptModule — the shapes a script can be written in', () => {
     for (const command of [
       'astro build',
       'dotenv -- astro build',
-      'paraglide-js compile --project ./project.inlang',
-      'pnpm build && pnpm i18n:leak-sweep',
+      'gco-i18n sync --root ../..',
+      'pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts',
       'vitest run --coverage',
     ]) {
       expect(scriptModule(command), command).toBeUndefined();
@@ -149,59 +146,46 @@ describe('the frontend template, read rather than described', () => {
 
   // The comment-stripper's justification, executed against a module whose
   // verdict actually DEPENDS on it. Measured with both comment branches deleted
-  // from `stringLiterals`: this module's collected `dist` literals go
-  // `['dist']` → `[]` and `readsBuildOutput` goes `true` → `false`, because the
-  // quote characters in its prose docblock open string runs that swallow the
-  // real `const DIST_DIR = 'dist'`. It is a floor member of BOTH callers, so the
-  // regression the stripper prevents is a genuine dist reader going silent while
-  // every denominator stays healthy.
-  it('the comment-stripper is load-bearing for string-coverage-cli.ts, whose dist literal sits behind a quote-carrying comment', async () => {
-    const source = await readFile(
-      path.join(FRONTEND_TEMPLATE, 'scripts/i18n/string-coverage-cli.ts'),
-      'utf-8',
-    );
+  // from `stringLiterals`: this module's collected `dist` literals go from two to
+  // none and `readsBuildOutput` goes `true` → `false`, because the backticks in
+  // its prose docblock open string runs that swallow the real
+  // `path.join(root, 'dist')`. It is what `pnpm build` runs after `astro build`,
+  // so the regression the stripper prevents is a genuine dist reader going silent.
+  it('the comment-stripper is load-bearing for assert-build.ts, whose dist literal sits behind a quote-carrying comment', async () => {
+    const source = await readFile(path.join(FRONTEND_TEMPLATE, 'scripts/i18n/assert-build.ts'), 'utf-8');
 
     // A NECESSARY part of the shape, not a sufficient one — the swallow depends
     // on how the quotes pair up, which is not worth pinning. What this catches
     // is the witness quietly ceasing to be one: no quote in the leading
     // docblock, or the literal moved above it.
     const docblock = source.slice(0, source.indexOf('*/'));
-    const commentQuotes = docblock.match(/['"`]/gu) ?? [];
-    expect(commentQuotes.length, 'the docblock no longer carries a quote character').toBeGreaterThan(
-      0,
-    );
-    expect(source.indexOf('*/')).toBeLessThan(source.indexOf('const DIST_DIR'));
+    expect((docblock.match(/['"`]/gu) ?? []).length, 'the docblock no longer carries a quote character').toBeGreaterThan(0);
+    expect(source.indexOf('*/')).toBeLessThan(source.indexOf("'dist'"));
 
-    // Denominator: the exact dist literal, not "at least one". Without the
+    // Denominator: the exact dist literals, not "at least one". Without the
     // comment branches this list is empty and the assertion below inverts.
-    const distLiterals = stringLiterals(source).filter((literal) =>
-      /^\.?\/?dist(\/|$)/u.test(literal.trim()),
-    );
-    expect(distLiterals).toEqual(['dist']);
+    const distLiterals = stringLiterals(source).filter((literal) => /^\.?\/?dist(\/|$)/u.test(literal.trim()));
+    expect(distLiterals).toEqual(['dist', 'dist/ holds ${files.length} files, ${MAX_OUTPUT_FILES} or more']);
     expect(readsBuildOutput(source)).toBe(true);
   });
 
-  it('pseudo-catalog-cli.ts is the non-consumer, kept out by the anchored path rule rather than by the stripper', async () => {
-    const source = await readFile(
-      path.join(FRONTEND_TEMPLATE, 'scripts/i18n/pseudo-catalog-cli.ts'),
-      'utf-8',
-    );
-    // The letters appear exactly once, and only inside `distinct` — as UNQUOTED
-    // prose, which is why the stripper is irrelevant here: no quoted-run scanner
-    // collects it with or without comment handling. What keeps the verdict right
-    // is `DIST_PATH` being anchored (`distinct` cannot match `dist(/|$)`).
-    const occurrences = source.match(/dist/gu) ?? [];
-    expect(occurrences.length, 'pseudo-catalog-cli.ts no longer contains `dist` at all').toBe(1);
-    expect(source).toContain('distinct');
+  // The other direction, measured the same way: with the comment branches
+  // deleted, the backticked `dist/` in this module's prose is collected and
+  // `readsBuildOutput` goes `false` → `true`. It reads the mode, never the build.
+  it('the comment-stripper keeps frontend-mode.ts out, whose only quoted dist path is in a comment', async () => {
+    const source = await readFile(path.join(FRONTEND_TEMPLATE, 'scripts/frontend-mode.ts'), 'utf-8');
+    const commented = source
+      .split('\n')
+      .filter((line) => /^\s*(?:\/\/|\*|\/\*)/u.test(line))
+      .join('\n');
+    expect(commented, 'the witness no longer quotes `dist/` in a comment').toContain('`dist/`');
     const literals = stringLiterals(source);
     expect(literals.length, 'no literals collected at all — the scan went blind').toBeGreaterThan(0);
     expect(literals.filter((literal) => literal.includes('dist'))).toEqual([]);
-    // The rule's answer: not a reader. This script runs BEFORE the build, so a
-    // false positive here reports a correct ordering chain as broken.
     expect(readsBuildOutput(source)).toBe(false);
   });
 
-  it('the real dist readers are recognised, and the partition discriminates', async () => {
+  it('the real dist reader is recognised, and the partition discriminates', async () => {
     const read = async (modulePath: string): Promise<string | undefined> => {
       try {
         return await readFile(path.join(FRONTEND_TEMPLATE, modulePath), 'utf-8');
@@ -209,31 +193,41 @@ describe('the frontend template, read rather than described', () => {
         return undefined;
       }
     };
-    const scripts = {
-      'i18n:pseudo:check': 'tsx scripts/i18n/pseudo-catalog-cli.ts --check',
-      'i18n:leak-sweep': 'tsx scripts/i18n/leak-sweep-cli.ts',
-      'i18n:string-coverage': 'tsx scripts/i18n/string-coverage-cli.ts',
-      'performance:page-weight': 'tsx scripts/performance/assert-page-weight-budgets.ts',
-      'performance:psi': 'dotenv -- tsx scripts/performance/pagespeed-insights.ts',
-      build: 'dotenv -- astro build',
-    };
+    const manifest = await readFile(path.join(FRONTEND_TEMPLATE, 'package.json.eta'), 'utf-8');
+    const scripts: Record<string, string> = {};
+    for (const [, name, command] of manifest.matchAll(/"([\w:-]+)":\s*"([^"\n]*)"/gu)) {
+      if (name !== undefined && command !== undefined && !Object.hasOwn(scripts, name)) scripts[name] = command;
+    }
     const scan = await distConsumingScripts(scripts, Object.keys(scripts), read);
 
-    // `build` runs no module, so it is not examined at all; every other script
-    // resolves to a file that exists — including the `--` one, which is the
-    // point of listing it.
+    // Every script that runs a module is examined, including the `--` one; a
+    // chain such as `build` runs no module and is not.
     expect(scan.examined).toEqual([
-      'i18n:pseudo:check',
-      'i18n:leak-sweep',
-      'i18n:string-coverage',
+      'a11y',
       'performance:page-weight',
       'performance:psi',
+      'seo:check',
+      'mode:static',
+      'mode:ssr',
     ]);
-    expect(scan.consumers).toEqual([
-      'i18n:leak-sweep',
-      'i18n:string-coverage',
-      'performance:page-weight',
-    ]);
+    expect(scan.consumers).toEqual(['performance:page-weight']);
+  });
+
+  // LIMITATION, asserted as what it is (the rule reads the module a script names,
+  // and only that module). `seo:check` and `a11y` both read `dist/` — through
+  // `seo-validation.ts` and `server-manager.ts`, which their CLIs import — and the
+  // rule calls neither a reader. Neither sits in the `quality:local` chain the
+  // caller orders, so the gap reddens nothing today; this row says so.
+  it('does NOT recognise seo:check or a11y, whose dist literal sits in an imported helper', async () => {
+    for (const [cli, helper] of [
+      ['scripts/seo/seo-validation-cli.ts', 'scripts/seo/seo-validation.ts'],
+      ['scripts/a11y/check-accessibility.ts', 'scripts/a11y/server-manager.ts'],
+    ] as const) {
+      const cliSource = await readFile(path.join(FRONTEND_TEMPLATE, cli), 'utf-8');
+      expect(cliSource, `${cli} no longer imports ${helper}`).toContain(`./${path.basename(helper)}`);
+      expect(readsBuildOutput(cliSource), cli).toBe(false);
+      expect(readsBuildOutput(await readFile(path.join(FRONTEND_TEMPLATE, helper), 'utf-8')), helper).toBe(true);
+    }
   });
 
   it('a module that cannot be read is left out of BOTH halves', async () => {

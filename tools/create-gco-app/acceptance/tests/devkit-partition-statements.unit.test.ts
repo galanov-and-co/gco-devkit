@@ -7,15 +7,22 @@
  * with one.
  *
  * The subject is the declaration-gated partition — which pseudo-locale gates
- * no-op when the manifest declares none, and which grade every project. It is
- * stated by `GATES` in
- * `templates/components/frontend/scripts/i18n/pseudo-status.ts` and printed by
- * `pnpm i18n:pseudo:status` at runtime. Hand-written restatements of it went
- * stale in four consecutive review cycles: a workflow comment saying "two of the
- * gates it covers", a test constant naming "the only locale-independent gate", a
- * docblock saying "all three grade a project that declares none", and a corpus
- * tally — each corrected on its own, each correction followed by a fresh
- * instance somewhere else. This rule exists so the next one is caught by a gate.
+ * no-op when the manifest declares none, and which grade every project. The
+ * frontend template no longer carries those gates or their registry (`GATES` in
+ * `scripts/i18n/pseudo-status.ts`): pseudo-locale checking moved to
+ * `gco-i18n check` and the `enable-pseudo-scan` input. The registry lives on in
+ * the products scaffolded before that move (gco-iam, nightale), and
+ * `gco-frontend-ci.yml` keeps the four script-guarded steps that run it there
+ * (phase-11-scaffolder.md step 17) — with the comment that discusses the
+ * partition and names this file as its guard. That workflow comment is what this
+ * rule protects now; it is pinned by name below, so the rule cannot go on
+ * passing after it stops reading it.
+ *
+ * Hand-written restatements of the partition went stale in four consecutive
+ * review cycles: a workflow comment saying "two of the gates it covers", a test
+ * constant naming "the only locale-independent gate", a docblock saying "all
+ * three grade a project that declares none", and a corpus tally — each corrected
+ * on its own, each correction followed by a fresh instance somewhere else.
  *
  * **What it does NOT catch. Measured, by re-inserting the historical instances
  * verbatim and running this file, because a gate that overstates its reach is
@@ -32,22 +39,19 @@
  *  - **Files outside `SCANNED`.** It is four directories, not "devkit". One file
  *    that discusses the partition today is already outside them —
  *    `templates/components/frontend/tests/vrt/layout-inflation.vrt.test.ts.eta`
- *    — as are `tools/gco-doctor/**`, `create-gco-app/src/**` and `parity/**`.
+ *    — as are `tools/gco-doctor/**` and `create-gco-app/src/**`.
  *  - **The corpus**, which lives in another repository and is not readable here.
  *  - **A restatement carrying no number** — "the layout assertion and the
  *    transform tests are the independent ones". A smaller hazard than a tally,
  *    because adding a gate does not make an existing member wrong, but not zero.
- *  - `pseudo-status.unit.test.ts`'s `EXPECTED_CLASSIFICATION` is deliberately a
- *    hand-written second opinion and is **exempt by design**: its whole value is
- *    that it does not derive from `GATES`, so that a mis-classification makes the
- *    two disagree.
+ *  - **The products' own registries.** `pseudo-status.ts` in gco-iam and
+ *    nightale is not in this repository.
  */
 
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
-import { readPseudoGates } from '../harness/pseudo-gates.js';
 
 /**
  * The trees this rule reads. NOT "devkit" — see the docblock's bounds: a
@@ -61,19 +65,14 @@ const SCANNED = [
 ];
 
 /**
- * Exempt, each for its own reason and neither for convenience:
- *
- *  - `pseudo-status.unit.test.ts` is the independent second opinion the
- *    classification gate is built on. Deriving it would destroy the property it
- *    exists for.
- *  - This file quotes the historical bad shapes verbatim — in its own docblock
- *    and in the fixture that proves its detector fires — so a rule that scanned
- *    itself could never be satisfied.
+ * Exempt: this file quotes the historical bad shapes verbatim — in its own
+ * docblock and in the fixture that proves its detector fires — so a rule that
+ * scanned itself could never be satisfied.
  */
-const EXEMPT = new Set([
-  'pseudo-status.unit.test.ts',
-  'devkit-partition-statements.unit.test.ts',
-]);
+const EXEMPT = new Set(['devkit-partition-statements.unit.test.ts']);
+
+/** The file whose partition prose names this rule as its guard. */
+const GUARDED_WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
 
 /** Prose that is talking about the partition. */
 const PARTITION = /locale-independent|declaration-gated|grades? a project that declares none/i;
@@ -110,9 +109,9 @@ async function filesUnder(dir: string): Promise<string[]> {
  * so a line-by-line scan misses every statement that spans a wrap — which is the
  * shape all four historical instances had.
  */
-async function countedStatements(): Promise<{ hits: Hit[]; discussing: number; scanned: number }> {
+async function countedStatements(): Promise<{ hits: Hit[]; discussing: string[]; scanned: number }> {
   const hits: Hit[] = [];
-  let discussing = 0;
+  const discussing: string[] = [];
   let scanned = 0;
 
   for (const dir of SCANNED) {
@@ -121,7 +120,7 @@ async function countedStatements(): Promise<{ hits: Hit[]; discussing: number; s
       scanned += 1;
       const source = await readFile(file, 'utf-8');
       if (!PARTITION.test(source)) continue;
-      discussing += 1;
+      discussing.push(file);
 
       // COMMENTS ONLY, and that is the subject: this rule is about prose. Scanning
       // code as well turned identifiers and template literals into "sentences"
@@ -152,7 +151,7 @@ async function countedStatements(): Promise<{ hits: Hit[]; discussing: number; s
 }
 
 describe('no devkit prose counts the declaration-gated partition', () => {
-  it('detects the shape it is looking for', async () => {
+  it('detects the shape it is looking for', () => {
     // THE INSTRUMENT, proven before its verdict is believed. An "asserts nothing
     // is present" check whose pattern matches nothing is permanently green — and
     // this one has two patterns that must BOTH fire.
@@ -170,9 +169,6 @@ describe('no devkit prose counts the declaration-gated partition', () => {
     expect(
       COUNTED_GATES.test('not every gate it covers is declaration-gated'),
     ).toBe(false);
-
-    // The registry itself is readable, so a derivation exists to point people at.
-    expect((await readPseudoGates()).length).toBeGreaterThan(0);
   });
 
   it('finds none, over a non-empty set of files that discuss it', async () => {
@@ -181,19 +177,20 @@ describe('no devkit prose counts the declaration-gated partition', () => {
     // DENOMINATORS. "No file says X" is satisfied for free by a walk that read
     // nothing, and by a walk that read plenty but found nothing on the subject.
     expect(scanned, 'the walk read no files at all').toBeGreaterThan(20);
+    // The file this rule exists for, by name: a count of discussing files would
+    // stay satisfied by others while the workflow dropped out of the scan.
     expect(
       discussing,
-      'no scanned file discusses the declaration-gated partition — either the ' +
-        'vocabulary changed or this scan stopped matching, and its verdict is empty',
-    ).toBeGreaterThan(2);
+      'the workflow whose comment names this rule as its guard no longer discusses the ' +
+        'declaration-gated partition, or the scan stopped reading it — its verdict is empty',
+    ).toContain(GUARDED_WORKFLOW);
 
     expect(
       hits,
       'devkit prose puts a number on the declaration-gated partition. That tally goes ' +
         'stale the day a gate is added or reclassified, and nothing else would report ' +
         'it. Name the class instead — "the gates the registry marks ' +
-        '`needsPseudoLocale: false`" — or derive the set from ' +
-        '`harness/pseudo-gates.ts`.',
+        '`needsPseudoLocale: false`".',
     ).toEqual([]);
   });
 });
