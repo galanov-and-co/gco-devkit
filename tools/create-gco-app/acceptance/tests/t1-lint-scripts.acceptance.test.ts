@@ -96,7 +96,7 @@ describe('T1 — CI-lint hardening: check-only lint:code + lint:fix (Phase 8) [T
     });
   }
 
-  for (const name of ['api', 'worker']) {
+  for (const name of ['server', 'worker']) {
     it(`go/${name}: Makefile keeps lint check-only and adds a lint-fix target`, async () => {
       const makefile = await readFile(
         path.join(scaffold.projectDir, goDir(name), 'Makefile'),

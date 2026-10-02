@@ -175,7 +175,7 @@ const REQUIRED_STEPS: readonly RequiredCiStep[] = [
       'instance-specific to `server/worker`',
   },
   {
-    key: 'make:quality:server/api',
+    key: 'make:quality:server/server',
     why: "the first Go instance's aggregate quality target",
   },
 ];

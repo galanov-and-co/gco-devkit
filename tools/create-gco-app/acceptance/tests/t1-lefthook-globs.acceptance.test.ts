@@ -535,7 +535,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 }
 
 describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
-  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `api`
+  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `server`
   // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
   // `main-page-weight` (1) = 14 glob-bearing, plus the glob-less three.
   registerLefthookScenario({
@@ -555,7 +555,7 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       'api-lint-tsc',
       'api-test-unit',
       'openapi-codegen-check',
-      'api-quality',
+      'server-quality',
       'main-page-weight',
       'secret-scan',
       'gco-doctor',

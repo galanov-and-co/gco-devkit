@@ -39,7 +39,7 @@
  * ─── THE ADD-PATH TRIM, AND THE RESIDUAL IT LEAVES (a §6.5 exemption) ────────
  *
  * The `create`-built blocks run the full table. The `add`-built full-stack block
- * runs ONE hook (`api-quality`) and the `add`-built mobile block runs one
+ * runs ONE hook (`server-quality`) and the `add`-built mobile block runs one
  * (`app-lint-code`), each through its full applicable dimension set. This is a
  * deliberate reduction of a documented protocol, so it is recorded here with the
  * rigour `devkit/how-to/update-acceptance-suite.md` demands of the §6.4
@@ -67,7 +67,7 @@
  *    asymmetry once made a BLOCKS assertion pass vacuously.
  *  - Fix 14 (`4e09712`): `packages/openapi/dist/server.yaml` was not written in
  *    add-mode. The codegen prime "appeared to succeed" and the breakage only
- *    surfaced ~20 hooks later, in `api-quality > FIRES`. See the prime's
+ *    surfaced ~20 hooks later, in `server-quality > FIRES`. See the prime's
  *    fail-fast commentary in `hookProtocol`'s `beforeAll`.
  *
  * Neither is visible to a YAML comparison, however strengthened. Nor is
@@ -103,7 +103,7 @@
  * merely suggestive. The residual is narrow, but it is a residual: nobody proves
  * an add-built repo's guards block a real commit.
  *
- * WHY `api-quality` IS THE RETAINED HOOK, and not the cheaper `main-lint-code`.
+ * WHY `server-quality` IS THE RETAINED HOOK, and not the cheaper `main-lint-code`.
  * Its `run:` is `make quality`, which chains the Go `openapi-codegen-check` —
  * the exact path where the Fix 14 add-mode divergence surfaced. It is the only
  * hook whose execution reaches into the residual above, and it costs 23.5 s
@@ -175,7 +175,7 @@ const gate = requireTier(Tier.T3);
 
 // §6.8 — the MOBILE hooks (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit` →
 // prettier / eslint / tsc / jest-expo) are pure-Node + git; they need NO Docker
-// (unlike the full-stack protocol, whose Go `api-quality` pre-push + live-stack
+// (unlike the full-stack protocol, whose Go `server-quality` pre-push + live-stack
 // context motivate the T3 gate). Gate the mobile protocol on its real
 // prerequisites so it runs (non-vacuously) wherever the toolchain exists
 // instead of silently skipping on a Docker-less host.
@@ -183,7 +183,7 @@ const mobileHookGate = requireCapabilities('node', 'pnpm');
 
 // ─── Pinned Go tool install (shared with t3-go-checks) ───────────────────────
 //
-// `api-quality` runs `make quality`, which invokes `gofmt`, `goimports`,
+// `server-quality` runs `make quality`, which invokes `gofmt`, `goimports`,
 // `golangci-lint`, `oapi-codegen`. The CI installs these at pinned versions
 // (`.github/workflows/gco-go-ci.yml`); a missing tool would silently mask
 // the hook as a "could not run" rather than a real BLOCKS. Install on the host
@@ -914,17 +914,17 @@ const HOOKS: readonly HookSpec[] = [
     // Makefile.eta:33) — either source satisfies the assertion.
     blocksOutputAssert: { mustContain: ['out of date'] },
   },
-  // ── go `api` pre-push ──────────────────────────────────────────────────────
+  // ── go `server` pre-push ───────────────────────────────────────────────────
   {
-    name: 'api-quality',
+    name: 'server-quality',
     kind: 'pre-push',
     description: 'go make quality',
     fixture: {
-      // Glob is `server/api/*.go` — one `*`, matching any depth including the
+      // Glob is `server/server/*.go` — one `*`, matching any depth including the
       // package root, and `_test.go` too (gco-devkit#485). We add a new
       // `_test.go` under `modules/health/` so `CLEAN_GO`'s helper is exercised
       // by its co-located `Test*`, keeping the `unused` linter satisfied.
-      matching: 'server/api/modules/health/t3_probe_test.go',
+      matching: 'server/server/modules/health/t3_probe_test.go',
       cleanContent: CLEAN_GO,
       violatingContent: BAD_GO,
       nonMatching: 'docs/t3-go-noop.md',
@@ -1087,7 +1087,7 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
 // ─── The add-path trim (see the header exemption) ────────────────────────────
 
 /** The one full-stack hook the `add` entry point still executes. */
-const ADD_PATH_HOOK = 'api-quality';
+const ADD_PATH_HOOK = 'server-quality';
 /** The one mobile hook the `add` entry point still executes. */
 const ADD_PATH_MOBILE_HOOK = 'app-lint-code';
 
@@ -1283,11 +1283,11 @@ function hookProtocol(mode: GenerationMode): void {
       worktree = await installCopy(scaffold.projectDir, `lefthook-${mode}`);
 
       // Prime openapi codegen so `openapi-codegen-check` (pre-commit) and the
-      // `make quality` chain that calls it (`api-quality` pre-push) see
+      // `make quality` chain that calls it (`server-quality` pre-push) see
       // populated generated artifacts — without this, `client.ts` is missing
       // for the cross-component caller→called pair, and every row that RUNS
       // the command fails because `make quality` short-circuits on codegen
-      // drift: FIRES (under `--force`) for both hooks, and `api-quality`'s
+      // drift: FIRES (under `--force`) for both hooks, and `server-quality`'s
       // NO-OP-SAFE control, whose unpushed commit touches a `.go` file. `ensureGoToolsOnPath`
       // already added `oapi-codegen`/`sqlc` to `process.env.PATH` for spawned
       // children. Mirrors `t3-ci-execution.acceptance.test.ts:170-188`.
@@ -1295,7 +1295,7 @@ function hookProtocol(mode: GenerationMode): void {
       // 4e09712) symptom — `packages/openapi/dist/server.yaml` not written
       // in add-mode — manifested as a silent failure of the per-Go `make
       // openapi-codegen` step. The prime appeared to succeed; the real
-      // breakage only surfaced ~20 hooks later in `api-quality > FIRES`.
+      // breakage only surfaced ~20 hooks later in `server-quality > FIRES`.
       // Fail-fast at the prime points the diagnosis at the right step.
       const rootCodegen = await runCommand(
         'pnpm',

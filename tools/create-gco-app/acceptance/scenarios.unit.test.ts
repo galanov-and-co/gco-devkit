@@ -64,7 +64,7 @@ const REQUIRED_SCENARIO_SHAPES = [
   { slug: 'mobile-only', components: ['mobile:app'], databases: [] },
   {
     slug: 'full-stack',
-    components: ['frontend:main', 'worker:api', 'go:api'],
+    components: ['frontend:main', 'worker:api', 'go:server'],
     databases: ['d1:main'],
   },
   {
@@ -74,7 +74,7 @@ const REQUIRED_SCENARIO_SHAPES = [
       'frontend:admin',
       'worker:api',
       'worker:edge',
-      'go:api',
+      'go:server',
       'go:worker',
       'mobile:rider',
       'mobile:driver',

@@ -116,7 +116,7 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
   {
     slug: 'full-multi-stack',
     family: 'go',
-    instances: ['api', 'worker'],
+    instances: ['server', 'worker'],
     mustKeep: ['openapi-codegen-check'],
   },
   {
@@ -372,7 +372,7 @@ describe('T3 — scenario→check matrix (§6.7 deliverable) [T3]', () => {
     const instancesByFamily: Record<PerInstanceFamily, [string, string]> = {
       frontend: ['main', 'admin'],
       worker: ['api', 'edge'],
-      go: ['api', 'worker'],
+      go: ['server', 'worker'],
       mobile: ['rider', 'driver'],
     };
     for (const [family, [first, later]] of Object.entries(instancesByFamily) as [
