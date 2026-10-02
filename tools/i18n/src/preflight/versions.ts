@@ -6,8 +6,10 @@
  *
  * A web page or a Worker loads FormatJS data sync writes, with the classes of its own install. Each needs that
  * install at least as new as the release sync wrote the data with (`WRITTEN`), for every package whose data it gets:
- * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also install every FormatJS package
- * whose data it gets, whatever the set (decisions.md PD-110). A component that gets none is not checked.
+ * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or install every
+ * FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the component's own
+ * `dependencies` or `devDependencies` passes before the first install, since `create-gco-app` syncs a product before
+ * installing it, and one neither declared nor installed is refused. A component that gets none is not checked.
  *
  * A mobile app registers its own install's locale-data, so data and runtime match. Only haw and ps fail there, below
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
@@ -112,6 +114,19 @@ function writes(type: string, tag: string, set: FormatDataSet): boolean {
   return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserFormatDataSets(tag).includes(set));
 }
 
+/** Whether the package.json in `dir` names `pkg` in `dependencies` or `devDependencies`, which an install provides. */
+function declares(dir: string, pkg: string): boolean {
+  try {
+    const json = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as Record<string, unknown>;
+    return ['dependencies', 'devDependencies'].some((field) => {
+      const deps = json[field];
+      return typeof deps === 'object' && deps !== null && Object.hasOwn(deps, pkg);
+    });
+  } catch {
+    return false;
+  }
+}
+
 const and = (items: readonly string[]): string =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) as string}`;
 
@@ -204,13 +219,15 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       }
       continue;
     }
-    // A web page or a Worker loads the data sync wrote, with its own install's classes: it must install each package
-    // it gets data for (decisions.md PD-110), and date and number at least at the writer's release.
+    // A web page or a Worker loads the data sync wrote, with its own install's classes: it must declare or install each
+    // package it gets data for (decisions.md PD-110), and date and number at least at the writer's release.
     for (const { set, pkg, version: writer } of DATA_PACKAGES) {
       const tags = shipped.filter((tag) => writes(component.type, tag, set));
       if (tags.length === 0) continue;
       const found = nearest(component.path, pkg);
       if (found === undefined) {
+        // Declared but not yet installed: the install provides it, and the floor is read once it is there.
+        if (declares(path.resolve(product.root, component.path), pkg)) continue;
         const named = tags.length <= 3 ? and(tags) : `${tags.slice(0, 3).join(', ')} and ${tags.length - 3} more`;
         problems.push({
           file: path.posix.join(component.path, 'package.json'),

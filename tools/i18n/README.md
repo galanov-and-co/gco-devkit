@@ -74,10 +74,12 @@ the tool writes today, for all 218 tags:
 - `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
 
 So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` or `intl-numberformat` is older than
-the release that wrote the data it gets. It also refuses one that gets a package's data without installing that
-package, naming it. Every web page outside production gets date and list data, through `ar-XB`, which formats as
-`ar`; so it installs `intl-datetimeformat` and `intl-listformat` whatever its languages. A component that gets none
-of a package's data is not checked for it.
+the release that wrote the data it gets. It also refuses one that gets a package's data and neither declares that
+package in its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes before
+the first install, as `create-gco-app` syncs a product before installing it; once installed, its release is checked.
+Every web page outside production gets date and list data, through `ar-XB`, which formats as `ar`; so it declares
+`intl-datetimeformat` and `intl-listformat` whatever its languages. A component that gets none of a package's data is
+not checked for it.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
@@ -102,7 +104,7 @@ file, key or language, the problem and the fix. The rows run in this order:
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
    have the same major as the one the tool compiles with, and no older a minor. A web page or a Worker must resolve
    an `intl-datetimeformat` and an `intl-numberformat` no older than the release that wrote the data `sync` gives
-   it, and install every FormatJS package whose data it gets. A mobile app that ships `haw` or `ps` must resolve
+   it, and declare or install every FormatJS package whose data it gets. A mobile app that ships `haw` or `ps` must resolve
    `intl-datetimeformat` 7.8.0 or later, and the tool's FormatJS must have a `locale-data` file for each language it
    ships, in every package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and
    each component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro

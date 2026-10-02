@@ -291,6 +291,60 @@ describe('preflight', () => {
     expect(refused).toEqual(DATA_PACKAGES.map((d) => d.pkg));
   });
 
+  it('Versions: accepts a FormatJS package a web page or Worker declares before it is installed, as create-gco-app syncs before installing', () => {
+    const DATE = '@formatjs/intl-datetimeformat';
+    const writer = DATA_PACKAGES.find((d) => d.pkg === DATE)?.version as string;
+    const deps = (field: string, pkgs: readonly string[]): Record<string, unknown> => ({
+      name: 'component',
+      [field]: Object.fromEntries(pkgs.map((pkg) => [pkg, 'catalog:'])),
+    });
+    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four.
+    const cases = [
+      { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
+      { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
+    ];
+    for (const { label, fixture, component, tier, pkgs } of cases) {
+      const product = (json?: Record<string, unknown>): string => {
+        const root = copyFixture(fixture, { formatJs: false });
+        if (tier !== undefined) {
+          const spec = readJson<{ i18n: Record<string, unknown> }>(root, '.gco.spec.json');
+          spec.i18n['maxTier'] = tier;
+          writeJson(root, '.gco.spec.json', spec);
+        }
+        if (json !== undefined) writeJson(root, `${component}/package.json`, json);
+        return root;
+      };
+      const refused = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key}: ${p.problem.split(';')[0] as string}`);
+      const notInstalled = pkgs.map((pkg) => `${pkg}: not installed`);
+      // Declared in dependencies or devDependencies, nothing installed: the install provides them, so nothing is refused.
+      const declared = product(deps('dependencies', pkgs));
+      expect(refused(declared), label).toEqual([]);
+      expect(refused(product(deps('devDependencies', pkgs))), label).toEqual([]);
+      // And sync runs, as in a scaffold not yet installed, once every web page and Worker in it declares its packages.
+      if (fixture === 'web-mobile-worker') writeJson(declared, 'frontend/package.json', deps('dependencies', DATA_PACKAGES.map((d) => d.pkg)));
+      expect(() => runSync(declared), label).not.toThrow();
+      // Neither declared nor installed: refused, with no package.json, with one that declares nothing, and with a
+      // declaration only in peerDependencies, which an install does not provide.
+      expect(refused(product()), label).toEqual(notInstalled);
+      expect(refused(product({ name: 'component' })), label).toEqual(notInstalled);
+      expect(refused(product(deps('peerDependencies', pkgs))), label).toEqual(notInstalled);
+      // One declared, the rest not: only the rest are refused, with the same message and fix as before.
+      const partial = product(deps('dependencies', [DATE]));
+      const rest = runPreflight(partial, 'sync').filter((p) => p.file === `${component}/package.json`);
+      expect(rest.map((p) => p.key), label).toEqual(pkgs.filter((pkg) => pkg !== DATE));
+      for (const p of rest) expect(p.fix, label).toMatch(new RegExp(`^install ${p.key} \\^[\\d.]+ there\\.$`));
+      // Declared and installed below the writer's release: still refused as old.
+      const old = product(deps('dependencies', pkgs));
+      install(old, component, DATE, '7.5.2');
+      expect(refused(old), label).toEqual([`${DATE}: installed 7.5.2`]);
+      // Control: declared and installed at the writer's release passes.
+      const current = product(deps('dependencies', pkgs));
+      install(current, component, DATE, writer);
+      expect(refused(current), label).toEqual([]);
+    }
+  });
+
   it('Versions: refuses a mobile app a language the tool’s FormatJS has no locale-data file for, plural rules of a plurals: other language exempt', () => {
     // A fixture FormatJS install: every package with en.js, intl-listformat without it; nothing for ba.
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-formatjs-'));
