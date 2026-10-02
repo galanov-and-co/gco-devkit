@@ -1454,11 +1454,14 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
   // declare failed six scenarios by name. That is the guard working — the
   // declaration is meant to track what is emitted, and this is the first real
   // drift since it was built. Adding them here is the fix; relaxing the
-  // equality would not be.
+  // equality would not be. `i18n-check` and `i18n-scope` came the same way:
+  // every project has a root `i18n/`, and `t3-lefthook` runs both.
   for (const hook of [
     'secret-scan',
+    'i18n-check',
     'gco-doctor',
     'commitlint',
+    'i18n-scope',
     'prevent-commit-to-main',
     'prevent-push-to-main',
   ]) {
