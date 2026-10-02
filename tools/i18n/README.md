@@ -77,7 +77,8 @@ So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` o
 the release that wrote the data it gets. A component that gets none of that package's data is not checked.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
-`sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
+`sync`. A catalog value edited by hand is refused unless it carries `"manual": true`. A pseudo-locale's catalog
+(`en-XA`, `ar-XB`) takes no `"manual"` value: `translate` writes it from English.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
@@ -103,7 +104,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    nearest install from the component's directory up to the product root, as Node and Metro resolve it. A mobile
    app must not ship a language the tool finds no date file for: today `kmr` (gco-devkit#652).
 2. The spec.
-3. Hand-edited owned files.
+3. Hand-edited owned files, and any `"manual": true` value in a pseudo-locale's catalog.
 4. The catalogs:
    - English messages and contexts;
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
@@ -242,7 +243,7 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 |---|---|
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
-| `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed |
+| `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value |
 | a `manual` value the validators reject | keeps it and lists it under `manual` in the summary |
 

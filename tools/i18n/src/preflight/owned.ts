@@ -1,6 +1,7 @@
 /**
  * The Owned files row: every file whose hash the lock holds must still be what `sync` or `translate` last wrote.
- * The one allowed edit is a catalog value marked `"manual": true` (design §4.4).
+ * The one allowed edit is a catalog value marked `"manual": true` (design §4.4), and never in a pseudo-locale's catalog:
+ * translate writes those from English, so none of their values is manual (decisions.md PD-111).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { catalogHash, isManual, messageOf, textHash, valueHash } from '../lock/h
 import type { Problem } from '../problem.js';
 import { SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
+import { isPseudo } from '../sync/output.js';
 
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
@@ -39,7 +41,9 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
       problems.push({
         file,
         problem: `edited by hand${keys.length > 0 ? ` (${keys.join(', ')})` : ''}; translate owns this file.`,
-        fix: `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`,
+        fix: isPseudo(tag)
+          ? `restore the file (git checkout -- ${file}); a pseudo-locale takes no "manual" value.`
+          : `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`,
       });
     } else if (tag === undefined) {
       const at = path.join(product.root, file);
@@ -51,6 +55,19 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
         fix: `restore it (git checkout -- ${file}), make the change in .gco.spec.json, then run sync.`,
       });
     }
+  }
+  // Whether or not the lock records the file yet: translate would keep a manual value it finds.
+  for (const [tag, catalog] of product.catalogs) {
+    if (!isPseudo(tag) || typeof catalog !== 'object') continue;
+    const keys = Object.keys(catalog).filter((key) => isManual(catalog[key]));
+    if (keys.length === 0) continue;
+    const file = `i18n/${tag}.json`;
+    problems.push({
+      file,
+      language: tag,
+      problem: `marks ${keys.join(', ')} "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual.`,
+      fix: `restore the file (git checkout -- ${file}).`,
+    });
   }
   return problems;
 }
