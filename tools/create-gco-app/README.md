@@ -53,6 +53,9 @@ npx @galanov-and-co/create-gco-app create my-site \
   --frontend main
 ```
 
+A component name is unique across types: `--worker api --go api` is refused before anything is written, and so is
+`add go api` in a project that has a worker `api`. The Go default name is `server`.
+
 Interactive mode (no flags — prompts for all values):
 ```bash
 npx @galanov-and-co/create-gco-app create
@@ -69,7 +72,7 @@ pnpm scaffold:dev --components none
 pnpm scaffold:dev --published
 ```
 
-Generates ignored output in `.scaffolded-dev-app/`. Default components: `frontend:main,worker:api,go:api,d1:main`.
+Generates ignored output in `.scaffolded-dev-app/`. Default components: `frontend:main,worker:api,go:server,mobile:app,d1:main`.
 By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through the `overrides:`
 block of the generated `pnpm-workspace.yaml`.
 Use `--published` to keep registry-backed dependency behavior for release parity checks.
@@ -291,10 +294,16 @@ The following variables are available in `.eta` template files:
 
 ### Root files (always)
 - `package.json` (project name + npm metadata)
-- `.gco.spec.json` (scaffold manifest: version, org, domain, components)
+- `.gco.spec.json` (scaffold manifest: version, org, domain, components, and the `i18n` block
+  `{ "defaultLocale": "en", "maxTier": 1 }`)
+- `i18n/`: the product's messages, shared by every component. `en.json` (every key with its `context`),
+  `brief.md` (the translation brief, a stub to fill: `gco-i18n check` refuses it empty), the pseudo-locale catalogs
+  `en-XA.json` and `ar-XB.json`, and `translate.lock`. `gco-i18n sync` derives each component's languages, routing
+  and catalogs from these and the spec; `create` and `add` run it once, and each component's `dev`, `build` and test
+  scripts run it again (`devkit/how-to/sync-and-check-locales.md`)
 - `.npmrc` with org registry configuration
 - `pnpm-workspace.yaml`
-- `lefthook.yml` for git hooks
+- `lefthook.yml` for git hooks, among them `i18n-check` (pre-commit) and `i18n-scope` (commit-msg)
 - `commitlint.config.js`
 - `.gitignore`
 - `.github/workflows/` with release, security scan, and utility workflows

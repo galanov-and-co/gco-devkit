@@ -35,7 +35,7 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_PROJECT_NAME = 'dev-app';
 const DEFAULT_ORG = 'galanov-and-co';
 const DEFAULT_DOMAIN = 'dev.local';
-const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:api,mobile:app,d1:main';
+const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:server,mobile:app,d1:main';
 
 const COMPONENT_TYPES = new Set<ComponentType>(['frontend', 'worker', 'go', 'mobile']);
 const DATABASE_TYPES = new Set<DatabaseType>(['d1', 'postgres']);
