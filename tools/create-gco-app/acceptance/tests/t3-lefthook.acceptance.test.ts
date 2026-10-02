@@ -674,11 +674,12 @@ function buildPerfBudgetBreachingPage(): string {
  * The co-located OG-metadata sibling for the `t3-perf-probe.astro` page.
  *
  * Mirrors the scaffold template `templates/components/frontend/src/pages/
- * _index.meta.ts.eta` (an `import type { PageMeta }` then `export const meta =
- * { title, description } satisfies PageMeta`), with literal strings instead of
- * `.eta` placeholders. `assertEveryAstroPageHasMeta` only checks the sibling
- * EXISTS (not its content), but the module is type-checked/built alongside the
- * page, so it satisfies the `PageMeta` shape (`{ title, description }`). Written
+ * [locale]/_languages.meta.ts` (an `import type { PageMeta }` then `export const
+ * meta = { title, description } satisfies PageMeta`), with fixed strings where
+ * the template resolves messages. `assertEveryAstroPageHasMeta` only checks the
+ * sibling EXISTS (not its content), but the module is type-checked/built
+ * alongside the page, so it satisfies the `PageMeta` shape (each field a
+ * `(t) => string`). Written
  * next to the probe page on the FIRES + BLOCKS write-paths (via
  * `fixture.siblings`) so the build's OG-meta gate clears and the
  * page-weight assertion actually runs.
@@ -687,8 +688,8 @@ const PERF_PROBE_META_TS = [
   "import type { PageMeta } from '@/utils/og-image-options.ts';",
   '',
   'export const meta = {',
-  "  title: 'T3 perf probe',",
-  "  description:",
+  "  title: () => 'T3 perf probe',",
+  "  description: () =>",
   "    'T3 lefthook page-weight probe page — co-located OG metadata " +
     "sibling so the astro build OG-meta gate clears and the budget assertion " +
     "runs.',",
@@ -700,7 +701,7 @@ const PERF_PROBE_META_TS = [
  * The hook table — one entry PER hook the full-stack scaffold's
  * `lefthook.yml` emits (per `src/scaffold/project-files/lefthook.ts`).
  *
- * Full-stack scenario: 1 frontend (`main`), 1 worker (`api`), 1 go (`api`),
+ * Full-stack scenario: 1 frontend (`main`), 1 worker (`api`), 1 go (`server`),
  * 1 d1 (`main`).
  */
 const HOOKS: readonly HookSpec[] = [

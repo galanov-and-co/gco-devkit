@@ -1,7 +1,7 @@
 /**
  * The live-count island (phase-7-cldr-data.md steps 4 and 5, D13 option B): an island that formats a live count at
- * runtime, copied into a fresh single-locale frontend on three pages. The page's language decides its format data
- * at build (PD-44). `hy` is off the browser allowlist for the number set:
+ * runtime, copied into a fresh Tier 0 frontend (`maxTier: 0`) on three default-language pages. The page's language
+ * decides its format data at build (PD-44). `hy` is off the browser allowlist for the number set:
  * - the compiled `hy` page's island formats the declared type only, through step 5's compiled formatter (PD-80):
  *   no FormatJS module, and the page stays under the 25 KB `/*` script budget;
  * - the second `hy` page's island also formats an undeclared percent, so its number set formats through FormatJS
@@ -71,7 +71,7 @@ describe('T3 — the live-count island’s format data follows the browser allow
     if (gate.skip) return;
     scaffold = await generateViaCreate(getScenario('frontend-only'), {
       generateLockfile: true,
-      i18n: { defaultLocale: LOCALE, locales: [LOCALE] },
+      i18n: { defaultLocale: LOCALE, maxTier: 0 },
     });
     root = path.join(scaffold.projectDir, frontendDir('main'));
     await installLiveCountIsland(root, LOCALE);

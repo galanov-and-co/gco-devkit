@@ -72,7 +72,7 @@ const SWITCH_WRITES = [
   'wrangler.toml',
   'package.json',
   'src/config/frontend-mode.ts',
-  'public/.assetsignore',
+  'src/i18n/server-t.ts',
   '../../pnpm-lock.yaml',
 ];
 
