@@ -63,6 +63,8 @@ export interface RunOptions {
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
   readonly lid?: LanguageId;
+  /** Review rounds per batch: 2. A test sets 0 to write translations no review round reached. */
+  readonly rounds?: number;
   // quality-check: both
   /** The experimental quality checks (quality/); absent, neither runs and a run's prompts and lockfile are unchanged. */
   readonly quality?: QualityOptions;
@@ -353,7 +355,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
       return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
     });
   // Round 1: every unit; round 2: the units corrected or still failing.
-  const rounds = batch.rounds ?? 2;
+  const rounds = batch.rounds ?? session.options.rounds ?? 2;
   let pending = states;
   for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
     // quality-check: both
@@ -488,7 +490,9 @@ function record(session: Session, tag: string, states: readonly State[], catalog
       failed.push({ key, reason: state.problems.join('; ') || (state.reason ?? 'no valid translation') });
       continue;
     }
-    const result = state.result ?? 'disputed';
+    // A key no review round reached has no result: it is written with no review record, so check reports it
+    // unreviewed rather than the lock claiming a review that never ran.
+    const { result } = state;
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
     catalog[key] = state.valid;
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
@@ -498,12 +502,16 @@ function record(session: Session, tag: string, states: readonly State[], catalog
       value: valueHash(state.valid),
       kind: 'model',
       translator: cell(translator),
-      review: {
-        ...cell(reviewer),
-        result,
-        ...(result === 'pass' || state.reason === undefined ? {} : { reason: state.reason }),
-        ...(singleProvider === true ? { 'single-provider': true } : {}),
-      },
+      ...(result === undefined
+        ? {}
+        : {
+            review: {
+              ...cell(reviewer),
+              result,
+              ...(result === 'pass' || state.reason === undefined ? {} : { reason: state.reason }),
+              ...(singleProvider === true ? { 'single-provider': true } : {}),
+            },
+          }),
       ...(state.lid === undefined ? {} : { lid: 'failed' }),
     };
     if (state.lid !== undefined) lid.push({ key, reason: `language-ID read ${state.lid}` });

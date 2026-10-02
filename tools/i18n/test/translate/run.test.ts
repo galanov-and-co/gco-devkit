@@ -8,7 +8,7 @@ import { estimate, outputRatio } from '../../src/translate/batch.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { ReviewRequest, TranslateRequest } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, readJson, runSync } from '../helpers.js';
+import { copyFixture, lines, readJson, runCheck, runSync, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
 
 
@@ -118,5 +118,26 @@ describe('translate: translate, validate, review', () => {
     const result = await translate(root, { client: again, cells: CELLS });
     expect(again.requests).toEqual([]);
     expect(result.written).toEqual([]);
+  });
+
+  it('writes a key no review round reached with no review record, so check reports it unreviewed', async () => {
+    // gco-devkit#665: such a key was recorded disputed under the reviewer's cell, a review that never ran.
+    const root = synced();
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+    expect(lines(runCheck(root))).toEqual([]);
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, rounds: 0 });
+    expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'translate ru']);
+    expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
+    const entries = lockOf(root).entries['fr'];
+    expect(entries?.['home.title']).toMatchObject({ kind: 'model', translator: { provider: 'claude' } });
+    expect(entries?.['home.title']?.review).toBeUndefined();
+    expect(entries?.['home.greeting']?.review).toMatchObject({ result: 'pass' });
+    expect(lines(runCheck(root))).toEqual(
+      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate.`),
+    );
   });
 });
