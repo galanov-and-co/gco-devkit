@@ -41,9 +41,10 @@ import {
   wranglerTemplateFilename,
   type Mode,
 } from './worker-names.ts';
-import { renderWranglerTomlTemplate } from './wrangler-template.ts';
+import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 import {
   compareWorkerNames,
+  installedRuntimeCompatibilityDate,
   loadWorkerNameReader,
   ReaderUnavailableError,
 } from './wrangler-worker-names.ts';
@@ -144,11 +145,6 @@ export function sanitizeWorkerName(name: string | undefined): string {
     .replace(/^-|-$/g, '');
 
   return normalized || DEFAULT_WORKER_NAME;
-}
-
-/** Returns a YYYY-MM-DD compatibility date for wrangler.toml. */
-export function formatCompatibilityDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /**
@@ -422,7 +418,10 @@ async function renderNextWranglerToml(mode: Mode): Promise<{ text: string; packa
   const pkg = await readPackageJson();
   const workerName =
     typeof pkg['name'] === 'string' ? sanitizeWorkerName(pkg['name']) : DEFAULT_WORKER_NAME;
-  const compatibilityDate = formatCompatibilityDate(new Date());
+  const compatibilityDate = compatibilityDateFor(
+    new Date(),
+    installedRuntimeCompatibilityDate(FRONTEND_ROOT),
+  );
   return {
     text: renderWranglerTomlTemplate(template, { workerName, compatibilityDate }),
     packageName: pkg['name'],

@@ -17,6 +17,7 @@ import {
   checkReaderCanary,
   compareWorkerNames,
   ConfigRejectedError,
+  installedRuntimeCompatibilityDate,
   loadWorkerNameReader,
   readWorkerNames,
   ReaderUnavailableError,
@@ -406,5 +407,38 @@ describe('loadWorkerNameReader', () => {
       'wrangler/package.json',
     ) as { version: string };
     expect(reader.version).toBe(pkg.version);
+  });
+});
+
+describe('installedRuntimeCompatibilityDate', () => {
+  async function install(files: Record<string, string>): Promise<string> {
+    for (const [file, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), text, 'utf8');
+    }
+    const frontend = path.join(root, 'frontend', 'web');
+    await fs.mkdir(frontend, { recursive: true });
+    return frontend;
+  }
+
+  const WRANGLER = { 'node_modules/wrangler/package.json': '{"name":"wrangler"}' };
+  const workerd = (date: string): Record<string, string> => ({
+    'node_modules/workerd/package.json': '{"name":"workerd","main":"main.js"}',
+    'node_modules/workerd/main.js': `module.exports = { compatibilityDate: ${JSON.stringify(date)} };`,
+  });
+
+  it("reads the date this frontend's own wrangler install supports", () => {
+    expect(installedRuntimeCompatibilityDate(FRONTEND_ROOT)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("returns the date wrangler's workerd exports", async () => {
+    const frontend = await install({ ...WRANGLER, ...workerd('2026-09-23') });
+    expect(installedRuntimeCompatibilityDate(frontend)).toBe('2026-09-23');
+  });
+
+  it('returns undefined when workerd does not resolve or exports no date', async () => {
+    expect(installedRuntimeCompatibilityDate(await install(WRANGLER))).toBeUndefined();
+    const frontend = await install({ ...WRANGLER, ...workerd('soon') });
+    expect(installedRuntimeCompatibilityDate(frontend)).toBeUndefined();
   });
 });
