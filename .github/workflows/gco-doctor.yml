@@ -2,6 +2,11 @@ name: GCO Doctor
 
 on:
   workflow_call:
+    inputs:
+      enable-i18n-check:
+        description: 'Run `gco-i18n check` before the doctor: `--base` the pull request base on a pull request, every class but scope shrink otherwise. Needs @galanov-and-co/i18n-tool among the root devDependencies.'
+        type: boolean
+        default: false
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -54,6 +59,26 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # Before the doctor, so it runs whether or not the doctor would refuse, and a red job's log is its own
+      # (decisions PD-38 of the AI-first localization plan). A shallow checkout lacks the base and the PR's commits,
+      # which scope shrink reads for an `i18n-scope:` trailer: fetch the base at depth 1 and deepen the merge ref
+      # by the PR's commits + 1 (tools/i18n README, "Scope shrink in CI").
+      - name: i18n check
+        if: ${{ inputs.enable-i18n-check }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+            git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+            pnpm exec gco-i18n check --base "origin/$BASE"
+          else
+            pnpm exec gco-i18n check
+          fi
 
       - name: Project health check
         run: pnpm exec gco-doctor
