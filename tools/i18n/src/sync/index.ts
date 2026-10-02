@@ -216,10 +216,10 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
   const { lock } = ready;
   const committed = new Map(outputs.filter((o) => o.kind === 'committed').map((o) => [o.file, textHash(o.content)]));
   const shipped = new Set(ready.languages);
-  // A scoped run answers for the sets file and its own components' files; another component's hash is not its to drop.
+  // A scoped run answers for its own components' files (the sets file it always writes); another component's hash is
+  // not its to drop.
   const inScope = new Set(scope.components.map((component) => component.name));
-  const owns = (file: string): boolean =>
-    options.components === undefined || file === SETS_FILE || inScope.has(ownerOf(product.components, file) ?? '');
+  const owns = (file: string): boolean => options.components === undefined || inScope.has(ownerOf(product.components, file) ?? '');
   for (const file of Object.keys(lock.files)) {
     // Catalog hashes are translate's; every other hash is sync's, and goes with the surface.
     if (!file.startsWith('i18n/') || file === SETS_FILE) {

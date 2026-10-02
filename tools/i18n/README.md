@@ -54,8 +54,11 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 **/_i18n/ar-XB.json
 ```
 
-wrangler's matcher (the `ignore` package) applies them at the assets root and under any directory, so a frontend
-built under `base: '/<name>'` keeps `<name>/en-XA/` and `<name>/_i18n/en-XA.json` back as well. Releases up to 2.3.0
+wrangler reads `.assetsignore` at the root of the assets directory only, and its matcher (the `ignore` package)
+applies the patterns there and under any directory. A frontend built under `base: '/<name>'` keeps `<name>/en-XA/`
+and `<name>/_i18n/en-XA.json` back as well when the file sits at that root, as in an SSR build's `dist/<name>/client/`.
+A static build under a base copies it to `dist/<name>/.assetsignore` instead, where wrangler does not read it, until
+the template moves it to `dist/.assetsignore` (decisions.md PD-114). Releases up to 2.3.0
 anchored them at the root (`/en-XA/`), which a based frontend's files never match. The next `sync` rewrites the file:
 the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
 
@@ -63,8 +66,9 @@ the old one still matches its recorded hash, so it is `sync`'s output, not a han
 
 A component's image builds from a context that holds that component alone: the root manifests, `.gco.spec.json`,
 `i18n/` and the component's directory. It still runs `sync`, because the compiled catalogs and the format data are
-built, not committed. A plain `sync` there refuses every sibling whose `package.json` is absent (the Versions row),
-so the image runs
+built, not committed. A plain `sync` there refuses each absent frontend or Worker sibling that gets FormatJS locale
+data: the Versions row finds no `package.json` declaring the packages. An absent mobile app or server is not refused.
+So the image runs
 
 ```sh
 gco-i18n sync --root ../.. --component <name>
@@ -506,10 +510,17 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 ```
 
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
-segment named for one in any case, or the pseudo transform's sentinel in any file. `--wrangler-log` reads the asset upload list
-from a `WRANGLER_LOG=debug` dry run's log and scans the files wrangler would upload, not those `.assetsignore`
-keeps back; each `--dir` scans
-every file under it.
+segment named for one in any case, such a path written in a file (`/en-XA/`, `en-XA.json`), or the pseudo transform's
+sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
+the files wrangler would upload, not those `.assetsignore` keeps back; each `--dir` scans every file under it.
+
+A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
+ignored (decisions.md PD-115). An Astro SSR build lists every `public/` file in its server manifest, the pseudo
+catalogs among them, and a request for one is a 404. The string is read from the assets root, with one leading `/`
+dropped; a base is not stripped, because Astro writes it into the manifest (`"/main/_i18n/en-XA.json"`) and wrangler
+into the ignored path (`main/_i18n/en-XA.json`) alike. A link to `/en-XA/`, a path inside a longer string, and a path
+to a catalog that was uploaded stay findings, and so does every upload path and sentinel. Without `--wrangler-log`
+nothing is known to be ignored, so every path written in a file is a finding.
 
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out > /tmp/wrangler.log 2>&1

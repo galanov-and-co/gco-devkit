@@ -152,21 +152,78 @@ describe('sync --component', () => {
     expect(existsSync(path.join(root, 'workers/api/public/_i18n/zz.json'))).toBe(true);
   });
 
-  it('keeps a nested sibling’s hashes: a file belongs to the innermost component that holds it', () => {
+  it('keeps a nested or prefix-sharing sibling’s hashes: a file belongs to the innermost component whose folder holds it', () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ components: unknown[] }>(root, '.gco.spec.json');
-    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, { name: 'admin', type: 'worker', path: 'frontend/admin' }] });
+    const siblings = [
+      { name: 'admin', type: 'worker', path: 'frontend/admin' },
+      // Its path starts with `frontend` but is not inside it.
+      { name: 'web-admin', type: 'worker', path: 'frontend-admin' },
+    ];
+    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, ...siblings] });
     runSync(root);
     const before = readLock(path.join(root, LOCK_FILE)).files;
-    const nested = Object.keys(before).filter((file) => file.startsWith('frontend/admin/'));
-    expect(nested.length).toBeGreaterThan(0);
-    rmSync(path.join(root, 'frontend/admin'), { recursive: true });
+    for (const { path: dir } of siblings) {
+      const held = Object.keys(before).filter((file) => file.startsWith(`${dir}/`));
+      expect(held.length, dir).toBeGreaterThan(0);
+      rmSync(path.join(root, dir), { recursive: true });
+    }
     addKey(root);
     expect(run('sync', '--component', 'web', '--root', root).status).toBe(0);
     const after = readLock(path.join(root, LOCK_FILE)).files;
-    for (const file of nested) expect(after[file], file).toBe(before[file]);
-    expect(existsSync(path.join(root, 'frontend/admin'))).toBe(false);
+    for (const { path: dir } of siblings) {
+      for (const file of Object.keys(before).filter((f) => f.startsWith(`${dir}/`))) expect(after[file], file).toBe(before[file]);
+      expect(existsSync(path.join(root, dir)), dir).toBe(false);
+    }
     expect(after['frontend/src/i18n/messages.d.ts']).not.toBe(before['frontend/src/i18n/messages.d.ts']);
+  });
+
+  it("drops a named component's stale hash: a frontend turned Worker loses its Astro routing file's", () => {
+    const root = copyFixture('web-mobile-worker');
+    const spec = readJson<{ components: unknown[] }>(root, '.gco.spec.json');
+    const admin = { name: 'admin', type: 'frontend', path: 'admin' };
+    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, admin] });
+    runSync(root);
+    const astro = (dir: string): string => `${dir}/src/i18n/astro-i18n.ts`;
+    const before = readLock(path.join(root, LOCK_FILE)).files;
+    expect(before[astro('admin')]).toBeDefined();
+    expect(before[astro('frontend')]).toBeDefined();
+    writeJson(root, '.gco.spec.json', { ...spec, components: [...spec.components, { ...admin, type: 'worker' }] });
+    expect(run('sync', '--component', 'admin', '--root', root)).toMatchObject({ status: 0, stderr: '' });
+    const after = readLock(path.join(root, LOCK_FILE)).files;
+    expect(after[astro('admin')]).toBeUndefined();
+    expect(after[astro('frontend')]).toBe(before[astro('frontend')]);
+  });
+
+  it("accepts a sibling's merged sync output and leaves its recorded hash to a whole sync (#700)", () => {
+    // A branch ran a whole sync after adding a key and merged: every component's types carry it, while the lock kept
+    // the other side's hashes. The Owned row accepts a file equal to what sync writes now, scoped or not, since it
+    // judges the whole product; the scoped run leaves the sibling's hash as recorded, and a whole sync records it.
+    const root = copyFixture('web-mobile-worker');
+    runSync(root);
+    const stale = read(root, LOCK_FILE);
+    const before = readLock(path.join(root, LOCK_FILE)).files;
+    addKey(root);
+    runSync(root);
+    write(root, LOCK_FILE, stale);
+    const sibling = 'workers/api/src/i18n/messages.d.ts';
+    const merged = read(root, sibling);
+    expect(textHash(merged)).not.toBe(before[sibling]);
+
+    expect(run('sync', '--component', 'web', '--root', root)).toMatchObject({ status: 0, stderr: '' });
+    expect(read(root, sibling)).toBe(merged);
+    expect(readLock(path.join(root, LOCK_FILE)).files[sibling]).toBe(before[sibling]);
+    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stderr: '' });
+    expect(readLock(path.join(root, LOCK_FILE)).files[sibling]).toBe(textHash(merged));
+  });
+
+  it('lets the Spec row report an unreadable spec rather than call every name unknown', () => {
+    const root = copyFixture('web-mobile-worker');
+    write(root, '.gco.spec.json', '{ "name": ');
+    const result = run('sync', '--component', 'web', '--root', root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^i18n: 1 problem, nothing was changed\n\n {2}\.gco\.spec\.json\n {4}not valid JSON: /);
+    expect(result.stderr).not.toContain('has no component');
   });
 
   it('exits 2 on an unknown component, and on --component outside sync', () => {
