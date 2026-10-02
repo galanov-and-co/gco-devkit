@@ -13,35 +13,49 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import type { Lock } from '../lock/format.js';
 import { isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
 import type { Problem } from '../problem.js';
-import { SETS_FILE } from '../product.js';
+import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { isPseudo } from '../sync/output.js';
 
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
 /**
- * The keys whose values differ from the lock's entries: a value translate never recorded, one that differs from its
- * record, one a person wrote (recorded `manual`) whose mark has gone, and, outside a pseudo-locale, a recorded value
- * deleted. A pseudo-locale's deleted key is no edit: translate writes it again from English.
+ * The keys whose values differ from the lock's entries, split by the way out. `unrecorded`: a value with no entry,
+ * which translate writes again once it is deleted. `edited`: a value that differs from its entry, one a person wrote
+ * (recorded `manual`) whose mark has gone, and, outside a pseudo-locale, a recorded value deleted. A pseudo-locale's
+ * deleted key is no edit: translate writes it again from English.
  */
-function editedKeys(catalog: TranslationCatalog, lock: Lock, tag: string): string[] {
+function editedKeys(catalog: TranslationCatalog, lock: Lock, tag: string): { unrecorded: string[]; edited: string[] } {
   const entries = lock.entries[tag] ?? {};
-  const edited = Object.keys(catalog).filter((key) => {
+  const unrecorded: string[] = [];
+  const edited: string[] = [];
+  for (const key of Object.keys(catalog)) {
     const value = catalog[key] as TranslationCatalog[string];
     const entry = entries[key];
-    return !isManual(value) && (entry === undefined || entry.kind === 'manual' || entry.value !== valueHash(messageOf(value)));
-  });
-  if (isPseudo(tag)) return edited;
-  const deleted = Object.keys(entries).filter((key) => catalog[key] === undefined && entries[key]?.kind !== 'manual');
-  return [...edited, ...deleted];
+    if (isManual(value)) continue;
+    if (entry === undefined) unrecorded.push(key);
+    else if (entry.kind === 'manual' || entry.value !== valueHash(messageOf(value))) edited.push(key);
+  }
+  if (!isPseudo(tag)) edited.push(...Object.keys(entries).filter((key) => catalog[key] === undefined && entries[key]?.kind !== 'manual'));
+  return { unrecorded, edited };
 }
 
 /**
- * A pseudo-locale's way out of a hand edit, whether or not it was committed: translate writes a deleted key again from
- * English, and `check` reports it missing until then, so the Owned row reads a deleted key as what translate wrote.
+ * The way out for a key translate writes again once deleted: any key of a pseudo-locale, and a value with no lock
+ * entry. `check` reports a deleted key missing until translate runs.
  */
 const rewrite = (keys: readonly string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
+
+/**
+ * A real language's way out of an edited value. Two branches that translated neighbouring keys conflict on the lock's
+ * entry lines, and a merge that takes one side's lines over both sides' catalogs leaves values that differ from their
+ * entries; restoring the file then changes nothing, so the fix names the merge recovery too (decisions.md PD-12).
+ */
+const reconcile = (file: string): string =>
+  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). After a merge, take ${LOCK_FILE} ` +
+  `and every catalog but i18n/en.json from one side (git checkout <side> -- ${LOCK_FILE} i18n/<tag>.json …), then run ` +
+  'gco-i18n sync and gco-i18n translate.';
 
 export function ownedProblems(product: Product, lock: Lock): Problem[] {
   const problems: Problem[] = [];
@@ -56,13 +70,15 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
       if (typeof catalog !== 'object') continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
       // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
-      const keys = editedKeys(catalog, lock, tag);
-      if (keys.length === 0) continue;
-      problems.push({
-        file,
-        problem: `edited by hand (${keys.join(', ')}); translate owns this file.`,
-        fix: pseudo ? rewrite(keys, file) : `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`,
-      });
+      const { unrecorded, edited } = editedKeys(catalog, lock, tag);
+      const refuse = (keys: readonly string[], fix: string): void => {
+        if (keys.length > 0) problems.push({ file, problem: `edited by hand (${keys.join(', ')}); translate owns this file.`, fix });
+      };
+      if (pseudo) refuse([...unrecorded, ...edited], rewrite([...unrecorded, ...edited], file));
+      else {
+        refuse(unrecorded, `${rewrite(unrecorded, file).slice(0, -1)}; or mark each "manual": true to keep your own value.`);
+        refuse(edited, reconcile(file));
+      }
     } else if (tag === undefined) {
       const at = path.join(product.root, file);
       // A deleted surface is not an edit: sync writes it again, and check reports it out of date.

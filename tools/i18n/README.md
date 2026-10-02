@@ -80,7 +80,7 @@ A committed file `sync` writes is refused by the preflight when edited by hand: 
 `sync`. A catalog value that no longer matches its lock entry (edited, added, or deleted outside a pseudo-locale) is
 refused, naming the key, unless it carries `"manual": true`. A pseudo-locale's catalog
 (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
-writes them again from English.
+writes them again from English. A value with no lock entry takes the same fix in any language.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
@@ -343,7 +343,12 @@ and each key's `context`, `maxLength`, `placeholders` and `tone`. Say per key wh
 
 ## `translate.lock`
 
-JSON, keys sorted, one record per line, so branches that translate different keys or languages merge cleanly:
+JSON, keys sorted, one record per line, so two branches' changes conflict only where their lines are neighbours. A
+conflict in `files` lines alone resolves by taking either side and running `translate`. Branches that translate
+neighbouring keys conflict on their entry lines too, and either side's lines leave values that differ from their
+entries. Then take `i18n/translate.lock` and every catalog but `i18n/en.json` from one side
+(`git checkout <side> -- i18n/translate.lock i18n/<tag>.json …`), keep the merged `i18n/en.json`, and run `sync` and
+`translate`:
 
 ```json
 {

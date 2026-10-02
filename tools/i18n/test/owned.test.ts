@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,12 @@ type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 
 const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
+
+const unrecordedAdvice = (keys: string[], file: string): string =>
+  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English; or mark each "manual": true to keep your own value.`;
+
+const reconcileAdvice = (file: string): string =>
+  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). After a merge, take ${LOCK_FILE} and every catalog but i18n/en.json from one side (git checkout <side> -- ${LOCK_FILE} i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.`;
 
 function del(root: string, file: string, keys: string[]): void {
   const catalog = readJson<Catalog>(root, file);
@@ -60,7 +66,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['home.title'] = 'Bienvenue sur Nightale';
     writeJson(root, 'i18n/fr.json', catalog);
     expect(lines(runPreflight(root))).toEqual([
-      'i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/fr.json')}`,
     ]);
   });
 
@@ -131,7 +137,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const root = translatedFixture('web-only');
     del(root, 'i18n/fr.json', ['home.title']);
     expect(lines(runPreflight(root))).toEqual([
-      'i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/fr.json')}`,
     ]);
   });
 
@@ -151,7 +157,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['home.title'] = 'Bienvenue';
     writeJson(root, file, catalog);
     expect(lines(runPreflight(root))).toEqual([
-      `${file}: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`,
+      `${file}: edited by hand (home.title); translate owns this file. | ${reconcileAdvice(file)}`,
     ]);
   });
 
@@ -201,8 +207,26 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const catalog = readJson<Catalog>(root, file);
     catalog['home.extra'] = 'Extra';
     writeJson(root, file, catalog);
-    const fix = tag === 'fr' ? `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).` : deleteAdvice(['home.extra'], file);
+    const fix = tag === 'fr' ? unrecordedAdvice(['home.extra'], file) : deleteAdvice(['home.extra'], file);
     expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand (home.extra); translate owns this file. | ${fix}`]);
+  });
+
+  it.each(['en-XA', 'fr'])('a value whose lock entry was lost in %s: deleting it and translating clears it', async (tag) => {
+    const root = translatedFixture('web-only');
+    const file = `i18n/${tag}.json`;
+    const lockFile = path.join(root, LOCK_FILE);
+    const lock = readLock(lockFile);
+    delete lock.entries[tag]?.['home.title'];
+    writeLock(lockFile, lock);
+    const fix = tag === 'fr' ? unrecordedAdvice(['home.title'], file) : deleteAdvice(['home.title'], file);
+    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand (home.title); translate owns this file. | ${fix}`]);
+    del(root, file, ['home.title']);
+    expect(runPreflight(root)).toEqual([]);
+    expect((await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS })).problems).toEqual([]);
+    expect(readLock(lockFile).entries[tag]?.['home.title']).toBeDefined();
+    expect(runPreflight(root)).toEqual([]);
+    expect(lines(runCheck(root))).toEqual([]);
+    expect((await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS })).problems).toEqual([]);
   });
 
   describe('a pseudo-locale mark already committed: one delete, then translate, clears it', () => {
@@ -359,6 +383,40 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       expect((await tr(root)).problems).toEqual([]);
       expect(runPreflight(root)).toEqual([]);
       expect(lines(runCheck(root))).toEqual([]);
+    });
+
+    // Neighbours in the sorted lock: the branches' entry lines conflict, and either side's lines leave one key's
+    // catalog values differing from its entries, which no restore changes.
+    it.each([
+      ['ours', 'HEAD^1'],
+      ['theirs', 'a'],
+    ])('neighbouring keys, -X %s: following the printed recovery ends clean with both English changes', async (strategy, side) => {
+      const root = copyFixture('web-only');
+      runSync(root);
+      await tr(root);
+      runSync(root);
+      git(root, 'init', '-q', '-b', 'main');
+      git(root, 'add', '-A');
+      git(root, 'commit', '-q', '-m', 'base');
+      await branch(root, 'a', 'home.title', 'Welcome back to Nightale');
+      await branch(root, 'b', 'legal.terms', 'Read the <link>terms</link> before you begin.');
+      expect(() => git(root, 'merge', '-q', '--no-edit', 'a')).toThrow();
+      expect(git(root, 'diff', '--name-only', '--diff-filter=U').trim()).toBe(LOCK_FILE);
+      git(root, 'merge', '--abort');
+      git(root, 'merge', '-q', '--no-edit', '-X', strategy, 'a');
+      const refused = lines(runPreflight(root));
+      for (const file of ['i18n/fr.json', 'i18n/ru.json']) expect(refused.some((line) => line.startsWith(`${file}: `) && line.endsWith(reconcileAdvice(file)))).toBe(true);
+      const catalogs = readdirSync(path.join(root, 'i18n'))
+        .filter((name) => name.endsWith('.json') && name !== 'en.json' && name !== 'resolved-sets.json')
+        .map((name) => `i18n/${name}`);
+      git(root, 'checkout', side, '--', LOCK_FILE, ...catalogs);
+      runSync(root);
+      expect((await tr(root)).problems).toEqual([]);
+      expect(runPreflight(root)).toEqual([]);
+      expect(lines(runCheck(root))).toEqual([]);
+      expect((await tr(root)).problems).toEqual([]);
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      expect([en['home.title']?.message, en['legal.terms']?.message]).toEqual(['Welcome back to Nightale', 'Read the <link>terms</link> before you begin.']);
     });
   });
 
