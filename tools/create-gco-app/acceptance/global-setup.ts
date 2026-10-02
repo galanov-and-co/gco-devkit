@@ -70,6 +70,11 @@ import {
   type VerifiableEntry,
 } from './harness/integrity.js';
 import {
+  formatGitignoreDrift,
+  readGitignoreEntries,
+  unaccountedGitignoreEntries,
+} from './harness/gitignore-drift.js';
+import {
   cleanupAll,
   COPY_TIER_ENV,
   COPY_TIER_PROBED_ENV,
@@ -234,7 +239,23 @@ async function verifyProtectedSets(): Promise<string | undefined> {
       after: await digestProtectedSet(entry.projectDir),
     });
   }
-  return formatProtectedSetViolations(verifications);
+  // The drift gate over what the run left behind: a gitignore a tool wrote into
+  // the scaffold (after `gco-i18n sync` and the builds) names artifacts no
+  // template gitignore does (gco-devkit#309).
+  const drift: string[] = [];
+  for (const entry of entries) {
+    const report = formatGitignoreDrift(
+      entry.slug,
+      unaccountedGitignoreEntries(
+        await readGitignoreEntries(entry.projectDir, { skipExcluded: true }),
+      ),
+    );
+    if (report) drift.push(report);
+  }
+  const reports = [formatProtectedSetViolations(verifications), ...drift].filter(
+    (r): r is string => r !== undefined,
+  );
+  return reports.length > 0 ? reports.join('\n') : undefined;
 }
 
 export async function teardown(): Promise<void> {
