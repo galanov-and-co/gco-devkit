@@ -30,11 +30,11 @@ COPY packages/ ./packages/
 # Copy frontend manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json
 
-# The frontend's prepare script compiles Paraglide during dependency installation.
-# Copy its compile-time inputs before the first install; dev and build inherit them
-# from this stage and overwrite them when they copy the complete component source.
-COPY <%= it.componentPath %>/project.inlang/ ./<%= it.componentPath %>/project.inlang/
-COPY <%= it.componentPath %>/messages/ ./<%= it.componentPath %>/messages/
+# The product's languages and messages: `dev` and `build` run `gco-i18n sync`, which reads
+# them to write the routing, the compiled catalogs and the format data into the component.
+# Dev and build inherit them from this stage.
+COPY .gco.spec.json ./
+COPY i18n/ ./i18n/
 
 # Install all workspace dependencies
 # The lockfile pins every @galanov-and-co/* tarball to npm.pkg.github.com, and a
