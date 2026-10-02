@@ -391,7 +391,7 @@ reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-o
 
 # node-forge@1.4.0, reached only through `expo@57.0.20 -> @expo/cli@57.0.24`,
 # directly and through `@expo/code-signing-certificates@0.0.6` (both from
-# `pnpm why -r node-forge`). Same devDependency as the two entries above: `expo`
+# `pnpm why -r node-forge`). Same devDependency as the uuid entry above: `expo`
 # exists in `tools/create-gco-app` so `bundled-natives.test.ts` can read
 # `bundledNativeModules.json` offline, it is excluded from the published package,
 # and this repo never runs the Expo CLI over its own graph.
