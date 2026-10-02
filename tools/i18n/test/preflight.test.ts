@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -348,6 +348,13 @@ describe('preflight', () => {
       const nil = product();
       writeFileSync(path.join(nil, component, 'package.json'), 'null');
       expect(unreadable(nil), label).toEqual([repair('is not a JSON object')]);
+      const array = product();
+      writeFileSync(path.join(array, component, 'package.json'), '[]');
+      expect(unreadable(array), label).toEqual([repair('is not a JSON object')]);
+      // A dangling symlink is no package.json: nothing is declared, so each package is refused as not installed.
+      const dangling = product();
+      symlinkSync(path.join(dangling, 'nowhere.json'), path.join(dangling, component, 'package.json'));
+      expect(refused(dangling), label).toEqual(notInstalled);
       const folder = product();
       mkdirSync(path.join(folder, component, 'package.json'));
       expect(unreadable(folder), label).toEqual([repair('cannot be read (EISDIR)')]);

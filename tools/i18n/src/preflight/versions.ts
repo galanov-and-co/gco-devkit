@@ -10,8 +10,9 @@
  * FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the component's own
  * `dependencies` or `devDependencies` passes while it is not installed (before the first install, as `create-gco-app`
  * syncs a product before installing it, or under a filtered install such as the template Dockerfile's), and one neither
- * declared nor installed is refused. A declaration counts only in the component's own package.json, and one that
- * cannot be read is refused with its file. A component that gets none is not checked.
+ * declared nor installed is refused. A declaration counts only in the component's own package.json. When a package it
+ * gets data for is not installed, a package.json that cannot be read as a JSON object is refused with its file; a
+ * dangling symlink counts as no package.json. A component that gets none is not checked.
  *
  * A mobile app registers its own install's locale-data, so data and runtime match. Only haw and ps fail there, below
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
@@ -119,7 +120,8 @@ function writes(type: string, tag: string, set: FormatDataSet): boolean {
 
 /**
  * The packages the package.json in `dir` names in `dependencies` or `devDependencies`, the two an install provides:
- * none when there is no package.json, and why when there is one that is not a readable JSON object.
+ * none when there is no package.json (a dangling symlink included), and why when there is one that is not a readable
+ * JSON object.
  */
 function declared(dir: string): { names: ReadonlySet<string> } | { unreadable: string } {
   const file = path.join(dir, 'package.json');

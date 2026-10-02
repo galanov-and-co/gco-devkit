@@ -79,9 +79,10 @@ its own `dependencies` or `devDependencies` nor installs it, naming it. A declar
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
 release that wrote the data; the other packages are not version-checked. A declaration counts only in the component's
-own package.json, and one that cannot be read as a JSON object is refused, naming the file. Every web page outside
-production gets date and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-datetimeformat` and
-`intl-listformat` whatever its languages. A component that gets none of a package's data is not checked for it.
+own package.json. When a package it gets data for is not installed, a package.json that cannot be read as a JSON object
+is refused, naming the file; a dangling symlink counts as no package.json. Every web page outside production gets date
+and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-datetimeformat` and `intl-listformat`
+whatever its languages. A component that gets none of a package's data is not checked for it.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. A catalog value edited by hand is refused unless it carries `"manual": true`.
