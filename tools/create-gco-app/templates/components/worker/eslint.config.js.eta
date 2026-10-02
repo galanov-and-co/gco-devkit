@@ -10,7 +10,7 @@ import globals from 'globals';
 
 export default defineConfig([
   {
-    ignores: ['dist', 'coverage', 'node_modules', '.wrangler', 'src/generated'],
+    ignores: ['dist', 'coverage', '.unit-tests', 'node_modules', '.wrangler', 'src/generated'],
   },
 
   // ============================================================================
@@ -25,7 +25,13 @@ export default defineConfig([
   // Worker Source Code (runs in Cloudflare Workers V8 isolate)
   // ============================================================================
   {
-    ...createTsConfig(globals.serviceworker, import.meta.dirname),
+    // The fourth argument turns on `local/no-physical-direction-class` for web class strings (decisions.md PD-102).
+    ...createTsConfig(
+      globals.serviceworker,
+      import.meta.dirname,
+      {},
+      { plugin: rules, platform: 'web' },
+    ),
     files: ['src/**/*.ts'],
   },
 
