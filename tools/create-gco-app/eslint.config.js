@@ -39,6 +39,7 @@ export default defineConfig([
       "acceptance/fixtures/live-count-island/pages/**",
       "acceptance/fixtures/hy-e2e/frontend/**",
       "acceptance/fixtures/hy-e2e/worker/**",
+      "acceptance/fixtures/ssr-format/frontend/**",
     ],
   },
 
