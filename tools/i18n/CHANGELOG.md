@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.2.1...i18n-tool-v2.3.0) (2026-10-02)
+
+
+### Features
+
+* **i18n:** load a pseudo-locale's format data by its own tag, and kmr's mobile data as ku's ([#697](https://github.com/galanov-and-co/gco-devkit/issues/697)) ([bd5c79d](https://github.com/galanov-and-co/gco-devkit/commit/bd5c79d511a0800d869290bff27f60a8f74d5657))
+
+
+### Bug Fixes
+
+* **i18n-tool:** accept a declared FormatJS package before the first install ([#705](https://github.com/galanov-and-co/gco-devkit/issues/705)) ([c10c116](https://github.com/galanov-and-co/gco-devkit/commit/c10c1167101716f8d1a673a908c0c959ef28ed5f))
+* **i18n-tool:** judge a translate-owned catalog per key; refuse "manual" in pseudo-locales ([#700](https://github.com/galanov-and-co/gco-devkit/issues/700)) ([3a80760](https://github.com/galanov-and-co/gco-devkit/commit/3a80760432305fac57694a2e4adf212b589ea475))
+* **i18n-tool:** read scope-shrink trailers from the pull request's own commits ([#695](https://github.com/galanov-and-co/gco-devkit/issues/695)) ([b4cc2db](https://github.com/galanov-and-co/gco-devkit/commit/b4cc2db9e2156591d066858b8294059fe97555b8))
+* **i18n-tool:** write no review record for a key no review round reached ([#698](https://github.com/galanov-and-co/gco-devkit/issues/698)) ([94d861e](https://github.com/galanov-and-co/gco-devkit/commit/94d861ead9c9b040d687dc2ec85274cc23921766))
+
 ## [2.2.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.2.0...i18n-tool-v2.2.1) (2026-10-02)
 
 
