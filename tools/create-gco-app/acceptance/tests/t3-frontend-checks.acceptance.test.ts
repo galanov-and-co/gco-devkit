@@ -152,7 +152,6 @@ import {
   countSvelteCheckFiles,
   countTestsForFile,
   countTotalTests,
-  DEVKIT_ROOT,
   frontendDir,
   loadSharedScaffolds,
   mutations,
@@ -175,6 +174,7 @@ import {
   PROBE_ISLAND_TEST_SUFFIX,
   probeIslandPagePath,
 } from '../harness/probe-island.js';
+import { vrtDockerExtraArgs } from '../harness/vrt-mount.js';
 
 /**
  * Reported-path suffix of the scaffolded architecture fitness test. Attributing
@@ -185,24 +185,6 @@ import {
  */
 const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 
-/**
- * The acceptance harness links the current devkit checkout into each scaffold
- * via pnpm `link:` overrides. pnpm materializes those as RELATIVE symlinks
- * whose text climbs out of the project and back down to `DEVKIT_ROOT` — e.g.
- * `node_modules/@galanov-and-co/config-playwright` →
- * `../../../../../../../../../../../../Users/…/configs/playwright`. Every
- * symlink a scaffold ships is relative; none is absolute.
- *
- * They still need the mount, for a different reason than "absolute path". The
- * scaffold's `vrt:check` bind-mounts the project root alone, and inside the
- * container `..` clamps at the container's `/` exactly as it does on the host —
- * so the relative text resolves to the same `/Users/…` absolute path in the
- * container, where nothing is mounted, and the link dangles. Pass an extra `-v`
- * via `VRT_DOCKER_EXTRA_ARGS` (a shell variable the script interpolates) so
- * that path exists in the container too. Real users do NOT need this — their
- * installs come from npm.pkg.github.com, with no link into a sibling checkout.
- */
-const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
 const gate = requireTier(Tier.T3);
 
@@ -1980,7 +1962,19 @@ function frontendChecks(
       const vrtSkip = gate.skip || vrtDocker.skip;
       const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
 
-      const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
+      /**
+       * The vrt-runner's devkit mounts, read off the shared scaffold's `link:` to the
+       * Playwright config package (`harness/vrt-mount.ts`): the relative link lands on
+       * the devkit path only when the scaffold and the devkit share no ancestor below `/`.
+       */
+      let vrtEnvOnce: Promise<Record<string, string>> | undefined;
+      const vrtEnv = (): Promise<Record<string, string>> =>
+        (vrtEnvOnce ??= vrtDockerExtraArgs(getScaffold().projectDir, frontendDir(name)).then(
+          (args) => {
+            console.log(`[vrt] frontend ${name} VRT_DOCKER_EXTRA_ARGS=${args}`);
+            return { VRT_DOCKER_EXTRA_ARGS: args };
+          },
+        ));
 
       /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
       let vrtBaselinesOnce: Promise<void> | undefined;
@@ -2010,7 +2004,7 @@ function frontendChecks(
             'vrt:update',
             [],
             16 * 60_000,
-            vrtEnv,
+            await vrtEnv(),
           );
           if (result.exitCode !== 0) {
             throw new Error(
@@ -2032,7 +2026,7 @@ function frontendChecks(
             'vrt:check',
             [],
             16 * 60_000,
-            vrtEnv,
+            await vrtEnv(),
           );
           expect(
             result.exitCode,
@@ -2062,7 +2056,7 @@ function frontendChecks(
               return runCommand('pnpm', ['run', 'vrt:check'], {
                 cwd: path.join(copy, frontendDir(name)),
                 timeout: 16 * 60_000,
-                env: vrtEnv,
+                env: await vrtEnv(),
               });
             },
             { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },
