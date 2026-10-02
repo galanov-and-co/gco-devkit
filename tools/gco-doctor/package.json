@@ -30,7 +30,8 @@
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
-    "smol-toml": "^1.3.4"
+    "smol-toml": "^1.3.4",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
