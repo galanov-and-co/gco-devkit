@@ -78,6 +78,7 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { prepareLedgerFiring, type LedgerFiring } from '../harness/ledger-firing.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 import { DEPENDENCY_OVERRIDES } from '../../src/dependencies/sources.js';
 
 const gate = requireTier(Tier.T3);
@@ -899,6 +900,10 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         scaffold.projectDir,
         async (copy) => {
           await replacePlaceholders(copy);
+          // The placeholder in the English source changed one message, so its translations are stale until the
+          // product's next translate run: the fake one, as in globalSetup.
+          const fill = await pseudoFill(copy, path.dirname(copy));
+          console.log(`[t3-root-checks] gco-doctor-pos re-filled: ${JSON.stringify(fill)}`);
           // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
           // value is the harness's own (`relaxMaturityGate`, 0 by default). Write the
           // harness constant back, as the deps:maturity-gate rows above do. It equals the
@@ -1069,6 +1074,7 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
  */
 async function replacePlaceholders(projectDir: string): Promise<void> {
   const { readdir } = await import('node:fs/promises');
+  const catalogDir = path.join(projectDir, 'i18n');
   async function walk(dir: string): Promise<void> {
     let entries;
     try {
@@ -1083,6 +1089,10 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
         await walk(abs);
         continue;
       }
+      // A language's catalog under `i18n/` is translate's output, hash-recorded in its lock, and holds the
+      // English placeholder's translation: `check` reports an edit there as made by hand. The English source is
+      // the one a product edits; the caller re-runs translate.
+      if (dir === catalogDir && entry.name.endsWith('.json') && entry.name !== 'en.json') continue;
       // (2) Frontend logo/favicon AND mobile app-icon/splash image files —
       // overwrite with distinct bytes so gco-doctor's template-content (hash)
       // match no longer fires. A 1×1 PNG / trivial SVG / `.ico` stub is enough —
