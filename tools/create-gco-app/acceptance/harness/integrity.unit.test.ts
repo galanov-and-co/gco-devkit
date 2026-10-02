@@ -400,16 +400,17 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
   });
 
   it('pins how each category-2 tail is justified', async () => {
-    // The three tails earn their exclusion differently, and conflating them
+    // The tails earn their exclusion differently, and conflating them
     // hides a regression. Pin each so a change to any is visible:
     //  - `pkg/api` is SHIPPED committed and regenerated in place by `make
     //    openapi-codegen`, so it would show up as `changed`.
     //  - `src/generated` is NOT shipped; `openapi:codegen` creates it during
     //    the run (worker orval output, mobile react-query client), so it would
     //    show up as `added`.
-    //  - `src/paraglide` is NOT shipped either, and is created by more than a
-    //    check: the frontend's `prepare` compiles it after every install, and
-    //    `astro dev`/`astro build` recompile it. It would show up as `added`.
+    //  - `public/_i18n`, `src/i18n/intl`, `src/utils/i18n/catalogs` and
+    //    `native-strings` are NOT shipped either: `gco-i18n sync` builds them
+    //    from the committed `i18n/` in every script that runs it first. They
+    //    would show up as `added`.
     const hitsFor = async (tail: string): Promise<string[]> => {
       const hits: string[] = [];
       async function walk(dir: string): Promise<void> {
@@ -425,7 +426,17 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       return hits;
     };
 
-    expect(EXCLUDED_DIR_TAILS).toEqual(['src/generated', 'pkg/api', 'src/paraglide']);
+    const builtBySync = [
+      'public/_i18n',
+      'src/i18n/intl',
+      'src/utils/i18n/catalogs',
+      'native-strings',
+    ];
+    expect(EXCLUDED_DIR_TAILS).toEqual([
+      'src/generated',
+      'pkg/api',
+      ...builtBySync,
+    ]);
     expect(
       await hitsFor('pkg/api'),
       'the committed Go codegen stub moved — the exclusion no longer describes it',
@@ -435,11 +446,13 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       'a template now SHIPS src/generated; it is excluded on the premise that ' +
         'only openapi:codegen creates it, which no longer holds',
     ).toEqual([]);
-    expect(
-      await hitsFor('src/paraglide'),
-      'a template now SHIPS src/paraglide; it is excluded on the premise that ' +
-        'only the Paraglide compiler creates it, which no longer holds',
-    ).toEqual([]);
+    for (const built of builtBySync) {
+      expect(
+        await hitsFor(built),
+        `a template now SHIPS ${built}; it is excluded on the premise that ` +
+          'only `gco-i18n sync` creates it, which no longer holds',
+      ).toEqual([]);
+    }
   });
 
   it('pins the FILE tails and proves no template ships one', async () => {

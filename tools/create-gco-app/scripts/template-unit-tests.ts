@@ -89,10 +89,6 @@ export const JEST_TEMPLATE_TREES = ['templates/components/mobile'] as const;
 export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/frontend/scripts/seo/seo-validation.unit.test.ts':
     'its subject `seo-validation.ts` imports `jsdom`',
-  'templates/components/frontend/scripts/i18n/leak-sweep-scan.unit.test.ts':
-    'its subject `leak-sweep-scan.ts` imports `jsdom`',
-  'templates/components/frontend/scripts/i18n/string-coverage-scan.unit.test.ts':
-    'its subject `string-coverage-scan.ts` imports `jsdom`',
   'templates/components/frontend/scripts/frontend-mode.unit.test.ts':
     'it imports `switch-frontend-mode.ts` — the only other writer of the file it ' +
     'parses — and that module imports `execa`, a generated-project dependency',
@@ -100,33 +96,34 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `wrangler`, a generated-project dependency, and reads Worker names with it',
   'templates/components/frontend/scripts/performance/assert-page-weight-budgets.unit.test.ts':
     'imports `jsdom`, and its subject imports `es-module-lexer`',
-  'templates/components/frontend/src/modules/counter/components/Counter.unit.test.ts':
-    'imports `@testing-library/svelte` and a `.svelte` component — needs the ' +
-    'svelte plugin and a jsdom environment, not just the packages',
-  'templates/components/frontend/src/modules/counter/components/CounterLabelMarkup.unit.test.ts':
-    'imports `@testing-library/svelte`, a `.svelte` component, and generated ' +
-    '`@/paraglide/messages.js` — needs the generated project runtime',
-  'templates/components/frontend/src/modules/locale-switcher/components/LocaleSwitcher.unit.test.ts':
-    'imports `@testing-library/svelte` and a `.svelte` component, and its ' +
-    'subject reads `document.cookie` and `window.location` — needs the svelte ' +
-    'plugin and a jsdom environment, not just the packages',
-  'templates/components/frontend/src/i18n/compiled-messages.unit.test.ts':
-    'imports `@/paraglide/messages.js`, which does not exist until the ' +
-    "generated project's `pnpm i18n:compile` runs — the whole point of the " +
-    'test is that the compiler can succeed and emit nothing',
-  'templates/components/frontend/src/i18n/pseudo-negotiation.unit.test.ts':
-    'imports the two deployed negotiation entry points — `src/middleware.ts` needs ' +
-    'the `astro:middleware` alias and generated `@/paraglide/server.js`, and ' +
-    '`src/locale-router.ts` reaches scaffolder-rendered modules ' +
-    '(`src/i18n/component-root.ts`, `src/i18n/locales.ts`)',
-  'templates/components/frontend/src/i18n/catalog-parity.unit.test.ts':
-    'reads scaffolder-rendered locales and message catalogs from the generated project `messages/` tree',
-  'templates/components/frontend/src/i18n/markup-message.react.unit.test.tsx':
-    'imports `@testing-library/react` and generated @/paraglide/messages.js, so it needs the generated project runtime',
   'templates/components/frontend/src/i18n/format.unit.test.ts':
     'imports `@galanov-and-co/i18n`, which is a generated frontend runtime dependency and is intentionally not installed in devkit',
   'templates/components/frontend/scripts/a11y/config-manager.unit.test.ts':
     'its subject `config-manager.ts` imports `zod`, a generated frontend runtime dependency',
+  'templates/components/worker/tests/errors.unit.test.ts':
+    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    "which `gco-i18n sync` fills in the generated project",
+  'templates/components/worker/tests/i18n/negotiate.unit.test.ts':
+    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project, and ' +
+    '`@galanov-and-co/i18n`, a generated Worker runtime dependency',
+  'templates/components/worker/tests/i18n/request.unit.test.ts':
+    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and `src/i18n/locales.ts`, which ' +
+    '`gco-i18n sync` writes in the generated project',
   'templates/components/frontend/scripts/a11y/check-accessibility.unit.test.ts':
     'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated frontend runtime dependency',
+  'templates/components/frontend/src/middleware.unit.test.ts':
+    'its subject `src/middleware.ts` imports the `astro:middleware` virtual module, which only Astro resolves',
+  'templates/components/frontend/scripts/i18n/assert-build.unit.test.ts':
+    'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
+  'templates/components/frontend/src/i18n/fonts.unit.test.ts':
+    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
+  'templates/components/frontend/src/i18n/language-list.unit.test.ts':
+    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
+  'templates/components/frontend/src/i18n/self-hosted-fonts.unit.test.ts':
+    'its subject imports `@fontsource/*` CSS through Vite `?url`, and the packages are generated frontend ' +
+    'dependencies',
+  'templates/components/frontend/src/i18n/seo-thresholds.unit.test.ts':
+    "reads the product's `i18n/en.json`, which exists only at a generated project's root",
+  'templates/components/frontend/src/i18n/served-locale.unit.test.ts':
+    'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
 };

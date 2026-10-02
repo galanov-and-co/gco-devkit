@@ -207,8 +207,11 @@ async function rewriteOverridesToVendored(
             .filter((kv): kv is [string, string] => typeof kv[1] === 'string'),
         )
       : {};
+  // `file:`, not `link:`: pnpm installs a `file:` directory's own dependencies, and a `link:` target gets none.
+  // The vendored copies carry no `node_modules`, so under `link:` a vendored CLI run inside the image (the Worker's
+  // `gco-i18n sync`) cannot resolve its own imports (`Cannot find package '@galanov-and-co/i18n'`).
   for (const entry of toVendor) {
-    overrides[entry.name] = `link:./.devkit-vendored/${entry.dirName}`;
+    overrides[entry.name] = `file:./.devkit-vendored/${entry.dirName}`;
   }
   workspaceDoc['overrides'] = overrides;
   await writeFile(wsPath, stringifyYaml(workspaceDoc), 'utf-8');
@@ -432,7 +435,10 @@ async function emitOverlays(
  */
 async function pinDockerIgnore(projectDir: string): Promise<void> {
   const dockerignorePath = path.join(projectDir, '.dockerignore');
-  const sentinel = '!.devkit-vendored/';
+  // A host-installed scaffold's component `node_modules/` holds links to the host's devkit checkout; the canonical
+  // `node_modules/` entry matches only the root one, so a component `COPY` would lay those dangling links over the
+  // image's install (`Could not resolve "@galanov-and-co/i18n/registry"` at `wrangler dev`).
+  const sentinel = '**/node_modules/\n!.devkit-vendored/';
   let content = '';
   try {
     content = await readFile(dockerignorePath, 'utf-8');
