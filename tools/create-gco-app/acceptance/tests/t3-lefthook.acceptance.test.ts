@@ -24,11 +24,13 @@
  *                    case where lefthook's `{1}` and a bare `$1` diverge (see
  *                    `registerCommitMsgMergeTest`).
  *
- * GLOBLESS HOOKS. Three hooks carry no `glob:` — `secret-scan` (pre-commit),
- * `gco-doctor` (pre-push) and `commitlint` (commit-msg) — and for all three
- * NO-OP-SAFE is not applicable rather than skipped: there is no "path this hook
- * does not match" to construct. `registerGloblessPreCommitTests` records the
- * exemption in full, including what T1 does and does not cover in exchange.
+ * GLOBLESS HOOKS. Five hooks carry no `glob:` — `secret-scan` and `i18n-check`
+ * (pre-commit), `gco-doctor` (pre-push), `commitlint` and `i18n-scope`
+ * (commit-msg) — and for all five NO-OP-SAFE is not applicable rather than
+ * skipped: there is no "path this hook does not match" to construct.
+ * `registerGloblessPreCommitTests` records the exemption in full, including
+ * what T1 does and does not cover in exchange. The two language gates run
+ * FIRES + BLOCKS through real commits instead (`registerLanguageGateTests`).
  *
  * §6.5 explicitly demands the FULL hook suite run on a `create`-built scaffold
  * AND an `add`-built one — D7 drift (`updateLefthook` being the single source of
@@ -358,6 +360,13 @@ interface HookSpec {
     readonly hook: 'pre-commit' | 'pre-push';
     readonly banner: string;
   };
+  /**
+   * For the product's language gates: `check` is `i18n-check` (pre-commit,
+   * `gco-i18n check`), `scope` is `i18n-scope` (commit-msg, its scope-shrink
+   * class against `origin/main`). Both are glob-less and both legs are real
+   * commits — see `registerLanguageGateTests`.
+   */
+  readonly languageGate?: 'check' | 'scope';
   /**
    * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
@@ -1005,6 +1014,19 @@ const HOOKS: readonly HookSpec[] = [
       badMerge: 'merging the t3 branch, which is not conventional at all',
     },
   },
+  // ── the product's language gates (unconditional, from the static skeleton) ─
+  {
+    name: 'i18n-check',
+    kind: 'pre-commit',
+    description: 'gco-i18n check over the product catalogs (globless)',
+    languageGate: 'check',
+  },
+  {
+    name: 'i18n-scope',
+    kind: 'commit-msg',
+    description: 'gco-i18n scope shrink against origin/main (globless)',
+    languageGate: 'scope',
+  },
 ];
 
 /**
@@ -1129,8 +1151,12 @@ function hooksFor(
  * - pre-commit globless (secret-scan): FIRES + BLOCKS (NO-OP-SAFE is N/A)
  * - branch guards: BLOCKS-ON-MAIN + NO-OP-ON-BRANCH (the branch IS the subject)
  * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass / bad MERGE — 3)
+ * - language gates: i18n-check CLEAN-PASSES + BLOCKS; i18n-scope BLOCKS +
+ *   TRAILER-PASSES
  */
 function dimensionsFor(spec: HookSpec): readonly string[] {
+  if (spec.languageGate === 'check') return ['clean-passes', 'blocks'];
+  if (spec.languageGate === 'scope') return ['blocks', 'trailer-passes'];
   if (spec.kind === 'commit-msg') {
     return ['commit-msg-bad', 'commit-msg-good', 'commit-msg-bad-merge'];
   }
@@ -1396,7 +1422,9 @@ function hookProtocol(mode: GenerationMode): void {
           await resetWorktree(worktree);
         });
 
-        if (spec.kind === 'commit-msg' && spec.commitMsg) {
+        if (spec.languageGate) {
+          registerLanguageGateTests(() => worktree, spec, spec.languageGate);
+        } else if (spec.kind === 'commit-msg' && spec.commitMsg) {
           registerCommitMsgTests(() => worktree, spec, spec.commitMsg);
           registerCommitMsgMergeTest(() => worktree, spec, spec.commitMsg);
         } else if (spec.branchGuard) {
@@ -1423,7 +1451,7 @@ function hookProtocol(mode: GenerationMode): void {
           throw new Error(
             `t3-lefthook: HookSpec "${spec.name}" (kind ${spec.kind}) matches no ` +
               `registrar — it declares none of commitMsg / branchGuard / ` +
-              `globlessPrePush / globlessPreCommit / fixture, so it would ` +
+              `globlessPrePush / globlessPreCommit / languageGate / fixture, so it would ` +
               `register ZERO tests while still counting toward totalDimensions. ` +
               `Give it a protocol, or add a registrar for its shape.`,
           );
@@ -1443,9 +1471,10 @@ function hookProtocol(mode: GenerationMode): void {
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
     //
-    // The floors are PINNED TO THE MEASURED TABLE — 19 hooks / 59 dimensions,
-    // read off a real collection, not off the merge (57 until the two pre-push
-    // NO-OP-SAFE controls joined, gco-devkit#557). `origin/main` carried
+    // The floors are PINNED TO THE MEASURED TABLE — 21 hooks / 63 dimensions
+    // since the two language gates joined (19 / 59 before them), read off the
+    // table, not off the merge (57 until the two pre-push NO-OP-SAFE controls
+    // joined, gco-devkit#557). `origin/main` carried
     // `>= 16` / `>= 44` against the same 19/57 table, and `dimensionsFor`
     // returns 2 per branch-guard spec, so deleting BOTH branch guards gave
     // 17/53 and stayed green: the floors could not detect the loss they exist
@@ -1469,8 +1498,8 @@ function hookProtocol(mode: GenerationMode): void {
           // assertions. We re-state the count here so a careless table edit
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
-          expect(HOOKS.length).toBeGreaterThanOrEqual(19);
-          expect(totalDimensions).toBeGreaterThanOrEqual(59);
+          expect(HOOKS.length).toBeGreaterThanOrEqual(21);
+          expect(totalDimensions).toBeGreaterThanOrEqual(63);
         },
       );
     }
@@ -2731,6 +2760,171 @@ function registerCommitMsgTests(
       ).toBe(0);
     },
     10 * 60_000,
+  );
+}
+
+/** A key no English message has, planted into the pseudo catalog by the i18n-check BLOCKS leg. */
+const I18N_CHECK_ORPHAN_KEY = 't3.lefthook.orphan';
+
+/** The pseudo catalog every product carries (`templates/root/i18n/`). */
+const PSEUDO_CATALOG = 'i18n/en-XA.json';
+
+/** What `gco-i18n sync` commits, and what scope shrink compares with `origin/main`. */
+const RESOLVED_SETS = 'i18n/resolved-sets.json';
+
+/**
+ * Run `body`, then put the branch back where it stood, whether or not a commit
+ * landed: a landed `i18n-scope` trailer would excuse every later shrink in
+ * `origin/main..HEAD`, and a landed shrink would change the next hook's tree.
+ */
+async function thenResetTo(worktree: string, body: () => Promise<void>): Promise<void> {
+  const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+  try {
+    await body();
+  } finally {
+    const reset = await git(worktree, ['reset', '--hard', before]);
+    if (reset.exitCode !== 0) {
+      throw new Error(`language-gate reset to ${before} failed:\n${reset.output}`);
+    }
+  }
+}
+
+/**
+ * Stage a scope shrink: one language the product ships, omitted in the spec and
+ * re-synced, so `i18n/resolved-sets.json` no longer lists it. Returns the tag.
+ */
+async function stageScopeShrink(worktree: string): Promise<string> {
+  const sets = JSON.parse(await readFile(path.join(worktree, RESOLVED_SETS), 'utf-8')) as {
+    components: Record<string, { shipped: string[] }>;
+  };
+  const shipped = Object.values(sets.components).flatMap((c) => c.shipped);
+  // A registry language beside English, never a pseudo-locale: `omit` takes
+  // only a language inside the product's tier set.
+  const tag = shipped.find((t) => t !== 'en' && !/-X[A-Z]$/.test(t));
+  if (tag === undefined) {
+    throw new Error(`no shipped language to omit in ${RESOLVED_SETS}: ${shipped.join(', ')}`);
+  }
+  const specPath = path.join(worktree, '.gco.spec.json');
+  const spec = JSON.parse(await readFile(specPath, 'utf-8')) as { i18n: Record<string, unknown> };
+  const omit = Array.isArray(spec.i18n['omit']) ? (spec.i18n['omit'] as string[]) : [];
+  spec.i18n['omit'] = [...omit, tag];
+  await writeFile(specPath, `${JSON.stringify(spec, null, 2)}\n`, 'utf-8');
+  const sync = await runCommand('pnpm', ['exec', 'gco-i18n', 'sync'], { cwd: worktree, timeout: 5 * 60_000 });
+  expect(sync.exitCode, `gco-i18n sync after omitting ${tag}:\n${sync.output.slice(-2000)}`).toBe(0);
+  const after = await readFile(path.join(worktree, RESOLVED_SETS), 'utf-8');
+  expect(after, `sync left ${tag} in ${RESOLVED_SETS}`).not.toContain(`"${tag}"`);
+  await gitStage(worktree, ['.gco.spec.json', RESOLVED_SETS]);
+  return tag;
+}
+
+/**
+ * The product's language gates, both through REAL commits, the only path that
+ * proves git calls them at all.
+ *
+ * `i18n-check` (pre-commit, `gco-i18n check`): a docs-only commit on the fresh
+ * scaffold passes with lefthook's pass marker on the command, and a key planted
+ * in the pseudo catalog that no English message has blocks it, the output
+ * naming the key.
+ *
+ * `i18n-scope` (commit-msg, `--class scope-shrink --base origin/main`): a commit
+ * that omits a shipped language blocks, naming the language; the same commit
+ * with an `i18n-scope: <reason>` trailer passes. The base resolves because
+ * `initGitScaffold` points `refs/remotes/origin/main` at the baseline.
+ *
+ * NO-OP-SAFE is N/A for both (glob-less; header). Each leg resets the branch to
+ * where it stood (`thenResetTo`).
+ */
+function registerLanguageGateTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+  gateKind: NonNullable<HookSpec['languageGate']>,
+): void {
+  if (gateKind === 'check') {
+    it.skipIf(gate.skip)(
+      'CLEAN-PASSES — a docs-only commit on the fresh scaffold passes gco-i18n check',
+      async () => {
+        const worktree = getWorktree();
+        await thenResetTo(worktree, async () => {
+          const probe = 'docs/t3-i18n-check-probe.md';
+          await writeWorktreeFile(worktree, probe, '# t3 i18n-check probe\n');
+          await gitStage(worktree, [probe]);
+          const commit = await gitCommit(worktree, 'docs: add a t3 i18n-check probe', 10 * 60_000);
+          expect(commit.exitCode, `a clean product failed the commit:\n${commit.output.slice(-2500)}`).toBe(0);
+          expect(
+            lefthookReportedPass(commit.output, spec.name),
+            `${spec.name} did not report a pass — it may not have run:\n${commit.output.slice(-2500)}`,
+          ).toBe(true);
+        });
+      },
+      12 * 60_000,
+    );
+
+    it.skipIf(gate.skip)(
+      'BLOCKS a commit whose pseudo catalog holds a key English does not have',
+      async () => {
+        const worktree = getWorktree();
+        await thenResetTo(worktree, async () => {
+          const catalogPath = path.join(worktree, PSEUDO_CATALOG);
+          const catalog = JSON.parse(await readFile(catalogPath, 'utf-8')) as Record<string, unknown>;
+          expect(Object.keys(catalog).length, `${PSEUDO_CATALOG} is empty`).toBeGreaterThan(0);
+          catalog[I18N_CHECK_ORPHAN_KEY] = '[ŧ3 öŕƥĥàñ]';
+          await writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
+          await gitStage(worktree, [PSEUDO_CATALOG]);
+          const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+          const commit = await gitCommit(worktree, 'chore: plant an orphan pseudo key', 10 * 60_000);
+          expect(commit.exitCode, `${spec.name} let an orphan key through:\n${commit.output.slice(-2500)}`).not.toBe(0);
+          expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+          expect(
+            lefthookReportedBlock(commit.output, spec.name),
+            `the block was not ${spec.name}'s:\n${commit.output.slice(-2500)}`,
+          ).toBe(true);
+          expect(commit.output).toContain(I18N_CHECK_ORPHAN_KEY);
+        });
+      },
+      12 * 60_000,
+    );
+    return;
+  }
+
+  it.skipIf(gate.skip)(
+    'BLOCKS a commit that removes a shipped language without an i18n-scope trailer',
+    async () => {
+      const worktree = getWorktree();
+      await thenResetTo(worktree, async () => {
+        const tag = await stageScopeShrink(worktree);
+        const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+        const commit = await gitCommit(worktree, `chore: stop shipping ${tag}`, 10 * 60_000);
+        expect(commit.exitCode, `${spec.name} let a scope shrink through:\n${commit.output.slice(-2500)}`).not.toBe(0);
+        expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+        expect(
+          lefthookReportedBlock(commit.output, spec.name),
+          `the block was not ${spec.name}'s:\n${commit.output.slice(-2500)}`,
+        ).toBe(true);
+        expect(commit.output).toContain(`scope shrink: ${tag} left`);
+      });
+    },
+    12 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'TRAILER-PASSES — the same shrink with an i18n-scope trailer commits',
+    async () => {
+      const worktree = getWorktree();
+      await thenResetTo(worktree, async () => {
+        const tag = await stageScopeShrink(worktree);
+        const commit = await gitCommit(
+          worktree,
+          `chore: stop shipping ${tag}\n\ni18n-scope: t3 acceptance probe of the trailer`,
+          10 * 60_000,
+        );
+        expect(commit.exitCode, `the trailer did not excuse the shrink:\n${commit.output.slice(-2500)}`).toBe(0);
+        expect(
+          lefthookReportedPass(commit.output, spec.name),
+          `${spec.name} did not report a pass — it may not have run:\n${commit.output.slice(-2500)}`,
+        ).toBe(true);
+      });
+    },
+    12 * 60_000,
   );
 }
 

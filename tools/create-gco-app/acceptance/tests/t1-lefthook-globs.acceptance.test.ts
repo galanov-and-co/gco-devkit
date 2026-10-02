@@ -29,8 +29,9 @@
  *    in the wrong directory — silently, and add-path-only.
  *  - `run:` and `stage_fixed:` — the command body, and whether an auto-fixed
  *    file is re-staged.
- *  - the three glob-less commands (`secret-scan`, `gco-doctor`, `commitlint`),
- *    which the glob filter dropped, so T1 never saw them at all.
+ *  - the glob-less commands (`secret-scan`, `gco-doctor`, `commitlint`, and
+ *    since the language gates `i18n-check` and `i18n-scope`), which the glob
+ *    filter dropped, so T1 never saw them at all.
  *  - `parallel:` on a hook block, and the top-level `glob_matcher:`.
  *    `ensureCommandsMap` synthesises `parallel: true` for a block it has to
  *    create, so a block built by that fallback rather than by the `.eta`
@@ -570,6 +571,10 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       // did, which is why that one is the guard to watch for skeleton changes.
       'prevent-commit-to-main',
       'prevent-push-to-main',
+      // The product's language gates: `gco-i18n check` at pre-commit, its
+      // scope-shrink class at commit-msg. Glob-less, so only this list names them.
+      'i18n-check',
+      'i18n-scope',
     ],
   });
 
@@ -599,6 +604,10 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       // did, which is why that one is the guard to watch for skeleton changes.
       'prevent-commit-to-main',
       'prevent-push-to-main',
+      // The product's language gates: `gco-i18n check` at pre-commit, its
+      // scope-shrink class at commit-msg. Glob-less, so only this list names them.
+      'i18n-check',
+      'i18n-scope',
     ],
   });
 });

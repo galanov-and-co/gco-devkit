@@ -48,6 +48,7 @@ export function git(
  *  - a bare sibling repo registered as `origin` (so `pre-push` has a target),
  *  - one clean baseline commit of the whole scaffold, with hooks DISABLED for
  *    that commit (`--no-verify`) so the baseline itself never trips a hook,
+ *  - `refs/remotes/origin/main` at that baseline, the base `i18n-scope` reads,
  *  - a checkout of {@link WORK_BRANCH}, branched off `main`,
  *  - `lefthook install` so the git hook scripts are wired.
  *
@@ -93,6 +94,13 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
       'chore: baseline scaffold',
     ]),
   );
+
+  // `origin/main` at the baseline, as a clone would have it. The `i18n-scope`
+  // commit-msg hook compares with it (`--base origin/main`) and fetches it when
+  // it is missing, which the empty bare remote cannot answer, so without the ref
+  // every hooked commit fails on the base instead of on the hook under test.
+  // A local ref, not a push: `resetWorktree` empties the bare remote's heads.
+  await mustSucceed(git(worktree, ['update-ref', 'refs/remotes/origin/main', 'HEAD']));
 
   // Leave the fixture on a feature branch, not `main` — see the doc comment.
   await mustSucceed(git(worktree, ['switch', '-c', WORK_BRANCH]));
