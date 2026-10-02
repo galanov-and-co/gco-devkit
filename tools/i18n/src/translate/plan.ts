@@ -120,7 +120,8 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready): Lan
     const derived = derivedHash(tag, messageOf(source));
     if (stale(value, entry, { hash, mode, derived })) needed.push({ key, english, source: messageOf(source) });
   }
-  const orphans = Object.keys(catalog).filter((key) => !Object.hasOwn(ready.en, key));
+  // A key English dropped goes from the catalog and the lock, including an entry whose value the catalog no longer has.
+  const orphans = [...new Set([...Object.keys(catalog), ...Object.keys(entries)])].filter((key) => !Object.hasOwn(ready.en, key));
   return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans };
 }
 

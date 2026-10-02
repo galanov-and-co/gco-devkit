@@ -2,6 +2,7 @@
  * The hashes the lock records: an English entry's source, a written value, and an owned file.
  */
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
+import { getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import { canonical, digest } from './format.js';
 import type { Entry, Lock } from './format.js';
@@ -51,7 +52,10 @@ export const textHash = (text: string): string => digest(text);
 
 export const catalogPath = (tag: string): string => `i18n/${tag}.json`;
 
-/** Records `catalog` as written for `tag`, after its entries: what translate does after writing a catalog. */
+/**
+ * Records `catalog` as written for `tag`, after its entries: what translate does after writing a catalog. A
+ * pseudo-locale's is hashed as the Owned row compares it, a deleted key counting as its record.
+ */
 export function recordCatalog(lock: Lock, tag: string, catalog: TranslationCatalog): void {
-  lock.files[catalogPath(tag)] = catalogHash(catalog, lock.entries[tag]);
+  lock.files[catalogPath(tag)] = catalogHash(catalog, lock.entries[tag], { deletedAsRecorded: getPseudoLocale(tag) !== undefined });
 }

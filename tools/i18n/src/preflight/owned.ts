@@ -11,7 +11,7 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import type { Lock } from '../lock/format.js';
 import { catalogHash, isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
 import type { Problem } from '../problem.js';
-import { SETS_FILE } from '../product.js';
+import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { isPseudo } from '../sync/output.js';
 
@@ -53,11 +53,13 @@ export function ownedProblems(product: Product, lock: Lock): Problem[] {
       problems.push({
         file,
         problem: `edited by hand${keys.length > 0 ? ` (${keys.join(', ')})` : ''}; translate owns this file.`,
+        // A pseudo catalog's hash moves only with a value editedKeys names: a deleted key counts as recorded and a
+        // mark as its record. So no key named means the lock no longer agrees with itself.
         fix: !pseudo
           ? `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`
           : keys.length > 0
             ? rewrite(keys, file)
-            : `restore the file (git checkout -- ${file}); a pseudo-locale takes no "manual" value.`,
+            : `restore ${LOCK_FILE} (git checkout -- ${LOCK_FILE}): no value in the catalog differs from the lock's entries, so the lock's record of the file changed.`,
       });
     } else if (tag === undefined) {
       const at = path.join(product.root, file);

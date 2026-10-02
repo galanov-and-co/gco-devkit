@@ -41,8 +41,13 @@ describe('plan', () => {
     (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
     delete en['seo.home.title'];
     writeJson(root, 'i18n/en.json', en);
+    // Already gone from the catalog, the key is still an orphan while the lock holds its entry.
+    const pseudo = readJson<Record<string, unknown>>(root, 'i18n/en-XA.json');
+    delete pseudo['seo.home.title'];
+    writeJson(root, 'i18n/en-XA.json', pseudo);
     const plans = summary(planOf(root));
     expect(plans['fr']).toMatchObject({ needed: ['home.title'], orphans: ['seo.home.title'] });
+    expect(plans['en-XA']).toMatchObject({ orphans: ['seo.home.title'] });
     expect(plans['ru']).toMatchObject({ needed: ['home.title', 'home.greeting'] });
   });
 

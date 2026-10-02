@@ -19,6 +19,8 @@ type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
 
+const LOCK_ADVICE = `restore ${LOCK_FILE} (git checkout -- ${LOCK_FILE}): no value in the catalog differs from the lock's entries, so the lock's record of the file changed.`;
+
 function del(root: string, file: string, keys: string[]): void {
   const catalog = readJson<Catalog>(root, file);
   for (const key of keys) delete catalog[key];
@@ -134,6 +136,52 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     ]);
   });
 
+  it('names a real-language value whose recorded manual mark was removed', () => {
+    const root = translatedFixture('web-only');
+    const file = 'i18n/fr.json';
+    const catalog = readJson<Catalog>(root, file);
+    catalog['home.title'] = { message: 'Bienvenue', manual: true };
+    writeJson(root, file, catalog);
+    const lockFile = path.join(root, LOCK_FILE);
+    const lock = readLock(lockFile);
+    const entries = lock.entries['fr'] ?? {};
+    entries['home.title'] = { source: entries['home.title']?.source ?? '', value: valueHash('Bienvenue'), kind: 'manual' };
+    recordCatalog(lock, 'fr', readJson<TranslationCatalog>(root, file));
+    writeLock(lockFile, lock);
+    expect(runPreflight(root)).toEqual([]);
+    catalog['home.title'] = 'Bienvenue';
+    writeJson(root, file, catalog);
+    expect(lines(runPreflight(root))).toEqual([
+      `${file}: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- ${file}).`,
+    ]);
+  });
+
+  it('records a catalog as the Owned row compares it: a pseudo-locale with a deleted key, and fr', () => {
+    const root = translatedFixture('web-only');
+    const lockFile = path.join(root, LOCK_FILE);
+    for (const tag of ['en-XA', 'fr']) {
+      const file = `i18n/${tag}.json`;
+      del(root, file, ['home.title']);
+      const lock = readLock(lockFile);
+      recordCatalog(lock, tag, readJson<TranslationCatalog>(root, file));
+      writeLock(lockFile, lock);
+    }
+    expect(runPreflight(root)).toEqual([]);
+  });
+
+  // With a lock translate wrote, a pseudo catalog's hash moves only with a value editedKeys names (a deleted key counts
+  // as recorded, a mark as its record), so a refusal naming no key means the lock's own record changed.
+  it('a pseudo-locale refusal naming no key sends you to the lock', () => {
+    const root = translatedFixture('web-only');
+    const lockFile = path.join(root, LOCK_FILE);
+    const lock = readLock(lockFile);
+    lock.files['i18n/en-XA.json'] = lock.files['i18n/ru.json'] as string;
+    writeLock(lockFile, lock);
+    expect(lines(runPreflight(root))).toEqual([
+      `i18n/en-XA.json: edited by hand; translate owns this file. | ${LOCK_ADVICE}`,
+    ]);
+  });
+
   describe('a pseudo-locale mark already committed: one delete, then translate, clears it', () => {
     const file = 'i18n/en-XA.json';
     const refusal = (keys: string[]) =>
@@ -222,6 +270,28 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       ]);
       del(root, file, ['home.title', 'home.greeting']);
       await translatesBack(root, ['home.title', 'home.greeting']);
+    });
+
+    it('a key deleted from the pseudo-locale, then dropped from English: translate removes its entry, and stays clean', async () => {
+      const root = await translated();
+      del(root, file, ['home.title']);
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      delete en['home.title'];
+      writeJson(root, 'i18n/en.json', en);
+      expect(runPreflight(root)).toEqual([]);
+      runSync(root);
+      await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+      runSync(root);
+      const lock = readLock(path.join(root, LOCK_FILE));
+      for (const tag of ['en-XA', 'ar-XB', 'fr']) expect(lock.entries[tag]?.['home.title']).toBeUndefined();
+      expect(runPreflight(root)).toEqual([]);
+      expect(lines(runCheck(root))).toEqual([]);
+      (en['home.greeting'] as { message: string }).message = 'Hi there, {name}!';
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      const again = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+      expect(again.problems).toEqual([]);
+      expect(runPreflight(root)).toEqual([]);
     });
   });
 
