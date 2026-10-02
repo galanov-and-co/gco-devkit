@@ -5,6 +5,7 @@ import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { env } from 'cloudflare:workers';
 
 import { USER_FACING_LOCALES } from '../locales.ts';
+import { servedUnder } from './serving-base.ts';
 import { TIME_ZONE } from './time-zone.ts';
 
 /**
@@ -13,12 +14,15 @@ import { TIME_ZONE } from './time-zone.ts';
  */
 export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
 
+/** The `ASSETS` binding at this frontend's serving base, where its `/_i18n/` files are served. */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- `env` is the adapter's untyped binding map
+const assets = servedUnder(env, import.meta.env.BASE_URL);
+
 /**
  * A language's `t`, per request in workerd: the compiled catalog and the format data workerd lacks, read
  * through the `ASSETS` binding and cached per isolate. A missing file throws `CatalogNotFoundError`, never
  * English.
  */
 export function serverT(locale: string): Promise<T> {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- `env` is the adapter's untyped binding map
-  return catalogFor(env, toLocaleTag(locale), { mode: 'production', timeZone: TIME_ZONE });
+  return catalogFor(assets, toLocaleTag(locale), { mode: 'production', timeZone: TIME_ZONE });
 }

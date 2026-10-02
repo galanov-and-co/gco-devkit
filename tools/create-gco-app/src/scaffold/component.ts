@@ -257,6 +257,7 @@ export const FRONTEND_I18N_CLOSURE: readonly string[] = [
   'src/i18n/seo-thresholds.ts',
   'src/i18n/served-locale.ts',
   'src/i18n/server-t.ts',
+  'src/i18n/server-t/serving-base.ts',
   'src/i18n/server-t/ssr-workers.ts',
   'src/i18n/server-t/static.ts',
   'src/i18n/server-t/time-zone.ts',
