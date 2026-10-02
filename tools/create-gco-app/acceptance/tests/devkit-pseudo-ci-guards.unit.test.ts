@@ -104,6 +104,7 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
+  if?: unknown;
   'continue-on-error'?: unknown;
   defaults?: { run?: { 'working-directory'?: string } };
   steps?: WorkflowStep[];
@@ -168,22 +169,32 @@ async function makeProject(scripts: Record<string, string>): Promise<string> {
 }
 
 /**
+ * GitHub's default `run:` shell on Linux, minus the `{0}` script path. The
+ * workflow sets no `shell:`, so this is what CI runs each body under; `sh -e`
+ * would differ on `pipefail` and read a piped script (`| tee`) as swallowed.
+ */
+const STEP_SHELL = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c'] as const;
+
+/**
  * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
  * guard DECIDED — skip, or hand over to the script — without needing an
  * installed project. `pnpmExit` is the status the stubbed script returns, so a
- * failing script can be shown to fail the step.
+ * failing script can be shown to fail the step. `edit` rewrites the body before
+ * it runs, for controls on the harness itself.
  */
 async function runGuard(
   stepName: string,
   cwd: string,
   pnpmExit = 0,
+  edit: (body: string) => string = (body) => body,
 ): Promise<{ status: number; out: string; ranPnpm: boolean }> {
   await writeFile(
     path.join(cwd, 'pnpm'),
     `#!/bin/sh\necho "PNPM-INVOKED $*"\nexit ${pnpmExit}\n`,
     { mode: 0o755 },
   );
-  const result = spawnSync('sh', ['-e', '-c', await readGuard(stepName)], {
+  const [shell, ...flags] = STEP_SHELL;
+  const result = spawnSync(shell, [...flags, edit(await readGuard(stepName))], {
     cwd,
     encoding: 'utf-8',
     env: { ...process.env, PATH: `${cwd}:${process.env['PATH'] ?? ''}` },
@@ -362,11 +373,31 @@ describe.each(GUARDED_STEPS)(
       expect(result.status).toBe(3);
     });
 
+    it('still fails when the script is piped through `tee` (control on the shell)', async () => {
+      // A control on the harness, not the workflow: piping the script's output
+      // is a legitimate edit, and under GitHub's `pipefail` it still fails the
+      // step. Were the body run under a shell without it, this would read 0 and
+      // the case above would reject a step that is correct in CI.
+      const result = await runGuard(
+        step,
+        await makeProject({ [script]: 'tsx some-cli.ts' }),
+        3,
+        (body) => {
+          const piped = body.replace(`pnpm run ${script}\n`, `pnpm run ${script} | tee guard.log\n`);
+          expect(piped, 'the body no longer ends its hand-over line as expected').not.toBe(body);
+          return piped;
+        },
+      );
+
+      expect(result.ranPnpm).toBe(true);
+      expect(result.status).toBe(3);
+    });
+
     it('is neither conditional nor allowed to fail', async () => {
       // A body that fails correctly is still no gate if the step never runs
       // (`if:`) or its failure is ignored (`continue-on-error`): the job stays
       // green and nothing that executes the body can see it. Asserted on the
-      // step's own keys and on the owning job's `continue-on-error`.
+      // step's own keys and on the owning job's, where either key does the same.
       const [found] = await findGuard(step);
 
       expect(found, `${step} is gone from the workflow`).toBeDefined();
@@ -374,6 +405,10 @@ describe.each(GUARDED_STEPS)(
       expect(Object.keys(found!.step), `${step} may fail without failing CI`).not.toContain(
         'continue-on-error',
       );
+      expect(
+        Object.keys(found!.jobBody),
+        `${found!.job}, the job running ${step}, carries a condition`,
+      ).not.toContain('if');
       expect(
         Object.keys(found!.jobBody),
         `${found!.job}, the job running ${step}, may fail without failing CI`,
