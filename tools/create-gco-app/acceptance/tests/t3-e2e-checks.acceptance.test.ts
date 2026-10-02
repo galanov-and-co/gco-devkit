@@ -23,8 +23,17 @@
  *    Docker and deferred to the nightly job when the stack cannot be raised.
  *
  * §6.3 e2e `format:check`/`lint:*` are T2/T3 — here run as full T3 three-phase.
+ *
+ * THE LOCALIZED PAGE FROM THE CONTAINER. The live stack is built from the
+ * pseudo-filled shared scaffold, so the `main` frontend's container must serve
+ * `/main/uk/` with `<html lang="uk">` and the fixture's `uk` tagline, not the
+ * English one, from catalogs its own `gco-i18n sync` compiled as the `node`
+ * user at dev start. Its negative removes `COPY i18n/ ./i18n/` from the
+ * frontend Dockerfile in a copy: the image builds, and the dev start fails on
+ * sync's refusal to run without the product's source catalog.
  */
 
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -106,6 +115,62 @@ async function waitForBrokenWorkerToStart(
     'worker-api did not begin serving HTTP after its negative rebuild:\n' +
       lastOutput.slice(-2000),
   );
+}
+
+/** The frontend whose localized page the live stack serves, its compose service and the language fetched. */
+const LIVE_FRONTEND = 'main';
+const LIVE_FRONTEND_SERVICE = `frontend-${LIVE_FRONTEND}`;
+const LIVE_LOCALE = 'uk';
+/** The home page's tagline: the one message the `[locale]` home page renders from its catalog. */
+const TAGLINE_KEY = 'web.home.tagline';
+/** The Dockerfile line that brings the product's languages and messages into the frontend image. */
+const COPY_I18N_LINE = 'COPY i18n/ ./i18n/';
+
+/** A catalog value is a message or `{ message, … }`. */
+function messageText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null && typeof (value as { message?: unknown }).message === 'string') {
+    return (value as { message: string }).message;
+  }
+  throw new Error(`not a catalog message: ${JSON.stringify(value)}`);
+}
+
+async function catalogMessage(projectDir: string, tag: string, key: string): Promise<string> {
+  const catalog = JSON.parse(await readFile(path.join(projectDir, 'i18n', `${tag}.json`), 'utf-8')) as Record<
+    string,
+    unknown
+  >;
+  return messageText(catalog[key]);
+}
+
+/** Text as Astro writes it into an element. */
+function htmlText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+/** Traefik's host port, as `startLiveStack` reads it. */
+function liveStackOrigin(): string {
+  const hostPort = process.env['HOST_PORT'];
+  return `http://localhost:${hostPort === undefined || hostPort === '' ? '3000' : hostPort}`;
+}
+
+/**
+ * GET a page through Traefik until it answers 200. The frontend has no healthcheck and `astro dev` compiles a
+ * route on its first request, so the first requests can see Traefik's 404 or a 502 while the dev server starts.
+ */
+async function fetchServedPage(url: string): Promise<{ status: number; body: string }> {
+  let last = { status: 0, body: '' };
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const response = await fetch(url);
+      last = { status: response.status, body: await response.text() };
+      if (response.status === 200) return last;
+    } catch (err) {
+      last = { status: 0, body: err instanceof Error ? err.message : String(err) };
+    }
+    await delay(2_000);
+  }
+  return last;
 }
 
 /**
@@ -336,6 +401,97 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         countPlaywrightTests(result),
         smokeFailureMessage('live smoke run executed 0 @smoke tests.', result),
       ).toBeGreaterThan(0);
+    },
+    14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `frontend container serves a localized page from catalogs its own sync compiled [Phase 2]`,
+    async () => {
+      const url = `${liveStackOrigin()}/${LIVE_FRONTEND}/${LIVE_LOCALE}/`;
+      const page = await fetchServedPage(url);
+      expect(page.status, `GET ${url}:\n${page.body.slice(-2000)}`).toBe(200);
+      expect(page.body).toContain(`<html lang="${LIVE_LOCALE}"`);
+      // The pseudo-filled fixture's `uk` text, not the English source it was filled from.
+      const localized = await catalogMessage(scaffold.projectDir, LIVE_LOCALE, TAGLINE_KEY);
+      const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
+      expect(localized).not.toBe(english);
+      expect(page.body).toContain(htmlText(localized));
+      expect(page.body).not.toContain(htmlText(english));
+
+      // `pnpm dev` runs `gco-i18n sync` as the image's `node` user before Astro starts. What it writes is in the
+      // container, owned by `node`, and the compiled catalog holds messages: the host copy the image was built
+      // from was compiled by `create` before the fill, empty.
+      const inspect = await runCommand(
+        'docker',
+        [
+          'compose',
+          '-p',
+          liveProject!,
+          '-f',
+          'compose.yaml',
+          '-f',
+          'compose.acceptance.yaml',
+          'exec',
+          '-T',
+          LIVE_FRONTEND_SERVICE,
+          'sh',
+          '-c',
+          `id -un && stat -c '%U %n' public/_i18n/${LIVE_LOCALE}.json src/i18n/locales.ts && ` +
+            `node -e "process.stdout.write(String(Object.keys(JSON.parse(require('fs').readFileSync('public/_i18n/${LIVE_LOCALE}.json','utf8'))).length))"`,
+        ],
+        { cwd: scaffold.projectDir, timeout: 60_000 },
+      );
+      console.log(`[live-stack] ${LIVE_FRONTEND_SERVICE} i18n files:\n${inspect.output}`);
+      expect(inspect.exitCode, inspect.output.slice(-2000)).toBe(0);
+      const lines = inspect.stdout.trim().split('\n');
+      expect(lines.slice(0, 3)).toEqual([
+        'node',
+        `node public/_i18n/${LIVE_LOCALE}.json`,
+        'node src/i18n/locales.ts',
+      ]);
+      expect(Number(lines[3]), `messages in the container's public/_i18n/${LIVE_LOCALE}.json`).toBeGreaterThan(0);
+    },
+    6 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `frontend container FAILS to start its dev server without \`${COPY_I18N_LINE}\` [Phase 3]`,
+    async () => {
+      const { overlay, run } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const dockerfile = path.join(copy, 'frontend', LIVE_FRONTEND, 'Dockerfile');
+          const canonical = await readFile(dockerfile, 'utf-8');
+          const lines = canonical.split('\n');
+          const at = lines.findIndex((line) => line.trim() === COPY_I18N_LINE);
+          if (at === -1) throw new Error(`${dockerfile} has no \`${COPY_I18N_LINE}\` line to remove`);
+          lines.splice(at, 1);
+          await writeFile(dockerfile, lines.join('\n'), 'utf-8');
+          // The overlay is derived from the canonical Dockerfile, so it is prepared after the mutation.
+          await prepareLiveStack(copy);
+          const overlayText = await readFile(`${dockerfile}.acceptance`, 'utf-8');
+          const project = `${liveStackProjectName(copy)}-noi18n`;
+          const compose = ['compose', '-p', project, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml'];
+          try {
+            const result = await runCommand(
+              'docker',
+              [...compose, 'run', '--rm', '--no-deps', '-T', '--build', LIVE_FRONTEND_SERVICE],
+              { cwd: copy, timeout: 12 * 60_000 },
+            );
+            return { overlay: overlayText, run: result };
+          } finally {
+            await stopLiveStack(copy, project);
+          }
+        },
+        { label: 'e2e-frontend-no-i18n' },
+      );
+      console.log(`[live-stack] ${LIVE_FRONTEND_SERVICE} without ${COPY_I18N_LINE}:\n${run.output.slice(-4000)}`);
+      expect(overlay).not.toContain(COPY_I18N_LINE);
+      expect(run.exitCode, run.output.slice(-3000)).not.toBe(0);
+      // The red is sync's refusal at dev start, not a timeout or a build failure elsewhere.
+      expect(run.output).toContain('i18n/en.json');
+      expect(run.output).toContain('fix: write the English source catalog.');
     },
     14 * 60_000,
   );
