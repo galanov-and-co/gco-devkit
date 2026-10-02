@@ -10,12 +10,13 @@ import type { RuleResult } from '../types.js';
  * until the product turns it on, so a removed sweep or caller leaves every job green: this is what reports it.
  *
  * - The `en-XA` and `ar-XB` sweep of every frontend is one file at the product root, `e2e/i18n-sweep.e2e.test.ts`,
- *   which the e2e workflow runs.
+ *   which runs only where a workflow calls gco-devkit's `gco-e2e-ci.yml` on the `e2e` directory.
  * - The pseudo scan runs only where a workflow calls gco-devkit's reusable with `enable-pseudo-scan: true` for the
  *   component: a frontend's CI and production deploy, a Worker's CI and deploy, a mobile app's CI.
  *
- * A caller is matched by the reusable it calls (the file name, at any owner and ref) and the inputs it passes, never
- * by its own file name, which a product may change.
+ * A caller is matched by the gco-devkit reusable it calls (at any ref) and the inputs it passes, never by its own file
+ * name, which a product may change. A fork's copy of a reusable is not gco-devkit's, and a job whose `if` is the
+ * literal `false` never runs, so neither counts.
  */
 export const SWEEP_FILE = 'e2e/i18n-sweep.e2e.test.ts';
 
@@ -24,10 +25,15 @@ const INPUT = 'enable-pseudo-scan';
 interface Gate {
   readonly reusable: string;
   /** The input naming the component's directory. */
-  readonly pathInput: 'frontend-path' | 'service-path';
+  readonly pathInput: 'frontend-path' | 'service-path' | 'e2e-path';
   /** The reusable's default for `pathInput`, when it declares one. */
   readonly defaultPath?: string;
   readonly what: string;
+  /**
+   * A deploy whose target is chosen when it is dispatched: a path given as an expression covers every component of
+   * the type. A CI caller runs on its own path, so an expression there covers none.
+   */
+  readonly dispatched?: boolean;
 }
 
 const GATES: Readonly<Partial<Record<Component['type'], readonly Gate[]>>> = {
@@ -38,17 +44,25 @@ const GATES: Readonly<Partial<Record<Component['type'], readonly Gate[]>>> = {
       pathInput: 'frontend-path',
       defaultPath: 'frontend',
       what: 'production deploy',
+      dispatched: true,
     },
   ],
   worker: [
     { reusable: 'gco-workers-ci.yml', pathInput: 'service-path', what: 'CI' },
-    { reusable: 'gco-workers-deploy.yml', pathInput: 'service-path', what: 'deploy' },
+    { reusable: 'gco-workers-deploy.yml', pathInput: 'service-path', what: 'deploy', dispatched: true },
   ],
   mobile: [{ reusable: 'gco-mobile-ci.yml', pathInput: 'service-path', what: 'CI' }],
 };
 
-/** `<owner>/<repo>/.github/workflows/<file>@<ref>`: the reusable's file name. */
-const REUSABLE_REF = /^[\w.-]+\/[\w.-]+\/\.github\/workflows\/([\w.-]+)@\S+$/;
+/** The sweep's runner: gco-devkit's e2e workflow, on the `e2e` directory the sweep sits in. */
+const E2E_DIR = 'e2e';
+const E2E: Gate = { reusable: 'gco-e2e-ci.yml', pathInput: 'e2e-path', defaultPath: E2E_DIR, what: 'e2e run' };
+
+/** `galanov-and-co/gco-devkit/.github/workflows/<file>@<ref>`: the reusable's file name. */
+const REUSABLE_REF = /^galanov-and-co\/gco-devkit\/\.github\/workflows\/([\w.-]+)@\S+$/;
+
+/** A job `if` that can never be true. */
+const NEVER = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
 
 export interface Caller {
   /** The workflow file, relative to the project root. */
@@ -57,20 +71,14 @@ export interface Caller {
   readonly with: Readonly<Record<string, unknown>>;
 }
 
-/** Every job in a workflow's text that calls a reusable workflow, with what it passes. */
+/** Every job in a workflow's text that calls a gco-devkit reusable workflow, with what it passes; throws when the text does not parse. */
 export function callersIn(file: string, text: string): Caller[] {
-  let doc: unknown;
-  try {
-    doc = parse(text);
-  } catch {
-    return [];
-  }
-  const jobs = (doc as { jobs?: unknown } | null)?.jobs;
+  const jobs = (parse(text) as { jobs?: unknown } | null)?.jobs;
   if (typeof jobs !== 'object' || jobs === null) return [];
   return Object.values(jobs).flatMap((job: unknown) => {
-    const { uses, with: inputs } = (job ?? {}) as { uses?: unknown; with?: unknown };
+    const { uses, with: inputs, if: condition } = (job ?? {}) as { uses?: unknown; with?: unknown; if?: unknown };
     const reusable = typeof uses === 'string' ? REUSABLE_REF.exec(uses.trim())?.[1] : undefined;
-    if (reusable === undefined) return [];
+    if (reusable === undefined || condition === false || (typeof condition === 'string' && NEVER.test(condition))) return [];
     const given = typeof inputs === 'object' && inputs !== null ? (inputs as Record<string, unknown>) : {};
     return [{ file, reusable, with: given }];
   });
@@ -79,33 +87,50 @@ export function callersIn(file: string, text: string): Caller[] {
 /** `./frontend/web/` and `frontend/web` name one directory. */
 const normalize = (dir: string): string => path.posix.join(dir.trim(), '.');
 
-/**
- * Whether `caller` runs `gate` for the component at `componentPath`. A path given as an expression (`${{ inputs.… }}`,
- * a deploy chosen at dispatch) is chosen when the workflow runs, so it covers every component of the type.
- */
-function covers(caller: Caller, gate: Gate, componentPath: string): boolean {
+/** Whether `caller` runs `gate` for the directory `dir`. */
+function covers(caller: Caller, gate: Gate, dir: string): boolean {
   if (caller.reusable !== gate.reusable) return false;
   const given = caller.with[gate.pathInput] ?? gate.defaultPath;
   if (typeof given !== 'string') return false;
-  return given.includes('${{') || normalize(given) === normalize(componentPath);
+  if (given.includes('${{')) return gate.dispatched === true;
+  return normalize(given) === normalize(dir);
 }
 
 /** `true` as YAML writes it, or the string a caller may quote. An expression is not proof the scan runs. */
 const armed = (caller: Caller): boolean => caller.with[INPUT] === true || caller.with[INPUT] === 'true';
 
-async function workflowCallers(projectRoot: string): Promise<Caller[]> {
+/** The callers in the product's workflows, and a finding for each workflow that does not parse. */
+async function workflowCallers(projectRoot: string): Promise<{ callers: Caller[]; unparsed: RuleResult[] }> {
   const dir = path.join(projectRoot, '.github', 'workflows');
+  const callers: Caller[] = [];
+  const unparsed: RuleResult[] = [];
   let names: string[];
   try {
     names = (await readdir(dir)).filter((name) => /\.ya?ml$/.test(name)).sort();
   } catch {
-    return [];
+    return { callers, unparsed };
   }
-  const callers: Caller[] = [];
   for (const name of names) {
-    callers.push(...callersIn(`.github/workflows/${name}`, await readFile(path.join(dir, name), 'utf-8')));
+    const file = `.github/workflows/${name}`;
+    let text: string;
+    try {
+      text = await readFile(path.join(dir, name), 'utf-8');
+    } catch {
+      // A directory or a broken link with a workflow's name is no workflow GitHub runs.
+      continue;
+    }
+    try {
+      callers.push(...callersIn(file, text));
+    } catch (error) {
+      unparsed.push({
+        resource: 'project',
+        file,
+        message: `cannot parse ${file}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`,
+        action: 'Correct the YAML; until it parses, its pseudo-locale callers cannot be read',
+      });
+    }
   }
-  return callers;
+  return { callers, unparsed };
 }
 
 export async function pseudoWiring(projectRoot: string, components: Component[]): Promise<RuleResult[]> {
@@ -121,7 +146,16 @@ export async function pseudoWiring(projectRoot: string, components: Component[])
       action: `Restore ${SWEEP_FILE} from the create-gco-app template; the e2e workflow runs it`,
     });
   }
-  const callers = await workflowCallers(projectRoot);
+  const { callers, unparsed } = await workflowCallers(projectRoot);
+  results.push(...unparsed);
+  if (frontends.length > 0 && !callers.some((caller) => covers(caller, E2E, E2E_DIR))) {
+    results.push({
+      resource: 'project',
+      file: '.github/workflows',
+      message: `no workflow calls ${E2E.reusable} on ${E2E_DIR}, so ${SWEEP_FILE} never runs`,
+      action: `Call galanov-and-co/gco-devkit/.github/workflows/${E2E.reusable}@v1 with \`${E2E.pathInput}: ${E2E_DIR}\``,
+    });
+  }
   for (const component of components) {
     for (const gate of GATES[component.type] ?? []) {
       const reaching = callers.filter((caller) => covers(caller, gate, component.path));

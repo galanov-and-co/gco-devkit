@@ -31,12 +31,12 @@ function newShapeProduct(installed: boolean): string {
   fs.writeFileSync(path.join(root, 'package.json'), '{ "name": "web-only", "private": true }\n');
   const sync = spawnSync(process.execPath, [path.join(TOOL, 'dist/cli.js'), 'sync', '--root', root], { encoding: 'utf-8' });
   expect(sync.status, sync.stderr).toBe(0);
-  // Its one frontend wired for the pseudo-locale sweep and scans, as a scaffold is; i18n-pseudo-wiring.unit.test.ts
+  // Its one frontend wired for the pseudo-locale sweep, its e2e run and the scans, as a scaffold is; i18n-pseudo-wiring.unit.test.ts
   // tests that check.
   fs.mkdirSync(path.join(root, 'e2e'));
   fs.writeFileSync(path.join(root, 'e2e/i18n-sweep.e2e.test.ts'), '');
   fs.mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
-  for (const reusable of ['gco-frontend-ci.yml', 'gco-frontend-deploy-production.yml']) {
+  for (const reusable of ['gco-frontend-ci.yml', 'gco-frontend-deploy-production.yml', 'gco-e2e-ci.yml']) {
     fs.writeFileSync(
       path.join(root, '.github/workflows', reusable),
       `jobs:\n  call:\n    uses: galanov-and-co/gco-devkit/.github/workflows/${reusable}@v1\n    with:\n      enable-pseudo-scan: true\n`,

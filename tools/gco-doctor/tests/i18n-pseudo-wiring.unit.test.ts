@@ -1,7 +1,7 @@
 /**
  * The pseudo-locale wiring check of the `i18n` rule (decisions.md PD-111 gap 1): on the maxTier shape, a product with
- * a frontend and no `e2e/i18n-sweep.e2e.test.ts`, or a component whose CI or deploy calls no gco-devkit reusable with
- * `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates' (Phase 11).
+ * a frontend and no `e2e/i18n-sweep.e2e.test.ts` or no e2e caller to run it, or a component whose CI or deploy calls
+ * no gco-devkit reusable with `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates' (Phase 11).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -120,9 +120,28 @@ describe('pseudoWiring', () => {
     ]);
   });
 
-  it('does not ask a product with no frontend for the sweep', async () => {
-    const root = product({ sweep: false, components: { 'edge/workers/api': 'worker' } });
+  it('reports a missing sweep when other e2e tests remain', async () => {
+    const root = product({ sweep: false });
+    fs.mkdirSync(path.join(root, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'e2e/home.e2e.test.ts'), "test('home', () => {});\n");
+    expect((await wiring(root)).map((r) => r.file)).toEqual([SWEEP_FILE]);
+  });
+
+  it('does not ask a product with no frontend for the sweep or its e2e caller', async () => {
+    const root = product({ sweep: false, components: { 'edge/workers/api': 'worker' }, workflows: without('e2e-ci.yml') });
     expect(await rows(root)).toEqual([]);
+  });
+
+  it('reports no e2e caller on e2e, since the sweep then never runs', async () => {
+    const none = 'project .github/workflows: no workflow calls gco-e2e-ci.yml on e2e, so e2e/i18n-sweep.e2e.test.ts never runs';
+    expect(await rows(product({ workflows: without('e2e-ci.yml') }))).toEqual([none]);
+    const at = (dir: string) => ({ ...WIRED, 'e2e-ci.yml': caller('gco-e2e-ci.yml', { 'e2e-path': dir }) });
+    expect(await rows(product({ workflows: at('tests') }))).toEqual([none]);
+    expect(await rows(product({ workflows: at('${{ inputs.e2e-path }}') }))).toEqual([none]);
+    // The template's caller passes e2e-path: e2e and a matrix frontend-path.
+    const template = caller('gco-e2e-ci.yml', { 'e2e-path': 'e2e', 'frontend-path': '${{ matrix.frontend-path }}' });
+    expect(await rows(product({ workflows: { ...WIRED, 'e2e-ci.yml': template } }))).toEqual([]);
+    expect(await rows(product({ workflows: at('./e2e/') }))).toEqual([]);
   });
 
   it.each([
@@ -142,6 +161,65 @@ describe('pseudoWiring', () => {
       `${resource} .github/workflows: no workflow calls ${reusable} for ${resource} with enable-pseudo-scan: true, so its ${what} runs no pseudo-locale scan`,
     ]);
     expect(results[0]?.action).toContain(`${DEVKIT}/${reusable}@v1`);
+  });
+
+  it('passes a component with one armed caller beside an unarmed one', async () => {
+    const unarmed = WIRED['mobile-app-ci.yml']!.replace('      enable-pseudo-scan: true\n', '');
+    expect(await rows(product({ workflows: { ...WIRED, 'a-mobile-lint.yml': unarmed } }))).toEqual([]);
+    expect(await rows(product({ workflows: { ...WIRED, 'z-mobile-lint.yml': unarmed } }))).toEqual([]);
+  });
+
+  it('reads every job of a workflow, not only the first', async () => {
+    const lintFirst = WIRED['mobile-app-ci.yml']!.replace(
+      'jobs:\n',
+      'jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm lint\n',
+    );
+    expect(lintFirst).not.toBe(WIRED['mobile-app-ci.yml']);
+    expect(await rows(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': lintFirst } }))).toEqual([]);
+  });
+
+  it('counts no job whose if is the literal false', async () => {
+    const gated = (condition: string) =>
+      WIRED['mobile-app-ci.yml']!.replace('    uses:', `    if: ${condition}\n    uses:`);
+    for (const condition of ['false', '${{ false }}', "'false'"]) {
+      expect((await wiring(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': gated(condition) } }))).map((r) => r.file)).toEqual([
+        '.github/workflows',
+      ]);
+    }
+    // The control: a condition that can hold still counts, one that compares with false included.
+    for (const condition of ["github.event_name == 'push'", '${{ inputs.dry-run == false }}', "false || github.event_name == 'push'", "github.event_name == 'push' || false"]) {
+      expect(await rows(product({ workflows: { ...WIRED, 'mobile-app-ci.yml': gated(condition) } }))).toEqual([]);
+    }
+  });
+
+  it('accepts a path given as an expression for a deploy only', async () => {
+    const expr = (file: string) =>
+      WIRED[file]!.replace('frontend-path: frontend/web', 'frontend-path: ${{ matrix.frontend-path }}');
+    const deploy = { ...WIRED, 'frontend-web-deploy-production.yml': expr('frontend-web-deploy-production.yml') };
+    expect(await rows(product({ workflows: deploy }))).toEqual([]);
+    expect(await rows(product({ workflows: { ...WIRED, 'frontend-web-ci.yml': expr('frontend-web-ci.yml') } }))).toEqual([
+      'frontend/web .github/workflows: no workflow calls gco-frontend-ci.yml for frontend/web with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    ]);
+    const workerCi = WIRED['worker-api-ci.yml']!.replace('service-path: edge/workers/api', 'service-path: ${{ inputs.service-path }}');
+    expect((await wiring(product({ workflows: { ...WIRED, 'worker-api-ci.yml': workerCi } }))).map((r) => r.message)).toEqual([
+      'no workflow calls gco-workers-ci.yml for edge/workers/api with enable-pseudo-scan: true, so its CI runs no pseudo-locale scan',
+    ]);
+  });
+
+  it('reports a workflow that does not parse, and reads the others', async () => {
+    const results = await wiring(product({ workflows: { ...WIRED, 'broken.yml': 'jobs: [\n' } }));
+    expect(results.map((r) => `${r.resource} ${r.file}`)).toEqual(['project .github/workflows/broken.yml']);
+    expect(results[0]?.message).toMatch(/^cannot parse \.github\/workflows\/broken\.yml: \S/);
+    expect(results[0]?.message).not.toContain('\n');
+  });
+
+  it('skips a directory or a broken link with a workflow name, and reads the others', async () => {
+    const root = product();
+    fs.mkdirSync(path.join(root, '.github/workflows/old.yml'));
+    fs.symlinkSync(path.join(root, 'nowhere.yml'), path.join(root, '.github/workflows/gone.yaml'));
+    expect(await rows(root)).toEqual([]);
+    fs.rmSync(path.join(root, '.github/workflows/mobile-app-ci.yml'));
+    expect((await wiring(root)).map((r) => r.resource)).toEqual(['mobile/app']);
   });
 
   it('matches a caller by the reusable and its inputs, not its file name or ref', async () => {
@@ -205,6 +283,7 @@ describe('pseudoWiring', () => {
   it('reports every component when the product has no workflows and no sweep', async () => {
     expect((await wiring(product({ workflows: {}, sweep: false }))).map((r) => r.resource)).toEqual([
       'project',
+      'project',
       'frontend/web',
       'frontend/web',
       'edge/workers/api',
@@ -225,19 +304,22 @@ describe('callersIn', () => {
     ]);
   });
 
-  it('reads only a whole owner/repo/.github/workflows/<file>@<ref> reference', () => {
+  it('reads only a whole galanov-and-co/gco-devkit/.github/workflows/<file>@<ref> reference', () => {
     const uses = (ref: string) => `jobs:\n  a:\n    uses: '${ref}'\n`;
     expect(callersIn('f.yml', uses(`https://github.com/${DEVKIT}/gco-frontend-ci.yml@v1`))).toEqual([]);
     expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1 extra`))).toEqual([]);
     expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@`))).toEqual([]);
     expect(callersIn('f.yml', uses('./.github/workflows/gco-frontend-ci.yml'))).toEqual([]);
+    expect(callersIn('f.yml', uses('someone/gco-devkit/.github/workflows/gco-frontend-ci.yml@v1'))).toEqual([]);
+    expect(callersIn('f.yml', uses('galanov-and-co/gco-devkit-fork/.github/workflows/gco-frontend-ci.yml@v1'))).toEqual([]);
+    expect(callersIn('f.yml', uses(`x${DEVKIT}/gco-frontend-ci.yml@v1`))).toEqual([]);
     expect(callersIn('f.yml', uses(`${DEVKIT}/gco-frontend-ci.yml@v1`)).map((c) => c.reusable)).toEqual([
       'gco-frontend-ci.yml',
     ]);
   });
 
-  it('reads nothing from a workflow that does not parse, has no jobs, or runs steps', () => {
-    expect(callersIn('f.yml', 'jobs: [\n')).toEqual([]);
+  it('throws on a workflow that does not parse; reads nothing from one with no jobs or that runs steps', () => {
+    expect(() => callersIn('f.yml', 'jobs: [\n')).toThrow();
     expect(callersIn('f.yml', 'name: x\n')).toEqual([]);
     expect(callersIn('f.yml', '')).toEqual([]);
     expect(callersIn('f.yml', 'jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: []\n  b: null\n')).toEqual([]);

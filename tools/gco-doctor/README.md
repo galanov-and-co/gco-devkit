@@ -43,13 +43,16 @@ not `build`, and a filtered call runs another package's script anyway.
 
 On the `maxTier` shape the rule also reports a pseudo-locale gate that is not wired, since each is off until the
 product turns it on and a removed one leaves every job green. A product with a frontend must have the `en-XA` and
-`ar-XB` sweep, `e2e/i18n-sweep.e2e.test.ts`. Each component must have a workflow calling gco-devkit's reusable with
+`ar-XB` sweep, `e2e/i18n-sweep.e2e.test.ts`, and a workflow calling gco-devkit's `gco-e2e-ci.yml` on `e2e` (its
+`e2e-path` default), which runs it. Each component must have a workflow calling gco-devkit's reusable with
 `enable-pseudo-scan: true` (the YAML `true`, or the string `'true'`; an expression does not count) for its
 directory: a frontend `gco-frontend-ci.yml` and `gco-frontend-deploy-production.yml` (`frontend-path`, default
 `frontend`), a Worker `gco-workers-ci.yml` and `gco-workers-deploy.yml`, a mobile app `gco-mobile-ci.yml`
-(`service-path`). A caller is matched by the reusable it calls, at any owner and ref, and the inputs it passes, never
-by its own file name. A path given as an expression, as a deploy chosen at dispatch passes it, covers every component
-of the type. The `locales` shape is not checked: its products predate these gates.
+(`service-path`). A caller is matched by the `galanov-and-co/gco-devkit` reusable it calls, at any ref, and the
+inputs it passes, never by its own file name; a fork's copy and a job whose `if` is the literal `false` do not count.
+A deploy's path given as an expression, as a deploy chosen at dispatch passes it, covers every component of the type;
+a CI caller's does not. A workflow that does not parse is reported; a directory or broken link with a workflow's name
+is skipped. The `locales` shape is not checked: its products predate these gates.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,
