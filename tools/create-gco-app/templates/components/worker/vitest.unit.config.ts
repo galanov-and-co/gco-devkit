@@ -7,6 +7,7 @@ import {
   scanModuleImports,
   scanSqlStrings,
 } from './tests/helpers/architecture';
+import { productMessageKeys } from './tests/helpers/product-catalog';
 import { createWorkersTestConfig } from './tests/helpers/vitest-helpers';
 import { createWorkersRuntimeConfig } from './tests/helpers/vitest-runtime-helpers';
 
@@ -29,5 +30,6 @@ export default defineConfig({
     __ARCH_IMPORTS__: JSON.stringify(scanArchitecturalImports()),
     __MODULE_IMPORTS__: JSON.stringify(scanModuleImports()),
     __SQL_STRINGS__: JSON.stringify(scanSqlStrings()),
+    __PRODUCT_MESSAGE_KEYS__: JSON.stringify(productMessageKeys(import.meta.dirname)),
   },
 });
