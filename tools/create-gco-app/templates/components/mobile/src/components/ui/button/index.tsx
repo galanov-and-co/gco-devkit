@@ -1,10 +1,11 @@
 'use client';
 /*
- * Vendored gluestack-ui Button (baked in — mobile/styling.md §3) with two owned
- * fixups for our strict gates (gluestack develops against a looser config):
+ * Vendored gluestack-ui Button (baked in — mobile/styling.md §3) with three owned
+ * fixups. Two are for our strict gates (gluestack develops against a looser config):
  * `useStyleContext()` is asserted to `ButtonCtx` (the library types it `any`),
  * and `ButtonSpinner` forwards `size` to the element (see below). Nothing here is
- * lint-disabled or tsc-excluded.
+ * lint-disabled or tsc-excluded. The third is `ButtonText`'s one-line default (see
+ * there).
  */
 import { createButton } from '@gluestack-ui/core/button/creator';
 import { UIIcon as _UIIcon } from '@gluestack-ui/core/icon/creator';
@@ -156,8 +157,13 @@ const ButtonText = React.forwardRef<React.ElementRef<typeof UIButton.Text>, IBut
   ({ className, size, ...props }, ref) => {
     const { size: parentSize, variant: parentVariant } = useStyleContext(SCOPE) as ButtonCtx;
     return (
+      // One line by default. When the label changes while mounted (a language
+      // switch), Android painted the new label wrapped at the old label's width,
+      // and the box's one-line height hid the rest: a Hindi label lost its second
+      // word. A caller may still pass its own `numberOfLines`.
       <UIButton.Text
         ref={ref}
+        numberOfLines={1}
         {...props}
         className={buttonTextStyle({
           parentVariants: {

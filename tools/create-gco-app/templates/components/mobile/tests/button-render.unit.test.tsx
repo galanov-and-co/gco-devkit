@@ -22,4 +22,17 @@ describe('gluestack Button render smoke', () => {
     );
     expect(screen.getByText('Get started')).toBeTruthy();
   });
+
+  it('keeps the label on one line unless the caller says otherwise', () => {
+    // Android painted a label changed while mounted wrapped at the old label's
+    // width, and the one-line box hid the second line (a Hindi label lost a word).
+    render(
+      <Button>
+        <ButtonText>Get started</ButtonText>
+        <ButtonText numberOfLines={2}>Two lines</ButtonText>
+      </Button>,
+    );
+    expect(screen.getByText('Get started').props).toMatchObject({ numberOfLines: 1 });
+    expect(screen.getByText('Two lines').props).toMatchObject({ numberOfLines: 2 });
+  });
 });
