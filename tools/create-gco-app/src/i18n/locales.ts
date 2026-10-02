@@ -27,8 +27,8 @@ export interface LocaleFlags {
  * Validate one tag and return its canonical spelling (`pt-br` → `pt-BR`), so a
  * tag has exactly one form in the manifest and in every derived config.
  *
- * Well-formedness is `locale-tag.ts`'s definition, shared with the doctor rule —
- * a tag the CLI refuses must not be a tag the doctor accepts.
+ * Well-formedness is `locale-tag.ts`'s definition, the one the T1 acceptance
+ * sweep applies to every emitted manifest.
  */
 function canonicalize(tag: string, flag: string): string {
   const canonical = canonicalizeLocaleTag(tag);

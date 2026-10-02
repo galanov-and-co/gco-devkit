@@ -58,7 +58,7 @@ import {
  * ## The unwired-surface carve-out
  *
  * A surface that carries NO locale configuration at all is reported UNLESS the
- * declaration is exactly one a fresh scaffold emits — `['en']` or
+ * declaration is exactly one a fresh `locales`-shape scaffold emits — `['en']` or
  * `['en', 'en-XA']`, order-sensitive (`isTemplateDefault`). That is the only
  * state in which being unwired is *correct*: emitting those configs belongs to
  * the i18n machinery, and flagging their absence would fail every fresh scaffold
@@ -327,7 +327,7 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
  *  1. `['en']` — a manifest written before the scaffolder emitted a
  *     pseudo-locale, and the back-fill `readI18n` applies to a manifest with no
  *     `i18n` block at all.
- *  2. `['en', 'en-XA']` — what a fresh scaffold emits.
+ *  2. `['en', 'en-XA']` — what a `locales`-shape scaffold starts with.
  *
  * The order sensitivity is the same bound `checkPseudoLocaleBounds` enforces:
  * `['en-XA', 'en']` is a declaration §1 rejects, so recognizing it here would
@@ -339,7 +339,7 @@ const TEMPLATE_DEFAULT_LOCALES: readonly (readonly string[])[] = [
 ];
 
 /**
- * True when the declaration is one a fresh scaffold emits. This is the only
+ * True when the declaration is one a fresh `locales`-shape scaffold emits. This is the only
  * condition under which an unwired surface is not worth reporting, because it is
  * the only condition under which the unwired state is *correct*.
  *
@@ -389,10 +389,9 @@ async function readIfPresent(filePath: string): Promise<string | null> {
 /**
  * Report a tag that is not a well-formed, canonically-spelled BCP 47 locale.
  *
- * `create --locale` validates what it writes, so this covers the one path CLI
- * validation cannot: a hand-edited `.gco.spec.json`, which `add-a-locale`
- * instructs the user to produce. The definition is shared with the CLI
- * (`locale-tag.ts`) — a tag the CLI refuses must not be one the doctor accepts.
+ * A `locales` declaration is edited by hand, which `add-a-locale` instructs the
+ * user to do, so this is where a malformed tag is caught. The definition is
+ * `locale-tag.ts`.
  *
  * A non-canonical spelling is reported too, and is not pedantry: every surface
  * is reconciled against the declared tag by exact string equality, so `pt-br`

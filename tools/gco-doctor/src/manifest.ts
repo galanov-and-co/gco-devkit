@@ -35,9 +35,9 @@ export interface I18nConfig {
 
 /**
  * The MARKET-locale floor: one locale, `en`. It is what `readI18n` back-fills
- * into a manifest written before the i18n contract, and the base a scaffolded
- * declaration is built on — a fresh scaffold declares `['en', 'en-XA']`, which
- * is NOT this value. `isTemplateDefault` accepts both.
+ * into a manifest written before the i18n contract, and the base a `locales`-shape
+ * scaffold's declaration is built on: such a scaffold declares `['en', 'en-XA']`,
+ * which is NOT this value. `isTemplateDefault` accepts both.
  */
 export const DEFAULT_I18N: I18nConfig = { defaultLocale: 'en', locales: ['en'] };
 
@@ -66,10 +66,6 @@ export interface ProjectManifest {
  * defect the `i18n` rule exists to report unreachable: the rule can only see what
  * this function returns. Non-string entries are stringified rather than dropped
  * so the rule rejects them as malformed tags.
- *
- * This function is the twin of `create-gco-app`'s `normalizeI18n`. The two read
- * the same file and MUST agree — a divergence makes the scaffolder and the
- * doctor disagree about what a project declares.
  */
 function normalizeI18n(raw: unknown): I18nConfig {
   if (!raw || typeof raw !== 'object') {

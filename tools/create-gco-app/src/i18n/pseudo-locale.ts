@@ -2,30 +2,9 @@
  * The private-use-region predicate, and the bounds `portfolio/rules/i18n.md` §1 puts
  * on a declared pseudo-locale.
  *
- * THIS FILE IS DUPLICATED, BYTE FOR BYTE, IN `gco-doctor`. Three callers need
- * the predicate and no two of them can import from one place: the frontend
- * TEMPLATE (`templates/components/frontend/src/i18n/locale-choices.ts`, the
- * nominated source of truth) is project source rather than a package, and
- * `create-gco-app` and `gco-doctor` are separately published packages with no
- * dependency between them. So the definition is duplicated, exactly as
- * `locale-tag.ts` and `manifest.ts` already are, and held by parity gates:
- *
- *  - BYTE parity between this file and `gco-doctor`'s copy
- *    (`gco-doctor/tests/pseudo-locale-parity.unit.test.ts`), matching the
- *    `locale-tag-parity` precedent.
- *  - VALUE parity against the template source
- *    (`create-gco-app/parity/pseudo-locale.unit.test.ts`), which cannot be
- *    byte-compared: `isPseudoLocale` there is a function inside a larger module.
- *
- * That same test COUNTS the implementations. There are three. A fourth added
- * without registering it fails the gate — the mobile template deliberately has
- * none, because its narrowing is entirely scaffold-time and the predicate never
- * runs in mobile runtime code.
- *
- * Promotion to `@galanov-and-co/i18n` is the better end state and is recorded as
- * a follow-up, not a prerequisite: publishing drags in the 7-day
- * `minimumReleaseAge` gate for a correctness property the parity gate already
- * buys.
+ * `parity/pseudo-locale.unit.test.ts` holds its predicate to the frontend
+ * template's `isPseudoLocale` by value and counts the implementations under
+ * `tools/`; `gco-doctor` keeps its own.
  */
 
 /**
@@ -64,10 +43,9 @@ const PSEUDO_LOCALE_DEFAULT = 'en';
  * built with it satisfies §1's region bound and its default-locale bound by
  * construction — the alternative is a third literal that can drift from either.
  *
- * Both packages read it, which is why it lives in the byte-duplicated file
- * rather than in one of them: `create-gco-app` appends it to the declaration a
- * scaffold emits, and `gco-doctor` recognizes the resulting declaration as the
- * one a fresh scaffold produces.
+ * `create-gco-app` appends it to the declaration a scaffold emits. `gco-doctor`
+ * defines the same tag in its own copy of this module, and no gate holds the two
+ * together.
  */
 export const PSEUDO_LOCALE_TAG = `${PSEUDO_LOCALE_DEFAULT}-${SANCTIONED_PSEUDO_REGION}`;
 
@@ -93,10 +71,9 @@ export function isPseudoLocale(tag: string): boolean {
  * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
  * derive from.
  *
- * Both packages call it: the scaffolder narrows its render-time locale lists
- * with it, and `gco-doctor` resolves the mobile surfaces' expected list from it.
- * It is covered by the parity gates' verdict table, so the narrowing and the
- * predicate cannot disagree.
+ * The scaffolder narrows its render-time locale lists with it.
+ * `parity/pseudo-locale.unit.test.ts` drives it off the predicate's verdict
+ * table, so the narrowing and the predicate cannot disagree.
  */
 export function userFacingLocales(locales: readonly string[]): string[] {
   return locales.filter((tag) => !isPseudoLocale(tag));

@@ -620,8 +620,8 @@ describe('i18n rule — declaration self-consistency', () => {
 
 // ─── Locale tag well-formedness ───────────────────────────────────────────────
 
-// `create --locale` rejects all of these, but hand-editing `.gco.spec.json` is
-// the path `add-a-locale` prescribes and the only one no CLI validation covers.
+// Hand-editing `.gco.spec.json` is the path `add-a-locale` prescribes, and
+// nothing else validates the tags it writes.
 // Each case is read from a real spec file, because that is the path that was
 // unguarded.
 describe('i18n rule — declared tags are BCP 47', () => {

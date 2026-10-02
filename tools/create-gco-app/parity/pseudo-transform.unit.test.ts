@@ -10,10 +10,8 @@
  * project.
  *
  * Both copies are whole standalone files with no imports, so this is a BYTE
- * comparison, matching `locale-tag-parity.unit.test.ts` and
- * `pseudo-locale.unit.test.ts`'s scaffolder↔doctor pair. There are TWO
- * implementations here and no third: `gco-doctor` needs no copy — it reads
- * catalogs, it does not generate them.
+ * comparison. There are TWO implementations here and no third: `gco-doctor`
+ * needs no copy — it reads catalogs, it does not generate them.
  *
  * Why this file is under `parity/` rather than `src/`: it imports a TEMPLATE
  * module, and the frontend template's tsconfig extends `astro/tsconfigs/strict`,
