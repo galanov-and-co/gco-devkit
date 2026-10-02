@@ -2,7 +2,8 @@
  * The scope-shrink class (decisions.md PD-11, PD-43): a language that left a component's shipped or indexed set since
  * `--base`, compared through the resolved-sets file `sync` commits, so the base's registry never needs installing. A
  * removal passes when the installed registry excludes the language, or when a commit in `base..HEAD`, or the message
- * being written (`--message-file`, lefthook's `commit-msg`), carries an `i18n-scope: <reason>` trailer.
+ * being written (`--message-file`, lefthook's `commit-msg`), carries an `i18n-scope: <reason>` trailer. The range is
+ * read only from complete history: a shallow checkout's edge inside it is refused.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -70,8 +71,31 @@ function messageTrailers(root: string, message: string): string[] {
     .filter((reason) => reason !== '');
 }
 
-/** The reasons an `i18n-scope` trailer gives in `base..HEAD` and in the message file. */
+/**
+ * The first commit of `base..HEAD` at a shallow checkout's edge, if any. Git treats an edge commit as parentless, so
+ * the range stops there without reaching the base: it can then miss the branch's own commits, or hold base commits
+ * (the branch point, when the base moved further than the history was deepened) whose trailers would count.
+ */
+function shallowEdge(root: string, base: string): string | undefined {
+  const file = git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'shallow']).trim();
+  if (!existsSync(file)) return undefined;
+  const edge = new Set(readFileSync(file, 'utf8').split('\n').filter((sha) => sha !== ''));
+  return git(root, ['rev-list', `${base}..HEAD`])
+    .split('\n')
+    .find((sha) => edge.has(sha));
+}
+
+/**
+ * The reasons an `i18n-scope` trailer gives in `base..HEAD` and in the message file. Refuses a range that reaches a
+ * shallow checkout's edge, whose trailers cannot be told apart from the base's.
+ */
 export function scopeReasons(root: string, base: string, messageFile?: string): string[] {
+  const edge = shallowEdge(root, base);
+  if (edge !== undefined) {
+    throw new Error(
+      `scope shrink: ${base}..HEAD reaches the shallow checkout's edge at ${edge.slice(0, 12)}, so which commits carry an ${SCOPE_TRAILER} trailer cannot be read. Fetch the full history (git fetch --unshallow).`,
+    );
+  }
   const logged = git(root, ['log', '-z', `--format=%(trailers:key=${SCOPE_TRAILER},valueonly,separator=%x1f)`, `${base}..HEAD`])
     .split(/[\0\x1f\n]/)
     .map((reason) => reason.trim())

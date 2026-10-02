@@ -151,7 +151,8 @@ of 9.
 
 ### Scope shrink in CI
 
-A CI checkout is shallow, and the class needs the base and every commit since it. Fetch both before the check:
+A CI checkout is shallow, and the class needs the base and every commit of the pull request. Fetch the full history
+of the merge ref, then the base, before the check:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -160,17 +161,18 @@ A CI checkout is shallow, and the class needs the base and every commit since it
 - name: Scope shrink
   env:
     BASE: ${{ github.base_ref }}
-    COMMITS: ${{ github.event.pull_request.commits }}
     PR: ${{ github.event.pull_request.number }}
   run: |
-    git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-    git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags --unshallow origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     pnpm exec gco-i18n check --class scope-shrink --base "origin/$BASE"
 ```
 
 The base is the pull request's own, `github.base_ref`, so a PR into a branch other than `main` is compared with that
-branch. Without the deepen, `origin/$BASE..HEAD` holds only the merge commit, and a trailer on a branch commit is not
-seen.
+branch. With the full history, `origin/$BASE..HEAD` holds the merge commit and the pull request's own commits, and
+nothing the base already has. A partial deepen cannot promise that: git treats the commit where shallow history ends
+as parentless, so when the base has moved further than the deepen reached, the range runs on into the branch point,
+and that base commit's trailer would count. The check refuses a range that reaches a shallow checkout's edge.
 
 ## `translate`
 
