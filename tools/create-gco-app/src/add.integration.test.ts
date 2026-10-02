@@ -525,7 +525,7 @@ describe('addComponent — a second frontend rebases the first', () => {
       urls: { path: string }[];
       axe: unknown;
     };
-    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/']);
+    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/', '/main/en/languages/']);
     // The rebase rewrites `.axe.json` wholesale, so the 44px `checks` block
     // has to come back with it — an owner edit to `rules`/`checks` does not.
     expect(axe.axe).toEqual({

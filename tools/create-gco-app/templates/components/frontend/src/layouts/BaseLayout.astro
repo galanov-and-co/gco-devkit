@@ -142,7 +142,12 @@ const structuredDataJSON =
   </head>
   <body>
     <header class="mx-auto flex max-w-4xl justify-end p-4">
-      <a class="link" href={`${servingBasePath}${locale}/languages/`}>{t('web.nav.languages')}</a>
+      <a
+        class="link inline-flex min-h-11 min-w-11 items-center"
+        href={`${servingBasePath}${locale}/languages/`}
+      >
+        {t('web.nav.languages')}
+      </a>
     </header>
     {
       machineTranslated && (

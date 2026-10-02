@@ -28,7 +28,7 @@ const servingBasePath = `/${basePrefixFromLocalizedPath(Astro.url.pathname, Astr
             {/* Each name in its own language and direction: `lang` picks the glyphs (ja, zh-Hans and zh-Hant */}
             {/* render one Han string three ways), `dir` the order. */}
             <a
-              class="link"
+              class="link flex min-h-11 items-center"
               href={`${servingBasePath}${entry.tag}/languages/`}
               lang={entry.tag}
               dir={entry.dir}
