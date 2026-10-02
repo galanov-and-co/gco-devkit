@@ -1,5 +1,5 @@
 /**
- * The Versions row: the running tool must be the one the product installed, and each installed
+ * The Versions row: the running tool must be the one the product resolves, and each installed
  * `@galanov-and-co/i18n` must read the catalogs the tool compiles: the same major, and no older a minor (the same minor
  * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
  * installed yet has nothing to compare.
@@ -137,16 +137,20 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     problems.push({
       file: path.posix.join(tool.dir, 'package.json'),
       key: TOOL.name,
-      problem: `this is gco-i18n ${TOOL.version}; the product installed ${tool.version}.`,
+      problem: `this is gco-i18n ${TOOL.version}; the product resolves ${tool.version}.`,
       fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
     });
   }
   // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
   const inside = product.components.filter((component) => pathOutside(component.path) === undefined);
-  // The product root and each component share one refusal per install they resolve.
+  // i18n is what each component loads, from its directory up as Node resolves it, plus one installed at the product
+  // root itself. The root's walk stops there: above it lies only an install no component loads, in a file outside
+  // the product. Components that resolve the same install share one refusal.
   const runtimes = new Map<string, string>();
-  for (const from of ['.', ...inside.map((c) => c.path)]) {
-    const found = nearest(from, RUNTIME.name);
+  const atRoot = versionAt(path.join(product.root, 'node_modules', RUNTIME.name, 'package.json'));
+  if (atRoot !== undefined) runtimes.set('.', atRoot);
+  for (const component of inside) {
+    const found = nearest(component.path, RUNTIME.name);
     if (found !== undefined) runtimes.set(found.dir, found.version);
   }
   for (const [dir, runtime] of runtimes) {

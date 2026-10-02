@@ -50,7 +50,7 @@ describe('preflight', () => {
     pkg('frontend', RUNTIME.name, '0.0.1');
     pkg('.', RUNTIME.name, RUNTIME.version);
     expect(lines(runPreflight(root))).toEqual([
-      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
       `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
   });
@@ -65,16 +65,38 @@ describe('preflight', () => {
     install(top, '.', TOOL.name, TOOL.version);
     install(top, '.', RUNTIME.name, RUNTIME.version);
     expect(runPreflight(nested)).toEqual([]);
+    // The component loads the hoisted i18n, and the product resolves the hoisted tool: both refused where they are.
     install(top, '.', TOOL.name, '9.9.9');
     install(top, '.', RUNTIME.name, '0.0.1');
     expect(lines(runPreflight(nested))).toEqual([
-      `../../package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `../../package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
       `../../package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
-    // The product root resolves i18n too: a component's own compatible install leaves the hoisted one refused.
+    // An old i18n above the product that no component loads is not the product's: the component links its own.
     install(nested, 'frontend', RUNTIME.name, RUNTIME.version);
     install(top, '.', TOOL.name, TOOL.version);
-    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`../../package.json ${RUNTIME.name}`]);
+    expect(runPreflight(nested)).toEqual([]);
+    // One at the product root itself is the product's, though the component loads its own.
+    install(nested, '.', RUNTIME.name, '0.0.1');
+    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`package.json ${RUNTIME.name}`]);
+  });
+
+  it('Versions: refuses an i18n at the product root once, though the component resolves it too', () => {
+    const root = translatedFixture('web-only');
+    install(root, '.', RUNTIME.name, '0.0.1');
+    expect(runPreflight(root).map((p) => `${p.file} ${p.key}`)).toEqual([`package.json ${RUNTIME.name}`]);
+  });
+
+  it('Versions: reads no i18n for a component whose path leaves the product, which the Spec row refuses', () => {
+    const top = translatedFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    install(top, path.join('products', 'outside'), RUNTIME.name, '0.0.1');
+    const spec = readJson<{ components: Record<string, unknown>[] }>(nested, SPEC_FILE);
+    (spec.components[0] as Record<string, unknown>)['path'] = '../outside';
+    writeJson(nested, SPEC_FILE, spec);
+    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`${SPEC_FILE} components.web.path`]);
   });
 
   it('Versions: accepts an installed i18n of the same major and a newer minor or patch; refuses an older minor or another major', () => {

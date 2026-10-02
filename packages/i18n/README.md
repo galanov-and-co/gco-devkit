@@ -1,7 +1,7 @@
 # @galanov-and-co/i18n
 
 The message runtime and its compiler, locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl`
-capability probe, and the language registry with its matcher — shared by every GCO runtime: the browser,
+capability probe for React Native, and the language registry with its matcher — shared by every GCO runtime: the browser,
 a Cloudflare Worker, a build step, and React Native on Hermes.
 
 ## Entry points
@@ -11,7 +11,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 
 | Entry point | Holds | Runs in |
 |---|---|---|
-| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe, and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
+| `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
