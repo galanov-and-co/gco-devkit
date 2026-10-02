@@ -2,8 +2,10 @@
  * The merge recovery (decisions.md PD-12): when two branches' lock lines conflict, take the lock and every file it
  * records from one side, keep the merged `i18n/en.json`, then sync and translate. The paths come from the user's own
  * lock, so the command copies as printed. It is printed once per report: at 216 languages it names some 230 paths.
- * `git restore` removes a path the side lacks, where `git checkout` refuses.
+ * `git restore` removes a path the index has and the side lacks, where `git checkout` refuses.
  */
+import { execFileSync } from 'node:child_process';
+
 import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE } from '../product.js';
 
@@ -25,17 +27,21 @@ export function lockedPaths(text: string): string[] {
   return [...paths];
 }
 
-/** How a refusal that a merge may have caused points at the recovery, which the report prints once, last. */
-export const SEE_RECOVERY = 'If this follows a merge, see the merge recovery below.';
-/** The same for a file holding conflict markers, which a merge certainly left. */
-export const TAKE_ONE_SIDE = 'take one side of the merge: see the merge recovery below.';
+/** How every refusal that points at the recovery ends; the report prints the recovery once, last. */
+const POINTER = 'see the merge recovery below.';
+/** A refusal that a merge may have caused. */
+export const SEE_RECOVERY = `If this follows a merge, ${POINTER}`;
+/** A file holding conflict markers, which a merge certainly left. */
+export const TAKE_ONE_SIDE = `take one side of the merge: ${POINTER}`;
+/** `i18n/en.json` holding conflict markers: the recovery keeps the merged English, so it is resolved first. */
+export const RESOLVE_ENGLISH = `resolve the conflict in ${EN_FILE} by hand, keeping both sides' keys, then ${POINTER}`;
 
 /**
  * The recovery as one trailing entry, naming each side by what git calls it before and after the merge commit. It
  * reads on its own, so a consumer that lists entries one by one (gco-doctor, `--json`) needs nothing else.
  */
 export function mergeRecovery(files: readonly string[]): Problem {
-  const paths = [LOCK_FILE, ...[...new Set(files)].filter((file) => file !== EN_FILE && file !== LOCK_FILE).sort()];
+  const paths = [LOCK_FILE, ...[...new Set(files)].filter((file) => file !== LOCK_FILE).sort()];
   return {
     file: LOCK_FILE,
     kind: 'merge-recovery',
@@ -48,8 +54,30 @@ export function mergeRecovery(files: readonly string[]): Problem {
   };
 }
 
+/**
+ * The recorded paths git tracks in `root`'s index, unmerged ones included. `git restore --source=<side>` refuses the
+ * whole command for a path in neither the side nor the index, an untracked worktree file included, and removes a path
+ * in the index that the side lacks. A merge, committed or not, puts every file either side has in the index, so no
+ * path a side needs is left out. Outside a git repository the paths are returned as recorded.
+ */
+export function tracked(root: string, files: readonly string[]): string[] {
+  if (files.length === 0) return [];
+  let out: string;
+  try {
+    out = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--', ...files], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return [...files];
+  }
+  const indexed = new Set(out.split('\0'));
+  return files.filter((file) => indexed.has(file));
+}
+
 /** `problems` with the recovery appended once when any of them points at it. */
 export function withRecovery(problems: readonly Problem[], files: readonly string[]): Problem[] {
-  const pointed = problems.some((p) => p.fix.includes(SEE_RECOVERY) || p.fix.includes(TAKE_ONE_SIDE));
+  const pointed = problems.some((p) => p.fix.endsWith(POINTER));
   return pointed ? [...problems, mergeRecovery(files)] : [...problems];
 }

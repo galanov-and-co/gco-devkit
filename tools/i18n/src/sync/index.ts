@@ -177,11 +177,18 @@ export function sync(product: Product, ready: Ready): SyncResult {
   }
   const { lock } = ready;
   const committed = new Map(outputs.filter((o) => o.kind === 'committed').map((o) => [o.file, textHash(o.content)]));
+  const shipped = new Set(ready.languages);
   for (const file of Object.keys(lock.files)) {
     // Catalog hashes are translate's; every other hash is sync's, and goes with the surface.
     if (!file.startsWith('i18n/') || file === SETS_FILE) {
       if (!committed.has(file)) delete lock.files[file];
+      continue;
     }
+    // A catalog no component ships, or one deleted before this run (which writes it again, empty), leaves the lock with
+    // its file: the merge recovery restores every recorded path, and git refuses the whole command for one that matches
+    // nothing.
+    const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
+    if (tag === undefined || !shipped.has(tag) || !product.catalogs.has(tag)) delete lock.files[file];
   }
   for (const [file, hash] of committed) lock.files[file] = hash;
   if (writeLock(path.join(product.root, LOCK_FILE), lock)) written.push(LOCK_FILE);

@@ -362,22 +362,27 @@ and each key's `context`, `maxLength`, `placeholders` and `tone`. Say per key wh
 ## `translate.lock`
 
 JSON, keys sorted, one record per line, so two branches' changes conflict only where their lines are neighbours. A
-conflict in `files` lines alone resolves by taking either side: a `sync` output equal to what `sync` writes now passes
-under either side's hash. Branches that translate neighbouring keys conflict on their entry lines too, and either
-side's lines leave values that differ from their entries. Then take the lock and every file it records from one side,
-keep the merged `i18n/en.json`, and run `sync` and `translate`. Each refusal a merge may have caused ends "see the
-merge recovery below", and the report's last entry, once, is the command with your lock's paths; `<side>` is
-`HEAD^1` for yours or `HEAD^2` for theirs once the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that
-entry carries `"kind": "merge-recovery"`, and the report's count leaves it out:
+conflict in `files` lines alone resolves by taking either side's conflicting lines (`git merge -X ours|theirs`): a
+`sync` output equal to what `sync` writes now passes under either side's hash. Taking the whole lock from one side
+(`git checkout --ours|--theirs i18n/translate.lock`) leaves the other side's values under this side's entries, which
+needs the recovery below.
+Branches that translate neighbouring keys conflict on their entry lines too, and either side's lines leave values that
+differ from their entries. Then take the lock and every file it records from one side, keep the merged
+`i18n/en.json`, and run `sync` and `translate`; an `i18n/en.json` with conflict markers is resolved by hand first,
+keeping both sides' keys. Each refusal a merge may have caused ends "see the merge recovery below", and the report's
+last entry, once, is the command with your lock's paths; `<side>` is `HEAD^1` for yours or `HEAD^2` for theirs once
+the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that entry carries `"kind": "merge-recovery"`, and
+the report's count leaves it out:
 
 ```sh
-git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records>
+git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records that git tracks>
 pnpm exec gco-i18n sync
 pnpm exec gco-i18n translate
 ```
 
-`git restore` removes a file the side does not have, where `git checkout <side> --` refuses the whole command. The
-lock:
+`git restore` removes a file the index has and the side does not, where `git checkout <side> --` refuses the whole
+command; it too refuses the whole command for a path in neither the side nor the index, so the command names only the
+recorded files git tracks, and `sync` stops recording a catalog no component ships or one deleted. The lock:
 
 ```json
 {

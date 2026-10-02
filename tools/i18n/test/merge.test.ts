@@ -1,10 +1,13 @@
 // decisions.md PD-12: two branches that each changed English, synced and translated, merged every way git offers.
 // Each test follows the printed advice literally and ends with the preflight, translate and check all clean.
 import { execFileSync } from 'node:child_process';
+import { existsSync, rmSync } from 'node:fs';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { LOCK_FILE } from '../src/product.js';
+import { readLock } from '../src/lock/format.js';
+import { LOCK_FILE, SPEC_FILE } from '../src/product.js';
 import type { Problem } from '../src/problem.js';
 import { fakeClient } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
@@ -41,19 +44,55 @@ const SCENARIOS = {
     b: (en: English) => void ((en['home.title'] as { message: string }).message = 'Welcome back to Nightale'),
     kept: { 'zz.extra': 'One more line', 'home.title': 'Welcome back to Nightale' },
   },
-} as const;
+  // A language dropped before the branches: sync no longer records its catalog, so the recovery names no path git lacks.
+  dropped: {
+    base: (spec: Spec) => void spec.i18n.omit.push('ru'),
+    a: (en: English) => void ((en['home.title'] as { message: string }).message = 'Welcome back to Nightale'),
+    b: (en: English) => void ((en['legal.terms'] as { message: string }).message = 'Read the <link>terms</link> before you begin.'),
+    kept: { 'home.title': 'Welcome back to Nightale', 'legal.terms': 'Read the <link>terms</link> before you begin.' },
+  },
+  // A language only branch a ships: the merge's index has its catalog, so the recovery names it, and either side
+  // restores it or removes it.
+  language: {
+    base: (spec: Spec) => void spec.i18n.omit.push('ru'),
+    aSpec: (spec: Spec) => void (spec.i18n.omit = spec.i18n.omit.filter((tag) => tag !== 'ru')),
+    a: (en: English) => void ((en['home.title'] as { message: string }).message = 'Welcome back to Nightale'),
+    b: (en: English) => void ((en['legal.terms'] as { message: string }).message = 'Read the <link>terms</link> before you begin.'),
+    kept: { 'home.title': 'Welcome back to Nightale', 'legal.terms': 'Read the <link>terms</link> before you begin.' },
+  },
+} as const satisfies Record<string, { a: (en: English) => void; b: (en: English) => void; kept: Record<string, string>; base?: (spec: Spec) => void; aSpec?: (spec: Spec) => void }>;
 type Scenario = keyof typeof SCENARIOS;
+type Spec = { i18n: { omit: string[] } };
+
+/** Applies `edit` to the spec, then deletes each catalog no component ships, as check's orphan fix says. */
+async function respec(root: string, edit: (spec: Spec) => void): Promise<void> {
+  const spec = readJson<Spec>(root, SPEC_FILE);
+  edit(spec);
+  spec.i18n.omit.sort();
+  writeJson(root, SPEC_FILE, spec);
+  for (const tag of spec.i18n.omit) rmSync(path.join(root, `i18n/${tag}.json`), { force: true });
+  runSync(root);
+  expect((await tr(root)).problems).toEqual([]);
+  runSync(root);
+  expect(runCheck(root)).toEqual([]);
+  // sync records only the catalogs a component ships and the tree has.
+  for (const tag of spec.i18n.omit) expect(Object.keys(readLock(path.join(root, LOCK_FILE)).files)).not.toContain(`i18n/${tag}.json`);
+}
 
 async function branched(scenario: Scenario): Promise<string> {
   const root = copyFixture('web-only');
   runSync(root);
   await tr(root);
   runSync(root);
+  const setup = SCENARIOS[scenario];
+  const aSpec = 'aSpec' in setup ? setup.aSpec : undefined;
+  if ('base' in setup) await respec(root, setup.base);
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   for (const name of ['a', 'b'] as const) {
     git(root, 'switch', '-q', '-c', name, 'main');
+    if (name === 'a' && aSpec !== undefined) await respec(root, aSpec);
     const en = readJson<English>(root, 'i18n/en.json');
     SCENARIOS[scenario][name](en);
     writeJson(root, 'i18n/en.json', en);
@@ -131,6 +170,22 @@ function takeHunks(text: string, keep: 'ours' | 'theirs'): string {
   );
 }
 
+/**
+ * The ru catalog in the recoveries followed and in the tree after. `dropped`: recorded nowhere, never named, gone.
+ * `language`: named exactly when the merged lock records it (both sides' lines when conflicted, a's under -X theirs,
+ * not b's under -X ours, which leaves a's catalog in place); ru ships after either side.
+ */
+function expectRu(root: string, scenario: Scenario, followed: readonly string[], recorded: boolean): void {
+  if (scenario !== 'dropped' && scenario !== 'language') return;
+  const restores = followed.flatMap((line) => RESTORE.exec(line)?.[1]?.split(' ') ?? []);
+  expect(restores.length).toBeGreaterThan(0);
+  expect(restores.includes('i18n/ru.json')).toBe(scenario === 'language' && recorded);
+  expect(existsSync(path.join(root, 'i18n/ru.json'))).toBe(scenario === 'language');
+}
+
+/** Whether the lock as the merge left it records the ru catalog, on either side of a conflict. */
+const recordsRu = (root: string): boolean => read(root, LOCK_FILE).includes('    "i18n/ru.json": "');
+
 const SIDES_AFTER = ['HEAD^1', 'HEAD^2'] as const;
 const SIDES_BEFORE = ['HEAD', 'MERGE_HEAD'] as const;
 
@@ -141,16 +196,21 @@ describe('a merge of two translated branches: following the printed advice ends 
         it.each(SIDES_AFTER)(`-X ${strategy}, committed, taking %s`, async (side) => {
           const root = await branched(scenario);
           git(root, 'merge', '-q', '--no-edit', '-X', strategy, 'a');
-          // add2 needs no recovery; the others' entry lines conflict, so one side's lines refuse a catalog.
-          expect((await follow(root, side)).length > 0).toBe(scenario !== 'add2');
+          const recorded = recordsRu(root);
+          const followed = await follow(root, side);
+          expect(followed.length > 0).toBe(scenario !== 'add2');
           await clean(root, scenario);
+          expectRu(root, scenario, followed, recorded);
         });
 
         it.each(SIDES_BEFORE)(`-X ${strategy} --no-commit, taking %s`, async (side) => {
           const root = await branched(scenario);
           git(root, 'merge', '-q', '--no-commit', '-X', strategy, 'a');
-          expect((await follow(root, side)).length > 0).toBe(scenario !== 'add2');
+          const recorded = recordsRu(root);
+          const followed = await follow(root, side);
+          expect(followed.length > 0).toBe(scenario !== 'add2');
           await clean(root, scenario);
+          expectRu(root, scenario, followed, recorded);
           git(root, 'add', '-A');
           git(root, 'commit', '-q', '--no-edit');
           expect(runPreflight(root)).toEqual([]);
@@ -161,9 +221,11 @@ describe('a merge of two translated branches: following the printed advice ends 
         const root = await branched(scenario);
         expect(() => git(root, 'merge', '-q', '--no-edit', 'a')).toThrow();
         expect(git(root, 'diff', '--name-only', '--diff-filter=U').trim()).toBe(LOCK_FILE);
+        const recorded = recordsRu(root);
         const followed = await follow(root, side);
         expect(followed[0]).toBe(`${LOCK_FILE}: has merge conflict markers. | ${TAKE_ONE_SIDE}`);
         await clean(root, scenario);
+        expectRu(root, scenario, followed, recorded);
         git(root, 'add', '-A');
         git(root, 'commit', '-q', '--no-edit');
         expect(runPreflight(root)).toEqual([]);

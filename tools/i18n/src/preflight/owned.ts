@@ -86,7 +86,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       };
       if (isPseudo(tag)) refuse([...unrecorded, ...edited], rewrite([...unrecorded, ...edited], file));
       else {
-        refuse(unrecorded, `${rewrite(unrecorded, file).slice(0, -1)}; or mark each "manual": true to keep your own value.`);
+        refuse(unrecorded, `${rewrite(unrecorded, file).slice(0, -1)}; or mark each "manual": true to keep your own value. ${merge}`);
         refuse(edited, `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). ${merge}`);
         if (deleted.length > 0) {
           problems.push({

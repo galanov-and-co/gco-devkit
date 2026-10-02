@@ -14,7 +14,7 @@ import type { Problem } from '../problem.js';
 import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { generate } from '../sync/index.js';
-import { CONFLICT_MARKER, lockedPaths, TAKE_ONE_SIDE, withRecovery } from './merge.js';
+import { CONFLICT_MARKER, lockedPaths, RESOLVE_ENGLISH, TAKE_ONE_SIDE, tracked, withRecovery } from './merge.js';
 import { ownedProblems } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
 import { versionProblems } from './versions.js';
@@ -81,7 +81,11 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
   let source: CompiledSource | undefined;
   const { en } = product;
   if (typeof en === 'string') {
-    problems.push({ file: EN_FILE, problem: en, fix: 'write the English source catalog.' });
+    problems.push(
+      conflicted(product, EN_FILE) === undefined
+        ? { file: EN_FILE, problem: en, fix: 'write the English source catalog.' }
+        : { file: EN_FILE, problem: 'has merge conflict markers.', fix: RESOLVE_ENGLISH },
+    );
   } else {
     const fix = `correct it in ${EN_FILE}.`;
     let shaped = true;
@@ -167,7 +171,7 @@ export function preflight(product: Product, command: Command): Preflight {
     }
   }
   // Printed once, last, however many refusals point at it: each would otherwise repeat every recorded path.
-  if (problems.length > 0) return { problems: withRecovery(problems, recordedFiles(product)) };
+  if (problems.length > 0) return { problems: withRecovery(problems, tracked(product.root, recordedFiles(product))) };
   if (spec.sets === undefined || catalogs.source === undefined) return { problems };
   return {
     problems,

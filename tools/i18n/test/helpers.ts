@@ -83,6 +83,7 @@ export const writeJson = (root: string, file: string, value: unknown): void =>
 /** How a refusal a merge may have caused ends, and how a file holding conflict markers is fixed. */
 export const SEE_RECOVERY = 'If this follows a merge, see the merge recovery below.';
 export const TAKE_ONE_SIDE = 'take one side of the merge: see the merge recovery below.';
+export const RESOLVE_ENGLISH = "resolve the conflict in i18n/en.json by hand, keeping both sides' keys, then see the merge recovery below.";
 
 /**
  * The merge recovery entry as `lines` prints it, with every path `root`'s lock records (`paths` when the lock cannot

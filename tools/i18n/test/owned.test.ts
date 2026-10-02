@@ -18,6 +18,7 @@ import {
   copyFixture,
   lines,
   recoveryLine,
+  RESOLVE_ENGLISH,
   SEE_RECOVERY,
   TAKE_ONE_SIDE,
   read,
@@ -38,7 +39,7 @@ const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
 
 const unrecordedAdvice = (keys: string[], file: string): string =>
-  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English; or mark each "manual": true to keep your own value.`;
+  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English; or mark each "manual": true to keep your own value. ${SEE_RECOVERY}`;
 
 const reconcileAdvice = (file: string): string =>
   `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). ${SEE_RECOVERY}`;
@@ -132,6 +133,58 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const file = 'frontend/src/i18n/messages.d.ts';
     write(root, file, `<<<<<<< HEAD\n${read(root, file)}=======\nexport {};\n>>>>>>> a\n`);
     expect(lines(runPreflight(root))).toEqual([`${file}: has merge conflict markers; sync owns this file. | ${TAKE_ONE_SIDE}`, recoveryLine(root)]);
+  });
+
+  it('names in the recovery only the recorded paths git tracks, so the printed restore runs as printed', () => {
+    const root = committed(translatedFixture('web-only'));
+    // A catalog the lock still records after its file was deleted and committed: a lock written before sync dropped such
+    // hashes.
+    const recorded = Object.keys(readLock(path.join(root, LOCK_FILE)).files);
+    expect(recorded).toContain('i18n/ru.json');
+    git(root, 'rm', '-q', 'i18n/ru.json');
+    git(root, 'commit', '-q', '-m', 'drop ru');
+    const fr = readJson<Catalog>(root, 'i18n/fr.json');
+    fr['home.title'] = 'Bonjour à la main';
+    writeJson(root, 'i18n/fr.json', fr);
+    // An untracked catalog the lock records: git restore refuses it too when the side lacks it.
+    write(root, 'i18n/zz.json', '{}\n');
+    const lock = readLock(path.join(root, LOCK_FILE));
+    lock.files['i18n/zz.json'] = 'x';
+    writeLock(path.join(root, LOCK_FILE), lock);
+    const kept = recorded.filter((file) => file !== 'i18n/ru.json');
+    const problems = runPreflight(root);
+    expect(lines(problems).at(-1)).toBe(recoveryLine(root, kept));
+    const paths = (/-- (.+?), then/.exec(problems.at(-1)?.fix ?? '') as RegExpExecArray)[1] as string;
+    git(root, 'restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths.split(' '));
+    expect(readJson<Catalog>(root, 'i18n/fr.json')['home.title']).not.toBe('Bonjour à la main');
+  });
+
+  it("sync stops recording a catalog no component ships or the tree lacks", () => {
+    const root = translatedFixture('web-only');
+    const lockFile = path.join(root, LOCK_FILE);
+    rmSync(path.join(root, 'i18n/fr.json'));
+    const spec = readJson<{ i18n: { omit: string[] } }>(root, SPEC_FILE);
+    spec.i18n.omit.push('ru');
+    writeJson(root, SPEC_FILE, spec);
+    expect(Object.keys(readLock(lockFile).files)).toEqual(expect.arrayContaining(['i18n/fr.json', 'i18n/ru.json']));
+    runSync(root);
+    const files = Object.keys(readLock(lockFile).files);
+    expect(files).not.toContain('i18n/fr.json');
+    expect(files).not.toContain('i18n/ru.json');
+    expect(files).toEqual(expect.arrayContaining(['i18n/en-XA.json', 'i18n/ar-XB.json']));
+  });
+
+  it('refuses an i18n/en.json holding conflict markers: resolve it by hand, then the recovery', () => {
+    const root = translatedFixture('web-only');
+    const en = read(root, 'i18n/en.json');
+    write(root, 'i18n/en.json', `<<<<<<< HEAD\n${en}=======\n{}\n>>>>>>> a\n`);
+    expect(lines(runPreflight(root))).toEqual([
+      `i18n/en.json: has merge conflict markers. | ${RESOLVE_ENGLISH}`,
+      recoveryLine(root),
+    ]);
+    // Not a merge's: the parse error and its own fix, with no recovery.
+    write(root, 'i18n/en.json', '{');
+    expect(lines(runPreflight(root))).toEqual([expect.stringMatching(/^i18n\/en\.json: .+ \| write the English source catalog\.$/)]);
   });
 
   it('refuses a lock or catalog holding conflict markers with the recovery, naming every path both sides record', () => {
@@ -361,7 +414,11 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['home.extra'] = 'Extra';
     writeJson(root, file, catalog);
     const fix = tag === 'fr' ? unrecordedAdvice(['home.extra'], file) : deleteAdvice(['home.extra'], file);
-    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand (home.extra); translate owns this file. | ${fix}`]);
+    // A merge can leave a value with no entry (an added key under -X ours), so a real language's refusal points at the recovery.
+    expect(lines(runPreflight(root))).toEqual([
+      `${file}: edited by hand (home.extra); translate owns this file. | ${fix}`,
+      ...(tag === 'fr' ? [recoveryLine(root)] : []),
+    ]);
   });
 
   it.each(['en-XA', 'fr'])('a value whose lock entry was lost in %s: deleting it and translating clears it', async (tag) => {
@@ -372,7 +429,11 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     delete lock.entries[tag]?.['home.title'];
     writeLock(lockFile, lock);
     const fix = tag === 'fr' ? unrecordedAdvice(['home.title'], file) : deleteAdvice(['home.title'], file);
-    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand (home.title); translate owns this file. | ${fix}`]);
+    // A merge can leave a value with no entry (an added key under -X ours), so a real language's refusal points at the recovery.
+    expect(lines(runPreflight(root))).toEqual([
+      `${file}: edited by hand (home.title); translate owns this file. | ${fix}`,
+      ...(tag === 'fr' ? [recoveryLine(root)] : []),
+    ]);
     del(root, file, ['home.title']);
     expect(runPreflight(root)).toEqual([]);
     expect((await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS })).problems).toEqual([]);
