@@ -155,7 +155,9 @@ describe('T3 — pseudo-filled catalogs and gco-i18n check (full-multi-stack) [T
       expect(result.output).toMatch(
         new RegExp(`${escapeRegExp(PROBE_CATALOG)} +${escapeRegExp(key)}\\n +missing\\.\\n +fix: run gco-i18n translate\\.`),
       );
-      expect(result.output).not.toContain(`${PROBE_CATALOG} edited by hand`);
+      // The lock was re-recorded, so the Owned row must stay silent. The report puts the file and the problem on
+      // separate lines, so the negative matches the problem text alone, in any of the tool's spellings.
+      expect(result.output).not.toMatch(/edited by hand/);
     },
     5 * 60_000,
   );
