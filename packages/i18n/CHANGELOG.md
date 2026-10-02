@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.6.0...i18n-v2.7.0) (2026-10-02)
+
+
+### Features
+
+* **i18n:** load a pseudo-locale's format data by its own tag, and kmr's mobile data as ku's ([#697](https://github.com/galanov-and-co/gco-devkit/issues/697)) ([bd5c79d](https://github.com/galanov-and-co/gco-devkit/commit/bd5c79d511a0800d869290bff27f60a8f74d5657))
+
 ## [2.6.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.5.0...i18n-v2.6.0) (2026-10-01)
 
 
