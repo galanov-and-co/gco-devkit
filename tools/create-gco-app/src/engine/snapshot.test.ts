@@ -6,6 +6,7 @@
  * 1. The rendered output contains no unprocessed template tags (<%)
  * 2. Key parameterized values appear in the output
  */
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
@@ -210,17 +211,13 @@ describe('frontend component templates', () => {
     expect(pkg.dependencies?.['@galanov-and-co/i18n']).toBe('catalog:');
   });
 
-  it('renders lint-safe locale and SEO imports plus array syntax', async () => {
+  it('renders lint-safe locale and SEO imports', async () => {
     const localeRouter = await renderTemplate(
       path.join(TEMPLATES_DIR, 'components/frontend/src/locale-router.ts'),
       fixtureContext,
     );
     const seoUnit = await renderTemplate(
       path.join(TEMPLATES_DIR, 'components/frontend/tests/unit/seo.unit.test.ts'),
-      fixtureContext,
-    );
-    const alternateLinks = await renderTemplate(
-      path.join(TEMPLATES_DIR, 'components/frontend/src/i18n/alternate-links.ts'),
       fixtureContext,
     );
 
@@ -230,8 +227,6 @@ describe('frontend component templates', () => {
       .toBeLessThan(localeRouter.indexOf("from './i18n/locales.ts'"));
     expect(seoUnit.indexOf("from '../../src/i18n/seo-thresholds.ts'"))
       .toBeLessThan(seoUnit.indexOf("from '../../src/utils/seo'"));
-    expect(alternateLinks).toContain('languageAlternates: { hrefLang: string; href: string }[];');
-    expect(alternateLinks).not.toContain('Array<{ hrefLang: string; href: string }>');
   });
 
   it('renders psi.config.json.eta with domain + the path its base implies', async () => {
@@ -306,24 +301,12 @@ describe('frontend component templates', () => {
     expect(sole).not.toContain("outDir: 'dist/main/'");
   });
 
-  it('renders BaseLayout.astro.eta with component name', async () => {
-    const tplPath = path.join(
-      TEMPLATES_DIR,
-      'components/frontend/src/layouts/BaseLayout.astro.eta',
-    );
-    const output = await renderTemplate(tplPath, fixtureContext);
-
-    assertNoUnprocessedTags(output, 'components/frontend/src/layouts/BaseLayout.astro.eta');
-    expect(output).toContain('api');
-    expect(output).toContain('test.dev');
-  });
-
   /**
    * The wiring, not the resolvers.
    *
    * `src/i18n/document-locale.unit.test.ts` pins `textDirection` and
    * `openGraphLocale` as functions, and pins them well — but nothing held that
-   * the layout CALLS them. Reverting `BaseLayout.astro.eta` to
+   * the layout CALLS them. Reverting `BaseLayout.astro` to
    * `<html lang="en" dir="ltr">` and `locale: 'en_US'` was measured to leave
    * `astro build`, `astro check`, `lint:code`, `seo:check`, `test:unit`,
    * `format:check` and devkit's own `quality:local` all green, with a
@@ -336,18 +319,15 @@ describe('frontend component templates', () => {
    * requirement as "present and DERIVED, not hardcoded", and this is the only
    * instrument that reads the second half.
    */
-  it('renders BaseLayout.astro.eta with lang, dir and og:locale derived from the active locale', async () => {
-    const tplPath = path.join(
-      TEMPLATES_DIR,
-      'components/frontend/src/layouts/BaseLayout.astro.eta',
+  it('ships BaseLayout.astro with lang, dir and og:locale derived from the page language', async () => {
+    const output = await readFile(
+      path.join(TEMPLATES_DIR, 'components/frontend/src/layouts/BaseLayout.astro'),
+      'utf8',
     );
-    const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/frontend/src/layouts/BaseLayout.astro.eta');
-
-    // The document root reads both values out of the render, never a literal.
-    expect(output).toContain('<html lang={locale} dir={direction}>');
-    expect(output).toContain('const locale = getLocale();');
+    // The document root reads both values from the page's `locale` prop, never a literal.
+    expect(output).toMatch(/<html lang=\{locale\} dir=\{direction\}[ >]/);
+    expect(output).toContain('const { locale, t, meta,');
     expect(output).toContain('const direction = textDirection(locale);');
     expect(output).toContain('locale: openGraphLocale(locale),');
 
@@ -366,12 +346,11 @@ describe('frontend component templates', () => {
 
     // The copy the layout owns resolves through the runtime, and the title goes
     // in as an interpolation argument rather than being concatenated around.
-    expect(output).toContain("m['seo.ogImageAlt']({ title })");
+    expect(output).toContain("t('seo.ogImageAlt', { title })");
     expect(output).not.toContain('- Preview Image');
 
-    // The canonical is built from the pre-rewrite path, re-prefixed with the
-    // base. `Astro.url` here is the `fallbackType: 'rewrite'` TARGET and would
-    // point every translated page at the default locale.
+    // The canonical is the page's own URL, re-prefixed with the base, built
+    // from the requested path rather than from `Astro.url`.
     expect(output).toContain('Astro.originPathname');
     expect(output).not.toContain('new URL(Astro.url.pathname, Astro.site)');
   });

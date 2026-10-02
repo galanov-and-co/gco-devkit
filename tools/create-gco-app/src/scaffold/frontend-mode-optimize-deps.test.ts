@@ -125,10 +125,8 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     ]);
   });
 
-  it('modes/ssr-workers.ts pre-bundles astro-seo and the paraglide URLPattern polyfill', async () => {
-    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([
-      ['astro-seo', '@inlang/paraglide-js/urlpattern-polyfill'],
-    ]);
+  it('modes/ssr-workers.ts pre-bundles astro-seo', async () => {
+    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([['astro-seo']]);
   });
 
   it('modes/static.ts declares no ssr key', async () => {

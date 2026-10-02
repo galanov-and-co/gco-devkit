@@ -267,43 +267,6 @@ describe('frontend base — base and outDir move in lockstep', () => {
     const rendered = await renderAstroConfig([MAIN]);
     expect(rendered).toContain("base: '/',");
   });
-
-  /**
-   * The THIRD key on the same value: Paraglide's `urlPatterns`.
-   *
-   * Its `url` strategy reads the locale from the first path segment, which is
-   * the BASE once a project has two frontends. A base-blind pattern list fails
-   * in complete silence — green build, zero warnings, a clean `astro check`, a
-   * correct server-rendered shell, and every island hydrating in the base
-   * locale. Only a post-hydration assertion in a browser sees it, and only on a
-   * multi-frontend project.
-   *
-   * Astro exposes no hook that could keep a hand-written pattern in sync with
-   * `base`, so the scaffolder derives both from one value and this is where
-   * they are held together.
-   */
-  it('the Paraglide base prefix follows the base, in both branches', async () => {
-    const sole = await renderAstroConfig([MAIN]);
-    expect(sole).toContain("base: '/',");
-    expect(sole).toContain("basePrefix: '',");
-
-    const multi = await renderAstroConfig([MAIN, ADMIN]);
-    expect(multi).toContain("base: '/main',");
-    // With the trailing slash, and without a leading one: `localeUrlPatterns`
-    // throws on either mistake rather than emitting a pattern matching nothing.
-    expect(multi).toContain("basePrefix: 'main/',");
-    expect(multi).not.toContain("basePrefix: '',");
-  });
-
-  it('the strategy order survives both branches', async () => {
-    // `globalVariable` must precede `baseLocale`, or a build with no request has
-    // nowhere to put the locale and every prerendered page resolves to the
-    // default one. Nothing about the base should ever touch this.
-    for (const components of [[MAIN], [MAIN, ADMIN]]) {
-      const rendered = await renderAstroConfig(components);
-      expect(rendered).toContain("strategy: ['url', 'globalVariable', 'baseLocale'],");
-    }
-  });
 });
 
 describe('frontend base — locale router mounts only at the component root', () => {
