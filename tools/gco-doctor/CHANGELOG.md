@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.2.0...gco-doctor-v3.3.0) (2026-10-02)
+
+
+### Features
+
+* **gco-doctor:** report unwired pseudo-locale sweep and scan callers ([#702](https://github.com/galanov-and-co/gco-devkit/issues/702)) ([70884ad](https://github.com/galanov-and-co/gco-devkit/commit/70884ad41a3e3b39149963bc523e324e0f038aeb))
+* **i18n:** load a pseudo-locale's format data by its own tag, and kmr's mobile data as ku's ([#697](https://github.com/galanov-and-co/gco-devkit/issues/697)) ([bd5c79d](https://github.com/galanov-and-co/gco-devkit/commit/bd5c79d511a0800d869290bff27f60a8f74d5657))
+
 ## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.1.0...gco-doctor-v3.2.0) (2026-10-02)
 
 
