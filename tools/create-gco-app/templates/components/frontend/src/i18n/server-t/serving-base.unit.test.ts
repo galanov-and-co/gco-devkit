@@ -1,5 +1,5 @@
 /**
- * The SSR server `t` reads catalogs through `ASSETS` at the frontend's serving base.
+ * The SSR server `t` reads catalogs through `ASSETS` at the frontend's serving base, on a host `astro dev` serves.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -26,18 +26,26 @@ describe('servedUnder', () => {
       await servedUnder(assets, base).ASSETS.fetch(
         new Request('https://assets.local/_i18n/intl/hy.json'),
       );
-      expect(assets.asked).toEqual(['https://assets.local/main/_i18n/intl/hy.json']);
+      expect(assets.asked).toEqual(['http://localhost/main/_i18n/intl/hy.json']);
     }
   });
 
   it('leaves a root-served frontend’s paths unchanged', async () => {
     for (const base of ['/', '']) {
       const assets = recording();
-      expect(servedUnder(assets, base)).toBe(assets);
       await servedUnder(assets, base).ASSETS.fetch(
         new Request('https://assets.local/_i18n/hy.json'),
       );
-      expect(assets.asked).toEqual(['https://assets.local/_i18n/hy.json']);
+      expect(assets.asked).toEqual(['http://localhost/_i18n/hy.json']);
     }
+  });
+
+  // Vite answers any other host with 403 "Blocked request", which `catalogFor` reports as a missing catalog.
+  it('asks localhost, the host `astro dev` serves, whatever origin catalogFor uses', async () => {
+    const assets = recording();
+    await servedUnder(assets, '/main').ASSETS.fetch(
+      new Request('https://assets.local/_i18n/hy.json?v=1'),
+    );
+    expect(assets.asked).toEqual(['http://localhost/main/_i18n/hy.json?v=1']);
   });
 });
