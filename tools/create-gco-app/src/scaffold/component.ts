@@ -227,6 +227,57 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
 ];
 
 /**
+ * The frontend's i18n machinery: the template files a retrofit copies into an
+ * existing project to adopt it (gco-devkit#218, #221; decisions.md PD-40).
+ * Every file under `src/i18n/` and `scripts/i18n/`, the two entries that
+ * negotiate the root (`src/middleware.ts` in SSR mode, `src/locale-router.ts`
+ * in static mode), and every template file those import. What `gco-i18n sync`
+ * writes is not listed (`FRONTEND_I18N_SYNC_WRITTEN`): a retrofit runs `sync`.
+ *
+ * Paths are relative to `templates/components/frontend/`.
+ *
+ * DO NOT hand-maintain this against a grep. `i18n-closure.test.ts` derives the
+ * closure from the files' imports, relative and `@/`, and fails when it differs
+ * from this list.
+ */
+export const FRONTEND_I18N_CLOSURE: readonly string[] = [
+  'scripts/i18n/assert-build.ts',
+  'scripts/i18n/product-root.ts',
+  'src/i18n/component-root.ts.eta',
+  'src/i18n/document-locale.ts',
+  'src/i18n/fonts.ts',
+  'src/i18n/format.ts',
+  'src/i18n/indexing.ts',
+  'src/i18n/language-list.ts',
+  'src/i18n/locale-path.ts',
+  'src/i18n/locale-preference.ts',
+  'src/i18n/locale-router.ts',
+  'src/i18n/no-fallback.ts',
+  'src/i18n/self-hosted-fonts.ts',
+  'src/i18n/seo-thresholds.ts',
+  'src/i18n/served-locale.ts',
+  'src/i18n/server-t.ts',
+  'src/i18n/server-t/ssr-workers.ts',
+  'src/i18n/server-t/static.ts',
+  'src/i18n/server-t/time-zone.ts',
+  'src/locale-router.ts',
+  'src/middleware.ts',
+];
+
+/** The files the closure imports that `gco-i18n sync` writes, never a template. */
+export const FRONTEND_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/locales.ts'];
+
+/**
+ * The frontend `Dockerfile.eta` lines that copy the product's i18n inputs into
+ * the image, which `dev` and `build` hand to `gco-i18n sync` (gco-devkit#221).
+ * A retrofit's Dockerfile needs the same two lines.
+ */
+export const FRONTEND_I18N_DOCKERFILE_COPIES: readonly string[] = [
+  'COPY .gco.spec.json ./',
+  'COPY i18n/ ./i18n/',
+];
+
+/**
  * Re-render a named subset of a component's `.eta` templates in place.
  *
  * Narrower than `rescaffoldComponentEta`: the caller names exactly which
