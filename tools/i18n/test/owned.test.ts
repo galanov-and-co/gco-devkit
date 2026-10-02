@@ -24,7 +24,7 @@ const unrecordedAdvice = (keys: string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English; or mark each "manual": true to keep your own value.`;
 
 const reconcileAdvice = (file: string): string =>
-  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). After a merge, take ${LOCK_FILE} and every catalog but i18n/en.json from one side (git checkout <side> -- ${LOCK_FILE} i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.`;
+  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). After a merge, take ${LOCK_FILE} and every catalog but i18n/en.json from one side's pre-merge commit, HEAD^1 for yours or HEAD^2 for the other branch's (MERGE_HEAD before committing; never your branch's name) (git checkout <side> -- ${LOCK_FILE} i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.`;
 
 function del(root: string, file: string, keys: string[]): void {
   const catalog = readJson<Catalog>(root, file);
@@ -389,7 +389,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     // catalog values differing from its entries, which no restore changes.
     it.each([
       ['ours', 'HEAD^1'],
-      ['theirs', 'a'],
+      ['theirs', 'HEAD^2'],
     ])('neighbouring keys, -X %s: following the printed recovery ends clean with both English changes', async (strategy, side) => {
       const root = copyFixture('web-only');
       runSync(root);
@@ -409,6 +409,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       const catalogs = readdirSync(path.join(root, 'i18n'))
         .filter((name) => name.endsWith('.json') && name !== 'en.json' && name !== 'resolved-sets.json')
         .map((name) => `i18n/${name}`);
+      // The side taken is the one the printed fix names.
+      for (const line of refused.filter((l) => l.startsWith('i18n/fr.json: '))) expect(line).toContain(`${side} for`);
       git(root, 'checkout', side, '--', LOCK_FILE, ...catalogs);
       runSync(root);
       expect((await tr(root)).problems).toEqual([]);

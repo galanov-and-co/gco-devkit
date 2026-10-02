@@ -346,7 +346,8 @@ and each key's `context`, `maxLength`, `placeholders` and `tone`. Say per key wh
 JSON, keys sorted, one record per line, so two branches' changes conflict only where their lines are neighbours. A
 conflict in `files` lines alone resolves by taking either side and running `translate`. Branches that translate
 neighbouring keys conflict on their entry lines too, and either side's lines leave values that differ from their
-entries. Then take `i18n/translate.lock` and every catalog but `i18n/en.json` from one side
+entries. Then take `i18n/translate.lock` and every catalog but `i18n/en.json` from one side's pre-merge commit,
+`HEAD^1` for yours or `HEAD^2` for the other branch's (`MERGE_HEAD` before committing; never your branch's name)
 (`git checkout <side> -- i18n/translate.lock i18n/<tag>.json …`), keep the merged `i18n/en.json`, and run `sync` and
 `translate`:
 

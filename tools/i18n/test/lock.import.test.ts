@@ -93,7 +93,7 @@ describe('lock import (step 9)', () => {
     catalog['home.title'] = 'Bienvenue sur Nightale';
     writeJson(target, 'i18n/fr.json', catalog);
     expect(lines(runPreflight(target))).toEqual([
-      'i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json). After a merge, take i18n/translate.lock and every catalog but i18n/en.json from one side (git checkout <side> -- i18n/translate.lock i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.',
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json). After a merge, take i18n/translate.lock and every catalog but i18n/en.json from one side's pre-merge commit, HEAD^1 for yours or HEAD^2 for the other branch's (MERGE_HEAD before committing; never your branch's name) (git checkout <side> -- i18n/translate.lock i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.`,
     ]);
     write(target, 'i18n/fr.json', original);
     expect(runPreflight(target)).toEqual([]);

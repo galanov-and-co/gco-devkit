@@ -54,8 +54,9 @@ const rewrite = (keys: readonly string[], file: string): string =>
  */
 const reconcile = (file: string): string =>
   `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). After a merge, take ${LOCK_FILE} ` +
-  `and every catalog but i18n/en.json from one side (git checkout <side> -- ${LOCK_FILE} i18n/<tag>.json …), then run ` +
-  'gco-i18n sync and gco-i18n translate.';
+  `and every catalog but i18n/en.json from one side's pre-merge commit, HEAD^1 for yours or HEAD^2 for the other ` +
+  `branch's (MERGE_HEAD before committing; never your branch's name) (git checkout <side> -- ${LOCK_FILE} ` +
+  'i18n/<tag>.json …), then run gco-i18n sync and gco-i18n translate.';
 
 export function ownedProblems(product: Product, lock: Lock): Problem[] {
   const problems: Problem[] = [];
