@@ -35,6 +35,7 @@ import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
+import { syncProduct } from './i18n/product.js';
 
 const requireFromTest = createRequire(import.meta.url);
 
@@ -214,6 +215,7 @@ describe('createProject — mobile component', () => {
       'eslint-config-expo',
       'expo',
       'expo-constants',
+      'expo-file-system',
       'expo-linking',
       'expo-localization',
       'expo-router',
@@ -517,122 +519,191 @@ describe('createProject — mobile component', () => {
     // sibling in this catalog is a tilde or an exact pin for that reason.
     expect(ws.catalogs?.['expo']?.['expo-localization']).toBe('~57.0.1');
     expect(ws.catalog?.['expo-localization']).toBeUndefined();
-    // The JS message runtime is NOT SDK-coupled — default catalog, normal
-    // Renovate cadence, and the 7-day maturity buffer applies to it.
-    expect(ws.catalog?.['i18next']).toBeDefined();
-    expect(ws.catalog?.['react-i18next']).toBeDefined();
-    expect(ws.catalogs?.['mobile']?.['i18next']).toBeUndefined();
   });
 
-  it('gates expo-localization and the JS message runtime alike', async () => {
+  it('runs on the shared message runtime, not i18next', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const deps = pkg['dependencies'] as Record<string, string>;
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    expect(deps['@galanov-and-co/i18n']).toBe('catalog:');
+    // `i18n:sync` runs the product's own tool, so the version that builds the
+    // catalogs is the one the lockfile pins.
+    expect(devDeps['@galanov-and-co/i18n-tool']).toBe('catalog:');
+    // The language choice persists in the app's document directory.
+    expect(deps['expo-file-system']).toBe('catalog:expo');
+    for (const gone of ['i18next', 'react-i18next']) {
+      expect(deps[gone], `${gone} is no longer the mobile runtime`).toBeUndefined();
+      expect(devDeps[gone]).toBeUndefined();
+    }
+  });
+
+  it('builds the catalogs before every script that reads them', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const scripts = pkg['scripts'] as Record<string, string>;
+    // The component sits two levels below the product root, where `i18n/` is.
+    expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../..');
+    // EAS installs on its own builder, where no earlier script ran.
+    expect(scripts['eas-build-post-install']).toBe('pnpm i18n:sync');
+    for (const name of ['dev', 'ios', 'android', 'lint:tsc', 'test:unit', 'test:integration']) {
+      expect(scripts[name], `${name} must sync first`).toMatch(/^pnpm i18n:sync && /);
+    }
+    // Not a lifecycle hook: an install must not rewrite tracked files.
+    expect(scripts['postinstall']).toBeUndefined();
+  });
+
+  it('gates expo-localization and the persistence module alike', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAgeExclude?: string[];
     };
     const exclude = ws.minimumReleaseAgeExclude ?? [];
-    // This assertion used to say the opposite: `expo-localization` rode the
-    // `expo-*` publisher glob out of the maturity gate, and the glob's existence
-    // was the thing under test. There is no glob now. The i18n stack — the
-    // Expo-published half and the plain-JS half — is gated exactly like the rest
-    // of the tree, which is what makes the buffer mean anything.
+    // There is no `expo-*` publisher glob: the Expo-published half of the i18n
+    // stack is gated exactly like the rest of the tree, which is what makes the
+    // buffer mean anything.
     expect(exclude, 'the expo-* publisher glob is gone').not.toContain('expo-*');
-    for (const gated of ['expo-localization', 'i18next', 'react-i18next']) {
+    for (const gated of ['expo-localization', 'expo-file-system']) {
       expect(exclude, `${gated} must be gated`).not.toContain(gated);
     }
   });
 
-  it('declares the manifest’s user-facing locales natively via the expo-localization plugin', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-    await createProject({
-      projectName: 'my-product',
-      org: 'galanov-and-co',
-      domain: 'my-product.dev',
-      targetDir,
-      components: { mobile: ['app'] },
-      databases: {},
-      install: false,
-      git: false,
-    });
-    const appConfig = await readText(path.join(targetDir, 'mobile', 'app', 'app.config.ts'));
-    // `ios/` and `android/` are CNG output and are never committed, so this is
-    // the ONLY declaration point the OS ever sees. A locale in the JS bundle and
-    // absent here is a language the OS will never offer the app in.
-    expect(appConfig).toContain("supportedLocales: ['en', 'de', 'pt-BR']");
-    expect(appConfig).toContain('supportsRTL: true');
-  });
-
-  it('emits one message catalog per user-facing locale, at the COMPONENT ROOT', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-    await createProject({
-      projectName: 'my-product',
-      org: 'galanov-and-co',
-      domain: 'my-product.dev',
-      targetDir,
-      components: { mobile: ['app'] },
-      databases: {},
-      install: false,
-      git: false,
-    });
+  it('declares the languages to the OS from what gco-i18n sync writes', async () => {
+    const targetDir = await scaffoldMobileOnly();
     const appDir = path.join(targetDir, 'mobile', 'app');
+    const appConfig = await readText(path.join(appDir, 'app.config.ts'));
+    // `ios/` and `android/` are CNG output and are never committed, so this is
+    // the ONLY declaration point the OS ever sees. A language in the JS bundle and
+    // absent here is a language the OS will never offer the app in.
+    expect(appConfig).toContain("import expoLocales from './expo-locales.json';");
+    expect(appConfig).toContain('supportedLocales: expoLocales.supportedLocales');
+    expect(appConfig).toContain('locales: expoLocales.locales');
+    // With either flag expo-localization forces the layout to the DEVICE language
+    // on every launch, over the language the user picked in the app.
+    expect(appConfig).not.toMatch(/\b(?:supportsRTL|forcesRTL)\s*:/);
 
-    // `gco-doctor`'s i18n rule resolves `path.join(componentDir, 'messages')`.
-    // Catalogs under `src/` would be reported as an UNWIRED surface — which the
-    // rule suppresses while the declaration is one a project can carry unwired
-    // (`['en']`, or the scaffold's `['en', 'en-XA']`), so the mistake stays green
-    // until a MARKET locale is declared.
-    for (const tag of ['en', 'de', 'pt-BR']) {
-      expect(
-        await fileExists(path.join(appDir, 'messages', `${tag}.json`)),
-        `missing catalog: messages/${tag}.json`,
-      ).toBe(true);
-    }
-    // The fan-out template itself must never ship.
-    expect(await fileExists(path.join(appDir, 'messages', '__locale__.json'))).toBe(false);
-    expect(await fileExists(path.join(appDir, 'src', 'i18n'))).toBe(false);
+    const expoLocales = (await readJson(path.join(appDir, 'expo-locales.json'))) as {
+      supportedLocales: string[];
+      locales: Record<string, unknown>;
+    };
+    const { USER_FACING_LOCALES } = (await import(
+      path.join(appDir, 'src', 'utils', 'i18n', 'locales.ts')
+    )) as { USER_FACING_LOCALES: readonly string[] };
+    expect(USER_FACING_LOCALES).toContain('en');
+    expect(USER_FACING_LOCALES.length).toBeGreaterThan(1);
+    // The OS is offered every user-facing language and no pseudo-locale.
+    expect([...expoLocales.supportedLocales].sort()).toEqual([...USER_FACING_LOCALES].sort());
+    // The template's en.json carries no `native.*` key (a verbatim template
+    // cannot carry the app's name), so there are no OS strings yet.
+    expect(expoLocales.locales).toEqual({});
+  });
 
-    // Non-default catalogs start as a copy of the default — the translator's
-    // starting point (`portfolio/how-to/add-a-locale.md` §3), and the state the
-    // key-set parity gate is defined against.
-    const en = await readJson(path.join(appDir, 'messages', 'en.json'));
-    for (const tag of ['de', 'pt-BR']) {
-      const other = await readJson(path.join(appDir, 'messages', `${tag}.json`));
-      expect(Object.keys(other).sort()).toEqual(Object.keys(en).sort());
-    }
-    expect(Object.keys(en).length).toBeGreaterThan(0);
+  it('gives the OS the strings a product adds as native.* keys', async () => {
+    // The template's en.json carries no `native.*` key: a verbatim template
+    // cannot carry the app's name. A product that adds one must reach the OS
+    // with no edit to `app.config.ts`, so add one here and evaluate the config.
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const enPath = path.join(targetDir, 'i18n', 'en.json');
+    const en = await readJson(enPath);
+    en['native.ios.CFBundleDisplayName'] = {
+      message: 'Acme Rides',
+      context: "The app's name under its icon on the iOS home screen.",
+    };
+    en['native.android.app_name'] = {
+      message: 'Acme Rides',
+      context: "The app's name under its icon on the Android launcher.",
+    };
+    await writeFile(enPath, `${JSON.stringify(en, null, 2)}\n`, 'utf-8');
+    syncProduct(targetDir);
 
-    // The generated runtime imports every catalog it declares.
-    const instance = await readText(
-      path.join(appDir, 'src', 'utils', 'i18n', 'instance.ts'),
+    // Evaluate the rendered config as Expo does, not its text: a config that
+    // kept a literal `locales: {}` passes every substring check.
+    const source = await readText(path.join(appDir, 'app.config.ts'));
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        esModuleInterop: true,
+        resolveJsonModule: true,
+      },
+    });
+    const compiled = path.join(appDir, 'app.config.test-eval.cjs');
+    await writeFile(compiled, outputText, 'utf-8');
+    const config = (createRequire(compiled)(compiled) as { default: Record<string, unknown> }).default;
+
+    const expoLocales = (await readJson(path.join(appDir, 'expo-locales.json'))) as {
+      supportedLocales: string[];
+    };
+    expect(expoLocales.supportedLocales).toContain('en');
+    expect(config['locales']).toEqual(
+      Object.fromEntries(
+        expoLocales.supportedLocales.map((tag) => [tag, `./native-strings/${tag}.json`]),
+      ),
     );
-    for (const tag of ['en', 'de', 'pt-BR']) {
-      expect(instance).toContain(`../../../messages/${tag}.json`);
+    const plugins = config['plugins'] as unknown[];
+    const localization = plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-localization',
+    ) as [string, { supportedLocales: string[] }];
+    expect(localization[1].supportedLocales).toEqual(expoLocales.supportedLocales);
+
+    // Every file the config names exists, and English carries the new strings.
+    for (const file of Object.values(config['locales'] as Record<string, string>)) {
+      expect(await fileExists(path.join(appDir, file)), `${file} is missing`).toBe(true);
+    }
+    expect(await readJson(path.join(appDir, 'native-strings', 'en.json'))).toEqual({
+      android: { app_name: 'Acme Rides' },
+      ios: { CFBundleDisplayName: 'Acme Rides' },
+    });
+  });
+
+  it('holds every file gco-i18n sync owns, and ships none of them itself', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const committed = [
+      'src/utils/i18n/locales.ts',
+      'src/utils/i18n/messages.d.ts',
+      'src/utils/i18n/catalogs.ts',
+      'src/utils/i18n/intl-data.ts',
+      'expo-locales.json',
+    ];
+    for (const file of committed) {
+      expect(await fileExists(path.join(appDir, file)), `sync did not write ${file}`).toBe(true);
+    }
+    // Built, one per language: the English catalog is the one a fresh scaffold
+    // can render.
+    const en = await readJson(path.join(appDir, 'src', 'utils', 'i18n', 'catalogs', 'en.json'));
+    expect(en['app.home.title']).toBeDefined();
+
+    // The template must not ship a file sync writes, or a re-render would
+    // overwrite the product's languages with the template's.
+    const templateDir = path.join(import.meta.dirname, '..', 'templates', 'components', 'mobile');
+    for (const file of committed) {
+      for (const shipped of [file, `${file}.eta`]) {
+        expect(await fileExists(path.join(templateDir, shipped)), `template ships ${shipped}`).toBe(false);
+      }
+    }
+    // The pre-sync per-component catalogs are gone.
+    expect(await fileExists(path.join(appDir, 'messages'))).toBe(false);
+
+    // A formatter's rewrite of a sync output reads as a hand edit to `check`, so
+    // prettier skips them; the built dirs are never committed.
+    const prettierignore = await readText(path.join(appDir, '.prettierignore'));
+    for (const file of committed) expect(prettierignore).toContain(`/${file}`);
+    const gitignore = await readText(path.join(appDir, '.gitignore'));
+    for (const dir of ['/src/utils/i18n/catalogs/', '/native-strings/']) {
+      expect(gitignore).toContain(dir);
     }
   });
 
-  it('never re-renders a message catalog over a translation', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-    await createProject({
-      projectName: 'my-product',
-      org: 'galanov-and-co',
-      domain: 'my-product.dev',
-      targetDir,
-      components: { mobile: ['app'] },
-      databases: {},
-      install: false,
-      git: false,
-    });
-    const dePath = path.join(targetDir, 'mobile', 'app', 'messages', 'de.json');
-    const translated = { 'home.title': 'Willkommen' };
-    await writeFile(dePath, JSON.stringify(translated, null, 2), 'utf-8');
+  it('never re-renders a file gco-i18n sync owns', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const owned = path.join(appDir, 'expo-locales.json');
+    const product = '{"supportedLocales":["en","de"],"locales":{}}\n';
+    await writeFile(owned, product, 'utf-8');
 
-    // `rescaffoldComponentEta` overwrites every `.eta`-derived file wholesale
-    // and has NO fan-out, so an `.eta` catalog template would land in the
-    // project under its own `__locale__` name: a catalog for a locale nobody
-    // declared, which `gco-doctor --rule i18n` reports as drift. Translated
-    // content is not derived config, and no binding change owns it.
+    // `rescaffoldComponentEta` overwrites every `.eta`-derived file wholesale.
+    // A file sync owns is the product's languages, and no binding change owns it.
     const component = { name: 'app', type: 'mobile' as const, path: 'mobile/app' };
     await rescaffoldComponentEta(targetDir, component, {
       projectName: 'my-product',
@@ -649,14 +720,22 @@ describe('createProject — mobile component', () => {
       dependencies: await getDependencySources(),
     });
 
-    expect(await readJson(dePath)).toEqual(translated);
-    expect(
-      await fileExists(path.join(targetDir, 'mobile', 'app', 'messages', '__locale__.json')),
-      'the fan-out template leaked into the project as a literal catalog',
-    ).toBe(false);
-    // Prove the re-render actually ran, or the two assertions above are
-    // satisfied by a no-op.
-    expect(await fileExists(path.join(targetDir, 'mobile', 'app', 'app.config.ts'))).toBe(true);
+    expect(await readText(owned)).toBe(product);
+    // Prove the re-render actually ran, or the assertion above is satisfied by a
+    // no-op: `app.config.ts` is `.eta`-derived, so a re-render rewrites it.
+    await writeFile(path.join(appDir, 'app.config.ts'), '// stale\n', 'utf-8');
+    await rescaffoldComponentEta(targetDir, component, {
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      orgRepo: 'galanov-and-co',
+      domain: 'my-product.dev',
+      components: [],
+      componentName: 'app',
+      componentPath: 'mobile/app',
+      dependencies: await getDependencySources(),
+    });
+    expect(await readText(path.join(appDir, 'app.config.ts'))).toContain('expoLocales');
+    expect(await readText(owned)).toBe(product);
   });
 
   it('leaves no user-facing string literal in the welcome screen', async () => {
@@ -688,9 +767,8 @@ describe('createProject — mobile component', () => {
       }
       // The catalog lookups the screen actually performs, taken from the CALL
       // NODES. Comments are trivia and are never walked, so a body that stopped
-      // rendering cannot contribute a key here. `rt` is the message runtime's
-      // `t` (`runtimeT`), which reads the same catalog.
-      if (ts.isCallExpression(node) && ['t', 'rt'].includes(node.expression.getText(sourceFile))) {
+      // rendering cannot contribute a key here.
+      if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 't') {
         const [firstArg] = node.arguments;
         if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
           catalogKeys.push(firstArg.text);
@@ -714,13 +792,16 @@ describe('createProject — mobile component', () => {
 
     // …and every message it renders is actually looked up. Without these, a
     // screen that dropped a string entirely would satisfy the assertion above.
-    // Asserted against the PARSED `t()` calls, not the raw text: a
-    // `toContain("t('home.title')")` needle over `screen` is satisfied by the
-    // key sitting in a COMMENT, so it survives commenting the whole body out
-    // and returning `null` (mobile/testing.md §5 — never a relation the drifted
-    // value still satisfies). `toContain` over `catalogKeys` is array
-    // membership, i.e. exact equality per element, not a substring match.
-    for (const key of ['home.title', 'home.body', 'home.cta', 'home.apiCaption']) {
+    // Asserted against the PARSED `t()` calls, not the raw text: a needle over
+    // `screen` is satisfied by the key sitting in a COMMENT (mobile/testing.md
+    // §5 — never a relation the drifted value still satisfies).
+    for (const key of [
+      'app.home.title',
+      'app.home.body',
+      'app.home.cta',
+      'app.home.apiCaption',
+      'app.home.language',
+    ]) {
       expect(catalogKeys, `screen does not resolve ${key} through the catalog`).toContain(key);
     }
     // The E2E assertion hangs off identity, not copy.
@@ -733,14 +814,17 @@ describe('createProject — mobile component', () => {
     const eslint = await readText(path.join(base, 'eslint.config.mjs'));
     const screen = await readText(path.join(base, 'src', 'app', 'index.tsx'));
 
-    // The test reads the emitted config, not the raw Eta file: a scaffold must
-    // actually gate the rule at error severity for --max-warnings 0 to matter.
-    expect(eslint).toMatch(/'local\/no-hardcoded-user-string': 'error'/);
+    // The rule now comes from the shared config's mobile i18n set (PD-102),
+    // which the emitted config must pass its own plugin and platform to.
+    expect(eslint).toMatch(/plugin: localPlugin,\s*platform: 'mobile'/);
+    expect(eslint).toContain('...i18nRestrictedSyntax');
 
     // Seed a literal in the real welcome-screen example. This is the form the
     // syntactic rule promises to reject, and the named report proves the gate
     // did not merely load an unknown or inert rule.
-    const literalSeed = screen.replace("{t('home.cta')}", 'Start building');
+    const cta = "{t('app.home.cta')}";
+    expect(screen).toContain(cta);
+    const literalSeed = screen.replace(cta, 'Start building');
     expect(lintUserStrings(literalSeed)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -754,163 +838,59 @@ describe('createProject — mobile component', () => {
     // catalog. Record the designed green bound in the same real example: both
     // an expression child and an expression-valued user-facing attribute pass.
     const expressionSeed = screen
-      .replace("{t('home.cta')}", "{'Start building'}")
+      .replace(cta, "{'Start building'}")
       .replace('<Button>', "<Button accessibilityLabel={'Start building'}>");
     expect(lintUserStrings(expressionSeed)).toEqual([]);
   });
 
-  it('loads React Native Intl polyfills and manifest-derived locale data before app startup', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-    await createProject({
-      projectName: 'my-product',
-      org: 'galanov-and-co',
-      domain: 'my-product.dev',
-      targetDir,
-      components: { mobile: ['app'] },
-      databases: {},
-      // `iw` and `deu` are valid aliases. FormatJS locale-data paths use a
-      // package-specific CLDR distinction: default regions collapse (`pt-BR`
-      // -> `pt`), while every available region/script stays exact. A duplicate
-      // alias must not duplicate an import.
-      i18n: {
-        defaultLocale: 'en',
-        locales: [
-          'en',
-          'en-GB',
-          'iw',
-          'he',
-          'deu',
-          'de',
-          'pt-BR',
-          'pt-PT',
-          'zh-Hant',
-          'zh-Hant-HK',
-          'sr-Latn-BA',
-          'ff-Latn-BF',
-          'sr-Cyrl-BA',
-          'ku-Latn-IQ',
-          'zh-Hans-HK',
-          'zh-TW',
-          'kok-Latn',
-        ],
-      },
-      install: false,
-      git: false,
-    });
-    const layout = await readText(
-      path.join(targetDir, 'mobile', 'app', 'src', 'app', '_layout.tsx'),
-    );
+  it('loads the Intl polyfills first and each language’s data only when it is active', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    const layout = await readText(path.join(appDir, 'src', 'app', '_layout.tsx'));
 
     const polyfill = "import '@galanov-and-co/i18n/polyfill/react-native';";
-    const assertion = 'assertIntlCapabilities(SUPPORTED_LOCALES.map(toLocaleTag));';
-    expect(layout).toContain(polyfill);
+    const firstImport = /^import .*;$/m.exec(layout)?.[0];
+    expect(firstImport, 'the polyfill is the first application import').toBe(polyfill);
     expect(layout).toContain("import '@formatjs/intl-datetimeformat/add-golden-tz.js';");
-    for (const localeDataTag of [
-      'de',
-      'en',
-      'ff',
-      'he',
-      'kok-Latn',
-      'ku',
-      'pt',
-      'pt-PT',
-      'sr',
-      'zh',
-    ]) {
-      expect(layout).toContain(
-        `import '@formatjs/intl-pluralrules/locale-data/${localeDataTag}.js';`,
-      );
-    }
-    for (const localeDataTag of [
-      'de',
-      'en',
-      'en-GB',
-      'ff-Latn-BF',
-      'he',
-      'kok-Latn',
-      'ku-Latn-IQ',
-      'pt',
-      'pt-PT',
-      'sr-Cyrl-BA',
-      'sr-Latn-BA',
-      'zh-Hans-HK',
-      'zh-Hant',
-      'zh-Hant-HK',
-    ]) {
-      for (const formatPackage of [
-        'intl-numberformat',
-        'intl-datetimeformat',
-        'intl-relativetimeformat',
-        'intl-listformat',
-      ]) {
-        expect(layout).toContain(
-          `import '@formatjs/${formatPackage}/locale-data/${localeDataTag}.js';`,
-        );
-      }
-    }
-    expect(layout).not.toContain('/locale-data/iw.js');
-    expect(layout).not.toContain('/locale-data/deu.js');
-    expect(layout).not.toContain('/locale-data/pt-BR.js');
-    expect(layout).not.toContain('@formatjs/intl-pluralrules/locale-data/zh-Hant.js');
-    const emittedLocaleDataModules = [
-      ...layout.matchAll(/import '(@formatjs\/intl-[^']+\/locale-data\/[^']+\.js)';/g),
-    ].map((match) => match[1]!);
-    expect(emittedLocaleDataModules.length).toBeGreaterThan(0);
-    for (const moduleName of emittedLocaleDataModules) {
+    // No language's data rides the startup path (S1: the active language only).
+    expect(layout).not.toMatch(/locale-data/);
+
+    // `loadIntlData` (written by sync) registers it, and the provider calls it
+    // before the capability assert for the language it activates.
+    const intlData = await readText(path.join(appDir, 'src', 'utils', 'i18n', 'intl-data.ts'));
+    expect(intlData).toMatch(/export function loadIntlData/);
+    const modules = [...intlData.matchAll(/require\('(@formatjs\/intl-[^']+\/locale-data\/[^']+\.js)'\)/g)].map(
+      (match) => match[1]!,
+    );
+    expect(modules.length).toBeGreaterThan(0);
+    for (const moduleName of modules) {
       expect(() => requireFromTest.resolve(moduleName)).not.toThrow();
     }
-    expect(layout).toContain(assertion);
-    expect(layout.indexOf(polyfill)).toBeLessThan(layout.indexOf(assertion));
-    expect(layout.indexOf("locale-data/de.js")).toBeLessThan(layout.indexOf(assertion));
+    const provider = await readText(path.join(appDir, 'src', 'utils', 'i18n', 'provider.tsx'));
+    const load = provider.indexOf('loadIntlData(');
+    const assertion = provider.indexOf('assertIntlCapabilities(');
+    expect(load).toBeGreaterThan(-1);
+    expect(load).toBeLessThan(assertion);
   });
 
-  it('rejects a mobile locale with incomplete FormatJS data before writing a scaffold', async () => {
+  it('refuses a spec of the old `locales` shape before writing a scaffold', async () => {
     const targetDir = makeTargetDir();
     await expect(
       createProject({
-        projectName: 'unsupported-mobile-locale',
+        projectName: 'old-shape-mobile',
         org: 'galanov-and-co',
         domain: 'example.test',
         targetDir,
         components: { mobile: ['app'] },
         databases: {},
-        i18n: { defaultLocale: 'co', locales: ['co'] },
+        i18n: { defaultLocale: 'en', locales: ['en', 'de'] },
         install: false,
         git: false,
       }),
-    ).rejects.toThrow(/co.*@formatjs\/intl-pluralrules/);
+    ).rejects.toThrow(/`locales` shape/);
     expect(await fileExists(targetDir)).toBe(false);
   });
-
-  it('rejects an unsupported mobile add without changing the existing project', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-    await createProject({
-      projectName: 'unsupported-mobile-add',
-      org: 'galanov-and-co',
-      domain: 'example.test',
-      targetDir,
-      components: {},
-      databases: {},
-      i18n: { defaultLocale: 'co', locales: ['co'] },
-      install: false,
-      git: false,
-      seedWiki: false,
-    });
-    const manifestPath = path.join(targetDir, '.gco.spec.json');
-    const manifestBefore = await readText(manifestPath);
-
-    await expect(
-      addComponent('mobile', 'app', { projectRoot: targetDir }),
-    ).rejects.toThrow(/co.*@formatjs\/intl-pluralrules/);
-
-    expect(await readText(manifestPath)).toBe(manifestBefore);
-    expect(await fileExists(path.join(targetDir, 'mobile'))).toBe(false);
-  });
 });
-
-// ─── create/add symmetry ─────────────────────────────────────────────────────
 
 describe('addComponent — mobile parity with create', () => {
   it('produces the same on-disk shape via `add` as via `create`', async () => {
