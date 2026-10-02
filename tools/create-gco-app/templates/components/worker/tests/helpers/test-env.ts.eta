@@ -34,7 +34,7 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
     I18N_MODE: 'production',
     ...testEnv,
     ...overrides,
-  } as Env;
+  };
 }
 <% } else { -%>
 /**
