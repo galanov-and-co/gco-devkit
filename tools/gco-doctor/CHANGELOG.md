@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.3.0...gco-doctor-v3.3.1) (2026-10-02)
+
+
+### Bug Fixes
+
+* **i18n-tool:** accept a declared FormatJS package before the first install ([#705](https://github.com/galanov-and-co/gco-devkit/issues/705)) ([c10c116](https://github.com/galanov-and-co/gco-devkit/commit/c10c1167101716f8d1a673a908c0c959ef28ed5f))
+* **i18n-tool:** judge a translate-owned catalog per key; refuse "manual" in pseudo-locales ([#700](https://github.com/galanov-and-co/gco-devkit/issues/700)) ([3a80760](https://github.com/galanov-and-co/gco-devkit/commit/3a80760432305fac57694a2e4adf212b589ea475))
+
 ## [3.3.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.2.0...gco-doctor-v3.3.0) (2026-10-02)
 
 
