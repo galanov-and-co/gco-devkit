@@ -383,9 +383,9 @@ pnpm exec gco-i18n translate
 
 `git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
 It refuses the whole command for a path in neither the side nor the index, so the command names only the recorded
-files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path, such as
-the catalog of a language one branch dropped while the other translated it, so the printed command stages those
-first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
+files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
+not have, such as the catalog of a language one branch dropped while the other translated it, taken from the side
+that dropped it, so the printed command stages those first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
 says to delete it. The lock:
 
 ```json

@@ -39,8 +39,8 @@ export const RESOLVE_ENGLISH = `resolve the conflict in ${EN_FILE} by hand, keep
 /**
  * The recovery as one trailing entry, naming each side by what git calls it before and after the merge commit. It
  * reads on its own, so a consumer that lists entries one by one (gco-doctor, `--json`) needs nothing else. `git restore`
- * refuses an unmerged path, as a modify/delete conflict leaves a catalog, so the recorded paths in `unmerged` are
- * staged first.
+ * refuses an unmerged path the side does not have, as a modify/delete conflict leaves a catalog, so the recorded paths
+ * in `unmerged` are staged first.
  */
 export function mergeRecovery(files: readonly string[], unmerged: readonly string[] = []): Problem {
   const paths = [LOCK_FILE, ...[...new Set(files)].filter((file) => file !== LOCK_FILE).sort()];
