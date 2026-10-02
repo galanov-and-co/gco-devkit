@@ -8,7 +8,7 @@ import { LOCK_FILE } from '../src/product.js';
 import type { Problem } from '../src/problem.js';
 import { fakeClient } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
-import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, write, writeJson } from './helpers.js';
+import { copyFixture, lines, read, readJson, runCheck, runPreflight, runSync, SEE_RECOVERY, TAKE_ONE_SIDE, write, writeJson } from './helpers.js';
 import { CELLS, KEEP } from './translate/prompts.js';
 
 type English = Record<string, { message: string; context?: string }>;
@@ -79,30 +79,37 @@ const DELETE = /^delete (.+) from (\S+), then run gco-i18n translate/;
 
 /**
  * Runs translate, and while it refuses, does what the first followable fix says, as printed: the recovery with `side`,
- * or a delete. Fails on a refusal with neither, or after four rounds. Returns the fixes it followed.
+ * or a delete. Fails on a refusal with neither, or after four rounds. Returns each refusal it acted on, as `lines` prints it.
  */
 async function follow(root: string, side: string): Promise<string[]> {
   const followed: string[] = [];
   for (let round = 0; round < 4; round++) {
     const { problems } = await tr(root);
     if (problems.length === 0) return followed;
-    const recovery = problems.find((p) => RESTORE.test(p.fix));
+    // The recovery is one trailing entry, whatever number of refusals point at it, and only refusals point at it.
+    const pointing = problems.filter((p) => p.fix.endsWith(SEE_RECOVERY) || p.fix === TAKE_ONE_SIDE);
+    const entries = problems.filter((p) => RESTORE.test(p.fix));
+    expect(entries.length).toBe(pointing.length > 0 ? 1 : 0);
+    for (const p of problems.filter((q) => q !== entries[0])) expect(p.fix).not.toMatch(/git restore/);
+    const recovery = entries[0];
     if (recovery !== undefined) {
+      expect(problems.at(-1)).toBe(recovery);
+      expect(recovery.kind).toBe('merge-recovery');
       expect(recovery.fix).toContain(NAMED[side]);
       const paths = (RESTORE.exec(recovery.fix) as RegExpExecArray)[1] as string;
       git(root, 'restore', `--source=${side}`, '--staged', '--worktree', '--', ...paths.split(' '));
       runSync(root);
-      followed.push(recovery.fix);
+      followed.push(...lines(problems));
       continue;
     }
     const deletes = problems.filter((p) => DELETE.test(p.fix));
+    followed.push(...lines(deletes));
     if (deletes.length !== problems.length) throw new Error(`no followable fix: ${lines(problems.filter((p: Problem) => !DELETE.test(p.fix))).join('\n')}`);
     for (const p of deletes) {
       const [, keys, file] = DELETE.exec(p.fix) as RegExpExecArray;
       const catalog = readJson<Record<string, unknown>>(root, file as string);
       for (const key of (keys as string).split(', ')) delete catalog[key];
       writeJson(root, file as string, catalog);
-      followed.push(p.fix);
     }
   }
   throw new Error('still refused after four rounds');
@@ -155,7 +162,7 @@ describe('a merge of two translated branches: following the printed advice ends 
         expect(() => git(root, 'merge', '-q', '--no-edit', 'a')).toThrow();
         expect(git(root, 'diff', '--name-only', '--diff-filter=U').trim()).toBe(LOCK_FILE);
         const followed = await follow(root, side);
-        expect(followed[0]).toMatch(/^take every file the lock records from one side of the merge: run git restore /);
+        expect(followed[0]).toBe(`${LOCK_FILE}: has merge conflict markers. | ${TAKE_ONE_SIDE}`);
         await clean(root, scenario);
         git(root, 'add', '-A');
         git(root, 'commit', '-q', '--no-edit');

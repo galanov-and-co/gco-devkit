@@ -14,7 +14,7 @@ import type { Problem } from '../problem.js';
 import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { generate } from '../sync/index.js';
-import { CONFLICT_MARKER, lockedPaths, mergeRecovery } from './merge.js';
+import { CONFLICT_MARKER, lockedPaths, TAKE_ONE_SIDE, withRecovery } from './merge.js';
 import { ownedProblems } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
 import { versionProblems } from './versions.js';
@@ -76,7 +76,7 @@ function recordedFiles(product: Product): string[] {
   return text === undefined ? [] : lockedPaths(text);
 }
 
-function catalogProblems(product: Product, recorded: readonly string[]): { problems: Problem[]; source?: CompiledSource } {
+function catalogProblems(product: Product): { problems: Problem[]; source?: CompiledSource } {
   const problems: Problem[] = [];
   let source: CompiledSource | undefined;
   const { en } = product;
@@ -114,7 +114,7 @@ function catalogProblems(product: Product, recorded: readonly string[]): { probl
     });
   }
   // A file git left conflict markers in is a merge's: a plain restore fails on the unmerged path (decisions.md PD-12).
-  const merge = { problem: 'has merge conflict markers.', fix: mergeRecovery(recorded, true) };
+  const merge = { problem: 'has merge conflict markers.', fix: TAKE_ONE_SIDE };
   for (const [tag, catalog] of product.catalogs) {
     if (typeof catalog === 'string') {
       const file = catalogFile(tag);
@@ -142,8 +142,7 @@ function catalogProblems(product: Product, recorded: readonly string[]): { probl
 export function preflight(product: Product, command: Command): Preflight {
   const spec = resolveSpec(product, 'development');
   const problems: Problem[] = [...versionProblems(product, spec.sets), ...spec.problems];
-  const recorded = recordedFiles(product);
-  const catalogs = catalogProblems(product, recorded);
+  const catalogs = catalogProblems(product);
   const languages = spec.sets === undefined ? [] : productLanguages(spec.sets);
   if (typeof product.lock === 'object') {
     const { sets } = spec;
@@ -156,7 +155,7 @@ export function preflight(product: Product, command: Command): Preflight {
               .filter((output) => output.kind === 'committed')
               .map((output) => [output.file, output.content]),
           );
-    problems.push(...ownedProblems(product, product.lock, { regenerate, recorded }));
+    problems.push(...ownedProblems(product, product.lock, { regenerate }));
   }
   problems.push(...catalogs.problems);
   // sync writes the missing files (decisions.md PD-14).
@@ -167,7 +166,9 @@ export function preflight(product: Product, command: Command): Preflight {
       }
     }
   }
-  if (problems.length > 0 || spec.sets === undefined || catalogs.source === undefined) return { problems };
+  // Printed once, last, however many refusals point at it: each would otherwise repeat every recorded path.
+  if (problems.length > 0) return { problems: withRecovery(problems, recordedFiles(product)) };
+  if (spec.sets === undefined || catalogs.source === undefined) return { problems };
   return {
     problems,
     ready: {

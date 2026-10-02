@@ -9,13 +9,17 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { readLock, writeLock } from '../src/lock/format.js';
 import { recordCatalog, valueHash } from '../src/lock/hash.js';
-import { LOCK_FILE } from '../src/product.js';
+import { check } from '../src/check/index.js';
+import { formatReport } from '../src/problem.js';
+import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
 import {
   copyFixture,
   lines,
-  mergeAdvice,
+  recoveryLine,
+  SEE_RECOVERY,
+  TAKE_ONE_SIDE,
   read,
   readJson,
   runCheck,
@@ -36,8 +40,8 @@ const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
 const unrecordedAdvice = (keys: string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English; or mark each "manual": true to keep your own value.`;
 
-const reconcileAdvice = (root: string, file: string): string =>
-  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). ${mergeAdvice(root)}`;
+const reconcileAdvice = (file: string): string =>
+  `mark each edited value "manual": true, or restore the file (git checkout -- ${file}). ${SEE_RECOVERY}`;
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], {
@@ -67,7 +71,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const original = read(root, file);
     write(root, file, original.replace("'ru', ", "'ru', 'de', "));
     expect(lines(runPreflight(root, 'sync'))).toEqual([
-      `${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`,
+      `${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`,
+      recoveryLine(root),
     ]);
     expect(() => runSync(root)).toThrow(/edited by hand/);
     expect(read(root, file)).not.toBe(original);
@@ -92,11 +97,11 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       expect(readLock(lockFile).files[file]).toBe(recorded);
       // The control: the same file edited is refused under either hash.
       write(root, file, `${read(root, file)}\n`);
-      expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`]);
+      expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`, recoveryLine(root)]);
       const again = readLock(lockFile);
       again.files[file] = lock.files['i18n/fr.json'] as string;
       writeLock(lockFile, again);
-      expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`]);
+      expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`, recoveryLine(root)]);
     },
   );
 
@@ -112,21 +117,21 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(added).not.toBe(before);
     // The types of an English this product no longer has: neither the recorded hash nor sync's output.
     write(root, file, before);
-    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`]);
+    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`, recoveryLine(root)]);
   });
 
   it("refuses a sync output holding another output's content: sync's output is decided per file", () => {
     const root = translatedFixture('web-only');
     const file = 'frontend/src/i18n/astro-i18n.ts';
     write(root, file, read(root, 'frontend/src/i18n/locales.ts'));
-    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`]);
+    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`, recoveryLine(root)]);
   });
 
   it('refuses a sync output holding conflict markers with the recovery alone', () => {
     const root = translatedFixture('web-only');
     const file = 'frontend/src/i18n/messages.d.ts';
     write(root, file, `<<<<<<< HEAD\n${read(root, file)}=======\nexport {};\n>>>>>>> a\n`);
-    expect(lines(runPreflight(root))).toEqual([`${file}: has merge conflict markers; sync owns this file. | ${mergeAdvice(root, true)}`]);
+    expect(lines(runPreflight(root))).toEqual([`${file}: has merge conflict markers; sync owns this file. | ${TAKE_ONE_SIDE}`, recoveryLine(root)]);
   });
 
   it('refuses a lock or catalog holding conflict markers with the recovery, naming every path both sides record', () => {
@@ -137,10 +142,40 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     write(root, LOCK_FILE, text.replace(`${line}\n`, `<<<<<<< HEAD\n${line}\n=======\n    "frontend/src/i18n/extra.ts": "x",\n>>>>>>> a\n`));
     const fr = read(root, 'i18n/fr.json');
     write(root, 'i18n/fr.json', `<<<<<<< HEAD\n${fr}=======\n{}\n>>>>>>> a\n`);
-    const advice = mergeAdvice(root, true, [...recorded, 'frontend/src/i18n/extra.ts']);
     expect(lines(runPreflight(root))).toEqual([
-      `i18n/fr.json: has merge conflict markers. | ${advice}`,
-      `${LOCK_FILE}: has merge conflict markers. | ${advice}`,
+      `i18n/fr.json: has merge conflict markers. | ${TAKE_ONE_SIDE}`,
+      `${LOCK_FILE}: has merge conflict markers. | ${TAKE_ONE_SIDE}`,
+      recoveryLine(root, [...recorded, 'frontend/src/i18n/extra.ts']),
+    ]);
+  });
+
+  it('prints the merge recovery once, last, after every refusal that points at it, in the report and in check', () => {
+    const root = translatedFixture('web-only');
+    const fr = readJson<Catalog>(root, 'i18n/fr.json');
+    fr['home.title'] = 'Bonjour à la main';
+    writeJson(root, 'i18n/fr.json', fr);
+    const ru = readJson<Catalog>(root, 'i18n/ru.json');
+    ru['home.title'] = 'Привет вручную';
+    writeJson(root, 'i18n/ru.json', ru);
+    const types = 'frontend/src/i18n/messages.d.ts';
+    write(root, types, `${read(root, types)}// edited\n`);
+    rmSync(path.join(root, 'i18n/brief.md'));
+    const expected = [
+      `${types}: edited by hand; sync owns this file. | ${syncEditAdvice(types)}`,
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/fr.json')}`,
+      `i18n/ru.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/ru.json')}`,
+      'i18n/brief.md: missing. | write the product brief.',
+      recoveryLine(root),
+    ];
+    expect(lines(runPreflight(root))).toEqual(expected);
+    expect(formatReport(runPreflight(root), 'nothing was changed').split('\n')[0]).toBe('i18n: 4 problems, nothing was changed');
+    // check reports the budget after the preflight's rows; the recovery still closes the report.
+    const spec = readJson<{ i18n: Record<string, unknown> }>(root, SPEC_FILE);
+    writeJson(root, SPEC_FILE, { ...spec, i18n: { ...spec.i18n, budget: { bytes: 1 } } });
+    expect(lines(check(readProduct(root)))).toEqual([
+      ...expected.slice(0, -1),
+      expect.stringMatching(/^\.gco\.spec\.json i18n\.budget: raises the budget without a reason\. \| correct i18n\.budget /),
+      recoveryLine(root),
     ]);
   });
 
@@ -151,7 +186,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     write(root, file, original.replace('"ru"', '"de"'));
     expect(read(root, file)).not.toBe(original);
     expect(lines(runPreflight(root, 'sync'))).toEqual([
-      `${file}: edited by hand; sync owns this file. | ${syncEditAdvice(root, file)}`,
+      `${file}: edited by hand; sync owns this file. | ${syncEditAdvice(file)}`,
+      recoveryLine(root),
     ]);
     write(root, file, original);
     expect(runPreflight(root)).toEqual([]);
@@ -163,7 +199,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['home.title'] = 'Bienvenue sur Nightale';
     writeJson(root, 'i18n/fr.json', catalog);
     expect(lines(runPreflight(root))).toEqual([
-      `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice(root, 'i18n/fr.json')}`,
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | ${reconcileAdvice('i18n/fr.json')}`,
+      recoveryLine(root),
     ]);
   });
 
@@ -235,7 +272,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const file = 'i18n/fr.json';
     del(root, file, ['home.title']);
     expect(lines(runPreflight(root))).toEqual([
-      `${file}: deletes home.title, which English still has; translate owns this file. | restore the file (git checkout -- ${file}). ${mergeAdvice(root)}`,
+      `${file}: deletes home.title, which English still has; translate owns this file. | restore the file (git checkout -- ${file}). ${SEE_RECOVERY}`,
+      recoveryLine(root),
     ]);
     git(root, 'checkout', '--', file);
     expect(runPreflight(root)).toEqual([]);
@@ -271,7 +309,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     catalog['home.title'] = 'Bienvenue';
     writeJson(root, file, catalog);
     expect(lines(runPreflight(root))).toEqual([
-      `${file}: edited by hand (home.title); translate owns this file. | ${reconcileAdvice(root, file)}`,
+      `${file}: edited by hand (home.title); translate owns this file. | ${reconcileAdvice(file)}`,
+      recoveryLine(root),
     ]);
   });
 

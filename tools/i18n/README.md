@@ -365,9 +365,10 @@ JSON, keys sorted, one record per line, so two branches' changes conflict only w
 conflict in `files` lines alone resolves by taking either side: a `sync` output equal to what `sync` writes now passes
 under either side's hash. Branches that translate neighbouring keys conflict on their entry lines too, and either
 side's lines leave values that differ from their entries. Then take the lock and every file it records from one side,
-keep the merged `i18n/en.json`, and run `sync` and `translate`. The preflight prints the command with your lock's
-paths; `<side>` is `HEAD^1` for yours or `HEAD^2` for theirs once the merge is committed, `HEAD` or `MERGE_HEAD`
-before:
+keep the merged `i18n/en.json`, and run `sync` and `translate`. Each refusal a merge may have caused ends "see the
+merge recovery below", and the report's last entry, once, is the command with your lock's paths; `<side>` is
+`HEAD^1` for yours or `HEAD^2` for theirs once the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that
+entry carries `"kind": "merge-recovery"`, and the report's count leaves it out:
 
 ```sh
 git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records>

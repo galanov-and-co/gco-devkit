@@ -78,10 +78,11 @@ describe('i18n rule — the maxTier shape', () => {
     expect(await run(newShapeProduct(true))).toEqual([]);
   });
 
-  it("reports the tool's preflight problems, each with its file and fix", async () => {
+  it("reports the tool's preflight problems, each with its file and fix, and the merge recovery once", async () => {
     const root = newShapeProduct(true);
     fs.writeFileSync(path.join(root, 'i18n/brief.md'), '');
     fs.appendFileSync(path.join(root, 'frontend/src/i18n/locales.ts'), '// edited\n');
+    fs.appendFileSync(path.join(root, 'frontend/src/i18n/messages.d.ts'), '// edited\n');
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'i18n/translate.lock'), 'utf-8')) as { files: Record<string, string> };
     const recorded = ['i18n/translate.lock', ...Object.keys(lock.files).sort()].join(' ');
     expect(await run(root)).toEqual([
@@ -91,10 +92,27 @@ describe('i18n rule — the maxTier shape', () => {
         message: 'edited by hand; sync owns this file.',
         action:
           'restore it (git checkout -- frontend/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync. ' +
-          `If this follows a merge, run git restore --source=<side> --staged --worktree -- ${recorded}, then gco-i18n sync and ` +
-          'gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
+          'If this follows a merge, see the merge recovery below.',
+      },
+      {
+        resource: 'project',
+        file: 'frontend/src/i18n/messages.d.ts',
+        message: 'edited by hand; sync owns this file.',
+        action:
+          'restore it (git checkout -- frontend/src/i18n/messages.d.ts), make the change in .gco.spec.json, then run sync. ' +
+          'If this follows a merge, see the merge recovery below.',
       },
       { resource: 'project', file: 'i18n/brief.md', message: 'empty.', action: 'write the product brief.' },
+      // The tool's merge recovery: one entry, last, readable on its own.
+      {
+        resource: 'project',
+        file: 'i18n/translate.lock',
+        message:
+          'merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, keeping the merged i18n/en.json.',
+        action:
+          `run git restore --source=<side> --staged --worktree -- ${recorded}, then gco-i18n sync and gco-i18n translate, ` +
+          'where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
+      },
     ]);
   });
 

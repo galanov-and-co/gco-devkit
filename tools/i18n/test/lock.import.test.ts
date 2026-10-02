@@ -7,7 +7,7 @@ import { canonical, readLock, writeLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { importLock } from '../src/lock/import.js';
-import { copyFixture, lines, mergeAdvice, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, lines, recoveryLine, SEE_RECOVERY, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 import { fill } from './fill.js';
 
 const LOCK = 'i18n/translate.lock';
@@ -94,7 +94,8 @@ describe('lock import (step 9)', () => {
     catalog['home.title'] = 'Bienvenue sur Nightale';
     writeJson(target, 'i18n/fr.json', catalog);
     expect(lines(runPreflight(target))).toEqual([
-      `i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json). ${mergeAdvice(target)}`,
+      `i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json). ${SEE_RECOVERY}`,
+      recoveryLine(target),
     ]);
     write(target, 'i18n/fr.json', original);
     expect(runPreflight(target)).toEqual([]);

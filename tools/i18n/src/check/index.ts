@@ -180,7 +180,8 @@ export function check(product: Product, options: CheckOptions = {}): Problem[] {
   if (runs('scope-shrink') && options.base !== undefined) {
     found.push(...scopeShrink(product.root, { base: options.base, messageFile: options.messageFile }));
   }
-  return found;
+  // The preflight's merge recovery stays the report's last entry.
+  return [...found.filter((p) => p.kind === undefined), ...found.filter((p) => p.kind !== undefined)];
 }
 
 /**

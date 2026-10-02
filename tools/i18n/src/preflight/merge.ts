@@ -1,8 +1,10 @@
 /**
  * The merge recovery (decisions.md PD-12): when two branches' lock lines conflict, take the lock and every file it
  * records from one side, keep the merged `i18n/en.json`, then sync and translate. The paths come from the user's own
- * lock, so the command copies as printed; `git restore` removes a path the side lacks, where `git checkout` refuses.
+ * lock, so the command copies as printed. It is printed once per report: at 216 languages it names some 230 paths.
+ * `git restore` removes a path the side lacks, where `git checkout` refuses.
  */
+import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE } from '../product.js';
 
 /** A line git writes into a conflicted file. */
@@ -23,14 +25,31 @@ export function lockedPaths(text: string): string[] {
   return [...paths];
 }
 
+/** How a refusal that a merge may have caused points at the recovery, which the report prints once, last. */
+export const SEE_RECOVERY = 'If this follows a merge, see the merge recovery below.';
+/** The same for a file holding conflict markers, which a merge certainly left. */
+export const TAKE_ONE_SIDE = 'take one side of the merge: see the merge recovery below.';
+
 /**
- * The recovery as one sentence, naming each side by what git calls it before and after the merge commit. `conflicted`:
- * the file holds conflict markers, so the merge is certain and a plain restore fails on the unmerged path.
+ * The recovery as one trailing entry, naming each side by what git calls it before and after the merge commit. It
+ * reads on its own, so a consumer that lists entries one by one (gco-doctor, `--json`) needs nothing else.
  */
-export function mergeRecovery(files: readonly string[], conflicted = false): string {
+export function mergeRecovery(files: readonly string[]): Problem {
   const paths = [LOCK_FILE, ...[...new Set(files)].filter((file) => file !== EN_FILE && file !== LOCK_FILE).sort()];
-  const run =
-    `run git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and gco-i18n ` +
-    'translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.';
-  return conflicted ? `take every file the lock records from one side of the merge: ${run}` : `If this follows a merge, ${run}`;
+  return {
+    file: LOCK_FILE,
+    kind: 'merge-recovery',
+    problem:
+      'merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ' +
+      'keeping the merged i18n/en.json.',
+    fix:
+      `run git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and gco-i18n translate, ` +
+      'where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
+  };
+}
+
+/** `problems` with the recovery appended once when any of them points at it. */
+export function withRecovery(problems: readonly Problem[], files: readonly string[]): Problem[] {
+  const pointed = problems.some((p) => p.fix.includes(SEE_RECOVERY) || p.fix.includes(TAKE_ONE_SIDE));
+  return pointed ? [...problems, mergeRecovery(files)] : [...problems];
 }

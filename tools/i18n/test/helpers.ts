@@ -80,21 +80,26 @@ export const readJson = <T = Record<string, unknown>>(root: string, file: string
 export const writeJson = (root: string, file: string, value: unknown): void =>
   write(root, file, `${JSON.stringify(value, null, 2)}\n`);
 
+/** How a refusal a merge may have caused ends, and how a file holding conflict markers is fixed. */
+export const SEE_RECOVERY = 'If this follows a merge, see the merge recovery below.';
+export const TAKE_ONE_SIDE = 'take one side of the merge: see the merge recovery below.';
+
 /**
- * The merge recovery as the preflight prints it, with every path `root`'s lock records (`paths` when the lock cannot
+ * The merge recovery entry as `lines` prints it, with every path `root`'s lock records (`paths` when the lock cannot
  * be read). Spelled out here, not imported, so a change to the printed text fails a test.
  */
-export function mergeAdvice(root: string, conflicted = false, paths?: readonly string[]): string {
+export function recoveryLine(root: string, paths?: readonly string[]): string {
   const recorded = paths ?? Object.keys(readLock(path.join(root, LOCK_FILE)).files);
-  const run =
-    `run git restore --source=<side> --staged --worktree -- ${[LOCK_FILE, ...[...recorded].sort()].join(' ')}, then gco-i18n sync and ` +
-    'gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.';
-  return conflicted ? `take every file the lock records from one side of the merge: ${run}` : `If this follows a merge, ${run}`;
+  return (
+    `${LOCK_FILE}: merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ` +
+    `keeping the merged i18n/en.json. | run git restore --source=<side> --staged --worktree -- ${[LOCK_FILE, ...[...recorded].sort()].join(' ')}, ` +
+    'then gco-i18n sync and gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.'
+  );
 }
 
 /** The refusal of a hand-edited sync output. */
-export const syncEditAdvice = (root: string, file: string): string =>
-  `restore it (git checkout -- ${file}), make the change in .gco.spec.json, then run sync. ${mergeAdvice(root)}`;
+export const syncEditAdvice = (file: string): string =>
+  `restore it (git checkout -- ${file}), make the change in .gco.spec.json, then run sync. ${SEE_RECOVERY}`;
 
 /** A compact view of problems for assertions: `file [key] problem | fix`. */
 export const lines = (problems: readonly Problem[]): string[] =>

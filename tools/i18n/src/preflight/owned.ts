@@ -17,7 +17,7 @@ import type { Problem } from '../problem.js';
 import { SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { isPseudo } from '../sync/output.js';
-import { CONFLICT_MARKER, mergeRecovery } from './merge.js';
+import { CONFLICT_MARKER, SEE_RECOVERY, TAKE_ONE_SIDE } from './merge.js';
 
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
@@ -61,15 +61,13 @@ const rewrite = (keys: readonly string[], file: string): string =>
 export interface OwnedContext {
   /** What sync would write now for each committed output, or undefined when the spec or English cannot say. */
   readonly regenerate: () => ReadonlyMap<string, string> | undefined;
-  /** Every file the lock records: the paths the merge recovery takes from one side. */
-  readonly recorded: readonly string[];
 }
 
 export function ownedProblems(product: Product, lock: Lock, context: OwnedContext): Problem[] {
   const problems: Problem[] = [];
   // Two branches that translated neighbouring keys conflict on the lock's entry lines, and taking either side's lines
   // leaves values that differ from their entries, which no restore changes (decisions.md PD-12).
-  const merge = mergeRecovery(context.recorded);
+  const merge = SEE_RECOVERY;
   const english = new Set(typeof product.en === 'object' ? Object.keys(product.en) : []);
   let regenerated: ReadonlyMap<string, string> | undefined | null = null;
   for (const file of Object.keys(lock.files).sort()) {
@@ -109,7 +107,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       if (regenerated?.get(file) === content) continue;
       problems.push(
         CONFLICT_MARKER.test(content)
-          ? { file, problem: 'has merge conflict markers; sync owns this file.', fix: mergeRecovery(context.recorded, true) }
+          ? { file, problem: 'has merge conflict markers; sync owns this file.', fix: TAKE_ONE_SIDE }
           : {
               file,
               problem: 'edited by hand; sync owns this file.',
