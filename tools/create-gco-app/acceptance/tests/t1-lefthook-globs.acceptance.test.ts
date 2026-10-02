@@ -55,6 +55,19 @@
  * proof, which used to live here and now runs in the default `pnpm test`
  * because it reads no scaffold.
  *
+ * SVELTE HOOK — the one exemption from "matches ≥1 file". Each frontend still
+ * gets a `<frontend>-lint-svelte` pre-commit command, `glob:
+ * <frontend>/src/*.svelte`, but the frontend template ships no `.svelte` file:
+ * its demo island was removed with the sync-based i18n template, and the hook
+ * is kept, anticipatory, for the first island a product adds. So that command
+ * alone may match zero files, and only while the scaffold tree holds ZERO
+ * `.svelte` files: the first `.svelte` file anywhere makes the ordinary rule
+ * apply again, and a zero-match on any other command is still red. What pays
+ * for the gap: the glob has the `<frontend>/src/*` form of its sibling
+ * commands' globs, which do match here, and `t3-frontend-checks` installs the
+ * probe island (`acceptance/fixtures/probe-island`) into a copy and runs the
+ * hook's own `pnpm lint:svelte` over it.
+ *
  * §6.4 no-op guards — the glob tests assert they FOUND glob-bearing hooks, and
  * the equality test asserts, BEFORE comparing, that the document it is about to
  * compare actually carries every dimension listed above. Two empty maps are
@@ -201,6 +214,9 @@ function splitCommandKey(key: string): [string, string] {
   return [key.slice(0, slash), key.slice(slash + 1)];
 }
 
+/** The per-frontend Svelte lint hook the exemption in the header covers, and nothing else. */
+const SVELTE_HOOK_COMMAND = /^[a-z0-9-]+-lint-svelte$/;
+
 /**
  * Assert every glob-bearing hook in a scaffold's `lefthook.yml` matches ≥1
  * scaffold file. Shared by the `create` and `add` cases below.
@@ -224,10 +240,20 @@ async function assertLefthookGlobsMatch(
     0,
   );
 
+  // The one written exemption (header, SVELTE HOOK): `<frontend>-lint-svelte`
+  // may match zero files, and only while the tree holds zero `.svelte` files.
+  const svelteFiles = files.filter((f) => f.endsWith('.svelte'));
   const zeroMatch: string[] = [];
   for (const gh of globHooks) {
     const n = countGobwasMatches(gh.glob, files);
     if (n === 0) {
+      if (
+        SVELTE_HOOK_COMMAND.test(gh.command) &&
+        gh.glob.endsWith('*.svelte') &&
+        svelteFiles.length === 0
+      ) {
+        continue;
+      }
       zeroMatch.push(`${gh.hook}/${gh.command} glob="${gh.glob}"`);
     }
   }
