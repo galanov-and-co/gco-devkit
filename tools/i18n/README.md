@@ -106,7 +106,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    ships, in every package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and
    each component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro
    resolve it, so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root
-   is read there only: above it lies only an install no component loads.
+   is read there only; one above it is read only through a component that loads it.
 2. The spec.
 3. Hand-edited owned files.
 4. The catalogs:

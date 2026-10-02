@@ -144,8 +144,8 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
   // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
   const inside = product.components.filter((component) => pathOutside(component.path) === undefined);
   // i18n is what each component loads, from its directory up as Node resolves it, plus one installed at the product
-  // root itself. The root's walk stops there: above it lies only an install no component loads, in a file outside
-  // the product. Components that resolve the same install share one refusal.
+  // root itself. An i18n at the product root is read there only; one above it is read only through a component that
+  // loads it. Components that resolve the same install share one refusal.
   const runtimes = new Map<string, string>();
   const atRoot = versionAt(path.join(product.root, 'node_modules', RUNTIME.name, 'package.json'));
   if (atRoot !== undefined) runtimes.set('.', atRoot);

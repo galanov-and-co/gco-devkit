@@ -1,8 +1,8 @@
 # @galanov-and-co/i18n
 
 The message runtime and its compiler, locale-aware `Intl` wrappers, a BCP 47 tag type, an `Intl`
-capability probe for React Native, and the language registry with its matcher — shared by every GCO runtime: the browser,
-a Cloudflare Worker, a build step, and React Native on Hermes.
+capability probe for React Native, and the language registry with its matcher — shared by every GCO
+runtime: the browser, a Cloudflare Worker, a build step, and React Native on Hermes.
 
 ## Entry points
 
