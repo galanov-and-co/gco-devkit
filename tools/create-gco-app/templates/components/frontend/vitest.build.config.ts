@@ -1,10 +1,24 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
-// The built-output tests: they read `dist/`, so `pnpm build` runs first (`quality:local` orders it).
+import { FRONTEND_MODE_FILE, parseFrontendMode } from './scripts/frontend-mode.ts';
+
+// The built-output tests: they read the pages `pnpm build` writes (`quality:local` orders it first). In SSR mode
+// (`output: 'server'`) the pages carry no `prerender` export and the build writes no HTML, so there is nothing
+// for them to read: the run says so and collects none. SSR pages are proven served, in workerd, by T3.
+const ssr = parseFrontendMode(readFileSync(FRONTEND_MODE_FILE, 'utf8')) === 'ssr';
+if (ssr) {
+  console.log(
+    "test:build: SKIPPED: this frontend is in SSR mode (`output: 'server'`), where `astro build` writes no pages " +
+      'to test',
+  );
+}
+
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['tests/build/**/*.build.test.ts'],
+    include: ssr ? [] : ['tests/build/**/*.build.test.ts'],
+    passWithNoTests: ssr,
   },
 });

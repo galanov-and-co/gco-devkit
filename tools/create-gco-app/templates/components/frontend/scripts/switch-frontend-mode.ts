@@ -18,11 +18,13 @@
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
  *  2. Remove old dependencies
- *  3. Swap frontend-mode.ts re-export
+ *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the wrangler.toml rendered in the preflight
- *  6. Drop the previous build's mode artifacts, then create/remove public/.assetsignore
+ *  6. Drop the previous build's mode artifacts
  *  7. Update package.json preview/deploy scripts
+ *
+ * `public/.assetsignore` is not the switch's: `gco-i18n sync` writes and commits it, in both modes.
  */
 
 import { execa } from 'execa';
@@ -92,6 +94,15 @@ export function buildFrontendModeContent(mode: Mode): string {
     return `export { modeConfig } from './modes/static.ts';\n`;
   }
   return `export { modeConfig } from './modes/ssr-workers.ts';\n`;
+}
+
+/**
+ * Returns the one-line re-export of `src/i18n/server-t.ts` for the given mode: the catalogs read from
+ * `public/_i18n/` at build (static), or through the `ASSETS` binding per request in workerd (SSR).
+ */
+export function buildServerTContent(mode: Mode): string {
+  const variant = mode === 'static' ? 'static' : 'ssr-workers';
+  return `export { SERVED_LOCALES, serverT } from './server-t/${variant}.ts';\n`;
 }
 
 /**
@@ -381,11 +392,19 @@ async function switchDependencies(mode: Mode): Promise<void> {
   }
 }
 
-/** Step 3: Write frontend-mode.ts with the correct re-export. */
+/** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */
 async function switchFrontendMode(mode: Mode): Promise<void> {
-  console.log('[3/7] Updating src/config/frontend-mode.ts');
-  const content = buildFrontendModeContent(mode);
-  await fs.writeFile(path.join(FRONTEND_ROOT, 'src/config/frontend-mode.ts'), content, 'utf8');
+  console.log('[3/7] Updating src/config/frontend-mode.ts and src/i18n/server-t.ts');
+  await fs.writeFile(
+    path.join(FRONTEND_ROOT, 'src/config/frontend-mode.ts'),
+    buildFrontendModeContent(mode),
+    'utf8',
+  );
+  await fs.writeFile(
+    path.join(FRONTEND_ROOT, 'src/i18n/server-t.ts'),
+    buildServerTContent(mode),
+    'utf8',
+  );
 }
 
 /** Step 4: Generate OG route wrapper in pages/og/ with generated-file header. */
@@ -481,30 +500,17 @@ async function switchWranglerToml(wranglerToml: string): Promise<void> {
 }
 
 /**
- * Step 6: Drop the outgoing mode's build artifacts, then create or remove
- * public/.assetsignore.
- *
- * The removal runs first and in both directions: a switch invalidates the
- * previous build, and a stale `.wrangler/deploy/config.json` left by an SSR
- * build stops `wrangler dev` starting in static mode even though the static
- * build succeeded. See `./mode-artifacts.ts`.
+ * Step 6: Drop the outgoing mode's build artifacts, in both directions: a switch invalidates the previous build,
+ * and a stale `.wrangler/deploy/config.json` left by an SSR build stops `wrangler dev` starting in static mode
+ * even though the static build succeeded. See `./mode-artifacts.ts`.
  */
-async function switchAssetsIgnore(mode: Mode): Promise<void> {
+async function dropModeArtifacts(): Promise<void> {
   const removed = await removeStaleModeArtifacts(FRONTEND_ROOT);
-  if (removed.length > 0) {
-    console.log(`[6/7] Removing stale build artifacts: ${removed.join(', ')}`);
-  }
-
-  const assetsIgnorePath = path.join(FRONTEND_ROOT, 'public/.assetsignore');
-  if (mode === 'ssr') {
-    console.log('[6/7] Creating public/.assetsignore');
-    // Exclude OG route files from static asset serving — handled by the Worker
-    const content = `# Managed by \`pnpm mode:ssr\` — do not edit manually.\n# OG images are served by the SSR Worker, not as static assets.\n/_image\n`;
-    await fs.writeFile(assetsIgnorePath, content, 'utf8');
-  } else {
-    console.log('[6/7] Removing public/.assetsignore (static mode)');
-    await removeFileSilent(assetsIgnorePath);
-  }
+  console.log(
+    removed.length > 0
+      ? `[6/7] Removing stale build artifacts: ${removed.join(', ')}`
+      : '[6/7] Removing stale build artifacts: none present',
+  );
 }
 
 /** Step 7: Update package.json scripts. */
@@ -532,7 +538,7 @@ async function main(): Promise<void> {
   await switchFrontendMode(mode);
   await switchOgEndpoint(mode);
   await switchWranglerToml(wranglerToml.text);
-  await switchAssetsIgnore(mode);
+  await dropModeArtifacts();
   await switchPackageJsonScripts(mode);
 
   console.log(`Done. Frontend is now in ${mode.toUpperCase()} mode.`);
