@@ -69,6 +69,22 @@ export const readJson = <T = Record<string, unknown>>(root: string, file: string
 export const writeJson = (root: string, file: string, value: unknown): void =>
   write(root, file, `${JSON.stringify(value, null, 2)}\n`);
 
+/**
+ * The merge recovery as the preflight prints it, with every path `root`'s lock records (`paths` when the lock cannot
+ * be read). Spelled out here, not imported, so a change to the printed text fails a test.
+ */
+export function mergeAdvice(root: string, conflicted = false, paths?: readonly string[]): string {
+  const recorded = paths ?? Object.keys(readLock(path.join(root, LOCK_FILE)).files);
+  const run =
+    `run git restore --source=<side> --staged --worktree -- ${[LOCK_FILE, ...[...recorded].sort()].join(' ')}, then gco-i18n sync and ` +
+    'gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.';
+  return conflicted ? `take every file the lock records from one side of the merge: ${run}` : `If this follows a merge, ${run}`;
+}
+
+/** The refusal of a hand-edited sync output. */
+export const syncEditAdvice = (root: string, file: string): string =>
+  `restore it (git checkout -- ${file}), make the change in .gco.spec.json, then run sync. ${mergeAdvice(root)}`;
+
 /** A compact view of problems for assertions: `file [key] problem | fix`. */
 export const lines = (problems: readonly Problem[]): string[] =>
   problems.map((p) => `${p.file}${p.key === undefined ? '' : ` ${p.key}`}: ${p.problem} | ${p.fix}`);

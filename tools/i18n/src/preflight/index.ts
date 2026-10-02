@@ -2,6 +2,9 @@
  * The preflight every command runs first (design §4.4): read-only, and it reports every problem it finds at once,
  * each with its file, key or language, the problem and the fix. A command acts only when it finds none.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { compileSource } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog } from '@galanov-and-co/i18n/build';
 import type { ResolvedSets } from '@galanov-and-co/i18n/registry';
@@ -10,6 +13,8 @@ import type { Lock } from '../lock/format.js';
 import type { Problem } from '../problem.js';
 import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
+import { generate } from '../sync/index.js';
+import { CONFLICT_MARKER, lockedPaths, mergeRecovery } from './merge.js';
 import { ownedProblems } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
 import { versionProblems } from './versions.js';
@@ -56,7 +61,22 @@ function fieldProblems(entry: Readonly<Record<string, unknown>>): string[] {
   });
 }
 
-function catalogProblems(product: Product): { problems: Problem[]; source?: CompiledSource } {
+/** A product file's text when git left conflict markers in it, else undefined. */
+function conflicted(product: Product, file: string): string | undefined {
+  const at = path.join(product.root, file);
+  if (!existsSync(at)) return undefined;
+  const text = readFileSync(at, 'utf8');
+  return CONFLICT_MARKER.test(text) ? text : undefined;
+}
+
+/** Every file the lock records, read from its lines when conflict markers leave it unparsable. */
+function recordedFiles(product: Product): string[] {
+  if (typeof product.lock === 'object') return Object.keys(product.lock.files);
+  const text = conflicted(product, LOCK_FILE);
+  return text === undefined ? [] : lockedPaths(text);
+}
+
+function catalogProblems(product: Product, recorded: readonly string[]): { problems: Problem[]; source?: CompiledSource } {
   const problems: Problem[] = [];
   let source: CompiledSource | undefined;
   const { en } = product;
@@ -93,18 +113,27 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
       fix: 'write the product brief.',
     });
   }
+  // A file git left conflict markers in is a merge's: a plain restore fails on the unmerged path (decisions.md PD-12).
+  const merge = { problem: 'has merge conflict markers.', fix: mergeRecovery(recorded, true) };
   for (const [tag, catalog] of product.catalogs) {
     if (typeof catalog === 'string') {
+      const file = catalogFile(tag);
       problems.push({
-        file: catalogFile(tag),
+        file,
         language: tag,
-        problem: catalog,
-        fix: `correct the JSON, or restore the file (git checkout -- ${catalogFile(tag)}).`,
+        ...(conflicted(product, file) === undefined
+          ? { problem: catalog, fix: `correct the JSON, or restore the file (git checkout -- ${file}).` }
+          : merge),
       });
     }
   }
   if (typeof product.lock === 'string') {
-    problems.push({ file: LOCK_FILE, problem: product.lock.replace(`${LOCK_FILE}: `, ''), fix: `restore it (git checkout -- ${LOCK_FILE}).` });
+    problems.push({
+      file: LOCK_FILE,
+      ...(conflicted(product, LOCK_FILE) === undefined
+        ? { problem: product.lock.replace(`${LOCK_FILE}: `, ''), fix: `restore it (git checkout -- ${LOCK_FILE}).` }
+        : merge),
+    });
   }
   return source === undefined ? { problems } : { problems, source };
 }
@@ -113,10 +142,23 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
 export function preflight(product: Product, command: Command): Preflight {
   const spec = resolveSpec(product, 'development');
   const problems: Problem[] = [...versionProblems(product, spec.sets), ...spec.problems];
-  const catalogs = catalogProblems(product);
-  if (typeof product.lock === 'object') problems.push(...ownedProblems(product, product.lock));
-  problems.push(...catalogs.problems);
+  const recorded = recordedFiles(product);
+  const catalogs = catalogProblems(product, recorded);
   const languages = spec.sets === undefined ? [] : productLanguages(spec.sets);
+  if (typeof product.lock === 'object') {
+    const { sets } = spec;
+    const { source } = catalogs;
+    const regenerate = (): ReadonlyMap<string, string> | undefined =>
+      sets === undefined || source === undefined
+        ? undefined
+        : new Map(
+            generate(product, { sets, languages, en: product.en as SourceCatalog, source }, { built: false })
+              .filter((output) => output.kind === 'committed')
+              .map((output) => [output.file, output.content]),
+          );
+    problems.push(...ownedProblems(product, product.lock, { regenerate, recorded }));
+  }
+  problems.push(...catalogs.problems);
   // sync writes the missing files (decisions.md PD-14).
   if (command !== 'sync') {
     for (const tag of languages) {

@@ -9,7 +9,7 @@ import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/
 
 import { browserWrites, readsCatalogsOf, RUNTIME, TOOL, WRITTEN } from '../src/preflight/versions.js';
 import { formatReport } from '../src/problem.js';
-import { copyFixture, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, lines, read, readJson, runPreflight, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
 
 describe('preflight', () => {
   it('passes a synced, translated product', () => {
@@ -27,7 +27,7 @@ describe('preflight', () => {
         '',
         '  mobile/app/src/utils/i18n/locales.ts',
         '    edited by hand; sync owns this file.',
-        '    fix: restore it (git checkout -- mobile/app/src/utils/i18n/locales.ts), make the change in .gco.spec.json, then run sync.',
+        `    fix: ${syncEditAdvice(root, locales)}`,
         '',
         '  i18n/brief.md',
         '    missing.',

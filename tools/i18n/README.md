@@ -77,8 +77,10 @@ So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` o
 the release that wrote the data it gets. A component that gets none of that package's data is not checked.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
-`sync`. A catalog value that no longer matches its lock entry (edited, added, or deleted outside a pseudo-locale) is
-refused, naming the key, unless it carries `"manual": true`. A pseudo-locale's catalog
+`sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
+`sync` records its hash. A catalog value that no longer matches its lock entry (edited or added) is refused, naming
+the key, unless it carries `"manual": true`; so is a key deleted outside a pseudo-locale while English still has it,
+which restoring the file brings back. A pseudo-locale's catalog
 (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
 writes them again from English. A value with no lock entry takes the same fix in any language.
 
@@ -344,12 +346,21 @@ and each key's `context`, `maxLength`, `placeholders` and `tone`. Say per key wh
 ## `translate.lock`
 
 JSON, keys sorted, one record per line, so two branches' changes conflict only where their lines are neighbours. A
-conflict in `files` lines alone resolves by taking either side and running `translate`. Branches that translate
-neighbouring keys conflict on their entry lines too, and either side's lines leave values that differ from their
-entries. Then take `i18n/translate.lock` and every catalog but `i18n/en.json` from one side's pre-merge commit,
-`HEAD^1` for yours or `HEAD^2` for the other branch's (`MERGE_HEAD` before committing; never your branch's name)
-(`git checkout <side> -- i18n/translate.lock i18n/<tag>.json …`), keep the merged `i18n/en.json`, and run `sync` and
-`translate`:
+conflict in `files` lines alone resolves by taking either side: a `sync` output equal to what `sync` writes now passes
+under either side's hash. Branches that translate neighbouring keys conflict on their entry lines too, and either
+side's lines leave values that differ from their entries. Then take the lock and every file it records from one side,
+keep the merged `i18n/en.json`, and run `sync` and `translate`. The preflight prints the command with your lock's
+paths; `<side>` is `HEAD^1` for yours or `HEAD^2` for theirs once the merge is committed, `HEAD` or `MERGE_HEAD`
+before:
+
+```sh
+git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records>
+pnpm exec gco-i18n sync
+pnpm exec gco-i18n translate
+```
+
+`git restore` removes a file the side does not have, where `git checkout <side> --` refuses the whole command. The
+lock:
 
 ```json
 {
@@ -374,8 +385,8 @@ entries. Then take `i18n/translate.lock` and every catalog but `i18n/en.json` fr
 - `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
-- `files`: the hash of each committed `sync` output, which the preflight compares, and of each catalog `translate`
-  wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
+- `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
+  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
 - `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
