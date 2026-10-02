@@ -24,12 +24,14 @@ export async function applyMigrations(db: D1Database): Promise<void> {
 <% if (dbs.length === 0) { -%>
 /**
  * Creates a test env object for use in unit and integration tests.
- * Merges any overrides into a baseline env.
+ * Merges any overrides into a baseline env. `I18N_MODE` defaults to `production`, the mode that
+ * ships: a test that needs pseudo-locales or staging passes its own.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
 export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> = {}): Env {
   return {
+    I18N_MODE: 'production',
     ...testEnv,
     ...overrides,
   } as Env;
@@ -37,7 +39,8 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
 <% } else { -%>
 /**
  * Creates a test env object for use in unit and integration tests.
- * Accepts D1 bindings from `cloudflare:workers` and merges any overrides.
+ * Accepts D1 bindings from `cloudflare:workers` and merges any overrides. `I18N_MODE` defaults to
+ * `production`, the mode that ships: a test that needs pseudo-locales or staging passes its own.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
@@ -46,6 +49,7 @@ export function makeTestEnv(
   overrides: Partial<Env> = {},
 ): Env {
   return {
+    I18N_MODE: 'production',
     ...testEnv,
     ...overrides,
   };
