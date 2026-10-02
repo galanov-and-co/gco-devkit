@@ -82,12 +82,17 @@ describe('i18n rule — the maxTier shape', () => {
     const root = newShapeProduct(true);
     fs.writeFileSync(path.join(root, 'i18n/brief.md'), '');
     fs.appendFileSync(path.join(root, 'frontend/src/i18n/locales.ts'), '// edited\n');
+    const lock = JSON.parse(fs.readFileSync(path.join(root, 'i18n/translate.lock'), 'utf-8')) as { files: Record<string, string> };
+    const recorded = ['i18n/translate.lock', ...Object.keys(lock.files).sort()].join(' ');
     expect(await run(root)).toEqual([
       {
         resource: 'project',
         file: 'frontend/src/i18n/locales.ts',
         message: 'edited by hand; sync owns this file.',
-        action: 'restore it (git checkout -- frontend/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync.',
+        action:
+          'restore it (git checkout -- frontend/src/i18n/locales.ts), make the change in .gco.spec.json, then run sync. ' +
+          `If this follows a merge, run git restore --source=<side> --staged --worktree -- ${recorded}, then gco-i18n sync and ` +
+          'gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
       },
       { resource: 'project', file: 'i18n/brief.md', message: 'empty.', action: 'write the product brief.' },
     ]);
