@@ -72,17 +72,16 @@ export function pseudoPathSegment(relative: string): string | undefined {
 const QUOTES = ['"', "'", '`'];
 
 /**
- * The string literal around `text[start, end)`: from the nearest quote before it to the same quote after it, with no
- * quote or line break between; undefined when the match is not inside one.
+ * The text between the nearest quote before `text[start, end)` and the same quote after it; undefined when there is
+ * none. It is only ever compared whole with an ignored file's path, which holds no quote or line break, so a span
+ * that crosses one, outside any string literal, never matches.
  */
 function quotedAround(text: string, start: number, end: number): string | undefined {
   let open = start - 1;
-  while (open >= 0 && !QUOTES.includes(text[open] as string) && text[open] !== '\n') open -= 1;
-  if (open < 0 || text[open] === '\n') return undefined;
+  while (open >= 0 && !QUOTES.includes(text[open] as string)) open -= 1;
+  if (open < 0) return undefined;
   const close = text.indexOf(text[open] as string, end);
-  if (close === -1) return undefined;
-  const inner = text.slice(open + 1, close);
-  return [...QUOTES, '\n'].some((stop) => inner.includes(stop)) ? undefined : inner;
+  return close === -1 ? undefined : text.slice(open + 1, close);
 }
 
 /**
@@ -156,7 +155,10 @@ export interface UploadList {
   readonly assetsDir: string;
   /** The files it uploads, relative to `assetsDir`. */
   readonly files: readonly string[];
-  /** The files `.assetsignore` kept back. */
+  /**
+   * The files `.assetsignore` kept back. wrangler logs an ignored directory too (`en-XA/about` under `en-XA/`); it is
+   * left out, so a link to it (`"/en-XA/about"`, a page without its trailing slash) stays a finding.
+   */
   readonly ignored: readonly string[];
 }
 
@@ -188,6 +190,7 @@ export function uploadListFromWranglerLog(log: string): UploadList {
   }
   const ignored = [...log.matchAll(/^Ignoring asset: (.+?)\s*$/gm)].map((m) => (m[1] as string).replace(/^\//, ''));
   const ignoredSet = new Set(ignored);
+  const listedFiles = new Set<string>();
   const files: string[] = [];
   for (const entry of listed) {
     let isFile: boolean;
@@ -196,7 +199,9 @@ export function uploadListFromWranglerLog(log: string): UploadList {
     } catch (error) {
       throw new I18nError(`pseudo scan: the listed asset ${entry} is not in ${assetsDir}: ${(error as Error).message}`);
     }
-    if (isFile && !ignoredSet.has(entry)) files.push(entry);
+    if (!isFile) continue;
+    listedFiles.add(entry);
+    if (!ignoredSet.has(entry)) files.push(entry);
   }
-  return { assetsDir, files: files.sort(), ignored };
+  return { assetsDir, files: files.sort(), ignored: ignored.filter((entry) => listedFiles.has(entry)) };
 }

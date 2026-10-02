@@ -117,6 +117,12 @@ describe('scanContent: a path naming a file the same dry run ignored (PD-115)', 
   it('keeps a pseudo route or file named any other way', () => {
     // A link to the pseudo route: not a file the dry run ignored.
     expect(scan('<a href="/en-XA/">x</a>', ['en-XA/index.html'])).toEqual(['path-in-text /en-XA/']);
+    // A link without its trailing slash names the pseudo page's folder, not a file, at the root or under a base.
+    const pages = ['en-XA/about/index.html', 'main/en-XA/about/index.html'];
+    expect(scan('go("/en-XA/about")', pages)).toEqual(['path-in-text /en-XA/']);
+    expect(scan('go("/main/en-XA/about")', pages)).toEqual(['path-in-text /en-XA/']);
+    // One leading slash is the assets root; two are not.
+    expect(scan('"//_i18n/en-XA.json"', CATALOGS)).toEqual(['path-in-text en-XA.json']);
     // A path in a longer string, or no string at all.
     expect(scan('fetch("/_i18n/en-XA.json?v=2")', CATALOGS)).toEqual(['path-in-text en-XA.json']);
     expect(scan('fetch("https://x.test/_i18n/en-XA.json")', CATALOGS)).toEqual(['path-in-text en-XA.json']);
@@ -171,10 +177,12 @@ describe('uploadListFromWranglerLog', () => {
   const assets = path.join(scratch, 'client');
   mkdirSync(path.join(assets, '_i18n'), { recursive: true });
   mkdirSync(path.join(assets, '_astro'), { recursive: true });
-  for (const file of ['.assetsignore', '_headers', '_i18n/en.json', '_i18n/en-XA.json', '_astro/a.js', 'robots.txt']) {
+  mkdirSync(path.join(assets, 'en-XA/about'), { recursive: true });
+  for (const file of ['.assetsignore', '_headers', '_i18n/en.json', '_i18n/en-XA.json', '_astro/a.js', 'robots.txt', 'en-XA/about/index.html']) {
     writeFileSync(path.join(assets, file), 'x');
   }
   const listing = ['/.assetsignore', '/_astro', '/_headers', '/_i18n', '/robots.txt', '/_i18n/en-XA.json', '/_i18n/en.json', '/_astro/a.js'];
+  const pseudoPage = ['/en-XA', '/en-XA/about', '/en-XA/about/index.html'];
   // The shape wrangler 4.137.0 prints at WRANGLER_LOG=debug (phase 10 step 4).
   const log = (count: number, entries: readonly string[]): string =>
     [
@@ -193,6 +201,14 @@ describe('uploadListFromWranglerLog', () => {
       files: ['_astro/a.js', '_i18n/en.json', 'robots.txt'],
       ignored: ['.assetsignore', '_headers', '_i18n/en-XA.json'],
     });
+  });
+
+  it("lists the ignored files only: wrangler logs a pseudo page's folder as ignored too", () => {
+    const withPage = log(11, [...listing, ...pseudoPage]).replace(
+      'Ignoring asset: _i18n/en-XA.json',
+      'Ignoring asset: en-XA/about\nIgnoring asset: en-XA/about/index.html\nIgnoring asset: _i18n/en-XA.json',
+    );
+    expect(uploadListFromWranglerLog(withPage).ignored).toEqual(['.assetsignore', '_headers', 'en-XA/about/index.html', '_i18n/en-XA.json']);
   });
 
   it('refuses a log without the listing, a short listing, or an entry that is not there', () => {

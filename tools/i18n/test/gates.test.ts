@@ -130,6 +130,35 @@ describe('gco-i18n pseudo-scan', () => {
     expect(red.stderr).not.toContain('ar-XB');
   });
 
+  it('keeps a link without its trailing slash to a pseudo page, at the root and under a base', () => {
+    // The listing and the "Ignoring asset:" lines in the order wrangler 4.124.0 prints them for pages kept back by
+    // `**/en-XA/`: it logs each page's folder below the pseudo one (`en-XA/about`) as ignored too.
+    const assets = path.join(scratch, 'pages', 'client');
+    const out = path.join(scratch, 'pages', 'outdir');
+    const pages = ['en-XA/index.html', 'en-XA/about/index.html', 'main/en-XA/index.html', 'main/en-XA/about/index.html'];
+    for (const file of ['.assetsignore', 'index.html', ...pages]) {
+      mkdirSync(path.dirname(path.join(assets, file)), { recursive: true });
+      writeFileSync(path.join(assets, file), 'x');
+    }
+    const listing = ['/.assetsignore', '/en-XA', '/index.html', '/main', '/main/en-XA', '/main/en-XA/about', '/main/en-XA/index.html'];
+    listing.push('/main/en-XA/about/index.html', '/en-XA/about', '/en-XA/index.html', '/en-XA/about/index.html');
+    const ignored = ['.assetsignore', 'main/en-XA/about', 'main/en-XA/index.html', 'main/en-XA/about/index.html'];
+    ignored.push('en-XA/about', 'en-XA/index.html', 'en-XA/about/index.html');
+    const log = path.join(scratch, 'pages', 'wrangler.log');
+    writeFileSync(
+      log,
+      [`✨ Read ${listing.length} files from the assets directory ${assets}`, ...listing, ...ignored.map((f) => `Ignoring asset: ${f}`), ''].join('\n'),
+    );
+    mkdirSync(out);
+    writeFileSync(path.join(out, 'manifest.mjs'), `export const assets = ${JSON.stringify(pages.map((page) => `/${page}`))};\n`);
+    writeFileSync(path.join(out, 'link-root.mjs'), 'export const about = "/en-XA/about";\n');
+    writeFileSync(path.join(out, 'link-based.mjs'), 'export const about = "/main/en-XA/about";\n');
+    const red = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
+    expect(red.status).toBe(1);
+    expect(red.stdout).toContain(`upload from ${assets} (5 ignored): 1 files, 1 bytes, 0 findings\n`);
+    expect(red.stderr).toBe(`  ${out}: link-based.mjs: path-in-text "/en-XA/"\n  ${out}: link-root.mjs: path-in-text "/en-XA/"\n`);
+  });
+
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {
     expect(run('pseudo-scan')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
     const empty = path.join(scratch, 'empty');
